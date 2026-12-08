@@ -809,7 +809,7 @@ All under `/api`. Role in brackets.
 3. **Vent rules vs the Notion SOP.** Notion says "Put a 1U vented panel between each piece of rack equipment" and "4U of blanks… with the WattBox 12-outlet on the back rails". The app only checks a vent above amplifiers (warning) and a configurable gap above amplifiers (error in previews). Should ProTech OS keep the app's rules only (parity), or is enforcing the SOP a later feature?
 4. **Lacing bar, UPS and rear-rail rules from the SOP** (every device gets a lacing bar; no UPS unless on the proposal; WattBox on back rails) are not in the app. Confirm they stay out of scope.
 5. **Archived projects:** the UI says racks "remain viewable under Archived", but the project detail and rack routes return 404 for archived projects and there is no unarchive. Is view-only access or unarchive wanted, or is the list entry enough?
-6. **Admins can flip `verified` directly** in the device form (PATCH), bypassing the evidence record that replit.md describes as the verification audit trail. Keep, or require evidence (see audit A-RCK-05)?
+6. **Admins can flip `verified` directly** in the device form (PATCH), bypassing the evidence record that replit.md describes as the verification audit trail. Keep, or require evidence (see audit A-RCK-07)?
 7. **Clerk vs ProTech OS roles:** map `team` → which OS roles (Technician, PM, VA?) and `admin` → Admin? Should technicians be allowed to save/approve racks?
 8. **Starter seed:** keep seeding the 10 starter devices on start in ProTech OS, or rely on migrated data and D-Tools products only?
 9. **D-Tools Cloud vs ProTech OS D-Tools master data:** should rack imports keep their own Cloud API calls, or read from the OS's imported D-Tools projects/products?
