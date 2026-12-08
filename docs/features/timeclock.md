@@ -317,12 +317,12 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Proof:** same-data comparison of the CSV file.
 
 #### TCK-057 Admin/PM edit of any time entry
-- **What:** Edit clock in/out (clear clock-out to reopen), break minutes (whole, 0–1440, not more than the entry), location type, project (required for job types; project address follows project changes), address, notes. Server checks the same rules and refuses unknown fields. Saved through the audited path.
+- **What:** Edit clock in/out (clear clock-out to reopen), break minutes (whole, 0–1440, not more than the entry), location type, project (required for job types; project address follows project changes), address, notes. Dialog says "Saved edits are sent to #timeclock-changes" (TCK-038). Double-save is blocked; errors stay inline. Server checks the same rules and refuses unknown fields. Saved through the audited path.
 - **Where:** `server/routes.ts:752` (`PUT /api/admin/time-entries/:id`), `client/src/pages/admin/reports.tsx:316-380`.
 - **Proof:** server test + browser test `tests/time-entry-edit.spec.ts`.
 
 #### TCK-058 Delete a time entry
-- **What:** From the edit dialog with a confirmation step. Server allows the owner or an admin (audited delete).
+- **What:** From the edit dialog with a confirmation step; the Delete button is shown to admins only (not project managers). Server allows the entry's owner or an admin (audited delete).
 - **Where:** `server/routes.ts:623` (`DELETE /api/time-entries/:id`), `client/src/pages/admin/reports.tsx:340-355`.
 - **Proof:** server test (owner/admin only).
 

@@ -196,6 +196,12 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Where:** `client/src/pages/home.tsx:1108-1118`, `client/src/components/empty-state.tsx`, `client/src/components/skeleton-card.tsx`.
 - **Proof:** screenshot comparison.
 
+#### TRK-023 Phone bottom bar and card gestures
+- **What:** On phones a floating bottom bar shows **Deployed** and **Processed** tab buttons and a blue camera button that slides out **Take Photo** (opens `/photos?mode=camera`) and **Photos** (`/photos`). While the detail sheet or select mode is open the bar switches to **Deployed / Process / Delete** actions (plus Cancel in select mode). Long-pressing a card (750 ms) starts select mode. Desktop cards show **Process** (or **Deployed** on processed cards) and a delete icon. Amazon cards show a status phrase ("Order placed", "On the way", ...) instead of a carrier location; other cards show the carrier location or "Awaiting scan".
+- **Why:** design_guidelines.md "Mobile-First Considerations"; inferred: receiving happens on a phone.
+- **Where:** `client/src/pages/home.tsx:1380-1572`, `client/src/components/package-card.tsx` (`handleTouchStart`, `getAmazonLocationFromStatus`).
+- **Proof:** browser test at phone width: long-press selects, bottom-bar actions work.
+
 ### Adding and editing packages
 
 #### TRK-025 Add a package by hand
