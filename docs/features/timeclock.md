@@ -242,7 +242,7 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Proof:** browser test.
 
 #### TCK-038 Every time-entry change is audited (Slack feed)
-- **What:** Every create/update/delete of a time entry through the audited paths (manual entry, admin edit, request approval or auto-apply, MCP, user delete) writes an outbox record in the same transaction. A worker (every 15 s, plus right after a change) posts to a fixed Slack channel: action, actor (name, username, role, id), technician, each changed field "old → new" in Eastern time, source, entry id, event id. Delivery is at-least-once with leases, heartbeats and exponential backoff (5 s doubling to 1 h). Actor data is reduced to id/username/displayName/role (never passwords). Text is escaped so names cannot @-mention.
+- **What:** Every create/update/delete of a time entry through the audited paths (manual entry, admin edit, request approval or auto-apply, MCP, user delete) writes an outbox record in the same transaction. A worker (every 15 s, plus right after a change) posts to a fixed Slack channel (#timeclock-changes, id hard-coded) as the bot: action, actor (name, username, role, id), technician, each changed field "old → new" in Eastern time, source, entry id, event id. Delivery is at-least-once with leases, heartbeats and exponential backoff (5 s doubling to 1 h). Actor data is reduced to id/username/displayName/role (never passwords). Text is escaped so names cannot @-mention.
 - **Why:** Ben wants a trail of every time change (comments in `server/time-change-audit.ts`; tests "actor persistence explicitly strips passwords").
 - **Where:** `server/time-change-audit.ts` (`auditedCreateTimeEntry` :246, `auditedUpdateTimeEntry` :260, `auditedDeleteTimeEntry` :280, `deliverOneTimeChangeAudit` :382, `startTimeChangeAuditWorker` :492), `server/index.ts:66`.
 - **Proof:** server test `server/time-change-audit.test.ts` + fake Slack.
@@ -507,7 +507,7 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Proof:** server test.
 
 #### TCK-126 Sent/claimed paychecks are frozen
-- **What:** A paycheck with any Wise transfer id or status cannot be edited, recalculated, deleted, or have leave added/removed.
+- **What:** A paycheck with any Wise transfer id or status cannot be edited, recalculated, deleted, or have leave added/removed. A claimed-but-unconfirmed transfer (`dispatch_pending`) shows "Pending review" and hides the Wise button.
 - **Why:** `assertUnsent` (`server/payroll-calculation.ts:47`); docs/paid-leave.md.
 - **Where:** `server/payroll-calculation.ts:47`, used in `server/payroll.ts`, `server/pto.ts`.
 - **Proof:** server test.
@@ -520,7 +520,7 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 ### Paid leave (PTO and sick)
 
 #### TCK-130 Technician leave request
-- **What:** "PTO / Sick" button (next to location types, also during a shift, does not start a timer). Employee technicians choose PTO or Sick, an Eastern date and 0.25–1 day; it becomes a pending request that reserves balance. Refused if not enough balance, if the date already has pending/approved leave, or if a paid paycheck covers the date. Errors keep the form values.
+- **What:** "PTO / Sick" button (next to location types, also during a shift, does not start a timer). It shows for every signed-in user, but only employee technicians get the request form (managers, admins and subcontractors see balances/history read-only). Technicians choose PTO or Sick, an Eastern date and 0.25–1 day; it becomes a pending request that reserves balance. Refused if not enough balance, if the date already has pending/approved leave, or if a paid paycheck covers the date. Errors keep the form values.
 - **Why:** docs/paid-leave.md (self-scoped, admin approval, no separate home card).
 - **Where:** `client/src/components/pto-card.tsx` `PtoDialog`, `server/pto-routes.ts:28` (`POST /api/leave/requests`, default type sick), `server/pto.ts:98`.
 - **Proof:** browser test `client/src/tests/pto.spec.ts`; server test `server/pto.test.ts`.
