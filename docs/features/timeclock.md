@@ -327,9 +327,9 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Proof:** server test (owner/admin only).
 
 #### TCK-059 Manual entry for any worker (incl. subcontractors)
-- **What:** Admin/PM picks a worker (subcontractors labelled), date, start/end (server local time = Eastern), location, project, address, break, notes. End must be after start. Archived workers are refused ("Reactivate before adding time"). Entry marked manual.
-- **Why:** docs/subcontractors.md: subcontractor hours are entered by hand. (Server route itself is admin-only: `/api/time-entries/manual` returns 403 for PMs.)
-- **Where:** `server/routes.ts:565` (`POST /api/time-entries/manual`), `client/src/components/manual-entry-dialog.tsx`, `client/src/pages/admin/reports.tsx:273`.
+- **What:** On Reports, admins (not project managers) get "Manual Entry": pick a worker (subcontractors labelled), date, start/end (server local time = Eastern), location, project, address, break, notes. End must be after start. Archived workers are refused ("Reactivate before adding time"). Entry marked manual. The server route is admin-only too.
+- **Why:** docs/subcontractors.md: subcontractor hours are entered by hand.
+- **Where:** `server/routes.ts:565-621` (`POST /api/time-entries/manual`), `client/src/components/manual-entry-dialog.tsx`, `client/src/pages/admin/reports.tsx:273, 695`.
 - **Proof:** server test + browser test `client/src/tests/subcontractors.spec.ts`.
 
 #### TCK-060 Worker list for time adjustment
