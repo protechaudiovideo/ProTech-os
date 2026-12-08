@@ -146,7 +146,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-011 Dashboard search and Active/Completed tabs
 - **What:** Search by project or client name; Active tab shows every status except Complete (so On Hold and Archived appear under Active); Completed tab shows Complete.
 - **Why:** Inferred.
-- **Where:** `dashboard.tsx:58`–`66`.
+- **Where:** `dashboard.tsx` (tab filter).
 - **Proof:** Browser test.
 
 #### PRJ-012 Create project (blank or from template)
@@ -158,7 +158,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-013 Project URLs use name slugs
 - **What:** Cards link to `/projects/<name-slug>`; duplicates get the id appended; an id URL redirects to the slug.
 - **Why:** Inferred: readable links.
-- **Where:** `client/src/lib/project-urls.ts`, `project-detail.tsx:83`–`101`.
+- **Where:** `client/src/lib/project-urls.ts`, `project-detail.tsx` (canonical slug redirect).
 - **Proof:** Browser test.
 
 #### PRJ-014 Edit project name inline
@@ -170,7 +170,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-015 Project status changes
 - **What:** Statuses Active, Complete, On Hold, Archived. Mark Complete / Mark Active from the dashboard card or project menu; Archive from the project menu.
 - **Why:** Notion "SOP: Projects App Equipment Status" (D-Tools Completed → set Projects Complete same day; do not archive client rows).
-- **Where:** `routes.ts:798` (enum), `dashboard.tsx` `markCompleteMutation`, `project-detail.tsx:339`–`349`.
+- **Where:** `routes.ts:798` (enum), `dashboard.tsx` `markCompleteMutation`, `project-detail.tsx:329` (`markComplete`) and project menu.
 - **Proof:** Server test of enum; browser test.
 
 #### PRJ-016 Duplicate project
@@ -206,7 +206,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-021 WiFi passwords never leave single-project reads
 - **What:** Passwords are absent from lists, exports, logs (dev request log redacts them as `[redacted]`), AI prompts and audit records; the WiFi save writes only the change flag into the dashboard cache.
 - **Why:** replit.md "WiFi Details".
-- **Where:** `server/index.ts:53` (`redactWifiSecrets`), `project-wifi-details.tsx` `onSuccess`.
+- **Where:** `server/index.ts:55` (`redactWifiSecrets`), `project-wifi-details.tsx` `onSuccess`.
 - **Proof:** `server/project-wifi.test.ts` export and redaction tests.
 
 #### PRJ-022 Get client info from Google Calendar
@@ -218,7 +218,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-023 Calendar lookup after CSV import
 - **What:** Each project created by a CSV import gets a background calendar lookup that only fills empty address/phone/email.
 - **Why:** replit.md "Auto-Sync".
-- **Where:** `routes.ts:72` (`syncProjectClientInfoFromCalendar`), `:1920`.
+- **Where:** `routes.ts:74` (`syncProjectClientInfoFromCalendar`), `:1920`.
 - **Proof:** Server test with fake calendar.
 
 ### Scope of work
@@ -244,7 +244,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-027 Refresh scope from D-Tools
 - **What:** Admin/Manager re-reads the D-Tools scope, formats it, writes only `scope_of_work`; empty D-Tools scope never overwrites; writes an audit entry `scope_refresh_dtools`; reports old/new length.
 - **Why:** replit.md.
-- **Where:** `routes.ts:508`, `storage.ts:224` (`setProjectScopeOfWork`).
+- **Where:** `routes.ts:508`, `storage.ts:216` (`setProjectScopeOfWork`).
 - **Proof:** `server/dtools-scope.test.ts`.
 
 #### PRJ-028 Deterministic scope formatter
@@ -257,26 +257,26 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 #### PRJ-029 AI-generated technician checklist
 - **What:** From the scope, gpt-4o produces sections (title, why, tasks). Unsupported facts are forbidden; inferred reasons are prefixed "Inferred:". Output is validated (≤30 sections, ≤30 tasks).
-- **Why:** `server/technician-checklist.ts:40` comment; Notion "SOP: Projects App Equipment Status → Technician checklists".
-- **Where:** `server/technician-checklist.ts:44`, `routes.ts:582` (`POST …/technician-checklist/generate`).
+- **Why:** `server/technician-checklist.ts` header comments; Notion "SOP: Projects App Equipment Status → Technician checklists".
+- **Where:** `server/technician-checklist.ts:45` (`generateTechnicianChecklist`), `routes.ts:582` (`POST …/technician-checklist/generate`).
 - **Proof:** Server test with fake OpenAI.
 
 #### PRJ-030 Lazy one-time generation and reservation
 - **What:** Opening the section on a project with scope and no checklist generates once; a pending row with a 10-minute lease prevents duplicate runs; a failed row is not retried automatically; Regenerate asks for confirmation and sends `force`.
-- **Why:** Code comments at `routes.ts:602`–`604`, `technician-checklist.tsx:107`.
-- **Where:** `routes.ts:133`, `:582`–`690`, `storage.ts:411` (`reserveTechnicianChecklist`).
+- **Why:** Code comments at `routes.ts:602`–`604`, `technician-checklist.tsx:86`, `:197` (`regenerate`).
+- **Where:** `routes.ts:133`, `:582`–`690`, `storage.ts:472` (`reserveTechnicianChecklist`).
 - **Proof:** Server test of lease/force logic.
 
 #### PRJ-031 Generation discarded if scope changed meanwhile
 - **What:** If the scope hash changes during generation, the result is discarded and the row marked failed with a retry message.
-- **Why:** `storage.ts:451` comment.
-- **Where:** `routes.ts:640`–`654`, `technician-checklist.ts:144`.
+- **Why:** `routes.ts:641` comment.
+- **Where:** `routes.ts:641`–`654`, `storage.ts:519` (`completeTechnicianChecklist`).
 - **Proof:** Server test.
 
 #### PRJ-032 Checklist after D-Tools import
 - **What:** After a D-Tools import commits, each imported project gets a checklist generated (post-commit; failure never rolls back the import).
-- **Why:** `dtools-import.ts:681` comment.
-- **Where:** `dtools-import.ts:681`–`690`, `technician-checklist.ts:110`.
+- **Why:** `dtools-import.ts:740` comment.
+- **Where:** `dtools-import.ts:740`, `technician-checklist.ts:113` (`ensureTechnicianChecklistForProject`).
 - **Proof:** Integration test with fake AI.
 
 #### PRJ-033 Edit checklist with revision check
@@ -287,8 +287,8 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 #### PRJ-034 Stale-scope warning
 - **What:** "Scope changed" badge and notice when the scope hash differs from the checklist's source; edits are kept.
-- **Why:** `schema.ts:137` comment (checklist stored separately so imports never overwrite technician edits).
-- **Where:** `routes.ts:91` (`technicianChecklistResponse`).
+- **Why:** `shared/schema.ts:137` comment (checklist stored separately so imports never overwrite technician edits).
+- **Where:** `routes.ts:89` (`technicianChecklistResponse`).
 - **Proof:** Server test.
 
 ### Project documents
@@ -322,7 +322,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-039 Dropped rows hidden (PRO-303)
 - **What:** Rows with qty ≤0, nothing ordered or from locker, blank/Not Ordered status and not installed are hidden on the project page, Devices view and reports, and excluded from counters; a note says how many were hidden. APIs, MCP and exports still return them.
 - **Why:** replit.md "PRO-303"; memory note "Dropped item rule".
-- **Where:** `shared/item-visibility.ts`, `storage.ts:48`.
+- **Where:** `shared/item-visibility.ts`, `shared/item-visibility.ts` (`COUNTED_ITEM_SQL`), `storage.ts:165`.
 - **Proof:** `server/item-visibility.test.ts` (JS and SQL agree).
 
 #### PRJ-040 Placeholder rows hidden
@@ -334,13 +334,13 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-041 Stat buttons and filters
 - **What:** Total, Unstaged, Staged, Installed counts; clicking filters the list (Unstaged = not staged, not N/A, not installed).
 - **Why:** Memory note "Unstaged stat definition" (button count must equal filtered list).
-- **Where:** `project-detail.tsx:563`–`575`, `:692`.
+- **Where:** `project-detail.tsx:549`–`575` (`filteredItems`, `activeFilter`).
 - **Proof:** Same-data test: count equals filtered rows.
 
 #### PRJ-042 Item search and status filter
 - **What:** Search matches name, system, vendor, pickup location, and status (exact word); view menu filters by one status.
 - **Why:** Inferred.
-- **Where:** `project-detail.tsx:550`–`562`.
+- **Where:** `project-detail.tsx:549` (`filteredItems`).
 - **Proof:** Browser test.
 
 #### PRJ-043 Devices view
@@ -352,7 +352,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-044 Desktop table always editable
 - **What:** On desktop, item name, qty ordered, staging (Unstaged/Staged/Taken), status (list, clear or custom text), pickup location and installed are editable inline without Edit mode; details open only from the row menu.
 - **Why:** Memory note "Item editing rules" (user asked, Dec 2026).
-- **Where:** `components/materials-table.tsx:101` (`desktopEditable = true`).
+- **Where:** `components/materials-table.tsx:102` (`desktopEditable = true`).
 - **Proof:** Browser test.
 
 #### PRJ-045 Mobile cards require Edit mode
@@ -400,7 +400,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-052 Extended cost calculation
 - **What:** Extended cost = qty required × cost per unit − discount (discount is an amount), recomputed on every create and update. Cost/discount inputs strip `$`, `,` and other symbols.
 - **Why:** Original Excel column; schema comment.
-- **Where:** `storage.ts:272`, `:290`, `inventory-deduction.ts:116`–`121`, `routes.ts:118` (`moneyField`).
+- **Where:** `storage.ts:272` (`createItem`), `:282` (`updateItem`), `inventory-deduction.ts` (`updateItemWithDeduction`), `routes.ts:123` (`moneyField`).
 - **Proof:** Same-data comparison of extended costs.
 
 #### PRJ-053 Status change sets staging (server)
@@ -418,7 +418,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-055 Taken implies Van
 - **What:** Setting staging to Taken without a status sets status Van (server and UI).
 - **Why:** Inferred: "Taken" means loaded in the van.
-- **Where:** `routes.ts:1240`, `inventory-deduction.ts:111`, `materials-table.tsx` `updateReadyStatus`.
+- **Where:** `routes.ts:1240`, `inventory-deduction.ts` (`updateItemWithDeduction`), `materials-table.tsx` `updateReadyStatus`.
 - **Proof:** `inventory-deduction.integration.test.ts` "Taken derives Van".
 
 #### PRJ-056 Returned clears installed/tested (UI)
@@ -460,7 +460,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-062 Bulk edit selected items
 - **What:** In Edit mode, select rows / location groups / all, then bulk set Staging (Staged/Taken/Unstaged), Status (any or clear), Pickup Location (any or clear), Installed (Yes/No). Each row goes through the normal update rules.
 - **Why:** Notion training SOP ("Bulk operations").
-- **Where:** `project-detail.tsx:472`, `:1385`–`1560`.
+- **Where:** `project-detail.tsx:472` (`bulkUpdateMutation`), `:1385`–`1560`.
 - **Proof:** Browser test.
 
 #### PRJ-063 Rename a location or system for a whole project
@@ -478,7 +478,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-065 Inventory status note is read-only
 - **What:** `inventoryReservedNote` cannot be written by REST (400 "Inventory status is read-only"), MCP, imports or duplication.
 - **Why:** replit.md "Inventory reserved notes".
-- **Where:** `routes.ts:1075`, `:1149`, `shared/inventory-note.ts`, `schema.ts:275`.
+- **Where:** `routes.ts:1075`, `:1149`, `shared/inventory-note.ts`, `shared/schema.ts:276` (omitted from insert schema).
 - **Proof:** `server/inventory-reserved-notes.test.ts`.
 
 ### Imports and exports
@@ -522,7 +522,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-072 Manual auto-match after import
 - **What:** After Excel, CSV or D-Tools import, items are matched to manuals in the background.
 - **Why:** replit.md "Auto-Matching".
-- **Where:** `routes.ts:1728`, `:1908`; `dtools-import.ts:691`.
+- **Where:** `routes.ts:1728`, `:1908`; `dtools-import.ts:747`.
 - **Proof:** Integration test.
 
 #### PRJ-073 Export project to Excel (server)
@@ -540,7 +540,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-075 Export to CSV from project page (client-side)
 - **What:** Project menu "Export to CSV" builds an 11-column CSV in the browser (name, system, qty req/ord, cost, extended, status, staging, installed, vendor, pickup) including all rows.
 - **Why:** Inferred.
-- **Where:** `project-detail.tsx:286`–`325`.
+- **Where:** `project-detail.tsx:290`–`325` (Blob at `:320`).
 - **Proof:** Browser test.
 
 ### D-Tools
@@ -548,67 +548,67 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-076 D-Tools project picker and manual import
 - **What:** Admin sees all D-Tools projects (paged 100 at a time, all pages) with number, state, client, stage, price, created date; already-imported ones show a check and View; select and Import.
 - **Why:** replit.md "D-Tools Cloud Integration".
-- **Where:** `routes.ts:2867`, `:2894`, `server/dtools.ts:163`, `dtools-sync.tsx`.
+- **Where:** `routes.ts:2867`, `:2894`, `server/dtools.ts:172` (`fetchDToolsProjects`), `dtools-sync.tsx`.
 - **Proof:** `server/dtools.test.ts`; browser test.
 
 #### PRJ-077 D-Tools item mapping
 - **What:** Name = brand + model (else name); SKU, brand, category (first segment before ">"), supplier → vendor, cost = unit cost / MSRP / unit price, discount, short description, description → comments, system and location names; item type Equipment; staging "- -"; client-supplied → status Client Supplied, who supplies Client, staging N/A. Project: name, client, address, formatted scope, date, status (Completed → Complete, archived → Archived, else Active), D-Tools id/number.
 - **Why:** replit.md "Item Mapping", "Status Mapping".
-- **Where:** `dtools-import.ts:256`–`343`.
+- **Where:** `dtools-import.ts:192`–`350` (`projectStatus`, `itemCost`, `insertDToolsProject`).
 - **Proof:** Integration test with fixture payloads.
 
 #### PRJ-078 D-Tools system renames and new systems
 - **What:** "Entertainment" → "Audio & Video", "Extra Parts & Materials" → "Sundries"; missing systems added to the dropdown.
 - **Why:** replit.md "System Mapping".
-- **Where:** `dtools-import.ts:263`, `:296`–`313`.
+- **Where:** `dtools-import.ts:257` (`insertDToolsProject`).
 - **Proof:** Integration test.
 
 #### PRJ-079 Labor, zero and negative lines skipped
 - **What:** Labor items and quantities that are not positive numbers are not imported.
 - **Why:** Notion SOP Setup §2 ("Keep labor/fees out of equipment purchasing").
-- **Where:** `dtools-import.ts:211` (`selectImportableDToolsItems`).
+- **Where:** `dtools-import.ts:216` (`selectImportableDToolsItems`).
 - **Proof:** `server/dtools-co-removed.test.ts`.
 
 #### PRJ-080 Accepted change-order removals reduce quantities
 - **What:** For change orders whose state starts with "Accepted", removed/negative lines reduce the matching item by id; a line reduced to zero is dropped. Draft/other states and Added lines are ignored. If change orders cannot be read, the import continues without them.
 - **Why:** Test names cite real jobs (P-59, P-94); "Added lines never add anything".
-- **Where:** `dtools-import.ts:211`–`250`, `dtools.ts:331` (`fetchDToolsChangeOrders`), `:603`–`608`.
+- **Where:** `dtools-import.ts:216` (`selectImportableDToolsItems`), `dtools.ts:335` (`fetchDToolsChangeOrders`).
 - **Proof:** `server/dtools-co-removed.test.ts`.
 
 #### PRJ-081 No automatic extra items
 - **What:** Automatic paths (D-Tools import, startup, sync) never add placeholder, demo or "recommended" rows; an empty D-Tools item list imports as zero items.
-- **Why:** Ben 2026-12-07 rule (memory note "No auto-added items"; code comment `dtools-import.ts:345`).
-- **Where:** `dtools-import.ts:345`.
+- **Why:** Ben 2026-12-07 rule (memory note "No auto-added items"; code comment `dtools-import.ts:351`).
+- **Where:** `dtools-import.ts:302`, `:351`.
 - **Proof:** `tests/no-auto-items.test.ts`.
 
 #### PRJ-082 Import is atomic per project and fails closed
 - **What:** Each project and its items insert in one nested transaction; no shell project when detail fetch fails; malformed list/detail payloads (missing items array, bad ids, page count changes, duplicates) abort with an error; upstream bodies are never stored.
-- **Why:** `dtools.ts:236` and `dtools-import.ts:252` comments.
-- **Where:** `dtools.ts:113`–`260`, `dtools-import.ts:604`.
+- **Why:** `dtools.ts` and `dtools-import.ts:302` comments.
+- **Where:** `dtools.ts:172`–`260`, `dtools-import.ts:638` (nested project transaction).
 - **Proof:** `server/dtools.test.ts`, `dtools-import.integration.test.ts`.
 
 #### PRJ-083 Each D-Tools project imports once
 - **What:** Unique index on `dtools_project_id` plus a "consumed" flag mean a project cannot be imported twice, even after the local copy is deleted; duplicates during concurrent runs are counted as skipped.
-- **Why:** `schema.ts:88` comment; `schema.ts:441` comment.
-- **Where:** `dtools-import.ts:187`, `:655`–`660`.
+- **Why:** `shared/schema.ts:88` comment; `shared/schema.ts:441` comment.
+- **Where:** `dtools-import.ts:183` (`isDuplicateDToolsProject`), `:108` (`import_consumed`).
 - **Proof:** `dtools-import.integration.test.ts` "does not resurrect".
 
 #### PRJ-084 Automatic import every 12 hours, baseline first
 - **What:** In production, a 5-minute wake checks a persisted `next_check_at`; every 12 hours it lists D-Tools projects. The first run only records a baseline (no imports); later runs import only new or newly converted projects; failed details stay eligible for the next run. A Postgres advisory lock prevents two processes importing at once. Off outside production unless `DTOOLS_AUTO_IMPORT_DEV=true`.
 - **Why:** Memory note "D-Tools automation" (12-hour cadence approved; no back-fill); `dtools-scheduler.ts:8` comment.
-- **Where:** `server/dtools-scheduler.ts`, `dtools-import.ts:401` (`runDToolsImport`).
+- **Where:** `server/dtools-scheduler.ts`, `dtools-import.ts:464` (`runDToolsImport`).
 - **Proof:** `dtools-import.integration.test.ts`.
 
 #### PRJ-085 Automatic import panel and Sync now
 - **What:** D-Tools page shows enable/pause switch, scheduler state, last/next check, baseline time, latest error and the last 8 runs; "Sync now" runs immediately even when paused (recorded as manual) without re-enabling. Status refreshes every minute.
-- **Why:** `dtools-sync.tsx:149` comment (process-bound scheduler warning).
+- **Why:** `dtools-sync.tsx:73` (`schedulerProcessLifetimeOnly`; scheduler bound to the process).
 - **Where:** `routes.ts:2785`–`2865`, `dtools-sync.tsx`.
 - **Proof:** Integration test "sync now bypasses the timer".
 
 #### PRJ-086 D-Tools product library
 - **What:** Admin/Manager can fetch a de-duplicated list of every non-labor product across all D-Tools projects (brand/model/part), cached 30 minutes; used by AI manual matching.
 - **Why:** replit.md "D-Tools Product Library".
-- **Where:** `dtools.ts:411`, `routes.ts:2763`.
+- **Where:** `dtools.ts:401` (`fetchDToolsProductLibrary`), `routes.ts:2763`.
 - **Proof:** `feature-settings.integration.test.ts` (cache + gate).
 
 #### PRJ-087 D-Tools not configured page
@@ -628,31 +628,31 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-089 Package status mapping and forward-only progression
 - **What:** pending → Ordered; in_transit/out_for_delivery → In Transit; delivered/processed → Staples only when the location is Staples. Only items in blank/Not Ordered/Ordered/Couriered/In Transit may move, only to a strictly higher status sort order, never at/above Staples; missing target statuses fail closed. Only the status changes (no qty, staging, comments).
 - **Why:** replit.md "Status mapping", "Progression"; Notion SOP ("Staples delivery stays unstaged; never invent Received").
-- **Where:** `package-sync-matching.ts:50`, `package-sync.ts:105`–`124`.
+- **Where:** `server/package-sync-matching.ts`, `server/package-sync.ts`.
 - **Proof:** `package-sync.integration.test.ts`.
 
 #### PRJ-090 Atomic, idempotent sync with log
 - **What:** Per-project advisory lock and item row locks; status, activity row ("Package sync") and processed state commit together; a repeated package status (any case) is skipped; every decision is logged with a reason.
 - **Why:** replit.md "Idempotency/audit".
-- **Where:** `package-sync.ts:51`–`153`.
+- **Where:** `server/package-sync.ts`.
 - **Proof:** `package-sync.integration.test.ts`.
 
 #### PRJ-091 Sync triggers
 - **What:** Opening a project page syncs once; truck button syncs on demand; MCP tool; background sweep of Active projects every 30 minutes (process timer). Matched Staples items show a truck icon with package name, tracking, carrier and status.
 - **Why:** replit.md "Triggers", "UI".
-- **Where:** `project-detail.tsx:416`–`464`, `routes.ts:2297`, `package-sync.ts:156`–`171`, `materials-table.tsx` `getTrackingIndicator`.
+- **Where:** `project-detail.tsx:416` (`syncPackagesMutation`), `routes.ts:2297`, `server/package-sync.ts` (sweep), `materials-table.tsx` `getTrackingIndicator`.
 - **Proof:** Integration test; browser test.
 
 #### PRJ-092 Package sync on/off
 - **What:** Admin toggle (Settings → Features, or `PATCH /api/settings/package-sync`); off (or Package Tracker app off) means no tracker calls, no sweep, no logs.
 - **Why:** replit.md "Settings Toggle".
-- **Where:** `package-sync.ts:14`, `routes.ts:2265`, `:2275`.
+- **Where:** `server/package-sync.ts`, `routes.ts:2265`, `:2275`.
 - **Proof:** Integration test "Toggle off".
 
 #### PRJ-093 Tracker responses must be complete
 - **What:** Paginated/incomplete tracker responses are refused; explicit links fetch the full list.
 - **Why:** replit.md "Tracker filtering".
-- **Where:** `package-sync.ts:22`–`44`.
+- **Where:** `server/package-sync.ts` (tracker fetch).
 - **Proof:** Integration test.
 
 #### PRJ-094 Explicit package links (internal API)
@@ -666,13 +666,13 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-095 Deduction outbox on stock leaving Inventory
 - **What:** Changing an item from Inventory to Van, Onsite/On-site, an "Installed" status (if configured) or setting installed = Yes while in Inventory queues one "deduct" event (qty = from-locker if > 0, else qty required, else 1; actor name; project; SKU). Inserts and duplicates never queue.
 - **Why:** replit.md "Inventory Deduction Outbox"; Notion "TV mount and stock check" (stock never deducted).
-- **Where:** `server/inventory-deduction.ts:98`.
+- **Where:** `server/inventory-deduction.ts` (`updateItemWithDeduction`).
 - **Proof:** `inventory-deduction.integration.test.ts`.
 
 #### PRJ-096 Revert events and deduct cycles
 - **What:** A real move back to Inventory after a deduct queues a "revert" for the current cycle. Only a delivered "restored" result unlocks the next deduct cycle; flag-mode results keep one lifetime deduct. A late departure during a pending restore is kept privately and queued when "restored" arrives.
 - **Why:** replit.md (Inventory owns revert mode).
-- **Where:** `inventory-deduction.ts:79`–`205`.
+- **Where:** `server/inventory-deduction.ts`.
 - **Proof:** Integration test (restore and flag modes).
 
 #### PRJ-097 Outbox delivery worker
@@ -684,7 +684,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-098 Inventory switches
 - **What:** Deduction needs both "Inventory app connection" and "Inventory app — status updates" on; turning off stops enqueue and sending.
 - **Why:** replit.md.
-- **Where:** `inventory-deduction.ts:25`.
+- **Where:** `server/inventory-deduction.ts` (enabled check).
 - **Proof:** Integration test "Toggle off".
 
 #### PRJ-099 Outbox read endpoint
@@ -780,7 +780,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-113 Connected apps links
 - **What:** Sidebar "Connected apps" links to the Inventory app and Package Tracker when external links and that app are enabled.
 - **Why:** Feature definition text.
-- **Where:** `app-sidebar.tsx:140`.
+- **Where:** `app-sidebar.tsx:130`–`136`.
 - **Proof:** Browser test.
 
 #### PRJ-114 Light/dark/system theme
@@ -800,7 +800,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-116 MCP credentials administration
 - **What:** Admin creates a named credential with scopes read/write/settings/delete (read default) and optional expiry; token shown once; list shows prefix, scopes, status; revoke; MCP activity table (paged). 10 creations/minute per admin.
 - **Why:** MCP.md; memory "MCP authority" (full operational control chosen).
-- **Where:** `server/mcp.ts:39`–`64`, `components/mcp-admin.tsx`.
+- **Where:** `server/mcp.ts:39`–`64`, `server/mcp-store.ts:31`, `components/mcp-admin.tsx`.
 - **Proof:** `server/mcp.test.ts`.
 
 #### PRJ-117 MCP endpoint and authentication
@@ -812,31 +812,31 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 #### PRJ-118 MCP tools call the real routes
 - **What:** Each tool runs the same Express route (auth as the credential's owner, role checks, feature gates, multer) in-process; only listed routes are reachable.
 - **Why:** MCP.md "Operational tools use an explicit manifest".
-- **Where:** `server/mcp-route-adapter.ts`, `server/mcp-tools.ts:72`.
+- **Where:** `server/mcp-route-adapter.ts`, `server/mcp-tools.ts:71` (`tool`).
 - **Proof:** `server/mcp.test.ts`, `mcp-empty-response.test.ts`.
 
 #### PRJ-119 MCP confirmation strings and scope rules
 - **What:** Deletes and marked bulk tools need `confirm = "<tool>:<id>"` or `"<tool>:all"`; delete also needs write (or settings for dropdown/user deletes); every tool rechecks credential and scope.
 - **Why:** MCP.md "Permissions and safety".
-- **Where:** `mcp-tools.ts:251`–`260`.
+- **Where:** `mcp-tools.ts:72` (DELETE implies confirm), `:223`.
 - **Proof:** `server/mcp.test.ts`.
 
 #### PRJ-120 MCP safe output
 - **What:** Results pass an allowlist of fields (no contact data, serial/MAC, actor ids, storage paths); lists paged (limit 1–100) with total; contact and WiFi fields added back only for get/create/update project; user list reduced to id/role/status; audit to id/action/time; results over 250 KB refused.
 - **Why:** MCP.md; replit.md "WiFi Details".
-- **Where:** `mcp-tools.ts:156`–`195`, `:273`–`301`.
+- **Where:** `mcp-tools.ts:185` (`safeOutput`), `:249`–`301`.
 - **Proof:** `server/mcp.test.ts`, `project-wifi.test.ts`.
 
 #### PRJ-121 MCP file uploads/downloads
 - **What:** Upload tools take base64 (≤5 MiB, safe file name, allowed extension, PDF header for manuals, CSV ≤1,000 rows/100 columns, Excel ≤20 sheets with zip-bomb checks). Downloads return base64 ≤5 MiB. Exports ≤2,000 items; ZIP/migration ≤50 manuals.
 - **Why:** MCP.md "File controls".
-- **Where:** `server/mcp-files.ts`.
+- **Where:** `server/mcp-files.ts`, `server/mcp-tools.ts`.
 - **Proof:** `server/mcp.test.ts`.
 
 #### PRJ-122 MCP audit records
 - **What:** Each call records credential, tool, outcome and time only; auth failures recorded without hashes.
 - **Why:** MCP.md.
-- **Where:** `mcp-store.ts:54`.
+- **Where:** `server/mcp-store.ts` (audit insert), `server/mcp.ts:56`.
 - **Proof:** `server/mcp.test.ts`.
 
 #### PRJ-123 MCP error pass-through
@@ -849,19 +849,19 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 #### PRJ-124 Startup schema guards
 - **What:** At start the app creates missing tables/columns/indexes for D-Tools import, technician checklists, feature settings and MCP (additive, never drops).
-- **Why:** `dtools-import.ts:66` comment (deployments run no migration).
-- **Where:** `dtools-import.ts:74`, `feature-settings.ts:28`, `mcp-store.ts:11`.
+- **Why:** `dtools-import.ts:73` (`ensureDToolsImportSchema`) comments.
+- **Where:** `dtools-import.ts:73`, `feature-settings.ts:28`, `mcp-store.ts:11`.
 - **Proof:** Integration tests.
 
 #### PRJ-125 Backups folder never served
 - **What:** Any request path containing a `backups` segment returns 404 in dev and production.
 - **Why:** Inferred (Replit `backups/` folder holds data).
-- **Where:** `server/static.ts:14`, `server/vite.ts:33`.
+- **Where:** `server/static.ts:16`, `server/vite.ts:35`.
 - **Proof:** Server test.
 
 ## MCP tools
 
-All tools are registered in `server/mcp-tools.ts` (manifest lines 76–148, info tools 218–233). Server name `protech-projects`. 76 tools.
+All tools are registered in `server/mcp-tools.ts` (route tools lines 74–153, info tools 219–233). Server name `protech-projects`. 76 tools.
 
 | Tool | Scope (R/W) | What it does | Route |
 | --- | --- | --- | --- |

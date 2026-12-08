@@ -135,7 +135,7 @@ app reserves, moves and deducts stock through API-key webhooks.
 
 #### INV-009 Lock timeout setting
 - **What:** Admin picks the lock timeout in Settings; saved to `app_settings.lock_timeout_seconds`.
-- **Why:** replit.md "configurable timeout". Note: only the admin's open tab uses the new value; nobody else loads the saved value (audit A-INV-12).
+- **Why:** replit.md "configurable timeout". Note: only the admin's open tab uses the new value; nobody else loads the saved value (audit A-INV-10).
 - **Where:** `client/src/pages/settings.tsx:840-870`, `client/src/lib/edit-mode.tsx`.
 - **Proof:** Browser test.
 
