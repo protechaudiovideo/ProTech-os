@@ -3,7 +3,7 @@
 Repo `protechaudiovideo/protech-mission-control` @ 4e91164 · Replit app "Mission Control" (replId aed9730f-f6c6-4659-91d7-c4e7d1ecc3a4) · Template B
 Status: draft for Ben's review (Phase 0)
 
-Source note: written from the Replit current code. The GitHub snapshot matches it for all hand-written code (see `phase0/diff-mission-control.md`); where they differ, Replit wins.
+Source note: written from the Replit current code. The GitHub snapshot matches it for all hand-written code (see `phase0/diff-mission-control.md`); the only real difference is that Replit's `.replit` sets `ALLOWED_REPLIT_USER`, which the export removed. Replit wins.
 
 ## Summary
 
@@ -37,7 +37,7 @@ Schema: `lib/db/src/schema/mission-control.ts`, `lib/db/src/schema/tasks.ts`. Th
 
 | Service | Used for | Env var names | What replaces it in ProTech OS (plan §5) |
 | --- | --- | --- | --- |
-| Replit OIDC login (`https://replit.com/oidc`, PKCE) | Who is signed in | `REPL_ID` (platform), `ALLOWED_REPLIT_USER` | ProTech OS login + role/user permission for the Mission Control module |
+| Replit OIDC login (`https://replit.com/oidc`, PKCE) | Who is signed in | `REPL_ID` (platform), `ALLOWED_REPLIT_USER` (set on Replit in `.replit` `[userenv.shared]` to one user ID and one username; removed from the GitHub export) | ProTech OS login + role/user permission for the Mission Control module |
 | Grok webhook (outbound HTTPS POST) | Deliver answers and sync requests to Grok | `GROK_WEBHOOK_URL`, `GROK_WEBHOOK_KEY` | Same webhook, env vars in Vercel |
 | Machine push API (inbound bearer key) | Grok pushes questions/tasks and marks chat-answered questions | `MC_PUSH_KEY` | GrokBot token with a Mission Control scope (plan §5 "GrokBot") |
 | Optional token link | Fallback login by secret link `/k/<token>` | `MC_ACCESS_TOKEN`, `MC_TOKEN_LINK_ENABLED` | Ben decides (open question 2) |
@@ -377,3 +377,4 @@ None. Grok talks to Mission Control through the REST push API (MC-012, MC-017, M
 5. **Mission Control file vs app.** Notion rules send bot status lines to `mission-control-updates.md` (a file on the bot Mac), not to this app. Is that file meant to feed this app, or are they separate things that share a name?
 6. **S124 (texts after 12 hours) and S161 (plain language, grouped by client)** are enforced by Grok before pushing; the app only cleans codes for display. Should ProTech OS keep it that way (bot decides what to push) or check anything itself?
 7. **Mockup sandbox and dev TV preview.** Drop the `mockup-sandbox` artifact and the `/dev-preview/tv` route in ProTech OS (replace with test fixtures)?
+8. **Replit Agent notes.** Replit has three agent memory notes (`.agents/memory/MEMORY.md`, `external-answer-routing.md`, `preview-build-modes.md`) that are not in GitHub. They may explain how Grok routes answers. Should the build read them?

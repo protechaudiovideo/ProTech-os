@@ -149,7 +149,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Proof:** browser test with one package per status.
 
 #### TRK-015 Stats cards
-- **What:** Cards for deployed total, pending, shipped (in transit), out for delivery, delivered.
+- **What:** Five cards: Total Packages (deployed), Pending, In Transit, Out for Delivery, Delivered. On phones a tap on a card sets the status filter.
 - **Why:** design_guidelines.md "Dashboard Stats".
 - **Where:** `client/src/pages/home.tsx:617-631` (counts), `:736` (render), `client/src/components/stats-cards.tsx`.
 - **Proof:** same-data comparison of the numbers.
@@ -205,7 +205,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Proof:** server test with fake carrier: package + events created; duplicate → 400; Slack fake called once.
 
 #### TRK-026 Package detail sheet
-- **What:** Shows all package fields, a progress stepper (Ordered → Shipped → In Transit → Out for Delivery → Delivered), tracking history (toggle), and a map of events with coordinates.
+- **What:** Shows all package fields, a 4-step progress stepper (Ordered → In Transit → Out for Delivery → Delivered; red on exception; compact bar on cards), tracking history (toggle), and an OpenStreetMap map of events that have coordinates (no carrier integration fills coordinates today, so it shows "No location data available").
 - **Why:** design_guidelines.md "Package Detail Modal", "Progress Tracker".
 - **Where:** `client/src/components/package-detail.tsx`, `client/src/components/progress-tracker.tsx`, `client/src/components/delivery-map.tsx`; `server/routes.ts:494` (`GET /api/packages/:id`), `:1202` (`GET /api/packages/:id/events`).
 - **Proof:** browser test opens detail and toggles history.
@@ -361,7 +361,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 #### TRK-061 Full-size photo viewer
 - **What:** Tap a photo to open it large.
 - **Why:** Inferred.
-- **Where:** `client/src/contexts/photo-dialog-context.tsx`.
+- **Where:** `client/src/components/camera-capture.tsx` (`PhotoGallery`, thumbnails with delete and a large-view dialog), `client/src/pages/unassigned-photos.tsx` (enlarged photo with Link / Delete); `client/src/contexts/photo-dialog-context.tsx` only tracks whether a photo dialog is open so the detail sheet does not close under it.
 - **Proof:** browser test.
 
 ### Labels
