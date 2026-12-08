@@ -186,7 +186,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-021 Amazon order link stays in the browser
 - **What:** Amazon order links go through `/api/amazon-orders/:orderId/open`, which checks the `123-1234567-1234567` format and redirects to Amazon's order page with `nodl=1`.
-- **Why:** Code comment: opening Amazon directly "can trigger the native Amazon app through a universal link".
+- **Why:** Code comment: opening Amazon directly "can trigger the native Amazon app through a universal link"; Replit agent memory `.agents/memory/amazon-business-deep-links.md` (Amazon Business has no per-order deep link).
 - **Where:** `server/routes.ts:339-353`, `client/src/components/carrier-icon.tsx:98`.
 - **Proof:** server test: valid id → 302 to Amazon; bad id → 400.
 
@@ -456,7 +456,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-083 What mail is searched
 - **What:** Last 30 days, all folders including Spam and Trash, up to 100 messages from a broad query (Amazon's 3 senders; subjects shipped/shipping/shipment/tracking/delivery/"has shipped"/"is on its way"/"order confirmation"/"your order"/"track your"/"out for delivery"; FedEx; senders fedex, ups, usps, dhl, bestbuy, newegg, walmart, target, homedepot, lowes, bhphotovideo, snapav, adorama, crutchfield, monoprice, projectorscreen, parts-express, autonomic-controls, originacoustics, adiglobal). Plus separate searches for Origin (100), all Amazon mail (all pages) and B&H (all pages), merged without duplicates.
-- **Why:** Code comments "The broad query is capped, so search the vendor domain independently"; "Amazon must not compete with unrelated mail for the broad search's 100 slots". Notion: vendor mail is auto-trashed in Ben's Gmail, so scans must include Trash (SOP Orders Ledger, rule 6).
+- **Why:** Code comments "The broad query is capped, so search the vendor domain independently"; "Amazon must not compete with unrelated mail for the broad search's 100 slots". Replit agent memory `.agents/memory/vendor-fulfillment-emails.md` (Origin sales notices and B&H mail were missed by the capped search) and `email-scan-paths.md` (this inbox archives mail, so `in:anywhere` is required). Notion: vendor mail is auto-trashed in Ben's Gmail, so scans must include Trash (SOP Orders Ledger, rule 6).
 - **Where:** `server/gmail.ts:1874-1946`, `:1807-1872`, `server/gmail-transport.ts:105-124`.
 - **Proof:** existing tests `gmail.test.ts` (vendor discovery), `gmail-transport.test.ts` (Amazon paging).
 
@@ -530,13 +530,13 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-095 B&H Photo shipments
 - **What:** Mail from bhphoto.com / bhphotovideo.com whose subject mentions shipped, delivered or package. Tracking numbers from "Tracking #N: …" labels and `trackingNumber=` link parameters; carrier UPS for 1Z, FedEx for 12–22 digits, otherwise "other" (e.g. OnTrac). Item names from product links and the item table. Status delivered if the subject says delivered. Label "B&H Photo".
-- **Why:** Code comment "B&H is the shipment source even when the product itself is made by Ubiquiti".
+- **Why:** Code comment "B&H is the shipment source even when the product itself is made by Ubiquiti"; Replit agent memory `.agents/memory/vendor-fulfillment-emails.md` (real B&H shipments use `Tracking #1` with Fdx or OnTrac numbers; delivered mail uses package links).
 - **Where:** `server/gmail.ts:1206-1293`, `:1397-1402`, `server/vendor-labels.ts:16-24`.
 - **Proof:** existing tests in `gmail.test.ts` (shipped, delivered, OnTrac).
 
 #### TRK-096 Origin Acoustics fulfillment emails
 - **What:** Any `@originacoustics.com` sender with "fulfilled" in the subject or "tracking numbers:" in the body. Takes every 12–22 digit number in the tracking section as FedEx, P.O. from "PO # …", name "Origin Acoustics Package", label "Origin Acoustics".
-- **Why:** Code comment "Sales fulfillment notices contain one or more FedEx numbers directly in the body".
+- **Why:** Code comment "Sales fulfillment notices contain one or more FedEx numbers directly in the body"; Replit agent memory `.agents/memory/vendor-fulfillment-emails.md` (a two-number notice once yielded only the first number, and the PO swallowed the order summary).
 - **Where:** `server/gmail.ts:581-609`, `:2030-2055`; fixture `server/fixtures/origin-fulfillment-plural.html`.
 - **Proof:** existing tests in `gmail.test.ts`.
 
@@ -578,7 +578,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-103 Generic item name
 - **What:** If no vendor rule named the package, the scanner looks for explicit "Item/Product/Description:" lines, the line above SKU/UPC/MPN/Model/Brand lines, lines in "Items shipped / Shipment details / What's in this package" sections, and links followed by product metadata; keeps up to 5 names (comma-joined) and drops boilerplate, prices, dates and SKUs.
-- **Why:** Test name "generic shipment context extracts product names without a vendor-specific rule".
+- **Why:** Replit agent memory `.agents/memory/vendor-fulfillment-emails.md`: a Tri-State shipment showed its product beside SKU/brand/price but produced a nameless package; use a vendor-independent fallback instead of one-off parsers.
 - **Where:** `server/gmail.ts:1295-1379`, `:1755-1763`.
 - **Proof:** existing tests in `gmail.test.ts`.
 
@@ -598,19 +598,19 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-106 Create packages found in email (scheduled scan)
 - **What:** The background scan creates new packages with the mapped email status only: no carrier lookup at creation, no auto-archive, no events, no new-package Slack message, and only Amazon/Home Depot/Snap AV/Origin/B&H labels (not ADI). The carrier refresh step that follows fills status for non-delivered packages.
-- **Why:** Inferred; this differs from TRK-105 (see audit A-TRK-06 and Open questions).
+- **Why:** Not intended: Replit agent memory `.agents/memory/email-scan-paths.md` says the two paths "do NOT share code" and every rule must be applied to both (the "P.O. always blank" bug came from this). See audit A-TRK-06 and Open questions.
 - **Where:** `server/scheduler.ts:190-236`.
 - **Proof:** scan test through the scheduler path; same-data comparison with TRK-105 decides which behavior to keep.
 
 #### TRK-107 Update existing packages from email
 - **What:** Processed and canceled packages are never changed by a scan. Otherwise: status only moves forward (pending → in transit → out for delivery → delivered; scheduler also respects picked_up), estimated delivery filled if empty (Amazon: replaced), P.O. filled or repaired, name upgraded unless edited by hand.
-- **Why:** Code comment "Processed and canceled are user-controlled terminal states"; existing test "canceled and processed packages are protected from scan updates".
+- **Why:** Code comment "Processed and canceled are user-controlled terminal states"; Replit agent memory `.agents/memory/email-scan-paths.md` (a carrier "delivered" once turned a canceled package back to delivered and it reappeared in Deployed).
 - **Where:** `server/routes.ts:2126-2243`, `server/scheduler.ts:236-279`, `server/package-reconciliation.ts`.
 - **Proof:** existing test `package-reconciliation.test.ts` plus scan tests.
 
 #### TRK-108 Vendor auto-labels
 - **What:** Labels are created on first need with fixed colors: Amazon (#FF9900), Home Depot (#F96302), Snap AV (#0066CC), Origin Acoustics (#00897B), B&H Photo (#D71920), ADI (#1565C0). Origin and B&H labels are also applied to existing packages by name/subject ("Origin Acoustics", "B&H Photo") on every scan.
-- **Why:** replit.md "Auto-Labeling by Supplier" (it says "Amazon Shipment" in one place; the code uses "Amazon").
+- **Why:** replit.md "Auto-Labeling by Supplier" (it says "Amazon Shipment" in one place; the code uses "Amazon"). Replit agent memory `.agents/memory/vendor-fulfillment-emails.md`: vendor labels name the shipping source, not the product maker.
 - **Where:** `server/routes.ts:1702-1807`, `server/scheduler.ts:136-188`, `server/vendor-labels.ts:1-24`.
 - **Proof:** scan test: label names and colors.
 
