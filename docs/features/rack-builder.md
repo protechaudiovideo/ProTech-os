@@ -3,7 +3,7 @@
 Repo `protechaudiovideo/protech-rack-builder` @ e0fa549 · Replit app "ProTech Rack Builder" (replId 74de9b09-15dd-4e05-80c5-b48a3538fb73) · Template B
 Status: draft for Ben's review (Phase 0)
 
-Source basis: the Replit current code. The GitHub snapshot matches it except for one line: the D-Tools Cloud Basic credential is hardcoded on Replit and read from `DTOOLS_CLOUD_BASIC_AUTH` on GitHub (see RCK-086). GitHub also has a README.md that Replit does not. All paths below are relative to the repo root. `api/` means `artifacts/api-server/src/`, `web/` means `artifacts/rack-builder/src/`.
+Source basis: the Replit current code. Every file compared matches the GitHub snapshot except two deliberate edits: the D-Tools Cloud Basic credential is hardcoded on Replit and read from `DTOOLS_CLOUD_BASIC_AUTH` on GitHub (see RCK-086), and Replit's `.replit` sets `AUTH_MODE`/`VITE_AUTH_MODE=development-open` for the dev workspace (see RCK-007). GitHub also has a README.md that Replit does not. Details in the Phase 0 diff report. All paths below are relative to the repo root. `api/` means `artifacts/api-server/src/`, `web/` means `artifacts/rack-builder/src/`.
 
 ## Summary
 
@@ -114,7 +114,7 @@ Rack Builder is ProTech's internal tool for drawing equipment rack elevations (f
 #### RCK-007 Development open mode
 - **What:** With `AUTH_MODE=development-open` and not production, the API uses a fixed local admin "workspace" user and the web app skips Clerk (no landing, no sign-in, no Team page). Production can never enable it.
 - **Why:** replit.md: "The user has deferred login for now… Keep this open-access mode development-only." Code: "Explicit opt-in only. Production can never enable the cookie-free workspace." (`api/lib/policy.ts:10`).
-- **Where:** `api/lib/policy.ts:10-12`, `api/lib/auth.ts:18-33`, `web/lib/auth-mode.ts`, `web/App.tsx:244-274`.
+- **Where:** `api/lib/policy.ts:10-12`, `api/lib/auth.ts:18-33`, `web/lib/auth-mode.ts`, `web/App.tsx:244-274`; turned on for the Replit dev workspace by `[userenv.development]` in `.replit` (Replit only).
 - **Proof:** server test (`phase2.test.mjs` "development-open requires explicit opt-in"). In ProTech OS: replaced by OS dev login; keep the "never in production" rule.
 
 #### RCK-008 Account menu and role badge

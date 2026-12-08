@@ -199,7 +199,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 ### Adding and editing packages
 
 #### TRK-025 Add a package by hand
-- **What:** Form with tracking number, carrier (FedEx, UPS, USPS, Amazon, Other), optional name, P.O. and labels. Duplicate tracking numbers are refused. The app fetches carrier data at once; if none, it adds a "Package tracking started" event. Sends the new-package Slack message (source "Manual Entry") and logs `create`.
+- **What:** Form with tracking number (at least 5 characters), carrier (FedEx default, UPS, USPS, Amazon, Other), package name (required), P.O. (required) and one optional label. Duplicate tracking numbers are refused. The app fetches carrier data at once; if none, it adds a "Package tracking started" event. Sends the new-package Slack message (source "Manual Entry") and logs `create`.
 - **Why:** Training SOP: "search for the actual tracking number before Add Package. If new, use tracking number, verified carrier, a useful package name" (Notion "01 · Projects app setup…", https://app.notion.com/p/41bef63881a681cb8da9f01d0b27a283).
 - **Where:** `server/routes.ts:411-492` (`POST /api/packages`), `client/src/components/add-package-form.tsx:62-95`.
 - **Proof:** server test with fake carrier: package + events created; duplicate → 400; Slack fake called once.
@@ -315,7 +315,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Proof:** browser test; scan test: canceled package unchanged after a scan.
 
 #### TRK-049 Photo requirement setting for processing
-- **What:** Admin switch "photo required for processing" (default on).
+- **What:** Admin switch "Require photos for processing" (default on). The card text says "Packages need at least 2 photos to be processed".
 - **Why:** docs/mcp.md: processing "obeys the photo-requirement setting (default enabled)".
 - **Where:** `client/src/components/photo-requirements-settings.tsx`, `server/routes.ts:2386`. Enforced only by MCP (`server/mcp-operations.ts:43-46`); the web app and REST routes do not check it (see audit A-TRK-08).
 - **Proof:** MCP test: process without photo is refused when on, allowed when off.
@@ -347,7 +347,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Proof:** server test with Slack fake.
 
 #### TRK-059 Photos page (unassigned photos)
-- **What:** Take or upload photos without a package (optional notes), see all photos (unlinked + already on packages), assign an unlinked photo to an active package, delete one, or select many and delete (linked ones are removed from their package).
+- **What:** Page titled "Received Packages". Floating camera and gallery buttons take or upload photos without a package (`/photos?mode=camera` opens the camera at once). Tabs "All Photos" (unlinked + already on packages) and "Unlinked". Link an unlinked photo to an active (not archived) package, delete one, enlarge a photo, or select many / "Delete All" (linked ones are only removed from their package).
 - **Why:** Inferred: photograph boxes first, match them to packages later.
 - **Where:** `client/src/pages/unassigned-photos.tsx`, `server/routes.ts:1317-1419` (`GET/POST /api/unassigned-photos`, `PATCH/DELETE /api/unassigned-photos/:id`, `POST /api/unassigned-photos/:id/assign`).
 - **Proof:** browser test: upload, assign, photo moves to package and leaves the unlinked list.
@@ -691,7 +691,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Proof:** server test.
 
 #### TRK-123 Notification switches
-- **What:** Admin toggles: Slack master on/off, and out-for-delivery, delivered, pickup, archive, photo, processed, new-package. Each change is audited. The "archive" switch has no effect today (its sender is never called).
+- **What:** Admin toggles on the Settings screen: Slack master on/off, then Out for Delivery, Delivered, Pickup, Photo, Processed and New Package (shown only while the master is on; technicians see them disabled). Each change is audited. The API also accepts an "archive" switch that is not on screen and has no effect (its sender is never called).
 - **Why:** Inferred: control channel noise.
 - **Where:** `server/routes.ts:2357-2428` (`GET/PATCH /api/settings`), `server/slack.ts:11-52`, `client/src/components/notification-settings.tsx`.
 - **Proof:** server test: switch off → no Slack call.
@@ -838,7 +838,7 @@ All 35 tools, exact names (`server/mcp-tools.ts:83-119`, logic in `server/mcp-op
 
 ## Open questions for Ben
 
-1. **Photo requirement for processing.** The setting exists and MCP enforces it, but the web app and REST routes never check it, so techs can process without a photo even when it is on. The bulk-process toast also says "take at least 2 photos". Should ProTech OS enforce it in the app too?
+1. **Photo requirement for processing.** The setting exists and MCP enforces it (1 photo), but the web app and REST routes never check it, so techs can process without a photo even when it is on. The Settings card says "Packages need at least 2 photos to be processed" and the bulk-process toast says "take at least 2 photos". Should ProTech OS enforce it in the app too, and is the rule 1 photo or 2?
 2. **Two different email-import behaviors.** A scan started from the app (TRK-105) checks UPS/FedEx at once, auto-archives delivered packages, adds events, ADI labels and a "New Package Added" Slack message. The 15-minute background scan (TRK-106) does none of these. Which one is the intended behavior for the new scheduled job?
 3. **Hosting of the scheduler.** replit.md says ProTrack must run on a Reserved VM so the timer keeps running, but `.replit` deploys to `cloudrun` (autoscale). Is the keep-alive cron still pinging it today, and is the live app actually scanning every 15 minutes?
 4. **Gmail access.** replit.md and `.replit` say "Replit Gmail connector", but the code uses ProTech's own Google OAuth client (`GOOGLE_CLIENT_ID`) and stores tokens on the admin's user row. Which Google account is connected now (only that admin's mailbox is scanned)?
