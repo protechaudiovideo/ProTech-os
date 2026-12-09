@@ -1,0 +1,116 @@
+/*
+ * Fieldline design tokens — original system.
+ * Concept: "signal on paper" — warm architectural paper surfaces, ink text,
+ * a deep spruce primary and an amber signal for attention.
+ */
+.fl-root {
+  --fl-font-ui: 'Manrope Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fl-font-display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
+  --fl-font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+
+  --fl-paper: #f5f3ee;
+  --fl-paper-2: #ece9e1;
+  --fl-surface: #ffffff;
+  --fl-surface-2: #faf9f6;
+  --fl-surface-sunk: #f0ede6;
+  --fl-ink: #161a1f;
+  --fl-ink-2: #3c434c;
+  --fl-ink-3: #69717b;
+  --fl-ink-4: #9aa0a8;
+  --fl-line: #e2ded4;
+  --fl-line-strong: #cfc9bc;
+
+  --fl-primary: #11604f;
+  --fl-primary-hover: #0c4f41;
+  --fl-primary-ink: #ffffff;
+  --fl-primary-soft: #e3efe9;
+  --fl-primary-soft-ink: #0d4b3e;
+
+  --fl-signal: #c97a17;
+  --fl-signal-soft: #fbefd9;
+  --fl-signal-ink: #7a4706;
+
+  --fl-danger: #b4322a;
+  --fl-danger-soft: #fbe6e3;
+  --fl-danger-ink: #8a231d;
+  --fl-success: #2f7d3b;
+  --fl-success-soft: #e4f2e5;
+  --fl-success-ink: #215a2a;
+  --fl-info: #2c5d93;
+  --fl-info-soft: #e5eef8;
+  --fl-info-ink: #1f4570;
+  --fl-test: #6b3fa0;
+  --fl-test-soft: #efe7f8;
+  --fl-test-ink: #4f2c7a;
+
+  --fl-focus: #1a73e8;
+  --fl-shadow-1: 0 1px 2px rgb(22 26 31 / 0.06), 0 1px 1px rgb(22 26 31 / 0.04);
+  --fl-shadow-2: 0 4px 14px rgb(22 26 31 / 0.08), 0 1px 3px rgb(22 26 31 / 0.06);
+  --fl-shadow-3: 0 18px 50px rgb(22 26 31 / 0.18), 0 4px 12px rgb(22 26 31 / 0.08);
+
+  --fl-radius-s: 6px;
+  --fl-radius-m: 10px;
+  --fl-radius-l: 16px;
+  --fl-radius-pill: 999px;
+
+  --fl-space-1: 4px;
+  --fl-space-2: 8px;
+  --fl-space-3: 12px;
+  --fl-space-4: 16px;
+  --fl-space-5: 24px;
+  --fl-space-6: 32px;
+  --fl-space-7: 48px;
+  --fl-space-8: 64px;
+
+  --fl-text-xs: 0.75rem;
+  --fl-text-s: 0.8125rem;
+  --fl-text-m: 0.9375rem;
+  --fl-text-l: 1.0625rem;
+  --fl-text-xl: 1.375rem;
+  --fl-text-2xl: 1.875rem;
+  --fl-text-3xl: 2.5rem;
+
+  --fl-sidebar-w: 248px;
+  --fl-topbar-h: 60px;
+  --fl-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fl-dur: 160ms;
+  color-scheme: light;
+}
+.dark .fl-root {
+  --fl-paper: #0f1215;
+  --fl-paper-2: #151a1e;
+  --fl-surface: #171c21;
+  --fl-surface-2: #1b2127;
+  --fl-surface-sunk: #12161a;
+  --fl-ink: #e8eaec;
+  --fl-ink-2: #c3c8ce;
+  --fl-ink-3: #959ca5;
+  --fl-ink-4: #6a717a;
+  --fl-line: #2a3138;
+  --fl-line-strong: #3a434c;
+  --fl-primary: #3fae93;
+  --fl-primary-hover: #57c2a7;
+  --fl-primary-ink: #06221b;
+  --fl-primary-soft: #16302a;
+  --fl-primary-soft-ink: #9fdcca;
+  --fl-signal: #e6a24b;
+  --fl-signal-soft: #33260f;
+  --fl-signal-ink: #f2c98d;
+  --fl-danger: #ef7d73;
+  --fl-danger-soft: #3a1b18;
+  --fl-danger-ink: #f6b3ac;
+  --fl-success: #6cc47a;
+  --fl-success-soft: #19301c;
+  --fl-success-ink: #a9e0b1;
+  --fl-info: #79a9e0;
+  --fl-info-soft: #172739;
+  --fl-info-ink: #b4d0f0;
+  --fl-test: #b693e3;
+  --fl-test-soft: #2a1f3a;
+  --fl-test-ink: #d7c2f2;
+  --fl-focus: #7ab4ff;
+  --fl-shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --fl-shadow-2: 0 6px 18px rgb(0 0 0 / 0.45);
+  --fl-shadow-3: 0 22px 60px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}

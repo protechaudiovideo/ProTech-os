@@ -26,6 +26,12 @@ import SignTemplates from '@/pages/sign/templates';
 import SignContacts from '@/pages/sign/contacts';
 import SignSettings from '@/pages/sign/settings';
 import SignPage from '@/pages/sign/sign';
+import { lazy, Suspense } from 'react';
+
+// Proposals (Fieldline) is large (editor, Stripe, drag and drop): loaded when first opened.
+const ProposalsApp = lazy(() => import('@/pages/proposals/ProposalsApp'));
+const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
+const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
 function Routes() {
   const [location] = useLocation();
@@ -66,6 +72,9 @@ function SignedInRoutes({ location }: { location: string }) {
 
   const crm = (user.access.crm ?? 'none') !== 'none';
   const sign = (user.access.sign ?? 'none') !== 'none';
+  const proposals = (user.access.proposals ?? 'none') !== 'none';
+  // Fieldline's print-friendly proposal pages: no ProTech OS shell.
+  if (proposals && PROPOSALS_STANDALONE.test(location)) return <Suspense fallback={loadingProposals}><ProposalsApp standalone /></Suspense>;
   return (
     <AppShell>
       <Switch>
@@ -83,6 +92,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {sign && <Route path="/sign/templates"><SignLayout><SignTemplates /></SignLayout></Route>}
         {sign && <Route path="/sign/contacts"><SignLayout><SignContacts /></SignLayout></Route>}
         {sign && <Route path="/sign/settings"><SignLayout><SignSettings /></SignLayout></Route>}
+        <Route path="/m/proposals"><Redirect to="/proposals/overview" /></Route>
+        {proposals && <Route path="/proposals/*?"><Suspense fallback={loadingProposals}><ProposalsApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
         {crm && <Route path="/customers" component={CustomersPage} />}
         {crm && <Route path="/customers/:id">{(p) => <CustomerDetailPage key={p.id} id={p.id} />}</Route>}

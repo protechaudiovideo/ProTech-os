@@ -59,6 +59,9 @@ export function createApp(db: Db) {
   api.use('/intake', requireUser, intakeRoutes(db));
   api.use('/sign', requireUser, signRoutes(db));
   api.use('/proposals', requireUser, proposalsRoutes());
+  // Images uploaded in Proposals are stored as /api/assets/<id> inside proposals (Fieldline's paths, kept so
+  // its data moves over unchanged): serve those through the Proposals module too.
+  api.get('/assets/:id', requireUser, (req, _res, next) => { req.url = `/assets/${encodeURIComponent(req.params.id as string)}`; next(); }, proposalsRoutes());
   api.use('/crm', requireUser, crmRoutes(db), pipelineRoutes(db), crmAdminRoutes(db), customerLinkRoutes(db));
   api.use('/', requireUser, coreRoutes(db));
   api.use((_req, _res, next) => next(notFound()));

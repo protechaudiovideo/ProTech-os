@@ -52,7 +52,7 @@ function honoApp(): Hono<any> {
  */
 export function levelFor(method: string, path: string, body: unknown): Exclude<AccessLevel, 'none'> {
   if (method === 'GET' || method === 'HEAD') return 'view';
-  const command = (body as { command?: unknown } | undefined)?.command;
+  const command = (body as { command?: { type?: unknown } } | undefined)?.command?.type;
   if (path === '/workspace' && command === 'company.save') return 'manage';
   if (path.startsWith('/quickbooks/')) return 'manage';
   return 'edit';
@@ -104,8 +104,9 @@ export function proposalsRoutes(): Router {
       const url = `http://proposals.local/api${req.url === '/' ? '' : req.url}`;
       const request = new Request(url, { method: req.method, headers, body, ...(body && !isJson ? { duplex: 'half' } : {}) } as RequestInit);
       const response = await honoApp().fetch(request, { principal });
-      if (response.status < 400 && req.method !== 'GET' && req.method !== 'HEAD' && req.path === '/workspace') {
-        // Keep every Fieldline client tied to its CRM customer (plan §3: proposals hang off the customer).
+      if (response.status < 400 && req.method !== 'GET' && req.method !== 'HEAD') {
+        // Keep every Fieldline client tied to its CRM customer and its proposal history on the customer's
+        // timeline (plan §3: everything hangs off the customer).
         await linkClientsToCustomers(ctx, tenantId).catch((e) => ctx.log.warn('proposals.customer_link_failed', { message: e instanceof Error ? e.message : String(e) }));
       }
       res.status(response.status);

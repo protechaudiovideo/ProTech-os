@@ -1,0 +1,67 @@
+import { lazy } from 'react';
+import { Navigate, Link, type RouteObject } from 'react-router';
+import { AppShell, RequireAuth } from './components/AppShell';
+import { EmptyState } from './components/ui';
+
+const Overview = lazy(() => import('./pages/overview/Overview'));
+const Studio = lazy(() => import('./pages/studio/Studio'));
+const TranscriptDetail = lazy(() => import('./pages/studio/TranscriptDetail'));
+const ExampleProposal = lazy(() => import('./pages/studio/ExampleProposal'));
+const Opportunities = lazy(() => import('./pages/opportunities/Opportunities'));
+const QuotesDirectory = lazy(() => import('./pages/quotes/QuotesDirectory'));
+const QuoteEditor = lazy(() => import('./pages/quotes/QuoteEditor'));
+const QuotePreview = lazy(() => import('./pages/quotes/QuotePreview'));
+const PublicationView = lazy(() => import('./pages/proposal/PublicationView'));
+const Projects = lazy(() => import('./pages/projects/Projects'));
+const ProjectDetail = lazy(() => import('./pages/projects/ProjectDetail'));
+const Clients = lazy(() => import('./pages/clients/Clients'));
+const Catalog = lazy(() => import('./pages/catalog/Catalog'));
+const Payments = lazy(() => import('./pages/payments/Payments'));
+const Accounting = lazy(() => import('./pages/accounting/Accounting'));
+const AgentConnections = lazy(() => import('./pages/agents/AgentConnections'));
+const Settings = lazy(() => import('./pages/settings/Settings'));
+
+function NotFound() {
+  return (
+    <EmptyState title="Page not found" action={<Link className="btn btn-primary" to="/overview">Go to Overview</Link>}>
+      This link does not match a page in Proposals. The record may be in another workspace or the link may be mistyped.
+    </EmptyState>
+  );
+}
+
+// Fieldline's routes, under /proposals in ProTech OS (see ProposalsApp). Its own /login and /setup pages are
+// replaced by ProTech OS sign-in (D-07).
+export const routes: RouteObject[] = [
+  {
+    element: <RequireAuth />,
+    children: [
+      // Standalone, print-friendly views (no app chrome).
+      { path: '/proposal/:publicationId', element: <PublicationView /> },
+      { path: '/quotes/:quoteId/preview', element: <QuotePreview /> },
+      {
+        element: <AppShell />,
+        children: [
+          { path: '/', element: <Navigate to="/overview" replace /> },
+          { path: '/overview', element: <Overview /> },
+          { path: '/dashboard', element: <Navigate to="/overview" replace /> },
+          { path: '/studio', element: <Studio /> },
+          { path: '/assistant', element: <Navigate to="/studio" replace /> },
+          { path: '/studio/example', element: <ExampleProposal /> },
+          { path: '/studio/:transcriptId', element: <TranscriptDetail /> },
+          { path: '/opportunities', element: <Opportunities /> },
+          { path: '/quotes', element: <QuotesDirectory /> },
+          { path: '/quotes/:quoteId', element: <QuoteEditor /> },
+          { path: '/projects', element: <Projects /> },
+          { path: '/projects/:projectId', element: <ProjectDetail /> },
+          { path: '/clients', element: <Clients /> },
+          { path: '/catalog', element: <Catalog /> },
+          { path: '/payments', element: <Payments /> },
+          { path: '/accounting', element: <Accounting /> },
+          { path: '/agents', element: <AgentConnections /> },
+          { path: '/settings', element: <Settings /> },
+          { path: '*', element: <NotFound /> },
+        ],
+      },
+    ],
+  },
+];

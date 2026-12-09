@@ -1,0 +1,260 @@
+import './catalog-components.css';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { PRICING_STATUSES, PRICING_STATUS_LABELS, type PricingStatus } from '@shared/proposals/constants';
+import { centsToInput, parseUsdToCents } from '@shared/proposals/money';
+import type { Product, ProductInput } from '@shared/proposals/schemas';
+import { errorMessage, ApiError } from '../../lib/api';
+import { useCommand } from '../../lib/workspace';
+import { Banner, Button, Checkbox, Dialog, Field, Input, IssueList, Select, Textarea, useToast } from '../ui';
+import { ImageUpload } from './ImageUpload';
+
+interface FormState {
+  name: string;
+  sku: string;
+  manufacturer: string;
+  model: string;
+  category: string;
+  supplier: string;
+  supplierSku: string;
+  unit: string;
+  price: string;
+  cost: string;
+  laborHours: string;
+  taxable: boolean;
+  pricingStatus: PricingStatus;
+  description: string;
+  imageUrl: string;
+  sourceUrl: string;
+}
+
+function toForm(p?: Product | null): FormState {
+  return {
+    name: p?.name ?? '',
+    sku: p?.sku ?? '',
+    manufacturer: p?.manufacturer ?? '',
+    model: p?.model ?? '',
+    category: p?.category ?? '',
+    supplier: p?.supplier ?? '',
+    supplierSku: p?.supplierSku ?? '',
+    unit: p?.unit ?? 'ea',
+    price: p ? centsToInput(p.priceCents) : '',
+    cost: p ? centsToInput(p.costCents) : '',
+    laborHours: p ? String(p.laborHours) : '0',
+    taxable: p?.taxable ?? true,
+    pricingStatus: p?.pricingStatus ?? 'verified',
+    description: p?.description ?? '',
+    imageUrl: p?.imageUrl ?? '',
+    sourceUrl: p?.sourceUrl ?? '',
+  };
+}
+
+type Errors = Partial<Record<keyof FormState, string>>;
+
+function validate(f: FormState): { errors: Errors; input?: ProductInput } {
+  const errors: Errors = {};
+  if (!f.name.trim()) errors.name = 'Name is required.';
+  if (!f.sku.trim()) errors.sku = 'SKU / model number is required.';
+  let priceCents = 0;
+  let costCents = 0;
+  try {
+    priceCents = parseUsdToCents(f.price) ?? 0;
+  } catch (e) {
+    errors.price = (e as Error).message;
+  }
+  try {
+    costCents = parseUsdToCents(f.cost) ?? 0;
+  } catch (e) {
+    errors.cost = (e as Error).message;
+  }
+  const hours = Number(f.laborHours || '0');
+  if (!/^\d+(\.\d{1,3})?$/.test((f.laborHours || '0').trim()) || hours > 1000) errors.laborHours = 'Enter 0–1,000 hours (up to 3 decimals).';
+  if (f.pricingStatus === 'verified' && priceCents === 0 && !errors.price) errors.price = 'An approved product needs a selling price (or mark it Needs price).';
+  if (Object.keys(errors).length) return { errors };
+  return {
+    errors,
+    input: {
+      name: f.name.trim(),
+      sku: f.sku.trim(),
+      manufacturer: f.manufacturer.trim(),
+      model: f.model.trim(),
+      category: f.category.trim(),
+      supplier: f.supplier.trim(),
+      supplierSku: f.supplierSku.trim(),
+      unit: f.unit.trim() || 'ea',
+      priceCents,
+      costCents,
+      laborHours: hours,
+      taxable: f.taxable,
+      pricingStatus: f.pricingStatus,
+      description: f.description,
+      imageUrl: f.imageUrl,
+      sourceUrl: f.sourceUrl.trim(),
+    },
+  };
+}
+
+/** Add/edit product dialog. Product edits affect future quote insertions only. */
+export function ProductForm({
+  open,
+  onOpenChange,
+  product,
+  categories,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  product: Product | null;
+  categories: string[];
+  onSaved?: (id: string) => void;
+}) {
+  const [form, setForm] = useState<FormState>(() => toForm(product));
+  const [errors, setErrors] = useState<Errors>({});
+  const [serverError, setServerError] = useState<unknown>(null);
+  const { run, pending } = useCommand();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const listId = useMemo(() => `cat-${Math.random().toString(36).slice(2)}`, []);
+
+  useEffect(() => {
+    if (open) {
+      setForm(toForm(product));
+      setErrors({});
+      setServerError(null);
+    }
+  }, [open, product]);
+
+  const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const text = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => set(k, e.target.value as never);
+
+  const submit = async () => {
+    const { errors: errs, input } = validate(form);
+    setErrors(errs);
+    setServerError(null);
+    if (!input) return;
+    try {
+      const res = await run({ type: 'product.save', product: product ? { ...input, id: product.id } : input });
+      await qc.invalidateQueries({ queryKey: ['catalog'] });
+      toast.show({ kind: 'success', message: product ? 'Product saved. Existing proposals keep their own prices.' : 'Product added to your catalog.' });
+      onSaved?.(res.selectedId ?? '');
+      onOpenChange(false);
+    } catch (e) {
+      setServerError(e);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !pending && onOpenChange(o)}
+      wide
+      title={product ? `Edit ${product.name}` : 'Add product'}
+      description="Changes apply to future proposal lines only; saved proposals keep their own copies."
+      footer={
+        <>
+          <Button onClick={() => onOpenChange(false)} disabled={pending}>
+            Cancel
+          </Button>
+          <Button variant="primary" pending={pending} onClick={submit}>
+            {product ? 'Save product' : 'Add product'}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="stack-l"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+        noValidate
+      >
+        {!!serverError && (
+          <Banner kind="danger" title="The product was not saved">
+            {errorMessage(serverError)}
+            {serverError instanceof ApiError && <IssueList error={serverError} />}
+          </Banner>
+        )}
+        <div className="grid-2">
+          <Field label="Product name" error={errors.name}>
+            {(p) => <Input {...p} value={form.name} onChange={text('name')} maxLength={180} />}
+          </Field>
+          <Field label="SKU / model number" error={errors.sku}>
+            {(p) => <Input {...p} className="mono" value={form.sku} onChange={text('sku')} maxLength={80} />}
+          </Field>
+          <Field label="Manufacturer">{(p) => <Input {...p} value={form.manufacturer} onChange={text('manufacturer')} maxLength={180} />}</Field>
+          <Field label="Model (display)">{(p) => <Input {...p} value={form.model} onChange={text('model')} maxLength={80} />}</Field>
+          <Field label="Category">
+            {(p) => (
+              <>
+                <Input {...p} list={listId} value={form.category} onChange={text('category')} maxLength={100} />
+                <datalist id={listId}>
+                  {categories.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+              </>
+            )}
+          </Field>
+          <Field label="Unit" hint="e.g. ea, pair, ft">
+            {(p) => <Input {...p} value={form.unit} onChange={text('unit')} maxLength={40} />}
+          </Field>
+        </div>
+
+        <fieldset className="cat-fieldset">
+          <legend>Pricing (USD)</legend>
+          <div className="grid-4">
+            <Field label="Selling price" error={errors.price}>
+              {(p) => (
+                <div className="input-affix">
+                  <span className="affix">$</span>
+                  <Input {...p} inputMode="decimal" className="num" value={form.price} onChange={text('price')} />
+                </div>
+              )}
+            </Field>
+            <Field label="Unit cost" hint="Internal only" error={errors.cost}>
+              {(p) => (
+                <div className="input-affix">
+                  <span className="affix">$</span>
+                  <Input {...p} inputMode="decimal" className="num" value={form.cost} onChange={text('cost')} />
+                </div>
+              )}
+            </Field>
+            <Field label="Install hours / unit" error={errors.laborHours}>
+              {(p) => <Input {...p} inputMode="decimal" className="num" value={form.laborHours} onChange={text('laborHours')} />}
+            </Field>
+            <Field label="Price status" hint="Agents only use approved or sample prices">
+              {(p) => (
+                <Select {...p} value={form.pricingStatus} onChange={text('pricingStatus')}>
+                  {PRICING_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {PRICING_STATUS_LABELS[s]}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </div>
+          <Checkbox label="Taxable (uncheck for tax-exempt)" checked={form.taxable} onChange={(e) => set('taxable', e.target.checked)} />
+        </fieldset>
+
+        <div className="grid-2">
+          <Field label="Supplier / distributor">{(p) => <Input {...p} value={form.supplier} onChange={text('supplier')} maxLength={180} />}</Field>
+          <Field label="Supplier SKU">{(p) => <Input {...p} className="mono" value={form.supplierSku} onChange={text('supplierSku')} maxLength={80} />}</Field>
+        </div>
+
+        <Field label="Customer description" hint="Shown on proposals.">
+          {(p) => <Textarea {...p} rows={3} value={form.description} onChange={text('description')} maxLength={3000} />}
+        </Field>
+
+        <div className="grid-2">
+          <ImageUpload label="Device photo" value={form.imageUrl} onChange={(v) => set('imageUrl', v)} alt={form.name || 'Product photo'} />
+          <Field label="Official product page" hint="HTTPS link recording where the photo and specs came from.">
+            {(p) => <Input {...p} type="url" value={form.sourceUrl} onChange={text('sourceUrl')} placeholder="https://" />}
+          </Field>
+        </div>
+        <button type="submit" hidden />
+      </form>
+    </Dialog>
+  );
+}

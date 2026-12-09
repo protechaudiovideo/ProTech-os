@@ -1,0 +1,56 @@
+/*
+ * Proposals (Fieldline) inside ProTech OS. Layout and components stay Fieldline's (plan §1); the base colours
+ * and fonts follow the ProTech theme, light and dark, like the other modules. Fieldline's own status colours
+ * (signal, success, info, test) are kept.
+ */
+.fl-root,
+.dark .fl-root {
+  --fl-font-ui: var(--app-font-sans);
+  --fl-font-display: var(--app-font-sans);
+  --fl-font-mono: var(--app-font-mono);
+  --fl-paper: hsl(var(--background));
+  --fl-paper-2: hsl(var(--muted));
+  --fl-surface: hsl(var(--card));
+  --fl-surface-2: hsl(var(--muted) / 0.5);
+  --fl-surface-sunk: hsl(var(--muted));
+  --fl-ink: hsl(var(--foreground));
+  --fl-ink-2: hsl(var(--foreground) / 0.8);
+  --fl-ink-3: hsl(var(--muted-foreground));
+  --fl-ink-4: hsl(var(--muted-foreground) / 0.75);
+  --fl-line: hsl(var(--border));
+  --fl-line-strong: hsl(var(--foreground) / 0.2);
+  --fl-primary: hsl(var(--primary));
+  --fl-primary-hover: hsl(var(--primary) / 0.88);
+  --fl-primary-ink: hsl(var(--primary-foreground));
+  --fl-primary-soft: hsl(var(--primary) / 0.12);
+  --fl-primary-soft-ink: hsl(var(--primary));
+  --fl-danger: hsl(var(--destructive));
+  --fl-danger-soft: hsl(var(--destructive) / 0.12);
+  --fl-danger-ink: hsl(var(--destructive));
+  --fl-focus: hsl(var(--ring));
+}
+
+/* Inside the ProTech OS shell: fill the main area under its 3.5rem header instead of the whole window. */
+.fl-root.fl-in-shell {
+  margin: -1rem;
+  background: var(--fl-paper);
+  color: var(--fl-ink);
+}
+@media (min-width: 640px) {
+  .fl-root.fl-in-shell {
+    margin: -1.5rem;
+  }
+}
+.fl-root.fl-in-shell .shell {
+  min-height: calc(100dvh - 3.5rem);
+}
+.fl-root.fl-in-shell .sidebar {
+  top: 3.5rem;
+  height: calc(100dvh - 3.5rem);
+}
+.fl-root.fl-in-shell .topbar {
+  top: 3.5rem;
+}
+.fl-root.fl-standalone {
+  min-height: 100dvh;
+}

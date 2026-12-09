@@ -1,0 +1,607 @@
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowLeft,
+  Bot,
+  CopyPlus,
+  Eye,
+  FileStack,
+  FolderKanban,
+  Lock,
+  MoreHorizontal,
+  Mic,
+  RotateCcw,
+  Save,
+  Sparkles,
+  ThumbsDown,
+  Trophy,
+  Clipboard,
+  Printer,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
+import { compareDateOnly, formatDateOnly } from '@shared/proposals/dates';
+import { formatCents } from '@shared/proposals/money';
+import { LineEditor } from '../../components/quote/LineEditor';
+import { QuoteStatusBadge, StageBadge } from '../../components/StatusBadges';
+import { Banner, Button, ConfirmDialog, Dialog, EmptyState, Field, Input, IssueList, Menu, Select, Tabs, Textarea, useToast } from '../../components/ui';
+import { errorMessage } from '../../lib/api';
+import { buildAgentHandoff } from '../../lib/quoteView';
+import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
+import { publicationsKey } from '../../components/proposal/api';
+import { OverviewSection, PlansSection, TermsSection, TotalsPanel } from './editor/sections';
+import { ReviewTab } from './editor/ReviewTab';
+import { useQuoteDraft } from './editor/useQuoteDraft';
+import './editor/editor.css';
+
+type TabId = 'overview' | 'quoting' | 'terms' | 'plans' | 'review';
+const TABS: { id: TabId; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'quoting', label: 'Quoting' },
+  { id: 'terms', label: 'Scope & terms' },
+  { id: 'plans', label: 'Service plans' },
+  { id: 'review', label: 'Review' },
+];
+
+export default function QuoteEditor() {
+  const { quoteId = '' } = useParams();
+  const ws = useWs();
+  const quote = ws.quotes.find((q) => q.id === quoteId);
+  if (!quote) {
+    return (
+      <EmptyState
+        title="Proposal not found"
+        action={
+          <Link className="btn btn-primary" to="/quotes">
+            Back to proposals
+          </Link>
+        }
+      >
+        This proposal does not exist in your workspace, or the link is mistyped.
+      </EmptyState>
+    );
+  }
+  return <Editor key={quote.id} quoteId={quote.id} />;
+}
+
+function Editor({ quoteId }: { quoteId: string }) {
+  const ws = useWs();
+  const idx = useMemo(() => indexWorkspace(ws), [ws]);
+  const quote = idx.quotes.get(quoteId)!;
+  const opportunity = idx.opportunities.get(quote.opportunityId) ?? null;
+  const client = opportunity ? idx.clients.get(opportunity.clientId) ?? null : null;
+  const project = idx.projectByQuote.get(quote.id) ?? null;
+  const oppProject = opportunity ? idx.projectByOpportunity.get(opportunity.id) ?? null : null;
+  const { draft, setDraft, dirty, save, saving, saveError, conflict, discard, validation } = useQuoteDraft(quote, ws);
+  const { run, pending: commandPending } = useCommand();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const tab = (TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'quoting') as TabId;
+  const setTab = (t: TabId) => setParams((p) => {
+    const n = new URLSearchParams(p);
+    n.set('tab', t);
+    return n;
+  }, { replace: true });
+
+  const [dialog, setDialog] = useState<null | 'version' | 'template' | 'agent' | 'decline' | 'reopen' | 'win'>(null);
+  const locked = quote.status !== 'open' || opportunity?.stage === 'won' || opportunity?.stage === 'lost';
+  const expired = !!quote.expiresOn && compareDateOnly(quote.expiresOn, ws.today) < 0;
+  const totals = validation.totals;
+
+  // Unsaved-changes guard: in-app navigation and browser unload.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    if (!dirty) return;
+    const onUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [dirty]);
+
+  const doSave = async () => {
+    const ok = await save();
+    if (ok) {
+      toast.show({ kind: 'success', message: `Saved ${quote.number} v${quote.version}.` });
+      void qc.invalidateQueries({ queryKey: publicationsKey(quote.id) });
+    }
+    return ok;
+  };
+
+  const createProposal = async () => {
+    if (dirty) {
+      const ok = await doSave();
+      if (!ok) return;
+    }
+    setTab('review');
+  };
+
+  const saveState = saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'All changes saved';
+
+  return (
+    <div className="qe">
+      <nav aria-label="Breadcrumb" className="qe-crumbs small">
+        <Link to="/quotes">
+          <ArrowLeft size={14} aria-hidden /> Proposals
+        </Link>
+        {opportunity && (
+          <>
+            <span aria-hidden>/</span>
+            <Link to={`/opportunities?focus=${opportunity.id}`}>{opportunity.name}</Link>
+          </>
+        )}
+      </nav>
+
+      <header className="qe-head">
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <span className="mono small muted">
+              {quote.number} · v{quote.version}
+            </span>
+            <QuoteStatusBadge status={quote.status} expired={expired} />
+            {opportunity && <StageBadge stage={opportunity.stage} />}
+          </div>
+          <h1 className="qe-title">{draft.title}</h1>
+          <div className="small muted">
+            {client?.name ?? 'Unknown client'}
+            {client?.contact ? ` · ${client.contact}` : ''} · valid through {formatDateOnly(draft.expiresOn) || '—'}
+            {quote.parentQuoteId && (
+              <>
+                {' · '}
+                <Link to={`/quotes/${quote.parentQuoteId}`}>previous version</Link>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="qe-head-actions">
+          <span className={`qe-savestate ${dirty ? 'is-dirty' : ''}`} role="status" aria-live="polite">
+            {saveState}
+          </span>
+          {!locked && (
+            <Button icon={<Save aria-hidden />} onClick={() => void doSave()} pending={saving} disabled={!dirty} variant={dirty ? 'default' : 'ghost'}>
+              Save
+            </Button>
+          )}
+          {!locked && (
+            <Button variant="primary" icon={<Sparkles aria-hidden />} onClick={() => void createProposal()} pending={saving}>
+              Create proposal
+            </Button>
+          )}
+          {quote.status === 'accepted' && !project && !oppProject && (
+            <Button variant="primary" icon={<Trophy aria-hidden />} onClick={() => setDialog('win')}>
+              Create project
+            </Button>
+          )}
+          {(project || oppProject) && (
+            <Link className="btn btn-primary" to={`/projects/${(project ?? oppProject)!.id}`}>
+              <FolderKanban aria-hidden /> Open project
+            </Link>
+          )}
+          <Menu
+            trigger={<Button iconOnly aria-label="More proposal actions" icon={<MoreHorizontal aria-hidden />} />}
+            items={[
+              { label: 'Preview & print', icon: <Eye aria-hidden />, onSelect: () => navigate(`/quotes/${quote.id}/preview`) },
+              { label: 'Print / Save PDF', icon: <Printer aria-hidden />, onSelect: () => navigate(`/quotes/${quote.id}/preview?print=1`) },
+              { label: 'New version…', icon: <CopyPlus aria-hidden />, onSelect: () => setDialog('version'), disabled: opportunity?.stage === 'won' || opportunity?.stage === 'lost' },
+              { label: 'Save as template…', icon: <FileStack aria-hidden />, onSelect: () => setDialog('template') },
+              { label: 'Ask a connected agent…', icon: <Bot aria-hidden />, onSelect: () => setDialog('agent'), disabled: quote.status !== 'open' },
+              ...(quote.sourceTranscriptId ? [{ label: 'Open source transcript', icon: <Mic aria-hidden />, onSelect: () => navigate(`/studio/${quote.sourceTranscriptId}`) }] : []),
+              ...(quote.status === 'presented' ? [{ label: 'Mark declined…', icon: <ThumbsDown aria-hidden />, onSelect: () => setDialog('decline'), separatorBefore: true }] : []),
+              ...(quote.status === 'presented' || quote.status === 'declined'
+                ? [{ label: 'Reopen for editing…', icon: <RotateCcw aria-hidden />, onSelect: () => setDialog('reopen'), disabled: opportunity?.stage === 'won' || opportunity?.stage === 'lost' }]
+                : []),
+            ]}
+          />
+        </div>
+      </header>
+
+      {locked && (
+        <Banner kind="info" title={<span className="row" style={{ gap: 6 }}><Lock size={14} aria-hidden /> This proposal is locked</span>}>
+          {quote.status === 'accepted'
+            ? 'Accepted proposals cannot change. Create a new version for a revised offer, or use a project change order once a project exists.'
+            : quote.status === 'presented'
+              ? 'It was recorded as Presented. Reopen it to edit (snapshots are kept), mark it declined, or record approval from the Review tab.'
+              : quote.status === 'declined'
+                ? 'It was marked Declined. Reopen it to edit, or create a new version.'
+                : opportunity?.stage === 'won'
+                  ? 'The opportunity is Won. Use project change orders for scope changes.'
+                  : 'The opportunity is Lost. Reopen the opportunity before editing.'}
+        </Banner>
+      )}
+      {conflict && (
+        <Banner
+          kind="danger"
+          title="This proposal changed elsewhere"
+          action={
+            <Button size="s" onClick={discard}>
+              Discard my draft & load latest
+            </Button>
+          }
+        >
+          Another tab or a connected agent saved a newer version while you were editing. Your unsaved draft is still shown, but saving it would overwrite reviewed changes, so Fieldline will refuse. Copy anything you need, then load the latest version and re-apply your edits.
+        </Banner>
+      )}
+      {!!saveError && !conflict && (
+        <Banner kind="danger" title="Not saved">
+          {errorMessage(saveError)}
+          <IssueList error={saveError} />
+        </Banner>
+      )}
+      {expired && quote.status !== 'accepted' && (
+        <Banner kind="warn">This proposal expired on {formatDateOnly(quote.expiresOn, 'long')}. Update “Valid through” on the Overview tab before presenting it.</Banner>
+      )}
+
+      <Tabs tabs={TABS.map((t) => ({ id: t.id, label: t.id === 'review' && validation.issues.length ? `${t.label} (${validation.issues.length})` : t.label }))} value={tab} onChange={setTab} label="Proposal sections" />
+
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="qe-panel" tabIndex={-1}>
+        {tab === 'overview' && <OverviewSection draft={draft} setDraft={setDraft} totals={totals} disabled={locked} client={client} opportunity={opportunity} />}
+        {tab === 'quoting' && (
+          <div className="qe-quoting">
+            <div style={{ minWidth: 0 }}>
+              <LineEditor
+                lines={draft.lines}
+                onChange={(lines) => setDraft((d) => ({ ...d, lines }))}
+                totals={totals}
+                rates={{ laborRateCents: draft.laborRateCents, laborCostCents: draft.laborCostCents }}
+                disabled={locked}
+                viewKey={quote.id}
+              />
+              {validation.issues.some((i) => i.path === 'lines' || i.path.startsWith('lines.')) && (
+                <Banner kind="danger" title="Line issues">
+                  <ul className="qe-issues">
+                    {validation.issues
+                      .filter((i) => i.path === 'lines' || i.path.startsWith('lines.'))
+                      .slice(0, 6)
+                      .map((i, n) => (
+                        <li key={n}>{i.message}</li>
+                      ))}
+                  </ul>
+                </Banner>
+              )}
+            </div>
+            <aside className="qe-aside">
+              <div className="card card-pad">
+                <TotalsPanel totals={totals} draft={draft} compact />
+              </div>
+            </aside>
+          </div>
+        )}
+        {tab === 'terms' && <TermsSection draft={draft} setDraft={setDraft} disabled={locked} totals={totals} />}
+        {tab === 'plans' && <PlansSection plans={draft.supportPlans} disabled={locked} onChange={(supportPlans) => setDraft((d) => ({ ...d, supportPlans }))} />}
+        {tab === 'review' && (
+          <ReviewTab quote={quote} draft={draft} dirty={dirty} validation={validation} ws={ws} client={client} opportunity={opportunity} onSave={doSave} saving={saving} />
+        )}
+      </div>
+
+      {/* Sticky footer total on narrow screens */}
+      <div className="qe-mobilebar">
+        <span className="small muted">{saveState}</span>
+        <strong className="money">{totals ? formatCents(totals.totalCents) : '—'}</strong>
+        {!locked && (
+          <Button size="s" variant="primary" pending={saving} disabled={!dirty} onClick={() => void doSave()}>
+            Save
+          </Button>
+        )}
+      </div>
+
+      {/* ---------------------------------------------------------------- dialogs */}
+      <Dialog
+        open={blocker.state === 'blocked'}
+        onOpenChange={(o) => !o && blocker.state === 'blocked' && blocker.reset()}
+        title="Leave without saving?"
+        description="Your unsaved changes to this proposal will be lost."
+        footer={
+          <>
+            <Button onClick={() => blocker.state === 'blocked' && blocker.reset()}>Stay</Button>
+            <Button
+              onClick={async () => {
+                if (blocker.state !== 'blocked') return;
+                const ok = await save();
+                if (ok) blocker.proceed();
+              }}
+              pending={saving}
+            >
+              Save and leave
+            </Button>
+            <Button variant="danger" onClick={() => blocker.state === 'blocked' && blocker.proceed()}>
+              Discard changes
+            </Button>
+          </>
+        }
+      />
+
+      <NewVersionDialog
+        open={dialog === 'version'}
+        onOpenChange={(o) => setDialog(o ? 'version' : null)}
+        dirty={dirty}
+        onCreate={async (note) => {
+          const res = await run({ type: 'quote.duplicate', quoteId: quote.id, revisionNote: note });
+          toast.show({ kind: 'success', message: 'New version created as an Open draft. The previous version is unchanged.' });
+          if (res.selectedId) navigate(`/quotes/${res.selectedId}?tab=quoting`);
+        }}
+      />
+      <TemplateDialog
+        open={dialog === 'template'}
+        onOpenChange={(o) => setDialog(o ? 'template' : null)}
+        dirty={dirty}
+        templates={ws.templates}
+        defaultName={draft.title}
+        onSave={async (name, description, templateId) => {
+          await run({ type: 'template.save', quoteId: quote.id, name, description, ...(templateId ? { templateId } : {}) });
+          toast.show({ kind: 'success', message: `Template “${name}” saved from the saved proposal. Customer identity and approvals are not included.` });
+        }}
+      />
+      <AgentHandoffDialog
+        open={dialog === 'agent'}
+        onOpenChange={(o) => setDialog(o ? 'agent' : null)}
+        dirty={dirty}
+        quote={{ id: quote.id, number: quote.number, version: quote.version, sourceTranscriptId: quote.sourceTranscriptId }}
+      />
+      <ConfirmDialog
+        open={dialog === 'decline'}
+        onOpenChange={(o) => setDialog(o ? 'decline' : null)}
+        title="Mark this proposal declined?"
+        body="Records that the client declined this version. Its snapshots are kept, and you can reopen it or create a new version later."
+        confirmLabel="Mark declined"
+        danger
+        onConfirm={async () => {
+          await run({ type: 'quote.transition', quoteId: quote.id, to: 'declined' });
+          void qc.invalidateQueries({ queryKey: publicationsKey(quote.id) });
+          toast.show({ kind: 'success', message: `${quote.number} marked Declined.` });
+        }}
+      />
+      <ConfirmDialog
+        open={dialog === 'reopen'}
+        onOpenChange={(o) => setDialog(o ? 'reopen' : null)}
+        title="Reopen for editing?"
+        body="The proposal returns to Open so you can change it. Existing fixed snapshots stay unchanged; present it again when ready."
+        confirmLabel="Reopen"
+        onConfirm={async () => {
+          await run({ type: 'quote.transition', quoteId: quote.id, to: 'open' });
+          void qc.invalidateQueries({ queryKey: publicationsKey(quote.id) });
+          toast.show({ kind: 'success', message: `${quote.number} reopened for editing.` });
+        }}
+      />
+      <ConfirmDialog
+        open={dialog === 'win'}
+        onOpenChange={(o) => setDialog(o ? 'win' : null)}
+        title="Create a project and mark the opportunity Won?"
+        body={
+          <>
+            Creates one project from this accepted proposal with its selected lines, the accepted total of{' '}
+            <strong className="money">{totals ? formatCents(totals.totalCents) : '—'}</strong>, and the original payment schedule. Later scope changes use change orders.
+          </>
+        }
+        confirmLabel="Create project"
+        onConfirm={async () => {
+          const res = await run({ type: 'opportunity.win', quoteId: quote.id });
+          toast.show({ kind: 'success', message: 'Project created and opportunity marked Won.' });
+          if (res.selectedId) navigate(`/projects/${res.selectedId}`);
+        }}
+      />
+      {commandPending && <span className="sr-only">Working…</span>}
+    </div>
+  );
+}
+
+function NewVersionDialog({ open, onOpenChange, onCreate, dirty }: { open: boolean; onOpenChange: (o: boolean) => void; onCreate: (note: string) => Promise<void>; dirty: boolean }) {
+  const [note, setNote] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (pending) return;
+        if (o) {
+          setNote('');
+          setError(null);
+        }
+        onOpenChange(o);
+      }}
+      title="Create a new version"
+      description="Copies the saved content into an independent Open draft with a fresh expiry. Approvals, snapshots and transcript links are not copied."
+      footer={
+        <>
+          <Button onClick={() => onOpenChange(false)} disabled={pending}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            pending={pending}
+            onClick={async () => {
+              setPending(true);
+              setError(null);
+              try {
+                await onCreate(note.trim());
+                onOpenChange(false);
+              } catch (e) {
+                setError(e);
+              } finally {
+                setPending(false);
+              }
+            }}
+          >
+            Create version
+          </Button>
+        </>
+      }
+    >
+      <div className="stack">
+        {dirty && <Banner kind="warn">You have unsaved changes. The new version copies the last saved content, not your unsaved edits.</Banner>}
+        <Field label="Revision note" hint="Shown to the client on the new version — what changed and why.">
+          {(p) => <Textarea {...p} rows={3} maxLength={3000} value={note} onChange={(e) => setNote(e.target.value)} />}
+        </Field>
+        {!!error && <Banner kind="danger">{errorMessage(error)}</Banner>}
+      </div>
+    </Dialog>
+  );
+}
+
+function TemplateDialog({
+  open,
+  onOpenChange,
+  onSave,
+  templates,
+  defaultName,
+  dirty,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onSave: (name: string, description: string, templateId?: string) => Promise<void>;
+  templates: { id: string; name: string; description: string }[];
+  defaultName: string;
+  dirty: boolean;
+}) {
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [templateId, setTemplateId] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (pending) return;
+        if (o) {
+          setName(defaultName);
+          setDescription('');
+          setTemplateId('');
+          setError(null);
+        }
+        onOpenChange(o);
+      }}
+      title="Save as template"
+      description="Keeps lines, prices, labor, taxes, adjustments, scope, terms, presentation, payment schedule and support plans. Never includes the client, opportunity, approvals or transcript links."
+      footer={
+        <>
+          <Button onClick={() => onOpenChange(false)} disabled={pending}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            pending={pending}
+            disabled={!name.trim()}
+            onClick={async () => {
+              setPending(true);
+              setError(null);
+              try {
+                await onSave(name.trim(), description.trim(), templateId || undefined);
+                onOpenChange(false);
+              } catch (e) {
+                setError(e);
+              } finally {
+                setPending(false);
+              }
+            }}
+          >
+            {templateId ? 'Update template' : 'Save template'}
+          </Button>
+        </>
+      }
+    >
+      <div className="stack">
+        {dirty && <Banner kind="warn">Templates are created from the saved proposal. Save first to include your latest edits.</Banner>}
+        {templates.length > 0 && (
+          <Field label="Save to">
+            {(p) => (
+              <Select
+                {...p}
+                value={templateId}
+                onChange={(e) => {
+                  setTemplateId(e.target.value);
+                  const t = templates.find((x) => x.id === e.target.value);
+                  if (t) {
+                    setName(t.name);
+                    setDescription(t.description);
+                  }
+                }}
+              >
+                <option value="">A new template</option>
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    Replace “{t.name}”
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+        <Field label="Template name">{(p) => <Input {...p} value={name} maxLength={180} onChange={(e) => setName(e.target.value)} />}</Field>
+        <Field label="Description">{(p) => <Textarea {...p} rows={2} maxLength={3000} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
+        {!!error && <Banner kind="danger">{errorMessage(error)}</Banner>}
+      </div>
+    </Dialog>
+  );
+}
+
+function AgentHandoffDialog({
+  open,
+  onOpenChange,
+  dirty,
+  quote,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  dirty: boolean;
+  quote: { id: string; number: string; version: number; sourceTranscriptId: string | null };
+}) {
+  const [request, setRequest] = useState('');
+  const [copied, setCopied] = useState<null | 'ok' | 'fail'>(null);
+  const text = request.trim() ? buildAgentHandoff({ quoteId: quote.id, number: quote.number, version: quote.version, sourceTranscriptId: quote.sourceTranscriptId, request }) : '';
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) {
+          setRequest('');
+          setCopied(null);
+        }
+        onOpenChange(o);
+      }}
+      wide
+      title="Ask a connected agent to change this proposal"
+      description="Fieldline prepares an instruction for an external agent you have connected through MCP (for example Claude Code or Codex). Nothing is changed until that agent saves a draft, which you then review here."
+      footer={
+        <>
+          <Button onClick={() => onOpenChange(false)}>Close</Button>
+          <Button
+            variant="primary"
+            icon={<Clipboard aria-hidden />}
+            disabled={!text || dirty}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(text);
+                setCopied('ok');
+              } catch {
+                setCopied('fail');
+              }
+            }}
+          >
+            Copy instruction
+          </Button>
+        </>
+      }
+    >
+      <div className="stack">
+        {dirty && <Banner kind="warn" title="Save first">The agent reads the saved proposal. Save your local changes before handing off, or they would be overwritten or ignored.</Banner>}
+        <Field label="What should change?" hint="Example: “Add a second Sonos Amp for the patio and remove the kitchen ceiling speakers.”">
+          {(p) => <Textarea {...p} rows={3} maxLength={2000} value={request} disabled={dirty} onChange={(e) => setRequest(e.target.value)} />}
+        </Field>
+        {text && (
+          <Field label="Instruction to paste into your agent">
+            {(p) => <Textarea {...p} className="mono" rows={12} readOnly value={text} onFocus={(e) => e.currentTarget.select()} />}
+          </Field>
+        )}
+        {copied === 'ok' && <Banner kind="success">Copied. Paste it into your connected agent; this is not an executed edit.</Banner>}
+        {copied === 'fail' && <Banner kind="warn">Copy failed — select the text above and copy it manually.</Banner>}
+        <p className="xs muted">
+          Agents can only edit Open drafts with catalog prices; they cannot present, approve, send, charge or delete. Set up connections on the <Link to="/agents">Agent connections</Link> page.
+        </p>
+      </div>
+    </Dialog>
+  );
+}
+

@@ -1,0 +1,73 @@
+.fl-root .copyblock {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  background: var(--fl-surface-sunk);
+  border: 1px solid var(--fl-line);
+  border-radius: var(--fl-radius-s);
+  padding: 8px 6px 8px 12px;
+  min-width: 0;
+}
+.fl-root .copyblock pre {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--fl-font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-top: 4px;
+}
+.fl-root .tool-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fl-root .tool-list li {
+  padding: 10px 12px;
+  border: 1px solid var(--fl-line);
+  border-radius: var(--fl-radius-s);
+}
+.fl-root .tool-list p {
+  margin-top: 6px;
+}
+.fl-root .check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fl-root .check-list li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--fl-radius-s);
+  font-size: var(--fl-text-s);
+}
+.fl-root .check-list li svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-top: 1px;
+}
+.fl-root .check-list li.ok {
+  background: var(--fl-success-soft);
+  color: var(--fl-success-ink);
+}
+.fl-root .check-list li.bad {
+  background: var(--fl-danger-soft);
+  color: var(--fl-danger-ink);
+}
+@media (max-width: 760px) {
+  .fl-root .tool-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

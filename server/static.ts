@@ -11,12 +11,15 @@ export interface StaticAsset {
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  // Stripe.js for Proposals' TEST milestone payments (as Fieldline allowed it).
+  "script-src 'self' https://js.stripe.com",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  // Proposals shows product photos from manufacturers' sites (Fieldline allowed any https image).
+  "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  // Sign uploads go from the browser straight to private Vercel Blob (client upload).
-  "connect-src 'self' https://vercel.com/api/blob/ https://blob.vercel-storage.com",
+  // Sign uploads go from the browser straight to private Vercel Blob (client upload); Stripe as above.
+  "connect-src 'self' https://vercel.com/api/blob/ https://blob.vercel-storage.com https://api.stripe.com https://*.stripe.com",
+  "frame-src https://js.stripe.com https://*.stripe.com https://hooks.stripe.com",
   "worker-src 'self'",
   "manifest-src 'self'",
   "frame-ancestors 'none'",

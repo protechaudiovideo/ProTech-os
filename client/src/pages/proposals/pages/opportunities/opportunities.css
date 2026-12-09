@@ -1,0 +1,118 @@
+.fl-root .board {
+  display: grid;
+  gap: var(--fl-space-3);
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+.fl-root .board-col {
+  background: var(--fl-paper-2);
+  border: 1px solid var(--fl-line);
+  border-radius: var(--fl-radius-m);
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  transition: background var(--fl-dur) var(--fl-ease), border-color var(--fl-dur) var(--fl-ease);
+}
+.fl-root .board-col.drag-over {
+  background: var(--fl-primary-soft);
+  border-color: var(--fl-primary);
+}
+.fl-root .board-col-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 12px 14px 8px;
+  font-weight: 750;
+  font-size: var(--fl-text-s);
+}
+.fl-root .board-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 8px 10px;
+}
+.fl-root .board-empty {
+  padding: 12px 8px;
+  text-align: center;
+}
+.fl-root .opp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  cursor: grab;
+}
+.fl-root .opp-card[draggable='false'] {
+  cursor: default;
+}
+.fl-root .opp-card-main {
+  appearance: none;
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+  border-radius: var(--fl-radius-s);
+  min-width: 0;
+}
+.fl-root .opp-name {
+  font-weight: 700;
+  font-size: var(--fl-text-s);
+}
+.fl-root .opp-move .select {
+  width: 100%;
+}
+.fl-root .linklike {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  color: var(--fl-ink);
+  font-weight: 650;
+}
+.fl-root .linklike:hover {
+  color: var(--fl-primary);
+  text-decoration: underline;
+}
+.fl-root .opp-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--fl-space-5);
+}
+.fl-root .linked-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fl-root .linked-list a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--fl-line);
+  border-radius: var(--fl-radius-s);
+  text-decoration: none;
+  color: var(--fl-ink);
+  font-size: var(--fl-text-s);
+}
+.fl-root .linked-list a:hover {
+  border-color: var(--fl-primary);
+}
+@media (max-width: 760px) {
+  .fl-root .opp-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fl-root .board {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}

@@ -1,0 +1,209 @@
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { ChevronLeft, ChevronRight, Search, Loader2 } from 'lucide-react';
+import { useEffect, useId, useMemo, useState } from 'react';
+import type { Product } from '@shared/proposals/schemas';
+import { formatCents } from '@shared/proposals/money';
+import { apiFetch } from '../../lib/api';
+import { canAddProduct } from '../../lib/quoteView';
+import { PricingBadge } from '../StatusBadges';
+import { Banner, Button, Dialog, ErrorState, Field, Input, ProductThumb, Select } from '../ui';
+import './quote.css';
+
+interface CatalogPage {
+  products: Product[];
+  total: number;
+  offset: number;
+  limit: number;
+  categories: string[];
+}
+
+const PAGE = 40;
+
+export interface ProductPickerProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Receives the chosen catalog products (approved or sample priced only) and the destination room. */
+  onPick: (products: Product[], location: string) => void;
+  defaultLocation?: string;
+  /** Existing rooms offered as suggestions. */
+  locations?: string[];
+  title?: string;
+}
+
+function useDebounced<T>(value: T, ms: number) {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+/** Server-side catalog search picker (works with 10,000+ products; never loads the whole catalog). */
+export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = '', locations = [], title = 'Add products from catalog' }: ProductPickerProps) {
+  const [q, setQ] = useState('');
+  const [category, setCategory] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [location, setLocation] = useState(defaultLocation);
+  const [chosen, setChosen] = useState<Map<string, Product>>(new Map());
+  const dq = useDebounced(q.trim(), 220);
+  const listId = useId();
+
+  useEffect(() => {
+    if (open) {
+      setLocation(defaultLocation);
+      setChosen(new Map());
+    }
+  }, [open, defaultLocation]);
+  useEffect(() => setOffset(0), [dq, category]);
+
+  const query = useQuery({
+    queryKey: ['catalog-picker', dq, category, offset],
+    queryFn: ({ signal }) =>
+      apiFetch<CatalogPage>(`/api/catalog?q=${encodeURIComponent(dq)}&category=${encodeURIComponent(category)}&offset=${offset}&limit=${PAGE}`, { signal }),
+    enabled: open,
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  });
+
+  const data = query.data;
+  const toggle = (p: Product) => {
+    if (!canAddProduct(p)) return;
+    setChosen((m) => {
+      const next = new Map(m);
+      if (next.has(p.id)) next.delete(p.id);
+      else next.set(p.id, p);
+      return next;
+    });
+  };
+  const chosenList = useMemo(() => [...chosen.values()], [chosen]);
+  const from = data && data.total ? data.offset + 1 : 0;
+  const to = data ? Math.min(data.offset + data.products.length, data.total) : 0;
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      wide
+      title={title}
+      description="Prices, costs, install hours, tax and photos are copied into the proposal as independent lines. Later catalog edits will not change them."
+      footer={
+        <>
+          <div className="grow small muted" aria-live="polite">
+            {chosen.size ? `${chosen.size} selected${location.trim() ? ` → ${location.trim()}` : ' (no room yet)'}` : 'Select one or more products'}
+          </div>
+          <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button
+            variant="primary"
+            disabled={!chosen.size}
+            onClick={() => {
+              onPick(chosenList, location.trim());
+              onOpenChange(false);
+            }}
+          >
+            Add {chosen.size || ''} {chosen.size === 1 ? 'item' : 'items'}
+          </Button>
+        </>
+      }
+    >
+      <div className="stack">
+        <div className="picker-controls">
+          <div className="field grow">
+            <label htmlFor={`${listId}-q`} className="sr-only">
+              Search catalog
+            </label>
+            <div className="input-affix">
+              <span className="affix" aria-hidden>
+                {query.isFetching ? <Loader2 size={14} className="spin" /> : <Search size={14} />}
+              </span>
+              <Input id={`${listId}-q`} placeholder="Search name, manufacturer, model, SKU…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+            </div>
+          </div>
+          <Field label="Category" className="picker-cat">
+            {(p) => (
+              <Select {...p} value={category} onChange={(e) => setCategory(e.target.value)}>
+                <option value="">All categories</option>
+                {(data?.categories ?? []).map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Destination room" className="picker-room">
+            {(p) => (
+              <>
+                <Input {...p} list={`${listId}-rooms`} value={location} placeholder="e.g. Living room" onChange={(e) => setLocation(e.target.value)} maxLength={100} />
+                <datalist id={`${listId}-rooms`}>
+                  {locations.map((l) => (
+                    <option key={l} value={l} />
+                  ))}
+                </datalist>
+              </>
+            )}
+          </Field>
+        </div>
+
+        {query.isError ? (
+          <ErrorState error={query.error} onRetry={() => query.refetch()} title="The catalog could not be searched" />
+        ) : !data ? (
+          <div className="skeleton" style={{ height: 240 }} aria-busy="true" />
+        ) : data.products.length === 0 ? (
+          <Banner kind="info" title={dq || category ? 'No matching products' : 'Your catalog is empty'}>
+            {dq || category ? 'Try a different search or category.' : 'Add products or import a price sheet in the Catalog first.'}
+          </Banner>
+        ) : (
+          <ul className="picker-list" aria-label="Catalog results">
+            {data.products.map((p) => {
+              const allowed = canAddProduct(p);
+              const checked = chosen.has(p.id);
+              return (
+                <li key={p.id} className={`picker-item ${checked ? 'is-checked' : ''} ${allowed ? '' : 'is-blocked'}`}>
+                  <label className="picker-label">
+                    <input type="checkbox" checked={checked} disabled={!allowed} onChange={() => toggle(p)} aria-describedby={allowed ? undefined : `${p.id}-why`} />
+                    <ProductThumb src={p.imageUrl} alt={p.name} />
+                    <span className="grow" style={{ minWidth: 0 }}>
+                      <span className="picker-name truncate">{p.name}</span>
+                      <span className="picker-sub truncate">
+                        {[p.manufacturer, p.model || p.sku, p.category].filter(Boolean).join(' · ')}
+                      </span>
+                      {!allowed && (
+                        <span className="picker-why" id={`${p.id}-why`}>
+                          Needs an approved selling price in the Catalog before it can be added.
+                        </span>
+                      )}
+                    </span>
+                    <span className="picker-price">
+                      <span className="money">{p.pricingStatus === 'needs_price' ? '—' : formatCents(p.priceCents)}</span>
+                      <PricingBadge status={p.pricingStatus} />
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {data && data.total > 0 && (
+          <div className="row-between small muted">
+            <span>
+              Showing {from}–{to} of {data.total.toLocaleString()}
+            </span>
+            <span className="row">
+              <Button size="s" icon={<ChevronLeft aria-hidden />} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
+                Previous
+              </Button>
+              <Button size="s" disabled={to >= data.total} onClick={() => setOffset(offset + PAGE)}>
+                Next <ChevronRight aria-hidden />
+              </Button>
+            </span>
+          </div>
+        )}
+        {chosenList.some((p) => p.pricingStatus === 'sample') && (
+          <Banner kind="test">Some selected products carry fictional sample prices. Replace them with approved prices before presenting.</Banner>
+        )}
+      </div>
+    </Dialog>
+  );
+}

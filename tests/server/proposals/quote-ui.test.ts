@@ -24,7 +24,7 @@ import {
   stableStringify,
   toggleInSet,
   toggleMany,
-} from '../src/client/lib/quoteView';
+} from '../../../client/src/pages/proposals/lib/quoteView';
 import type { Product } from '@shared/proposals/schemas';
 
 const L = (id: string, o: Partial<ReturnType<typeof baseLine>> = {}) => ({ ...baseLine({ name: `Item ${id}`, ...o }), id });
