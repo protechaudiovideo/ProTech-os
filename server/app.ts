@@ -27,6 +27,7 @@ import './crm/tools';
 import './sign/jobs';
 import './proposals/tools';
 import './inventory/tools';
+import './inventory/projects-link';
 
 export function createApp(db: Db) {
   const app = express();

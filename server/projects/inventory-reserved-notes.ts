@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { db } from "./db";
+import { linkedInventory } from "./inventory-receiver";
 
 type Options = { database?: typeof db; baseUrl?: string; apiKey?: string; timeoutMs?: number };
 let running: Promise<void> | undefined;
@@ -12,7 +13,9 @@ export function validInventoryNote(value: unknown, ids: string[]): value is stri
     !ids.some(id => value.toLowerCase().includes(id.toLowerCase()));
 }
 
-export async function syncInventoryReservedNotes(itemIds?: string[], options: Options = {}) {
+export async function syncInventoryReservedNotes(itemIds?: string[], given: Options = {}) {
+  // ProTech OS: the Inventory module's private address and key, unless the caller passed its own.
+  const options = await linkedInventory(given);
   const database = options.database ?? db;
   const base = options.baseUrl ?? process.env.INVENTORY_BASE_URL ??
     (process.env.REPLIT_DEPLOYMENT ? "https://protechinventory.replit.app" : undefined);

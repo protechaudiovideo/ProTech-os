@@ -969,7 +969,7 @@ Not exposed by MCP: login/logout/register/change password, MCP credential manage
 | Landing, login, sign-up, sessions, User Management (PRJ auth features) | ProTech OS sign-in and Admin → Users (D-07). Projects level: manage = the app's Admin, edit = Manager, view = read only. |
 | Own MCP server and credentials | The one ProTech OS MCP endpoint; tools are `projects_<name>`; scopes `projects:read` / `projects:write`. User-admin tools removed. |
 | Replit object storage | ProTech OS private storage under `projects/` (`server/projects/replit_integrations/object_storage.ts`). |
-| In-process timers (D-Tools scheduler, package sweep, inventory worker) | D-Tools import: hourly ProTech OS job `projects-dtools-import` (reads D-Tools; 12-hour interval kept). Package sync and inventory deductions: not scheduled until ProTrack and Inventory join; deductions stay queued; no calls to the live Replit apps. |
+| In-process timers (D-Tools scheduler, package sweep, inventory worker) | D-Tools import: hourly ProTech OS job `projects-dtools-import` (reads D-Tools; 12-hour interval kept). Inventory deductions and reserved notes: delivered to the Inventory module inside ProTech OS by the job `projects-inventory-sync` every minute (`server/inventory/projects-link.ts`). Package sync: not scheduled until ProTrack joins. No calls to the live Replit apps. |
 | Google Calendar through the Replit connector | Reports "not connected" until Google Calendar is set up for ProTech OS (`docs/attention.md` item 10). |
 | Sidebar layout, theme toggle | Section tabs inside the ProTech OS shell; ProTech OS theme. |
 | Request logger with WiFi redaction | Not carried over; the bridge never logs response bodies. |

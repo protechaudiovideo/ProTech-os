@@ -3,8 +3,8 @@
 // goes on with the path the app expects (/api/... and /os-manuals/...).
 //  - view → read only; edit → the app's "manager"; manage → the app's "admin" (see replit_integrations/auth.ts)
 //  - the app's own user admin is replaced by ProTech OS Admin → Users
-//  - background work (D-Tools import) runs as a ProTech OS job (./jobs.ts). Stock deductions to Inventory
-//    wait in the outbox until the Inventory module is in (no calls to the live Replit apps).
+//  - background work runs as ProTech OS jobs: the D-Tools import (./jobs.ts) and stock deductions to the
+//    Inventory module (server/inventory/projects-link.ts; never the live Replit apps)
 import { type NextFunction, type Request, type Response, Router } from "express";
 // The app was written for Express 4 (route syntax, query parsing), so its routes run on Express 4.
 import express from "express4";

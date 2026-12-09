@@ -28,6 +28,10 @@
     {
       "path": "/api/jobs/projects-dtools-import",
       "schedule": "29 * * * *"
+    },
+    {
+      "path": "/api/jobs/projects-inventory-sync",
+      "schedule": "* * * * *"
     }
   ]
 }

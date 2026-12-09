@@ -1,8 +1,8 @@
 // Projects' background work as a ProTech OS job (A-*: Vercel Schedules instead of in-process timers).
 // The app's D-Tools automatic import kept its due time in Postgres and woke every 5 minutes; here a cron
 // wakes it hourly and the import itself still honours its 12-hour interval and advisory lock. It only reads
-// D-Tools. ProTrack package sync and Inventory stock deductions are not scheduled yet: they call the other
-// apps, which join ProTech OS later (docs/attention.md).
+// D-Tools. Inventory stock deductions run in server/inventory/projects-link.ts. ProTrack package sync is not
+// scheduled yet: ProTrack joins ProTech OS later (docs/attention.md).
 import { registerJob } from "../platform/jobs";
 import { runDToolsImport } from "./dtools-import";
 import { isDToolsConfigured } from "./dtools";

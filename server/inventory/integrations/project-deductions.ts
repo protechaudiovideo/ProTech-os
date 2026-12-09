@@ -11,6 +11,11 @@ import { projectDeductionRevertMode, type ProjectDeductionRevertMode } from "./p
 import { conflictTitle, mountEvidence, type MountEvidence } from "./reserved-conflict-presentation";
 import { enqueueGavinAlert, wakeGavinAlertSender } from "./gavin-alert-outbox";
 
+// ProTech OS: the tables live in the "inventory" schema, and Drizzle writes FOR UPDATE OF "inventory"."items",
+// which Postgres refuses ("FOR UPDATE must specify unqualified relation names"). Lock by the bare name instead;
+// the row locks are the same as in the Replit app.
+const lockedItems = sql.identifier("items") as unknown as typeof items;
+
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Ledger = typeof deductions.$inferSelect;
 type Item = typeof items.$inferSelect;
@@ -77,7 +82,7 @@ async function matchingItem(tx: Tx, row: Ledger): Promise<Match> {
         item: items, locationType: locations.type, locationName: locations.name, folderName: folders.name,
       }).from(items).innerJoin(folders, eq(items.folderId, folders.id))
         .innerJoin(locations, eq(folders.locationId, locations.id))
-        .where(eq(items.id, previous.inventoryItemId)).for("update", { of: items });
+        .where(eq(items.id, previous.inventoryItemId)).for("update", { of: lockedItems });
       if (target) {
         const reserved = normalize(target.locationName) === "projects";
         if (reserved && (!row.projectName || normalize(target.folderName) !== normalize(row.projectName))) {
@@ -99,7 +104,7 @@ async function matchingItem(tx: Tx, row: Ledger): Promise<Match> {
     .where(and(predicate, reserved
       ? and(sql`LOWER(${locations.name}) = 'projects'`, sql`LOWER(${folders.name}) = LOWER(${row.projectName})`)
       : sql`LOWER(${locations.name}) <> 'projects'`))
-    .orderBy(asc(items.id)).for("update", { of: items });
+    .orderBy(asc(items.id)).for("update", { of: lockedItems });
 
   const reserved = row.projectName && predicate ? await selectCandidates(true) : [];
   if (reserved.length === 1) return { ...reserved[0], reserved: true, reason: "reserved_project_copy" };
@@ -111,7 +116,7 @@ async function matchingItem(tx: Tx, row: Ledger): Promise<Match> {
     const [target] = await tx.select({ item: items, locationType: locations.type }).from(items)
       .innerJoin(folders, eq(items.folderId, folders.id))
       .innerJoin(locations, eq(folders.locationId, locations.id))
-      .where(eq(items.id, link.inventoryItemId)).for("update", { of: items });
+      .where(eq(items.id, link.inventoryItemId)).for("update", { of: lockedItems });
     // Explicitly linking another project's reserved stock is not an escape
     // from project isolation. The correct reserved copy was checked above.
     if (target) {
@@ -139,7 +144,7 @@ async function matchingItem(tx: Tx, row: Ledger): Promise<Match> {
       .innerJoin(locations, eq(folders.locationId, locations.id))
       .where(and(predicate, sql`LOWER(TRIM(${locations.name})) = 'projects'`,
         row.projectName ? sql`LOWER(TRIM(${folders.name})) <> LOWER(TRIM(${row.projectName}))` : undefined))
-      .orderBy(asc(items.id)).for("update", { of: items });
+      .orderBy(asc(items.id)).for("update", { of: lockedItems });
     if (otherReserved.length) return reservedConflict(otherReserved.map(({ item, projectName }) => ({
       itemId: item.id, reservingProjectName: projectName, quantity: item.quantity, mountEvidence: mountEvidence(item),
     })));

@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { RequestHandler } from "express4";
 import { db } from "./db";
 import { wakeInventoryReservedNotes } from "./inventory-reserved-notes";
+import { linkedInventory } from "./inventory-receiver";
 import { inventoryDeductionEnabled, setInventoryDeductionWake, requestInventoryDeductionWake, enqueueAfterRestored } from "./inventory-deduction";
 
 const RESULTS = new Set(["applied", "already_processed", "needs_match", "needs_review", "ignored"]);
@@ -32,7 +33,9 @@ function receiverUrl(baseUrl: string): URL {
   return new URL("/api/integrations/projects/deduct", base.origin);
 }
 
-export async function deliverInventoryDeduction(options: WorkerOptions = {}): Promise<boolean> {
+export async function deliverInventoryDeduction(given: WorkerOptions = {}): Promise<boolean> {
+  // ProTech OS: the Inventory module's private address and key, unless the caller passed its own.
+  const options = await linkedInventory(given);
   const database = options.database || db;
   const now = options.now?.() || new Date();
   return database.transaction(async tx => {

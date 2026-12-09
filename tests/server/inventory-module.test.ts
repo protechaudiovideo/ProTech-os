@@ -3,11 +3,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { resetInventoryApp } from '../../server/inventory';
+import { resetProjectsApp } from '../../server/projects';
+import { runProjectsInventorySync } from '../../server/inventory/projects-link';
 import { app, createUser, loggedIn, resetDb } from './helpers';
 
 beforeEach(async () => {
   await resetDb();
   resetInventoryApp(); // re-seed the app's default locations and settings
+  resetProjectsApp();
 });
 
 async function firstFolder(a: Awaited<ReturnType<typeof loggedIn>>) {
@@ -68,5 +71,33 @@ describe('Inventory module', () => {
     const who = await request(app).post('/api/agent/tools/inventory_get_current_user').set('Authorization', `Bearer ${reader}`).send({});
     expect(who.status, JSON.stringify(who.body)).toBe(200);
     expect(who.body.result.user).toMatchObject({ email: 'grok@example.com', role: 'technician' });
+  });
+
+  it('takes stock out of Inventory when a Projects item goes to the van, inside ProTech OS', async () => {
+    await createUser({ email: 'pm@example.com', role: 'project_manager' });
+    const pm = await loggedIn('pm@example.com');
+    const locations = (await pm.get('/api/inventory/locations')).body as Array<{ id: string; name: string }>;
+    const warehouse = locations.find((l) => l.name === 'Warehouse')!;
+    const shelf = ((await pm.get(`/api/inventory/folders?locationId=${warehouse.id}`)).body as Array<{ id: string }>)[0]!;
+    const stock = await pm.post('/api/inventory/items').send({ name: 'Sonos Amp', category: 'device', folderId: shelf.id, quantity: 5 });
+    expect(stock.status, JSON.stringify(stock.body)).toBe(200);
+
+    const job = (await pm.post('/api/projects/projects').send({ name: 'Theater job' })).body.id as string;
+    const line = await pm.post(`/api/projects/projects/${job}/items`).send({ itemName: 'Sonos Amp', qtyRequired: 2, lastUpdatedStatus1: 'Inventory' });
+    expect(line.status, JSON.stringify(line.body)).toBe(201);
+    const moved = await pm.patch(`/api/projects/items/${line.body.id}`).send({ lastUpdatedStatus1: 'Van' });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+
+    // The once-a-minute job delivers the queued event to the Inventory module (never to the Replit apps).
+    expect(await runProjectsInventorySync()).toMatch(/^1 stock event/);
+    const after = await pm.get(`/api/inventory/items/${stock.body.id}`);
+    expect(after.body.quantity).toBe(3);
+    const ledger = await pm.get('/api/inventory/integrations/projects/deductions');
+    expect(ledger.status).toBe(200);
+    expect(JSON.stringify(ledger.body)).toContain('applied');
+
+    // Delivered exactly once: running again changes nothing.
+    expect(await runProjectsInventorySync()).toMatch(/^0 stock event/);
+    expect((await pm.get(`/api/inventory/items/${stock.body.id}`)).body.quantity).toBe(3);
   });
 });

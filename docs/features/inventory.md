@@ -787,7 +787,7 @@ All 80 tools from `server/mcp/tools.ts` (identical on Replit and GitHub). "Admin
 
 **Open questions, as built.** 1: all 80 tools kept except the four user-admin ones (76 tools); bots need new names and a ProTech OS token. 3, 5, 6, 8: code behaviour kept. 7: `api_keys` and chat tables not carried over. 9: `flag` mode by default, `restore` available through `PROJECT_DEDUCTION_REVERT_MODE`.
 
-**Not connected yet.** Projects → Inventory stock deductions: both modules are in ProTech OS, but the in-codebase call that replaces the HTTP webhook is not built; deductions stay queued in Projects.
+**Projects → Inventory.** The Projects module's outbox delivers stock events to this module's own receiver over a private 127.0.0.1 server with a per-process key (`server/inventory/projects-link.ts`, job `projects-inventory-sync` every minute), and reads reserved-stock notes the same way. Nothing calls the Replit apps. `PROJECTS_API_KEY` still works for the Replit Projects app if it is set. Locking fix: Drizzle writes `FOR UPDATE OF "inventory"."items"`, which Postgres refuses, so `integrations/project-deductions.ts` locks by the bare table name.
 
-**Tests.** Module tests: `tests/server/inventory-module.test.ts`. Browser: `tests/e2e/inventory.spec.ts`. The app's own integration tests are not ported yet. Screenshot: `docs/parity/inventory-location-desktop.png`.
+**Tests.** Module tests: `tests/server/inventory-module.test.ts` (roles, items, alerts, tools, and a Projects item moving to the van taking stock out once). Browser: `tests/e2e/inventory.spec.ts`. The app's own integration tests are not ported yet. Screenshot: `docs/parity/inventory-location-desktop.png`.
 

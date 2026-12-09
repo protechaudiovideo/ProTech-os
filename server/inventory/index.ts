@@ -14,6 +14,7 @@ import { forbidden, unauthorized } from "../lib/http";
 import { hasScope } from "../access/middleware";
 import type { Principal } from "../access/permissions";
 import { registerRoutes } from "./routes";
+import { internalProjectsKey, isInternalProjectsKey } from "./projects-key";
 
 let ready: Promise<express.Express> | undefined;
 
@@ -83,6 +84,12 @@ let internal: Promise<string> | undefined;
 export function internalBase(): Promise<string> {
   internal ??= new Promise<string>((resolve, reject) => {
     const server = http.createServer(async (req, res) => {
+      // The Projects module (projects-link.ts) reaches only the app's Projects integration routes, which check
+      // the same key again; they never act as a person.
+      if (isInternalProjectsKey(req.headers["x-api-key"]) && (req.url ?? "").startsWith("/api/integrations/projects/")) {
+        (await subApp())(req as never, res as never);
+        return;
+      }
       const principal = callers.get(String(req.headers.authorization ?? ""));
       if (!principal) {
         res.statusCode = 401;
@@ -110,4 +117,9 @@ export async function asCaller<T>(principal: Principal, fn: (bearer: string) => 
   } finally {
     callers.delete(bearer);
   }
+}
+
+/** The Inventory module's private address and the Projects module's key, for server/projects/inventory-receiver.ts. */
+export async function projectsReceiver() {
+  return { baseUrl: await internalBase(), apiKey: internalProjectsKey() };
 }

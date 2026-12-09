@@ -10,6 +10,7 @@ import { projectDeductionRevertMode } from "./project-deduction-mode";
 import { conflictTitle, mountEvidence } from "./reserved-conflict-presentation";
 import { parseReservedNoteIds, readProjectReservedNotes } from "./project-reserved-notes";
 import { sendTestGavinAlert } from "./gavin-alert-outbox";
+import { isInternalProjectsKey } from "../projects-key";
 
 function failure(res: Response, error: unknown) {
   if (error instanceof DeductionNotFound || error instanceof ProjectFlagNotFound) return res.status(404).json({ message: error.message });
@@ -24,6 +25,8 @@ const writer: RequestHandler = (req, res, next) => {
 };
 const requireProjectsKey: RequestHandler = (req, res, next) => {
   const expected = process.env.PROJECTS_API_KEY;
+  // ProTech OS: the Projects module's in-process key (projects-key.ts) is accepted too.
+  if (isInternalProjectsKey(req.headers["x-api-key"])) return next();
   if (!expected || req.headers["x-api-key"] !== expected) {
     return res.status(401).json({ message: "Unauthorized: Invalid or missing API key" });
   }
