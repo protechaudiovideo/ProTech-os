@@ -78,6 +78,15 @@ Fieldline now runs inside ProTech OS under **Proposals**, with its layout kept a
 ### 9. Two test fixtures left out because GitHub blocked them (you only, optional)
 GitHub's push protection flagged two **fake** Stripe live keys in Fieldline's payment test (they start with `sk_live_FAKE…` and `rk_live_FAKE…`). I left those two test cases out rather than disguise them. The rest of the live-key check still runs. To bring them back, open the two "allow secret" links GitHub showed for the push (repository Security → Secret scanning), mark them as test values, and tell me.
 
+### 10. Projects (materials checklist) is in: defaults to confirm (Phase 3)
+Projects now runs inside ProTech OS at **Projects** in the sidebar (address `/jobs`, because `/projects` is the D-Tools list under Customers). Its pages are the app's own; its sidebar became tabs across the top, like Sign. Open questions 2–10 are ported as the app behaves today. Say if any should change:
+- **a. Roles (question 7).** Projects **manage** = the app's Admin, **edit** = Manager, **view** = look only. Built-in roles: Project Manager manages, Virtual Assistant views, **Technician has no Projects access**. In the Replit app technicians used it as "User" to update items. *My recommendation:* give Technician Projects **edit**. Want that?
+- **b. Three kinds of "project".** D-Tools projects (Customers → Projects), Fieldline projects (Proposals) and these materials-checklist projects are separate records for now. *My recommendation:* make this module's project the one ProTech OS project, linked to the D-Tools project and the accepted proposal. That is a bigger change, best done as its own step.
+- **c. Google Calendar lookup ("Get client info from calendar").** It used a Replit-only connector, so it says "not connected" for now. Connecting Google Calendar for ProTech OS is a separate setup step. Want it?
+- **d. Package sync (ProTrack) and stock deductions (Inventory).** Both talk to the other Replit apps, so they stay off until ProTrack and Inventory are inside ProTech OS. Deductions wait in a queue meanwhile; nothing calls the live apps.
+- **e. Items asked about before:** comments stay bot-only (question 2); calendar lookup overwrite behaviour unchanged (3); client-supplied staging as today (4); Archived/On Hold under "Active" (5); "Taken" counts as Unstaged (6); statuses Active, Complete, On Hold, Archived (9); both CSV exports kept (10). The unused pieces (question 8) were not carried over.
+- **f. Bots.** The app's tools are on the one ProTech OS MCP endpoint as `projects_*` (Gavin's routines need the new names and a bot token with `projects:read` / `projects:write`). The four user-admin tools are gone (users are managed in ProTech OS).
+
 ## Done
 - Matching report decisions (D-22): applied on the preview.
 - Notion source (D-23) and opportunities (D-24): recorded and built.

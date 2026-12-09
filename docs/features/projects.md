@@ -1,7 +1,7 @@
 # ProTech Projects — feature list
 
 Repo `protechaudiovideo/protech-projects` @ 64a9918 · Replit app "ProTech Projects" (replId 43c7625b-2d30-4ca2-9461-9e46102ad507) · Template A
-Status: draft for Ben's review (Phase 0)
+Status: **built in ProTech OS (Phase 3)**. See "ProTech OS status" at the end.
 
 Source note: this list is written from the Replit (running) code. Every hand-written file that could be read on Replit is byte-identical to GitHub except `server/dtools.ts` line 5 (Replit hardcodes the D-Tools Basic auth header; GitHub reads `DTOOLS_BASIC_AUTH`) and `.gitignore`. `server/routes.ts` (118 KB) is too large for the Replit file reader, so route behavior below comes from the GitHub copy. Line numbers refer to the GitHub copy. See `diff-projects.md`.
 
@@ -957,3 +957,21 @@ Not exposed by MCP: login/logout/register/change password, MCP credential manage
 8. **Unused pieces:** `client/src/pages/import.tsx` (not routed), `user_roles` table, Replit chat/audio/image/batch boilerplate, `ObjectUploader`/`use-upload`, the `group` and `ready_status` dropdown types and "brand" seed. Safe to drop in ProTech OS?
 9. **Status naming:** schema says project statuses "Active/Completed/Archived", the app uses "Complete" and "On Hold". Confirm the four statuses to keep.
 10. **Two different CSV exports** (11-column client-side on the project page vs 30-column server export). Keep both?
+
+## ProTech OS status
+
+**Where it lives.** Server: `server/projects/` (the app's own route, storage and integration files, run on Express 4 in a sub-app mounted at `/api/projects` by `server/projects/index.ts`). Tables: `shared/schema/projects.ts`, schema `projects` (migration `0008_projects`). Screens: `client/src/pages/projects-app/` at `/jobs`.
+
+**Changed to fit ProTech OS.**
+
+| Replit app | ProTech OS |
+| --- | --- |
+| Landing, login, sign-up, sessions, User Management (PRJ auth features) | ProTech OS sign-in and Admin → Users (D-07). Projects level: manage = the app's Admin, edit = Manager, view = read only. |
+| Own MCP server and credentials | The one ProTech OS MCP endpoint; tools are `projects_<name>`; scopes `projects:read` / `projects:write`. User-admin tools removed. |
+| Replit object storage | ProTech OS private storage under `projects/` (`server/projects/replit_integrations/object_storage.ts`). |
+| In-process timers (D-Tools scheduler, package sweep, inventory worker) | D-Tools import: hourly ProTech OS job `projects-dtools-import` (reads D-Tools; 12-hour interval kept). Package sync and inventory deductions: not scheduled until ProTrack and Inventory join; deductions stay queued; no calls to the live Replit apps. |
+| Google Calendar through the Replit connector | Reports "not connected" until Google Calendar is set up for ProTech OS (`docs/attention.md` item 10). |
+| Sidebar layout, theme toggle | Section tabs inside the ProTech OS shell; ProTech OS theme. |
+| Request logger with WiFi redaction | Not carried over; the bridge never logs response bodies. |
+
+**Tests.** The app's unit tests: `tests/server/projects/*` (under vitest). Its opt-in integration tests (separate database namespace) are not ported yet. Module tests: `tests/server/projects-module.test.ts`. Browser: `tests/e2e/projects.spec.ts`.
