@@ -1,0 +1,136 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Copy, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useToast } from '@/hooks/use-toast';
+import { ApiError, post } from '@/lib/api';
+import { getModule } from '@shared/modules';
+import { PageHeader } from '../main';
+
+interface TokenRow { id: string; name: string; tokenPrefix: string; scopes: string[]; userName: string; expiresAt: string | null; lastUsedAt: string | null; revokedAt: string | null }
+
+export function TokensPage() {
+  const qc = useQueryClient();
+  const { data } = useQuery<{ tokens: TokenRow[]; availableScopes: string[] }>({ queryKey: ['/api/admin/tokens'] });
+  const [creating, setCreating] = useState(false);
+  const [shown, setShown] = useState<string | null>(null);
+  const refresh = () => qc.invalidateQueries({ queryKey: ['/api/admin/tokens'] });
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHeader
+        title="Bot tokens"
+        description="Tokens let GrokBot use ProTech OS through /mcp. Each token acts as a user and only gets the scopes you tick."
+        actions={<Button onClick={() => setCreating(true)} data-testid="button-new-token"><Plus /> New token</Button>}
+      />
+      <Card>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow><TableHead>Name</TableHead><TableHead>Acts as</TableHead><TableHead>Scopes</TableHead><TableHead>Last used</TableHead><TableHead /></TableRow>
+            </TableHeader>
+            <TableBody>
+              {(data?.tokens ?? []).map((t) => (
+                <TableRow key={t.id}>
+                  <TableCell><div className="font-medium">{t.name}</div><div className="font-mono text-xs text-muted-foreground">{t.tokenPrefix}…</div></TableCell>
+                  <TableCell>{t.userName}</TableCell>
+                  <TableCell className="max-w-xs"><div className="flex flex-wrap gap-1">{t.scopes.map((s) => <Badge key={s} variant="outline">{s}</Badge>)}</div></TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{t.lastUsedAt ? new Date(t.lastUsedAt).toLocaleString() : 'Never'}</TableCell>
+                  <TableCell>
+                    {t.revokedAt ? <Badge variant="secondary">Revoked</Badge> : (
+                      <Button variant="outline" size="sm" onClick={() => confirm(`Revoke ${t.name}? Bots using it stop working at once.`) && post(`/api/admin/tokens/${t.id}/revoke`).then(refresh)}>Revoke</Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+      {creating && <NewTokenDialog scopes={data?.availableScopes ?? []} onClose={() => setCreating(false)} onCreated={(t) => { setShown(t); refresh(); }} />}
+      <ShowTokenDialog token={shown} onClose={() => setShown(null)} />
+    </div>
+  );
+}
+
+function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onClose: () => void; onCreated: (token: string) => void }) {
+  const { data: users = [] } = useQuery<Array<{ id: string; name: string; isActive: boolean }>>({ queryKey: ['/api/admin/users'] });
+  const [name, setName] = useState('GrokBot');
+  const [userId, setUserId] = useState('');
+  const [picked, setPicked] = useState<string[]>(['core:read']);
+  const [error, setError] = useState<string | null>(null);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      const res = await post<{ token: string }>('/api/admin/tokens', { name, userId, scopes: picked, expiresInDays: 365 });
+      onClose();
+      onCreated(res.token);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not create the token.');
+    }
+  }
+  const label = (s: string) => {
+    const [mod, access] = s.split(':');
+    return `${mod === 'core' ? 'ProTech OS basics' : getModule(mod!)?.name ?? mod} · ${access === 'read' ? 'read' : 'read and change'}`;
+  };
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[90svh] overflow-y-auto">
+        <form onSubmit={submit}>
+          <DialogHeader>
+            <DialogTitle>New bot token</DialogTitle>
+            <DialogDescription>The token can never do more than the user it acts as. It expires in a year.</DialogDescription>
+          </DialogHeader>
+          <div className="my-4 space-y-3">
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <div className="space-y-1.5"><Label htmlFor="tok-name">Name</Label><Input id="tok-name" required value={name} onChange={(e) => setName(e.target.value)} /></div>
+            <div className="space-y-1.5">
+              <Label>Acts as</Label>
+              <Select value={userId} onValueChange={setUserId}>
+                <SelectTrigger><SelectValue placeholder="Pick a user" /></SelectTrigger>
+                <SelectContent>{users.filter((u) => u.isActive).map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Scopes</Label>
+              <div className="grid gap-1.5">
+                {scopes.map((s) => (
+                  <label key={s} className="flex items-center gap-2 text-sm">
+                    <Checkbox checked={picked.includes(s)} onCheckedChange={(v) => setPicked(v ? [...picked, s] : picked.filter((x) => x !== s))} />
+                    {label(s)}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+          <DialogFooter><Button type="submit" disabled={!userId || !picked.length}>Create token</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ShowTokenDialog({ token, onClose }: { token: string | null; onClose: () => void }) {
+  const { toast } = useToast();
+  return (
+    <Dialog open={!!token} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Copy the token now</DialogTitle>
+          <DialogDescription>It is shown only once. Put it in GrokBot’s settings as a Bearer token for {typeof window !== 'undefined' ? `${window.location.origin}/mcp` : '/mcp'}.</DialogDescription>
+        </DialogHeader>
+        <div className="flex gap-2">
+          <Input readOnly value={token ?? ''} className="font-mono" onFocus={(e) => e.target.select()} />
+          <Button variant="outline" size="icon" aria-label="Copy" onClick={() => token && navigator.clipboard.writeText(token).then(() => toast({ title: 'Copied' }))}><Copy /></Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

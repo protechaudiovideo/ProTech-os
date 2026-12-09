@@ -1,0 +1,240 @@
+// The ProTech OS shell (plan §5): sidebar with only the modules this person may open, global
+// search, notifications, light/dark switch and the account menu.
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'wouter';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Bell, ChevronsUpDown, KeyRound, LayoutGrid, LogOut, Monitor, Moon, Search, Shield, Sun, UserCog, Users,
+} from 'lucide-react';
+import {
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
+  SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger,
+} from '@/components/ui/sidebar';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
+  DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/hooks/use-auth';
+import { useTheme, type ThemeChoice } from '@/hooks/use-theme';
+import { post } from '@/lib/api';
+import type { ModuleWithLevel } from '@/lib/types';
+import { ModuleIcon } from './ModuleIcon';
+
+const GROUP_ORDER = ['Customers', 'Sales', 'Delivery', 'Operations', 'Design tools', 'Finance'] as const;
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const [location] = useLocation();
+  const { data: modules = [] } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
+
+  return (
+    <SidebarProvider>
+      <Sidebar collapsible="icon" data-testid="sidebar">
+        <SidebarHeader>
+          <Link href="/" className="flex items-center gap-2 px-1 py-1.5" data-testid="link-home">
+            <img src="/brand/protech-logo-trim.png" alt="ProTech Audio & Video" className="h-8 w-auto group-data-[collapsible=icon]:hidden dark:rounded-md dark:bg-white dark:px-1.5 dark:py-0.5" />
+            <img src="/favicon.png" alt="" className="hidden size-7 rounded group-data-[collapsible=icon]:block" />
+          </Link>
+        </SidebarHeader>
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={location === '/'} tooltip="Home">
+                    <Link href="/" data-testid="nav-home"><LayoutGrid /><span>Home</span></Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+          {GROUP_ORDER.map((group) => {
+            const items = modules.filter((m) => m.group === group);
+            if (!items.length) return null;
+            return (
+              <SidebarGroup key={group}>
+                <SidebarGroupLabel>{group}</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {items.map((m) => (
+                      <SidebarMenuItem key={m.key}>
+                        <SidebarMenuButton asChild isActive={location.startsWith(`/m/${m.key}`)} tooltip={m.name}>
+                          <Link href={`/m/${m.key}`} data-testid={`nav-module-${m.key}`}>
+                            <ModuleIcon name={m.icon} />
+                            <span>{m.name}</span>
+                          </Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            );
+          })}
+          {user?.isAdmin && (
+            <SidebarGroup>
+              <SidebarGroupLabel>Admin</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {[
+                    { href: '/admin/users', label: 'Users', icon: Users },
+                    { href: '/admin/roles', label: 'Roles', icon: Shield },
+                    { href: '/admin/tokens', label: 'Bot tokens', icon: KeyRound },
+                  ].map((i) => (
+                    <SidebarMenuItem key={i.href}>
+                      <SidebarMenuButton asChild isActive={location.startsWith(i.href)} tooltip={i.label}>
+                        <Link href={i.href} data-testid={`nav-admin-${i.label.toLowerCase().replace(' ', '-')}`}><i.icon /><span>{i.label}</span></Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          )}
+        </SidebarContent>
+        <SidebarFooter>
+          <UserMenu />
+        </SidebarFooter>
+      </Sidebar>
+      <SidebarInset>
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-4">
+          <SidebarTrigger data-testid="button-sidebar-toggle" />
+          <GlobalSearch />
+          <div className="ml-auto flex items-center gap-1">
+            <ThemeMenu />
+            <NotificationBell />
+          </div>
+        </header>
+        <main className="flex-1 p-4 sm:p-6">{children}</main>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
+function GlobalSearch() {
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const [, navigate] = useLocation();
+  const box = useRef<HTMLDivElement>(null);
+  const { data } = useQuery<{ results: Array<{ type: string; id: string; title: string; subtitle?: string; url: string }> }>({
+    queryKey: [`/api/search?q=${encodeURIComponent(q.trim())}`],
+    enabled: q.trim().length >= 2,
+  });
+  useEffect(() => {
+    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, []);
+  const results = data?.results ?? [];
+  return (
+    <div ref={box} className="relative w-full max-w-md">
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        type="search"
+        value={q}
+        onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        placeholder="Search customers and projects"
+        className="h-9 pl-8"
+        aria-label="Search"
+        data-testid="input-search"
+      />
+      {open && q.trim().length >= 2 && (
+        <div className="absolute left-0 right-0 top-11 z-30 overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md">
+          {results.length === 0 ? (
+            <p className="px-3 py-2 text-sm text-muted-foreground">No matches.</p>
+          ) : (
+            results.map((r) => (
+              <button
+                key={`${r.type}-${r.id}`}
+                className="hover-elevate flex w-full flex-col items-start px-3 py-2 text-left text-sm"
+                onClick={() => { setOpen(false); navigate(r.url); }}
+              >
+                <span className="font-medium">{r.title}</span>
+                <span className="text-xs text-muted-foreground">{r.type === 'customer' ? 'Customer' : 'Project'}{r.subtitle ? ` · ${r.subtitle}` : ''}</span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NotificationBell() {
+  const { data } = useQuery<{ unread: number }>({ queryKey: ['/api/notifications'], refetchInterval: 60_000 });
+  const unread = data?.unread ?? 0;
+  return (
+    <Button variant="ghost" size="icon" asChild aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} data-testid="button-notifications">
+      <Link href="/notifications" className="relative">
+        <Bell />
+        {unread > 0 && (
+          <span className="absolute right-1 top-1 min-w-4 rounded-full bg-destructive px-1 text-center text-[10px] font-semibold leading-4 text-destructive-foreground" data-testid="badge-unread">
+            {unread > 99 ? '99+' : unread}
+          </span>
+        )}
+      </Link>
+    </Button>
+  );
+}
+
+function ThemeMenu() {
+  const { choice, setChoice } = useTheme();
+  const Icon = choice === 'dark' ? Moon : choice === 'light' ? Sun : Monitor;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="Light or dark" data-testid="button-theme"><Icon /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={choice} onValueChange={(v) => setChoice(v as ThemeChoice)}>
+          <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="system">Match device</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function UserMenu() {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  const [, navigate] = useLocation();
+  if (!user) return null;
+  const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+  async function logout() {
+    await post('/api/auth/logout');
+    qc.clear();
+    navigate('/login');
+  }
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton size="lg" data-testid="button-user-menu">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-semibold text-primary-foreground">{initials}</span>
+              <span className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-medium" data-testid="text-user-name">{user.name}</span>
+                <span className="truncate text-xs text-muted-foreground" data-testid="text-user-role">{user.role}</span>
+              </span>
+              <ChevronsUpDown className="ml-auto size-4" />
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start" className="w-56">
+            <DropdownMenuLabel className="font-normal">
+              <div className="text-sm font-medium">{user.name}</div>
+              <div className="text-xs text-muted-foreground">{user.email}</div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => navigate('/account')} data-testid="menu-account"><UserCog /> Account</DropdownMenuItem>
+            <DropdownMenuItem onSelect={logout} data-testid="menu-logout"><LogOut /> Sign out</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}

@@ -4,7 +4,7 @@
 import { Router } from 'express';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import webpush from 'web-push';
+import { sendNotification } from 'web-push';
 import { notifications, pushSubscriptions, users } from '@shared/schema';
 import type { Db } from '../db';
 import { env } from '../env';
@@ -33,7 +33,7 @@ export type PushSender = (sub: { endpoint: string; p256dh: string; auth: string 
 
 let sender: PushSender = async (sub, payload) => {
   try {
-    await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, {
+    await sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, {
       vapidDetails: { subject: env().VAPID_SUBJECT, publicKey: env().VAPID_PUBLIC_KEY!, privateKey: env().VAPID_PRIVATE_KEY! },
       TTL: 60 * 60 * 24,
     });

@@ -1,0 +1,11 @@
+import {
+  AudioLines, Boxes, Clock, ClipboardList, FileText, FolderKanban, Inbox, Landmark, MessageSquare, Package, PenLine,
+  Server, Speaker, Users, Square, type LucideProps,
+} from 'lucide-react';
+
+const ICONS = { AudioLines, Boxes, Clock, ClipboardList, FileText, FolderKanban, Inbox, Landmark, MessageSquare, Package, PenLine, Server, Speaker, Users };
+
+export function ModuleIcon({ name, ...props }: { name: string } & LucideProps) {
+  const Icon = ICONS[name as keyof typeof ICONS] ?? Square;
+  return <Icon {...props} />;
+}

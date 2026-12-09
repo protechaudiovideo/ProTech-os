@@ -125,7 +125,7 @@ describe('bot access (MCP and REST mirror)', () => {
     return { token: res.body.token as string, id: res.body.id as string, admin };
   }
 
-  const mcp = (token: string, body: unknown) =>
+  const mcp = (token: string, body: object) =>
     request(app).post('/mcp').set('Authorization', `Bearer ${token}`).set('Accept', 'application/json, text/event-stream').send(body);
 
   it('lists and calls tools over MCP', async () => {

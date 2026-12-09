@@ -13,8 +13,8 @@ async function main() {
   const app = express();
   app.use(createApp(db));
 
-  if (env().NODE_ENV === 'production') {
-    app.use(staticApp(await loadBuiltAssets(path.resolve(import.meta.dirname, '../public'))));
+  if (env().NODE_ENV === 'production' || process.env.SERVE_BUILT === '1') {
+    app.use(staticApp(await loadBuiltAssets(path.resolve(process.cwd(), 'dist/public'))));
   } else {
     const { createServer } = await import('vite');
     const vite = await createServer({ server: { middlewareMode: true }, appType: 'spa', configFile: path.resolve(import.meta.dirname, '../vite.config.ts') });
