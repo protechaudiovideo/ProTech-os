@@ -32,7 +32,7 @@ function m<V, T>(fn: (v: V) => Promise<T>, o?: M<V, T>) {
   return useMutation<T, Error, V>({ ...o?.mutation, mutationFn: fn });
 }
 
-export const useHealthCheck = (o?: Q<{ status: string }>) => q(getHealthCheckQueryKey(), '/api/health', { query: { ...o?.query, select: undefined } } as Q<{ status: string }>);
+export const useHealthCheck = (o?: Q<{ ok: boolean }>) => q(getHealthCheckQueryKey(), '/api/health', { query: { ...o?.query, select: undefined } } as Q<{ ok: boolean }>);
 export const useGetDashboard = (o?: Q<Dashboard>) => q(getGetDashboardQueryKey(), `${S}/dashboard`, o);
 export const useListDocuments = (o?: Q<Document[]>) => q(getListDocumentsQueryKey(), `${S}/documents`, o);
 export const useGetDocument = (id: string, o?: Q<Document>) => q(getGetDocumentQueryKey(id), `${S}/documents/${id}`, o);

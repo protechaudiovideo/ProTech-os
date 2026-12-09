@@ -43,7 +43,7 @@ export default function SettingsPage() {
     e.preventDefault();
     if (!f) return;
     setErr(null);
-    save.mutate({ data: { ...f, reminderDays: Number(f.reminderDays), expirationDays: Number(f.expirationDays), logoUrl: f.logoUrl?.trim() || undefined, brandColor: f.brandColor?.trim() || undefined } }, {
+    save.mutate({ data: { ...f, reminderDays: Number(f.reminderDays), expirationDays: Number(f.expirationDays), logoUrl: f.logoUrl?.trim() ?? "", brandColor: f.brandColor?.trim() ?? "" } }, {
       onSuccess: (s) => { qc.setQueryData(getGetSettingsQueryKey(), s); toast({ title: "Settings saved" }); },
       onError: (e2) => setErr(errorMessage(e2)),
     });
@@ -67,7 +67,7 @@ export default function SettingsPage() {
             <div className="divide-y">
               <Ready ok={q.data!.emailReady} label="Email delivery" hint={q.data!.emailReady ? "Signing invitations and reminders can be sent." : "Email isn't configured yet. Sender email must be an address verified with Resend."} />
               <Ready ok={q.data!.storageReady} label="File storage" hint={q.data!.storageReady ? "Uploads and signed copies are stored privately." : "Storage isn't available, so uploads will fail."} />
-              <Ready ok={health.data?.status === "ok" || health.data?.status === "healthy"} label="API" hint={health.isLoading ? "Checking…" : health.error ? errorMessage(health.error) : `Status: ${health.data?.status ?? "unknown"}`} />
+              <Ready ok={health.data?.ok === true} label="API" hint={health.isLoading ? "Checking…" : health.error ? errorMessage(health.error) : `Status: ${health.data?.ok ? "ok" : "unknown"}`} />
             </div>
           </section>
 
@@ -109,7 +109,7 @@ export default function SettingsPage() {
             {err && <p className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive" data-testid="text-settings-error">{err}</p>}
             <div className="flex flex-wrap items-center gap-3 border-t pt-6">
               <Button type="submit" size="lg" disabled={save.isPending} data-testid="button-save-settings">{save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save settings</Button>
-              <Button type="button" variant="outline" size="lg" asChild><a href="/api/export" download data-testid="link-export-settings"><Download className="mr-2 h-4 w-4" />Download records backup</a></Button>
+              <Button type="button" variant="outline" size="lg" asChild><a href="/api/sign/export" download data-testid="link-export-settings"><Download className="mr-2 h-4 w-4" />Download records backup</a></Button>
             </div>
           </form>
           <section className="space-y-4">

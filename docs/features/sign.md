@@ -399,7 +399,7 @@ Files in Replit private object storage (`PRIVATE_OBJECT_DIR`): `uploads/<uuid>` 
 
 ## ProTech OS status
 
-Server tests: `tests/server/sign.test.ts`, which follow the app's own 11-point test matrix (A-SGN-23). Browser tests: `tests/e2e/sign.spec.ts`, covering the full prepare → send → sign flow on desktop and signing on a phone.
+Server tests: `tests/server/sign.test.ts`, which follow the app's own 11-point test matrix (A-SGN-23), and `tests/server/sign-more.test.ts` for the rest of the feature list. Browser tests: `tests/e2e/sign.spec.ts`, covering the full prepare → send → sign flow on desktop and signing on a phone.
 
 The screens are the Sign app's own page files, copied unchanged except for three things:
 - import paths and `/sign/...` routes;
@@ -421,6 +421,70 @@ They can be diffed against `artifacts/protech-sign/src`. A live side-by-side scr
 | SGN-048–051 | Same queue, now leased outside transactions (A-SGN-10), polled with a limit (A-SGN-11) and filtered on the server (A-SGN-13). Nothing is sent until email is switched on (plan §1). |
 | SGN-052–057 | Same export (A-SGN-06 not picked), rate limits, same-origin check and headers. |
 | Extras (defaults, see attention list) | The sender gets a ProTech OS notification on completion or decline. A "Client" recipient is matched to a customer, and the signature then shows on their timeline and customer link. |
+
+### Feature → test map
+
+Server tests: `tests/server/sign.test.ts` ("server") and `tests/server/sign-more.test.ts` ("server+"), with shared set-up in `tests/server/sign-fixtures.ts`. Browser tests: `tests/e2e/sign.spec.ts` ("browser"; desktop only unless noted). Every feature has a passing test. Eight port bugs these tests found were fixed (listed in `docs/phase-3-exit.md`). Not done: the screenshot and same-data comparisons the Proof lines mention for SGN-008, SGN-022, SGN-028 and SGN-042.
+
+| Feature | Test |
+| --- | --- |
+| SGN-001 Company-only sign-up (changed: ProTech OS login and roles) | server: needs Sign access; technicians have none; server+: refuses every staff route without a login (401) and without Sign access (403) |
+| SGN-002 Check on every staff call (changed: Sign permission) | server+: refuses every staff route… (all 23 routes, signed out and as a technician) |
+| SGN-003 Shared workspace | server+: project managers, virtual assistants and admins share one workspace |
+| SGN-004 Staff gate in the UI (changed: ProTech OS shell) | browser: Sign pages need Sign access… (desktop + phone) |
+| SGN-005 Upload a PDF or Word file | server: refuses reused uploads, size mismatches… (.exe, over 20 MB); browser: prepare, send and sign (PDF); browser: the upload page takes only PDF and Word files… |
+| SGN-006 Create from the upload | server: keeps the original, stores a flattened prepared PDF…; refuses reused uploads, size mismatches…; server+: refuses another user's upload and one over an hour old, deletes the raw upload… |
+| SGN-007 DOCX checks (changed: Word refused until a converter is picked, A-SGN-09) | server: refuses… Word files (for now); browser: the upload page… explains that Word is not converted yet |
+| SGN-008 PDF checks and flattening | server: keeps the original, stores a flattened prepared PDF… (rotation); refuses… over 100 pages; server+: refuses password-protected, truncated and oversized-page PDFs, and flattens forms, scripts and the crop box. Fixed bugs (server+): …a PDF with a header but no body… (500); …a blank page with no content stream (500) |
+| SGN-009 Recipients | server+: saves all six field types… (21 recipients refused); browser: the editor: recipients, the six field types… |
+| SGN-010 Signing order | server: signs in groups when "sign in order" is on; server+: manual reminders: only the current group…; browser: the editor… (order box) |
+| SGN-011 Six field types and defaults | server+: saves all six field types with their exact positions…; browser: the editor… (default sizes, required except checkbox) |
+| SGN-012 Place, move, resize, delete | server+: saves all six field types with their exact positions…; browser: the editor… (move, resize, label, Delete, Escape) |
+| SGN-013 Message and expiry | server+: keeps the message and the document's own expiry, and uses them when sending; browser: the editor… (Options) |
+| SGN-014 Save draft checks | server: validates the draft on the server; server+: saves all six field types…, and refuses bad drafts (ids, zero size, unknown recipient, version and audit) |
+| SGN-015 Pre-send checklist | browser: the editor… before-sending checklist |
+| SGN-016 Send | server: refuses to send without a sender email, a key, or a signature field per signer; then sends; server+: refuses to send without real recipients, when the prepared PDF has changed, or twice |
+| SGN-017 Link security (changed: links from APP_URL, audit names who asked, A-SGN-17/03) | server: refuses to send… then sends (hash only, APP_URL); a new link replaces the old one…; server+: a copied link is a 43-character token stored only as its hash… |
+| SGN-018 When a link stops working | server: voids, and refuses actions…; a new link replaces the old one; declining…; server+: a link stops working at expiry; after completion it still opens as "already signed" |
+| SGN-019 Open the signing page | server: a signer sees only their fields…; browser: a signer sees only their fields, draws a signature… |
+| SGN-020 First view recorded | server: …the view is recorded once…; server+: checks every value, goes Sent → Viewed → Partially Signed → Completed… |
+| SGN-021 Fill fields and progress | browser: a signer sees only their fields… (progress, next field, checkbox X) |
+| SGN-022 Draw or type (changed: method recorded, font self-hosted, A-SGN-05/22) | server: a signer sees only their fields… (method stored); browser: prepare, send and sign (typed); a signer… draws a signature, types initials… |
+| SGN-023 Emailed one-time code | server: checks the emailed code: expiry, five tries, one request a minute; server+: accepts the emailed code, refuses it once expired…; browser: signer notices… emailed code (desktop + phone) |
+| SGN-024 Consent (changed: the recorded sentence is the one shown, A-SGN-01) | server: a signer sees only their fields… (no consent → 400; audit text); browser: a signer sees only their fields… (Finish locked until consent) |
+| SGN-025 Finish signing rules | server: a signer sees only their fields… (others' fields 403, second submit, date and name forced); server+: checks every value… (required, checkbox, text length, PNG type and size, "Signed" audit) |
+| SGN-026 Decline | server: a new link replaces the old one; declining closes it for everyone; server+: a signer who signed cannot decline; declining records the reason and emails everyone…; browser: signer notices… declining |
+| SGN-027 Signer notice screens | browser: signer notices: a bad link, declining…; a signer sees only their fields… (already signed) |
+| SGN-028 Final signed PDF | server: a signer sees only their fields… (final hash); server+: checks every value… (title, producer, values drawn, "Completed" audit) |
+| SGN-029 Completion certificate (changed: its hash is stored, A-SGN-04) | server+: the completion certificate shows the hashes, the signers and every audit event |
+| SGN-030 Completed state and emails (changed: SIGN_NOTIFY_EMAIL; sender notified) | server: a signer sees only their fields… (2 attachments, notification); server+: voiding and completing email every recipient and the notification address |
+| SGN-031 Hash-chained audit | server: a signer sees only their fields… (a changed row fails); server+: chains every event, records the address and at most 1000 characters of browser… |
+| SGN-032 Verify integrity | server: a signer sees only their fields… (passes, then 409); server+: downloads are hash-checked… (changed file); browser: a signer sees only their fields… (Verify integrity) |
+| SGN-033 Hash check on download | server+: downloads are hash-checked: a changed signed PDF or certificate is refused |
+| SGN-034 Audit history and activity | server+: chains every event… lists them newest first; counts the dashboard… 12 events; browser: a signer sees only their fields… staff see the history |
+| SGN-035 Manual reminder | server+: manual reminders: only the current group, with new links, once a minute, never after expiry; browser: dashboard counts… remind and void |
+| SGN-036 Copy a new link | server+: a copied link… emails nothing and cancels the old invitation; browser: prepare, send and sign (New link) |
+| SGN-037 Void | server: voids, and refuses actions on documents that are no longer active; server+: voiding and completing email every recipient…; browser: dashboard counts… remind and void |
+| SGN-038 Automatic reminders (changed: Vercel Schedule; next group resets the clock, A-SGN-19) | server: expires overdue documents and reminds after the set days; server+: automatic reminders are off at 0 days and only remind the current group… |
+| SGN-039 Automatic expiry | server: expires overdue documents…; server+: automatic reminders… expiry is audited and emails no one |
+| SGN-040 Duplicate as draft | server: saves a template without people, uses it, duplicates a document…; browser: a signer sees only their fields… (Duplicate as draft) |
+| SGN-041 Delete a draft (changed: Delete in the editor, kept as a tombstone, A-SGN-07/08) | server: …deletes a draft as a tombstone; browser: the editor… (Delete draft) |
+| SGN-042 Status model | server+: checks every value, goes Sent → Viewed → Partially Signed → Completed; server: voids…; declining…; expires overdue…; browser: a signer sees… and dashboard counts… (badges) |
+| SGN-043 Save as template | server: saves a template without people…; server+: templates keep no names or emails…; browser: dashboard counts… templates |
+| SGN-044 Use and delete templates | server: saves a template…, uses it…; server+: templates… list newest first, start audited drafts, and delete without touching documents; browser: dashboard counts… templates |
+| SGN-045 Contacts | server: keeps one contact per email…; server+: contacts: edit, delete, sorted by name; sending never overwrites an existing contact; browser: dashboard counts… contacts |
+| SGN-046 Sender and defaults | server: keeps one contact per email, and validates settings; server+: starts with the defaults, validates each setting… fixed bug: server+ "saves settings the way the Settings page sends them when no logo is set"; browser "Settings: Save settings works when no logo is set" |
+| SGN-047 Readiness and notification address (changed: SIGN_NOTIFY_EMAIL) | server+: starts with the defaults… (notification address, ready flags); browser: dashboard counts… readiness. fixed bug: browser "Settings: the readiness panel shows the API as ready" |
+| SGN-048 Durable email queue (changed: leased outside transactions, held while email is off, A-SGN-10) | server: sends queued email with an idempotency key, retries failures, and gives up after 8 tries; holds email while it is switched off; server+: a copied link… cancels the old invitation |
+| SGN-049 Delivery status polling | server: sends queued email with an idempotency key… (Delivered) |
+| SGN-050 Email content and branding | server+: builds the invitation with the logo, brand colour and sender, escaping the message; accepts the emailed code… (code email); voiding and completing email…; a signer who signed cannot decline… (declined email) |
+| SGN-051 Email logs (changed: filtered on the server, A-SGN-13) | server+: lists email jobs without their contents, filtered by document on the server. fixed bug: browser "the email log lists a sent agreement's queued invitation" |
+| SGN-052 Records backup | server+: exports a ZIP with each document's files, metadata and audit… fixed bugs: server+ "the backup's audit.json keeps each event's hashes, IP and browser"; browser "Download records downloads the backup ZIP" |
+| SGN-053 Dashboard counts and list | server+: counts the dashboard with the shown status…; browser: dashboard counts, the document list… |
+| SGN-054 Rate limits (changed: signing routes only, 120 a minute; staff routes need a login) | server+: limits signing requests to 120 a minute per address |
+| SGN-055 Cross-site checks (changed: ProTech OS same-origin check; no 415 or Sec-Fetch-Site check) | server: refuses cross-site posts to the signing endpoints; server+: sends no-store… blocks cross-site staff posts… |
+| SGN-056 Headers, logs, errors (changed: no request log, so no token to redact; 500 reads "Something went wrong.") | server+: sends no-store, no-referrer, noindex and nosniff headers… and answers bad JSON plainly. Fixed bugs (server+): "answers a malformed contact or template id with 400" |
+| SGN-057 Health check (changed: `/api/health` answers `{ ok: true }`) | server+: answers the health check |
 
 ## MCP tools
 

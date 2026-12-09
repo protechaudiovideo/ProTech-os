@@ -1,108 +1,19 @@
 // Sign module: the Replit app's never-run 11-point test matrix (A-SGN-23), mapped to SGN features.
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { randomBytes, randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import { PDFDocument, degrees } from 'pdf-lib';
+import { PDFDocument } from 'pdf-lib';
 import { customers, notifications, signAudit, signContacts, signDocuments, signEmailAttempts, signEmailJobs, signFields, signRecipients, timelineEvents } from '@shared/schema';
-import { resetEnvCache } from '../../server/env';
 import { setEmailSender, type EmailMessage } from '../../server/platform/email';
 import { getStorage } from '../../server/platform/files';
 import { processQueue, runReminders } from '../../server/sign/mail';
 import { CONSENT_TEXT } from '../../server/sign/routes';
 import { hash, verifyChain } from '../../server/sign/core';
 import { unseal } from '../../server/lib/seal';
-import { app, createUser, db, loggedIn, resetDb } from './helpers';
+import { app, createUser, db, loggedIn } from './helpers';
+import { draft, fakeSender, finish, linkFor, mail, pdf, rid, sent, setup, upload, useSignTestEnv } from './sign-fixtures';
 
-const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-const sent: Array<{ message: EmailMessage; key: string }> = [];
-let failSends = false;
-
-beforeAll(() => {
-  process.env.DATA_ENCRYPTION_KEY = randomBytes(32).toString('base64');
-  process.env.APP_URL = 'https://os.example.test';
-  resetEnvCache();
-  setEmailSender({
-    async send(message, key) {
-      if (failSends) return { ok: false, status: 500 };
-      sent.push({ message, key });
-      return { ok: true, status: 200, id: `re_${sent.length}` };
-    },
-    async status() {
-      return { ok: true, lastEvent: 'delivered' };
-    },
-  });
-});
-afterAll(() => {
-  delete process.env.DATA_ENCRYPTION_KEY;
-  delete process.env.APP_URL;
-  resetEnvCache();
-  setEmailSender(undefined);
-});
-beforeEach(async () => {
-  await resetDb();
-  sent.length = 0;
-  failSends = false;
-});
-
-async function pdf(pages = 1, rotate = 0) {
-  const d = await PDFDocument.create();
-  for (let i = 0; i < pages; i++) {
-    const p = d.addPage([612, 792]);
-    p.drawText(`Page ${i + 1}`, { x: 50, y: 700 });
-    if (rotate) p.setRotation(degrees(rotate));
-  }
-  return Buffer.from(await d.save());
-}
-
-type Agent = Awaited<ReturnType<typeof loggedIn>>;
-
-async function upload(a: Agent, bytes: Buffer, name = 'contract.pdf', title = 'Service agreement') {
-  const u = await a.post('/api/sign/uploads').send({ name, size: bytes.length, contentType: name.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream' });
-  expect(u.body.mode).toBe('server');
-  await a.put(u.body.url).set('Content-Type', 'application/octet-stream').send(bytes);
-  return a.post('/api/sign/documents').send({ uploadId: u.body.uploadId, title });
-}
-
-const rid = () => randomUUID();
-function draft(recipients: Array<{ id: string; name: string; email: string; order?: number; requireCode?: boolean; role?: string }>, extra: object = {}) {
-  return {
-    title: 'Service agreement', sequential: false, message: 'Please sign', expirationDays: 30,
-    recipients: recipients.map((r) => ({ role: 'Client', order: 1, requireCode: false, ...r })),
-    fields: recipients.flatMap((r) => [
-      { id: rid(), recipientId: r.id, type: 'signature', page: 1, x: 0.1, y: 0.7, width: 0.26, height: 0.055, required: true },
-      { id: rid(), recipientId: r.id, type: 'date', page: 1, x: 0.5, y: 0.7, width: 0.16, height: 0.032, required: true },
-      { id: rid(), recipientId: r.id, type: 'name', page: 1, x: 0.5, y: 0.8, width: 0.22, height: 0.032, required: true },
-      { id: rid(), recipientId: r.id, type: 'checkbox', page: 1, x: 0.1, y: 0.9, width: 0.03, height: 0.022, required: false },
-    ]),
-    ...extra,
-  };
-}
-
-async function setup(opts: { recipients?: Array<{ id: string; name: string; email: string; order?: number; requireCode?: boolean; role?: string }>; sequential?: boolean } = {}) {
-  await createUser({ email: 'pm@example.com', role: 'project_manager', name: 'Pat' });
-  const a = await loggedIn('pm@example.com');
-  await a.put('/api/sign/settings').send({ businessName: 'ProTech Audio & Video', senderName: 'ProTech', senderEmail: 'sign@protech.example', reminderDays: 3, expirationDays: 30, logoUrl: '', brandColor: '#176b5b' });
-  const doc = (await upload(a, await pdf(2))).body;
-  const recipients = opts.recipients ?? [{ id: rid(), name: 'Jane Smith', email: 'jane@example.com' }];
-  const saved = await a.put(`/api/sign/documents/${doc.id}`).send(draft(recipients, { sequential: !!opts.sequential }));
-  expect(saved.status).toBe(200);
-  return { a, doc: saved.body, recipients };
-}
-
-/** A fresh, copyable link for a recipient (SGN-036), giving the raw token for signing tests. */
-async function linkFor(a: Agent, docId: string, recipientId: string) {
-  const r = await a.post(`/api/sign/documents/${docId}/actions`).send({ action: 'link', recipientId });
-  expect(r.status).toBe(200);
-  return (r.body.url as string).split('/sign/')[1]!;
-}
-
-async function finish(token: string, overrides: object = {}) {
-  const view = (await request(app).get(`/api/public/sign/${token}`)).body;
-  const values: Record<string, string> = {};
-  for (const f of view.fields) values[f.id] = f.type === 'signature' || f.type === 'initials' ? PNG : f.type === 'checkbox' ? 'true' : 'x';
-  return request(app).post(`/api/public/sign/${token}`).send({ consent: true, values, methods: Object.fromEntries(view.fields.filter((f: { type: string }) => f.type === 'signature').map((f: { id: string }) => [f.id, 'drawn'])), ...overrides });
-}
+useSignTestEnv();
 
 describe('uploading and preparing (SGN-005..008)', () => {
   it('keeps the original, stores a flattened prepared PDF, and records both hashes', async () => {
@@ -311,7 +222,7 @@ describe('background work (SGN-038, SGN-039, SGN-048, SGN-049)', () => {
   it('sends queued email with an idempotency key, retries failures, and gives up after 8 tries', async () => {
     const { a, doc } = await setup();
     await a.post(`/api/sign/documents/${doc.id}/actions`).send({ action: 'send' });
-    failSends = true;
+    mail.fail = true;
     expect((await processQueue(db)).failed).toBe(1);
     let [job] = await db.select().from(signEmailJobs);
     expect(job).toMatchObject({ status: 'Queued', attempts: 1 });
@@ -322,7 +233,7 @@ describe('background work (SGN-038, SGN-039, SGN-048, SGN-049)', () => {
     expect(job!.status).toBe('Failed');
     expect((await db.select().from(signEmailAttempts)).map((x) => x.outcome)).toEqual(['Failed', 'Failed']);
 
-    failSends = false;
+    mail.fail = false;
     await db.update(signEmailJobs).set({ status: 'Queued', attempts: 0, nextAttempt: new Date(0) });
     expect((await processQueue(db)).sent).toBe(1);
     expect(sent[0]!.key).toBe(job!.id);
@@ -341,7 +252,7 @@ describe('background work (SGN-038, SGN-039, SGN-048, SGN-049)', () => {
       expect(res.body.message).toMatch(/Email is switched off/);
       expect(await processQueue(db)).toEqual({ sent: 0, failed: 0, held: 1, polled: 0 });
     } finally {
-      setEmailSender({ async send(m, k) { sent.push({ message: m, key: k }); return { ok: true, status: 200, id: 're_x' }; }, async status() { return { ok: true, lastEvent: 'delivered' }; } });
+      setEmailSender(fakeSender);
     }
   });
 });

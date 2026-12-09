@@ -38,24 +38,34 @@ export async function prepareFile(bytes: Buffer, name: string) {
     throw new HttpError(422, 'Word files can’t be converted here yet. Export this document as a PDF and upload it instead.');
   }
   if (!bytes.subarray(0, 1024).includes(Buffer.from('%PDF-'))) throw new HttpError(400, 'The uploaded file is not a PDF.');
+  const damaged = () => new HttpError(400, 'Cannot read this PDF. Password-protected or damaged PDFs are not supported.');
   let source: PDFDocument;
+  let pages: ReturnType<PDFDocument['getPages']>;
   try {
     source = await PDFDocument.load(bytes);
+    // pdf-lib can load some damaged files and only fail when reading their pages: still "damaged", not a 500.
+    pages = source.getPages();
   } catch {
-    throw new HttpError(400, 'Cannot read this PDF. Password-protected or damaged PDFs are not supported.');
+    throw damaged();
   }
-  if (source.getPageCount() < 1 || source.getPageCount() > 100) throw new HttpError(400, 'Documents must contain 1–100 pages.');
+  if (pages.length < 1 || pages.length > 100) throw new HttpError(400, 'Documents must contain 1–100 pages.');
   // Copy visual page content only: no interactive forms, scripts, attachments or actions.
   // Normalize rotation/crop before placement so browser and final PDF coordinates agree.
   const output = await PDFDocument.create();
-  for (const page of source.getPages()) {
-    const crop = page.getCropBox();
+  for (const page of pages) {
+    let crop: ReturnType<typeof page.getCropBox>;
+    try { crop = page.getCropBox(); } catch { throw damaged(); }
     const w = crop.width;
     const h = crop.height;
     if (w <= 0 || h <= 0 || w > 14400 || h > 14400) throw new HttpError(400, 'Unsupported PDF page dimensions.');
     const rotation = ((page.getRotation().angle % 360) + 360) % 360;
-    const embedded = await output.embedPage(page, { left: crop.x, bottom: crop.y, right: crop.x + w, top: crop.y + h });
     const swapped = rotation === 90 || rotation === 270;
+    // A page with no content stream is a valid blank page: pdf-lib can't embed it, so add an empty page.
+    if (!page.node.Contents()) {
+      output.addPage(swapped ? [h, w] : [w, h]);
+      continue;
+    }
+    const embedded = await output.embedPage(page, { left: crop.x, bottom: crop.y, right: crop.x + w, top: crop.y + h }).catch(() => { throw damaged(); });
     const target = output.addPage(swapped ? [h, w] : [w, h]);
     const pos = rotation === 90 ? { x: 0, y: w } : rotation === 180 ? { x: w, y: h } : rotation === 270 ? { x: h, y: 0 } : { x: 0, y: 0 };
     target.drawPage(embedded, { ...pos, width: w, height: h, rotate: degrees(-rotation) });

@@ -5,11 +5,18 @@ import { Router, raw, type Request, type Response } from 'express';
 import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  ACTIVE_STATUSES, signContacts, signDocuments, signEmailAttempts, signEmailJobs, signFields, signRecipients, signSettings, signTemplates, signUploads,
+  ACTIVE_STATUSES, signAudit, signContacts, signDocuments, signEmailAttempts, signEmailJobs, signFields, signRecipients, signSettings, signTemplates, signUploads,
 } from '@shared/schema';
 import type { Db } from '../db';
 import { env } from '../env';
 import { badRequest, conflict, HttpError, notFound, parseBody } from '../lib/http';
+
+/** A malformed id is the caller's mistake (400), not a server error. */
+function uuidParam(value: unknown, what = 'id'): string {
+  const r = z.string().uuid().safeParse(value);
+  if (!r.success) throw badRequest(`Invalid ${what}.`);
+  return r.data;
+}
 import { rateLimit } from '../lib/rate-limit';
 import { sealingConfigured } from '../lib/seal';
 import { currentPrincipal, requireModule } from '../access/middleware';
@@ -336,7 +343,7 @@ export function signRoutes(db: Db) {
     res.json(row);
   });
   r.delete('/contacts/:id', edit, async (req, res) => {
-    await db.delete(signContacts).where(eq(signContacts.id, z.string().uuid().parse(req.params.id)));
+    await db.delete(signContacts).where(eq(signContacts.id, uuidParam(req.params.id)));
     res.status(204).end();
   });
 
@@ -367,7 +374,7 @@ export function signRoutes(db: Db) {
   });
   r.post('/templates/:id/use', edit, async (req, res) => {
     const view = await tx(db, async (c) => {
-      const [t] = await c.select().from(signTemplates).where(eq(signTemplates.id, z.string().uuid().parse(req.params.id)));
+      const [t] = await c.select().from(signTemplates).where(eq(signTemplates.id, uuidParam(req.params.id)));
       if (!t) throw notFound('Template not found.');
       const data = t.data as { originalKey: string; preparedKey: string; originalHash: string; preparedHash: string; originalName?: string; pageCount: number; sequential: boolean; message: string; expirationDays: number; recipients: Array<{ id: string; role: string; order: number; requireCode: boolean }>; fields: Array<FieldData & { id: string; recipientId: string }> };
       const [d] = await c.insert(signDocuments).values({
@@ -391,7 +398,7 @@ export function signRoutes(db: Db) {
     res.status(201).json(view);
   });
   r.delete('/templates/:id', edit, async (req, res) => {
-    await db.delete(signTemplates).where(eq(signTemplates.id, z.string().uuid().parse(req.params.id)));
+    await db.delete(signTemplates).where(eq(signTemplates.id, uuidParam(req.params.id)));
     res.status(204).end();
   });
 
@@ -407,7 +414,7 @@ export function signRoutes(db: Db) {
   r.put('/settings', edit, async (req, res) => {
     const input = parseBody(z.object({
       businessName: z.string().trim().min(1).max(150), senderName: z.string().trim().min(1).max(150), senderEmail: z.string().trim().max(254),
-      reminderDays: z.number().int().min(0).max(30), expirationDays: z.number().int().min(1).max(365), logoUrl: z.string().max(2000), brandColor: z.string().max(7),
+      reminderDays: z.number().int().min(0).max(30), expirationDays: z.number().int().min(1).max(365), logoUrl: z.string().max(2000).optional().default(''), brandColor: z.string().max(7).optional().default(''),
     }), req);
     if (!input.senderEmail) {
       const [busy] = await db.select({ id: signDocuments.id }).from(signDocuments).where(and(inArray(signDocuments.status, [...ACTIVE_STATUSES]), isNull(signDocuments.deletedAt))).limit(1);
@@ -422,7 +429,7 @@ export function signRoutes(db: Db) {
 
   // SGN-051 with A-SGN-13: filtered on the server.
   r.get('/email-events', read, async (req, res) => {
-    const documentId = z.string().uuid().optional().parse(req.query.documentId || undefined);
+    const documentId = req.query.documentId ? uuidParam(req.query.documentId, 'documentId') : undefined;
     const rows = await db.select({
       id: signEmailJobs.id, documentId: signEmailJobs.documentId, kind: signEmailJobs.kind, recipient: signEmailJobs.recipient, status: signEmailJobs.status,
       attempts: signEmailJobs.attempts, lastError: signEmailJobs.lastError, createdAt: signEmailJobs.createdAt, updatedAt: signEmailJobs.updatedAt,
@@ -447,7 +454,8 @@ export function signRoutes(db: Db) {
       if (d.finalKey) archive.append(await fileBytes(d.finalKey), { name: `${d.id}/signed.pdf` });
       if (d.certificateKey) archive.append(await fileBytes(d.certificateKey), { name: `${d.id}/certificate.pdf` });
       archive.append(JSON.stringify(await documentView(db, d), null, 2), { name: `${d.id}/metadata.json` });
-      archive.append(JSON.stringify(await auditList(db, d.id, 100_000), null, 2), { name: `${d.id}/audit.json` });
+      // The raw rows, hashes, IP and browser included, as the Replit backup kept them for evidence.
+      archive.append(JSON.stringify(await db.select().from(signAudit).where(eq(signAudit.documentId, d.id)).orderBy(asc(signAudit.sequence)), null, 2), { name: `${d.id}/audit.json` });
     }
     archive.append(JSON.stringify(await db.select().from(signContacts), null, 2), { name: 'contacts.json' });
     archive.append(JSON.stringify(await db.select().from(signTemplates), null, 2), { name: 'templates.json' });

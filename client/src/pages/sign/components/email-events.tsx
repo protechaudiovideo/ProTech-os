@@ -4,26 +4,28 @@ import { ErrorState } from "@/pages/sign/components/states";
 import { fmtAgo } from "@/pages/sign/lib/helpers";
 import { cn } from "@/lib/utils";
 
+// ProTech OS: the log lives at /api/sign/email-events, answers in camelCase and filters by document on the
+// server (A-SGN-13).
 export type EmailEvent = {
-  id: string; document_id: string | null; kind: string; recipient: string; status: string;
-  attempts: number; provider_id: string | null; last_error: string | null; created_at: string; updated_at: string;
+  id: string; documentId: string | null; kind: string; recipient: string; status: string;
+  attempts: number; lastError: string | null; createdAt: string; updatedAt: string;
 };
 
-export const emailEventsKey = ["/api/email-events"] as const;
+export const emailEventsKey = ["/api/sign/email-events"] as const;
 
-async function fetchEmailEvents(): Promise<EmailEvent[]> {
-  const res = await fetch("/api/email-events", { credentials: "include" });
+async function fetchEmailEvents(documentId?: string): Promise<EmailEvent[]> {
+  const res = await fetch(`/api/sign/email-events${documentId ? `?documentId=${encodeURIComponent(documentId)}` : ""}`, { credentials: "include" });
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
-    try { const j = await res.json(); if (j?.error) msg = j.error; } catch { /* ignore */ }
+    try { const j = await res.json(); if (j?.error || j?.message) msg = j.error ?? j.message; } catch { /* ignore */ }
     throw Object.assign(new Error(msg), { status: res.status });
   }
   return res.json();
 }
 
 export function EmailEvents({ documentId, limit = 25 }: { documentId?: string; limit?: number }) {
-  const q = useQuery({ queryKey: emailEventsKey, queryFn: fetchEmailEvents, refetchInterval: 20000 });
-  const rows = (q.data ?? []).filter((e) => !documentId || e.document_id === documentId).slice(0, limit);
+  const q = useQuery({ queryKey: [...emailEventsKey, documentId ?? null], queryFn: () => fetchEmailEvents(documentId), refetchInterval: 20000 });
+  const rows = (q.data ?? []).slice(0, limit);
   if (q.isLoading) return <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}</div>;
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} title="Email log unavailable." />;
   if (!rows.length) return <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">No email attempts recorded yet.</p>;
@@ -35,10 +37,10 @@ export function EmailEvents({ documentId, limit = 25 }: { documentId?: string; l
           <li key={e.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 px-5 py-3 text-sm" data-testid={`email-event-${e.id}`}>
             <div className="min-w-0 flex-1">
               <div className="truncate"><span className="font-medium">{e.kind}</span> <span className="text-muted-foreground">to {e.recipient}</span></div>
-              {e.last_error && <div className="mt-0.5 text-xs text-destructive">{e.last_error}</div>}
+              {e.lastError && <div className="mt-0.5 text-xs text-destructive">{e.lastError}</div>}
             </div>
             <span className={cn("rounded-full border px-2 py-0.5 font-mono text-[11px]", failed ? "border-destructive/30 text-destructive" : "text-muted-foreground")}>{e.status}</span>
-            <span className="w-28 text-right font-mono text-[11px] text-muted-foreground">{e.attempts} {e.attempts === 1 ? "try" : "tries"} · {fmtAgo(e.updated_at)}</span>
+            <span className="w-28 text-right font-mono text-[11px] text-muted-foreground">{e.attempts} {e.attempts === 1 ? "try" : "tries"} · {fmtAgo(e.updatedAt)}</span>
           </li>
         );
       })}
