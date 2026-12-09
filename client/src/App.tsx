@@ -33,6 +33,7 @@ import { lazy, Suspense } from 'react';
 const ProposalsApp = lazy(() => import('@/pages/proposals/ProposalsApp'));
 const ProjectsApp = lazy(() => import('@/pages/projects-app/ProjectsApp'));
 const InventoryApp = lazy(() => import('@/pages/inventory-app/InventoryApp'));
+const RackBuilderApp = lazy(() => import('@/pages/rackbuilder/RackBuilderApp'));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
 const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
@@ -103,6 +104,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {proposals && <Route path="/proposals/*?"><Suspense fallback={loadingProposals}><ProposalsApp /></Suspense></Route>}
         <Route path="/m/kgear"><Redirect to="/kgear" /></Route>
         {(user.access.kgear ?? 'none') !== 'none' && <Route path="/kgear" component={KgearCalculator} />}
+        <Route path="/m/rackbuilder"><Redirect to="/rack-builder" /></Route>
+        {(user.access.rackbuilder ?? 'none') !== 'none' && <Route path="/rack-builder/*?"><Suspense fallback={loadingProposals}><RackBuilderApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
         {crm && <Route path="/customers" component={CustomersPage} />}
         {crm && <Route path="/customers/:id">{(p) => <CustomerDetailPage key={p.id} id={p.id} />}</Route>}

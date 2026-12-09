@@ -32,6 +32,10 @@
     {
       "path": "/api/jobs/projects-inventory-sync",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/jobs/rackbuilder-artwork",
+      "schedule": "* * * * *"
     }
   ]
 }

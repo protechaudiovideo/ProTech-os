@@ -22,6 +22,7 @@ import { proposalsRoutes } from './proposals';
 import { projectsRoutes } from './projects';
 import { inventoryRoutes } from './inventory';
 import { kgearRoutes } from './kgear/routes';
+import { rackbuilderRoutes } from './rackbuilder';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -68,6 +69,7 @@ export function createApp(db: Db) {
   api.use('/projects', requireUser, projectsRoutes());
   api.use('/inventory', requireUser, inventoryRoutes());
   api.use('/kgear', requireUser, kgearRoutes(db));
+  api.use('/rackbuilder', requireUser, rackbuilderRoutes());
   // Images uploaded in Proposals are stored as /api/assets/<id> inside proposals (Fieldline's paths, kept so
   // its data moves over unchanged): serve those through the Proposals module too.
   api.get('/assets/:id', requireUser, (req, _res, next) => { req.url = `/assets/${encodeURIComponent(req.params.id as string)}`; next(); }, proposalsRoutes());

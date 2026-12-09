@@ -818,3 +818,156 @@ All under `/api`. Role in brackets.
 10. **`/racks/validate` power/outlet/PoE assignment rules** (RCK-041, RCK-042) and rack power capacity (RCK-040) are only reachable by API callers; the UI never sends sources, outlets, ports or capacity. Keep them (parity) even though no screen uses them?
 11. **Proposal tray placement** (`/proposal-imports/:id/place`) lets the user pick any eligible device, not necessarily the row's matched device, and silently marks the new version unverified if any check fails; the layout tray keeps the rack's previous flag instead. Is that difference intended?
 12. **Wiring schematics and auto-build on D-Tools acceptance** were described by Ben in the 2026-10-23 meeting (Notion link in RCK-091) but are not in the code: imports are started by hand and there are no wiring diagrams. Confirm these stay out of scope for the port (they would be new features).
+
+## ProTech OS status
+
+Ported as it is (decision D-08). Open questions 1–12 are deferred to the later Rack Builder rework; each keeps the app's current behaviour (listed below).
+
+Where it lives:
+- Server: `server/rackbuilder/` mounted at `/api/rackbuilder` (`server/app.ts`). The app's route files (`routes/*.ts`) and rule files (`lib/*.ts`) are copied from `artifacts/api-server/src` with only import paths and the role checks changed; the request schemas are the app's generated `api-zod` file, unchanged (`server/rackbuilder/api-zod.ts`). Same paths, bodies, checks, replies and error messages, under the new prefix.
+- Database: `shared/schema/rackbuilder.ts`, pg schema `rackbuilder`, migration `migrations/0012_rackbuilder.sql`. Same table and column names as the app (18 tables; the app's `users` table is gone).
+- Client: `client/src/pages/rackbuilder/` at `/rack-builder` (`RackBuilderApp.tsx`, lazy-loaded). The app's own pages, components, rules and generated API client, copied with import paths changed. Section tabs (Editor, Projects, Library, Standards, Arrange, Requests, Alerts) replace the app's top navigation; the editor pages fill the space under the ProTech OS header, and the sidebar folds on desktop as for Proposals.
+- Background job: `rackbuilder-artwork` (every minute, `server/rackbuilder/jobs.ts`, `vercel.json`).
+
+### Changed to fit ProTech OS
+
+| Area | In ProTech OS |
+| --- | --- |
+| RCK-001–003, 005–009 (Clerk sign-in, domain check, auto team role, bootstrap admin, team page, last-admin rule, dev open mode, account menu, landing) | Replaced by ProTech OS login (D-07), user admin and roles. Ben's Q7 mapping: Rack Builder **manage** = the app's `admin`, **edit** = `team`, **view** = look only (reads, validation and PDF export; no writes). Defaults unchanged in `shared/modules.ts`: Admin manage, Project Manager edit, Technician view, VA none. `/me` reports `admin`/`team`/`view`. Signed-in users still go straight to the editor; the Team page link is gone (it redirects to the editor). The section tabs keep the role badge and the phone section menu. |
+| RCK-004 role checks | Every route checks the module level on the server (`server/rackbuilder/lib/auth.ts`): the app's team GETs need view, team writes need edit, admin routes need manage (403 "Admin access required" as before). `POST /racks/validate` and `POST /projects/:id/export.pdf` change nothing, so view may use them. In the UI, view users don't see New project, Add rack, Duplicate, Edit details, Import proposal, Save to project or New request, and saved racks open locked ("View-only access…"). |
+| RCK-027 light/dark | The editor's moon/sun button now switches the ProTech OS theme. |
+| RCK-063 alerts | Same admin Alerts page and table (`change_notifications`). Not also sent as ProTech OS notifications (not requested). |
+| RCK-069 starter seed (Q8) | Kept: the 10 unverified starter devices are inserted, if missing, before the first Rack Builder request on each server instance (serverless has no start hook). |
+| RCK-072–078 artwork | Same rules. OpenAI uses ProTech's own `OPENAI_API_KEY`; without it every AI feature answers 503 "AI features are off: OPENAI_API_KEY is not set on the server" before anything is counted against a person's limits. The worker keeps its Postgres session lock; it runs from a Vercel Schedule every minute (`rackbuilder-artwork`) instead of only in-process, because a Vercel function may freeze after replying (off Vercel it is still woken after job creation and on each poll). |
+| RCK-084, 102 (PDF extraction, AI arrange) | Same prompts, model names (`gpt-5.4-mini`, `gpt-image-1`) and limits, on ProTech's key; off without it (as above). |
+| RCK-086–088 D-Tools Cloud (Q9) | Kept as the app's own read-only Cloud calls (GET only, same paths, timeouts, size cap and error messages), using ProTech OS's settings `DTOOLS_API_KEY` and `DTOOLS_BASIC_AUTH` (the same ones the CRM's D-Tools sync uses). The hardcoded Basic credential is gone (A-RCK-01). Without both settings: 503 "D-Tools Cloud API key is not configured on the server". |
+| RCK-095/096 files | ProTech OS file storage (`getStorage()`: private Vercel Blob in production, local files in tests) instead of Replit object storage. Step 2 of the upload now PUTs to `/api/rackbuilder/assets/:id/bytes` (owner only, pending only, written once) instead of a signed bucket URL; verification and the copy to a new server-only key are unchanged. On Vercel a request body is capped at about 4.5 MB, so uploads between 4.5 and 10 MB fail there (the 10 MB check stays). |
+| Asset URLs | New artwork URLs are `/api/rackbuilder/assets/<id>/content`. Snapshots copied from the app keep `/api/assets/<id>/content`; the page rewrites them and the PDF export accepts both, so Phase 6 needs no URL rewrite. `assets.object_path` now holds the ProTech OS storage key: Phase 6 must copy each Replit object into storage and set this column. |
+| RCK-110 health | `GET /api/rackbuilder/healthz` (signed in); ProTech OS's public health check is `/api/health`. |
+| RCK-111 errors | Same replies; ProTech OS's own 401/403/413 replies pass through. |
+| RCK-113 | Same error boundary per route. |
+| Ids | The app validated ids with zod 3's lenient uuid check; ProTech OS (zod 4) uses the equivalent lenient `guid()` so migrated ids behave the same. |
+
+Open-question defaults (all deferred by D-08, current behaviour kept): Q1 half-width devices keep failing saved checks; Q2 both heavy rules (≥40 lb editor/save, ≥30 lb standards) kept; Q3/Q4 only the app's vent and gap rules, no SOP lacing/UPS/rear-rail rules; Q5 archived projects stay hidden (404) with no unarchive; Q6 admins can still flip `verified` in the device form; Q7 mapping as above; Q8 starter seed kept; Q9 own Cloud calls kept; Q10 power/outlet/PoE assignment and rack capacity rules kept for API callers; Q11 the two trays keep their different unverified handling; Q12 no wiring schematics or auto-build.
+
+Known app behaviour ported as-is (not fixed, for Ben): adding a device whose maker+model already exists returns 500 "Request failed. Please retry or use a local product image upload." instead of a clear duplicate message; a missing snapshot is counted as an unknown PoE source on the rack page; the standards page labels the group order "top to bottom" while the rule treats the list as bottom-to-top.
+
+### Feature → test map
+
+Server tests: `tests/server/rackbuilder.test.ts` ("server"; its first half is the app's own six test files, ported) and `tests/server/rackbuilder-client.test.ts` ("client rules"; the app's browser-side rule files). Browser tests: `tests/e2e/rackbuilder.spec.ts` ("browser"; desktop and phone unless marked desktop).
+
+| Feature | Test |
+| --- | --- |
+| RCK-001 Company-domain sign-in (replaced: ProTech OS login) | server: signed-out requests get 401; no Rack Builder access gets 403 |
+| RCK-002 New users become team (replaced: ProTech OS roles) | server: /me reports the Rack Builder role from the module level |
+| RCK-003 Bootstrap admin (replaced: ProTech OS setup) | server: /me reports the Rack Builder role (admin = manage) |
+| RCK-004 Two roles | server: view looks only, edit (team) cannot reach admin routes, manage can; roles map to module levels; browser: role access |
+| RCK-005 Team management (replaced: ProTech OS user admin) | client rules: section tabs (Team replaced); browser: role access |
+| RCK-006 Last admin cannot be demoted (replaced: ProTech OS roles) | server: view/edit/manage access test (ProTech OS user admin owns roles) |
+| RCK-007 Development open mode (replaced: ProTech OS login) | server: signed-out requests get 401 |
+| RCK-008 Account menu and role badge (replaced: ProTech OS shell) | browser: editor test (phone section menu and tabs), role access |
+| RCK-009 Login page and landing (replaced) | browser: opening Rack Builder lands on the editor |
+| RCK-010 Browser-only draft | client rules: draft round trip; browser: draft survives reload |
+| RCK-011 Unreadable draft kept | client rules: unreadable draft is kept; browser: RCK-011 |
+| RCK-012 New rack limits | client rules: RCK-012 |
+| RCK-013 Drag from the library | browser (desktop): drag from the library |
+| RCK-014 U snapping | client rules: RCK-014 |
+| RCK-015 Landing preview | browser (desktop): landing preview while dragging |
+| RCK-016 Placement rules (client) | client rules: RCK-016 |
+| RCK-017 Only library devices with known RU | client rules: RCK-017 |
+| RCK-018 Tap-to-place | browser: editor test (arm, tap U3), desktop and phone |
+| RCK-019 Move devices | client rules: move and remove; browser: ArrowUp moves and saves v2 |
+| RCK-020 Remove devices | client rules: move and remove; browser: delete then undo |
+| RCK-021 Duplicate | client rules: RCK-021; browser (desktop): Ctrl+D |
+| RCK-022 Rename | client rules: RCK-022 |
+| RCK-023 Selection and shortcuts | browser (desktop): Ctrl+A, Ctrl+D, Escape; browser: ArrowUp |
+| RCK-024 Undo/redo | browser: delete then undo |
+| RCK-025 Zoom and pan | browser (desktop): zoom in |
+| RCK-026 Responsive layout | browser: editor test on desktop and phone (phone sheets and bottom bar) |
+| RCK-027 Light/dark (changed: ProTech OS theme) | browser: editor top bar renders with the theme button (editor test) |
+| RCK-028 Rack canvas drawing | client rules: face styles; browser: placed device faces |
+| RCK-029 Category buckets | client rules: RCK-029 |
+| RCK-030 Details panel | client rules: RCK-030 rack usage |
+| RCK-031 Live server validation | server: RCK-031 validate endpoint; browser: server check panel |
+| RCK-032 Legacy items kept | client rules: RCK-032; server: missing-model snapshots keep their name |
+| RCK-033 Save draft into a project | browser: save to a new project |
+| RCK-034 Rack and coordinate sanity | server: pure validator rejects invalid rack dimensions… |
+| RCK-035 Unknown devices and sizes | server: overlap, bounds, depth and unknown specs; RCK-035 unknown_size |
+| RCK-036 Bounds, depth, overlap | server: overlap, bounds, depth and unknown specs; half-width lanes |
+| RCK-037 Half-width side rules | server: half-width lanes (side_required, invalid_side) |
+| RCK-038 Power and BTU | server: RCK-038 BTU; RCK-065 btu per device |
+| RCK-039 Heavy device high | server: power and PoE budgets…, heavy-high |
+| RCK-040 Rack power capacity | server: power and PoE budgets… (rack_power_capacity) |
+| RCK-041 Power assignment | server: power and PoE budgets…; rejects nonexistent, incapable and self-linked sources; unknown counts… |
+| RCK-042 Network/PoE assignment | same three server tests |
+| RCK-043 Amplifier vent check | server: half-width lanes and amplifier ventilation warning |
+| RCK-044 Saved-version checks and totals | server: resave and approval use captured specs; RCK-055..063 API test (totals) |
+| RCK-045 Captured snapshots | server: resave and approval use captured specs; RCK-055..063 (snapshot survives library edit, no prices) |
+| RCK-046 Project totals | server: project aggregation; RCK-055..063 (project totals) |
+| RCK-047 PoE budget display | client rules: RCK-047 |
+| RCK-048 Project list and search | server: RCK-048/049 |
+| RCK-049 Create and edit project | server: RCK-048/049 (stale revision 409) |
+| RCK-050 Archive project | server: RCK-050 |
+| RCK-051 Duplicate project | server: RCK-055..063 (duplicate resets approval and status) |
+| RCK-052 Project status rule | server: RCK-055..063 (approved needs every rack approved) |
+| RCK-053 Approved → as-built | server: RCK-055..063 (as-built after a new version) |
+| RCK-054 Project detail page | browser: proposal import test (project shows rack, totals) |
+| RCK-055 Open a saved rack | client rules: RCK-055; browser: saved rack opens after save to project |
+| RCK-056 Save with optimistic lock | server: optimistic version increments; RCK-055..063 (stale save 409); browser: save v2 |
+| RCK-057 Unverified draft saves | server: RCK-055..063 (422 without unverifiedDraft); RCK-062 unverified drafts cannot be approved |
+| RCK-058 Strict rack document | server: full frontend document and save contract…; RCK-055..063 (extra field 400) |
+| RCK-059 Save conflict handling | browser (desktop): conflict choices |
+| RCK-060 Recovery copies and leave guard | client rules: RCK-060 recovery copies |
+| RCK-061 Version history and restore | server: RCK-055..063 (history, view, restore unverified); browser: version history |
+| RCK-062 Approve a rack | server: RCK-055..063 (approve); RCK-062 unverified drafts cannot be approved |
+| RCK-063 As-built changes notify admins | server: RCK-055..063 (alert, mark read); browser: Alerts admin only |
+| RCK-064 Library list and filters (changed: sorted in byte order, collate "C", the same on every Postgres) | server: RCK-064 filters |
+| RCK-065 Prices for admins only | server: RCK-065; browser: library test |
+| RCK-066 Add/edit device | server: RCK-066/067; browser: admin adds a device |
+| RCK-067 Archive device | server: RCK-066/067 |
+| RCK-068 Favorites | server: RCK-064 filters (favorite on/off) |
+| RCK-069 Starter seed | server: RCK-069 |
+| RCK-070 Device requests | server: RCK-070; browser: library test (new request) |
+| RCK-071 Verification evidence | server: RCK-071 |
+| RCK-072 Official product images | server: SSRF policy… (candidates from og:image and JSON-LD) |
+| RCK-073 SSRF guard | server: SSRF policy… |
+| RCK-074 Cache an official image | server: SSRF policy (candidate list); artwork job test (stored source asset) |
+| RCK-075 Upload a device photo | server: artwork job from an uploaded photo |
+| RCK-076 AI front-panel job | server: artwork job… (fake AI, idempotent key, off without a key); trim test |
+| RCK-077 Artwork worker | server: session lock test; a job left running is failed; scheduled job test |
+| RCK-078 Poll and accept | server: artwork job… (accept sets device artwork) |
+| RCK-079 Private until accepted | server: shared-team metadata…; artwork job… (404 before accept) |
+| RCK-080 Upload proposal and pick project | server: CSV import… (same file returns the earlier import); browser: proposal import |
+| RCK-081 CSV/XLSX parsing | server: CSV mapping…; XLSX is genuine bounded workbook…; Excel import works end to end |
+| RCK-082 Total quantity limit | server: planner rejects… excessive quantities |
+| RCK-083 Mapping presets | server: CSV import… (presets private, unique names) |
+| RCK-084 PDF extraction with AI | server: PDF uses real text parser…; PDF extraction off without a key, with a fake client |
+| RCK-085 Exact matching only | server: exact normalized manufacturer/model/aliases… |
+| RCK-086 Cloud connection and list | server: D-Tools lists, previews and imports (stubbed fetch, GET only, ProTech OS settings); without settings; error messages; search re-paging |
+| RCK-087 Cloud preview mapping | server: three Cloud preview tests (fingerprint, excluded lines, linked add-ons) |
+| RCK-088 Cloud import guards | server: D-Tools lists, previews and imports (stale fingerprint 409, same content returns earlier import) |
+| RCK-089 Re-import comparison | server: RCK-089 API test; four comparison unit tests |
+| RCK-090 Review rows and preview | server: CSV import… (plan); browser: proposal import |
+| RCK-091 Auto-planner | server: planner tests (power/heavy bottom, network top, 100 lists) |
+| RCK-092 Commit preview | server: CSV import… (revision check, idempotent commit); browser: proposal import |
+| RCK-093 Proposal tray | server: CSV import… (tray place, overlap refused, stale version) |
+| RCK-094 Project import history | server: CSV import… (history); browser: proposal import |
+| RCK-095 Three-step upload (changed: ProTech OS storage) | server: RCK-095/096; verified assets reject SVG… |
+| RCK-096 Download asset content | server: RCK-095/096 (headers, owner only) |
+| RCK-097 Team standards | server: RCK-097; browser: standards |
+| RCK-098 Standards review rules | server: preview reports added/removed/moved…; ventilation gap; heavy-low and group order |
+| RCK-099 Layout eligibility | server: ventilation needs a clear gap, unknown dimensions… |
+| RCK-100 Templates | server: RCK-100/101/103 |
+| RCK-101 Apply a template | server: RCK-100/101/103 |
+| RCK-102 AI arrange preview | server: RCK-102/104/112 (fake AI); AI answer that omits equipment |
+| RCK-103 Accept a layout plan | server: RCK-100/101/103; RCK-102/104/112 (accept as next version, source ai) |
+| RCK-104 Layout tray | server: accepted layout tray conserves quantities; RCK-102/104/112 (tray place) |
+| RCK-105 Stale preview protection | server: RCK-102/104/112 (stale rack 409, which the page turns into "This preview is stale") |
+| RCK-106 Client/technician PDF export | server: RCK-106 PDF export API; browser: client PDF download |
+| RCK-107 PDF content rules | server: four PDF tests |
+| RCK-108 Notes hidden/redacted | server: client PDF…; technician PDF… |
+| RCK-109 Only accepted artwork embedded | server: RCK-106 export (asset URL match for old and new paths); artwork job… (accept) |
+| RCK-110 Health check | server: RCK-110 |
+| RCK-111 Uniform errors | server: RCK-111; RCK-066/067 (duplicate gets the app's 500 reply) |
+| RCK-112 AI limits | server: PDF extraction (30 s between calls); RCK-102/104/112 (429) |
+| RCK-113 Error boundary | client rules: RCK-113 (catches, shows the fallback, clears on route change); browser: every page renders inside it |
