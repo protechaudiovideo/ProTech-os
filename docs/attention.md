@@ -111,6 +111,12 @@ Mission Control has its own login today: Replit sign-in, sessions that last 400 
 
 Say "yes to all", or what to change.
 
+### 15. KGEAR Calculator is in: defaults to confirm (Phase 4)
+KGEAR now runs inside ProTech OS at **KGEAR Calculator**. Its matching engine is the app's own code, unchanged, and gives the same answers as the Replit app on 1,312 test cases. Say if any of these should change:
+- **a. Technicians** (KGEAR **view**) can calculate but not save or load projects; Project Managers (edit) can. Should technicians save their own projects too?
+- **b. Open questions kept as today:** no "overpowered" warning (Q1); 70V/100V speakers still not matched (Q2); catalog stays in code, no prices (Q3); amp peak watts compared with speaker power (Q6). The two unused endpoints are now GrokBot tools `kgear_match` and `kgear_recommend` (Q5).
+- **c. Bugs also in the Replit app, kept as they are unless you say:** two zones with the same name and type merge into one result card; on a phone, a long speaker name pushes its remove (✕) button off screen.
+
 ## Done
 - Item 12 (Dec 9): option B. The Replit snapshots run locally on scratch databases for the side-by-side screenshots (`docs/parity/`).
 - Sign Word files (Dec 9): free conversion inside ProTech OS (item 7).
