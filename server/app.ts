@@ -18,10 +18,12 @@ import { crmAdminRoutes } from './crm/admin';
 import { customerLinkRoutes, publicCustomerRoutes } from './crm/links';
 import { intakeRoutes, publicIntakeRoutes } from './intake/routes';
 import { publicSignRoutes, signRoutes } from './sign/routes';
+import { proposalsRoutes } from './proposals';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
 import './sign/jobs';
+import './proposals/tools';
 
 export function createApp(db: Db) {
   const app = express();
@@ -56,6 +58,7 @@ export function createApp(db: Db) {
   api.use('/agent', requireUser, agentRestRoutes(db));
   api.use('/intake', requireUser, intakeRoutes(db));
   api.use('/sign', requireUser, signRoutes(db));
+  api.use('/proposals', requireUser, proposalsRoutes());
   api.use('/crm', requireUser, crmRoutes(db), pipelineRoutes(db), crmAdminRoutes(db), customerLinkRoutes(db));
   api.use('/', requireUser, coreRoutes(db));
   api.use((_req, _res, next) => next(notFound()));

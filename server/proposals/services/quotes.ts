@@ -1,0 +1,221 @@
+import { calculateQuote, validateQuoteContent, type QuoteTotals } from '@shared/proposals/calc';
+import { LIMITS, QUOTE_DEFAULTS } from '@shared/proposals/constants';
+import { addDays, compareDateOnly } from '@shared/proposals/dates';
+import {
+  quoteContentSchema,
+  type Opportunity,
+  type Quote,
+  type QuoteContent,
+  type QuoteContentPatch,
+  type QuoteLine,
+} from '@shared/proposals/schemas';
+import { fromZod, invalid, notFound, conflict } from '../http/errors';
+import { newId } from '../ids';
+import type { WriteEnv } from './env';
+import { countRows, getOpportunity, getProducts, getQuote, nextNumber } from './repo';
+
+export function defaultQuoteContent(title: string): QuoteContent {
+  return {
+    title,
+    lines: [],
+    discountBps: QUOTE_DEFAULTS.discountBps,
+    taxBps: QUOTE_DEFAULTS.taxBps,
+    laborTaxBps: QUOTE_DEFAULTS.laborTaxBps,
+    laborRateCents: QUOTE_DEFAULTS.laborRateCents,
+    laborCostCents: QUOTE_DEFAULTS.laborCostCents,
+    summary: '',
+    scope: QUOTE_DEFAULTS.scope,
+    terms: QUOTE_DEFAULTS.terms,
+    assumptions: '',
+    exclusions: '',
+    serviceTerms: '',
+    revisionNote: '',
+    adjustments: [],
+    paymentSchedule: QUOTE_DEFAULTS.paymentSchedule.map((m) => ({ ...m })),
+    presentation: { ...QUOTE_DEFAULTS.presentation },
+    supportPlans: [],
+    coverImageUrl: '',
+  };
+}
+
+/** Parses + cross-validates content; throws 422 with field issues. Returns normalized content and totals. */
+export function validateContentOrThrow(raw: unknown): { content: QuoteContent; totals: QuoteTotals } {
+  const parsed = quoteContentSchema.safeParse(raw);
+  if (!parsed.success) throw fromZod(parsed.error, 'The proposal has invalid fields.');
+  const { issues, totals } = validateQuoteContent(parsed.data);
+  if (issues.length || !totals) throw invalid(issues[0]?.message ?? 'The proposal is invalid.', issues);
+  return { content: parsed.data, totals };
+}
+
+/**
+ * Applies a partial patch. Omitted fields are preserved. Lines are merged by ID so
+ * an older client that omits optional line fields does not erase them.
+ */
+export function mergeContentPatch(base: QuoteContent, patch: QuoteContentPatch): unknown {
+  const next: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined || k === 'lines' || k === 'presentation') continue;
+    next[k] = v;
+  }
+  if (patch.presentation) next.presentation = { ...base.presentation, ...patch.presentation };
+  if (patch.lines) {
+    const existing = new Map(base.lines.map((l) => [l.id, l]));
+    next.lines = patch.lines.map((l) => {
+      const prior = existing.get(l.id);
+      const merged: Record<string, unknown> = prior ? { ...prior } : {};
+      for (const [k, v] of Object.entries(l)) if (v !== undefined) merged[k] = v;
+      return merged;
+    });
+  }
+  return next;
+}
+
+/** New catalog references must exist in this tenant's catalog. */
+export async function assertProductRefs(env: WriteEnv, lines: QuoteLine[], previous: QuoteLine[] = []): Promise<void> {
+  const known = new Set(previous.map((l) => l.productId).filter(Boolean) as string[]);
+  const fresh = lines.map((l) => l.productId).filter((id): id is string => !!id && !known.has(id));
+  if (!fresh.length) return;
+  const found = await getProducts(env.ctx.db, env.tenantId, fresh);
+  const missing = fresh.filter((id) => !found.has(id));
+  if (missing.length) throw invalid(`Catalog product ${missing[0]} was not found in your catalog.`, [{ path: 'lines', message: 'Unknown catalog product reference.' }]);
+}
+
+export function isOpportunityClosed(o: Opportunity): boolean {
+  return o.stage === 'won' || o.stage === 'lost';
+}
+
+export async function requireOpenOpportunity(env: WriteEnv, opportunityId: string, action: string): Promise<Opportunity> {
+  const opp = await getOpportunity(env.ctx.db, env.tenantId, opportunityId);
+  if (!opp) throw notFound('Opportunity');
+  if (opp.stage === 'won') throw conflict(`This opportunity is Won and has a project. Use a project change order instead of ${action}.`, 'opportunity_won');
+  if (opp.stage === 'lost') throw conflict(`This opportunity is Lost. Reopen it before ${action}.`, 'opportunity_lost');
+  return opp;
+}
+
+export async function requireQuote(env: WriteEnv, quoteId: string): Promise<Quote> {
+  const q = await getQuote(env.ctx.db, env.tenantId, quoteId);
+  if (!q) throw notFound('Proposal');
+  return q;
+}
+
+export async function writeQuote(env: WriteEnv, q: Quote, totals: QuoteTotals): Promise<void> {
+  const content = JSON.stringify({
+    title: q.title,
+    lines: q.lines,
+    discountBps: q.discountBps,
+    taxBps: q.taxBps,
+    laborTaxBps: q.laborTaxBps,
+    laborRateCents: q.laborRateCents,
+    laborCostCents: q.laborCostCents,
+    summary: q.summary,
+    scope: q.scope,
+    terms: q.terms,
+    assumptions: q.assumptions,
+    exclusions: q.exclusions,
+    serviceTerms: q.serviceTerms,
+    revisionNote: q.revisionNote,
+    adjustments: q.adjustments,
+    paymentSchedule: q.paymentSchedule,
+    presentation: q.presentation,
+    supportPlans: q.supportPlans,
+    coverImageUrl: q.coverImageUrl,
+  } satisfies QuoteContent);
+  await env.ctx.db
+    .prepare(
+      `INSERT INTO quotes (id, tenant_id, opportunity_id, number, version, status, expires_on, content, total_cents, parent_quote_id,
+         source_transcript_id, accepted_publication_id, acceptance_snapshot, rev, created_at, updated_at)
+       VALUES (@id, @tenant, @opp, @number, @version, @status, @expires, @content, @total, @parent, @transcript, @pub, @acc, @rev, @created, @updated)
+       ON CONFLICT(id) DO UPDATE SET status = excluded.status, expires_on = excluded.expires_on, content = excluded.content,
+         total_cents = excluded.total_cents, accepted_publication_id = excluded.accepted_publication_id,
+         acceptance_snapshot = excluded.acceptance_snapshot, source_transcript_id = excluded.source_transcript_id,
+         rev = excluded.rev, updated_at = excluded.updated_at`,
+    )
+    .run({
+      id: q.id,
+      tenant: env.tenantId,
+      opp: q.opportunityId,
+      number: q.number,
+      version: q.version,
+      status: q.status,
+      expires: q.expiresOn,
+      content,
+      total: totals.totalCents,
+      parent: q.parentQuoteId,
+      transcript: q.sourceTranscriptId,
+      pub: q.acceptedPublicationId,
+      acc: q.acceptanceSnapshot ? JSON.stringify(q.acceptanceSnapshot) : null,
+      rev: env.newRevision,
+      created: q.createdAt,
+      updated: env.now,
+    });
+}
+
+/** Creates a new Open quote record on an open opportunity. Moves New/Discovery opportunities to Estimating. */
+export async function createQuoteRecord(
+  env: WriteEnv,
+  opportunity: Opportunity,
+  content: QuoteContent,
+  extra: { parentQuoteId?: string | null; sourceTranscriptId?: string | null } = {},
+): Promise<Quote> {
+  if (await countRows(env.ctx.db, 'quotes', env.tenantId) >= LIMITS.aggregateRecords) {
+    throw invalid(`You have reached the limit of ${LIMITS.aggregateRecords} proposals.`);
+  }
+  const { content: valid, totals } = validateContentOrThrow(content);
+  const maxVersion = (
+    await env.ctx.db.prepare('SELECT COALESCE(MAX(version), 0) AS v FROM quotes WHERE tenant_id = ? AND opportunity_id = ?').get(env.tenantId, opportunity.id) as { v: number }
+  ).v;
+  const quote: Quote = {
+    ...valid,
+    id: newId('qt'),
+    number: `Q-${await nextNumber(env.ctx.db, env.tenantId, 'next_quote_number')}`,
+    opportunityId: opportunity.id,
+    version: maxVersion + 1,
+    status: 'open',
+    expiresOn: addDays(env.today, QUOTE_DEFAULTS.expiryDays),
+    parentQuoteId: extra.parentQuoteId ?? null,
+    sourceTranscriptId: extra.sourceTranscriptId ?? null,
+    acceptedPublicationId: null,
+    acceptanceSnapshot: null,
+    createdAt: env.now,
+    updatedAt: env.now,
+    rev: env.newRevision,
+  };
+  await writeQuote(env, quote, totals);
+  if (opportunity.stage === 'new' || opportunity.stage === 'discovery') {
+    await env.ctx.db
+      .prepare("UPDATE opportunities SET stage = 'estimating', rev = ?, updated_at = ? WHERE tenant_id = ? AND id = ?")
+      .run(env.newRevision, env.now, env.tenantId, opportunity.id);
+  }
+  return quote;
+}
+
+/** Applies a validated patch to an Open quote. */
+export async function saveQuoteContent(env: WriteEnv, quote: Quote, patch: QuoteContentPatch & { expiresOn?: string }): Promise<Quote> {
+  if (quote.status !== 'open') {
+    throw conflict(`${quote.number} is ${quote.status}. Only Open proposals can change; reopen it or create a new version.`, 'quote_locked');
+  }
+  const opp = await requireOpenOpportunity(env, quote.opportunityId, 'editing this proposal');
+  void opp;
+  const { expiresOn, ...contentPatch } = patch;
+  const merged = mergeContentPatch(quote, contentPatch);
+  const { content, totals } = validateContentOrThrow(merged);
+  await assertProductRefs(env, content.lines, quote.lines);
+  const next: Quote = { ...quote, ...content, expiresOn: expiresOn !== undefined && expiresOn !== '' ? expiresOn : quote.expiresOn };
+  await writeQuote(env, next, totals);
+  return next;
+}
+
+export function isExpired(quote: Pick<Quote, 'expiresOn'>, today: string): boolean {
+  return !!quote.expiresOn && compareDateOnly(quote.expiresOn, today) < 0;
+}
+
+export function totalsOf(content: QuoteContent): QuoteTotals {
+  return calculateQuote(content);
+}
+
+/** Deep copy with fresh line IDs (templates). */
+export function withFreshLineIds(content: QuoteContent): QuoteContent {
+  const copy = structuredClone(content);
+  copy.lines = copy.lines.map((l) => ({ ...l, id: newId('ln', 8) }));
+  return copy;
+}

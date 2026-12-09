@@ -43,6 +43,13 @@
       "when": 1796788177322,
       "tag": "0005_sign",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796789523099,
+      "tag": "0006_proposals",
+      "breakpoints": true
     }
   ]
 }
