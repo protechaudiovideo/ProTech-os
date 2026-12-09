@@ -1,0 +1,238 @@
+// Auto SMS in the browser (docs/features/auto-sms.md): dashboard, add / preview / send / skip / delete events,
+// templates, settings tabs, rules, opt-outs, message logs, conversations and role access, on desktop and phone.
+// Nothing reaches ClickSend or Google: the e2e server has no ClickSend keys, OUTBOUND_ENABLED is off and Google
+// Calendar is not connected. The browser runs in Los Angeles time to show the pages stay on Eastern (SMS-060).
+import { expect, test, type Page } from '@playwright/test';
+import { PASSWORD } from './users';
+
+test.use({ timezoneId: 'America/Los_Angeles' });
+
+async function login(page: Page, email: string) {
+  await page.goto('/login');
+  await page.getByTestId('input-email').fill(email);
+  await page.getByTestId('input-password').fill(PASSWORD);
+  await page.getByTestId('button-sign-in').click();
+  await expect(page.getByTestId('grid-modules')).toBeVisible();
+}
+
+const toast = (page: Page, text: string) => expect(page.getByText(text, { exact: true }).first()).toBeVisible();
+
+async function addEvent(page: Page, title: string, description: string, start: string) {
+  await page.getByTestId('button-add-event').click();
+  await page.getByTestId('input-event-title').fill(title);
+  await page.getByTestId('input-event-description').fill(description);
+  await page.getByTestId('input-event-start').fill(start);
+  await page.getByTestId('button-create-event').click();
+  await toast(page, 'Event created and parsed');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+const row = (page: Page, title: string) => page.locator('[data-testid^="event-row-"]').filter({ hasText: title });
+
+async function pick(page: Page, trigger: string, option: string) {
+  await page.getByTestId(trigger).click();
+  await page.getByRole('option', { name: option, exact: true }).click();
+}
+
+test('add an event, preview its text, send it in Dry Run, and find it in the logs and conversations', async ({ page }, info) => {
+  const phone = info.project.name === 'phone' ? '215-555-0201' : '215-555-0101';
+  const name = info.project.name === 'phone' ? 'Pam Roe' : 'Jane Doe';
+  const name2 = info.project.name === 'phone' ? 'Ron Ray' : 'Tim Toe';
+  await login(page, 'pm@e2e.test');
+  await page.getByTestId('card-module-autosms').click();
+  await expect(page).toHaveURL(/\/auto-sms$/);
+  await expect(page.getByTestId('text-dashboard-title')).toHaveText('Dashboard');
+  // SMS-058: the send state; texting is off in ProTech OS.
+  await expect(page.getByTestId('send-state')).toContainText('Dry Run');
+  await expect(page.getByTestId('send-state')).toContainText('Paused');
+  await expect(page.getByTestId('text-outbound-off')).toBeVisible();
+
+  // SMS-025: a manual event is parsed like a calendar event (browser in LA: 2:30 PM there is 5:30 PM Eastern).
+  await addEvent(page, `Consultation - ${name}`, `Consultation\nPhone: ${phone}\nNotes: Side door`, '2030-01-15T14:30');
+  const r = row(page, name);
+  await expect(r).toHaveCount(1);
+  await expect(r).toContainText('Consultation'); // display title without " - Name"
+  await expect(r).toContainText(`(${phone.slice(0, 3)}) ${phone.slice(4)}`);
+  await expect(r).toContainText('Jan 15, 5:30 PM');
+  await expect(r.getByTestId('badge-status-ready')).toBeVisible();
+
+  // A second event without a phone shows the warning badge.
+  await addEvent(page, `Meeting - ${name2}`, 'meeting about the rack', '2030-01-16T09:00');
+  await expect(row(page, `${name2}`).getByTestId('badge-status-missing_phone')).toBeVisible();
+  await expect(row(page, `${name2}`)).toContainText('No phone');
+
+  // SMS-021: preview.
+  await r.locator('[data-testid^="button-menu-"]').click();
+  await page.locator('[data-testid^="menu-preview-"]').click();
+  await expect(page.getByTestId('text-preview-body')).toHaveText(
+    `Hi ${name.split(' ')[0]}, this is Ben from ProTech Audio & Video. Just confirming your consultation on Tue, Jan 15 at 5:30 PM. Please reply YES to confirm or NO if you need to reschedule. Thanks!`,
+  );
+  await expect(page.getByTestId('preview-message-content')).toContainText('Consultation Confirmation');
+  await page.keyboard.press('Escape');
+
+  // SMS-022: Send Now in Dry Run.
+  await r.locator('[data-testid^="button-menu-"]').click();
+  await page.locator('[data-testid^="menu-send-"]').click();
+  await toast(page, 'SMS logged (dry run)');
+  await expect(r.getByTestId('badge-status-sent')).toBeVisible();
+
+  // SMS-023 / SMS-024: skip and delete the second one.
+  const r2 = row(page, `${name2}`);
+  await r2.locator('[data-testid^="button-menu-"]').click();
+  await page.locator('[data-testid^="menu-skip-"]').click();
+  await toast(page, 'Event skipped');
+  await expect(r2.getByTestId('badge-status-skipped')).toBeVisible();
+  await r2.locator('[data-testid^="button-menu-"]').click();
+  await page.locator('[data-testid^="menu-delete-"]').click();
+  await expect(r2).toHaveCount(0);
+
+  // SMS-019: search by formatted phone; SMS-018: the Sent tile filters to sent texts.
+  await page.getByTestId('input-search-events').fill(`${phone.slice(4)}`);
+  await expect(page.locator('[data-testid^="event-row-"]')).toHaveCount(1);
+  await page.getByTestId('input-search-events').fill('nobody at all');
+  await expect(page.getByText('No events found')).toBeVisible();
+  await page.getByTestId('input-search-events').fill('');
+  await page.getByTestId('stat-sent').click();
+  await expect(r).toBeVisible();
+  await page.getByTestId('stat-sent').click();
+
+  // SMS-020: event detail with the message history.
+  await r.getByTestId(/text-event-title-/).click();
+  await expect(page.getByRole('dialog')).toContainText('Message History');
+  await expect(page.getByRole('dialog')).toContainText('dry_run');
+  await expect(page.getByRole('dialog')).toContainText('Side door');
+  await page.keyboard.press('Escape');
+
+  // SMS-050: Message Logs with search and status filter.
+  await page.getByTestId('link-messages').click();
+  await expect(page.getByTestId('text-messages-title')).toHaveText('Message Logs');
+  await page.getByTestId('input-search-messages').fill(phone.slice(4));
+  await expect(page.getByText(`Hi ${name.split(' ')[0]}, this is Ben`)).toBeVisible();
+  await pick(page, 'select-status-filter', 'Failed');
+  await expect(page.getByText('No messages found')).toBeVisible();
+  await pick(page, 'select-status-filter', 'Dry Run');
+  await expect(page.getByText(`Hi ${name.split(' ')[0]}, this is Ben`)).toBeVisible();
+
+  // SMS-051: Conversations.
+  await page.getByTestId('link-conversations').click();
+  const normalized = `+1${phone.replace(/-/g, '')}`;
+  await page.getByTestId(`thread-${normalized}`).click();
+  await expect(page.getByText('1 messages')).toBeVisible();
+});
+
+test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts while ProTech OS texting is off', async ({ page }, info) => {
+  const suffix = info.project.name === 'phone' ? 'P' : 'D';
+  await login(page, 'admin@e2e.test');
+  await page.goto('/auto-sms/templates');
+
+  // SMS-038: template editor with tags, counts and sample preview.
+  await page.getByTestId('button-new-template').click();
+  await page.getByTestId('input-template-name').fill(`Meeting Note ${suffix}`);
+  await pick(page, 'select-event-type', 'Meeting');
+  await page.getByTestId('input-template-body').fill('Hello ');
+  await page.getByTestId('button-tag-{first_name}').click();
+  await expect(page.getByRole('dialog')).toContainText('18 chars / 1 SMS');
+  await page.getByTestId('button-preview').click();
+  await expect(page.getByTestId('text-preview')).toHaveText('Hello John');
+  await page.getByTestId('button-save-template').click();
+  await toast(page, 'Template created');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText(`Meeting Note ${suffix}`, { exact: true })).toBeVisible();
+  await page.getByText(`Meeting Note ${suffix}`, { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded")][1]').locator('[data-testid^="button-edit-template-"]').click();
+  await page.getByTestId('input-template-name').fill(`Meeting Note ${suffix} 2`);
+  await page.getByTestId('button-save-template').click();
+  await toast(page, 'Template updated');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByText(`Meeting Note ${suffix} 2`, { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded")][1]').locator('[data-testid^="button-delete-template-"]').click();
+  await toast(page, 'Template deleted');
+  await expect(page.getByText(`Meeting Note ${suffix} 2`, { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Reply Templates')).toBeVisible();
+
+  // Settings: the tabs.
+  await page.getByTestId('link-settings').click();
+  await expect(page.getByTestId('text-settings-title')).toHaveText('Settings');
+  await expect(page.getByTestId('text-notifications')).toContainText('ProTech OS notification');
+  await page.getByTestId('tab-clicksend').click();
+  await expect(page.getByTestId('input-clicksend-apikey')).toHaveValue('Not set');
+  await expect(page.getByTestId('text-outbound-state')).toContainText('Texting is off in ProTech OS');
+  await page.getByTestId('tab-scheduling').click();
+  await expect(page.getByText('otherwise it is not sent and shows as "Missed"')).toBeVisible();
+  await page.getByTestId('tab-calendar').click();
+  await expect(page.getByTestId('text-calendar-status')).toHaveText('Not Connected');
+  await expect(page.getByTestId('text-calendar-message')).toHaveText('Google Calendar is not connected in ProTech OS yet.');
+  await expect(page.getByTestId('button-sync-calendar')).toHaveCount(0);
+
+  // SMS-056: rules.
+  await page.getByTestId('tab-rules').click();
+  await page.getByTestId('button-new-rule').click();
+  await pick(page, 'select-rule-event-type', 'Project');
+  await page.getByTestId('input-offset-hours').fill('3');
+  await page.getByTestId('input-offset-minutes').fill('15');
+  await page.getByTestId('button-save-rule').click();
+  await toast(page, 'Rule created');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('3h 15m before event').first()).toBeVisible();
+
+  // SMS-049: opt-outs (stored normalized, A-SMS-05).
+  await page.getByTestId('tab-optouts').click();
+  await page.getByTestId('input-new-optout').fill(suffix === 'P' ? '215 555 0298' : '215.555.0198');
+  await page.getByTestId('button-add-optout').click();
+  const shown = suffix === 'P' ? '(215) 555-0298' : '(215) 555-0198';
+  await expect(page.getByText(shown)).toBeVisible();
+  await page.getByText(shown).locator('xpath=..').locator('xpath=..').locator('[data-testid^="button-remove-optout-"]').click();
+  await expect(page.getByText(shown)).toHaveCount(0);
+
+  // SMS-035 / SMS-055 / SMS-058: Auto Send, switch on, save; the indicator follows.
+  await page.getByTestId('tab-general').click();
+  await page.getByTestId('switch-global-send').click();
+  await pick(page, 'select-send-mode', 'Auto Send (sends automatically)');
+  await page.getByTestId('button-save-settings').click();
+  await toast(page, 'Settings saved');
+  await expect(page.getByTestId('send-state')).toContainText('Auto Send');
+  await expect(page.getByTestId('send-state')).toContainText('Active');
+
+  // Send Now while ProTech OS texting is off: held, and the event waits as Scheduled.
+  await page.getByTestId('link-dashboard').click();
+  const name = suffix === 'P' ? 'Hal Poe' : 'Hal Doe';
+  await addEvent(page, `Project - ${name}`, 'project 215-555-0177', '2030-02-01T10:00');
+  const r = row(page, name);
+  await r.locator('[data-testid^="button-menu-"]').click();
+  await page.locator('[data-testid^="menu-send-"]').click();
+  await toast(page, 'SMS held');
+  await expect(r.getByTestId('badge-status-scheduled')).toBeVisible();
+  await page.getByTestId('link-messages').click();
+  await pick(page, 'select-status-filter', 'Held');
+  await expect(page.getByText('Hi Hal, this is Ben').first()).toBeVisible();
+
+  // Put Dry Run back for the next run.
+  await page.getByTestId('link-settings').click();
+  await page.getByTestId('switch-global-send').click();
+  await pick(page, 'select-send-mode', 'Dry Run (log only, no SMS sent)');
+  await page.getByTestId('button-save-settings').click();
+  await toast(page, 'Settings saved');
+  await expect(page.getByTestId('send-state')).toContainText('Dry Run');
+});
+
+test('role access: virtual assistants work events but not settings; technicians have no Auto SMS', async ({ page, browser }) => {
+  await login(page, 'va@e2e.test');
+  await page.getByTestId('card-module-autosms').click();
+  await expect(page.getByTestId('button-add-event')).toBeVisible();
+  await page.getByTestId('link-templates').click();
+  await expect(page.getByTestId('button-new-template')).toBeVisible();
+  await page.getByTestId('link-settings').click();
+  await expect(page.getByTestId('button-save-settings')).toBeDisabled();
+  await expect(page.getByTestId('input-company-name')).toBeDisabled();
+  await page.getByTestId('tab-rules').click();
+  await expect(page.getByTestId('button-new-rule')).toHaveCount(0);
+  await page.getByTestId('tab-optouts').click();
+  await expect(page.getByTestId('input-new-optout')).toBeEnabled();
+  expect((await page.request.patch('/api/autosms/settings', { data: { companyName: 'x' } })).status()).toBe(403);
+
+  const tech = await browser.newPage();
+  await login(tech, 'tech@e2e.test');
+  await expect(tech.getByTestId('card-module-autosms')).toHaveCount(0);
+  await tech.goto('/auto-sms');
+  await expect(tech.getByTestId('text-not-found')).toBeVisible();
+  expect((await tech.request.get('/api/autosms/events')).status()).toBe(403);
+  await tech.close();
+});

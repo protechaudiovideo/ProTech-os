@@ -37,6 +37,7 @@ const TimeclockApp = lazy(() => import('@/pages/timeclock-app/TimeclockApp'));
 const OriginApp = lazy(() => import('@/pages/origin/OriginApp'));
 const OriginSharedApp = lazy(() => import('@/pages/origin/OriginApp').then((m) => ({ default: m.OriginSharedApp })));
 const RackBuilderApp = lazy(() => import('@/pages/rackbuilder/RackBuilderApp'));
+const AutoSmsApp = lazy(() => import('@/pages/autosms/AutoSmsApp'));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
 const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
@@ -116,6 +117,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.kgear ?? 'none') !== 'none' && <Route path="/kgear" component={KgearCalculator} />}
         <Route path="/m/rackbuilder"><Redirect to="/rack-builder" /></Route>
         {(user.access.rackbuilder ?? 'none') !== 'none' && <Route path="/rack-builder/*?"><Suspense fallback={loadingProposals}><RackBuilderApp /></Suspense></Route>}
+        <Route path="/m/autosms"><Redirect to="/auto-sms" /></Route>
+        {(user.access.autosms ?? 'none') !== 'none' && <Route path="/auto-sms/*?"><Suspense fallback={loadingProposals}><AutoSmsApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
         {crm && <Route path="/customers" component={CustomersPage} />}
         {crm && <Route path="/customers/:id">{(p) => <CustomerDetailPage key={p.id} id={p.id} />}</Route>}
