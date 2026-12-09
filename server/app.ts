@@ -21,6 +21,7 @@ import { publicSignRoutes, signRoutes } from './sign/routes';
 import { proposalsRoutes } from './proposals';
 import { projectsRoutes } from './projects';
 import { inventoryRoutes } from './inventory';
+import { kgearRoutes } from './kgear/routes';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -28,6 +29,7 @@ import './sign/jobs';
 import './proposals/tools';
 import './inventory/tools';
 import './inventory/projects-link';
+import './kgear/tools';
 
 export function createApp(db: Db) {
   const app = express();
@@ -65,6 +67,7 @@ export function createApp(db: Db) {
   api.use('/proposals', requireUser, proposalsRoutes());
   api.use('/projects', requireUser, projectsRoutes());
   api.use('/inventory', requireUser, inventoryRoutes());
+  api.use('/kgear', requireUser, kgearRoutes(db));
   // Images uploaded in Proposals are stored as /api/assets/<id> inside proposals (Fieldline's paths, kept so
   // its data moves over unchanged): serve those through the Proposals module too.
   api.get('/assets/:id', requireUser, (req, _res, next) => { req.url = `/assets/${encodeURIComponent(req.params.id as string)}`; next(); }, proposalsRoutes());

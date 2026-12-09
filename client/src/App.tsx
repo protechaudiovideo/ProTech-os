@@ -26,6 +26,7 @@ import SignTemplates from '@/pages/sign/templates';
 import SignContacts from '@/pages/sign/contacts';
 import SignSettings from '@/pages/sign/settings';
 import SignPage from '@/pages/sign/sign';
+import KgearCalculator from '@/pages/kgear/calculator';
 import { lazy, Suspense } from 'react';
 
 // Proposals (Fieldline) is large (editor, Stripe, drag and drop): loaded when first opened.
@@ -100,6 +101,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.inventory ?? 'none') !== 'none' && <Route path="/inventory/*?"><Suspense fallback={loadingProposals}><InventoryApp /></Suspense></Route>}
         {(user.access.projects ?? 'none') !== 'none' && <Route path="/jobs/*?"><Suspense fallback={loadingProposals}><ProjectsApp /></Suspense></Route>}
         {proposals && <Route path="/proposals/*?"><Suspense fallback={loadingProposals}><ProposalsApp /></Suspense></Route>}
+        <Route path="/m/kgear"><Redirect to="/kgear" /></Route>
+        {(user.access.kgear ?? 'none') !== 'none' && <Route path="/kgear" component={KgearCalculator} />}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
         {crm && <Route path="/customers" component={CustomersPage} />}
         {crm && <Route path="/customers/:id">{(p) => <CustomerDetailPage key={p.id} id={p.id} />}</Route>}
