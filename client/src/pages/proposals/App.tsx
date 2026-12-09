@@ -16,6 +16,7 @@ const Projects = lazy(() => import('./pages/projects/Projects'));
 const ProjectDetail = lazy(() => import('./pages/projects/ProjectDetail'));
 const Clients = lazy(() => import('./pages/clients/Clients'));
 const Catalog = lazy(() => import('./pages/catalog/Catalog'));
+const ProposalLibrary = lazy(() => import('./pages/library/ProposalLibrary'));
 const Payments = lazy(() => import('./pages/payments/Payments'));
 const Accounting = lazy(() => import('./pages/accounting/Accounting'));
 const AgentConnections = lazy(() => import('./pages/agents/AgentConnections'));
@@ -55,6 +56,7 @@ export const routes: RouteObject[] = [
           { path: '/projects/:projectId', element: <ProjectDetail /> },
           { path: '/clients', element: <Clients /> },
           { path: '/catalog', element: <Catalog /> },
+          { path: '/library', element: <ProposalLibrary /> },
           { path: '/payments', element: <Payments /> },
           { path: '/accounting', element: <Accounting /> },
           { path: '/agents', element: <AgentConnections /> },

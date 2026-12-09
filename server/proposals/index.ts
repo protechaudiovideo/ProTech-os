@@ -54,6 +54,11 @@ export function levelFor(method: string, path: string, body: unknown): Exclude<A
   if (method === 'GET' || method === 'HEAD') return 'view';
   const command = (body as { command?: { type?: unknown } } | undefined)?.command?.type;
   if (path === '/workspace' && command === 'company.save') return 'manage';
+  // D-01: admins manage labor rates. Payment options and service plans are the team's (edit).
+  if (path === '/workspace' && (command === 'library.save' || command === 'library.retire')) {
+    const c = (body as { command?: { kind?: unknown; item?: { kind?: unknown } } }).command;
+    return (c?.item?.kind ?? c?.kind) === 'labor_rate' ? 'manage' : 'edit';
+  }
   if (path.startsWith('/quickbooks/')) return 'manage';
   return 'edit';
 }

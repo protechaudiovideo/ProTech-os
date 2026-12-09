@@ -48,6 +48,21 @@ describe('Proposals module access', () => {
     expect(state.body).toMatchObject({ authenticated: true, setupRequired: false, signupAllowed: false });
   });
 
+  it('D-01: admins manage labor rates; the team manages payment options and service plans', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    await createUser({ email: 'pm@example.com', role: 'project_manager' }); // proposals: edit
+    const pm = await loggedIn('pm@example.com');
+    const rev = async () => (await pm.get('/api/proposals/workspace')).body.revision;
+    const save = (a: typeof pm, item: object, revision: number) => a.post('/api/proposals/workspace').send({ command: { type: 'library.save', item }, revision });
+    expect((await save(pm, { kind: 'labor_rate', name: 'Standard', data: { rateCents: 29_500 } }, await rev())).status).toBe(403);
+    expect((await save(pm, { kind: 'service_plan', name: 'Priority', data: { monthlyCents: 9_900, annualCents: 99_000 } }, await rev())).status).toBe(200);
+    const admin = await loggedIn('admin@example.com');
+    const made = await save(admin, { kind: 'labor_rate', name: 'Standard', data: { rateCents: 29_500 } }, await rev());
+    expect(made.status).toBe(200);
+    const retire = await pm.post('/api/proposals/workspace').send({ command: { type: 'library.retire', itemId: made.body.selectedId, kind: 'labor_rate', retired: true }, revision: await rev() });
+    expect(retire.status).toBe(403);
+  });
+
   it('refuses cross-origin writes before they reach Fieldline', async () => {
     await createUser({ email: 'pm@example.com', role: 'project_manager' });
     const pm = await loggedIn('pm@example.com');

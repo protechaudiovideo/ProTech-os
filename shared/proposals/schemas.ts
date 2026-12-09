@@ -9,6 +9,7 @@ import {
   QUOTE_STATUSES,
 } from './constants';
 import { isValidDateOnly } from './dates';
+import type { LibraryItem } from './proposalLibrary';
 import { hasMaxDecimals, HOURS_PLACES, QTY_PLACES } from './money';
 
 // ---------------------------------------------------------------------------
@@ -259,6 +260,8 @@ export const supportPlanSchema = z.object({
   name: name(),
   description: text(LIMITS.description).default(''),
   monthlyCents: centsSchema.default(0),
+  /** D-17: plans have an annual price too (0 = not offered annually). */
+  annualCents: centsSchema.default(0),
   selected: z.boolean().default(false),
   terms: text(LIMITS.supportTerms).default(''),
 });
@@ -272,6 +275,8 @@ export const quoteContentSchema = z.object({
   laborTaxBps: bpsTax.default(0),
   laborRateCents: centsSchema.default(12_500),
   laborCostCents: centsSchema.default(6_500),
+  /** D-01: the named labor rate the proposal was priced with ('' = typed in). */
+  laborRateName: text(LIMITS.name).default(''),
   summary: text(LIMITS.summary).default(''),
   scope: text(LIMITS.longText).default(''),
   terms: text(LIMITS.longText).default(''),
@@ -296,6 +301,7 @@ export const quoteContentPatchSchema = z.object({
   laborTaxBps: bpsTax.optional(),
   laborRateCents: centsSchema.optional(),
   laborCostCents: centsSchema.optional(),
+  laborRateName: text(LIMITS.name).optional(),
   summary: text(LIMITS.summary).optional(),
   scope: text(LIMITS.longText).optional(),
   terms: text(LIMITS.longText).optional(),
@@ -448,6 +454,8 @@ export interface Workspace {
   changeOrders: ChangeOrder[];
   activity: ActivityEntry[];
   catalogCount: number;
+  /** D-01/D-02/D-03: labor rates, payment options and service plans (retired ones included). */
+  library: LibraryItem[];
   today: string;
   timeZone: string;
 }

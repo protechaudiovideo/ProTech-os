@@ -719,3 +719,8 @@
     text-decoration: none;
   }
 }
+/* D-17: the yearly price under the monthly one. */
+.fl-root .pdoc-plan-price.pdoc-plan-annual {
+  font-size: 0.85em;
+  margin-top: -4px;
+}

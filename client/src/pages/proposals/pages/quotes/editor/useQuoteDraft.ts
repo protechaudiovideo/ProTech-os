@@ -17,6 +17,7 @@ export function draftFromQuote(q: Quote): Draft {
     laborTaxBps: q.laborTaxBps,
     laborRateCents: q.laborRateCents,
     laborCostCents: q.laborCostCents,
+    laborRateName: q.laborRateName ?? '',
     summary: q.summary,
     scope: q.scope,
     terms: q.terms,

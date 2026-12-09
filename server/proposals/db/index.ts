@@ -36,7 +36,7 @@ export interface DB {
 export const SCHEMA = 'proposals';
 /** Every Fieldline table. A query naming a table that is not listed fails loudly (no such table in public). */
 export const TABLES = [
-  'tenants', 'clients', 'opportunities', 'quotes', 'templates', 'projects', 'tasks',
+  'tenants', 'clients', 'library_items', 'opportunities', 'quotes', 'templates', 'projects', 'tasks',
   'change_orders', 'activity', 'products', 'catalog_imports', 'assets', 'asset_blobs', 'idempotency', 'transcripts',
   'publications', 'publication_events', 'payment_requests', 'qbo_connections', 'qbo_oauth_states',
 ] as const;

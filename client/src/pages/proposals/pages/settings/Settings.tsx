@@ -182,14 +182,14 @@ export default function Settings() {
         </div>
         <div className="card-body stack small">
           <div className="row" style={{ gap: 8 }}>
-            <Lock size={16} aria-hidden /> <strong>Private workspace.</strong> Only signed-in owners of this workspace can see its records.
+            <Lock size={16} aria-hidden /> <strong>ProTech OS roles.</strong> Only people whose role gives them Proposals access can see these records; editing needs edit access, and company settings and labor rates need manage.
           </div>
           <ul style={{ margin: 0, paddingLeft: 18 }} className="stack">
             <li>
               Signed in as <strong>{auth.data?.user?.name}</strong> ({auth.data?.user?.email}).
             </li>
             <li>Proposal previews and fixed snapshots are owner-only pages. There is no public customer link, nothing is emailed, and no online signatures are collected.</li>
-            <li>Agents connect with revocable API tokens limited to the ten agent tools (see Agent connections).</li>
+            <li>Agents connect with ProTech OS bot tokens, limited to the proposals_* tools their scopes allow (see Agent connections).</li>
             <li>Environment: {auth.data?.environment}.</li>
           </ul>
           {ws.sampleData && (
@@ -206,16 +206,7 @@ export default function Settings() {
           <h2 id="theme-h">Appearance</h2>
         </div>
         <div className="card-body">
-          <Segmented<Theme>
-            label="Theme"
-            value={theme}
-            onChange={setTheme}
-            options={[
-              { id: 'system', label: <span className="row" style={{ gap: 4 }}><Monitor size={14} aria-hidden /> System</span> },
-              { id: 'light', label: <span className="row" style={{ gap: 4 }}><Sun size={14} aria-hidden /> Light</span> },
-              { id: 'dark', label: <span className="row" style={{ gap: 4 }}><Moon size={14} aria-hidden /> Dark</span> },
-            ]}
-          />
+          <p className="small muted">Proposals follows the ProTech OS theme: use the light/dark menu in the top bar.</p>
         </div>
       </section>
 

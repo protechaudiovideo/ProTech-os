@@ -276,3 +276,51 @@ test('roles: a technician has no Proposals; a virtual assistant can look but not
   const r = await api(page, '/api/workspace', { body: { command: { type: 'client.save', client: { name: 'VA client' } }, revision: 0 } });
   expect(r.status).toBe(403);
 });
+
+test('D-01/D-02/D-03: the library feeds new proposals', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const run = info.project.name;
+  await login(page, 'admin@e2e.test');
+  await page.goto('/proposals/library');
+  await expect(page.getByRole('heading', { name: 'Proposal library' })).toBeVisible();
+
+  const add = async (kind: string, fill: () => Promise<void>) => {
+    await page.getByTestId(`library-${kind}`).getByRole('button', { name: 'Add' }).click();
+    await fill();
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  await add('labor_rate', async () => {
+    const d = page.getByRole('dialog');
+    await d.getByLabel('Name').fill(`Standard ${run}`);
+    await d.getByLabel('Rate per hour').fill('295');
+    await d.getByLabel('Cost per hour').fill('90');
+    await d.getByLabel('Default for new proposals').check();
+  });
+  await add('service_plan', async () => {
+    const d = page.getByRole('dialog');
+    await d.getByLabel('Name').fill(`Priority ${run}`);
+    await d.getByLabel('Monthly price').fill('99');
+    await d.getByLabel('Annual price').fill('990');
+    await d.getByLabel('Add to new proposals').check();
+  });
+  await expect(page.getByTestId('library-labor_rate')).toContainText(`Standard ${run}`);
+  await expect(page.getByTestId('library-labor_rate')).toContainText('$295.00/h');
+  await expect(page.getByTestId('library-service_plan')).toContainText('$990.00/year');
+
+  // A new proposal starts from the library.
+  const cmd = (command: object) =>
+    page.evaluate(async (command) => {
+      const ws = await (await fetch('/api/proposals/workspace')).json();
+      const r = await fetch('/api/proposals/workspace', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ command, revision: ws.revision }) });
+      return (await r.json()).selectedId as string;
+    }, command);
+  const clientId = await cmd({ type: 'client.save', client: { name: `Library client ${run}` } });
+  const opportunityId = await cmd({ type: 'opportunity.create', clientId, name: `Library job ${run}` });
+  const quoteId = await cmd({ type: 'quote.create', opportunityId });
+  await page.goto(`/proposals/quotes/${quoteId}?tab=overview`);
+  await expect(page.getByLabel('Labor rate', { exact: true })).toHaveValue(`Standard ${run}`);
+  await expect(page.getByLabel('Labor sell rate')).toHaveValue('295.00');
+  await page.goto(`/proposals/quotes/${quoteId}?tab=plans`);
+  await expect(page.getByLabel('Annual price').first()).toHaveValue('990.00'); // each browser project added one default plan
+});

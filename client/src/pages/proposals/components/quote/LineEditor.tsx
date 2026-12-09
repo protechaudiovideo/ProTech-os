@@ -59,6 +59,8 @@ import { Badge, Banner, Button, ConfirmDialog, Input, Menu, ProductThumb, Select
 import { CommitText, DecimalInput, MoneyInput } from './inputs';
 import { ProductPicker } from './ProductPicker';
 import './quote.css';
+import { activeItems } from '@shared/proposals/proposalLibrary';
+import { useWorkspace } from '../../lib/workspace';
 
 export interface LineEditorProps {
   lines: QuoteLine[];
@@ -496,6 +498,8 @@ interface LineRowProps {
 }
 
 const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checked, expanded, first, last, listIds, rates, onToggleCheck, onToggleExpand, onUpdate, onMove, onRemove }: LineRowProps) {
+  // D-01: a line can use one of the library's labor rates.
+  const libraryRates = activeItems(useWorkspace().data?.library ?? [], 'labor_rate');
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, setActivatorNodeRef } = useSortable({ id: l.id, disabled });
   const style = { transform: CSS.Transform.toString(transform), transition };
   const set = (patch: Partial<QuoteLine>) => onUpdate(l.id, patch);
@@ -638,6 +642,27 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
               <span className="field-label">Labor type</span>
               <CommitText small value={l.laborType} onCommit={(v) => set({ laborType: v.trim() })} maxLength={100} placeholder="e.g. Programming" />
             </label>
+            {libraryRates.length > 0 && (
+              <label className="field">
+                <span className="field-label">Labor rate from library</span>
+                <Select
+                  sizeVariant="s"
+                  aria-label={`Labor rate for ${l.name}`}
+                  value={libraryRates.find((r) => r.name === l.laborType && r.data.rateCents === l.laborRateCents)?.id ?? ''}
+                  onChange={(e) => {
+                    const r = libraryRates.find((x) => x.id === e.target.value);
+                    set(r ? { laborType: r.name, laborRateCents: r.data.rateCents, laborCostCents: r.data.costCents } : { laborRateCents: null, laborCostCents: null });
+                  }}
+                >
+                  <option value="">Proposal rate</option>
+                  {libraryRates.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} · {formatCents(r.data.rateCents)}/h
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            )}
             {!isLabor && (
               <>
                 <div className="field">

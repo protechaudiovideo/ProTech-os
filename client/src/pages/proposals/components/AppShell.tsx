@@ -7,6 +7,7 @@ import {
   FileText,
   FolderKanban,
   LayoutDashboard,
+  Library,
   Menu as MenuIcon,
   Mic,
   Plug,
@@ -47,7 +48,13 @@ const NAV = [
       { to: '/clients', label: 'Clients', icon: Users },
     ],
   },
-  { label: 'Library', items: [{ to: '/catalog', label: 'Catalog', icon: BookOpen }] },
+  {
+    label: 'Library',
+    items: [
+      { to: '/catalog', label: 'Catalog', icon: BookOpen },
+      { to: '/library', label: 'Rates, payments & plans', icon: Library },
+    ],
+  },
   {
     label: 'Money',
     items: [

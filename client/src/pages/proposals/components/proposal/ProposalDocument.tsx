@@ -443,7 +443,7 @@ export function ProposalDocument({ document: doc, notice, paymentSlot }: Proposa
 
       {doc.supportPlans.length > 0 && (
         <Section id="support" eyebrow="After installation" title="Ongoing support options">
-          <p className="pdoc-small">Monthly support is billed separately from the one-time investment above and is not included in the total or the payment schedule. Choosing a plan here does not start billing.</p>
+          <p className="pdoc-small">{doc.supportPlans.some((sp) => sp.annualCents) ? 'Support' : 'Monthly support'} is billed separately from the one-time investment above and is not included in the total or the payment schedule. Choosing a plan here does not start billing.</p>
           <div className="pdoc-plans">
             {doc.supportPlans.map((sp, i) => (
               <div key={i} className={`pdoc-plan ${sp.selected ? 'is-selected' : ''}`}>
@@ -455,6 +455,12 @@ export function ProposalDocument({ document: doc, notice, paymentSlot }: Proposa
                   {formatCents(sp.monthlyCents)}
                   <span> / month</span>
                 </div>
+                {sp.annualCents ? (
+                  <div className="pdoc-plan-price pdoc-plan-annual">
+                    {formatCents(sp.annualCents)}
+                    <span> / year</span>
+                  </div>
+                ) : null}
                 {sp.description && <RichText text={sp.description} />}
                 {sp.terms && (
                   <div className="pdoc-plan-terms">

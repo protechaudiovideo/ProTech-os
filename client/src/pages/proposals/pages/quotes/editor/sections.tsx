@@ -8,6 +8,13 @@ import { Banner, Button, Checkbox, Field, Input, Select, Textarea } from '../../
 import { CommitText, MoneyInput, PercentInput } from '../../../components/quote/inputs';
 import { milestoneIdFromLabel, newLineId, reorderLines } from '../../../lib/quoteView';
 import type { Draft } from './useQuoteDraft';
+import { activeItems } from '@shared/proposals/proposalLibrary';
+import { useWorkspace } from '../../../lib/workspace';
+
+/** Active items of one kind from the proposals library (D-01/D-02/D-03). */
+function useLibrary() {
+  return useWorkspace().data?.library ?? [];
+}
 
 type SetDraft = (u: (d: Draft) => Draft) => void;
 
@@ -80,6 +87,7 @@ export function OverviewSection({
   client: Client | null;
   opportunity: Opportunity | null;
 }) {
+  const rates = activeItems(useLibrary(), 'labor_rate');
   return (
     <div className="qe-overview">
       <div className="card card-pad stack">
@@ -111,11 +119,31 @@ export function OverviewSection({
       <div className="card card-pad stack">
         <h2 className="qe-h2">Pricing</h2>
         <div className="grid-3">
+          <Field label="Labor rate" hint="From the proposal library; the proposal keeps the rate it was priced with">
+            {(p) => (
+              <Select
+                {...p}
+                value={rates.some((r) => r.name === draft.laborRateName) ? draft.laborRateName : ''}
+                disabled={disabled}
+                onChange={(e) => {
+                  const r = rates.find((x) => x.name === e.target.value);
+                  setDraft((d) => (r ? { ...d, laborRateName: r.name, laborRateCents: r.data.rateCents, laborCostCents: r.data.costCents } : { ...d, laborRateName: '' }));
+                }}
+              >
+                <option value="">{draft.laborRateName && !rates.some((r) => r.name === draft.laborRateName) ? `${draft.laborRateName} (no longer in the library)` : 'Custom rate'}</option>
+                {rates.map((r) => (
+                  <option key={r.id} value={r.name}>
+                    {r.name} · {formatCents(r.data.rateCents)}/h
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
           <Field label="Labor sell rate" hint="Per hour, default for attached install labor">
-            {(p) => <MoneyInput {...p} cents={draft.laborRateCents} disabled={disabled} onCommit={(v) => setDraft((d) => ({ ...d, laborRateCents: v }))} />}
+            {(p) => <MoneyInput {...p} cents={draft.laborRateCents} disabled={disabled} onCommit={(v) => setDraft((d) => (v === d.laborRateCents ? d : { ...d, laborRateCents: v, laborRateName: '' }))} />}
           </Field>
           <Field label="Labor cost rate" hint="Internal cost per hour">
-            {(p) => <MoneyInput {...p} cents={draft.laborCostCents} disabled={disabled} onCommit={(v) => setDraft((d) => ({ ...d, laborCostCents: v }))} />}
+            {(p) => <MoneyInput {...p} cents={draft.laborCostCents} disabled={disabled} onCommit={(v) => setDraft((d) => (v === d.laborCostCents ? d : { ...d, laborCostCents: v, laborRateName: '' }))} />}
           </Field>
           <Field label="Discount" hint="Applied to equipment + labor before adjustments">
             {(p) => <PercentInput {...p} bps={draft.discountBps} disabled={disabled} onCommit={(v) => setDraft((d) => ({ ...d, discountBps: v }))} />}
@@ -215,7 +243,7 @@ export function TermsSection({ draft, setDraft, disabled, totals }: { draft: Dra
         </Field>
       </div>
       <div className="stack-l">
-        <ScheduleEditor schedule={draft.paymentSchedule} totalCents={totals?.totalCents ?? null} disabled={disabled} onChange={(paymentSchedule) => setDraft((d) => ({ ...d, paymentSchedule }))} />
+        <ScheduleEditor pickFromLibrary schedule={draft.paymentSchedule} totalCents={totals?.totalCents ?? null} disabled={disabled} onChange={(paymentSchedule) => setDraft((d) => ({ ...d, paymentSchedule }))} />
         <div className="card card-pad stack">
           <h2 className="qe-h2">Presentation</h2>
           <Field label="Group equipment in the proposal by">
@@ -251,7 +279,21 @@ export function TermsSection({ draft, setDraft, disabled, totals }: { draft: Dra
   );
 }
 
-export function ScheduleEditor({ schedule, onChange, disabled, totalCents }: { schedule: Milestone[]; onChange: (s: Milestone[]) => void; disabled: boolean; totalCents: number | null }) {
+export function ScheduleEditor({
+  schedule,
+  onChange,
+  disabled,
+  totalCents,
+  pickFromLibrary,
+}: {
+  schedule: Milestone[];
+  onChange: (s: Milestone[]) => void;
+  disabled: boolean;
+  totalCents: number | null;
+  /** D-02: offer the library's payment options. */
+  pickFromLibrary?: boolean;
+}) {
+  const options = activeItems(useLibrary(), 'payment_option');
   const issues = validatePaymentSchedule(schedule);
   const sum = schedule.reduce((s, m) => s + m.basisPoints, 0);
   let amounts: number[] | null = null;
@@ -270,6 +312,24 @@ export function ScheduleEditor({ schedule, onChange, disabled, totalCents }: { s
           <h2 className="qe-h2">Payment schedule</h2>
           <p className="xs muted">Percentages must total exactly 100%. The last milestone receives any rounding remainder so amounts always add up.</p>
         </div>
+        {!disabled && pickFromLibrary && options.length > 0 && (
+          <Select
+            sizeVariant="s"
+            aria-label="Use a payment option"
+            value=""
+            onChange={(e) => {
+              const o = options.find((x) => x.id === e.target.value);
+              if (o) onChange(o.data.milestones.map((m) => ({ ...m })));
+            }}
+          >
+            <option value="">Use a payment option…</option>
+            {options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </Select>
+        )}
         {!disabled && (
           <Button
             size="s"
@@ -333,22 +393,46 @@ export function ScheduleEditor({ schedule, onChange, disabled, totalCents }: { s
 export function PlansSection({ plans, onChange, disabled }: { plans: SupportPlan[]; onChange: (p: SupportPlan[]) => void; disabled: boolean }) {
   const set = (id: string, patch: Partial<SupportPlan>) => onChange(plans.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   const monthly = plans.filter((p) => p.selected).reduce((s, p) => s + p.monthlyCents, 0);
+  const library = activeItems(useLibrary(), 'service_plan');
   return (
     <div className="stack-l">
-      <Banner kind="info" title="Monthly support is separate from the one-time investment">
+      <Banner kind="info" title="Support plans are separate from the one-time investment">
         Plans appear in their own section of the proposal. They are never added to the project total, payment milestones or tax, and selecting one does not create a recurring charge. Describe only services you actually offer.
       </Banner>
       <div className="row-between">
         <div className="small muted">
           {plans.length} of {LIMITS.supportPlans} plans{monthly ? ` · selected total ${formatCents(monthly)}/month` : ''}
         </div>
+        {!disabled && library.length > 0 && (
+          <Select
+            sizeVariant="s"
+            aria-label="Add a plan from the library"
+            value=""
+            disabled={plans.length >= LIMITS.supportPlans}
+            onChange={(e) => {
+              const lp = library.find((x) => x.id === e.target.value);
+              if (lp)
+                onChange([
+                  ...plans,
+                  { id: `sp_${newLineId().slice(3)}`, name: lp.name, description: lp.data.description, monthlyCents: lp.data.monthlyCents, annualCents: lp.data.annualCents, selected: false, terms: lp.data.terms },
+                ]);
+            }}
+          >
+            <option value="">Add from library…</option>
+            {library.map((lp) => (
+              <option key={lp.id} value={lp.id}>
+                {lp.name}
+              </option>
+            ))}
+          </Select>
+        )}
         {!disabled && (
           <Button
             variant="primary"
             size="s"
             icon={<Plus aria-hidden />}
             disabled={plans.length >= LIMITS.supportPlans}
-            onClick={() => onChange([...plans, { id: `sp_${newLineId().slice(3)}`, name: 'Support plan', description: '', monthlyCents: 0, selected: false, terms: '' }])}
+            onClick={() => onChange([...plans, { id: `sp_${newLineId().slice(3)}`, name: 'Support plan', description: '', monthlyCents: 0, annualCents: 0, selected: false, terms: '' }])}
           >
             Add support plan
           </Button>
@@ -361,6 +445,7 @@ export function PlansSection({ plans, onChange, disabled }: { plans: SupportPlan
             <div className="grid-2">
               <Field label="Plan name">{(f) => <CommitText {...f} value={p.name} disabled={disabled} maxLength={180} onCommit={(v) => set(p.id, { name: v.trim() || p.name })} />}</Field>
               <Field label="Monthly price">{(f) => <MoneyInput {...f} cents={p.monthlyCents} disabled={disabled} onCommit={(v) => set(p.id, { monthlyCents: v })} />}</Field>
+              <Field label="Annual price" hint="$0.00 if not offered yearly">{(f) => <MoneyInput {...f} cents={p.annualCents ?? 0} disabled={disabled} onCommit={(v) => set(p.id, { annualCents: v })} />}</Field>
             </div>
             <Field label="Included services">
               {(f) => <Textarea {...f} rows={3} maxLength={LIMITS.description} value={p.description} disabled={disabled} onChange={(e) => set(p.id, { description: e.target.value })} />}

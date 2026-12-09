@@ -82,7 +82,7 @@ export interface CustomerDocument {
     totalCents: number;
   };
   paymentSchedule: { label: string; due: string; basisPoints: number; amountCents: number }[];
-  supportPlans: { name: string; description: string; monthlyCents: number; selected: boolean; terms: string }[];
+  supportPlans: { name: string; description: string; monthlyCents: number; annualCents?: number; selected: boolean; terms: string }[];
   supportMonthlySelectedCents: number;
 }
 
@@ -209,7 +209,8 @@ export function buildCustomerDocument(src: DocumentSource): CustomerDocument {
       totalCents: totals.totalCents,
     },
     paymentSchedule: schedule,
-    supportPlans: c.supportPlans.map((p) => ({ name: p.name, description: p.description, monthlyCents: p.monthlyCents, selected: p.selected, terms: p.terms })),
+    // annualCents only when set, so documents (and fingerprints) of proposals without annual prices are unchanged.
+    supportPlans: c.supportPlans.map((p) => ({ name: p.name, description: p.description, monthlyCents: p.monthlyCents, ...(p.annualCents ? { annualCents: p.annualCents } : {}), selected: p.selected, terms: p.terms })),
     supportMonthlySelectedCents: supportPlanMonthlyTotal(c),
   };
   if (showHours) doc.laborHours = totals.laborHundredths / 100;

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LIMITS, OPPORTUNITY_STAGES } from './constants';
+import { LIBRARY_KINDS, libraryItemInputSchema } from './proposalLibrary';
 import {
   centsSchema,
   clientInputSchema,
@@ -92,6 +93,9 @@ export const workspaceCommandSchema = z.discriminatedUnion('type', [
     to: z.enum(['open', 'presented', 'accepted', 'declined']),
   }),
   z.object({ type: z.literal('changeOrder.apply'), changeOrderId: idSchema }),
+  // D-01/D-02/D-03: the proposals library.
+  z.object({ type: z.literal('library.save'), item: libraryItemInputSchema }),
+  z.object({ type: z.literal('library.retire'), itemId: idSchema, kind: z.enum(LIBRARY_KINDS), retired: z.boolean() }),
 ]);
 
 export type WorkspaceCommand = z.infer<typeof workspaceCommandSchema>;

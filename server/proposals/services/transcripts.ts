@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { withLibraryDefaults } from './proposalLibrary';
 import type { WorkspaceCommand } from '@shared/proposals/commands';
 import { LIMITS, TRANSCRIPT_SOURCE_KINDS, type TranscriptSourceKind, type TranscriptStatus } from '@shared/proposals/constants';
 import type { QuoteContent, QuoteLine } from '@shared/proposals/schemas';
@@ -324,7 +325,8 @@ export async function createLinkedDraft(
     throw conflict(`This transcript already created draft ${q ? `${q.number} v${q.version}` : row.applied_quote_id}. Edit that draft instead of creating another.`, 'draft_exists');
   }
   const opp = await requireOpenOpportunity(env, row.opportunity_id, 'creating a draft');
-  const base = defaultQuoteContent(clip(fields.title, LIMITS.name));
+  // New drafts start from the proposals library defaults (D-01/D-02/D-03), like proposals made by hand.
+  const base = await withLibraryDefaults(env.ctx.db, env.tenantId, defaultQuoteContent(clip(fields.title, LIMITS.name)), () => newId('sp'));
   const content: QuoteContent = {
     ...base,
     summary: clip(fields.summary ?? '', LIMITS.summary),

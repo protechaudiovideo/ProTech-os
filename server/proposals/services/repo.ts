@@ -138,8 +138,13 @@ export interface QuoteRow {
   created_at: string;
   updated_at: string;
 }
+/** Content saved before the proposals library (D-01/D-17) has no labor rate name or annual plan prices. */
+export function normalizeContent(c: QuoteContent): QuoteContent {
+  return { ...c, laborRateName: c.laborRateName ?? '', supportPlans: (c.supportPlans ?? []).map((p) => ({ ...p, annualCents: p.annualCents ?? 0 })) };
+}
+
 export const mapQuote = (r: QuoteRow): Quote => ({
-  ...(JSON.parse(r.content) as QuoteContent),
+  ...normalizeContent(JSON.parse(r.content) as QuoteContent),
   id: r.id,
   opportunityId: r.opportunity_id,
   number: r.number,
@@ -175,6 +180,7 @@ export function contentOf(q: Quote | QuoteContent): QuoteContent {
     laborTaxBps: q.laborTaxBps,
     laborRateCents: q.laborRateCents,
     laborCostCents: q.laborCostCents,
+    laborRateName: q.laborRateName ?? '',
     summary: q.summary,
     scope: q.scope,
     terms: q.terms,

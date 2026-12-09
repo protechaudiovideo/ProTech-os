@@ -36,6 +36,7 @@ import {
   tenantCompany,
 } from './repo';
 import { quoteFromTranscript } from './transcripts';
+import { listProposalLibrary, retireLibraryItem, saveLibraryItem, withLibraryDefaults } from './proposalLibrary';
 
 export async function loadWorkspace(ctx: AppContext, tenantId: string): Promise<Workspace> {
   const t = await getTenant(ctx.db, tenantId);
@@ -51,6 +52,7 @@ export async function loadWorkspace(ctx: AppContext, tenantId: string): Promise<
     changeOrders: await listChangeOrders(ctx.db, tenantId),
     activity: await listActivity(ctx.db, tenantId, LIMITS.activity),
     catalogCount: await countProducts(ctx.db, tenantId),
+    library: await listProposalLibrary(ctx.db, tenantId),
     today: todayIn(ctx.config.timeZone, ctx.clock.now()),
     timeZone: ctx.config.timeZone,
   };
@@ -171,7 +173,8 @@ async function dispatch(env: WriteEnv, cmd: WorkspaceCommand): Promise<string | 
 
     case 'quote.create': {
       const opp = await requireOpenOpportunity(env, cmd.opportunityId, 'creating a proposal');
-      const q = await createQuoteRecord(env, opp, defaultQuoteContent(cmd.title ?? opp.name));
+      const content = await withLibraryDefaults(db, env.tenantId, defaultQuoteContent(cmd.title ?? opp.name), () => newId('sp'));
+      const q = await createQuoteRecord(env, opp, content);
       await env.activity('quote.created', `Drafted ${q.number} v${q.version} for ${opp.name}`, 'quote', q.id);
       return q.id;
     }
@@ -288,5 +291,10 @@ async function dispatch(env: WriteEnv, cmd: WorkspaceCommand): Promise<string | 
       return transitionChangeOrder(env, cmd.changeOrderId, cmd.to);
     case 'changeOrder.apply':
       return applyChangeOrder(env, cmd.changeOrderId);
+
+    case 'library.save':
+      return saveLibraryItem(env, cmd.item);
+    case 'library.retire':
+      return retireLibraryItem(env, cmd.itemId, cmd.kind, cmd.retired);
   }
 }
