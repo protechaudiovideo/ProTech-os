@@ -36,5 +36,5 @@ Every push runs the server suite (383 passing, 1 skipped) and the browser suite 
 
 1. A feature → test table in each feature list, closing any feature without a test.
 2. Port the remaining app test suites (Inventory now in progress; Projects integration tests next).
-3. Side-by-side screenshots for Sign, Proposals, Projects and Inventory. Plan: run each app's own code from its Replit snapshot locally, on a scratch database, so nothing on Replit is touched.
-4. Ben's answers on `docs/attention.md` items 6–11.
+3. Side-by-side screenshots for Sign, Proposals, Projects and Inventory. These apps need a sign-in, so Ben picks the way (`docs/attention.md` item 12).
+4. Ben's answers on `docs/attention.md` items 6–12.

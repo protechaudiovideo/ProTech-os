@@ -98,6 +98,12 @@ Inventory Pro now runs inside ProTech OS at **Inventory** in the sidebar, with i
 - **g. Bots.** Tools are `inventory_*` on the one ProTech OS MCP endpoint (76 tools; the four user tools are gone). GrokBot needs a bot token with `inventory:read` / `inventory:write` (Admin → Bot tokens, GrokBot can make it if it's signed in as admin).
 - **h. Projects → Inventory deductions are connected.** When a Projects item moves from Inventory to Van or On-site, ProTech OS takes it out of Inventory stock within a minute, exactly once, using both apps' own rules (reserved Projects copies first, van vs warehouse goes to review). It all happens inside ProTech OS; the live Replit apps are never called. The Projects settings "Inventory app" and "Inventory webhook" switch it on and off, as before. While testing this I found and fixed a bug that would have made every deduction fail in ProTech OS.
 
+### 12. Side-by-side screenshots for the Phase 3 exit: pick a way (Phase 3)
+The exit check needs each page next to its Replit original. The Sign, Proposals, Projects and Inventory apps need a sign-in, and I don't sign into your live apps. I tried running each app's own code locally instead, but its packages come from Replit's private package mirror. A safety check stopped me from redirecting the install to the public npm registry, so I left it. Pick one:
+- **A. Screenshots from the live apps (you, or GrokBot if it can sign in to them).** Only looking, nothing changed. I'll send the list of pages and widths.
+- **B. Allow the local run.** Say that installing these apps' packages from the public npm registry is fine, and I'll run each Replit snapshot on a scratch database and take both sides myself.
+- **C. Skip side-by-side for these four** and rely on the tests plus your own look at the preview.
+
 ## Done
 - Matching report decisions (D-22): applied on the preview.
 - Notion source (D-23) and opportunities (D-24): recorded and built.
