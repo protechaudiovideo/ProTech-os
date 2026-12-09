@@ -5,11 +5,14 @@ import { getDb } from './db';
 import { createApp } from './app';
 import { env } from './env';
 import { ensureBuiltInRoles } from './core/seed';
+import { ensureOriginCatalog } from './origin/catalog';
 import { staticApp, loadBuiltAssets } from './static';
 
 async function main() {
   const db = getDb();
   await ensureBuiltInRoles(db);
+  // Origin's speaker and amplifier catalog on a fresh database (ORG-053); start even if it fails.
+  await ensureOriginCatalog(db).catch((err) => console.error('Origin catalog seed failed', err));
   const app = express();
   app.use(createApp(db));
 

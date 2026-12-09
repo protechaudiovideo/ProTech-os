@@ -6,6 +6,7 @@ import express, { type Express } from 'express';
 import { getDb } from './db';
 import { createApp } from './app';
 import { ensureBuiltInRoles } from './core/seed';
+import { ensureOriginCatalog } from './origin/catalog';
 import { staticApp } from './static';
 import { INDEX_HTML, STATIC_ASSETS } from './static-assets.generated';
 
@@ -14,6 +15,8 @@ let api: Promise<Express> | null = null;
 async function buildApi(): Promise<Express> {
   const db = getDb();
   await ensureBuiltInRoles(db);
+  // Origin's speaker and amplifier catalog on a fresh database (ORG-053); start even if it fails.
+  await ensureOriginCatalog(db).catch((err) => console.error('Origin catalog seed failed', err));
   return createApp(db);
 }
 
