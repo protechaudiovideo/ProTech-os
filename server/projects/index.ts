@@ -70,6 +70,9 @@ export function projectsRoutes(): Router {
       if (p.via === "token" && !hasScope(p, "projects", level)) return next(forbidden("This token does not have that scope."));
       // /api/projects/x → /api/x; /api/projects/_root/os-manuals/x → /os-manuals/x (manual files).
       req.url = req.url.startsWith("/_root/") ? req.url.slice("/_root".length) : `/api${req.url}`;
+      // Express 5 gives req.query through a prototype getter, which Express 4 drops when it swaps the request's
+      // prototype; an own, empty query lets Express 4 parse it itself (its extended "qs" parser, as before).
+      Object.defineProperty(req, "query", { value: undefined, writable: true, configurable: true, enumerable: true });
       (await subApp())(req as never, res as never, next);
     } catch (e) {
       next(e);

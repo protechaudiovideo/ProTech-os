@@ -31,6 +31,7 @@ import { lazy, Suspense } from 'react';
 // Proposals (Fieldline) is large (editor, Stripe, drag and drop): loaded when first opened.
 const ProposalsApp = lazy(() => import('@/pages/proposals/ProposalsApp'));
 const ProjectsApp = lazy(() => import('@/pages/projects-app/ProjectsApp'));
+const InventoryApp = lazy(() => import('@/pages/inventory-app/InventoryApp'));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
 const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
@@ -95,6 +96,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {sign && <Route path="/sign/settings"><SignLayout><SignSettings /></SignLayout></Route>}
         <Route path="/m/proposals"><Redirect to="/proposals/overview" /></Route>
         <Route path="/m/projects"><Redirect to="/jobs" /></Route>
+        <Route path="/m/inventory"><Redirect to="/inventory" /></Route>
+        {(user.access.inventory ?? 'none') !== 'none' && <Route path="/inventory/*?"><Suspense fallback={loadingProposals}><InventoryApp /></Suspense></Route>}
         {(user.access.projects ?? 'none') !== 'none' && <Route path="/jobs/*?"><Suspense fallback={loadingProposals}><ProjectsApp /></Suspense></Route>}
         {proposals && <Route path="/proposals/*?"><Suspense fallback={loadingProposals}><ProposalsApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
