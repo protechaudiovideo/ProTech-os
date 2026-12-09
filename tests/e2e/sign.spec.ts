@@ -313,6 +313,7 @@ test('a signer sees only their fields, draws a signature, types initials and wat
   await apply.click();
   await expect(field('signature').locator('img')).toBeVisible();
   await expect(progress).toHaveText('4 of 5 required fields complete');
+  await expect(signer.getByRole('dialog')).toHaveCount(0); // the signature dialog has finished closing
   await field('initials').click();
   await signer.getByTestId('tab-type').click();
   await expect(signer.getByTestId('input-typed-signature')).toHaveValue('JL');
