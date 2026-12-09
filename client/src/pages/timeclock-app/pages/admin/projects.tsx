@@ -1,0 +1,748 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import type { Resolver } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { queryClient, apiRequest, timeclockFetch } from "@/pages/timeclock-app/lib/queryClient";
+import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
+import { Button } from "@/pages/timeclock-app/components/ui/button";
+import { Input } from "@/pages/timeclock-app/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/pages/timeclock-app/components/ui/card";
+import { AddressAutocomplete } from "@/pages/timeclock-app/components/address-autocomplete";
+import { Badge } from "@/pages/timeclock-app/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/pages/timeclock-app/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/pages/timeclock-app/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/pages/timeclock-app/components/ui/form";
+import { Skeleton } from "@/pages/timeclock-app/components/ui/skeleton";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/pages/timeclock-app/components/ui/alert-dialog";
+import { Plus, Pencil, Archive, Search, FolderKanban, Clock as ClockIcon, Trash2 } from "lucide-react";
+import { insertProjectSchema, type Project, type InsertProject, type TimeEntryWithProject } from "@shared/schema/timeclock";
+import { z } from "zod";
+import { cn } from "@/pages/timeclock-app/lib/utils";
+
+export default function AdminProjects() {
+  const { toast } = useToast();
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "archived">("all");
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
+  const [hoursProject, setHoursProject] = useState<Project | null>(null);
+  const [deletingProject, setDeletingProject] = useState<Project | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+
+  const { data: projects = [], isLoading } = useQuery<Project[]>({
+    queryKey: ["/api/projects"],
+  });
+
+  const form = useForm<InsertProject>({
+    resolver: zodResolver(insertProjectSchema.omit({ name: true }).extend({
+      clientName: z.string().min(1, "Client name is required"),
+    })) as unknown as Resolver<InsertProject>, // zod 4 input/output types
+    defaultValues: {
+      name: "",
+      clientName: "",
+      address: "",
+      status: "active",
+    },
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (data: InsertProject) => apiRequest("POST", "/api/projects", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      toast({ title: "Project created successfully!" });
+      setDialogOpen(false);
+      form.reset();
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to create project", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<InsertProject> }) => 
+      apiRequest("PATCH", `/api/projects/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      toast({ title: "Project updated successfully!" });
+      setDialogOpen(false);
+      setEditingProject(null);
+      form.reset();
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to update project", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const archiveMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("PATCH", `/api/projects/${id}`, { status: "archived" }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      toast({ title: "Project archived successfully!" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to archive project", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("DELETE", `/api/projects/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      toast({ title: "Project deleted successfully!" });
+      setDeletingProject(null);
+      setDeleteError("");
+    },
+    onError: (error: Error) => {
+      setDeleteError(error.message);
+    },
+  });
+
+  const openDeleteDialog = (project: Project) => {
+    setDeleteError("");
+    setDeletingProject(project);
+  };
+
+  const handleOpenDialog = (project?: Project) => {
+    if (project) {
+      setEditingProject(project);
+      form.reset({
+        name: project.name,
+        clientName: project.clientName || "",
+        address: project.address || "",
+        status: project.status,
+      });
+    } else {
+      setEditingProject(null);
+      form.reset({
+        name: "",
+        clientName: "",
+        address: "",
+        status: "active",
+      });
+    }
+    setDialogOpen(true);
+  };
+
+  const handleSubmit = (data: InsertProject) => {
+    // Auto-fill name from clientName if not editing
+    const submitData = {
+      ...data,
+      name: data.clientName || "Project",
+      status: editingProject ? data.status : "active",
+    };
+    if (editingProject) {
+      updateMutation.mutate({ id: editingProject.id, data: submitData });
+    } else {
+      createMutation.mutate(submitData);
+    }
+  };
+
+  const filteredProjects = projects
+    .filter(p => statusFilter === "all" || p.status === statusFilter)
+    .filter(p => 
+      p.name.toLowerCase().includes(search.toLowerCase()) ||
+      p.clientName?.toLowerCase().includes(search.toLowerCase())
+    );
+
+  const activeCount = projects.filter(p => p.status === "active").length;
+  const archivedCount = projects.filter(p => p.status === "archived").length;
+
+  return (
+    <div className="min-w-0 p-4 md:p-6 space-y-6" data-testid="projects-page">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-semibold">Projects</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Manage jobs and projects for time tracking
+          </p>
+        </div>
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogTrigger asChild>
+            <Button className="gap-2" onClick={() => handleOpenDialog()} data-testid="button-add-project">
+              <Plus className="h-4 w-4" />
+              Add Project
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{editingProject ? "Edit Project" : "Add New Project"}</DialogTitle>
+            </DialogHeader>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
+                <FormField
+                  control={form.control}
+                  name="clientName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Client Name <span className="text-destructive">*</span></FormLabel>
+                      <FormControl>
+                        <Input 
+                          placeholder="e.g., Acme Corporation" 
+                          {...field} 
+                          value={field.value || ""} 
+                          data-testid="input-client-name" 
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="address"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Address</FormLabel>
+                      <FormControl>
+                        <AddressAutocomplete
+                          value={field.value || ""}
+                          onChange={field.onChange}
+                          placeholder="Start typing an address..."
+                          data-testid="input-project-address"
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <div className="flex gap-3 pt-2">
+                  <Button 
+                    type="button" 
+                    variant="outline" 
+                    className="flex-1"
+                    onClick={() => setDialogOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button 
+                    type="submit" 
+                    className="flex-1"
+                    disabled={createMutation.isPending || updateMutation.isPending}
+                    data-testid="button-save-project"
+                  >
+                    {(createMutation.isPending || updateMutation.isPending) ? "Saving..." : "Save"}
+                  </Button>
+                </div>
+              </form>
+            </Form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <div className="flex items-center gap-4 flex-wrap">
+        <div className="relative min-w-0 flex-1 max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search projects..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9"
+            data-testid="input-search-projects"
+          />
+        </div>
+        <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto">
+          {(["all", "active", "archived"] as const).map((status) => (
+            <Button
+              key={status}
+              variant={statusFilter === status ? "default" : "outline"}
+              size="sm"
+              onClick={() => setStatusFilter(status)}
+              data-testid={`button-filter-${status}`}
+            >
+              {status.charAt(0).toUpperCase() + status.slice(1)}
+              {status === "active" && ` (${activeCount})`}
+              {status === "archived" && ` (${archivedCount})`}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {isLoading ? (
+        <Skeleton className="h-48" />
+      ) : filteredProjects.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-8">
+            <FolderKanban className="h-10 w-10 text-muted-foreground/50 mb-3" />
+            <h3 className="text-base font-medium mb-1">No projects found</h3>
+            <p className="text-muted-foreground text-sm text-center">
+              {search ? "Try adjusting your search" : "Add your first project to get started"}
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <div className="grid gap-3 md:hidden">
+            {filteredProjects.map((project) => (
+              <Card key={project.id} className="min-w-0" data-testid={`card-project-${project.id}`}>
+                <CardContent className="min-w-0 p-4">
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="break-words font-medium [overflow-wrap:anywhere]">
+                        {project.clientName || project.name}
+                      </div>
+                      <div className="mt-1 break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                        {project.address || "No address"}
+                      </div>
+                    </div>
+                    <Badge
+                      variant="secondary"
+                      className={cn(
+                        "shrink-0 text-xs",
+                        project.status === "active"
+                          ? "bg-chart-3/15 text-chart-3"
+                          : "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      {project.status}
+                    </Badge>
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => setHoursProject(project)}
+                      data-testid={`button-hours-mobile-${project.id}`}
+                    >
+                      <ClockIcon className="h-3.5 w-3.5" />
+                      Hours
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => handleOpenDialog(project)}
+                      data-testid={`button-edit-mobile-${project.id}`}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit
+                    </Button>
+                    {project.status === "active" && (
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="gap-1.5"
+                            data-testid={`button-archive-mobile-${project.id}`}
+                          >
+                            <Archive className="h-3.5 w-3.5" />
+                            Archive
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Archive Project</AlertDialogTitle>
+                            <AlertDialogDescription className="break-words [overflow-wrap:anywhere]">
+                              Are you sure you want to archive "{project.clientName || project.name}"?
+                              Archived projects won't appear in clock-in selections but existing time
+                              entries will be preserved.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction onClick={() => archiveMutation.mutate(project.id)}>
+                              Archive
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    )}
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      className={cn("gap-1.5", project.status !== "active" && "col-span-2")}
+                      onClick={() => openDeleteDialog(project)}
+                      data-testid={`button-delete-mobile-${project.id}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete project
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          <Card className="hidden min-w-0 overflow-hidden md:block">
+          <Table className="table-fixed text-sm">
+            <TableHeader>
+              <TableRow className="bg-muted/50">
+                <TableHead className="font-semibold py-2">Client</TableHead>
+                <TableHead className="font-semibold py-2">Address</TableHead>
+                <TableHead className="font-semibold py-2 w-20">Status</TableHead>
+                <TableHead className="font-semibold py-2 w-52 text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredProjects.map((project) => (
+                <TableRow key={project.id} className="group" data-testid={`row-project-${project.id}`}>
+                  <TableCell className="py-2 font-medium">
+                    <div className="break-words [overflow-wrap:anywhere]">{project.clientName || project.name}</div>
+                  </TableCell>
+                  <TableCell className="py-2 text-muted-foreground">
+                    <div className="break-words [overflow-wrap:anywhere]">{project.address || "—"}</div>
+                  </TableCell>
+                  <TableCell className="py-2">
+                    <Badge 
+                      variant="secondary"
+                      className={cn(
+                        "text-xs",
+                        project.status === "active" 
+                          ? "bg-chart-3/15 text-chart-3" 
+                          : "bg-muted text-muted-foreground"
+                      )}
+                    >
+                      {project.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="py-2">
+                    <div className="flex items-center justify-end gap-0.5">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={() => setHoursProject(project)}
+                        data-testid={`button-hours-${project.id}`}
+                        title="View logged hours"
+                      >
+                        <ClockIcon className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={() => handleOpenDialog(project)}
+                        data-testid={`button-edit-${project.id}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      {project.status === "active" && (
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button 
+                              variant="ghost" 
+                              size="icon"
+                              className="h-7 w-7"
+                              data-testid={`button-archive-${project.id}`}
+                            >
+                              <Archive className="h-3.5 w-3.5" />
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>Archive Project</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                Are you sure you want to archive "{project.clientName || project.name}"? 
+                                Archived projects won't appear in clock-in selections but 
+                                existing time entries will be preserved.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={() => archiveMutation.mutate(project.id)}
+                              >
+                                Archive
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 gap-1 px-2 text-destructive hover:text-destructive"
+                        onClick={() => openDeleteDialog(project)}
+                        data-testid={`button-delete-${project.id}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete project
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          </Card>
+        </>
+      )}
+
+      <AlertDialog
+        open={!!deletingProject}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) {
+            setDeletingProject(null);
+            setDeleteError("");
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete project permanently?</AlertDialogTitle>
+            <AlertDialogDescription className="break-words [overflow-wrap:anywhere]">
+              This permanently deletes "{deletingProject?.clientName || deletingProject?.name}" and
+              cannot be undone. Projects linked to time entries or requests cannot be deleted.
+              Archive the project instead to preserve its history.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {deleteError && (
+            <div
+              role="alert"
+              className="break-words rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive [overflow-wrap:anywhere]"
+              data-testid="delete-project-error"
+            >
+              {deleteError}
+            </div>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleteMutation.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(event) => {
+                event.preventDefault();
+                if (deletingProject) deleteMutation.mutate(deletingProject.id);
+              }}
+              data-testid="button-confirm-delete-project"
+            >
+              {deleteMutation.isPending ? "Deleting..." : "Delete project"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <ProjectHoursDialog
+        project={hoursProject}
+        onClose={() => setHoursProject(null)}
+      />
+    </div>
+  );
+}
+
+function ProjectHoursDialog({ project, onClose }: { project: Project | null; onClose: () => void }) {
+  const { data, isLoading } = useQuery<{ project: Project; entries: TimeEntryWithProject[] }>({
+    queryKey: ["/api/projects", project?.id, "time-entries"],
+    enabled: !!project,
+    queryFn: async () => {
+      const res = await timeclockFetch(`/api/projects/${project!.id}/time-entries`, {
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+  });
+
+  const entries = data?.entries ?? [];
+
+  const computeMinutes = (e: TimeEntryWithProject) => {
+    if (!e.clockOutTime) return 0;
+    const ms = new Date(e.clockOutTime).getTime() - new Date(e.clockInTime).getTime();
+    const mins = Math.max(0, Math.round(ms / 60000) - (e.breakMinutes || 0));
+    return mins;
+  };
+
+  const fmtHours = (mins: number) => {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return `${h}h ${m.toString().padStart(2, "0")}m`;
+  };
+
+  const byUser = new Map<string, { name: string; minutes: number; count: number }>();
+  let totalMinutes = 0;
+  let activeCount = 0;
+  for (const e of entries) {
+    const userId = e.userId;
+    const name = e.user
+      ? e.user.displayName || `${e.user.firstName} ${e.user.lastName}`
+      : "Unknown";
+    const mins = computeMinutes(e);
+    totalMinutes += mins;
+    if (!e.clockOutTime) activeCount++;
+    const existing = byUser.get(userId) ?? { name, minutes: 0, count: 0 };
+    existing.minutes += mins;
+    existing.count += 1;
+    byUser.set(userId, existing);
+  }
+  const userRows = Array.from(byUser.values()).sort((a, b) => b.minutes - a.minutes);
+
+  const sortedEntries = [...entries].sort(
+    (a, b) => new Date(b.clockInTime).getTime() - new Date(a.clockInTime).getTime(),
+  );
+
+  return (
+    <Dialog open={!!project} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[85vh] max-w-2xl overflow-x-hidden overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="break-words [overflow-wrap:anywhere]" data-testid="text-hours-project-name">
+            Hours for {project?.clientName || project?.name}
+          </DialogTitle>
+        </DialogHeader>
+        {isLoading ? (
+          <div className="space-y-3">
+            <Skeleton className="h-20" />
+            <Skeleton className="h-32" />
+          </div>
+        ) : entries.length === 0 ? (
+          <div className="text-center py-8 text-muted-foreground">
+            <FolderKanban className="h-10 w-10 mx-auto mb-3 opacity-40" />
+            <p className="text-sm">No time entries logged for this project yet.</p>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 gap-3 min-[390px]:grid-cols-3">
+              <Card>
+                <CardContent className="p-3">
+                  <div className="text-xs text-muted-foreground">Total Hours</div>
+                  <div className="text-xl font-semibold" data-testid="text-total-hours">
+                    {fmtHours(totalMinutes)}
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <div className="text-xs text-muted-foreground">Technicians</div>
+                  <div className="text-xl font-semibold" data-testid="text-tech-count">
+                    {byUser.size}
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-3">
+                  <div className="text-xs text-muted-foreground">Entries</div>
+                  <div className="text-xl font-semibold" data-testid="text-entry-count">
+                    {entries.length}
+                    {activeCount > 0 && (
+                      <span className="text-xs text-muted-foreground font-normal ml-1">
+                        ({activeCount} active)
+                      </span>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            <div>
+              <h3 className="font-medium text-sm mb-2">By Technician</h3>
+              <Card className="overflow-hidden">
+                <div className="divide-y sm:hidden">
+                  {userRows.map((row) => (
+                    <div className="min-w-0 p-3" key={row.name} data-testid={`card-tech-${row.name}`}>
+                      <div className="break-words font-medium [overflow-wrap:anywhere]">{row.name}</div>
+                      <div className="mt-1 flex justify-between gap-3 text-sm">
+                        <span className="text-muted-foreground">{row.count} entries</span>
+                        <span className="font-mono">{fmtHours(row.minutes)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden sm:block">
+                <Table className="text-sm">
+                  <TableHeader>
+                    <TableRow className="bg-muted/50">
+                      <TableHead className="py-2">Technician</TableHead>
+                      <TableHead className="py-2 w-20 text-right">Entries</TableHead>
+                      <TableHead className="py-2 w-28 text-right">Hours</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {userRows.map((row) => (
+                      <TableRow key={row.name} data-testid={`row-tech-${row.name}`}>
+                        <TableCell className="py-2 font-medium">{row.name}</TableCell>
+                        <TableCell className="py-2 text-right text-muted-foreground">
+                          {row.count}
+                        </TableCell>
+                        <TableCell className="py-2 text-right font-mono">
+                          {fmtHours(row.minutes)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                </div>
+              </Card>
+            </div>
+
+            <div>
+              <h3 className="font-medium text-sm mb-2">All Entries</h3>
+              <Card className="overflow-hidden">
+                <div className="divide-y sm:hidden">
+                  {sortedEntries.map((e) => {
+                    const name = e.user
+                      ? e.user.displayName || `${e.user.firstName} ${e.user.lastName}`
+                      : "Unknown";
+                    const dateStr = new Date(e.clockInTime).toLocaleDateString("en-US", {
+                      timeZone: "America/New_York",
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    });
+                    return (
+                      <div className="min-w-0 p-3" key={e.id} data-testid={`card-entry-${e.id}`}>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="break-words font-medium [overflow-wrap:anywhere]">{name}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {dateStr} · {e.locationType.replace("-", " ")}
+                            </div>
+                          </div>
+                          <div className="shrink-0 font-mono text-sm">
+                            {e.clockOutTime ? fmtHours(computeMinutes(e)) : (
+                              <Badge variant="secondary" className="text-xs">active</Badge>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="hidden sm:block">
+                <Table className="text-sm">
+                  <TableHeader>
+                    <TableRow className="bg-muted/50">
+                      <TableHead className="py-2">Date</TableHead>
+                      <TableHead className="py-2">Technician</TableHead>
+                      <TableHead className="py-2 hidden sm:table-cell">Type</TableHead>
+                      <TableHead className="py-2 w-24 text-right">Hours</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {sortedEntries.map((e) => {
+                      const name = e.user
+                        ? e.user.displayName || `${e.user.firstName} ${e.user.lastName}`
+                        : "Unknown";
+                      const dateStr = new Date(e.clockInTime).toLocaleDateString("en-US", {
+                        timeZone: "America/New_York",
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      });
+                      return (
+                        <TableRow key={e.id} data-testid={`row-entry-${e.id}`}>
+                          <TableCell className="py-2 whitespace-nowrap">{dateStr}</TableCell>
+                          <TableCell className="py-2">{name}</TableCell>
+                          <TableCell className="py-2 text-muted-foreground hidden sm:table-cell capitalize">
+                            {e.locationType.replace("-", " ")}
+                          </TableCell>
+                          <TableCell className="py-2 text-right font-mono">
+                            {e.clockOutTime ? (
+                              fmtHours(computeMinutes(e))
+                            ) : (
+                              <Badge variant="secondary" className="text-xs">active</Badge>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+                </div>
+              </Card>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

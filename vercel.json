@@ -32,6 +32,22 @@
     {
       "path": "/api/jobs/projects-inventory-sync",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/jobs/timeclock-minute",
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/jobs/timeclock-overtime-watch",
+      "schedule": "13 * * * *"
+    },
+    {
+      "path": "/api/jobs/timeclock-paychecks",
+      "schedule": "23 9 * * *"
+    },
+    {
+      "path": "/api/jobs/timeclock-calendar-digest",
+      "schedule": "0 11,12 * * 1-5"
     }
   ]
 }

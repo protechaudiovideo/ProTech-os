@@ -1,0 +1,684 @@
+import { useState } from "react";
+import { AdminPtoSettings } from "@/pages/timeclock-app/components/admin-pto-settings";
+import { SubcontractorDialog } from "@/pages/timeclock-app/components/subcontractor-dialog";
+import { isSubcontractor, workerName, type WorkerIdentity } from "@/pages/timeclock-app/lib/workers";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { queryClient, apiRequest } from "@/pages/timeclock-app/lib/queryClient";
+import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
+import { Button } from "@/pages/timeclock-app/components/ui/button";
+import { Input } from "@/pages/timeclock-app/components/ui/input";
+import { Card, CardContent } from "@/pages/timeclock-app/components/ui/card";
+import { Badge } from "@/pages/timeclock-app/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/pages/timeclock-app/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/pages/timeclock-app/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/pages/timeclock-app/components/ui/form";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/pages/timeclock-app/components/ui/select";
+import { Skeleton } from "@/pages/timeclock-app/components/ui/skeleton";
+import { Switch } from "@/pages/timeclock-app/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/pages/timeclock-app/components/ui/tooltip";
+import { Plus, Pencil, Search, Users, Trash2, Loader2, BellRing, BellOff, RotateCcw } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/pages/timeclock-app/components/ui/alert-dialog";
+import { type User } from "@shared/schema/timeclock";
+import { cn } from "@/pages/timeclock-app/lib/utils";
+
+const editUserSchema = z.object({
+  username: z.string().min(1),
+  password: z.string().optional(),
+  role: z.string().min(1),
+  displayName: z.string().optional(),
+});
+
+type CreateUserInput = EditUserInput;
+type EditUserInput = z.infer<typeof editUserSchema>;
+
+export default function AdminUsers() {
+  const { toast } = useToast();
+  const [search, setSearch] = useState("");
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [leaveUser, setLeaveUser] = useState<User | null>(null);
+  const [deactivateUser, setDeactivateUser] = useState<User | null>(null);
+  const [showInactive, setShowInactive] = useState(false);
+  const [workerType, setWorkerType] = useState("all");
+  const [subcontractorDialog, setSubcontractorDialog] = useState<{ worker: (User & WorkerIdentity) | null } | null>(null);
+  const [loginEnabled, setLoginEnabled] = useState(true);
+
+  const { data: users = [], isLoading, isError, refetch } = useQuery<(User & WorkerIdentity)[]>({
+    queryKey: ["/api/admin/users"],
+  });
+
+  const form = useForm<EditUserInput>({
+    resolver: zodResolver(editUserSchema),
+    defaultValues: {
+      username: "",
+      password: "",
+      role: "technician",
+      displayName: "",
+    },
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (data: CreateUserInput) => apiRequest("POST", "/api/admin/users", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "User created successfully!" });
+      setDialogOpen(false);
+      form.reset();
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to create user", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Record<string, any> }) => 
+      apiRequest("PATCH", `/api/admin/users/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "User updated successfully!" });
+      setDialogOpen(false);
+      setEditingUser(null);
+      form.reset();
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to update user", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const deactivateMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("DELETE", `/api/admin/users/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "Worker archived. Their time history is preserved." });
+      setDeactivateUser(null);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to deactivate user", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const reactivateMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("POST", `/api/admin/users/${id}/reactivate`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "User reactivated successfully!" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to reactivate user", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const toggleRemindersMutation = useMutation({
+    mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
+      apiRequest("PATCH", `/api/admin/users/${id}`, { followUpReminders: enabled }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to update reminders", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const toggleMuteMutation = useMutation({
+    mutationFn: ({ id, muted }: { id: string; muted: boolean }) => {
+      if (muted) {
+        const endOfDay = new Date();
+        endOfDay.setHours(23, 59, 59, 999);
+        return apiRequest("PATCH", `/api/admin/users/${id}`, { remindersMutedUntil: endOfDay.toISOString() });
+      } else {
+        return apiRequest("PATCH", `/api/admin/users/${id}`, { remindersMutedUntil: null });
+      }
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: variables.muted ? "Reminders muted for today" : "Reminders unmuted" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to update mute", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const handleOpenDialog = (user?: User & WorkerIdentity) => {
+    if (user && isSubcontractor(user)) {
+      setSubcontractorDialog({ worker: user });
+      return;
+    }
+    setLoginEnabled(user?.loginEnabled !== false);
+    if (user) {
+      setEditingUser(user);
+      form.reset({
+        username: user.username || "",
+        password: "",
+        role: user.role || "technician",
+        displayName: user.displayName || "",
+      });
+    } else {
+      setEditingUser(null);
+      form.reset({
+        username: "",
+        password: "",
+        role: "technician",
+        displayName: "",
+      });
+    }
+    setDialogOpen(true);
+  };
+
+  const handleSubmit = (data: EditUserInput) => {
+    if (editingUser) {
+      const updateData: Record<string, any> = {
+        role: data.role,
+        displayName: data.displayName,
+        loginEnabled,
+      };
+      updateMutation.mutate({ id: editingUser.id, data: updateData });
+    } else {
+      if (!data.password) {
+        form.setError("password", { message: "Password is required" });
+        return;
+      }
+      createMutation.mutate(data);
+    }
+  };
+
+  const activeUsers = users.filter(u => u.isActive !== false);
+  const inactiveUsers = users.filter(u => u.isActive === false);
+
+  const displayedUsers = (showInactive ? users : activeUsers)
+    .filter(u => workerType === "all" || (isSubcontractor(u) ? "subcontractor" : "employee") === workerType)
+    .filter(u => [workerName(u), u.email, u.vendorCompany].some(value => value?.toLowerCase().includes(search.toLowerCase())));
+
+  const adminCount = activeUsers.filter(u => u.role === "admin").length;
+  const technicianCount = activeUsers.filter(u => u.role === "technician").length;
+  const managerCount = activeUsers.filter(u => u.role === "manager").length;
+  const projectManagerCount = activeUsers.filter(u => u.role === "project_manager").length;
+
+  const roleLabel = (role: string | null) => !role ? "No role" : role === "project_manager"
+    ? "Project Manager"
+    : role.charAt(0).toUpperCase() + role.slice(1);
+
+  const UserRow = ({ user }: { user: User }) => {
+    const inactive = user.isActive === false;
+    return (
+      <TableRow key={user.id} data-testid={`row-user-${user.id}`} className={cn(inactive && "opacity-50")}>
+        <TableCell>
+          <div className="flex items-center gap-3">
+            <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center text-sm font-medium">
+              {workerName(user).charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <span className="font-medium">{workerName(user)}</span>
+              {!isSubcontractor(user) && (user as WorkerIdentity).loginEnabled === false && <Badge variant="secondary" className="ml-2 text-xs">Sign-in disabled</Badge>}
+              <div className="text-xs text-muted-foreground">{isSubcontractor(user) ? "Subcontractor · Tracking only" : "Employee"}{(user as WorkerIdentity).vendorCompany ? ` · ${(user as WorkerIdentity).vendorCompany}` : ""}</div>
+              {inactive && <Badge variant="secondary" className="ml-2 text-xs">Archived</Badge>}
+            </div>
+          </div>
+        </TableCell>
+        <TableCell className="text-muted-foreground">{isSubcontractor(user) ? "No sign-in" : user.username || user.email || "Not provided"}</TableCell>
+        <TableCell>
+          <Badge
+            variant="secondary"
+            className={cn(
+              "capitalize",
+              user.role === "admin" && "bg-primary/15 text-primary",
+              user.role === "manager" && "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+              user.role === "project_manager" && "bg-green-500/15 text-green-700 dark:text-green-400"
+            )}
+          >
+            {isSubcontractor(user) ? "Tracking only" : roleLabel(user.role)}
+          </Badge>
+        </TableCell>
+        <TableCell className="text-center">
+          {!isSubcontractor(user) && (user.role === "technician" || user.role === "manager") && !inactive ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div className="inline-flex items-center gap-2">
+                  <Switch
+                    checked={!!user.followUpReminders}
+                    onCheckedChange={(checked) =>
+                      toggleRemindersMutation.mutate({ id: user.id, enabled: checked })
+                    }
+                    data-testid={`switch-follow-up-reminders-${user.id}`}
+                  />
+                  <BellRing className={cn("h-4 w-4", user.followUpReminders ? "text-primary" : "text-muted-foreground/40")} />
+                </div>
+              </TooltipTrigger>
+              <TooltipContent>
+                {user.followUpReminders ? "Follow-up reminders ON" : "Follow-up reminders OFF"}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <span className="text-muted-foreground text-sm">N/A</span>
+          )}
+        </TableCell>
+        <TableCell className="text-center">
+          {!isSubcontractor(user) && (user.role === "technician" || user.role === "manager") && !inactive ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div className="inline-flex items-center gap-2">
+                  <Switch
+                    checked={!!(user.remindersMutedUntil && new Date(user.remindersMutedUntil) > new Date())}
+                    onCheckedChange={(checked) =>
+                      toggleMuteMutation.mutate({ id: user.id, muted: checked })
+                    }
+                    data-testid={`switch-mute-reminders-${user.id}`}
+                  />
+                  <BellOff className={cn(
+                    "h-4 w-4",
+                    user.remindersMutedUntil && new Date(user.remindersMutedUntil) > new Date()
+                      ? "text-destructive"
+                      : "text-muted-foreground/40"
+                  )} />
+                </div>
+              </TooltipTrigger>
+              <TooltipContent>
+                {user.remindersMutedUntil && new Date(user.remindersMutedUntil) > new Date()
+                  ? "Reminders muted for today"
+                  : "Reminders active"}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            <span className="text-muted-foreground text-sm">N/A</span>
+          )}
+        </TableCell>
+        <TableCell>
+          <div className="flex justify-end gap-1">
+            {!isSubcontractor(user) && <Button variant="ghost" size="sm" onClick={() => setLeaveUser(user)} aria-label={`Manage leave for ${workerName(user)}`} data-testid={`button-user-leave-${user.id}`}>Leave</Button>}
+            {inactive ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-1 text-xs"
+                onClick={() => reactivateMutation.mutate(user.id)}
+                disabled={reactivateMutation.isPending}
+                data-testid={`button-reactivate-user-${user.id}`}
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reactivate
+              </Button>
+            ) : (
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => handleOpenDialog(user)}
+                  aria-label={`Edit ${workerName(user)}`}
+                  data-testid={`button-edit-user-${user.id}`}
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setDeactivateUser(user)}
+                  aria-label={`Archive ${workerName(user)}`}
+                  className="text-destructive hover:text-destructive"
+                  data-testid={`button-delete-user-${user.id}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </>
+            )}
+          </div>
+        </TableCell>
+      </TableRow>
+    );
+  };
+
+  const UserCard = ({ user }: { user: User }) => {
+    const inactive = user.isActive === false;
+    return (
+      <Card key={user.id} className={cn("p-4", inactive && "opacity-50")} data-testid={`card-user-${user.id}`}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center text-sm font-medium flex-shrink-0">
+              {workerName(user).charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="font-medium truncate flex items-center gap-2">
+                {workerName(user)}
+                {!isSubcontractor(user) && (user as WorkerIdentity).loginEnabled === false && <Badge variant="secondary" className="text-xs">Sign-in disabled</Badge>}
+                {inactive && <Badge variant="secondary" className="text-xs">Archived</Badge>}
+              </div>
+              <div className="text-sm text-muted-foreground truncate">{isSubcontractor(user) ? "Subcontractor · No sign-in" : `Employee · ${user.username || user.email || "No username"}`}</div>
+              {(user as WorkerIdentity).vendorCompany && <div className="text-xs text-muted-foreground">{(user as WorkerIdentity).vendorCompany}</div>}
+            </div>
+          </div>
+          <Badge
+            variant="secondary"
+            className={cn(
+              "capitalize flex-shrink-0",
+              user.role === "admin" && "bg-primary/15 text-primary",
+              user.role === "manager" && "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+              user.role === "project_manager" && "bg-green-500/15 text-green-700 dark:text-green-400"
+            )}
+          >
+            {isSubcontractor(user) ? "Tracking only" : roleLabel(user.role)}
+          </Badge>
+        </div>
+        {!isSubcontractor(user) && (user.role === "technician" || user.role === "manager") && !inactive && (
+          <>
+            <div className="flex items-center justify-between mt-3 pt-3 border-t">
+              <div className="flex items-center gap-2 text-sm">
+                <BellRing className={cn("h-4 w-4", user.followUpReminders ? "text-primary" : "text-muted-foreground/40")} />
+                <span className="text-muted-foreground">Follow-up Reminders</span>
+              </div>
+              <Switch
+                checked={!!user.followUpReminders}
+                onCheckedChange={(checked) =>
+                  toggleRemindersMutation.mutate({ id: user.id, enabled: checked })
+                }
+                data-testid={`switch-follow-up-reminders-mobile-${user.id}`}
+              />
+            </div>
+            <div className="flex items-center justify-between mt-2">
+              <div className="flex items-center gap-2 text-sm">
+                <BellOff className={cn(
+                  "h-4 w-4",
+                  user.remindersMutedUntil && new Date(user.remindersMutedUntil) > new Date()
+                    ? "text-destructive"
+                    : "text-muted-foreground/40"
+                )} />
+                <span className="text-muted-foreground">Day Off (mute today)</span>
+              </div>
+              <Switch
+                checked={!!(user.remindersMutedUntil && new Date(user.remindersMutedUntil) > new Date())}
+                onCheckedChange={(checked) =>
+                  toggleMuteMutation.mutate({ id: user.id, muted: checked })
+                }
+                data-testid={`switch-mute-reminders-mobile-${user.id}`}
+              />
+            </div>
+          </>
+        )}
+        <div className="flex gap-2 mt-3 pt-3 border-t">
+          {!isSubcontractor(user) && <Button variant="outline" size="sm" onClick={() => setLeaveUser(user)} data-testid={`button-user-leave-mobile-${user.id}`}>Leave</Button>}
+          {inactive ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1 gap-1"
+              onClick={() => reactivateMutation.mutate(user.id)}
+              disabled={reactivateMutation.isPending}
+              data-testid={`button-reactivate-user-mobile-${user.id}`}
+            >
+              <RotateCcw className="h-4 w-4" />
+              Reactivate
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                onClick={() => handleOpenDialog(user)}
+                data-testid={`button-edit-user-mobile-${user.id}`}
+              >
+                <Pencil className="h-4 w-4 mr-2" />
+                Edit
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-destructive hover:text-destructive"
+                onClick={() => setDeactivateUser(user)}
+                aria-label={`Archive ${workerName(user)}`}
+                data-testid={`button-delete-user-mobile-${user.id}`}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </>
+          )}
+        </div>
+      </Card>
+    );
+  };
+
+  return (
+    <div className="p-4 md:p-6 space-y-6">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-semibold">Users</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Manage employees and tracking-only subcontractors
+          </p>
+        </div>
+        <Button variant="outline" className="gap-2" onClick={() => setSubcontractorDialog({ worker: null })} data-testid="button-add-subcontractor"><Plus className="h-4 w-4" />Add Subcontractor</Button>
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogTrigger asChild>
+            <Button className="gap-2" onClick={() => handleOpenDialog()} data-testid="button-add-user">
+              <Plus className="h-4 w-4" />
+              Add User
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>{editingUser ? "Edit User" : "Add New User"}</DialogTitle>
+            </DialogHeader>
+            {!editingUser ? (
+              // ProTech OS: people sign in with ProTech OS (D-07); employees are added there and appear here
+              // once their role can open Timeclock. Subcontractors are still added on this page.
+              <div className="space-y-4" data-testid="panel-add-user-protech">
+                <p className="text-sm text-muted-foreground">
+                  Employees are added in ProTech OS under <a className="underline" href="/admin/users">Admin → Users</a>.
+                  They appear here as soon as their ProTech OS role can open Timeclock, ready for their rate, reminders and leave.
+                </p>
+                <p className="text-sm text-muted-foreground">Use Add Subcontractor for tracking-only workers.</p>
+                <Button type="button" variant="outline" className="w-full" onClick={() => setDialogOpen(false)}>Close</Button>
+              </div>
+            ) : (
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
+                <FormField
+                  control={form.control}
+                  name="username"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Username <span className="text-destructive">*</span></FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="e.g., john.doe"
+                          {...field}
+                          disabled={!!editingUser}
+                          data-testid="input-username"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="displayName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Display Name</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g., John Doe" {...field} data-testid="input-display-name" />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+                <p className="text-xs text-muted-foreground" data-testid="text-password-protech">
+                  Sign-in and passwords are managed in ProTech OS (Admin → Users).
+                </p>
+                <FormField
+                  control={form.control}
+                  name="role"
+                  render={({ field }) => (
+                    <FormItem data-testid={editingUser ? "field-user-role-edit" : "field-user-role-create"}>
+                      <FormLabel>Role</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-user-role">
+                            <SelectValue placeholder="Select role" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="technician">Technician</SelectItem>
+                          <SelectItem value="manager">Manager</SelectItem>
+                          <SelectItem
+                            value="project_manager"
+                            data-testid={editingUser ? "option-role-project-manager-edit" : "option-role-project-manager-create"}
+                          >
+                            Project Manager
+                          </SelectItem>
+                          <SelectItem value="admin">Admin</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">
+                        Anyone whose ProTech OS role has Timeclock manage access works here as Admin.
+                      </p>
+                    </FormItem>
+                  )}
+                />
+                {editingUser && <div className="flex items-center justify-between gap-3"><FormLabel htmlFor="employee-login">Employee sign-in enabled</FormLabel><Switch id="employee-login" checked={loginEnabled} onCheckedChange={setLoginEnabled} data-testid="switch-employee-login" /></div>}
+                <div className="flex gap-3 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => setDialogOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="flex-1"
+                    disabled={createMutation.isPending || updateMutation.isPending}
+                    data-testid="button-save-user"
+                  >
+                    {(createMutation.isPending || updateMutation.isPending) ? "Saving..." : "Save"}
+                  </Button>
+                </div>
+              </form>
+            </Form>
+            )}
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <div className="flex items-center gap-3 flex-wrap">
+        <Select value={workerType} onValueChange={setWorkerType}><SelectTrigger className="w-48" data-testid="select-worker-type"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All worker types</SelectItem><SelectItem value="employee">Employees</SelectItem><SelectItem value="subcontractor">Subcontractors</SelectItem></SelectContent></Select>
+        <div className="relative flex-1 max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search users..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9"
+            data-testid="input-search-users"
+          />
+        </div>
+        <div className="flex gap-2 text-sm text-muted-foreground flex-wrap">
+          <Badge variant="secondary">{technicianCount} Technicians</Badge>
+          <Badge variant="secondary">{activeUsers.filter(isSubcontractor).length} Subcontractors</Badge>
+          <Badge variant="secondary">{managerCount} Managers</Badge>
+          <Badge variant="secondary" className="bg-green-500/15 text-green-700 dark:text-green-400">{projectManagerCount} Project Managers</Badge>
+          <Badge variant="secondary" className="bg-primary/15 text-primary">{adminCount} Admins</Badge>
+          {inactiveUsers.length > 0 && (
+            <button
+              onClick={() => setShowInactive(v => !v)}
+              className="text-muted-foreground underline underline-offset-2 text-xs"
+            >
+              {showInactive ? "Hide" : "Show"} {inactiveUsers.length} archived
+            </button>
+          )}
+        </div>
+      </div>
+
+      {isLoading ? (
+        <Skeleton className="h-96" />
+      ) : isError ? (
+        <Card><CardContent className="py-8 text-center"><p className="text-destructive mb-3" role="alert">Could not load workers.</p><Button variant="outline" onClick={() => refetch()}>Retry</Button></CardContent></Card>
+      ) : displayedUsers.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-12">
+            <Users className="h-12 w-12 text-muted-foreground/50 mb-4" />
+            <h3 className="text-lg font-medium mb-1">No users found</h3>
+            <p className="text-muted-foreground text-sm text-center">
+              {search ? "Try adjusting your search" : "Add your first user to get started"}
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {/* Desktop Table */}
+          <Card className="overflow-hidden hidden md:block">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/50">
+                  <TableHead className="font-semibold">User</TableHead>
+                  <TableHead className="font-semibold">Sign-in</TableHead>
+                  <TableHead className="font-semibold w-24">Role</TableHead>
+                  <TableHead className="font-semibold w-36 text-center">Follow-up Reminders</TableHead>
+                  <TableHead className="font-semibold w-28 text-center">Day Off</TableHead>
+                  <TableHead className="font-semibold w-28 text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {displayedUsers.map((user) => <UserRow key={user.id} user={user} />)}
+              </TableBody>
+            </Table>
+          </Card>
+
+          {/* Mobile Cards */}
+          <div className="md:hidden space-y-3">
+            {displayedUsers.map((user) => <UserCard key={user.id} user={user} />)}
+          </div>
+        </>
+      )}
+
+      {/* Deactivate Confirmation Dialog */}
+      <Dialog open={!!leaveUser} onOpenChange={open => { if (!open) setLeaveUser(null); }}>
+        <DialogContent className="min-w-0 grid-cols-[minmax(0,1fr)] max-w-2xl max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
+          <DialogHeader><DialogTitle>Leave · {workerName(leaveUser)}</DialogTitle></DialogHeader>
+          {leaveUser && <AdminPtoSettings key={leaveUser.id} userId={leaveUser.id} />}
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={!!deactivateUser} onOpenChange={(open) => !open && setDeactivateUser(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Archive Worker</AlertDialogTitle>
+            <AlertDialogDescription>
+              {workerName(deactivateUser)} will be removed from active worker lists.
+              Their time history is preserved and will still appear in project reports.
+              You can reactivate them at any time. {isSubcontractor(deactivateUser) ? "Reactivation keeps this subcontractor tracking-only, without sign-in or payroll access." : "Employee sign-in is disabled while archived."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deactivateUser && deactivateMutation.mutate(deactivateUser.id)}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deactivateMutation.isPending}
+              data-testid="button-confirm-delete-user"
+            >
+              {deactivateMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Archiving...
+                </>
+              ) : (
+                "Archive"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {subcontractorDialog && <SubcontractorDialog worker={subcontractorDialog.worker} onClose={() => setSubcontractorDialog(null)} />}
+    </div>
+  );
+}

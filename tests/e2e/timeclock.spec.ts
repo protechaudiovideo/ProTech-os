@@ -1,0 +1,147 @@
+// Timeclock (the Replit "Timeclock Pro" app) in the browser, inside ProTech OS: clocking in with the browser's
+// GPS, breaks and clock-out, the timesheet, a time-change request approved by an admin, Reports on the
+// QuickBooks period, the reminder page, and role access. Runs on desktop and phone.
+import { expect, test, type Page } from '@playwright/test';
+import { PASSWORD } from './users';
+import { getAnchoredPayrollPeriod } from '../../shared/timeclock/payroll-period';
+
+// ProTech is in Pennsylvania: the browser runs on Eastern time like the team's phones.
+test.use({ timezoneId: 'America/New_York', geolocation: { latitude: 40.0206, longitude: -75.3157 }, permissions: ['geolocation'] });
+test.describe.configure({ mode: 'serial' });
+
+async function login(page: Page, email: string) {
+  await page.goto('/login');
+  await page.getByTestId('input-email').fill(email);
+  await page.getByTestId('input-password').fill(PASSWORD);
+  await page.getByTestId('button-sign-in').click();
+  await expect(page.getByTestId('grid-modules')).toBeVisible();
+}
+
+/** The GPS → street lookup goes through ProTech OS to OpenStreetMap; tests answer it here (no outside calls). */
+async function fakeStreetLookup(page: Page) {
+  await page.route('**/api/timeclock/geocode/reverse**', (route) => route.fulfill({
+    json: { address: { house_number: '12', road: 'Oak Street', town: 'Bryn Mawr', state: 'Pennsylvania', postcode: '19010' } },
+  }));
+}
+
+async function api(page: Page, method: string, path: string, body?: unknown) {
+  return page.evaluate(async ({ method, path, body }) => {
+    const r = await fetch(`/api/timeclock${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  }, { method, path, body });
+}
+
+test('a technician clocks in on-site with GPS, takes a break and clocks out', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await fakeStreetLookup(page);
+  await login(page, 'tech@e2e.test');
+  await page.goto('/timeclock');
+  await expect(page.getByTestId('page-timeclock')).toBeVisible();
+  await api(page, 'POST', '/time-entries/clock-out', {}); // a clean start on each device project
+  const client = `E2E Client ${info.project.name}`;
+  const made = await api(page, 'POST', '/projects', { name: client, clientName: client, address: '4 Beach Ave, Ocean City, NJ' });
+  expect(made.status).toBe(201);
+  await page.reload();
+
+  await expect(page.getByTestId('card-clock-in')).toBeVisible();
+  // The browser's location prompt is allowed: the address appears under the location grid.
+  await expect(page.getByTestId('card-clock-in').getByText('12 Oak Street, Bryn Mawr, PA 19010').first()).toBeVisible();
+  await page.getByTestId('button-location-on-site').click();
+  await page.getByTestId(`button-project-${made.body.id}`).click();
+  await page.getByTestId('button-clock-in').click();
+  await expect(page.getByTestId('banner-clocked-in')).toBeVisible();
+  await expect(page.getByTestId('banner-clocked-in')).toContainText('Clocked In');
+  await expect(page.getByTestId('banner-clocked-in')).toContainText(client);
+
+  const active = await api(page, 'GET', '/time-entries/active');
+  expect(active.body).toMatchObject({ locationType: 'on-site', projectId: made.body.id, latitude: 40.0206, longitude: -75.3157, address: '12 Oak Street, Bryn Mawr, PA 19010' });
+
+  await page.getByTestId('button-break-toggle').click();
+  await expect(page.getByTestId('banner-clocked-in')).toContainText('On Break');
+  await page.getByTestId('button-break-toggle').click();
+  await expect(page.getByTestId('banner-clocked-in')).toContainText('Clocked In');
+  await page.screenshot({ path: info.outputPath('timeclock-shift.png'), fullPage: true });
+  await page.getByTestId('button-clock-out').click();
+  await expect(page.getByTestId('card-clock-in')).toBeVisible();
+
+  // The timesheet week runs Sunday to Saturday (D-12) and lists today's entry.
+  await page.getByTestId('nav-timesheets').click();
+  await expect(page).toHaveURL(/\/timeclock\/timesheet$/);
+  const timesheet = info.project.name === 'phone' ? page.getByTestId('card-timesheet-mobile') : page.getByTestId('card-timesheet-desktop');
+  await expect(timesheet.getByText('Sun').first()).toBeVisible();
+  await expect(timesheet.getByText(client).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a time-change request is approved by an admin; Reports use the QuickBooks period', async ({ page }) => {
+  await login(page, 'tech@e2e.test');
+  await page.goto('/timeclock');
+  await expect(page.getByTestId('page-timeclock')).toBeVisible();
+  const sent = await api(page, 'POST', '/clock-in-requests', {
+    requestedClockInTime: new Date(Date.now() - 26 * 3600_000).toISOString(),
+    requestedClockOutTime: new Date(Date.now() - 25 * 3600_000).toISOString(),
+    locationType: 'warehouse', notes: 'Forgot to clock in',
+  });
+  expect(sent.status).toBe(201);
+  await page.reload();
+  await expect(page.getByTestId('banner-pending-request')).toBeVisible();
+
+  await page.context().clearCookies();
+  await login(page, 'admin@e2e.test');
+  await page.goto('/timeclock/admin/requests');
+  await expect(page.getByTestId(`card-request-${sent.body.id}`)).toBeVisible();
+  await page.getByTestId(`button-approve-${sent.body.id}`).click();
+  await expect(page.getByTestId(`card-request-${sent.body.id}`)).toHaveCount(0);
+
+  // The admin is told about the request in ProTech OS notifications (D-16).
+  await page.goto('/notifications');
+  await expect(page.getByText('Terry Tech is requesting approval for a late clock-in').first()).toBeVisible();
+
+  // Reports: the 14-day QuickBooks period, Sunday to Saturday (D-06), e.g. Sun 6 – Sat 19 Dec 2026.
+  await page.goto('/timeclock/admin/reports');
+  await expect(page.getByTestId('reports-page')).toBeVisible();
+  const period = getAnchoredPayrollPeriod(new Date());
+  const fmt = (d: Date) => d.toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric' });
+  const label = await page.getByTestId('button-date-picker').innerText();
+  expect(label).toBe(`${fmt(period.start)} — ${fmt(period.end)}`);
+  expect(label).toMatch(/^Sun, .* — Sat, /);
+});
+
+test('roles: the virtual assistant clocks their own time only; admin pages stay closed', async ({ page }) => {
+  await login(page, 'va@e2e.test'); // Timeclock edit → technician
+  await page.goto('/timeclock');
+  await expect(page.getByTestId('card-clock-in').or(page.getByTestId('card-clock-out'))).toBeVisible();
+  await expect(page.getByTestId('nav-calendar')).toBeVisible();
+  await expect(page.getByTestId('nav-reports')).toHaveCount(0);
+  await page.goto('/timeclock/admin/paychecks');
+  await expect(page).toHaveURL(/\/timeclock\/?$/);
+  expect((await api(page, 'GET', '/admin/users')).status).toBe(403);
+
+  await page.context().clearCookies();
+  await login(page, 'pm@e2e.test'); // Timeclock manage → admin
+  await page.goto('/timeclock/admin/users');
+  await expect(page.getByText('Terry Tech').filter({ visible: true }).first()).toBeVisible();
+  await page.goto('/timeclock/calendar');
+  await expect(page).toHaveURL(/\/timeclock\/calendar$/);
+});
+
+test('a reminder opens the Timeclock reminder page; Snooze needs the button (D-16, A-TCK-18)', async ({ page }) => {
+  await login(page, 'tech@e2e.test');
+  await page.goto('/timeclock');
+  const me = await api(page, 'GET', '/auth/me');
+  // A forged link does nothing until a button is pressed, and then is refused.
+  await page.goto(`/timeclock/reminder?kind=clock-in&userId=${me.body.id}&snooze=${'1'.repeat(13)}.forged&dayOff=${'1'.repeat(13)}.forged`);
+  await expect(page.getByTestId('card-reminder-action')).toBeVisible();
+  await page.getByTestId('button-reminder-snooze-clock-in').click();
+  await expect(page.getByTestId('text-reminder-result')).toContainText('Invalid or expired link');
+});
+
+test('settings: notifications replace Slack; Google Calendar reports not connected; bots use ProTech OS tokens', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/timeclock/settings');
+  await expect(page.getByTestId('toggle-row-notifyClockEvents')).toBeVisible();
+  await expect(page.getByTestId('text-calendar-status')).toHaveText('Google Calendar is not connected in ProTech OS yet.');
+  await expect(page.getByTestId('button-connect-calendar')).toBeDisabled();
+  await expect(page.getByTestId('text-mcp-protech-tokens')).toContainText('Admin → Bot tokens');
+});

@@ -1,0 +1,1368 @@
+import { useState, useEffect, useRef } from "react";
+import { isSubcontractor, workerLabel, type WorkerIdentity } from "@/pages/timeclock-app/lib/workers";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Button } from "@/pages/timeclock-app/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/pages/timeclock-app/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/pages/timeclock-app/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/pages/timeclock-app/components/ui/select";
+import { Skeleton } from "@/pages/timeclock-app/components/ui/skeleton";
+import { LocationBadge } from "@/pages/timeclock-app/components/location-badge";
+import { Calendar } from "@/pages/timeclock-app/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/pages/timeclock-app/components/ui/popover";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/pages/timeclock-app/components/ui/dialog";
+import { Input } from "@/pages/timeclock-app/components/ui/input";
+import { Label } from "@/pages/timeclock-app/components/ui/label";
+import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
+import { ManualEntryDialog } from "@/pages/timeclock-app/components/manual-entry-dialog";
+import { ProjectSelector } from "@/pages/timeclock-app/components/project-selector";
+import { Download, FileBarChart, Users, Building2, Laptop, HardHat, Wrench, Car, Clock, MapPin, ExternalLink, DollarSign, ChevronLeft, ChevronRight, ChevronDown, Calendar as CalendarIcon, Pencil, Plus, X, Trash2 } from "lucide-react";
+import { formatTime, formatDate, formatHours, formatDuration, calculateDuration, getWeekStart, getWeekEnd, cn } from "@/pages/timeclock-app/lib/utils";
+import { apiRequest, queryClient, timeclockFetch } from "@/pages/timeclock-app/lib/queryClient";
+import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
+import type { TimeEntryWithProject, User, ManualEntryInput, Project } from "@shared/schema/timeclock";
+import { computeDriveExclusions } from "@shared/timeclock/drive-time";
+import { computeOvertimeBreakdown } from "@shared/timeclock/weekly-hours";
+import { getAnchoredPayrollPeriod, getPayrollWeekRange } from "@shared/timeclock/payroll-period";
+
+type ReportUser = Pick<User, "id" | "username" | "displayName" | "role" | "driveTimeAllowance"> & WorkerIdentity & { isActive?: boolean };
+
+// ProTech OS (Ben, D-06): Reports use the QuickBooks pay period, two Sunday–Saturday weeks in Eastern time
+// anchored 25 Oct 2026 (the paycheck period, TCK-102). The app used Monday periods anchored 8 Jan 2024.
+function getPeriodStart(date: Date): Date {
+  return getAnchoredPayrollPeriod(date).start;
+}
+
+/** The Sunday (YYYY-MM-DD, Eastern) that starts an entry's Sunday–Saturday week. */
+function weekKeyOf(value: Date | string): string {
+  return getPayrollWeekRange(new Date(value)).weekKey;
+}
+
+/** A YYYY-MM-DD key as a local calendar date for display. */
+function keyDate(key: string): Date {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y!, m! - 1, d!);
+}
+
+/** CSV cell: quotes doubled, and cells that a spreadsheet would run as a formula start with ' (audit A-TCK-21). */
+export function csvCell(value: unknown): string {
+  let text = value === null || value === undefined ? "" : String(value);
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+type DayGroup = {
+  key: string;
+  date: Date;
+  entries: TimeEntryWithProject[];
+  totalMinutes: number;
+  activeCount: number;
+};
+
+function groupEntriesByDay(entries: TimeEntryWithProject[], durations: Map<string, number>): DayGroup[] {
+  const days: Record<string, DayGroup> = {};
+  entries.forEach((entry) => {
+    const d = new Date(entry.clockInTime);
+    const date = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const key = date.toISOString();
+    if (!days[key]) {
+      days[key] = { key, date, entries: [], totalMinutes: 0, activeCount: 0 };
+    }
+    days[key].entries.push(entry);
+    if (entry.clockOutTime) {
+      days[key].totalMinutes += durations.get(entry.id) || 0;
+    } else {
+      days[key].activeCount += 1;
+    }
+  });
+  return Object.values(days).sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+function toLocalDatetimeString(d: Date | string): string {
+  const date = new Date(d);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const h = String(date.getHours()).padStart(2, "0");
+  const min = String(date.getMinutes()).padStart(2, "0");
+  return `${y}-${m}-${day}T${h}:${min}`;
+}
+
+function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithProject[]; users: ReportUser[] }) {
+  const [expandedUser, setExpandedUser] = useState<string | null>(null);
+
+  const normalizeAddress = (addr: string) => addr.trim().toLowerCase().replace(/\s+/g, " ");
+
+  const locationsByUser = entries.reduce((acc, entry) => {
+    if (!acc[entry.userId]) acc[entry.userId] = [];
+    const address = entry.address || entry.project?.address;
+    if (address) {
+      const projectName = entry.project?.name;
+      const locationType = entry.locationType;
+      const key = normalizeAddress(address);
+      const minutes = Math.round(Math.max(0, calculateDuration(entry.clockInTime, entry.clockOutTime) - (entry.breakMinutes || 0)));
+      const existing = acc[entry.userId].find(l => l.key === key);
+      if (existing) {
+        existing.visits++;
+        existing.totalMinutes += minutes;
+        if (projectName && !existing.projects.includes(projectName)) {
+          existing.projects.push(projectName);
+        }
+      } else {
+        acc[entry.userId].push({
+          key,
+          address,
+          projects: projectName ? [projectName] : [],
+          locationType,
+          visits: 1,
+          totalMinutes: minutes,
+        });
+      }
+    }
+    return acc;
+  }, {} as Record<string, { key: string; address: string; projects: string[]; locationType: string; visits: number; totalMinutes: number }[]>);
+
+  const userIds = Object.keys(locationsByUser).filter(id => locationsByUser[id].length > 0);
+
+  if (userIds.length === 0) {
+    return (
+      <Card data-testid="card-tech-locations">
+        <CardHeader className="pb-2 md:pb-3 p-3 md:p-6">
+          <CardTitle className="text-sm md:text-base flex items-center gap-2">
+            <MapPin className="h-4 w-4" />
+            Site Locations
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-3 pt-0 md:p-6 md:pt-0">
+          <p className="text-xs md:text-sm text-muted-foreground text-center py-3">No location data</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card data-testid="card-tech-locations">
+      <CardHeader className="pb-2 md:pb-3 p-3 md:p-6">
+        <CardTitle className="text-sm md:text-base flex items-center gap-2">
+          <MapPin className="h-4 w-4" />
+          Site Locations
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="p-3 pt-0 md:p-6 md:pt-0">
+        <div className="space-y-2">
+          {userIds.map(userId => {
+            const user = users.find(u => u.id === userId);
+            const locations = locationsByUser[userId].sort((a, b) => b.visits - a.visits);
+            const isExpanded = expandedUser === userId;
+
+            return (
+              <div key={userId} className="border rounded-md" data-testid={`tech-locations-${userId}`}>
+                <button
+                  className="w-full flex items-center justify-between p-2.5 text-left hover:bg-muted/50 transition-colors rounded-md"
+                  onClick={() => setExpandedUser(isExpanded ? null : userId)}
+                  data-testid={`button-expand-locations-${userId}`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Users className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                    <span className="text-sm font-medium truncate">
+                      {workerLabel(user)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs text-muted-foreground">
+                      {locations.length} {locations.length === 1 ? "site" : "sites"}
+                    </span>
+                    {isExpanded ? (
+                      <ChevronLeft className="h-3.5 w-3.5 text-muted-foreground rotate-90" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5 text-muted-foreground rotate-90" />
+                    )}
+                  </div>
+                </button>
+
+                {isExpanded && (
+                  <div className="px-2.5 pb-2.5 space-y-1.5">
+                    {locations.map((loc) => (
+                      <div key={loc.key} className="flex items-start gap-2 p-2 rounded bg-muted/30 text-xs" data-testid={`location-item-${loc.key}`}>
+                        <MapPin className="h-3.5 w-3.5 text-green-600 dark:text-green-400 shrink-0 mt-0.5" />
+                        <div className="min-w-0 flex-1">
+                          {loc.projects.length > 0 && (
+                            <div className="font-medium truncate">{loc.projects.join(", ")}</div>
+                          )}
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loc.address)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-green-600 hover:text-green-700 dark:text-green-500 dark:hover:text-green-400 hover:underline truncate block"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {loc.address}
+                          </a>
+                          <div className="text-muted-foreground mt-0.5">
+                            {loc.visits} {loc.visits === 1 ? "visit" : "visits"} · {formatHours(loc.totalMinutes)}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function AdminReports({ user: currentUser }: { user: User }) {
+  const { toast } = useToast();
+  const [periodStart, setPeriodStart] = useState(() => getPeriodStart(new Date()));
+  const [selectedUser, setSelectedUser] = useState<string>("all");
+  const [workerType, setWorkerType] = useState("all");
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [editEntry, setEditEntry] = useState<TimeEntryWithProject | null>(null);
+  const [editClockInDate, setEditClockInDate] = useState("");
+  const [editClockInTime, setEditClockInTime] = useState("");
+  const [editClockOutDate, setEditClockOutDate] = useState("");
+  const [editClockOutTime, setEditClockOutTime] = useState("");
+  const [editBreakMinutes, setEditBreakMinutes] = useState("");
+  const [editAddress, setEditAddress] = useState("");
+  const [editLocationType, setEditLocationType] = useState<string>("");
+  const [editProjectId, setEditProjectId] = useState<string>("");
+  const [editNotes, setEditNotes] = useState("");
+  const [selectedLocationType, setSelectedLocationType] = useState<string>("all");
+  const [selectedProject, setSelectedProject] = useState<string>("all");
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const requestInFlight = useRef<"save" | "delete" | null>(null);
+  const editTrigger = useRef<HTMLElement | null>(null);
+  const deleteTrigger = useRef<HTMLButtonElement | null>(null);
+  const deleteCancel = useRef<HTMLButtonElement | null>(null);
+  const previousDeleteConfirm = useRef(false);
+  const reportsPage = useRef<HTMLDivElement | null>(null);
+  const [collapsedDays, setCollapsedDays] = useState<Set<string>>(new Set());
+
+  const toggleDay = (key: string) => {
+    setCollapsedDays((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    setCollapsedDays(new Set());
+  }, [periodStart, selectedUser, selectedLocationType, selectedProject, workerType]);
+
+  useEffect(() => {
+    if (deleteConfirm) deleteCancel.current?.focus();
+    else if (previousDeleteConfirm.current && editEntry) deleteTrigger.current?.focus();
+    previousDeleteConfirm.current = deleteConfirm;
+  }, [deleteConfirm, editEntry]);
+
+  const periodEndFriday = getAnchoredPayrollPeriod(periodStart).end;
+
+  const { data: entries = [], isLoading: entriesLoading } = useQuery<TimeEntryWithProject[]>({
+    queryKey: ["/api/admin/time-entries", periodStart.toISOString(), "14"],
+    queryFn: async () => {
+      const res = await timeclockFetch(`/api/admin/time-entries?weekStart=${periodStart.toISOString()}&periodDays=14`);
+      if (!res.ok) throw new Error("Failed to fetch");
+      return res.json();
+    },
+  });
+
+  const { data: users = [] } = useQuery<ReportUser[]>({
+    queryKey: ["/api/time-adjustment/users"],
+  });
+
+  const { data: projects = [] } = useQuery<Project[]>({
+    queryKey: ["/api/projects"],
+  });
+
+  const manualEntryMutation = useMutation({
+    mutationFn: (data: ManualEntryInput) => apiRequest("POST", "/api/time-entries/manual", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/time-entries"] });
+      toast({ title: "Time entry added successfully" });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to add entry", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const openEditDialog = (entry: TimeEntryWithProject) => {
+    if (requestInFlight.current || deleteConfirm) return;
+    editTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setEditError("");
+    setDeleteError("");
+    setEditEntry(entry);
+    const [inDate, inTime] = toLocalDatetimeString(entry.clockInTime).split("T");
+    const [outDate = "", outTime = ""] = entry.clockOutTime ? toLocalDatetimeString(entry.clockOutTime).split("T") : [];
+    setEditClockInDate(inDate);
+    setEditClockInTime(inTime);
+    setEditClockOutDate(outDate);
+    setEditClockOutTime(outTime);
+    setEditBreakMinutes(String(entry.breakMinutes || 0));
+    setEditAddress(entry.address || "");
+    setEditLocationType(entry.locationType);
+    setEditProjectId(entry.projectId || "");
+    setEditNotes(entry.notes || "");
+  };
+
+  const closeEditDialog = () => {
+    if (requestInFlight.current || deleteConfirm) return;
+    setEditEntry(null);
+    setEditError("");
+    setDeleteError("");
+  };
+
+  const cancelDelete = () => {
+    if (requestInFlight.current) return;
+    setDeleteConfirm(false);
+    setDeleteError("");
+  };
+
+  const editMutation = useMutation({
+    mutationFn: async (data: { id: string; clockInTime: string; clockOutTime: string; breakMinutes: number; address: string; locationType: string; projectId: string | null; notes: string | null }) => {
+      return apiRequest("PUT", `/api/admin/time-entries/${data.id}`, {
+        clockInTime: new Date(data.clockInTime).toISOString(),
+        clockOutTime: data.clockOutTime ? new Date(data.clockOutTime).toISOString() : null,
+        breakMinutes: data.breakMinutes,
+        address: data.address || null,
+        locationType: data.locationType,
+        projectId: data.projectId || null,
+        notes: data.notes || null,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/time-entries"] });
+      requestInFlight.current = null;
+      setEditError("");
+      setEditEntry(null);
+      toast({ title: "Time entry updated" });
+    },
+    onError: (error: Error) => {
+      requestInFlight.current = null;
+      setEditError(error.message || "Failed to update the time entry.");
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => apiRequest("DELETE", `/api/time-entries/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/time-entries"] });
+      requestInFlight.current = null;
+      setDeleteError("");
+      // The edit button belongs to the row being removed; return focus to the report instead.
+      editTrigger.current = null;
+      setDeleteConfirm(false);
+      setEditEntry(null);
+      toast({ title: "Time entry deleted" });
+    },
+    onError: (error: Error) => {
+      requestInFlight.current = null;
+      setDeleteError(error.message || "Failed to delete the time entry.");
+    },
+  });
+
+  const handleEditSave = () => {
+    if (!editEntry || deleteConfirm || requestInFlight.current) return;
+    setEditError("");
+    const editClockIn = editClockInDate && editClockInTime ? `${editClockInDate}T${editClockInTime}` : "";
+    const editClockOut = editClockOutDate && editClockOutTime ? `${editClockOutDate}T${editClockOutTime}` : "";
+    const start = editClockIn ? new Date(editClockIn) : null;
+    const end = editClockOut ? new Date(editClockOut) : null;
+    const breakMinutes = Number(editBreakMinutes);
+    if (!start || Number.isNaN(start.getTime()) || (editClockOutDate || editClockOutTime) && (!end || Number.isNaN(end.getTime()))) {
+      setEditError("Enter a valid clock-in time and, if provided, a valid clock-out time.");
+      return;
+    }
+    if (end && end <= start) {
+      setEditError("Clock-out time must be after clock-in time.");
+      return;
+    }
+    if (editBreakMinutes.trim() === "" || !Number.isInteger(breakMinutes) || breakMinutes < 0 || breakMinutes > 1440) {
+      setEditError("Break must be a whole number of minutes between 0 and 1440.");
+      return;
+    }
+    if (end && breakMinutes > (end.getTime() - start.getTime()) / 60000) {
+      setEditError("Break time cannot exceed the entry duration.");
+      return;
+    }
+    if (["on-site", "service-call", "consultation"].includes(editLocationType) && !editProjectId) {
+      setEditError("Project is required for this location type.");
+      return;
+    }
+    requestInFlight.current = "save";
+    editMutation.mutate({
+      id: editEntry.id,
+      clockInTime: editClockIn,
+      clockOutTime: editClockOut,
+      breakMinutes,
+      address: editAddress,
+      locationType: editLocationType,
+      projectId: editProjectId || null,
+      notes: editNotes || null,
+    });
+  };
+
+  const handlePreviousPeriod = () => {
+    setPeriodStart(getPeriodStart(new Date(periodStart.getTime() - 86400000)));
+  };
+
+  const handleNextPeriod = () => {
+    setPeriodStart(getPeriodStart(new Date(periodStart.getTime() + 15 * 86400000)));
+  };
+
+  const handleToday = () => {
+    setPeriodStart(getPeriodStart(new Date()));
+  };
+
+  const handleDateSelect = (date: Date | undefined) => {
+    if (date) {
+      setPeriodStart(getPeriodStart(date));
+      setCalendarOpen(false);
+    }
+  };
+
+  const isCurrentPeriod = getPeriodStart(new Date()).getTime() === periodStart.getTime();
+
+  const filteredEntries = entries
+    .filter(e => workerType === "all" || (isSubcontractor(e.user || users.find(u => u.id === e.userId)) ? "subcontractor" : "employee") === workerType)
+    .filter(e => selectedUser === "all" || e.userId === selectedUser)
+    .filter(e => selectedLocationType === "all" || e.locationType === selectedLocationType)
+    .filter(e => selectedProject === "all" || e.projectId === selectedProject)
+    .sort((a, b) => new Date(a.clockInTime).getTime() - new Date(b.clockInTime).getTime());
+
+  const completedEntries = filteredEntries.filter(e => e.clockOutTime);
+  // Drive exclusions need the full day sequence. Location/project filters can
+  // hide the warehouse or job entry that establishes a commute boundary.
+  const driveExclusionContextEntries = entries
+    .filter(e => selectedUser === "all" || e.userId === selectedUser)
+    .filter(e => e.clockOutTime);
+
+  const entryDurations = new Map<string, number>();
+  completedEntries.forEach(entry => {
+    const raw = calculateDuration(entry.clockInTime, entry.clockOutTime) - (entry.breakMinutes || 0);
+    entryDurations.set(entry.id, Math.round(Math.max(0, raw)));
+  });
+
+  const totalMinutes = completedEntries.reduce((acc, entry) => {
+    return acc + (entryDurations.get(entry.id) || 0);
+  }, 0);
+
+  const byType = completedEntries.reduce((acc, entry) => {
+    const duration = entryDurations.get(entry.id) || 0;
+    acc[entry.locationType] = (acc[entry.locationType] || 0) + duration;
+    return acc;
+  }, {} as Record<string, number>);
+
+  const byUser = completedEntries.reduce((acc, entry) => {
+    const duration = entryDurations.get(entry.id) || 0;
+    if (!acc[entry.userId]) {
+      acc[entry.userId] = { user: entry.user, minutes: 0 };
+    }
+    acc[entry.userId].minutes += duration;
+    return acc;
+  }, {} as Record<string, { user?: User; minutes: number }>);
+
+  const userAllowance = (userId: string) => {
+    const u = users.find(x => x.id === userId);
+    return u?.driveTimeAllowance ?? 45;
+  };
+  const driveExclusionMap = computeDriveExclusions(
+    driveExclusionContextEntries,
+    userAllowance,
+  );
+
+  const totalBillableDriveMinutes = completedEntries.reduce((acc, entry) => {
+    if (entry.locationType === "drive") {
+      const duration = entryDurations.get(entry.id) || 0;
+      const excluded = driveExclusionMap.get(entry.id) || 0;
+      acc += Math.max(0, duration - excluded);
+    }
+    return acc;
+  }, 0);
+
+  const nonDriveMinutes = (byType.warehouse || 0) + (byType.remote || 0) + (byType["on-site"] || 0) + (byType["service-call"] || 0) + (byType.consultation || 0);
+  const billableMinutes = nonDriveMinutes + totalBillableDriveMinutes;
+
+  const byProject = completedEntries.reduce((acc, entry) => {
+    if (entry.project) {
+      const duration = entryDurations.get(entry.id) || 0;
+      if (!acc[entry.project.id]) {
+        acc[entry.project.id] = { project: entry.project, minutes: 0 };
+      }
+      acc[entry.project.id].minutes += duration;
+    }
+    return acc;
+  }, {} as Record<string, { project: typeof completedEntries[0]["project"]; minutes: number }>);
+
+  const WEEKLY_THRESHOLD_MINUTES = 40 * 60;
+
+  // ProTech OS (Ben, D-11/D-12): the one overtime rule, the same as paychecks: per worker, each Sunday–Saturday
+  // week in Eastern time, minutes after the drive-time rule, in clock-in order; over 40 hours is overtime.
+  // Computed on each worker's whole period (the drive and 40-hour context), then shown for the filtered entries.
+  // (The app used Monday weeks in browser time and split entries that crossed a week.)
+  const overtimeBreakdown = computeOvertimeBreakdown(driveExclusionContextEntries, userAllowance);
+
+  const overtimeByUser = (() => {
+    const result: Record<string, { regularMinutes: number; overtimeMinutes: number; weeklyBreakdown: Array<{ weekStart: string; totalMinutes: number; overtimeMinutes: number }> }> = {};
+    completedEntries.forEach(entry => {
+      const b = overtimeBreakdown.get(entry.id);
+      if (!b) return;
+      if (!result[entry.userId]) result[entry.userId] = { regularMinutes: 0, overtimeMinutes: 0, weeklyBreakdown: [] };
+      const userData = result[entry.userId];
+      userData.regularMinutes += b.regularMinutes;
+      userData.overtimeMinutes += b.overtimeMinutes;
+      let week = userData.weeklyBreakdown.find(w => w.weekStart === b.weekStart);
+      if (!week) userData.weeklyBreakdown.push(week = { weekStart: b.weekStart, totalMinutes: 0, overtimeMinutes: 0 });
+      week.totalMinutes += b.workedMinutes;
+      week.overtimeMinutes += b.overtimeMinutes;
+    });
+    for (const userId of Object.keys(result)) {
+      result[userId].weeklyBreakdown.sort((a, b) => a.weekStart.localeCompare(b.weekStart));
+    }
+    return result;
+  })();
+
+  const totalOvertimeMinutes = Object.values(overtimeByUser).reduce((sum, u) => sum + u.overtimeMinutes, 0);
+  const totalRegularMinutes = billableMinutes - totalOvertimeMinutes;
+
+  const handleExportCSV = () => {
+    const headers = ["Worker", "Worker Type", "Date", "Clock In", "Clock Out", "Hours", "Location Type", "Project/Job", "Address", "Notes"];
+    const rows = completedEntries.map(entry => {
+      const duration = entryDurations.get(entry.id) || 0;
+      return [
+        workerLabel(entry.user || users.find(u => u.id === entry.userId)),
+        isSubcontractor(entry.user || users.find(u => u.id === entry.userId)) ? "Subcontractor" : "Employee",
+        formatDate(entry.clockInTime),
+        formatTime(entry.clockInTime),
+        entry.clockOutTime ? formatTime(entry.clockOutTime) : "",
+        formatHours(duration),
+        entry.locationType,
+        entry.project?.name || "",
+        entry.address || "",
+        entry.notes || "",
+      ];
+    });
+
+    const summaryRows = [
+      [],
+      ["OVERTIME SUMMARY"],
+      ["Technician", "Total Hours", "Regular Hours", "Overtime Hours (1.5x)"],
+      ...Object.entries(overtimeByUser).map(([userId, { regularMinutes, overtimeMinutes }]) => {
+        const user = users.find(u => u.id === userId);
+        return [
+          workerLabel(user),
+          formatHours(regularMinutes + overtimeMinutes),
+          formatHours(regularMinutes),
+          overtimeMinutes > 0 ? formatHours(overtimeMinutes) : "0",
+        ];
+      }),
+    ];
+
+    const csv = [
+      headers.join(","),
+      ...rows.map(row => row.map(csvCell).join(",")),
+      ...summaryRows.map(row => row.map(csvCell).join(",")),
+    ].join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `time-report-${formatDate(periodStart)}.csv`;
+    a.click();
+  };
+
+  const totalDriveMinutes = byType.drive || 0;
+  const driveExcluded = totalDriveMinutes - totalBillableDriveMinutes;
+
+  const weeklyData = (() => {
+    const weeks: Record<string, {
+      weekStart: Date;
+      weekEnd: Date;
+      entries: typeof filteredEntries;
+      totalMinutes: number;
+      billableMinutes: number;
+      overtimeMinutes: number;
+      driveMinutes: number;
+      driveExcluded: number;
+      byType: Record<string, number>;
+    }> = {};
+
+    filteredEntries.forEach(entry => {
+      const key = weekKeyOf(entry.clockInTime);
+      if (!weeks[key]) {
+        const ws = keyDate(key);
+        const we = new Date(ws);
+        we.setDate(we.getDate() + 6);
+        weeks[key] = { weekStart: ws, weekEnd: we, entries: [], totalMinutes: 0, billableMinutes: 0, overtimeMinutes: 0, driveMinutes: 0, driveExcluded: 0, byType: {} };
+      }
+      weeks[key].entries.push(entry);
+
+      if (entry.clockOutTime) {
+        const dur = entryDurations.get(entry.id) || 0;
+        weeks[key].totalMinutes += dur;
+        weeks[key].byType[entry.locationType] = (weeks[key].byType[entry.locationType] || 0) + dur;
+
+        if (entry.locationType === "drive") {
+          weeks[key].driveMinutes += dur;
+          const excluded = driveExclusionMap.get(entry.id) || 0;
+          weeks[key].driveExcluded += excluded;
+        }
+      }
+    });
+
+    for (const key of Object.keys(weeks)) {
+      const w = weeks[key];
+      const nonDrive = Object.entries(w.byType)
+        .filter(([t]) => t !== "drive")
+        .reduce((s, [, m]) => s + m, 0);
+      const driveBillable = w.driveMinutes - w.driveExcluded;
+      w.billableMinutes = nonDrive + driveBillable;
+    }
+
+    for (const [, userData] of Object.entries(overtimeByUser)) {
+      for (const wb of userData.weeklyBreakdown) {
+        if (weeks[wb.weekStart]) {
+          weeks[wb.weekStart].overtimeMinutes += wb.overtimeMinutes;
+        }
+      }
+    }
+
+    return Object.values(weeks).sort((a, b) => a.weekStart.getTime() - b.weekStart.getTime());
+  })();
+
+  const stats = [
+    { label: "Total Hours", value: formatHours(totalMinutes), subtitle: totalOvertimeMinutes > 0 ? `${formatHours(totalRegularMinutes)} regular` : undefined, icon: Clock, className: "text-primary" },
+    { 
+      label: "Overtime", 
+      value: formatHours(totalOvertimeMinutes), 
+      subtitle: totalOvertimeMinutes > 0 ? "over 40 hrs/week (1.5x)" : "none this period",
+      icon: Clock, 
+      className: totalOvertimeMinutes > 0 ? "text-orange-600 dark:text-orange-500" : "text-muted-foreground" 
+    },
+    { 
+      label: "Regular Hours", 
+      value: formatHours(totalRegularMinutes), 
+      subtitle: driveExcluded > 0 ? `${formatHours(driveExcluded)} drive excluded` : undefined,
+      icon: DollarSign, 
+      className: "text-green-600 dark:text-green-500" 
+    },
+    { label: "Warehouse", value: formatHours(byType.warehouse || 0), icon: Building2, className: "text-muted-foreground" },
+    { label: "Remote", value: formatHours(byType.remote || 0), icon: Laptop, className: "text-chart-2" },
+    { label: "On-Site", value: formatHours(byType["on-site"] || 0), icon: HardHat, className: "text-chart-4" },
+    { label: "Service Call", value: formatHours(byType["service-call"] || 0), icon: Wrench, className: "text-chart-5" },
+    { label: "Drive Time", value: formatHours(totalDriveMinutes), subtitle: totalBillableDriveMinutes > 0 ? `${formatHours(totalBillableDriveMinutes)} billable (over allowance)` : totalDriveMinutes > 0 ? "within allowance" : undefined, icon: Car, className: "text-chart-3" },
+  ];
+
+  return (
+    <div ref={reportsPage} tabIndex={-1} className="w-full min-w-0 p-4 md:p-6 space-y-4 md:space-y-6" data-testid="reports-page">
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h1 className="text-xl md:text-2xl font-semibold">Reports</h1>
+            <p className="text-muted-foreground text-xs md:text-sm mt-0.5">
+              View and export time reports
+            </p>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            {currentUser.role === "admin" && <ManualEntryDialog
+              projects={projects}
+              users={users.filter(worker => worker.isActive !== false)}
+              onSubmit={(data) => manualEntryMutation.mutate(data)}
+              isLoading={manualEntryMutation.isPending}
+              triggerButton={
+                <Button variant="outline" size="sm" className="gap-1.5" data-testid="button-admin-add-entry">
+                  <Plus className="h-4 w-4" />
+                  <span className="hidden sm:inline">Add</span> Entry
+                </Button>
+              }
+            />}
+            <Button 
+              variant="outline" 
+              size="sm"
+              className="gap-1.5"
+              onClick={handleExportCSV}
+              disabled={completedEntries.length === 0}
+              data-testid="button-export-csv"
+            >
+              <Download className="h-4 w-4" />
+              <span className="hidden sm:inline">Export</span> CSV
+            </Button>
+          </div>
+        </div>
+        
+        <div className="flex min-w-0 flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3">
+          <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 sm:gap-2">
+            <Button 
+              variant="outline" 
+              size="icon" 
+              onClick={handlePreviousPeriod}
+              data-testid="button-prev-period"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            
+            <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+              <PopoverTrigger asChild>
+                <Button 
+                  variant="outline" 
+                  className="w-full min-w-0 justify-center gap-1 px-2 text-xs sm:text-sm sm:gap-2"
+                  data-testid="button-date-picker"
+                >
+                  <CalendarIcon className="h-4 w-4" />
+                  <span className="min-w-0 whitespace-normal font-medium">
+                    {formatDate(periodStart)} — {formatDate(periodEndFriday)}
+                  </span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="center">
+                <Calendar
+                  mode="single"
+                  selected={periodStart}
+                  onSelect={handleDateSelect}
+                  initialFocus
+                />
+                {!isCurrentPeriod && (
+                  <div className="p-2 border-t">
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      onClick={() => {
+                        handleToday();
+                        setCalendarOpen(false);
+                      }}
+                      className="w-full"
+                      data-testid="button-go-to-today"
+                    >
+                      Go to Current Period
+                    </Button>
+                  </div>
+                )}
+              </PopoverContent>
+            </Popover>
+            
+            <Button 
+              variant="outline" 
+              size="icon" 
+              onClick={handleNextPeriod}
+              data-testid="button-next-period"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+          <div className="flex min-w-0 flex-col sm:flex-row sm:flex-wrap gap-2">
+            <Select value={selectedUser} onValueChange={setSelectedUser}>
+              <SelectTrigger className="w-full sm:w-[160px]" data-testid="select-user-filter">
+                <SelectValue placeholder="All workers" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Workers</SelectItem>
+                {users.filter(user => workerType === "all" || (isSubcontractor(user) ? "subcontractor" : "employee") === workerType).map(user => (
+                  <SelectItem key={user.id} value={user.id}>
+                    {workerLabel(user)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select value={workerType} onValueChange={value => { setWorkerType(value); setSelectedUser("all"); }}>
+              <SelectTrigger className="w-full sm:w-[180px]" data-testid="select-report-worker-type"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="all">All worker types</SelectItem><SelectItem value="employee">Employees</SelectItem><SelectItem value="subcontractor">Subcontractors</SelectItem></SelectContent>
+            </Select>
+            <Select value={selectedLocationType} onValueChange={setSelectedLocationType}>
+              <SelectTrigger className="w-full sm:w-[150px]" data-testid="select-location-filter">
+                <SelectValue placeholder="All types" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Types</SelectItem>
+                <SelectItem value="warehouse">Warehouse</SelectItem>
+                <SelectItem value="remote">Remote</SelectItem>
+                <SelectItem value="on-site">On-Site</SelectItem>
+                <SelectItem value="service-call">Service Call</SelectItem>
+                <SelectItem value="consultation">Consultation</SelectItem>
+                <SelectItem value="drive">Drive Time</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <ProjectSelector
+              projects={projects}
+              value={selectedProject === "all" ? undefined : selectedProject}
+              onValueChange={(projectId) => setSelectedProject(projectId || "all")}
+              allowClear
+              clearLabel="All Projects"
+              compact
+              includeInactive
+              placeholder="All Projects"
+              testIdPrefix="select-project-filter"
+              triggerTestId="select-project-filter"
+              className="w-full sm:w-[190px]"
+            />
+
+            {(selectedUser !== "all" || selectedLocationType !== "all" || selectedProject !== "all") && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-1.5 shrink-0"
+                onClick={() => {
+                  setSelectedUser("all");
+                  setSelectedLocationType("all");
+                  setSelectedProject("all");
+                }}
+                data-testid="button-clear-filters"
+              >
+                <X className="h-4 w-4" />
+                Clear
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {entriesLoading ? (
+        <Skeleton className="h-24" />
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5 md:gap-4" data-testid="report-summary">
+          {stats.map((stat) => {
+            const Icon = stat.icon;
+            return (
+              <Card 
+                key={stat.label} 
+                className="min-w-0"
+                data-testid={`card-report-stat-${stat.label.toLowerCase().replace(/\s/g, '-')}`}
+              >
+                <CardContent className="p-2 md:p-4">
+                  <div className="flex items-center gap-1 mb-0.5 md:mb-2">
+                    <Icon className={`h-3 w-3 shrink-0 md:h-4 md:w-4 ${stat.className}`} />
+                    <span className="text-[10px] leading-4 md:text-xs font-medium text-muted-foreground uppercase md:tracking-wider truncate">
+                      {stat.label}
+                    </span>
+                  </div>
+                  <div className="text-base leading-5 md:text-2xl font-bold tabular-nums [overflow-wrap:anywhere]">
+                    {stat.value}
+                  </div>
+                  {stat.subtitle && (
+                    <div className="text-[10px] leading-tight md:text-xs text-muted-foreground mt-0.5">
+                      {stat.subtitle}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="grid min-w-0 grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">
+        <div className="min-w-0 lg:col-span-2">
+          {entriesLoading ? (
+            <Skeleton className="h-96" />
+          ) : filteredEntries.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-8 md:py-12">
+                <FileBarChart className="h-10 w-10 md:h-12 md:w-12 text-muted-foreground/50 mb-3 md:mb-4" />
+                <h3 className="text-base md:text-lg font-medium mb-1">No entries found</h3>
+                <p className="text-muted-foreground text-xs md:text-sm text-center">
+                  No time entries for this period
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-4 md:space-y-6">
+              {weeklyData.map((week, weekIdx) => {
+                const weekLabel = `${week.weekStart.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} — ${week.weekEnd.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`;
+                const weekBillableDrive = week.driveMinutes - week.driveExcluded;
+                return (
+                  <div key={weekIdx} data-testid={`section-week-${weekIdx}`}>
+                    <div className="mb-2 md:mb-3">
+                      <h3 className="text-sm md:text-base font-semibold mb-1.5 md:mb-2">Week {weekIdx + 1}: {weekLabel}</h3>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 md:gap-2 [&>div]:min-w-0 [&>div]:flex [&>div]:flex-wrap [&>div]:items-baseline [&>div]:justify-between [&>div]:gap-x-1 [&>div>div:nth-child(n+3)]:w-full md:[&>div]:block" data-testid={`week-summary-${weekIdx}`}>
+                        <div className="rounded-lg border bg-card p-2 md:p-2.5">
+                          <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Total</div>
+                          <div className="text-sm md:text-base font-bold tabular-nums">{formatHours(week.totalMinutes)}</div>
+                        </div>
+                        <div className="rounded-lg border bg-card p-2 md:p-2.5">
+                          <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Regular</div>
+                          <div className="text-sm md:text-base font-bold tabular-nums text-green-600 dark:text-green-500">{formatHours(week.billableMinutes - week.overtimeMinutes)}</div>
+                          {week.driveExcluded > 0 && (
+                            <div className="text-[9px] text-muted-foreground">{formatHours(week.driveExcluded)} drive excluded</div>
+                          )}
+                        </div>
+                        <div className="rounded-lg border bg-card p-2 md:p-2.5">
+                          <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Overtime</div>
+                          <div className={`text-sm md:text-base font-bold tabular-nums ${week.overtimeMinutes > 0 ? 'text-orange-600 dark:text-orange-500' : 'text-muted-foreground'}`}>
+                            {week.overtimeMinutes > 0 ? formatHours(week.overtimeMinutes) : '0 min'}
+                          </div>
+                          {week.overtimeMinutes > 0 && (
+                            <div className="text-[9px] text-muted-foreground">over 40hrs (1.5x)</div>
+                          )}
+                        </div>
+                        <div className="rounded-lg border bg-card p-2 md:p-2.5">
+                          <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Drive</div>
+                          <div className="text-sm md:text-base font-bold tabular-nums">{formatHours(week.driveMinutes)}</div>
+                          {weekBillableDrive > 0 && (
+                            <div className="text-[9px] text-muted-foreground">{formatHours(weekBillableDrive)} billable</div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Day-grouped entries */}
+                    <div className="space-y-2">
+                      {groupEntriesByDay(week.entries, entryDurations).map((day) => {
+                        const dayCollapsed = collapsedDays.has(day.key);
+                        const dayLabel = day.date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+                        return (
+                          <div key={day.key} className="rounded-lg border overflow-hidden" data-testid={`section-day-${day.key}`}>
+                            <button
+                              type="button"
+                              onClick={() => toggleDay(day.key)}
+                              className="w-full flex items-center justify-between gap-3 px-3 py-2.5 bg-muted/40 hover:bg-muted/70 transition-colors text-left"
+                              data-testid={`button-toggle-day-${day.key}`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", dayCollapsed && "-rotate-90")} />
+                                <span className="font-semibold text-sm truncate">{dayLabel}</span>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0 text-xs">
+                                <span className="text-muted-foreground hidden sm:inline">
+                                  {day.entries.length} {day.entries.length === 1 ? 'entry' : 'entries'}
+                                </span>
+                                {day.activeCount > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded-full bg-chart-3/15 text-chart-3 font-medium">
+                                    {day.activeCount} active
+                                  </span>
+                                )}
+                                <span className="font-bold tabular-nums text-sm">{formatHours(day.totalMinutes)}</span>
+                              </div>
+                            </button>
+
+                            {!dayCollapsed && (
+                              <>
+                                {/* Mobile Card View */}
+                                <div className="md:hidden divide-y border-t">
+                                  {day.entries.map((entry) => (
+                                    <div key={entry.id} className="p-3" data-testid={`card-report-entry-${entry.id}`}>
+                                      <div className="flex items-start justify-between gap-2 mb-2">
+                                        <div className="min-w-0">
+                                          <div className="font-medium text-sm truncate">
+                                            {workerLabel(entry.user || users.find(u => u.id === entry.userId))}
+                                          </div>
+                                          <div className="text-xs text-muted-foreground tabular-nums">
+                                            {formatTime(entry.clockInTime)} - {entry.clockOutTime ? formatTime(entry.clockOutTime) : "now"}
+                                          </div>
+                                        </div>
+                                        <div className="font-bold text-sm tabular-nums shrink-0">
+                                          {entry.clockOutTime
+                                            ? formatDuration(entryDurations.get(entry.id) || 0)
+                                            : "Active"
+                                          }
+                                        </div>
+                                      </div>
+                                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                                        <LocationBadge
+                                          type={entry.locationType}
+                                          projectName={entry.project?.name}
+                                          size="sm"
+                                          className="min-w-0 max-w-full flex-wrap whitespace-normal [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere]"
+                                        />
+                                        <div className="flex items-center gap-2 shrink-0">
+                                          {entry.address && (
+                                            <a
+                                              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(entry.address)}`}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="inline-flex items-center gap-1 text-xs text-green-600 hover:text-green-700 dark:text-green-500 dark:hover:text-green-400 max-w-[120px]"
+                                              data-testid={`link-address-mobile-${entry.id}`}
+                                            >
+                                              <MapPin className="h-3.5 w-3.5 shrink-0" />
+                                              <span className="truncate">{entry.address}</span>
+                                            </a>
+                                          )}
+                                          <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="h-7 w-7"
+                                            onClick={() => openEditDialog(entry)}
+                                            data-testid={`button-edit-entry-mobile-${entry.id}`}
+                                          >
+                                            <Pencil className="h-3.5 w-3.5" />
+                                          </Button>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+
+                                {/* Desktop Table View */}
+                                <div className="hidden md:block border-t">
+                                  <Table>
+                                    <TableHeader>
+                                      <TableRow className="bg-muted/30 hover:bg-muted/30">
+                                        <TableHead className="font-semibold">Technician</TableHead>
+                                        <TableHead className="font-semibold">Location</TableHead>
+                                        <TableHead className="font-semibold">Clock In</TableHead>
+                                        <TableHead className="font-semibold">Clock Out</TableHead>
+                                        <TableHead className="font-semibold text-right">Hours</TableHead>
+                                        <TableHead className="font-semibold">Address</TableHead>
+                                        <TableHead className="font-semibold w-[50px]"></TableHead>
+                                      </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                      {day.entries.map((entry) => (
+                                        <TableRow key={entry.id} data-testid={`row-report-entry-${entry.id}`}>
+                                          <TableCell className="font-medium">
+                                            {workerLabel(entry.user || users.find(u => u.id === entry.userId))}
+                                          </TableCell>
+                                          <TableCell>
+                                            <LocationBadge
+                                              type={entry.locationType}
+                                              projectName={entry.project?.name}
+                                              size="sm"
+                                            />
+                                          </TableCell>
+                                          <TableCell className="tabular-nums">{formatTime(entry.clockInTime)}</TableCell>
+                                          <TableCell className="tabular-nums">
+                                            {entry.clockOutTime ? formatTime(entry.clockOutTime) : "—"}
+                                          </TableCell>
+                                          <TableCell className="text-right tabular-nums font-medium">
+                                            {entry.clockOutTime
+                                              ? formatDuration(entryDurations.get(entry.id) || 0)
+                                              : "—"
+                                            }
+                                          </TableCell>
+                                          <TableCell>
+                                            {entry.address ? (
+                                              <a
+                                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(entry.address)}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 text-sm text-green-600 hover:text-green-700 dark:text-green-500 dark:hover:text-green-400 max-w-[180px] hover:underline"
+                                                data-testid={`link-address-${entry.id}`}
+                                              >
+                                                <MapPin className="h-4 w-4 shrink-0" />
+                                                <span className="truncate">{entry.address}</span>
+                                              </a>
+                                            ) : (
+                                              <span className="text-muted-foreground text-sm">—</span>
+                                            )}
+                                          </TableCell>
+                                          <TableCell>
+                                            <Button
+                                              variant="ghost"
+                                              size="icon"
+                                              className="h-8 w-8"
+                                              onClick={() => openEditDialog(entry)}
+                                              data-testid={`button-edit-entry-${entry.id}`}
+                                            >
+                                              <Pencil className="h-4 w-4" />
+                                            </Button>
+                                          </TableCell>
+                                        </TableRow>
+                                      ))}
+                                    </TableBody>
+                                  </Table>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
+          <Card>
+            <CardHeader className="pb-2 md:pb-3 p-3 md:p-6">
+              <CardTitle className="text-sm md:text-base flex items-center gap-2">
+                <Users className="h-4 w-4" />
+                Hours by Technician
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-3 pt-0 md:p-6 md:pt-0">
+              {Object.values(byUser).length === 0 ? (
+                <p className="text-xs md:text-sm text-muted-foreground text-center py-3">No data</p>
+              ) : (
+                <div className="space-y-2 md:space-y-3">
+                  {Object.values(byUser)
+                    .sort((a, b) => b.minutes - a.minutes)
+                    .map(({ user, minutes }) => {
+                      const userOT = user?.id ? overtimeByUser[user.id] : null;
+                      return (
+                        <div key={user?.id}>
+                          <div className="flex items-center justify-between text-xs md:text-sm gap-2">
+                            <span className="truncate">{workerLabel(user)}</span>
+                            <div className="text-right shrink-0">
+                              <span className="font-medium tabular-nums">{formatHours(minutes)}</span>
+                              {userOT && userOT.overtimeMinutes > 0 && (
+                                <div className="text-[10px] text-orange-600 dark:text-orange-400 tabular-nums">
+                                  +{formatHours(userOT.overtimeMinutes)} OT
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          {userOT && userOT.overtimeMinutes > 0 && userOT.weeklyBreakdown.length > 0 && (
+                            <div className="mt-1 ml-2 space-y-0.5">
+                              {userOT.weeklyBreakdown.map(week => {
+                                const weekDate = keyDate(week.weekStart);
+                                const weekEnd = new Date(weekDate);
+                                weekEnd.setDate(weekEnd.getDate() + 6);
+                                const label = `${weekDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${weekEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+                                return (
+                                  <div key={week.weekStart} className="flex justify-between text-[10px] text-muted-foreground tabular-nums">
+                                    <span>{label}</span>
+                                    <span>
+                                      {formatHours(week.totalMinutes)} billable
+                                      {week.overtimeMinutes > 0 && (
+                                        <span className="text-orange-600 dark:text-orange-400 ml-1">
+                                          ({formatHours(week.overtimeMinutes)} OT)
+                                        </span>
+                                      )}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2 md:pb-3 p-3 md:p-6">
+              <CardTitle className="text-sm md:text-base">Hours by Project</CardTitle>
+            </CardHeader>
+            <CardContent className="p-3 pt-0 md:p-6 md:pt-0">
+              {Object.values(byProject).length === 0 ? (
+                <p className="text-xs md:text-sm text-muted-foreground text-center py-3">No project data</p>
+              ) : (
+                <div className="space-y-2 md:space-y-3">
+                  {Object.values(byProject)
+                    .sort((a, b) => b.minutes - a.minutes)
+                    .slice(0, 8)
+                    .map(({ project, minutes }) => (
+                      <div key={project?.id} className="flex items-center justify-between text-xs md:text-sm gap-2">
+                        <div className="truncate flex-1 min-w-0">
+                          <div className="font-medium truncate">{project?.name}</div>
+                          {project?.clientName && (
+                            <div className="text-[10px] md:text-xs text-muted-foreground truncate">
+                              {project.clientName}
+                            </div>
+                          )}
+                        </div>
+                        <span className="font-medium tabular-nums shrink-0">
+                          {formatHours(minutes)}
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <TechnicianLocationsCard entries={completedEntries} users={users} />
+        </div>
+      </div>
+
+      <Dialog open={!!editEntry} onOpenChange={(open) => { if (!open) closeEditDialog(); }}>
+        <DialogContent
+          role={deleteConfirm ? "alertdialog" : "dialog"}
+          className={cn(
+            "w-[calc(100vw-2rem)] max-w-md min-w-0 grid-cols-[minmax(0,1fr)] max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg p-4 sm:w-full sm:max-h-[92vh] sm:p-6",
+            deleteConfirm && "[&>button:last-child]:hidden"
+          )}
+          onInteractOutside={(event) => {
+            if (deleteConfirm || requestInFlight.current) event.preventDefault();
+          }}
+          onEscapeKeyDown={(event) => {
+            if (deleteConfirm || requestInFlight.current) {
+              event.preventDefault();
+              if (deleteConfirm) cancelDelete();
+            }
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (editTrigger.current?.isConnected) editTrigger.current.focus();
+            else reportsPage.current?.focus();
+            editTrigger.current = null;
+          }}
+        >
+          {deleteConfirm ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Delete this time entry?</DialogTitle>
+                <DialogDescription className="min-w-0 [overflow-wrap:anywhere]">
+                  This permanently removes the entry
+                  {editEntry ? ` for ${workerLabel(editEntry.user || users.find(u => u.id === editEntry.userId))}` : ""}. This action cannot be undone.
+                </DialogDescription>
+              </DialogHeader>
+              {deleteError && <p role="alert" className="min-w-0 text-sm text-destructive [overflow-wrap:anywhere]" data-testid="delete-entry-error">{deleteError}</p>}
+              <DialogFooter className="flex-col-reverse gap-2 sm:flex-row">
+                <Button ref={deleteCancel} variant="outline" onClick={cancelDelete} disabled={deleteMutation.isPending} className="w-full sm:w-auto mt-0" data-testid="button-delete-cancel">Cancel</Button>
+                <Button
+                  onClick={() => {
+                    if (!editEntry || requestInFlight.current) return;
+                    requestInFlight.current = "delete";
+                    setDeleteError("");
+                    deleteMutation.mutate(editEntry.id);
+                  }}
+                  disabled={deleteMutation.isPending || editMutation.isPending}
+                  className="w-full sm:w-auto bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  data-testid="button-delete-confirm"
+                >
+                  {deleteMutation.isPending ? "Deleting..." : "Delete"}
+                </Button>
+              </DialogFooter>
+            </>
+          ) : (
+            <>
+          <DialogHeader>
+            <DialogTitle>Edit Time Entry</DialogTitle>
+            <DialogDescription>Saved edits are sent to #timeclock-changes.</DialogDescription>
+          </DialogHeader>
+          {editEntry && (
+            <div className="min-w-0 space-y-4">
+              <div className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                {workerLabel(editEntry.user || users.find(u => u.id === editEntry.userId))}
+              </div>
+              <div className="grid min-w-0 grid-cols-[repeat(2,minmax(0,1fr))] gap-2 sm:gap-3">
+              <div className="min-w-0 space-y-2">
+                <Label htmlFor="edit-clock-in-date">Clock In</Label>
+                <div className="grid min-w-0 gap-2">
+                  <Input id="edit-clock-in-date" type="date" aria-label="Clock In date"
+                    value={editClockInDate} onChange={(e) => setEditClockInDate(e.target.value)}
+                    className="w-full min-w-0 text-base md:text-sm" data-testid="input-edit-clock-in-date" />
+                  <Input type="time" aria-label="Clock In time"
+                    value={editClockInTime} onChange={(e) => setEditClockInTime(e.target.value)}
+                    className="w-full min-w-0 text-base md:text-sm" data-testid="input-edit-clock-in-time" />
+                </div>
+              </div>
+              <div className="min-w-0 space-y-2">
+                <Label htmlFor="edit-clock-out-date" title="Clock out is optional">Clock Out <span className="sr-only">(optional)</span></Label>
+                <div className="grid min-w-0 gap-2">
+                  <Input id="edit-clock-out-date" type="date" aria-label="Clock Out date"
+                    value={editClockOutDate} onChange={(e) => {
+                      setEditClockOutDate(e.target.value);
+                      if (!e.target.value) setEditClockOutTime("");
+                    }}
+                    className="w-full min-w-0 text-base md:text-sm" data-testid="input-edit-clock-out-date" />
+                  <Input type="time" aria-label="Clock Out time"
+                    value={editClockOutTime} onChange={(e) => setEditClockOutTime(e.target.value)}
+                    className="w-full min-w-0 text-base md:text-sm" data-testid="input-edit-clock-out-time" />
+                </div>
+              </div>
+              </div>
+              <div className="min-w-0 space-y-2">
+                <Label htmlFor="edit-location-type">Location Type</Label>
+                <Select value={editLocationType} onValueChange={(type) => {
+                  if (type !== editLocationType && !["on-site", "service-call", "consultation"].includes(type)) {
+                    setEditProjectId("");
+                    setEditAddress("");
+                  }
+                  setEditLocationType(type);
+                }}>
+                  <SelectTrigger id="edit-location-type" className="w-full min-w-0" data-testid="select-edit-location">
+                    <SelectValue placeholder="Select location type" />
+                  </SelectTrigger>
+                  <SelectContent className="z-[400]">
+                    <SelectItem value="warehouse">Warehouse</SelectItem>
+                    <SelectItem value="remote">Remote</SelectItem>
+                    <SelectItem value="on-site">On-Site</SelectItem>
+                    <SelectItem value="service-call">Service Call</SelectItem>
+                    <SelectItem value="consultation">Consultation</SelectItem>
+                    <SelectItem value="drive">Drive Time</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="min-w-0 space-y-2">
+                <Label>Project/Job {(editLocationType === "on-site" || editLocationType === "service-call" || editLocationType === "consultation") && <span className="text-destructive">*</span>}</Label>
+                <ProjectSelector
+                  projects={projects}
+                  value={editProjectId || undefined}
+                  selectedProject={editEntry.projectId === editProjectId ? editEntry.project : undefined}
+                  onValueChange={(projectId, project) => {
+                    if (projectId !== editProjectId) setEditAddress(project?.address || "");
+                    setEditProjectId(projectId);
+                  }}
+                  allowClear
+                  clearLabel="No project"
+                  resetKey={`${editEntry.id}-${editLocationType}`}
+                  className="min-w-0 [&_[data-testid=button-edit-project-selected]>div]:min-w-0 [&_[data-testid=button-edit-project-selected]>div]:max-w-full"
+                  testIdPrefix="button-edit-project"
+                  searchTestId="input-edit-project-search"
+                />
+              </div>
+              <div className="min-w-0 space-y-2">
+                <Label htmlFor="edit-break-minutes">Break (minutes)</Label>
+                <Input
+                  id="edit-break-minutes"
+                  type="number"
+                  min={0}
+                  value={editBreakMinutes}
+                  onChange={(e) => setEditBreakMinutes(e.target.value)}
+                  className="min-w-0 text-base md:text-sm"
+                  data-testid="input-edit-break-minutes"
+                />
+              </div>
+              <div className="min-w-0 space-y-2">
+                <Label htmlFor="edit-notes">Notes</Label>
+                <Input
+                  id="edit-notes"
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  placeholder="Add notes..."
+                  data-testid="input-edit-notes"
+                />
+              </div>
+            </div>
+          )}
+          {editError && <p role="alert" className="min-w-0 text-sm text-destructive [overflow-wrap:anywhere]" data-testid="edit-entry-error">{editError}</p>}
+          <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+            {currentUser.role === "admin" && <Button
+              ref={deleteTrigger}
+              variant="outline"
+              onClick={() => {
+                if (requestInFlight.current) return;
+                setDeleteError("");
+                setDeleteConfirm(true);
+              }}
+              disabled={editMutation.isPending || deleteMutation.isPending}
+              className="w-full sm:w-auto text-destructive hover:text-destructive gap-1.5"
+              data-testid="button-edit-delete"
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete
+            </Button>}
+            <div className="flex flex-col-reverse sm:flex-row gap-2">
+              <Button variant="outline" onClick={closeEditDialog} disabled={editMutation.isPending || deleteMutation.isPending || deleteConfirm} className="w-full sm:w-auto" data-testid="button-edit-cancel">
+                Cancel
+              </Button>
+              <Button onClick={handleEditSave} disabled={editMutation.isPending || deleteMutation.isPending || deleteConfirm} className="w-full sm:w-auto" data-testid="button-edit-save">
+                {editMutation.isPending ? "Saving..." : "Save"}
+              </Button>
+            </div>
+          </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <FloatingNav activeTab="reports" isAdmin={currentUser.role === "admin"} canViewReports={currentUser.role === "project_manager"} />
+      
+      <div className="h-28" />
+    </div>
+  );
+}
