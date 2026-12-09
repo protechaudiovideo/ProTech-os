@@ -4,11 +4,11 @@ As of 2026-12-09 · For Ben
 
 You picked all of section 3 (52 items). These are the other **233** audit items. Anything you don't pick is ported exactly as it behaves today, bugs included. Full details for every row (file and line, proposed change) are in `docs/audit.md` under "Full audit per app".
 
-**Effort:** S = under half a day, M = 1–3 days, L = more than 3 days. **Risk:** how likely the change is to disturb something that works today. **Bug:** the app does something wrong today. **Rec. ✓** = my recommendation: every bug plus every small, low-risk fix (189 items).
+**Effort:** S = under half a day, M = 1–3 days, L = more than 3 days. **Risk:** how likely the change is to disturb something that works today. **Bug:** the app does something wrong today. **Rec. ✓** = my recommendation: every bug plus every small, low-risk fix (191 items).
 
 **Easiest way to answer:** reply with one of these.
 
-- **A. My recommendation:** the 189 items marked ✓.
+- **A. My recommendation:** the 191 items marked ✓.
 - **B. Everything:** all 233.
 - **C. Bugs only:** the 87 marked Bug.
 - **D. Your own list:** IDs to add or remove, for example "A, minus A-PRJ-20".
