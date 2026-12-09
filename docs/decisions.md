@@ -43,4 +43,12 @@ Ben's answers to Phase 0 questions. Each decision is also noted under the matchi
 | --- | --- | --- |
 | D-21 | Ben: let users sign in with Google. | **New feature:** a "Sign in with Google" button, alongside email and password. Google only proves who someone is: it lets in people who already have a ProTech OS account, matched by verified Google email and then linked to that Google account. It never creates accounts (D-07 still holds). An invited person can use Google instead of choosing a password. Admins see a "Google" badge and can unlink it. The button appears once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. |
 
+## Phase 2 (2026-12-09)
+
+| ID | Decision | Effect on the build |
+| --- | --- | --- |
+| D-22 | Ben, on the first matching report: the two John Day records (C-397, C-185) are the same person, and so are the two Jim Raitt records (C-405, C-179). Kevin Baker (C-215) can be deleted. | Each review item gets three choices: **same person** (the extra record folds into the kept one, and its leads, projects and history move over), **remove** (hidden in ProTech OS), or **different people**. ProTech OS never writes to D-Tools during the build, so a folded or removed record stays that way through the hourly import, and an admin can restore it. Applied on the preview: John Day C-397 and Jim Raitt C-405 are kept, since they carry the projects, and Kevin Baker is removed. |
+| D-23 | Ben: the Notion **Clients Knowledge Base** counts as customer history. | Each Client Profile goes into its customer's timeline: one profile entry (who they are, how to talk to them, status, link to Notion), plus one entry per Decision Log line, dated and typed by its source. Matching uses name plus site address, taken from the profile and its Project Profiles. A profile that doesn't match becomes one review item, which offers customers with the same name. Once Ben picks the customer, later imports go straight there. Notion is only read. |
+| D-24 | Ben: D-Tools **opportunities** are proposal drafts from before a client accepts. They should be created in ProTech OS, not imported. | Opportunities are not imported. Proposal drafts are built in the Proposals module (Fieldline, Phase 3). |
+
 Open questions in the feature files that are still unanswered are settled when their module is built. Each is either asked then, or ported as it behaves today.

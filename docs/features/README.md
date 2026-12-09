@@ -19,7 +19,7 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Mission Control | [mission-control.md](mission-control.md) | MC | 49 | see file | 8 |
 | Account Balances | [account-balances.md](account-balances.md) | BAL | 53 | – | 8 |
 | Fieldline | [fieldline.md](fieldline.md) | FLD | 81 | see file | 9 |
-| Customers (new, Phase 2) | [crm.md](crm.md) | CRM | 19 | 10 | 2 |
+| Customers (new, Phase 2) | [crm.md](crm.md) | CRM | 21 | 10 | 0 |
 | **Total** | | | **1,005** | | **121** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.

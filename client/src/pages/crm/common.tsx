@@ -15,6 +15,7 @@ export interface Customer {
   id: string; kind: 'residential' | 'commercial'; displayName: string; companyName: string | null; firstName: string | null; lastName: string | null;
   email: string | null; secondaryEmail: string | null; phone: string | null; mobile: string | null; website: string | null; number: string | null;
   notes: string | null; isActive: boolean; source: string; dtoolsId: string | null; dtoolsSyncedAt: string | null; createdAt: string;
+  mergedIntoId: string | null; removedAt: string | null;
 }
 export interface Property {
   id: string; customerId: string; label: string | null; address1: string; address2: string | null; city: string | null; state: string | null;

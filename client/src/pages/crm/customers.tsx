@@ -232,6 +232,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
         }
       />
       <CrmNav />
+      <HiddenNotice customer={c} onRestored={refresh} />
       {fromDtools && (
         <p className="mb-4 flex items-center gap-2 text-xs text-muted-foreground"><DToolsTag show /> Name, contact details, addresses and projects come from D-Tools{c.dtoolsSyncedAt ? ` (last checked ${dateTime(c.dtoolsSyncedAt)})` : ''}. Change them in D-Tools; notes can be added here.</p>
       )}
@@ -589,5 +590,26 @@ function CustomerLinkCard({ customerId }: { customerId: string }) {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** Shown on a record folded into another customer, or removed on the review list. */
+function HiddenNotice({ customer: c, onRestored }: { customer: Customer; onRestored: () => void }) {
+  const level = useCrmLevel();
+  const { toast } = useToast();
+  const { data: kept } = useQuery<CustomerDetail>({ queryKey: [`/api/crm/customers/${c.mergedIntoId}`], enabled: !!c.mergedIntoId });
+  if (!c.mergedIntoId && !c.removedAt) return null;
+  const restore = () => post(`/api/crm/customers/${c.id}/restore`).then(onRestored, (err) => toast({ title: 'Not restored', description: errorText(err), variant: 'destructive' }));
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed px-4 py-3 text-sm" data-testid="notice-hidden-customer">
+      <span>
+        {c.mergedIntoId ? (
+          <>This is a duplicate D-Tools record, folded into <Link href={`/customers/${c.mergedIntoId}`} className="font-medium underline">{kept?.customer.displayName ?? 'the kept customer'}</Link>. It is hidden from lists and search.</>
+        ) : (
+          <>Removed from ProTech OS on {day(c.removedAt)}. It is hidden from lists and search; D-Tools still has it.</>
+        )}
+      </span>
+      {canManage(level) && <Button variant="outline" size="sm" onClick={restore} data-testid="button-restore-customer">Restore</Button>}
+    </div>
   );
 }

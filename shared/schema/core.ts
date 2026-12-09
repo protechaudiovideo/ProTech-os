@@ -167,6 +167,13 @@ export const customers = core.table(
     dtoolsId: text('dtools_id').unique(),
     dtoolsModifiedAt: timestamp('dtools_modified_at', { withTimezone: true }),
     dtoolsSyncedAt: timestamp('dtools_synced_at', { withTimezone: true }),
+    /**
+     * Review-list outcomes that the hourly D-Tools import must not undo: a duplicate D-Tools record
+     * folded into the customer it repeats, or a record Ben removed from ProTech OS. Both are hidden
+     * from lists, search and matching; nothing is deleted, so either can be restored.
+     */
+    mergedIntoId: uuid('merged_into_id'),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
     createdById: uuid('created_by_id'),
     updatedById: uuid('updated_by_id'),
     createdAt: createdAt(),
@@ -361,6 +368,7 @@ export const matchReviews = core.table(
     details: jsonb('details'), // the record's contact data and any candidate customer ids
     payload: jsonb('payload'), // what to create once resolved (e.g. a timeline event)
     status: text('status').notNull().default('pending'), // 'pending' | 'resolved' | 'dismissed'
+    outcome: text('outcome'), // 'attached' | 'different' | 'same_person' | 'removed'
     resolvedCustomerId: uuid('resolved_customer_id').references(() => customers.id, { onDelete: 'set null' }),
     resolvedById: uuid('resolved_by_id'),
     resolvedAt: timestamp('resolved_at', { withTimezone: true }),

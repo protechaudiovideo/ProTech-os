@@ -4,7 +4,7 @@ import pg from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { eq } from 'drizzle-orm';
-import { contacts, customers, products, projects, properties, roles, users } from '../../shared/schema';
+import { contacts, customers, matchReviews, products, projects, properties, roles, users } from '../../shared/schema';
 import { ensureBuiltInRoles } from '../../server/core/seed';
 import { hashPassword } from '../../server/auth/password';
 import { E2E_USERS, PASSWORD } from './users';
@@ -39,6 +39,15 @@ async function prepare() {
   await db.insert(contacts).values({ customerId: smith!.id, name: 'Jane Smith', email: 'jane@smith.example', isPrimary: true, dtoolsId: 'e2e-p1' });
   await db.insert(projects).values({ customerId: smith!.id, name: 'Theater', number: 'P-2001', status: 'active', dtoolsId: 'e2e-j1', dtoolsStage: 'Install', priceCents: 2549999, projectManager: 'Mike' });
   await db.insert(products).values({ dtoolsId: 'e2e-x1', name: 'Sonos Amp', brand: 'Sonos', model: 'AMP', partNumber: 'AMPG1US1BLK', category: 'Audio', unitCostCents: 45000, unitPriceCents: 69900, isActive: true });
+  // The same person entered twice in D-Tools, flagged for review as the import would leave it.
+  const [day1] = await db.insert(customers).values({ displayName: 'John Day', email: 'jday@example.com', number: 'C-397', source: 'dtools', dtoolsId: 'e2e-c397' }).returning();
+  const [day2] = await db.insert(customers).values({ displayName: 'John Day', email: 'jday@example.com', number: 'C-185', source: 'dtools', dtoolsId: 'e2e-c185' }).returning();
+  await db.insert(projects).values({ customerId: day1!.id, name: 'John Day', number: 'P-52', status: 'completed', dtoolsId: 'e2e-j52' });
+  const pair = [day1!.id, day2!.id].sort();
+  await db.insert(matchReviews).values({
+    source: 'possible-duplicate', sourceRef: pair.join(','), reason: 'possible_duplicate', label: 'John Day / John Day share the same email',
+    details: { key: 'jday@example.com', kind: 'email', customerIds: pair },
+  });
   await pool.end();
 }
 

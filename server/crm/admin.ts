@@ -1,9 +1,9 @@
 // D-Tools connection, sync and the matching review list (Customers "manage"), plus the timeline
 // import that history from Notion and other sources comes in through (Customers "edit").
 import { Router } from 'express';
-import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { customers, matchReviews, products, projects, syncRuns } from '@shared/schema';
+import { customerLinks, customers, leads, matchReviews, products, projects, syncRuns, timelineEvents } from '@shared/schema';
 import type { Db } from '../db';
 import { badRequest, conflict, notFound, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal, requireModule } from '../access/middleware';
@@ -11,7 +11,8 @@ import { audit } from '../core/audit';
 import { dtools, dtoolsConfigured, DToolsError } from '../integrations/dtools';
 import { runJob } from '../platform/jobs';
 import { lastDToolsRun, runDToolsSync } from './dtools-sync';
-import { matchCustomer } from './matching';
+import { matchCustomer, sameNameCustomers, type MatchResult } from './matching';
+import { visibleCustomer } from './visible';
 import { addTimeline, TIMELINE_KINDS } from './timeline';
 
 export const importEvent = z.object({
@@ -22,38 +23,94 @@ export const importEvent = z.object({
   body: z.string().max(50_000).optional().nullable(),
   customerId: z.string().uuid().optional(),
   match: z.object({ email: z.string().max(254).optional().nullable(), phone: z.string().max(40).optional().nullable(), name: z.string().max(200).optional().nullable(), address1: z.string().max(200).optional().nullable() }).optional(),
+  /** Events from one source record (e.g. one Notion client profile) share one review item. */
+  group: z.string().trim().min(1).max(200).optional(),
+  groupLabel: z.string().trim().min(1).max(300).optional(),
 });
 export const importBody = z.object({ source: z.string().trim().regex(/^[a-z0-9-]{2,40}$/, 'Use lowercase letters, numbers and dashes'), events: z.array(importEvent).min(1).max(500) });
 
-/** Timeline import: matched events are added; the rest wait on the review list (plan §3). */
+type ImportEvent = z.infer<typeof importEvent>;
+type StoredEvent = { sourceRef: string; kind: (typeof TIMELINE_KINDS)[number]; title: string; body: string | null; occurredAt: string };
+const stored = (e: ImportEvent): StoredEvent => ({ sourceRef: e.sourceRef, kind: e.kind, title: e.title, body: e.body ?? null, occurredAt: e.occurredAt });
+
+async function addImported(db: Db, source: string, customerId: string, e: StoredEvent, actorUserId: string | null) {
+  return addTimeline(db, { customerId, kind: e.kind, title: e.title, body: e.body, occurredAt: new Date(e.occurredAt), module: source, sourceRef: e.sourceRef, actorUserId });
+}
+
+/**
+ * Timeline import (plan §3). Matched events are added. The rest wait on the review list, one item
+ * per source record; once Ben picks the customer there, later imports of that record go straight
+ * to that customer, and a dismissed record is skipped. Safe to run again.
+ */
 export async function importTimeline(db: Db, input: z.infer<typeof importBody>, actorUserId: string | null) {
-  const counts = { added: 0, alreadyThere: 0, toReview: 0 };
+  const source = `import:${input.source}`;
+  const counts = { added: 0, alreadyThere: 0, toReview: 0, skipped: 0 };
+  const matchCache = new Map<string, MatchResult>();
   for (const e of input.events) {
+    const reviewRef = e.group ?? e.sourceRef;
     let customerId = e.customerId;
     let candidates: string[] = [];
+    let reason = 'no_match';
+    let review: typeof matchReviews.$inferSelect | undefined;
+    if (!customerId) [review] = await db.select().from(matchReviews).where(and(eq(matchReviews.source, source), eq(matchReviews.sourceRef, reviewRef)));
+    if (!customerId && review?.status === 'dismissed') {
+      counts.skipped++;
+      continue;
+    }
+    if (!customerId && review?.status === 'resolved' && review.resolvedCustomerId) customerId = review.resolvedCustomerId;
     if (!customerId && e.match) {
-      const m = await matchCustomer(db, e.match);
+      const key = JSON.stringify(e.match);
+      const m = matchCache.get(key) ?? (await matchCustomer(db, e.match));
+      matchCache.set(key, m);
       if (m.status === 'matched') customerId = m.customerId;
-      if (m.status === 'several') candidates = m.candidateIds;
+      else if (m.status === 'several') [candidates, reason] = [m.candidateIds, 'several_matches'];
+      else {
+        // Same name but no matching email, phone or address: offered, never linked automatically.
+        candidates = await sameNameCustomers(db, e.match.name);
+        if (candidates.length) reason = 'same_name_only';
+      }
     }
     if (customerId) {
-      const row = await addTimeline(db, { customerId, kind: e.kind, title: e.title, body: e.body, occurredAt: new Date(e.occurredAt), module: `import:${input.source}`, sourceRef: e.sourceRef, actorUserId });
-      if (row) counts.added++;
+      if (await addImported(db, source, customerId, stored(e), actorUserId)) counts.added++;
       else counts.alreadyThere++;
-    } else {
-      const inserted = await db
-        .insert(matchReviews)
-        .values({
-          source: `import:${input.source}`, sourceRef: e.sourceRef, label: e.title, reason: candidates.length ? 'several_matches' : 'no_match',
-          details: { match: e.match ?? null, candidateIds: candidates }, payload: { kind: e.kind, title: e.title, body: e.body ?? null, occurredAt: e.occurredAt },
-        })
-        .onConflictDoNothing()
-        .returning({ id: matchReviews.id });
-      if (inserted.length) counts.toReview++;
-      else counts.alreadyThere++;
+      continue;
     }
+    if (review) {
+      const events = ((review.payload as { events?: StoredEvent[] } | null)?.events ?? []);
+      if (events.some((x) => x.sourceRef === e.sourceRef)) counts.alreadyThere++;
+      else {
+        await db.update(matchReviews).set({ payload: { events: [...events, stored(e)] } }).where(eq(matchReviews.id, review.id));
+        counts.toReview++;
+      }
+      continue;
+    }
+    await db.insert(matchReviews).values({
+      source, sourceRef: reviewRef, label: e.groupLabel ?? e.title,
+      reason,
+      details: { match: e.match ?? null, candidateIds: candidates }, payload: { events: [stored(e)] },
+    });
+    counts.toReview++;
   }
   return counts;
+}
+
+/** Folds duplicate D-Tools records into the one kept: its leads, projects and history move over. */
+async function foldInto(db: Db, keepId: string, otherIds: string[], actorUserId: string) {
+  await db.transaction(async (tx) => {
+    const others = await tx.select().from(customers).where(inArray(customers.id, otherIds));
+    for (const o of others) {
+      await tx.update(leads).set({ customerId: keepId }).where(eq(leads.customerId, o.id));
+      await tx.update(projects).set({ customerId: keepId }).where(eq(projects.customerId, o.id));
+      await tx.update(timelineEvents).set({ customerId: keepId }).where(eq(timelineEvents.customerId, o.id));
+      await tx.update(customerLinks).set({ revokedAt: new Date() }).where(and(eq(customerLinks.customerId, o.id), isNull(customerLinks.revokedAt)));
+      await tx.update(customers).set({ mergedIntoId: keepId, updatedById: actorUserId, updatedAt: new Date() }).where(eq(customers.id, o.id));
+      if (o.notes?.trim()) {
+        await tx.update(customers).set({ notes: sql`concat_ws(E'\n\n', ${customers.notes}, ${`From the duplicate record ${o.number ?? o.displayName}: ${o.notes}`})` }).where(eq(customers.id, keepId));
+      }
+    }
+    // Customers already folded into a record that is now folded point at the kept one.
+    await tx.update(customers).set({ mergedIntoId: keepId }).where(inArray(customers.mergedIntoId, otherIds));
+  });
 }
 
 export function crmAdminRoutes(db: Db) {
@@ -100,28 +157,79 @@ export function crmAdminRoutes(db: Db) {
     const status = z.enum(['pending', 'resolved', 'dismissed', 'all']).default('pending').parse(req.query.status || undefined);
     const rows = await db.select().from(matchReviews).where(status === 'all' ? undefined : eq(matchReviews.status, status)).orderBy(desc(matchReviews.createdAt)).limit(500);
     const ids = [...new Set(rows.flatMap((r) => [...((r.details as { customerIds?: string[]; candidateIds?: string[] } | null)?.customerIds ?? []), ...((r.details as { candidateIds?: string[] } | null)?.candidateIds ?? [])]))];
-    const people = ids.length ? await db.select({ id: customers.id, name: customers.displayName, email: customers.email, phone: customers.phone, source: customers.source }).from(customers).where(inArray(customers.id, ids)) : [];
+    const resolvedIds = rows.map((r) => r.resolvedCustomerId).filter((x): x is string => Boolean(x));
+    const allIds = [...new Set([...ids, ...resolvedIds])];
+    const people = allIds.length
+      ? await db.select({
+          id: customers.id, name: customers.displayName, number: customers.number, email: customers.email, phone: customers.phone, source: customers.source,
+          mergedIntoId: customers.mergedIntoId, removedAt: customers.removedAt,
+          projects: sql<number>`(select count(*)::int from core.projects pr where pr.customer_id = "customers"."id")`,
+        }).from(customers).where(inArray(customers.id, allIds))
+      : [];
     const [counts] = await db.select({
       pending: sql<number>`count(*) filter (where status = 'pending')::int`, resolved: sql<number>`count(*) filter (where status = 'resolved')::int`, dismissed: sql<number>`count(*) filter (where status = 'dismissed')::int`,
     }).from(matchReviews);
     res.json({ items: rows, customers: people, counts });
   });
 
-  /** For an import row: attach it to a customer (adds the timeline event). For a duplicate: mark it handled. */
+  /**
+   * Import item: attach it to a customer (its timeline events are added).
+   * Possible duplicate: "different" (nothing changes), "same_person" (the others fold into
+   * keepCustomerId) or "removed" (removeCustomerIds are hidden from ProTech OS; D-Tools is untouched).
+   */
   r.post('/reviews/:id/resolve', manage, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
-    const { customerId } = parseBody(z.object({ customerId: z.string().uuid().optional() }), req);
+    const body = parseBody(
+      z.object({
+        customerId: z.string().uuid().optional(),
+        outcome: z.enum(['different', 'same_person', 'removed']).optional(),
+        keepCustomerId: z.string().uuid().optional(),
+        removeCustomerIds: z.array(z.string().uuid()).min(1).optional(),
+      }),
+      req,
+    );
     const [row] = await db.select().from(matchReviews).where(eq(matchReviews.id, id));
     if (!row) throw notFound();
     if (row.status !== 'pending') throw conflict('Already handled.');
     const p = currentPrincipal(req);
+    let outcome: string;
+    let resolvedCustomerId: string | null = null;
     if (row.source.startsWith('import:')) {
-      if (!customerId) throw badRequest('Pick the customer this belongs to.');
-      const payload = row.payload as { kind: (typeof TIMELINE_KINDS)[number]; title: string; body: string | null; occurredAt: string };
-      await addTimeline(db, { customerId, kind: payload.kind, title: payload.title, body: payload.body, occurredAt: new Date(payload.occurredAt), module: row.source, sourceRef: row.sourceRef, actorUserId: p.userId });
+      if (!body.customerId) throw badRequest('Pick the customer this belongs to.');
+      const [c] = await db.select({ id: customers.id }).from(customers).where(and(eq(customers.id, body.customerId), visibleCustomer()));
+      if (!c) throw badRequest('That customer does not exist.');
+      const payload = row.payload as { events?: StoredEvent[] } | null;
+      for (const e of payload?.events ?? []) await addImported(db, row.source, body.customerId, e, p.userId);
+      outcome = 'attached';
+      resolvedCustomerId = body.customerId;
+    } else {
+      const group: string[] = (row.details as { customerIds?: string[] } | null)?.customerIds ?? [];
+      outcome = body.outcome ?? 'different';
+      if (outcome === 'same_person') {
+        if (!body.keepCustomerId || !group.includes(body.keepCustomerId)) throw badRequest('Pick which record to keep.');
+        await foldInto(db, body.keepCustomerId, group.filter((g) => g !== body.keepCustomerId), p.userId);
+        const folded = await db.select({ number: customers.number, name: customers.displayName }).from(customers).where(inArray(customers.id, group.filter((g) => g !== body.keepCustomerId)));
+        await addTimeline(db, { customerId: body.keepCustomerId, kind: 'note', title: `Duplicate D-Tools record ${folded.map((f) => f.number ?? f.name).join(', ')} folded into this customer (same person)`, actorUserId: p.userId });
+        resolvedCustomerId = body.keepCustomerId;
+      }
+      if (outcome === 'removed') {
+        const ids = body.removeCustomerIds ?? [];
+        if (!ids.length || ids.some((r) => !group.includes(r))) throw badRequest('Pick the record to remove.');
+        await db.update(customers).set({ removedAt: new Date(), updatedById: p.userId, updatedAt: new Date() }).where(inArray(customers.id, ids));
+      }
     }
-    await db.update(matchReviews).set({ status: 'resolved', resolvedCustomerId: customerId ?? null, resolvedById: p.userId, resolvedAt: new Date() }).where(eq(matchReviews.id, id));
-    await audit(db, req, { module: 'crm', action: 'review.resolved', entity: 'match_review', entityId: id, after: { customerId } });
+    await db.update(matchReviews).set({ status: 'resolved', outcome, resolvedCustomerId, resolvedById: p.userId, resolvedAt: new Date() }).where(eq(matchReviews.id, id));
+    await audit(db, req, { module: 'crm', action: `review.${outcome}`, entity: 'match_review', entityId: id, after: body });
+    res.json({ ok: true, outcome });
+  });
+
+  /** Puts a folded or removed customer back. */
+  r.post('/customers/:id/restore', manage, async (req, res) => {
+    const id = uuidParam.parse(req.params.id);
+    const p = currentPrincipal(req);
+    const [row] = await db.update(customers).set({ mergedIntoId: null, removedAt: null, updatedById: p.userId, updatedAt: new Date() }).where(eq(customers.id, id)).returning({ id: customers.id });
+    if (!row) throw notFound();
+    await audit(db, req, { module: 'crm', action: 'customer.restored', entity: 'customer', entityId: id });
     res.json({ ok: true });
   });
 

@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { customers, matchReviews, notifications, products, projects, properties, syncRuns, timelineEvents } from '@shared/schema';
 import { DToolsError, paced, setDToolsGet, type DToolsGet, type DtClient, type DtProduct, type DtProject } from '../../server/integrations/dtools';
 import { runDToolsSync } from '../../server/crm/dtools-sync';
-import { matchCustomer, normAddress, normPhone } from '../../server/crm/matching';
+import { addressKey, matchCustomer, normAddress, normName, normPhone } from '../../server/crm/matching';
 import { remindFollowUps } from '../../server/crm/pipeline';
 import { resetEnvCache } from '../../server/env';
 import { runJob } from '../../server/platform/jobs';
@@ -316,14 +316,114 @@ describe('timeline import', () => {
       { sourceRef: 'notion:1', kind: 'call', occurredAt: '2026-10-20T13:05:00Z', title: 'Call about the theater', match: { email: 'jane@smith.example' } },
       { sourceRef: 'notion:2', kind: 'note', occurredAt: '2026-10-21T13:05:00Z', title: 'Unknown caller', match: { phone: '999-555-0000' } },
     ];
-    expect((await admin.post('/api/crm/timeline/import').send({ source: 'notion', events })).body).toEqual({ added: 1, alreadyThere: 0, toReview: 1 });
-    expect((await admin.post('/api/crm/timeline/import').send({ source: 'notion', events })).body).toEqual({ added: 0, alreadyThere: 2, toReview: 0 });
+    expect((await admin.post('/api/crm/timeline/import').send({ source: 'notion', events })).body).toEqual({ added: 1, alreadyThere: 0, toReview: 1, skipped: 0 });
+    expect((await admin.post('/api/crm/timeline/import').send({ source: 'notion', events })).body).toEqual({ added: 0, alreadyThere: 2, toReview: 0, skipped: 0 });
     const reviews = (await admin.get('/api/crm/reviews')).body;
     const pending = reviews.items.find((r: { sourceRef: string }) => r.sourceRef === 'notion:2');
     const [acme] = await db.select().from(customers).where(eq(customers.dtoolsId, 'dt-c2'));
     expect((await admin.post(`/api/crm/reviews/${pending.id}/resolve`).send({ customerId: acme!.id })).status).toBe(200);
     const tl = await db.select().from(timelineEvents).where(eq(timelineEvents.customerId, acme!.id));
     expect(tl.map((e) => e.title)).toContain('Unknown caller');
+  });
+});
+
+describe('importing a source record with many entries (Notion client profiles)', () => {
+  const profile = (extra: object[] = []) => [
+    { sourceRef: 'notion:p1:profile', group: 'notion:p1', groupLabel: 'Notion profile: Day, John', kind: 'document', occurredAt: '2026-12-07T12:00:00Z', title: 'Client profile', match: { name: 'Day, John', address1: '4A Wood Road, Wilmington' } },
+    { sourceRef: 'notion:p1:d1', group: 'notion:p1', groupLabel: 'Notion profile: Day, John', kind: 'call', occurredAt: '2026-10-09T12:00:00Z', title: 'Keep the patio cable', match: { name: 'Day, John', address1: '4A Wood Road, Wilmington' } },
+    ...extra,
+  ];
+
+  it('matches "Last, First" plus house number and street, even when the street is abbreviated differently', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    const admin = await loggedIn('admin@example.com');
+    const c = await admin.post('/api/crm/customers').send({ displayName: 'John Day', property: { address1: '4A Wood Rd' } });
+    expect(addressKey('4A Wood Road, Wilmington')).toBe(addressKey('4A Wood Rd'));
+    expect(normName('Day, John')).toBe(normName('John Day'));
+    expect((await admin.post('/api/crm/timeline/import').send({ source: 'notion', events: profile() })).body).toMatchObject({ added: 2, toReview: 0 });
+    expect((await db.select().from(timelineEvents).where(eq(timelineEvents.customerId, c.body.id))).map((e) => e.title)).toEqual(expect.arrayContaining(['Client profile', 'Keep the patio cable']));
+  });
+
+  it('a record that does not match waits as one review item, offers same-name customers, then imports straight to the chosen one', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    const admin = await loggedIn('admin@example.com');
+    const c = await admin.post('/api/crm/customers').send({ displayName: 'John Day', property: { address1: '9 Other St' } });
+    expect((await admin.post('/api/crm/timeline/import').send({ source: 'notion', events: profile() })).body).toMatchObject({ added: 0, toReview: 2 });
+    const [item] = (await admin.get('/api/crm/reviews')).body.items;
+    expect(item).toMatchObject({ sourceRef: 'notion:p1', label: 'Notion profile: Day, John', reason: 'same_name_only', details: { candidateIds: [c.body.id] } });
+    expect(item.payload.events).toHaveLength(2);
+    await admin.post(`/api/crm/reviews/${item.id}/resolve`).send({ customerId: c.body.id });
+    expect(await db.select().from(timelineEvents).where(eq(timelineEvents.customerId, c.body.id))).toHaveLength(3); // + "Customer added"
+    const later = { sourceRef: 'notion:p1:d2', group: 'notion:p1', kind: 'text', occurredAt: '2026-12-08T12:00:00Z', title: 'New decision', match: { name: 'Day, John' } };
+    expect((await admin.post('/api/crm/timeline/import').send({ source: 'notion', events: profile([later]) })).body).toEqual({ added: 1, alreadyThere: 2, toReview: 0, skipped: 0 });
+  });
+
+  it('a dismissed record is skipped on later imports', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    const admin = await loggedIn('admin@example.com');
+    await admin.post('/api/crm/timeline/import').send({ source: 'notion', events: profile() });
+    const [item] = (await admin.get('/api/crm/reviews')).body.items;
+    await admin.post(`/api/crm/reviews/${item.id}/dismiss`);
+    expect((await admin.post('/api/crm/timeline/import').send({ source: 'notion', events: profile() })).body).toMatchObject({ skipped: 2, toReview: 0 });
+  });
+});
+
+describe('possible duplicates on the review list', () => {
+  beforeEach(() => {
+    // Same person entered twice in D-Tools: dt-c1 again as dt-c3, with its own project.
+    fakeClients.push({ id: 'dt-c3', name: 'Smith Residence', email: 'jane@smith.example', phone: '(610) 555-0101', number: 'C-1185', modifiedDate: '2026-11-03T10:00:00Z', isActive: true,
+      billingAddress: { addressLine1: '12 Oak Street', city: 'Bryn Mawr', state: 'PA' } });
+    fakeProjects.push({ id: 'dt-j3', clientId: 'dt-c3', name: 'Service call', number: 'P-2003', systemState: 'Active', modifiedDate: '2026-11-03T12:00:00Z' });
+  });
+  const ids = async () => Object.fromEntries((await db.select().from(customers)).map((c) => [c.dtoolsId, c]));
+
+  it('"same person" folds the duplicate into the kept record, and the hourly import keeps it that way', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    const admin = await loggedIn('admin@example.com');
+    await runDToolsSync(db, { trigger: 'manual' });
+    const { 'dt-c1': keep, 'dt-c3': dup } = await ids();
+    const [item] = (await admin.get('/api/crm/reviews')).body.items;
+    expect((await admin.post(`/api/crm/reviews/${item.id}/resolve`).send({ outcome: 'same_person', keepCustomerId: 'not-in-group' })).status).toBe(400);
+    expect((await admin.post(`/api/crm/reviews/${item.id}/resolve`).send({ outcome: 'same_person', keepCustomerId: keep!.id })).body).toEqual({ ok: true, outcome: 'same_person' });
+    const [p3] = await db.select().from(projects).where(eq(projects.dtoolsId, 'dt-j3'));
+    expect(p3!.customerId).toBe(keep!.id);
+    expect((await admin.get('/api/crm/customers?q=Smith')).body.total).toBe(1);
+    expect((await matchCustomer(db, { email: 'jane@smith.example' })).status).toBe('matched');
+    // D-Tools changes the duplicate and its project again: still folded, project still on the kept record.
+    fakeClients.find((c) => c.id === 'dt-c3')!.modifiedDate = '2026-12-01T00:00:00Z';
+    fakeProjects.find((p) => p.id === 'dt-j3')!.modifiedDate = '2026-12-01T00:00:00Z';
+    await runDToolsSync(db, { trigger: 'manual' });
+    expect((await ids())['dt-c3']!.mergedIntoId).toBe(keep!.id);
+    expect((await db.select().from(projects).where(eq(projects.dtoolsId, 'dt-j3')))[0]!.customerId).toBe(keep!.id);
+    expect((await db.select().from(matchReviews)).filter((r) => r.status === 'pending')).toHaveLength(0);
+    const tl = (await admin.get(`/api/crm/customers/${keep!.id}/timeline`)).body.items.map((e: { title: string }) => e.title);
+    expect(tl).toContain('Duplicate D-Tools record C-1185 folded into this customer (same person)');
+    expect((await admin.get(`/api/crm/customers/${dup!.id}`)).body.customer.mergedIntoId).toBe(keep!.id);
+  });
+
+  it('"remove" hides a record without touching D-Tools, survives the next import, and can be restored', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    const admin = await loggedIn('admin@example.com');
+    await runDToolsSync(db, { trigger: 'manual' });
+    const { 'dt-c3': dup } = await ids();
+    const [item] = (await admin.get('/api/crm/reviews')).body.items;
+    await admin.post(`/api/crm/reviews/${item.id}/resolve`).send({ outcome: 'removed', removeCustomerIds: [dup!.id] });
+    expect((await admin.get('/api/crm/customers?q=Smith')).body.total).toBe(1);
+    fakeClients.find((c) => c.id === 'dt-c3')!.modifiedDate = '2026-12-01T00:00:00Z';
+    await runDToolsSync(db, { trigger: 'manual' });
+    expect((await ids())['dt-c3']!.removedAt).not.toBeNull();
+    expect((await admin.get('/api/crm/customers?q=Smith')).body.total).toBe(1);
+    await admin.post(`/api/crm/customers/${dup!.id}/restore`);
+    expect((await admin.get('/api/crm/customers?q=Smith')).body.total).toBe(2);
+  });
+
+  it('"different" changes nothing', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    const admin = await loggedIn('admin@example.com');
+    await runDToolsSync(db, { trigger: 'manual' });
+    const [item] = (await admin.get('/api/crm/reviews')).body.items;
+    expect((await admin.post(`/api/crm/reviews/${item.id}/resolve`).send({ outcome: 'different' })).body.outcome).toBe('different');
+    expect((await admin.get('/api/crm/customers?q=Smith')).body.total).toBe(2);
   });
 });
 

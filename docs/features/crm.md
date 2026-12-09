@@ -38,9 +38,10 @@ Status: built in Phase 2. Every ID below has a passing test. `S` = server test i
 | CRM-016 | Customer link: one active link per customer, replace or turn off, customer page shows no internal data | Plan §6 customer links | `server/crm/links.ts`, `customer-link.tsx` | S "creates, replaces and revokes…", B "admins manage the customer link…" |
 | CRM-017 | Product costs only for Customers "manage" | Cost and margin stay with staff who need them | `routes.ts` `/products` | S "hides product costs…", B "view-only staff…" |
 | CRM-018 | Access: view can browse, edit can change, manage runs imports, reviews and links | Plan §5 roles | `requireModule` in each route | S "only Customers manage can sync…", B "the D-Tools page is for…" |
+| CRM-020 | Review list choices for possible duplicates: same person (fold into the kept record), remove, or different; folded and removed records stay hidden through later imports and can be restored | D-22 | `server/crm/admin.ts`, `visible.ts`, `dtools.tsx` | S "possible duplicates on the review list", B "a duplicate D-Tools record is folded…" |
+| CRM-021 | Notion Clients Knowledge Base into the timeline: one review item per profile, same-name suggestions, later imports go to the chosen customer, dismissed profiles skipped; "Last, First" names and street-name abbreviations still match | D-23 | `admin.ts` `importTimeline`, `matching.ts` | S "importing a source record with many entries…" |
 | CRM-019 | GrokBot tools: search and read customers, list/create/move leads, follow-ups, notes, timeline import | Plan §5 MCP | `server/crm/tools.ts` | S "reads and updates the CRM with crm scopes" |
 
 ## Open questions
 
-1. Which Notion pages count as customer history for the timeline import (for example "Clients Knowledge Base / Project Profiles" or "ProTech Call Intelligence")?
-2. Should D-Tools opportunities be imported as pipeline leads?
+None. Notion source and opportunities were settled in D-23 and D-24.

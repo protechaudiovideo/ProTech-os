@@ -8,6 +8,7 @@ import type { Db } from '../db';
 import { sha256 } from '../lib/crypto';
 import { dtools, DToolsError, type DtAddress, type DtClient, type DtProduct, type DtProject } from '../integrations/dtools';
 import { normEmail, normPhone } from './matching';
+import { visibleCustomer } from './visible';
 
 export interface SyncCounts {
   clientsSeen: number;
@@ -141,7 +142,9 @@ async function upsertProject(db: Db, p: DtProject, c: SyncCounts) {
   const [existing] = await db.select({ id: projects.id, modified: projects.dtoolsModifiedAt }).from(projects).where(eq(projects.dtoolsId, p.id));
   const modified = when(p.modifiedDate);
   if (existing && modified && existing.modified && existing.modified >= modified) return;
-  const [customer] = p.clientId ? await db.select({ id: customers.id }).from(customers).where(eq(customers.dtoolsId, p.clientId)) : [];
+  const [found] = p.clientId ? await db.select({ id: customers.id, mergedIntoId: customers.mergedIntoId }).from(customers).where(eq(customers.dtoolsId, p.clientId)) : [];
+  // A project on a duplicate D-Tools record belongs to the customer it was folded into.
+  const customer = found ? { id: found.mergedIntoId ?? found.id } : undefined;
   // Same status rule as the Projects app's D-Tools import (feature list PRJ, D-Tools status mapping).
   const status = p.isArchived ? 'archived' : /completed/i.test(p.systemState ?? '') ? 'completed' : 'active';
   const values = {
@@ -196,7 +199,7 @@ async function upsertProduct(db: Db, p: DtProduct, c: SyncCounts) {
  * never merged automatically: each group goes on the review list once (plan §3).
  */
 export async function flagPossibleDuplicates(db: Db): Promise<number> {
-  const all = await db.select({ id: customers.id, name: customers.displayName, email: customers.email, phone: customers.phone, mobile: customers.mobile }).from(customers);
+  const all = await db.select({ id: customers.id, name: customers.displayName, email: customers.email, phone: customers.phone, mobile: customers.mobile }).from(customers).where(visibleCustomer());
   const groups = new Map<string, Set<string>>();
   const add = (key: string | null, id: string) => {
     if (!key) return;

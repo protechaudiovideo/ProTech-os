@@ -10,6 +10,7 @@ import type { Db } from '../db';
 import { badRequest, notFound, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal, requireModule } from '../access/middleware';
 import { audit } from '../core/audit';
+import { visibleCustomer } from './visible';
 import { addTimeline, TIMELINE_KINDS } from './timeline';
 
 const opt = (max = 200) => z.string().trim().max(max).optional().nullable().transform((v) => (v ? v : null));
@@ -64,7 +65,7 @@ export function crmRoutes(db: Db) {
     const q = z
       .object({ q: z.string().trim().max(100).optional(), kind: z.enum(['residential', 'commercial']).optional(), active: z.enum(['all', 'active', 'inactive']).default('active'), page: z.coerce.number().int().min(1).default(1) })
       .parse(req.query);
-    const conds = [];
+    const conds = [visibleCustomer()];
     if (q.q) {
       const like = `%${q.q.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
       conds.push(or(ilike(customers.displayName, like), ilike(customers.email, like), ilike(customers.phone, like), ilike(customers.mobile, like), ilike(customers.number, like),
@@ -283,7 +284,7 @@ export function crmRoutes(db: Db) {
     const p = currentPrincipal(req);
     const today = new Date().toISOString().slice(0, 10);
     const [[c], [l], [due]] = await Promise.all([
-      db.select({ n: sql<number>`count(*)::int` }).from(customers).where(eq(customers.isActive, true)),
+      db.select({ n: sql<number>`count(*)::int` }).from(customers).where(and(eq(customers.isActive, true), visibleCustomer())),
       db.select({ n: sql<number>`count(*)::int` }).from(leads).where(eq(leads.status, 'open')),
       db.select({ n: sql<number>`count(*)::int` }).from(followUps).where(and(isNull(followUps.doneAt), sql`${followUps.dueOn} <= ${today}`, eq(followUps.assigneeUserId, p.userId))),
     ]);

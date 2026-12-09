@@ -112,6 +112,25 @@ test('the D-Tools page is for Customers "manage" and says when keys are missing'
   await page.goto('/crm/d-tools');
   await expect(page.getByTestId('text-dtools-not-configured')).toBeVisible();
   await expect(page.getByTestId('button-dtools-sync')).toBeDisabled();
-  await expect(page.getByTestId('text-imported-customers')).toHaveText('1');
+  await expect(page.getByTestId('text-imported-customers')).toHaveText('3');
+});
+
+test('a duplicate D-Tools record is folded into the kept customer from the review list', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Uses the one seeded review item; the phone run would find it already resolved.');
+  await login(page, 'admin@e2e.test');
+  await page.goto('/crm/d-tools');
+  const row = page.locator('[data-testid^="row-review-"]', { hasText: 'John Day / John Day' });
+  await expect(row.getByText('C-397')).toBeVisible();
+  await expect(row.getByText('1 project')).toBeVisible();
+  await row.locator('[data-testid^="select-record-"]').click();
+  await page.getByRole('option', { name: 'John Day (C-397)' }).click();
+  await row.locator('[data-testid^="button-same-"]').click();
   await expect(page.getByTestId('text-no-reviews')).toBeVisible();
+
+  await page.goto('/customers');
+  await page.getByTestId('input-customer-search').fill('John Day');
+  await expect(page.locator('[data-testid^="row-customer-"]')).toHaveCount(1);
+  await page.getByRole('link', { name: 'John Day' }).click();
+  await page.getByTestId('tab-timeline').click();
+  await expect(page.getByText('Duplicate D-Tools record C-185 folded into this customer (same person)')).toBeVisible();
 });

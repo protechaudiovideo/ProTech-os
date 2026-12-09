@@ -1,6 +1,7 @@
 // GrokBot tools for the CRM (plan §5). Read tools need crm:read, write tools crm:write, and the
 // token's user needs Customers view or edit like anyone else.
 import { and, asc, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
+import { visibleCustomer } from './visible';
 import { z } from 'zod';
 import { contacts, customers, followUps, LEAD_STAGES, leads, projects, properties, timelineEvents } from '@shared/schema';
 import { registerTool } from '../platform/mcp';
@@ -18,8 +19,8 @@ registerTool({
     return db
       .select({ id: customers.id, name: customers.displayName, kind: customers.kind, email: customers.email, phone: customers.phone, number: customers.number, active: customers.isActive })
       .from(customers)
-      .where(or(ilike(customers.displayName, like(query)), ilike(customers.email, like(query)), ilike(customers.phone, like(query)), ilike(customers.number, like(query)),
-        sql`exists (select 1 from core.properties p where p.customer_id = "customers"."id" and p.address1 ilike ${like(query)})`))
+      .where(and(visibleCustomer(), or(ilike(customers.displayName, like(query)), ilike(customers.email, like(query)), ilike(customers.phone, like(query)), ilike(customers.number, like(query)),
+        sql`exists (select 1 from core.properties p where p.customer_id = "customers"."id" and p.address1 ilike ${like(query)})`)))
       .orderBy(asc(customers.displayName))
       .limit(20);
   },

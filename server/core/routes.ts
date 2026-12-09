@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { ilike, or, sql } from 'drizzle-orm';
+import { and, ilike, or, sql } from 'drizzle-orm';
+import { visibleCustomer } from '../crm/visible';
 import { MODULES, atLeast } from '@shared/modules';
 import { customers, projects } from '@shared/schema';
 import type { Db } from '../db';
@@ -22,7 +23,7 @@ export function coreRoutes(db: Db) {
     const like = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
     const [cs, ps] = await Promise.all([
       db.select({ id: customers.id, name: customers.displayName, email: customers.email }).from(customers)
-        .where(or(ilike(customers.displayName, like), ilike(customers.email, like), ilike(customers.phone, like))).limit(8),
+        .where(and(visibleCustomer(), or(ilike(customers.displayName, like), ilike(customers.email, like), ilike(customers.phone, like)))).limit(8),
       db.select({ id: projects.id, name: projects.name, number: projects.number }).from(projects)
         .where(or(ilike(projects.name, like), ilike(sql`coalesce(${projects.number}, '')`, like))).limit(8),
     ]);
