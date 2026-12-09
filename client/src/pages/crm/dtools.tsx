@@ -89,8 +89,8 @@ export function DToolsPage() {
                   <TableRow key={r.id}>
                     <TableCell className="text-sm">{dateTime(r.startedAt)}<div className="text-xs text-muted-foreground">{r.trigger === 'manual' ? 'By hand' : 'Hourly'}</div></TableCell>
                     <TableCell className="text-sm">
-                      {r.status === 'running' ? <Badge variant="outline">Running</Badge> : r.status === 'failed' ? <Badge variant="destructive">Failed</Badge> : r.counts?.finished === false ? <Badge variant="outline">Part done</Badge> : <Badge>Done</Badge>}
-                      {r.error && <div className="mt-1 max-w-xs break-words text-xs text-destructive">{r.error}</div>}
+                      {r.status === 'running' ? <Badge variant="outline">Running</Badge> : r.status === 'error' ? <Badge variant="destructive">Failed</Badge> : r.counts?.finished === false ? <Badge variant="outline">Part done</Badge> : <Badge>Done</Badge>}
+                      {r.error && <div className={`mt-1 max-w-xs break-words text-xs ${r.status === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}>{r.error}</div>}
                     </TableCell>
                     <TableCell className="hidden text-xs text-muted-foreground sm:table-cell">
                       {r.counts ? `${r.counts.customersCreated ?? 0} new, ${r.counts.customersUpdated ?? 0} changed customers · ${(r.counts.projectsCreated ?? 0) + (r.counts.projectsUpdated ?? 0)} projects · ${(r.counts.productsCreated ?? 0) + (r.counts.productsUpdated ?? 0)} products` : '—'}

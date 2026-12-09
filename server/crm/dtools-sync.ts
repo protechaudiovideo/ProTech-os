@@ -6,7 +6,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { contacts, customers, matchReviews, products, projects, properties, syncRuns, timelineEvents } from '@shared/schema';
 import type { Db } from '../db';
 import { sha256 } from '../lib/crypto';
-import { dtools, type DtAddress, type DtClient, type DtProduct, type DtProject } from '../integrations/dtools';
+import { dtools, DToolsError, type DtAddress, type DtClient, type DtProduct, type DtProject } from '../integrations/dtools';
 import { normEmail, normPhone } from './matching';
 
 export interface SyncCounts {
@@ -71,6 +71,13 @@ export async function runDToolsSync(db: Db, opts: { trigger: 'schedule' | 'manua
     await db.update(syncRuns).set({ finishedAt: new Date(), status: 'ok', counts: c }).where(eq(syncRuns.id, run!.id));
     return { runId: run!.id, counts: c };
   } catch (err) {
+    // D-Tools still saying "slow down" after the retries: keep what was saved and finish next run.
+    if (err instanceof DToolsError && err.status === 429) {
+      c.finished = false;
+      c.possibleDuplicates = await flagPossibleDuplicates(db);
+      await db.update(syncRuns).set({ finishedAt: new Date(), status: 'ok', counts: c, error: 'D-Tools asked to slow down; the rest is read on the next run.' }).where(eq(syncRuns.id, run!.id));
+      return { runId: run!.id, counts: c };
+    }
     const message = err instanceof Error ? err.message : String(err);
     await db.update(syncRuns).set({ finishedAt: new Date(), status: 'error', counts: c, error: message.slice(0, 2000) }).where(eq(syncRuns.id, run!.id));
     throw err;

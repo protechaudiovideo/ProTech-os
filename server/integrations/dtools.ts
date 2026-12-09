@@ -101,19 +101,41 @@ export class DToolsError extends Error {
 /** The one place that talks to D-Tools. Tests replace it so they never call the real API (plan §7). */
 export type DToolsGet = (path: string, query: Record<string, string | number | boolean | undefined>) => Promise<unknown>;
 
+const MIN_GAP_MS = 350; // D-Tools rate-limits bursts; about 3 calls a second stays under it.
+const RETRIES = 4;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+let lastCallAt = 0;
+
+/**
+ * Runs one GET with pacing, and retries when D-Tools answers 429 (too many requests) or 503,
+ * waiting as long as its Retry-After header asks (capped), else 2, 4, 8, 16 seconds.
+ */
+export async function paced(call: () => Promise<Response>, wait: (ms: number) => Promise<void> = sleep): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const gap = lastCallAt + MIN_GAP_MS - Date.now();
+    if (gap > 0) await wait(gap);
+    lastCallAt = Date.now();
+    const res = await call();
+    if ((res.status !== 429 && res.status !== 503) || attempt >= RETRIES) return res;
+    const after = Number(res.headers.get('retry-after'));
+    await wait(Number.isFinite(after) && after > 0 ? Math.min(after, 30) * 1000 : 2000 * 2 ** attempt);
+  }
+}
+
 let getter: DToolsGet = async (path, query) => {
   const key = env().DTOOLS_API_KEY;
   const basic = env().DTOOLS_BASIC_AUTH;
   if (!key || !basic) throw new DToolsError(0, 'D-Tools is not set up: DTOOLS_API_KEY and DTOOLS_BASIC_AUTH are needed.');
   const url = new URL(BASE + path);
   for (const [k, v] of Object.entries(query)) if (v !== undefined) url.searchParams.set(k, String(v));
-  const res = await fetch(url, {
-    method: 'GET',
-    headers: { 'X-API-Key': key, Authorization: basic, Accept: 'application/json' },
-    signal: AbortSignal.timeout(30_000),
-  });
+  const res = await paced(() =>
+    fetch(url, { method: 'GET', headers: { 'X-API-Key': key, Authorization: basic, Accept: 'application/json' }, signal: AbortSignal.timeout(30_000) }),
+  );
   if (!res.ok) {
-    const hint = res.status === 401 || res.status === 403 ? ' D-Tools refused the API key or the Basic credential.' : '';
+    const hint =
+      res.status === 401 || res.status === 403 ? ' D-Tools refused the API key or the Basic credential.'
+      : res.status === 429 ? ' D-Tools asked ProTech OS to slow down.'
+      : '';
     throw new DToolsError(res.status, `D-Tools answered ${res.status}.${hint}`);
   }
   return res.json();

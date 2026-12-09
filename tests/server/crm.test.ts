@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { eq } from 'drizzle-orm';
-import { customers, matchReviews, notifications, products, projects, properties, timelineEvents } from '@shared/schema';
-import { setDToolsGet, type DtClient, type DtProduct, type DtProject } from '../../server/integrations/dtools';
+import { customers, matchReviews, notifications, products, projects, properties, syncRuns, timelineEvents } from '@shared/schema';
+import { DToolsError, paced, setDToolsGet, type DToolsGet, type DtClient, type DtProduct, type DtProject } from '../../server/integrations/dtools';
 import { runDToolsSync } from '../../server/crm/dtools-sync';
 import { matchCustomer, normAddress, normPhone } from '../../server/crm/matching';
 import { remindFollowUps } from '../../server/crm/pipeline';
@@ -16,8 +16,7 @@ let fakeProjects: DtProject[] = [];
 let fakeProducts: DtProduct[] = [];
 const calls: string[] = [];
 
-function installFake() {
-  setDToolsGet(async (path, query) => {
+const realFake: DToolsGet = async (path, query) => {
     calls.push(path);
     const page = Number(query.page ?? 1);
     const slice = <T,>(all: T[]) => all.slice((page - 1) * 100, page * 100);
@@ -26,7 +25,9 @@ function installFake() {
     if (path === '/Projects/GetProjects') return { projects: slice(fakeProjects), totalProjects: fakeProjects.length };
     if (path === '/Products/GetProducts') return { products: slice(fakeProducts), totalProducts: fakeProducts.length };
     throw new Error(`unexpected ${path}`);
-  });
+};
+function installFake() {
+  setDToolsGet(realFake);
 }
 
 beforeAll(() => {
@@ -123,6 +124,31 @@ describe('D-Tools import', () => {
     const rest = await runDToolsSync(db, { trigger: 'manual' });
     expect(rest.counts.finished).toBe(true);
     expect((await db.select().from(customers)).length).toBe(30);
+  });
+
+  it('when D-Tools keeps saying "slow down", the run keeps its progress and the next run finishes', async () => {
+    let details = 0;
+    setDToolsGet(async (path, query) => {
+      if (path === '/Clients/GetClient' && ++details === 2) throw new DToolsError(429, 'D-Tools answered 429.');
+      return realFake(path, query);
+    });
+    try {
+      const first = await runDToolsSync(db, { trigger: 'manual' });
+      expect(first.counts).toMatchObject({ finished: false, customersCreated: 1 });
+      const [run] = await db.select().from(syncRuns);
+      expect(run).toMatchObject({ status: 'ok', error: expect.stringMatching(/slow down/) });
+      expect((await runDToolsSync(db, { trigger: 'manual' })).counts).toMatchObject({ finished: true, customersCreated: 1, customersUnchanged: 1 });
+    } finally {
+      installFake();
+    }
+  });
+
+  it('paces calls and retries a 429, waiting as long as D-Tools asks', async () => {
+    const waits: number[] = [];
+    const answers = [new Response('', { status: 429, headers: { 'retry-after': '3' } }), new Response('', { status: 429 }), new Response('{}', { status: 200 })];
+    const res = await paced(async () => answers.shift()!, async (ms) => { waits.push(ms); });
+    expect(res.status).toBe(200);
+    expect(waits.filter((w) => w >= 1000)).toEqual([3000, 4000]);
   });
 
   it('puts customers sharing an email or phone on the review list once, never merging them', async () => {
