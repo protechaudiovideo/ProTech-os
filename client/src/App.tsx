@@ -12,9 +12,20 @@ import { RolesPage } from '@/pages/admin/roles';
 import { TokensPage } from '@/pages/admin/tokens';
 
 function Routes() {
-  const { data, user, isLoading } = useAuth();
+  const { data, user, isLoading, error } = useAuth();
   const [location] = useLocation();
 
+  if (error && !data) {
+    return (
+      <div className="flex min-h-svh items-center justify-center p-6 text-center">
+        <div className="max-w-sm space-y-2">
+          <img src="/brand/protech-logo-trim.png" alt="ProTech Audio & Video" className="mx-auto mb-4 h-12 w-auto" />
+          <p className="font-medium" data-testid="text-unavailable">ProTech OS is not available right now.</p>
+          <p className="text-sm text-muted-foreground">{error.message}</p>
+        </div>
+      </div>
+    );
+  }
   if (isLoading || !data) return <div className="flex min-h-svh items-center justify-center text-sm text-muted-foreground">Loading…</div>;
 
   const linkMatch = /^\/account\/([A-Za-z0-9_-]{20,})$/.exec(location);
