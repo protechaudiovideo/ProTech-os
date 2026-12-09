@@ -19,7 +19,7 @@ registerTool({
       .select({ id: customers.id, name: customers.displayName, kind: customers.kind, email: customers.email, phone: customers.phone, number: customers.number, active: customers.isActive })
       .from(customers)
       .where(or(ilike(customers.displayName, like(query)), ilike(customers.email, like(query)), ilike(customers.phone, like(query)), ilike(customers.number, like(query)),
-        sql`exists (select 1 from core.properties p where p.customer_id = ${customers.id} and p.address1 ilike ${like(query)})`))
+        sql`exists (select 1 from core.properties p where p.customer_id = "customers"."id" and p.address1 ilike ${like(query)})`))
       .orderBy(asc(customers.displayName))
       .limit(20);
   },
@@ -50,7 +50,7 @@ registerTool({
   async handler({ stage }, { db }) {
     return db
       .select({ id: leads.id, title: leads.title, stage: leads.stage, customerId: leads.customerId, customerName: customers.displayName,
-        nextFollowUp: sql<string | null>`(select min(f.due_on)::text from core.follow_ups f where f.lead_id = ${leads.id} and f.done_at is null)` })
+        nextFollowUp: sql<string | null>`(select min(f.due_on)::text from core.follow_ups f where f.lead_id = "leads"."id" and f.done_at is null)` })
       .from(leads).leftJoin(customers, eq(leads.customerId, customers.id))
       .where(and(eq(leads.status, 'open'), stage ? eq(leads.stage, stage) : undefined))
       .orderBy(desc(leads.stageChangedAt));

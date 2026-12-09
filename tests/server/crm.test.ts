@@ -206,6 +206,11 @@ describe('customers', () => {
     expect((await tech.get('/api/crm/customers')).body.total).toBe(1); // inactive hidden by default
     expect((await tech.get('/api/crm/customers?q=Beach&active=all')).body.items[0].displayName).toBe('Smith Residence');
     expect((await tech.get('/api/crm/customers?q=C-1001')).body.total).toBe(1);
+    const smith = (await tech.get('/api/crm/customers?q=Smith')).body.items[0];
+    expect(smith).toMatchObject({ city: 'Ocean City', openLeads: 0 }); // the site address comes before billing
+    await createUser({ email: 'va@example.com', role: 'virtual_assistant' });
+    await (await loggedIn('va@example.com')).post('/api/crm/leads').send({ customerId: smith.id, title: 'Shore house audio' });
+    expect((await tech.get('/api/crm/customers?q=Smith')).body.items[0].openLeads).toBe(1);
   });
 
   it('view-only roles cannot add customers', async () => {

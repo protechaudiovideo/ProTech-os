@@ -68,8 +68,8 @@ export function crmRoutes(db: Db) {
     if (q.q) {
       const like = `%${q.q.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
       conds.push(or(ilike(customers.displayName, like), ilike(customers.email, like), ilike(customers.phone, like), ilike(customers.mobile, like), ilike(customers.number, like),
-        sql`exists (select 1 from core.properties p where p.customer_id = ${customers.id} and (p.address1 ilike ${like} or p.city ilike ${like}))`,
-        sql`exists (select 1 from core.contacts ct where ct.customer_id = ${customers.id} and (ct.name ilike ${like} or ct.email ilike ${like}))`));
+        sql`exists (select 1 from core.properties p where p.customer_id = "customers"."id" and (p.address1 ilike ${like} or p.city ilike ${like}))`,
+        sql`exists (select 1 from core.contacts ct where ct.customer_id = "customers"."id" and (ct.name ilike ${like} or ct.email ilike ${like}))`));
     }
     if (q.kind) conds.push(eq(customers.kind, q.kind));
     if (q.active !== 'all') conds.push(eq(customers.isActive, q.active === 'active'));
@@ -79,8 +79,8 @@ export function crmRoutes(db: Db) {
         .select({
           id: customers.id, kind: customers.kind, displayName: customers.displayName, email: customers.email, phone: customers.phone, mobile: customers.mobile,
           number: customers.number, source: customers.source, isActive: customers.isActive,
-          city: sql<string | null>`(select p.city from core.properties p where p.customer_id = ${customers.id} order by p.is_billing, p.created_at limit 1)`,
-          openLeads: sql<number>`(select count(*)::int from core.leads l where l.customer_id = ${customers.id} and l.status = 'open')`,
+          city: sql<string | null>`(select p.city from core.properties p where p.customer_id = "customers"."id" order by p.is_billing, p.created_at limit 1)`,
+          openLeads: sql<number>`(select count(*)::int from core.leads l where l.customer_id = "customers"."id" and l.status = 'open')`,
         })
         .from(customers)
         .where(where)

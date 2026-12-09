@@ -62,7 +62,7 @@ export function pipelineRoutes(db: Db) {
     const rows = await db
       .select({
         lead: leads, customerName: customers.displayName, ownerName: users.name,
-        nextFollowUp: sql<string | null>`(select min(f.due_on)::text from core.follow_ups f where f.lead_id = ${leads.id} and f.done_at is null)`,
+        nextFollowUp: sql<string | null>`(select min(f.due_on)::text from core.follow_ups f where f.lead_id = "leads"."id" and f.done_at is null)`,
       })
       .from(leads)
       .leftJoin(customers, eq(leads.customerId, customers.id))
