@@ -3,6 +3,9 @@
 // extracts the client's address, phone, and email from the event description.
 // ProTech OS: the Replit Google Calendar connector does not exist here yet. Until Google Calendar is
 // connected for ProTech OS (docs/attention.md), the lookup reports that clearly instead of calling Google.
+/** False until Google Calendar is connected for ProTech OS; the sync route then says so instead of "no match". */
+export const calendarConnected = false;
+
 const connectors = {
   async proxy(..._args: unknown[]): Promise<Response> {
     throw new Error("Google Calendar is not connected in ProTech OS yet.");

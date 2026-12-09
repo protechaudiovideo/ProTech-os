@@ -518,7 +518,7 @@ export async function startCheckout(ctx: AppContext, principal: Principal, id: s
           amountCents: row.amount_cents,
           reference: row.reference,
           productLabel: `TEST payment ${row.reference}${row.is_demo ? ' (fictional example)' : ''}`,
-          returnUrl: `${ctx.config.baseUrl}/payments?request=${encodeURIComponent(row.id)}&session_id={CHECKOUT_SESSION_ID}`,
+          returnUrl: `${ctx.config.baseUrl}/proposals/payments?request=${encodeURIComponent(row.id)}&session_id={CHECKOUT_SESSION_ID}`,
           expiresAt: expiresAtSec,
           metadata: sessionMetadata(row, attempt),
         },

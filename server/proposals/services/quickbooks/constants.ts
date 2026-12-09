@@ -24,7 +24,8 @@ export const QBO_ENTITIES = ['Customer', 'Item', 'Invoice'] as const;
 export type QboEntity = (typeof QBO_ENTITIES)[number];
 
 export const QBO_BROWSER_COOKIE = 'fl_qbo_browser';
-export const QBO_CALLBACK_PATH = '/api/quickbooks/callback';
+// ProTech OS: the browser reaches Fieldline's /api/quickbooks/callback through the bridge at /api/proposals.
+export const QBO_CALLBACK_PATH = '/api/proposals/quickbooks/callback';
 
 export const QBO_SCOPE_DISCLOSURE =
   'Intuit grants the com.intuit.quickbooks.accounting scope, which permits reading and writing accounting data in the connected company. Fieldline uses it only to read company details and preview Customers, Items and Invoices in a sandbox company. Fieldline never creates, edits or deletes QuickBooks records.';

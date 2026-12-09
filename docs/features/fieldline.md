@@ -689,3 +689,97 @@ Exposed both at `POST /mcp` and `POST /api/agent` (`server/routes/agent.ts`). In
 **Tests.** Fieldline's own server tests run against the shared database: `tests/server/proposals/*.test.ts`. Its MCP-transport, origin and migration tests are replaced by `tests/server/proposals-module.test.ts` (roles, same-origin, customer links, timeline, images, `proposals_*` tools). Two fake live-key cases in `payments.test.ts` are left out because GitHub push protection flags them (`docs/attention.md` item 9). Library: `tests/server/proposals/library.test.ts`. Browser: `tests/e2e/proposals.spec.ts` runs Fieldline's own walkthrough (steps 1–9) on desktop and phone, the role checks, and the library.
 
 **Open questions 4–9** are ported as Fieldline behaves today, with recommendations in `docs/attention.md` item 8.
+
+### Feature → test map
+
+Server tests are in `tests/server/proposals/` and named by file: "calc", "domain", "smoke", "library", "agent", "ai", "transcripts", "catalog-api", "catalog-parsing", "quote-ui", "payments" (fake Stripe), "quickbooks" (fake Intuit) are Fieldline's own; "features" is `features.test.ts`, written for this map. "module" is `tests/server/proposals-module.test.ts`; "auth" and "platform" are ProTech OS's `tests/server/auth.test.ts` and `platform.test.ts`. Browser tests are in `tests/e2e/proposals.spec.ts` ("browser"; desktop and phone): the walkthrough steps by name, and the tests named by feature number. No test calls Stripe, an AI provider or QuickBooks. Three tests found real bugs, now fixed (marked **Fixed bug** below). Not done: the same-data comparisons the Proof lines ask for (FLD-035, FLD-049) and the PDF page count (FLD-034).
+
+| Feature | Test |
+| --- | --- |
+| FLD-001 First-run setup (changed: ProTech OS sign-in, D-07) | auth: creates the first admin, signs them in, and cannot run twice; has no public sign-up route (D-07); module: follows the ProTech OS role levels (Proposals reports no setup and no sign-up) |
+| FLD-002 Password sign-in with rate limit (changed: ProTech OS login) | auth: locks an email after repeated failures, even with the right password; gives the same answer for a wrong password and an unknown email |
+| FLD-003 Sessions and logout (changed: ProTech OS sessions) | auth: logs out and the old cookie stops working; stores only a hash of the session token; features: FLD-003 signing out of ProTech OS closes Proposals |
+| FLD-004 Workspace isolation (changed: one workspace with roles) | domain: isolates tenants: IDs from another workspace are not found; the tenant tests in agent, catalog-api, payments, quickbooks and transcripts; module: follows the ProTech OS role levels |
+| FLD-005 Cross-site write protection (changed: ProTech OS same-origin check) | module: refuses cross-origin writes before they reach Fieldline; auth: blocks a state-changing request from another origin |
+| FLD-006 Agent tokens (changed: ProTech OS bot tokens) | module: offers Fieldline’s agent tools as proposals_* tools to tokens with the proposals scope; features: FLD-006 a token needs the proposals scope, and a read token cannot write; domain: agent-scoped tokens cannot use owner endpoints; platform: tokens cannot reach admin routes, and revoked tokens stop working |
+| FLD-007 Security headers (changed: ProTech OS headers and page CSP) | features: FLD-007 API answers are private and not sniffed, errors use the JSON envelope, pages carry the CSP; catalog-api: accepts PNG/JPEG/WebP… (nosniff, sandboxed CSP on images) |
+| FLD-008 Health check (changed: ProTech OS `/api/health`) | features: FLD-008 /api/health is open; the Proposals copy is behind sign-in |
+| FLD-009 Workspace snapshot and command API | features: FLD-009 the snapshot has every part the screens read…; domain and smoke (every command); transcripts: creates exactly one linked draft… (quote.from-transcript) |
+| FLD-010 Edit-conflict protection | domain: rejects stale aggregate edits but not unrelated ones; library: rejects stale library edits like any other record |
+| FLD-011 Safe retries | domain: replays identical requestIds and conflicts on different arguments; agent: replays identical requestIds and rejects reuse with different arguments |
+| FLD-012 One writer at a time | features: FLD-012 concurrent conversions make one project, concurrent inserts lose no revision; domain: converts exactly once…; payments: serializes concurrent checkout creation with a lease |
+| FLD-013 Activity log | features: FLD-013 writes add short activity lines, newest first, and only the last 100 are kept |
+| FLD-014 Record limits | features: FLD-014 record caps (clients, lines, adjustments, milestones, plans, tasks, snapshots); domain: validates linked records, dates and limits server-side; catalog-api: supports 10,000 products… |
+| FLD-015 Clients (changed: linked to CRM customers) | module: links each client to a CRM customer: matched, created, or sent to the review list; browser: step 1 create a client and an opportunity in the UI; browser: FLD-015 clients: search, email and phone links, edit, active-projects filter |
+| FLD-016 Create and edit opportunities | domain: prevents changing the client after a proposal is presented; browser: step 1 create a client and an opportunity in the UI |
+| FLD-017 Stage rules | domain: moves the opportunity to Estimating on quote creation and Proposal on presenting; Won only via conversion; features: FLD-017 Lost must be reopened before new work; Won cannot move back |
+| FLD-018 Board and list views | browser: FLD-018 opportunities: board and list views, move a stage with the select menu|
+| FLD-019 New proposal defaults (changed: D-01/D-02/D-03 library defaults) | features: FLD-019/FLD-020 a new proposal starts from Fieldline’s defaults…; library: D-01 … new proposals start with the default; D-03/D-17 … default plans go on new proposals; browser: D-01/D-02/D-03 the library feeds new proposals |
+| FLD-020 Numbers and versions | domain: new versions and templates are independent copies…; features: FLD-019/FLD-020 … numbered from 1001 with a version per opportunity |
+| FLD-021 Proposal directory | browser: FLD-021 proposal directory: search, expired highlight, sort, status filter, new proposal|
+| FLD-022 Editor: explicit save, unsaved and locked states | browser: step 3 edit quantity, save, reload; step 4 ("Unsaved"); domain: locks commercial content once presented; reopen restores editing |
+| FLD-023 Line items | quote-ui: grouping, filtering, ordering, selection and line construction (18 tests, incl. blocks needs_price products); browser: step 4 keyboard reorder; features: FLD-023 lines may only point at products in this workspace’s catalog |
+| FLD-024 Line fields and options | calc: groups attached labor by effective sell/cost rate…; rejects exclusive option group conflicts and duplicate IDs; quote-ui: parses bounded decimals; features: FLD-024 line quantity takes up to 4 decimals and install hours up to 3 |
+| FLD-025 Adjustments | calc: applies discount proportionally, taxable adjustments at the equipment rate, separate labor tax; rejects negative net and invalid bounds |
+| FLD-026 Internal cost, profit and margin | calc: computes profit and margin; never includes costs, product IDs, line IDs or margins |
+| FLD-027 Text sections, presentation and cover | features: FLD-027 text sections, presentation and cover image reach the customer document; calc: omits per-item prices and hours when presentation hides them |
+| FLD-028 Payment schedule editor (changed: D-02 payment options) | calc: allocates 50/40/10…; supports custom 20/80…; blocks non-100% totals…; quote-ui: derives unique milestone ids…; library: D-02 payment options with any percentages that total 100% |
+| FLD-029 Service plans (changed: D-03/D-17 monthly and annual) | features: FLD-029 service plans show separately and never change the total, tax or milestones; library: D-03/D-17 service plans with monthly and annual prices… |
+| FLD-030 Templates | domain: new versions and templates are independent copies; catalog edits never reprice saved quotes |
+| FLD-031 Proposal states | domain: the four "quote state machine" tests; features: FLD-031 Declined only from Presented; a proposal cannot be reopened once its opportunity is Lost |
+| FLD-032 Expiry | domain: rejects presenting an empty or expired proposal; features: FLD-032 expiry follows the business time zone; an expired Presented proposal cannot be approved |
+| FLD-033 "Ask a connected agent" | quote-ui: agent handoff includes ids and draft-only boundaries; browser: FLD-033/FLD-034 … agent instruction, blocked while unsaved |
+| FLD-034 Preview and print | browser: step 9 print the accepted proposal to PDF, without the ProTech OS shell; browser: FLD-033/FLD-034 preview of the saved proposal without the shell |
+| FLD-035 Exact pricing engine | calc: integer money helpers (rounds 1.25 × 999 cents to 1,249…) and the calculateQuote tests; smoke: drafts, presents, accepts offline, converts to a project ($2,500 contract) |
+| FLD-036 Optional lines and option groups | calc: excludes unselected optional lines from every total; rejects exclusive option group conflicts and duplicate IDs |
+| FLD-037 Labor hours and rates | calc: groups attached labor by effective sell/cost rate and handles standalone labor; computes rounded hundredths of an hour |
+| FLD-038 Customer document | calc: never includes costs, product IDs, line IDs or margins; agent: returns a safe customer document from fieldline_proposal… |
+| FLD-039 Fixed snapshots and "Presented" | domain: captures idempotently by fingerprint and rejects changed content; rejects presenting an empty or expired proposal; features: FLD-039 snapshot history… comparison names the changed sections and total difference; FLD-014 (50-snapshot cap); browser: step 5 preserve, change, preserve again, compare |
+| FLD-040 Record offline approval | domain: records exactly one offline approval, retries safely, and requires acknowledgment; keeps historic snapshots immutable…; stale snapshot cannot approve; browser: step 5 mark presented, record offline approval |
+| FLD-041 Approval receipt | domain: records exactly one offline approval… (receipt says no signature, carries the fingerprint) |
+| FLD-042 Owner-only snapshot page (changed: ProTech OS roles) | features: FLD-042 the fixed-snapshot page is for signed-in people with Proposals access; viewers cannot approve; browser: step 9 (snapshot page at phone and tablet widths, printed) |
+| FLD-043 Accepted proposal → project | domain: converts exactly once, freezes snapshots…; smoke: drafts, presents, accepts offline, converts to a project; browser: step 5 … create the project |
+| FLD-044 Project page, tasks and completion rule | domain: converts exactly once… and blocks completion with open tasks; browser: step 5 complete project tasks under the completion rule |
+| FLD-045 Change orders | domain: applies change orders once, rejects stale ones, and preserves the original payment obligations; payments: keeps original milestone obligations after a change order is applied |
+| FLD-046 Catalog search and product form | catalog-api: escapes LIKE metacharacters; supports 10,000 products…; features: FLD-046 search pages 60 at a time…, filters…, matches by normalized manufacturer + SKU. **Fixed bug**: features: FLD-046 editing a product to another product’s manufacturer + SKU is refused as a duplicate (409) |
+| FLD-047 Product photos (changed: private storage) | catalog-api: accepts PNG/JPEG/WebP by magic bytes…; rejects SVG, spoofed types, empty and oversize files; product.save accepts uploaded asset paths…; module: serves uploaded images at the stored /api/assets path… |
+| FLD-048 Manufacturer library | catalog-api: lists curated entries, adds them as needs_price, and avoids duplicates; agent-style priced search excludes needs_price library items |
+| FLD-049 Price-sheet import | catalog-api: the seven "catalog batch import" tests; catalog-parsing (all 15); browser: step 1 search the catalog and import a price sheet |
+| FLD-050 Catalog export and template | catalog-api: exports CSV with formula neutralization and round-trippable IDs (and the template) |
+| FLD-051 Import a call transcript | transcripts: the five "transcript import API" tests; browser: step 2 import a Plaud-style transcript |
+| FLD-052 Deterministic segmentation | transcripts: the seven "transcript segmentation" tests |
+| FLD-053 AI analysis (fake providers) | ai: AI readiness; OpenAI Responses adapter; Anthropic Messages adapter; serializes analyses per owner…; maps a timeout to a retryable 504 |
+| FLD-054 Review suggestions → draft proposal | transcripts: creates exactly one linked draft…; refuses to draft before an analysis exists; PATCH link refuses quotes that were not created from the transcript |
+| FLD-055 Prompt-injection inertness | ai: treats embedded instructions as data…; drops IDs outside the candidate set…; agent: treats embedded transcript instructions as inert data |
+| FLD-056 Example proposal | transcripts: segments the fictional demo transcript; browser: FLD-056 Proposal Studio links to the fictional example proposal, which creates no records |
+| FLD-057 MCP server (changed: the one ProTech OS MCP endpoint) | features: FLD-057 proposals_* tools are listed and called over /mcp; module: offers Fieldline’s agent tools as proposals_* tools… |
+| FLD-058 REST mirror | agent: requires authentication and advertises exactly the ten tools with schemas; module: offers … proposals_* tools (REST /api/agent/tools); browser: step 2 a grounded draft through the agent API |
+| FLD-059 Agent write rules | agent: drafts once from cited evidence…; edits only Open proposals, keeps prices…; replays identical requestIds… |
+| FLD-060 Agent connections page | browser: FLD-060 agent connections: MCP address, tool list, and "Check agent API" with a real bot token|
+| FLD-061 Payment requests per milestone | payments: the five "requests" tests |
+| FLD-062 Embedded Stripe checkout | payments: the eight "checkout" tests (fake Stripe). **Fixed bug**: features: FLD-062 the checkout return address is the Proposals payments page |
+| FLD-063 Payment status reconciliation | payments: the six "reconciliation" tests |
+| FLD-064 Bank microdeposit verification | payments: the three "microdeposit verification" tests |
+| FLD-065 TEST receipt | payments: keeps a completed-but-unsettled ACH payment processing until the intent succeeds (receipt: TEST, no real money, not posted to QuickBooks) |
+| FLD-066 Live keys refused | payments: rejects live and mixed keys before any provider call; reports setup required without keys…; wrong currency, metadata or live mode cannot overwrite a recorded receipt |
+| FLD-067 Milestone pay panel and $80,000 demo | payments: applies the fictional $80,000 demo rules; browser: step 7–8 payments and accounting show their setup state without keys |
+| FLD-068 QuickBooks setup and status (changed: manage to connect) | quickbooks: reports not configured with exact setup info and blocks connect; features: FLD-068 everyone with Proposals sees the setup state; only managers may connect; browser: step 7–8 |
+| FLD-069 QuickBooks connect, refresh, disconnect | quickbooks: the OAuth, token encryption, refresh and disconnect tests (fake Intuit). **Fixed bug**: features: FLD-069 the QuickBooks callback address Proposals asks admins to register is served and returns to /proposals/accounting |
+| FLD-070 QuickBooks read previews | quickbooks: the five "read previews" tests |
+| FLD-071 Overview dashboard | features: FLD-071 the dashboard figures come from saved data; browser: walkthrough opens Proposals on the Overview |
+| FLD-072 Global search | features: FLD-072 global search groups proposals, projects, clients, opportunities and catalog products, capped at 30; domain: isolates tenants (search); browser: FLD-072 global search (Ctrl/Cmd+K) finds a client and opens it |
+| FLD-073 Company settings (changed: manage only) | module: follows the ProTech OS role levels (company settings need manage); domain: keeps historic snapshots immutable after company, client and catalog edits |
+| FLD-074 Theme (changed: follows the ProTech OS menu) | browser: FLD-074 Proposals follows the ProTech OS light/dark menu|
+| FLD-075 Workspace export | domain: exports the workspace including the full catalog and no secrets |
+| FLD-076 Installable web app (changed: ProTech OS’s own) | browser: FLD-076 the ProTech OS manifest, icons and service worker make Proposals installable|
+| FLD-077 Old links still work (changed: under /proposals) | browser: FLD-077 old Fieldline hash links still open the right page, under /proposals|
+| FLD-078 Loading, empty, error, conflict and unload states | browser: step 9 phone and tablet layouts have no horizontal overflow; steps 3–4 saved and unsaved states; the walkthrough fails on any console error; domain: rejects stale aggregate edits… (conflict) |
+| FLD-079 Migrations at start-up (changed: ProTech OS migrations 0006/0007) | features: FLD-079 the proposals schema holds every Fieldline table |
+| FLD-080 Fictional seed refuses production | Not covered: not carried over. ProTech OS has no Fieldline seed script; test data comes from the tests and `tests/e2e/prepare-db.ts`. |
+| FLD-081 Redacting logs | features: FLD-081 logs are JSON lines with secrets, tokens and transcript text redacted |
+
+**Bugs these tests found (all fixed):**
+
+1. FLD-046: `server/proposals/services/catalog.ts:144` spots a duplicate product only by SQLite's "UNIQUE constraint failed" message. On Postgres, editing a product to another product's manufacturer + SKU hits the `products_identity` index and returns a 500. Fixed: Postgres error code `23505` is treated as `duplicate_product` (409).
+2. FLD-062: `server/proposals/services/payments/service.ts:521` gives Stripe a return address of `/payments`, Fieldline's page. Fixed: it is `/proposals/payments`.
+3. FLD-069: QuickBooks connect cannot finish in ProTech OS. Proposals asks admins to register `/api/quickbooks/callback` (`server/proposals/services/quickbooks/constants.ts:27`), which ProTech OS does not serve (404); the browser cookie is set for `/api/quickbooks` (`server/proposals/routes/quickbooks.ts:18`), so it never comes back on `/api/proposals/...`; and the callback sends people to `/accounting` (`quickbooks.ts:47,55,57`). Fixed: callback path `/api/proposals/quickbooks/callback`, cookie path `/api/proposals/quickbooks`, redirect to `/proposals/accounting` (Fieldline's own QuickBooks tests updated to match).

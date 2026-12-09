@@ -104,7 +104,8 @@ export async function callInventoryTool(tool: InventoryTool, args: Record<string
     if (!/^\/uploads\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(png|jpe?g|webp|gif)$/i.test(imageUrl)) {
       throw new Error("Only photos uploaded to this app can be read.");
     }
-    const image = await fetch(base + imageUrl, { redirect: "error", signal: AbortSignal.timeout(15_000) });
+    // ProTech OS: the private server needs the caller's one-time key for the photo too.
+    const image = await fetch(base + imageUrl, { headers: { Authorization: bearer }, redirect: "error", signal: AbortSignal.timeout(15_000) });
     if (!image.ok) throw new Error("Item photo could not be read.");
     const length = Number(image.headers.get("content-length"));
     if (!length || length > 3_000_000) {

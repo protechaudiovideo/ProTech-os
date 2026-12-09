@@ -15,7 +15,9 @@ import {
   startConnect,
 } from '../services/quickbooks';
 
-const COOKIE_PATH = '/api/quickbooks';
+// ProTech OS: paths the browser sees are under /api/proposals and /proposals (the bridge strips the prefix).
+const COOKIE_PATH = '/api/proposals/quickbooks';
+const ACCOUNTING = '/proposals/accounting';
 
 export function registerQuickBooksRoutes(app: Hono<AppEnv>): void {
   /** Setup/connection status only — never secrets. */
@@ -44,7 +46,7 @@ export function registerQuickBooksRoutes(app: Hono<AppEnv>): void {
   app.get('/api/quickbooks/callback', async (c) => {
     const ctx = c.get('ctx');
     const p = c.get('principal');
-    if (!p || p.via !== 'session') return c.redirect('/accounting?qbo_error=session_required', 302);
+    if (!p || p.via !== 'session') return c.redirect(`${ACCOUNTING}?qbo_error=session_required`, 302);
     const q = (k: string) => {
       const v = c.req.query(k);
       return v && v.length <= 2_000 ? v : undefined;
@@ -52,9 +54,9 @@ export function registerQuickBooksRoutes(app: Hono<AppEnv>): void {
     const browserNonce = getCookie(c, QBO_BROWSER_COOKIE);
     deleteCookie(c, QBO_BROWSER_COOKIE, { path: COOKIE_PATH });
     const outcome = await handleCallback(ctx, p, { code: q('code'), state: q('state'), realmId: q('realmId'), error: q('error') }, browserNonce);
-    if (outcome.ok) return c.redirect('/accounting?qbo=connected', 302);
+    if (outcome.ok) return c.redirect(`${ACCOUNTING}?qbo=connected`, 302);
     const code = (QBO_CALLBACK_ERRORS as readonly string[]).includes(outcome.error) ? outcome.error : 'provider_error';
-    return c.redirect(`/accounting?qbo_error=${code}`, 302);
+    return c.redirect(`${ACCOUNTING}?qbo_error=${code}`, 302);
   });
 
   /** Revokes at Intuit; only confirmed revocation removes the connection. */

@@ -15,7 +15,7 @@ const KEY = randomBytes(32).toString('base64');
 const QBO_ENV = {
   QBO_CLIENT_ID: 'TEST-fake-client-id',
   QBO_CLIENT_SECRET: 'TEST-fake-client-secret',
-  QBO_REDIRECT_URI: 'http://localhost:8787/api/quickbooks/callback',
+  QBO_REDIRECT_URI: 'http://localhost:8787/api/proposals/quickbooks/callback',
   QBO_TOKEN_ENCRYPTION_KEY: KEY,
 };
 
@@ -116,7 +116,7 @@ async function callback(env: TestEnv, owner: TestOwner | null, params: Record<st
 async function connect(env: TestEnv, owner: TestOwner, realmId = '4620816365000000001') {
   const { nonce, state } = await startConnect(env, owner);
   const cb = await callback(env, owner, { code: 'TEST-auth-code', state, realmId }, nonce);
-  expect(cb.location).toBe('/accounting?qbo=connected');
+  expect(cb.location).toBe('/proposals/accounting?qbo=connected');
   return { realmId };
 }
 
@@ -128,7 +128,7 @@ describe('QuickBooks configuration and status (mocked transport)', () => {
     expect(s.status).toBe(200);
     expect(s.body.state).toBe('not_configured');
     expect(s.body.missing).toEqual(['QBO_CLIENT_ID', 'QBO_CLIENT_SECRET', 'QBO_REDIRECT_URI', 'QBO_TOKEN_ENCRYPTION_KEY']);
-    expect(s.body.callbackUri).toBe('http://localhost:8787/api/quickbooks/callback');
+    expect(s.body.callbackUri).toBe('http://localhost:8787/api/proposals/quickbooks/callback');
     expect(s.body.environment).toBe('sandbox');
     expect(s.body.capabilities.writes).toEqual([]);
     const c = await api(env, owner, 'POST', '/api/quickbooks/connect', {});
@@ -142,7 +142,7 @@ describe('QuickBooks configuration and status (mocked transport)', () => {
       return checkQboConfig({ config } as AppContext);
     };
     expect(mk({}).configured).toBe(true);
-    expect(mk({ QBO_REDIRECT_URI: 'http://evil.example/api/quickbooks/callback' }).configured).toBe(false);
+    expect(mk({ QBO_REDIRECT_URI: 'http://evil.example/api/proposals/quickbooks/callback' }).configured).toBe(false);
     expect(mk({ QBO_REDIRECT_URI: 'http://localhost:8787/api/other' }).problems.join(' ')).toMatch(/must end with/);
     expect(mk({ QBO_REDIRECT_URI: 'javascript:alert(1)' }).configured).toBe(false);
     expect(mk({ QBO_REDIRECT_URI: 'http://localhost:8787/api/quickbooks/callback?x=1' }).configured).toBe(false);
@@ -152,7 +152,7 @@ describe('QuickBooks configuration and status (mocked transport)', () => {
     const prodCheck = checkQboConfig({ config: prod } as AppContext);
     expect(prodCheck.configured).toBe(false);
     expect(prodCheck.problems.join(' ')).toMatch(/https/);
-    const prodOk = loadConfig({ NODE_ENV: 'production', APP_BASE_URL: 'https://fieldline.example.com', DATABASE_PATH: ':memory:', ...QBO_ENV, QBO_REDIRECT_URI: 'https://fieldline.example.com/api/quickbooks/callback' });
+    const prodOk = loadConfig({ NODE_ENV: 'production', APP_BASE_URL: 'https://fieldline.example.com', DATABASE_PATH: ':memory:', ...QBO_ENV, QBO_REDIRECT_URI: 'https://fieldline.example.com/api/proposals/quickbooks/callback' });
     expect(checkQboConfig({ config: prodOk } as AppContext).configured).toBe(true);
   });
 });
@@ -167,12 +167,12 @@ describe('QuickBooks OAuth (mocked transport)', () => {
     expect(u.searchParams.get('client_id')).toBe('TEST-fake-client-id');
     expect(u.searchParams.get('response_type')).toBe('code');
     expect(u.searchParams.get('scope')).toBe('com.intuit.quickbooks.accounting');
-    expect(u.searchParams.get('redirect_uri')).toBe('http://localhost:8787/api/quickbooks/callback');
+    expect(u.searchParams.get('redirect_uri')).toBe('http://localhost:8787/api/proposals/quickbooks/callback');
     expect(state.length).toBeGreaterThan(30);
     expect(nonce.length).toBeGreaterThan(30);
     expect(setCookie).toMatch(/HttpOnly/i);
     expect(setCookie).toMatch(/SameSite=Lax/i);
-    expect(setCookie).toMatch(/Path=\/api\/quickbooks/);
+    expect(setCookie).toMatch(/Path=\/api\/proposals\/quickbooks/); // ProTech OS: under the bridge
     // Only hashes are stored.
     const row = await env.ctx.db.prepare('SELECT * FROM qbo_oauth_states').get() as Record<string, string>;
     expect(JSON.stringify(row)).not.toContain(state);
@@ -190,7 +190,7 @@ describe('QuickBooks OAuth (mocked transport)', () => {
     const p = new URLSearchParams(exchange.body);
     expect(p.get('grant_type')).toBe('authorization_code');
     expect(p.get('code')).toBe('TEST-auth-code');
-    expect(p.get('redirect_uri')).toBe('http://localhost:8787/api/quickbooks/callback');
+    expect(p.get('redirect_uri')).toBe('http://localhost:8787/api/proposals/quickbooks/callback');
     expect(fake.calls.every((c) => c.redirect === 'manual')).toBe(true);
     const row = (await getConnectionRow(env.ctx, owner.tenantId))!;
     expect(row.realm_id).toBe(realmId);
@@ -210,24 +210,24 @@ describe('QuickBooks OAuth (mocked transport)', () => {
     const owner = await makeOwner(env);
     // Replay
     const a = await startConnect(env, owner);
-    expect((await callback(env, owner, { code: 'c1', state: a.state, realmId: '123' }, a.nonce)).location).toBe('/accounting?qbo=connected');
-    expect((await callback(env, owner, { code: 'c1', state: a.state, realmId: '123' }, a.nonce)).location).toBe('/accounting?qbo_error=state_replayed');
+    expect((await callback(env, owner, { code: 'c1', state: a.state, realmId: '123' }, a.nonce)).location).toBe('/proposals/accounting?qbo=connected');
+    expect((await callback(env, owner, { code: 'c1', state: a.state, realmId: '123' }, a.nonce)).location).toBe('/proposals/accounting?qbo_error=state_replayed');
     // Unknown state
-    expect((await callback(env, owner, { code: 'c', state: 'nope', realmId: '123' }, a.nonce)).location).toBe('/accounting?qbo_error=invalid_state');
+    expect((await callback(env, owner, { code: 'c', state: 'nope', realmId: '123' }, a.nonce)).location).toBe('/proposals/accounting?qbo_error=invalid_state');
     // Missing params
-    expect((await callback(env, owner, { state: a.state }, a.nonce)).location).toBe('/accounting?qbo_error=missing_parameters');
+    expect((await callback(env, owner, { state: a.state }, a.nonce)).location).toBe('/proposals/accounting?qbo_error=missing_parameters');
     // Expired
     const b = await startConnect(env, owner, { reconnect: true });
     env.clock.advance(11 * 60_000);
-    expect((await callback(env, owner, { code: 'c2', state: b.state, realmId: '123' }, b.nonce)).location).toBe('/accounting?qbo_error=state_expired');
+    expect((await callback(env, owner, { code: 'c2', state: b.state, realmId: '123' }, b.nonce)).location).toBe('/proposals/accounting?qbo_error=state_expired');
     // User cancelled at Intuit; the state is consumed.
     const c = await startConnect(env, owner, { reconnect: true });
-    expect((await callback(env, owner, { error: 'access_denied', state: c.state }, c.nonce)).location).toBe('/accounting?qbo_error=access_denied');
-    expect((await callback(env, owner, { code: 'c3', state: c.state, realmId: '123' }, c.nonce)).location).toBe('/accounting?qbo_error=state_replayed');
+    expect((await callback(env, owner, { error: 'access_denied', state: c.state }, c.nonce)).location).toBe('/proposals/accounting?qbo_error=access_denied');
+    expect((await callback(env, owner, { code: 'c3', state: c.state, realmId: '123' }, c.nonce)).location).toBe('/proposals/accounting?qbo_error=state_replayed');
     // A newer connect cancels an older outstanding state.
     const d1 = await startConnect(env, owner, { reconnect: true });
     const d2 = await startConnect(env, owner, { reconnect: true });
-    expect((await callback(env, owner, { code: 'c4', state: d1.state, realmId: '123' }, d1.nonce)).location).toBe('/accounting?qbo_error=state_cancelled');
+    expect((await callback(env, owner, { code: 'c4', state: d1.state, realmId: '123' }, d1.nonce)).location).toBe('/proposals/accounting?qbo_error=state_cancelled');
     void d2;
     expect(fake.tokenCalls()).toHaveLength(1);
   });
@@ -237,14 +237,14 @@ describe('QuickBooks OAuth (mocked transport)', () => {
     const owner = await makeOwner(env);
     const other = await makeOwner(env, 'Other Owner');
     const a = await startConnect(env, owner);
-    expect((await callback(env, owner, { code: 'c', state: a.state, realmId: '1' }, 'wrong-nonce')).location).toBe('/accounting?qbo_error=browser_mismatch');
-    expect((await callback(env, owner, { code: 'c', state: a.state, realmId: '1' })).location).toBe('/accounting?qbo_error=browser_mismatch');
-    expect((await callback(env, other, { code: 'c', state: a.state, realmId: '1' }, a.nonce)).location).toBe('/accounting?qbo_error=owner_mismatch');
-    expect((await callback(env, null, { code: 'c', state: a.state, realmId: '1' }, a.nonce)).location).toBe('/accounting?qbo_error=session_required');
-    expect((await callback(env, owner, { code: 'c', state: a.state, realmId: 'abc' }, a.nonce)).location).toBe('/accounting?qbo_error=invalid_realm');
+    expect((await callback(env, owner, { code: 'c', state: a.state, realmId: '1' }, 'wrong-nonce')).location).toBe('/proposals/accounting?qbo_error=browser_mismatch');
+    expect((await callback(env, owner, { code: 'c', state: a.state, realmId: '1' })).location).toBe('/proposals/accounting?qbo_error=browser_mismatch');
+    expect((await callback(env, other, { code: 'c', state: a.state, realmId: '1' }, a.nonce)).location).toBe('/proposals/accounting?qbo_error=owner_mismatch');
+    expect((await callback(env, null, { code: 'c', state: a.state, realmId: '1' }, a.nonce)).location).toBe('/proposals/accounting?qbo_error=session_required');
+    expect((await callback(env, owner, { code: 'c', state: a.state, realmId: 'abc' }, a.nonce)).location).toBe('/proposals/accounting?qbo_error=invalid_realm');
     expect(fake.tokenCalls()).toHaveLength(0);
     // The legitimate browser can still finish.
-    expect((await callback(env, owner, { code: 'c', state: a.state, realmId: '1' }, a.nonce)).location).toBe('/accounting?qbo=connected');
+    expect((await callback(env, owner, { code: 'c', state: a.state, realmId: '1' }, a.nonce)).location).toBe('/proposals/accounting?qbo=connected');
     expect(await getConnectionRow(env.ctx, other.tenantId)).toBeNull();
   });
 
@@ -257,11 +257,11 @@ describe('QuickBooks OAuth (mocked transport)', () => {
     expect(again.body.error.code).toBe('qbo_already_connected');
     const r = await startConnect(env, owner, { reconnect: true });
     const before = fake.tokenCalls().length;
-    expect((await callback(env, owner, { code: 'c', state: r.state, realmId: '222' }, r.nonce)).location).toBe('/accounting?qbo_error=realm_mismatch');
+    expect((await callback(env, owner, { code: 'c', state: r.state, realmId: '222' }, r.nonce)).location).toBe('/proposals/accounting?qbo_error=realm_mismatch');
     expect(fake.tokenCalls().length).toBe(before);
     expect((await getConnectionRow(env.ctx, owner.tenantId))!.realm_id).toBe('111');
     const r2 = await startConnect(env, owner, { reconnect: true });
-    expect((await callback(env, owner, { code: 'c', state: r2.state, realmId: '111' }, r2.nonce)).location).toBe('/accounting?qbo=connected');
+    expect((await callback(env, owner, { code: 'c', state: r2.state, realmId: '111' }, r2.nonce)).location).toBe('/proposals/accounting?qbo=connected');
   });
 
   it('treats a redirecting token endpoint as a failure (credentials never forwarded)', async () => {
@@ -269,7 +269,7 @@ describe('QuickBooks OAuth (mocked transport)', () => {
     const owner = await makeOwner(env);
     fake.onToken = () => new Response(null, { status: 302, headers: { location: 'https://evil.example/steal' } });
     const a = await startConnect(env, owner);
-    expect((await callback(env, owner, { code: 'c', state: a.state, realmId: '1' }, a.nonce)).location).toBe('/accounting?qbo_error=token_exchange_failed');
+    expect((await callback(env, owner, { code: 'c', state: a.state, realmId: '1' }, a.nonce)).location).toBe('/proposals/accounting?qbo_error=token_exchange_failed');
     expect(fake.calls.some((c) => c.url.includes('evil.example'))).toBe(false);
     expect(await getConnectionRow(env.ctx, owner.tenantId)).toBeNull();
     // No automatic retry of the authorization-code exchange.
@@ -297,7 +297,7 @@ describe('QuickBooks OAuth (mocked transport)', () => {
       if (call.body.includes('TEST-rt-late')) revokedDuringFlight++;
       return new Response('', { status: 200 });
     };
-    expect((await callback(env, owner, { code: 'c', state: a.state, realmId: '1' }, a.nonce)).location).toBe('/accounting?qbo_error=connection_cancelled');
+    expect((await callback(env, owner, { code: 'c', state: a.state, realmId: '1' }, a.nonce)).location).toBe('/proposals/accounting?qbo_error=connection_cancelled');
     expect(await getConnectionRow(env.ctx, owner.tenantId)).toBeNull();
     expect(revokedDuringFlight).toBe(1);
   });

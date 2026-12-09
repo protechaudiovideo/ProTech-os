@@ -12,6 +12,7 @@ import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { useLocation } from 'wouter';
 import { routes } from './App';
+import { legacyHashPath } from './components/AppShell';
 import { ApiError, setUnauthenticatedHandler } from './lib/api';
 import { ToastProvider } from './components/ui/Toast';
 
@@ -36,7 +37,13 @@ function client() {
 export default function ProposalsApp({ standalone = false }: { standalone?: boolean }) {
   const [location] = useLocation();
   const qc = client();
-  const router = useMemo(() => createBrowserRouter(routes, { basename: PROPOSALS_BASE }), []);
+  const router = useMemo(() => {
+    // FLD-077: an old Fieldline hash link becomes its real address before the router starts, so the "/" →
+    // "/overview" redirect and the ProTech OS URL sync can't race it.
+    const legacy = /^\/proposals\/?$/.test(window.location.pathname) ? legacyHashPath(window.location.hash) : null;
+    if (legacy) window.history.replaceState(window.history.state, '', PROPOSALS_BASE + legacy);
+    return createBrowserRouter(routes, { basename: PROPOSALS_BASE });
+  }, []);
 
   useEffect(() => {
     setUnauthenticatedHandler(() => void qc.invalidateQueries({ queryKey: ['auth'] }));

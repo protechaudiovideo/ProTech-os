@@ -324,3 +324,237 @@ test('D-01/D-02/D-03: the library feeds new proposals', async ({ page }, info) =
   await page.goto(`/proposals/quotes/${quoteId}?tab=plans`);
   await expect(page.getByLabel('Annual price').first()).toHaveValue('990.00'); // each browser project added one default plan
 });
+
+// ---------------------------------------------------------------------------------------------------------
+// Feature → test map (docs/features/fieldline.md): browser-only behaviour not covered by the walkthrough.
+// Every record name carries the browser project and a timestamp, since both projects share one database.
+// ---------------------------------------------------------------------------------------------------------
+
+const tagOf = (info: { project: { name: string } }) => `${info.project.name}-${Date.now().toString(36)}`;
+
+test('FLD-015: clients: search, email and phone links, edit, active-projects filter', async ({ page }, info) => {
+  const tag = tagOf(info);
+  await login(page, 'pm@e2e.test');
+  const name = `Search TEST ${tag}`;
+  await command(page, { type: 'client.save', client: { name, contact: 'Robin Example', email: `robin-${tag}@example.test`, phone: '(215) 555-0142', address: '5 Test Lane' } });
+  await page.goto('/proposals/clients');
+  await page.getByLabel('Search clients').fill(name);
+  const row = page.getByRole('row', { name: new RegExp(name) });
+  await expect(row).toHaveCount(1);
+  await expect(row.getByRole('link', { name: `robin-${tag}@example.test` })).toHaveAttribute('href', `mailto:robin-${tag}@example.test`);
+  await expect(row.getByRole('link', { name: '(215) 555-0142' })).toHaveAttribute('href', 'tel:2155550142');
+  await row.getByRole('button', { name: `Edit ${name}` }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Contact person').fill('Robin Changed');
+  await dlg.getByRole('button', { name: 'Save client' }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(row).toContainText('Robin Changed');
+  await page.getByLabel('With active projects').check();
+  await expect(page.getByText('No clients match')).toBeVisible();
+});
+
+test('FLD-018: opportunities: board and list views, move a stage with the select menu (no Won option)', async ({ page }, info) => {
+  const tag = tagOf(info);
+  await login(page, 'pm@e2e.test');
+  const clientId = await command(page, { type: 'client.save', client: { name: `Board client ${tag}` } });
+  const name = `Board TEST ${tag}`;
+  const opportunityId = await command(page, { type: 'opportunity.create', clientId, name });
+  await page.goto('/proposals/opportunities');
+  const view = page.getByRole('group', { name: 'View' });
+  await view.getByRole('button', { name: 'Board' }).click();
+  await page.getByLabel('Search opportunities').fill(tag);
+  await expect(page.getByRole('region', { name: 'New lead stage' }).getByText(name, { exact: true })).toBeVisible();
+  const stage = page.getByLabel(`Stage for ${name}`);
+  await expect(stage.locator('option[value="won"]')).toHaveCount(0);
+  await stage.selectOption('discovery');
+  await expect.poll(async () => (await api(page, '/api/workspace')).body.opportunities.find((o: { id: string }) => o.id === opportunityId).stage).toBe('discovery');
+  await expect(page.getByRole('region', { name: 'Discovery stage' }).getByText(name, { exact: true })).toBeVisible();
+  await view.getByRole('button', { name: 'List' }).click();
+  await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('Discovery');
+  await page.getByRole('group', { name: 'Stage filter' }).getByRole('button', { name: /^Won/ }).click();
+  await expect(page.getByText(name, { exact: true })).toHaveCount(0);
+});
+
+test('FLD-021: proposal directory: search, expired highlight, sort, status filter, new proposal', async ({ page }, info) => {
+  const tag = tagOf(info);
+  await login(page, 'pm@e2e.test');
+  const clientId = await command(page, { type: 'client.save', client: { name: `Directory client ${tag}` } });
+  const job = `Directory job ${tag}`;
+  const opportunityId = await command(page, { type: 'opportunity.create', clientId, name: job });
+  const fresh = await command(page, { type: 'quote.create', opportunityId });
+  const old = await command(page, { type: 'quote.create', opportunityId });
+  await command(page, { type: 'quote.save', quoteId: old, patch: { expiresOn: '2020-01-02' } });
+  const quotes = (await api(page, '/api/workspace')).body.quotes as Array<{ id: string; number: string }>;
+  const number = (id: string) => quotes.find((q) => q.id === id)!.number;
+
+  await page.goto('/proposals/quotes');
+  await page.getByLabel('Search proposals').fill(job);
+  const rows = page.locator('tbody tr');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: number(old) })).toContainText('Expired');
+  await expect(rows.filter({ hasText: number(fresh) })).not.toContainText('Expired');
+  await page.getByLabel('Sort proposals').selectOption('expiry');
+  await expect(rows.first()).toContainText(number(old));
+  const status = page.getByRole('group', { name: 'Status filter' });
+  await status.getByRole('button', { name: /^Presented/ }).click();
+  await expect(page.getByText('No proposals match')).toBeVisible();
+  await status.getByRole('button', { name: /^Open/ }).click();
+  await expect(rows).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'New proposal' }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Opportunity').selectOption(opportunityId);
+  await dlg.getByRole('button', { name: 'Create draft' }).click();
+  await expect(page).toHaveURL(/\/proposals\/quotes\/qt_[^/?]+/);
+  expect((await api(page, '/api/workspace')).body.quotes.filter((q: { opportunityId: string }) => q.opportunityId === opportunityId)).toHaveLength(3);
+});
+
+test('FLD-033/FLD-034: preview of the saved proposal without the shell; agent instruction, blocked while unsaved', async ({ page }, info) => {
+  const tag = tagOf(info);
+  await login(page, 'pm@e2e.test');
+  const clientId = await command(page, { type: 'client.save', client: { name: `Handoff client ${tag}` } });
+  const opportunityId = await command(page, { type: 'opportunity.create', clientId, name: `Handoff job ${tag}` });
+  const quoteId = await command(page, { type: 'quote.create', opportunityId });
+  await command(page, { type: 'quote.save', quoteId, patch: { summary: `Handoff summary ${tag}`, lines: [{ id: 'l1', kind: 'allowance', name: 'Screen allowance', quantity: 1, priceCents: 50_000, location: 'Theater' }] } });
+  const before = (await api(page, '/api/workspace')).body.quotes.find((q: { id: string }) => q.id === quoteId);
+
+  // FLD-034: preview and print, outside the ProTech OS shell.
+  await page.goto(`/proposals/quotes/${quoteId}?tab=overview`);
+  await page.getByRole('button', { name: 'More proposal actions' }).click();
+  await page.getByRole('menuitem', { name: 'Preview & print' }).click();
+  await expect(page).toHaveURL(new RegExp(`/proposals/quotes/${quoteId}/preview$`));
+  await expect(page.getByText('Live preview of the saved proposal')).toBeVisible();
+  await expect(page.getByText(`Handoff summary ${tag}`).first()).toBeVisible();
+  await expect(page.getByText(`Handoff client ${tag}`).first()).toBeVisible();
+  await expect(page.locator('[data-shell-header]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Print / Save PDF' })).toBeEnabled();
+  await page.getByRole('link', { name: 'Back to editor' }).click();
+  await expect(page).toHaveURL(new RegExp(`/proposals/quotes/${quoteId}(\\?|$)`));
+
+  // FLD-033: a copyable instruction for a connected agent; nothing is changed.
+  await page.getByRole('button', { name: 'More proposal actions' }).click();
+  await page.getByRole('menuitem', { name: 'Ask a connected agent…' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('What should change?').fill('Add a second amp for the patio');
+  const instruction = dlg.getByLabel('Instruction to paste into your agent');
+  await expect(instruction).toHaveValue(new RegExp(quoteId));
+  await expect(instruction).toHaveValue(/Add a second amp for the patio/);
+  await expect(instruction).toHaveValue(/Save a draft only/);
+  await expect(dlg.getByRole('button', { name: 'Copy instruction' })).toBeEnabled();
+  await dlg.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+  const after = (await api(page, '/api/workspace')).body.quotes.find((q: { id: string }) => q.id === quoteId);
+  expect(after.rev).toBe(before.rev);
+
+  // With unsaved changes the instruction is disabled until the proposal is saved.
+  await page.goto(`/proposals/quotes/${quoteId}?tab=overview`);
+  const rate = page.getByLabel('Labor sell rate');
+  await rate.fill('130');
+  await rate.press('Tab');
+  await page.getByRole('button', { name: 'More proposal actions' }).click();
+  await page.getByRole('menuitem', { name: 'Ask a connected agent…' }).click();
+  await expect(dlg.getByText('Save first')).toBeVisible();
+  await expect(dlg.getByLabel('What should change?')).toBeDisabled();
+  await expect(dlg.getByRole('button', { name: 'Copy instruction' })).toBeDisabled();
+});
+
+test('FLD-056: Proposal Studio links to the fictional example proposal, which creates no records', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  await page.goto('/proposals/studio');
+  const revision = (await api(page, '/api/workspace')).body.revision;
+  await page.getByRole('link', { name: 'Example proposal' }).click();
+  await expect(page).toHaveURL(/\/proposals\/studio\/example$/);
+  await expect(page.getByRole('heading', { name: 'Example proposal', exact: true })).toBeVisible();
+  await expect(page.getByText('Example Client (fictional)').first()).toBeVisible();
+  expect((await api(page, '/api/workspace')).body.revision).toBe(revision);
+});
+
+test('FLD-060: agent connections: MCP address, tool list, and "Check agent API" with a real bot token', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const token = await page.evaluate(async () => {
+    const users = (await (await fetch('/api/admin/users')).json()) as Array<{ id: string; email: string }>;
+    const pm = users.find((u) => u.email === 'pm@e2e.test')!;
+    const r = await fetch('/api/admin/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'E2E agent check', userId: pm.id, scopes: ['proposals:read'] }) });
+    return ((await r.json()) as { token: string }).token;
+  });
+  expect(token).toBeTruthy();
+  await page.goto('/proposals/agents');
+  await expect(page.getByLabel('MCP URL', { exact: true })).toContainText('/mcp');
+  await expect(page.locator('code', { hasText: 'proposals_draft_proposal' }).first()).toBeVisible();
+  await page.getByLabel('Bot token', { exact: true }).fill(token);
+  await page.getByRole('button', { name: 'Run check' }).click();
+  const results = page.locator('.check-list');
+  await expect(results.locator('li.ok')).toHaveCount(3);
+  await expect(results.locator('li.bad')).toHaveCount(0);
+  await expect(results).toContainText('4 Proposals tools');
+  await expect(results).toContainText('4 tools returned');
+});
+
+test('FLD-072: global search (Ctrl/Cmd+K) finds a client and opens it', async ({ page }, info) => {
+  const tag = tagOf(info);
+  await login(page, 'pm@e2e.test');
+  const name = `Palette TEST ${tag}`;
+  await command(page, { type: 'client.save', client: { name } });
+  await page.goto('/proposals/overview');
+  await page.getByRole('button', { name: 'Search (Command K)' }).click();
+  const palette = page.getByRole('dialog', { name: 'Search Fieldline' });
+  await expect(palette.getByRole('option', { name: /New opportunity/ })).toBeVisible(); // quick actions before typing
+  await palette.getByRole('combobox', { name: 'Search' }).fill(name);
+  await expect(palette.getByRole('option', { name: new RegExp(name) })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/proposals\/clients\?focus=cl_/);
+  await expect(palette).toHaveCount(0);
+  await page.keyboard.press('Control+k');
+  await expect(palette).toBeVisible();
+  await expect(palette.getByRole('combobox', { name: 'Search' })).toBeFocused(); // focus moves in just after opening
+  await page.keyboard.press('Escape');
+  await expect(palette).toHaveCount(0);
+});
+
+test('FLD-074 (changed): Proposals follows the ProTech OS light/dark menu', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  await page.goto('/proposals/settings');
+  await expect(page.getByText('Proposals follows the ProTech OS theme')).toBeVisible();
+  const paper = () => page.locator('.fl-root').first().evaluate((el) => getComputedStyle(el).getPropertyValue('--fl-paper').trim());
+  await page.getByTestId('button-theme').click();
+  await page.getByRole('menuitemradio', { name: 'Light' }).click();
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  const light = await paper();
+  // The menu is still closing from the first choice; open it again until its items show.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await page.getByTestId('button-theme').click();
+    await expect(page.getByRole('menuitemradio', { name: 'Dark' })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect.poll(paper).not.toBe(light);
+});
+
+test('FLD-076 (changed): the ProTech OS manifest, icons and service worker make Proposals installable', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  await page.goto('/proposals/overview');
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest.webmanifest');
+  const res = await page.request.get('/manifest.webmanifest');
+  expect(res.status()).toBe(200);
+  const manifest = (await res.json()) as { name: string; display: string; icons: Array<{ src: string }> };
+  expect(manifest).toMatchObject({ name: 'ProTech OS', display: 'standalone' });
+  for (const icon of manifest.icons) expect((await page.request.get(icon.src)).status()).toBe(200);
+  const sw = await page.request.get('/sw.js');
+  expect(sw.status()).toBe(200);
+  expect(sw.headers()['content-type']).toMatch(/javascript/);
+});
+
+test('FLD-077 (changed): old Fieldline hash links still open the right page, under /proposals', async ({ page }, info) => {
+  const tag = tagOf(info);
+  await login(page, 'pm@e2e.test');
+  const clientId = await command(page, { type: 'client.save', client: { name: `Hash client ${tag}` } });
+  const opportunityId = await command(page, { type: 'opportunity.create', clientId, name: `Hash job ${tag}` });
+  const quoteId = await command(page, { type: 'quote.create', opportunityId });
+  await page.goto(`/proposals/#quotes/${quoteId}`);
+  await expect(page).toHaveURL(new RegExp(`/proposals/quotes/${quoteId}$`));
+  await page.goto('/proposals/#assistant');
+  await expect(page).toHaveURL(/\/proposals\/studio$/);
+  await page.goto('/proposals/#dashboard');
+  await expect(page).toHaveURL(/\/proposals\/overview$/);
+});

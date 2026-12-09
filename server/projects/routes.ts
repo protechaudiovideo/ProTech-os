@@ -53,7 +53,7 @@ import { fetchDToolsProjects, fetchDToolsProjectDetail, isDToolsConfigured, fetc
 import { ensureDToolsImportSchema, getDToolsImportStatus, runDToolsImport, setDToolsImportEnabled } from "./dtools-import";
 import { getDToolsSchedulerContract, isDToolsSchedulerEnabled, isDToolsSchedulerRunning } from "./dtools-scheduler";
 import { autoMatchManualsForItems } from "./manual-matching";
-import { findClientInfoInCalendar } from "./googleCalendar";
+import { findClientInfoInCalendar, calendarConnected } from "./googleCalendar";
 import { AUTH_USER_ROLES } from "@shared/schema/projects";
 import { checkedLocalManual, manualLocation } from "./mcp-files";
 import {
@@ -2098,6 +2098,9 @@ export async function registerRoutes(
       if (!project) {
         return res.status(404).json({ message: "Project not found" });
       }
+      // ProTech OS: say plainly that Google Calendar isn't connected (rather than "no match found"), and don't
+      // record a check that didn't happen.
+      if (!calendarConnected) return res.status(503).json({ message: "Google Calendar is not connected in ProTech OS yet." });
       const searchName = project.clientName || project.name;
       const info = await findClientInfoInCalendar(searchName);
       if (!info) {

@@ -125,7 +125,6 @@ import { useLock } from "@/pages/inventory-app/lib/edit-mode";
 import { Link } from "wouter";
 import { queryClient, apiRequest, inventoryFetch } from "@/pages/inventory-app/lib/queryClient";
 import { useToast } from "@/pages/inventory-app/hooks/use-toast";
-import { McpAccessCard } from "@/pages/inventory-app/components/inventory/mcp-access-card";
 import type { AppSettings, User, Location, SmsApprovedNumber, VoiceAlias } from "@shared/schema/inventory";
 
 export default function SettingsPage() {
@@ -335,7 +334,6 @@ export default function SettingsPage() {
         <div className="flex-1 overflow-y-auto pb-20 lg:pb-6">
           <div className="p-4 lg:p-6 space-y-4">
             <h1 className="text-2xl font-semibold">Settings</h1>
-            <McpAccessCard />
             <Card>
               <CardContent className="p-8 text-center">
                 <div className="w-16 h-16 rounded-full bg-muted mx-auto flex items-center justify-center mb-4">
@@ -358,7 +356,6 @@ export default function SettingsPage() {
       <div className="flex-1 overflow-y-auto pb-20 lg:pb-6">
         <div className="p-4 lg:p-6 max-w-4xl mx-auto space-y-6">
           <h1 className="text-2xl font-semibold">Settings</h1>
-          <McpAccessCard />
 
           {/* Slack Integration */}
           <Card>
@@ -875,119 +872,21 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
 
-          {/* User Management */}
-          <Card>
+          {/* ProTech OS: people, roles and bot tokens are managed in ProTech OS, not in the app (D-07, plan §5). */}
+          <Card data-testid="card-protech-users">
             <CardHeader>
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center">
-                    <Users className="w-5 h-5 text-primary" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-lg">User Management</CardTitle>
-                    <CardDescription>
-                      Manage user roles and permissions
-                    </CardDescription>
-                  </div>
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center">
+                  <Users className="w-5 h-5 text-primary" />
                 </div>
-                <Button
-                  onClick={() => setShowCreateUser(true)}
-                  data-testid="button-create-user"
-                >
-                  <UserPlus className="w-4 h-4 mr-2" />
-                  Add User
-                </Button>
+                <div>
+                  <CardTitle className="text-lg">Users and bot access</CardTitle>
+                  <CardDescription>
+                    People and their Inventory access are managed in ProTech OS under <a className="underline" href="/admin/users">Admin → Users</a>; bot tokens under <a className="underline" href="/admin/tokens">Admin → Bot tokens</a>.
+                  </CardDescription>
+                </div>
               </div>
             </CardHeader>
-            <CardContent>
-              {usersLoading ? (
-                <div className="space-y-3">
-                  {[1, 2, 3].map((i) => (
-                    <Skeleton key={i} className="h-16" />
-                  ))}
-                </div>
-              ) : (
-                <div className="border rounded-md overflow-hidden">
-                  <div className="hidden sm:grid sm:grid-cols-[1fr_auto_auto_auto] gap-4 px-4 py-3 bg-muted/50 text-sm font-medium text-muted-foreground border-b">
-                    <div>User</div>
-                    <div className="w-24 text-center">Status</div>
-                    <div className="w-32 text-center">Role</div>
-                    <div className="w-10"></div>
-                  </div>
-                  <div className="divide-y">
-                    {users?.map((u) => (
-                      <div
-                        key={u.id}
-                        className="flex flex-col sm:grid sm:grid-cols-[1fr_auto_auto_auto] gap-3 sm:gap-4 p-4 sm:items-center"
-                        data-testid={`user-row-${u.id}`}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <Avatar className="w-10 h-10">
-                            <AvatarFallback className="text-sm font-medium">
-                              {u.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="min-w-0">
-                            <p className="font-medium truncate">{u.name}</p>
-                            <p className="text-sm text-muted-foreground truncate">{u.email}</p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between sm:justify-center sm:w-24">
-                          <span className="text-sm text-muted-foreground sm:hidden">Status:</span>
-                          {u.isDisabled ? (
-                            <Badge variant="secondary">Disabled</Badge>
-                          ) : (
-                            <Badge variant="outline" className="border-green-500/50 text-green-600 dark:text-green-400">Active</Badge>
-                          )}
-                        </div>
-
-                        <div className="flex items-center justify-between sm:justify-center gap-2 sm:w-32">
-                          <span className="text-sm text-muted-foreground sm:hidden">Role:</span>
-                          <Select
-                            value={u.role}
-                            onValueChange={(role) =>
-                              updateUserMutation.mutate({
-                                userId: u.id,
-                                data: { role: role as "admin" | "technician" | "viewer" },
-                              })
-                            }
-                            disabled={u.id === user?.id}
-                          >
-                            <SelectTrigger className="w-32" data-testid={`select-role-${u.id}`}>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="admin">Admin</SelectItem>
-                              <SelectItem value="technician">Technician</SelectItem>
-                              <SelectItem value="viewer">Viewer</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-
-                        <div className="flex items-center justify-end sm:w-10">
-                          {u.id !== user?.id && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => setDeleteUserId(u.id)}
-                              data-testid={`button-delete-user-${u.id}`}
-                            >
-                              <Trash2 className="w-4 h-4 text-destructive" />
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  {(!users || users.length === 0) && (
-                    <div className="p-8 text-center text-muted-foreground">
-                      No users found
-                    </div>
-                  )}
-                </div>
-              )}
-            </CardContent>
           </Card>
 
         </div>

@@ -791,3 +791,102 @@ All 80 tools from `server/mcp/tools.ts` (identical on Replit and GitHub). "Admin
 
 **Tests.** Module tests: `tests/server/inventory-module.test.ts` (roles, items, alerts, tools, a Projects item moving to the van taking stock out once, Gavin alerts held while outbound is off). The app's four integration scripts, ported: `tests/server/inventory/` (25 tests: deductions, restores, Projects link, reserved items). Browser: `tests/e2e/inventory.spec.ts`. Screenshot: `docs/parity/inventory-location-desktop.png`.
 
+### Feature → test map
+
+Server tests: `tests/server/inventory-features.test.ts` ("features", OpenAI stubbed and every outside host refused), `tests/server/inventory-module.test.ts` ("module"), the ported app scripts in `tests/server/inventory/` ("deductions", "restores", "link", "reserved"), and the ProTech OS sign-in and MCP tests `tests/server/auth.test.ts` ("auth") and `tests/server/platform.test.ts` ("platform"). Browser tests: `tests/e2e/inventory.spec.ts` ("browser", desktop only). The map found three bugs. Two came from the move into ProTech OS and are fixed: INV-033 (the `inventory_read_item_image` tool) and INV-006/088 (Settings offered the removed user and MCP-token controls; it now points to ProTech OS Admin). One is also in the Replit app and is kept as an expected failure for Ben: INV-067 (SMS sender matching, `docs/attention.md` item 13). Uncovered: INV-058, INV-092, INV-093 (reasons in the table).
+
+| Feature | Test |
+| --- | --- |
+| INV-001 Email and password sign-in (changed: ProTech OS sign-in) | auth: signs in with the right password and sets an httpOnly session cookie; blocks inactive users; features: ProTech OS sign-in replaces the app’s (401 signed out, app routes gone, no password hash, deactivated person refused) |
+| INV-002 Self sign-up (changed: none in ProTech OS, D-07) | auth: has no public sign-up route; features: ProTech OS sign-in replaces the app’s (`/auth/signup` 404) |
+| INV-003 Password rules (changed: ProTech OS rules) | auth: rejects a short password |
+| INV-004 Forgot / reset password (changed: admin invite link; open question 2) | auth: an admin invites a user, who sets a password through the link; features: ProTech OS sign-in replaces the app’s (forgot/reset 404) |
+| INV-005 Three roles (changed: from the Inventory level) | module: follows the ProTech OS role levels; features: role levels per route (technician and viewer, voice normalize/parse for viewers) |
+| INV-006 Admin user management (changed: ProTech OS Admin → Users) | module: follows the ProTech OS role levels (read-only user list, create 404); features: ProTech OS sign-in replaces the app’s (create/change/delete 404); browser: Settings offers no user or MCP-token controls (was a bug, fixed) |
+| INV-007 Long-lived session (changed: ProTech OS session) | auth: signs in … httpOnly session cookie; logs out and the old cookie stops working |
+| INV-008 Lock / unlock with countdown | browser: INV-008/009 30-second lock, countdown, locks again by itself|
+| INV-009 Lock timeout setting | features: the lock timeout is saved by an admin and audited; browser: INV-008/009 |
+| INV-010 Deferred audit entries | features: edits sent while unlocked skip the audit log; the flush writes one entry with only changed fields; browser: INV-010/026 one merged audit entry after lock |
+| INV-011 Deferred alerts | features: deferred alerts come back as pendingAlerts; the flush re-checks and sends only those still true |
+| INV-012 Default locations and folders | features: an empty database gets Van Stock (10), Packout (3), Warehouse (3) |
+| INV-013 Location CRUD | features: admins create, rename, recolor, reorder, delete; non-empty refused; audited; module: technicians refused |
+| INV-014 Readable slugs | features: slugs unique, follow renames, back-filled at start-up, slug or UUID resolves |
+| INV-015 Nested folders | features: nested folders create/rename/recolor/reorder/delete, refusals, audited with path |
+| INV-016 Breadcrumbs and path | features: breadcrumbs run Location › Folder › Subfolder; audit path text |
+| INV-017 One-call page data | features: page-data returns everything in one call; reserved: search, availability and the reserved sections of location pages |
+| INV-018 Item groups | features: groups (same-name create, group from item, missing groups added, rename/reorder/delete); duplicate groups merged at start-up |
+| INV-019 Sections | features: sections create, read, rename, delete |
+| INV-020 Manual ordering | features: manual order saved for items and mixed section/group/item lists (the drag gesture itself is not browser-tested) |
+| INV-021 A–Z vs manual sort | browser: INV-021/041 A–Z or manual order, remembered after reload|
+| INV-022 Categories and fields | features: each category keeps its own fields |
+| INV-023 Sundry tracking modes | features: each category keeps its own fields (status by default, quantity with threshold) |
+| INV-024 Add item | features: adding an item uses or creates its group, ignores a client origin, audited; browser: INV-024 add from a folder page |
+| INV-025 Edit item | features: editing writes only the changed fields to the audit log |
+| INV-026 Quick quantity steppers | browser: INV-010/026 steppers, tap-to-type, never below 0, one save after the pause|
+| INV-027 Tap to cycle sundry status | browser: INV-027 status badge cycles while unlocked|
+| INV-028 Duplicate item | features: duplicate (inventory_duplicate_item) without Projects identity, origin or group id |
+| INV-029 Delete item(s) | features: delete one or many, audited with the whole item |
+| INV-030 Multi-select | browser: INV-030/031 rows select, selection bar Move/Delete counts|
+| INV-031 Batch edit | features: batch edit set/delta floored at 0/status/folder; browser: INV-030/031 batch edit sets the quantity |
+| INV-032 Move items (with split) | features: moving splits 3 of 10, whole moves, group-only moves; reserved: manual project-to-project moves and splits |
+| INV-033 Item photos (changed: ProTech OS storage) | features: item photos upload, private serving, replace, remove, audited, other types refused; features: inventory_read_item_image returns the photo (was a bug, fixed) |
+| INV-034 Tags and tag filter | features: tags filter by one or more tags |
+| INV-035 “Ordered” flag (changed: notification) | features: marking ordered sends one “Order placed” notification |
+| INV-036 Barcode scanner | features: barcode lookup returns item, folder and location; the scanner screen is not tested: `barcode-scanner.tsx` is not mounted on any page |
+| INV-037 Smart search | features: search ranks name over barcode, folder and tags; short queries; ties; top 50 |
+| INV-038 Search filters, sort, persisted query | features: search filters by category, location, folder, group and folder names; browser: INV-038 category filter and query kept after reload |
+| INV-039 Reserved stock in search | reserved: search, availability and the reserved sections; MCP reads, the Sanus null-origin fixture and its rendered row |
+| INV-040 Overview and stats | features: stats per location, 10 recent, low-stock list, Projects left out |
+| INV-041 Search inside a folder | browser: INV-021/041 the search box filters the folder’s items|
+| INV-042 Mobile niceties (changed: theme follows ProTech OS) | features: public settings give only the icon color; slide animation, swipe-back and keyboard-aware bar are not tested (visual) |
+| INV-043 Low-stock rules | features: low-stock rules (sundries, devices/equipment at 0, wire at or under; Projects and dismissed out) |
+| INV-044 Low-stock page | browser: INV-044/045 low items with restock suggestion|
+| INV-045 Dismiss low-stock item | features: low-stock rules … Dismiss removes an item; browser: INV-044/045 |
+| INV-046 Low-stock alert, status (changed: notification, D-16) | features: a sundry turning low or empty notifies every active Inventory manager once |
+| INV-047 Low-stock alert, threshold (changed: notification) | features: a device or equipment quantity crossing its threshold notifies |
+| INV-048 Low-wire alert (changed: notification) | features: wire crossing its low length notifies |
+| INV-049 “Order placed” alert (changed: notification) | features: marking an item ordered sends one “Order placed” notification |
+| INV-050 Slack settings (changed: Slack URL ignored) | features: Slack settings are saved, alerts go to notifications, nothing is posted to Slack |
+| INV-051 Audit log of every change | features: every kind of change lands in the audit log; deductions: one audit per applied ledger, flag and resolution; restores: one restore audit per restored cycle |
+| INV-052 Move audit source and actor | reserved: manual project-to-project moves and splits record who, when, source (api/mcp/ui); forward moves … the webhook audit names its service actor |
+| INV-053 Audit log page | features: lists the newest 500, filters, “Deleted User”; browser: INV-053/054 log shows who changed what |
+| INV-054 Audit log CSV export | features: audit CSV header and rows; browser: INV-053/054 CSV download |
+| INV-055 Inventory CSV export | features: inventory CSV lists every non-reserved item with folder and location |
+| INV-056 Inventory CSV import | features: CSV import into a folder (Name column, fallbacks, row errors, audited) |
+| INV-057 Record and transcribe (changed: no ffmpeg on Vercel, key optional) | features: transcribe (too small, missing, no key → TRANSCRIPTION_FAILED, stubbed Whisper, empty, format error) |
+| INV-058 Browser speech fallback | uncovered: needs a microphone and the browser’s Web Speech API, which the headless test browser lacks |
+| INV-059 Transcript normalizer | features: the transcript normalizer table and `/voice/normalize` |
+| INV-060 Edit transcript and debug panel | features: the transcript normalizer (`/voice/normalize`, used by the edit); the screen needs a recording first and is not browser-tested |
+| INV-061 GPT intent parsing | features: parse sends the normalized transcript to GPT (stubbed) with locations (not Projects) and catalog names; bad output → needs clarification |
+| INV-062 Voice item matching | features: matching filters by location and folder; ≥ 0.9 picks one; item_ambiguous / item_not_found |
+| INV-063 Confirm voice change | features: confirm add/remove/set/status, over-removal refused, voice_<action> audit |
+| INV-064 Voice create item | features: voice create (sundries start “good”) and voice delete, audited with the transcript |
+| INV-065 Voice delete item | features: voice create … and voice delete removes one, audited with the transcript |
+| INV-066 Product catalog (voice aliases) | features: D-Tools CSV, two-column CSV, add, replace all, list, delete |
+| INV-067 Inbound SMS commands (changed: behind ProTech OS sign-in) | features: inbound texts (off, rejected, applied, logged, always 200); features: a sender with no number or only the last digits is not approved (expected failure; Bug also in the Replit app, left for Ben (`docs/attention.md` item 13)) |
+| INV-068 SMS safety rules | features: SMS safety (unclear, create/delete refused, 0.6 / 0.9 thresholds, over-removal) |
+| INV-069 SMS auto-create | features: SMS auto-create in the first top-level folder or a new General folder |
+| INV-070 SMS dedupe and logging | features: a repeated ClickSend message ID is processed once; inbound texts (logged accepted/failed/rejected with reason) |
+| INV-071 SMS reply texts (changed: held until OUTBOUND_ENABLED) | features: replies held while outbound is off; then ClickSend (stubbed) replies with the summary and a +1 from-number |
+| INV-072 SMS settings, approved numbers, test | features: SMS settings (E.164, no duplicates, test command logged as test-…, logs filtered by status); module/features: technicians refused |
+| INV-073 Legacy Projects status webhook | features: Locker creates/combines, Inventory moves in, Van removes item and empty folder, audited, wrong key refused; reserved: forward moves … legacy webhook |
+| INV-074 Reserved-stock guard on the legacy webhook | reserved: an open reserved_conflict hard-locks … the legacy webhook; mount titles … unknown-origin stock is never consumed |
+| INV-075 Exactly-once deductions | deductions: scenarios 1-10; untracked quantities, oversell serialization (11-15); module: takes stock out when a Projects item goes to the van |
+| INV-076 Deduction matching order | deductions: scenarios 1-10 (matching and reserved-copy priority); revert flags, packout rules, explicit links (16-20) |
+| INV-077 Deduction unit and location safety | deductions: untracked quantities … (non_each_unit, van_stock, van_vs_warehouse, status sundry, insufficient); revert flags, packout rules (16-20) |
+| INV-078 Project isolation and conflict flags | reserved: another project’s reservation blocks deduction and opens one conflict flag; hard-locks …; mount titles … |
+| INV-079 Gavin alerts outbox (changed: held until OUTBOUND_ENABLED) | link: a foreign reserved pull opens one review flag and one untouched outbox row; outbox sender (local 127.0.0.1 receiver only); module: keeps Gavin alerts queued while outbound is off |
+| INV-080 Gavin test alert | link: test-alert endpoint …; inventory_send_test_reserved_conflict_alert … one shared cooldown |
+| INV-081 Reverts in flag mode | deductions: revert flags … (16-20); one-open-flag lifecycle |
+| INV-082 Restore mode and re-deduct cycles | restores: all five tests |
+| INV-083 Deduction review tools | deductions: MCP tools: retries, filtered reads and role restrictions; revert flags … (resolve, viewer refused) |
+| INV-084 Reserved notes for Projects | link: reserved notes: key and batch checks, plain-text notes, read-only |
+| INV-085 Reserved stock and origin tracking | reserved: search, availability and the reserved sections; forward moves record the origin |
+| INV-086 MCP endpoint (changed: one ProTech OS endpoint, inventory_*) | module: offers the app’s tools as inventory_*; features: 76 of the 80 tools on /mcp, calls go through the app’s routes |
+| INV-087 MCP role filtering and live re-check (changed: ProTech OS levels and scopes) | features: role filtering and live re-check (view-level token, admin tools refused, role change, deactivated); deductions: MCP tools … role restrictions |
+| INV-088 Manual MCP tokens (changed: ProTech OS bot tokens) | platform: only the token hash is stored …; tokens cannot reach admin routes, and revoked tokens stop working; browser: Settings offers no MCP-token controls (was a bug, fixed) |
+| INV-089 MCP OAuth (changed: removed; bots use ProTech OS bot tokens) | platform: lists and calls tools over MCP |
+| INV-090 MCP safety limits (changed: ProTech OS MCP) | features: bots cannot skip the audit log or defer alerts; get_settings redacts secrets; module: cross-origin request refused (the 180/min limit and 3 MB file cap are not tested) |
+| INV-091 Health check (changed: behind sign-in) | features: health answers at once |
+| INV-092 Safe request logging (changed: ProTech OS logging) | uncovered: no test reads the request log output |
+| INV-093 Postgres pool error handling | uncovered: not directly testable (the feature list says so); ProTech OS owns the pool |

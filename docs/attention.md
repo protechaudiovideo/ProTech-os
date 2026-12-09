@@ -73,7 +73,7 @@ Fieldline now runs inside ProTech OS under **Proposals**, with its layout kept a
 - **f. Fieldline's live data (question 7).** Fieldline on its own Vercel/Neon isn't touched (read-only rule). Is there real data in it to copy over in the final data move, or only test records? And is any of the older Fieldline code (the `service-plans` branch, the ChatGPT Sites version) still in use (question 5)?
 - **g. Who can do what.** Proposals uses ProTech OS roles: view to look, edit to work on proposals, manage for company settings, QuickBooks and labor rates. Built-in roles: Admin manages, Project Manager edits, Virtual Assistant views, Technician has no access.
 - **h. Agents.** Fieldline's tools are on the one ProTech OS MCP endpoint as `proposals_*` (e.g. `proposals_draft_proposal`). GrokBot needs a bot token with `proposals:read` / `proposals:write` (Admin → Bot tokens).
-- **i. Payments, AI drafting and QuickBooks** stay off until keys are added, as in Fieldline (TEST Stripe only). The variable names are unchanged: `STRIPE_TEST_SECRET_KEY`, `STRIPE_TEST_PUBLISHABLE_KEY`, `AI_PROVIDER` + `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, `QBO_CLIENT_ID`, `QBO_CLIENT_SECRET`, `QBO_REDIRECT_URI`, `QBO_TOKEN_ENCRYPTION_KEY` (**you only**, all secrets). No rush.
+- **i. Payments, AI drafting and QuickBooks** stay off until keys are added, as in Fieldline (TEST Stripe only). The variable names are unchanged: `STRIPE_TEST_SECRET_KEY`, `STRIPE_TEST_PUBLISHABLE_KEY`, `AI_PROVIDER` + `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, `QBO_CLIENT_ID`, `QBO_CLIENT_SECRET`, `QBO_REDIRECT_URI` (in ProTech OS this is `https://<your ProTech OS address>/api/proposals/quickbooks/callback`, and the same address goes in the Intuit app), `QBO_TOKEN_ENCRYPTION_KEY` (**you only**, all secrets). No rush.
 
 ### 9. Two test fixtures left out because GitHub blocked them (you only, optional)
 GitHub's push protection flagged two **fake** Stripe live keys in Fieldline's payment test (they start with `sk_live_FAKE…` and `rk_live_FAKE…`). I left those two test cases out rather than disguise them. The rest of the live-key check still runs. To bring them back, open the two "allow secret" links GitHub showed for the push (repository Security → Secret scanning), mark them as test values, and tell me.
@@ -103,6 +103,14 @@ The exit check needs each page next to its Replit original. The Sign, Proposals,
 - **A. Screenshots from the live apps (you, or GrokBot if it can sign in to them).** Only looking, nothing changed. I'll send the list of pages and widths.
 - **B. Allow the local run.** Say that installing these apps' packages from the public npm registry is fine, and I'll run each Replit snapshot on a scratch database and take both sides myself.
 - **C. Skip side-by-side for these four** and rely on the tests plus your own look at the preview.
+
+### 13. Bugs that are also in the Replit apps: fix them in ProTech OS? (Phase 3)
+Testing every feature found these. They behave the same in the live Replit apps today, so I didn't change them without asking. Each has a test ready that will pass once fixed. My recommendation: fix all three.
+- **a. Projects: "Regenerate" / "Retry" on the technician checklist does nothing.** It returns the existing checklist instead of making a new one.
+- **b. Projects: choosing "Returned" doesn't clear "Tested".** The page sends it, but the server drops it, so returned items still count as tested.
+- **c. Inventory: the SMS approved-sender check matches partial numbers.** A text from a number ending in the same last few digits as an approved number (or with no number) is accepted and can change stock. Texts can't reach ProTech OS yet, so there's no risk until SMS is switched over. The fix compares whole 10-digit numbers.
+
+Two smaller things in Projects, also as on Replit, not tested: the "Unstaged" count includes Returned items that the Unstaged filter hides, and the Invoice / PO number can only be filled by an import (the app and bots can't set it). Say if you want either changed.
 
 ## Done
 - Matching report decisions (D-22): applied on the preview.

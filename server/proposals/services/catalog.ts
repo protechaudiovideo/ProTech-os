@@ -141,7 +141,9 @@ async function writeProduct(db: DB, tenantId: string, p: Product, isNew: boolean
       ).run(params);
     }
   } catch (e) {
-    if (e instanceof Error && /UNIQUE constraint failed: products/.test(e.message)) {
+    // ProTech OS runs on Postgres: a unique violation is code 23505 (SQLite said "UNIQUE constraint failed").
+    const pg = e as { code?: string; constraint?: string };
+    if ((e instanceof Error && /UNIQUE constraint failed: products/.test(e.message)) || (pg?.code === '23505' && /products/.test(String(pg.constraint ?? '')))) {
       throw conflict(`Another product already uses manufacturer "${p.manufacturer || '(none)'}" and SKU "${p.sku}".`, 'duplicate_product');
     }
     throw e;

@@ -71,16 +71,22 @@ const NAV = [
   },
 ];
 
-/** Redirects legacy hash routes (/#quotes/{id}, /#projects/{id}, /#assistant, /#dashboard). */
+/** Fieldline's legacy hash routes (/#quotes/{id}, /#projects/{id}, /#assistant, /#dashboard) → their paths. */
+export function legacyHashPath(hash: string): string | null {
+  const h = hash.replace(/^#\/?/, '');
+  if (!h) return null;
+  const [section, id] = h.split('/');
+  const map: Record<string, string> = { assistant: '/studio', dashboard: '/overview', quotes: '/quotes', projects: '/projects', clients: '/clients', catalog: '/catalog', opportunities: '/opportunities', payments: '/payments' };
+  const base = map[section];
+  return base ? (id ? `${base}/${encodeURIComponent(id)}` : base) : null;
+}
+
+/** Redirects legacy hash routes. (In ProTech OS, ProposalsApp also applies them before the router starts.) */
 function useLegacyHashRedirect() {
   const navigate = useNavigate();
   useEffect(() => {
-    const h = window.location.hash.replace(/^#\/?/, '');
-    if (!h) return;
-    const [section, id] = h.split('/');
-    const map: Record<string, string> = { assistant: '/studio', dashboard: '/overview', quotes: '/quotes', projects: '/projects', clients: '/clients', catalog: '/catalog', opportunities: '/opportunities', payments: '/payments' };
-    const base = map[section];
-    if (base) navigate(id ? `${base}/${encodeURIComponent(id)}` : base, { replace: true });
+    const target = legacyHashPath(window.location.hash);
+    if (target) navigate(target, { replace: true });
   }, [navigate]);
 }
 

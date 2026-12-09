@@ -975,3 +975,135 @@ Not exposed by MCP: login/logout/register/change password, MCP credential manage
 | Request logger with WiFi redaction | Not carried over; the bridge never logs response bodies. |
 
 **Tests.** The app's unit tests and its six integration suites (D-Tools import, feature settings, inventory deductions, package sync, MCP tools), all under vitest in `tests/server/projects/`, run on every push. Its MCP checks now go through the `projects_*` tools; the old credential store, transport and user-admin checks were dropped (listed in each file's header). Module tests: `tests/server/projects-module.test.ts`. Browser: `tests/e2e/projects.spec.ts`.
+
+### Feature → test map
+
+Server tests: `tests/server/projects-features.test.ts` ("features", written for this map), `tests/server/projects-module.test.ts` ("module") and the app's ported tests in `tests/server/projects/` (named by file, e.g. "mcp-integration" for `mcp-integration.test.ts`). ProTech OS platform tests: `tests/server/auth.test.ts` ("auth"), `tests/server/platform.test.ts` ("platform"), `tests/server/inventory-module.test.ts` ("inventory-module"). Browser tests: `tests/e2e/projects.spec.ts` ("browser", desktop and phone unless noted) and `tests/e2e/shell.spec.ts` ("shell browser"). The feature tests never reach an outside host: `fetch` is replaced for the file and answers only D-Tools fixtures, a fake OpenAI host and the Inventory module's private 127.0.0.1 receiver. The map found five bugs: three from the move into ProTech OS, now fixed ("Fixed bug" below), and two that are also in the Replit app, kept as expected failures for Ben to decide ("Bug also in the Replit app, left for Ben (`docs/attention.md` item 13)"). Not done: the same-data comparisons on copied production data (PRJ-009, 052, 067, 070, 073, 105, 109) and the screenshot comparisons (PRJ-038, 046).
+
+| Feature | Test |
+| --- | --- |
+| PRJ-001 Email and password sign-in (changed: ProTech OS sign-in) | auth: signs in with the right password…; blocks inactive users; module: follows the ProTech OS role levels (401 signed out); features: the app's own sign-up, login, logout and password routes are gone… |
+| PRJ-002 Self sign-up (changed: no public sign-up, D-07) | auth: has no public sign-up route (decision D-07); features: the app's own sign-up… routes are gone (404) |
+| PRJ-003 Logout and current user (changed: ProTech OS session) | auth: logs out and the old cookie stops working; features: …/auth/user is the signed-in ProTech OS person (role mapped, no password or hash) |
+| PRJ-004 Change own password (changed: ProTech OS account) | auth: changing your password signs out your other sessions; features: the app's … password route is gone (404) |
+| PRJ-005 Roles and role checks (changed: Projects manage = admin, edit = manager, view = read only) | module: follows the ProTech OS role levels; features: PRJ-005 Projects manage = the app's admin, edit = manager, view = read only, checked on the server |
+| PRJ-006 Disabled users cut off (changed: ProTech OS users) | features: PRJ-006 a person switched off in ProTech OS is cut off on their next Projects request |
+| PRJ-007 User management (changed: ProTech OS Admin → Users) | module: follows the ProTech OS role levels (the app's /admin/users answers 404); access.test.ts covers Admin → Users |
+| PRJ-008 Admin audit log | features: PRJ-008 feature switches, package sync, D-Tools auto-import and scope refreshes are audited; only the app admin reads the log |
+| PRJ-009 Project list with live counts | features: PRJ-009 the list is newest-updated first with live counts that skip Returned and dropped rows |
+| PRJ-010 Lists never carry WiFi | project-wifi: list mapping and MCP list exclude passwords…; mcp: list redaction, pagination bounds… |
+| PRJ-011 Dashboard search and tabs | browser: PRJ-011/015 dashboard search, Active/Completed tabs and Mark Complete on a card|
+| PRJ-012 Create project (blank or template) | module: follows the ProTech OS role levels (create); features: PRJ-012 create blank or from the template (five hidden placeholder rows)… |
+| PRJ-013 Name slugs | features: PRJ-013 project links use name slugs…; browser: PRJ-013 project links use the name slug; an id link redirects to it |
+| PRJ-014 Edit project name inline | browser: PRJ-014/018/019/020 project header — rename inline (Enter saves, Escape cancels)…|
+| PRJ-015 Project status changes | features: PRJ-015 project status is one of Active, Complete, On Hold, Archived; browser: PRJ-011/015 … Mark Complete on a card |
+| PRJ-016 Duplicate project | features: PRJ-016 duplicate copies name, date, notes, scope, client, address and every item; not phone, email, CompanyCam, WiFi, D-Tools link or Inventory note |
+| PRJ-017 Delete project | features: PRJ-017 delete removes the document files first, then the project…; view-only people cannot delete |
+| PRJ-018 Contact Info section | project-contact: actual project create/get/update callbacks preserve the three existing contact fields; mcp: contact, CompanyCam and site-address fields…; browser: PRJ-014/018/019/020 … contact links |
+| PRJ-019 CompanyCam link | mcp: contact, CompanyCam and site-address fields…; browser: PRJ-014/018/019/020 … CompanyCam |
+| PRJ-020 WiFi Details card | project-wifi: visibility rule…; REST create/PATCH persist WiFi fields…; browser: PRJ-014/018/019/020 … masked WiFi |
+| PRJ-021 WiFi passwords stay in single reads (changed: no request logger; the bridge logs no bodies) | project-wifi: list mapping and MCP list exclude passwords…; dev request-log redaction… (checks the bridge logs no bodies); CSV and Excel exports contain no WiFi fields |
+| PRJ-022 Client info from Google Calendar (changed: not connected) | features: PRJ-022 "Get Client Info from Calendar" never calls Google, changes no contact field and records the check. Fixed bug: says "no match found" instead of "not connected" |
+| PRJ-023 Calendar lookup after CSV import (changed: not connected) | features: PRJ-023 a CSV import still succeeds and leaves contact fields empty (no calendar lookup reaches Google) |
+| PRJ-024 Formatted scope display | scripts: scope blocks |
+| PRJ-025 Edit scope on non-D-Tools projects | dtools-scope: PATCH blocks a changed scope on D-Tools projects but allows… (plain project); mcp: … D-Tools scope lock |
+| PRJ-026 D-Tools scope lock | dtools-scope: PATCH blocks a changed scope on D-Tools projects…; mcp: … D-Tools scope lock |
+| PRJ-027 Refresh scope from D-Tools | dtools-scope: refresh writes only scopeOfWork…; refresh with an empty D-Tools scope…; refresh on an unlinked project returns 400…; features: PRJ-008 … scope refreshes are audited (real route and storage) |
+| PRJ-028 Deterministic scope formatter | dtools-scope: formatDToolsScope … (4 tests); format-scope is deterministic and makes no AI call; scope-formatting (3 tests); features: PRJ-028 (switch) … featureDisabled when scope formatting is off |
+| PRJ-029 AI technician checklist | features: PRJ-029 gpt-4o turns the scope into validated sections; inferred reasons are prefixed "Inferred:"; invalid output is refused |
+| PRJ-030 Lazy one-time generation | features: PRJ-030 generation happens once: a second open, a live pending lease and a failed row never call the AI again; an expired lease can be retried. Bug also in the Replit app, left for Ben (`docs/attention.md` item 13): Regenerate / Retry (force) never replaces a draft or failed checklist |
+| PRJ-031 Discarded if scope changed | features: PRJ-031 a result is discarded, and the row marked failed, when the scope changed during generation |
+| PRJ-032 Checklist after D-Tools import | features: PRJ-032 each D-Tools-imported project gets a checklist after the import commits; an AI failure never rolls the import back |
+| PRJ-033 Edit checklist with revision check | features: PRJ-033 saving needs the current revision (409 otherwise); a ticked task saves |
+| PRJ-034 Stale-scope warning | features: PRJ-034 a changed scope marks the checklist stale and keeps its edits |
+| PRJ-035 Upload documents (changed: ProTech OS storage) | mcp: … document files; mcp-integration: application CRUD… files; features: PRJ-035 managers upload PDF, Office, image and text files under Floor Plan, Proposal or Other… |
+| PRJ-036 View, preview, download documents | mcp: … document files (download); features: PRJ-036 everyone with Projects access lists documents; PDFs open inline, ?download=1 and other types download |
+| PRJ-037 Delete document | features: PRJ-037 deleting a document removes the stored file and the row; view-only people cannot |
+| PRJ-038 Grouped by Location then System | browser: PRJ-038/039/041/042/043 items grouped by Location then System…|
+| PRJ-039 Dropped rows hidden | item-visibility (13 tests, incl. counter SQL matches isDroppedItem); features: PRJ-009 …counts skip … dropped rows; browser: PRJ-038/039/… (hidden-rows note) |
+| PRJ-040 Placeholder rows hidden | item-visibility: UI helper hides placeholders and dropped rows…; features: PRJ-012 … five hidden placeholder rows |
+| PRJ-041 Stat buttons and filters | browser: PRJ-038/039/041/042/043 … stat buttons (count equals the rows shown)|
+| PRJ-042 Item search and status filter | browser: PRJ-038/039/041/042/043 … search and status filter|
+| PRJ-043 Devices view | features: PRJ-043 the Devices view sums quantities per device name and skips Returned, dropped and placeholder rows; browser: PRJ-038/…/043 … Devices view |
+| PRJ-044 Desktop table always editable | browser (desktop): PRJ-044/046/056 the desktop table edits inline without Edit mode…|
+| PRJ-045 Mobile cards need Edit mode | browser (phone): PRJ-045/062 phone cards change only in Edit mode…|
+| PRJ-046 Status badge colours | browser (desktop): PRJ-044/046/056 … status colours|
+| PRJ-047 Van second in status menus | features: PRJ-047 status menus keep the stored order but show Van second |
+| PRJ-048 Add item | module: adds and stages equipment items with the app's own rules; mcp-integration: application CRUD…; browser: PRJ-048/049 Add Item opens the drawer in create mode… |
+| PRJ-049 Item details drawer | browser: PRJ-048/049 … the details drawer shows Inventory status and Activity|
+| PRJ-050 Location picker from D-Tools rooms | features: PRJ-050 the location list is every room on D-Tools-imported projects, trimmed and sorted |
+| PRJ-051 Add a dropdown value while editing (changed: needs Projects edit) | features: PRJ-051 anyone who can edit Projects adds a dropdown option while editing an item |
+| PRJ-052 Extended cost | features: PRJ-052 extended cost = qty × cost − discount, recomputed on every save; money inputs drop $ and commas |
+| PRJ-053 Status sets staging | features: PRJ-053/054/058 status changes set staging, fill Qty Ordered and the empty Pickup 1 |
+| PRJ-054 Ordered fills Qty Ordered | features: PRJ-053/054/058 … |
+| PRJ-055 Taken implies Van | inventory-deduction-integration: Taken derives Van and logs the derived status…; browser: PRJ-045/062 … (bulk Taken → Van) |
+| PRJ-056 Returned clears installed/tested | features: PRJ-056 (server side) the payload the table sends for Returned saves staging N/A and installed No; browser: PRJ-044/046/056 … Returned fades the row. Bug also in the Replit app, left for Ben (`docs/attention.md` item 13): tested is not cleared |
+| PRJ-057 Pickup locations locked | pickup-locations (6 tests); mcp-integration: application CRUD, pickup rules… |
+| PRJ-058 Pickup auto-fill | item-defaults (3 tests); mcp-integration: … Couriered auto-fill; features: PRJ-053/054/058 … (Inventory fills Locker, never overwrites) |
+| PRJ-059 Per-field activity log | features: PRJ-059 each changed field writes one activity row with the person's name; the Activity tab reads them |
+| PRJ-060 Duplicate item | features: PRJ-060 duplicating an item copies every field except the Inventory note into the same project |
+| PRJ-061 Delete items | mcp-integration: application CRUD… (projects_delete_item and REST delete); mcp-empty-response: an empty 204 success is reported as { success: true } |
+| PRJ-062 Bulk edit | browser (phone): PRJ-045/062 … bulk edit sets staging on every selected item|
+| PRJ-063 Rename a location or system | features: PRJ-063 renaming a Location or System heading renames every matching item, including the General / Uncategorized defaults |
+| PRJ-064 Item comments (API/MCP only) | mcp-integration: application CRUD… (comment); features: PRJ-064 item comments are append-only and counted per item for the project |
+| PRJ-065 Inventory note read-only | inventory-reserved-notes: Inventory note is excluded from write schemas and copies; Actual API PATCH and create handlers reject both note spellings… |
+| PRJ-066 Import dialog | browser: PRJ-066 the Import dialog takes a CSV and lists the created project and the skipped rows|
+| PRJ-067 CSV import | csv-import (3 tests); mcp-integration: … import/export; features: PRJ-067/068/069/072 CSV import maps D-Tools export columns, splits by project name, skips nameless rows… |
+| PRJ-068 CSV system renames | features: PRJ-067/068/069/072 … renames systems (and adds new ones) |
+| PRJ-069 CSV client-supplied rows | features: PRJ-067/068/069/072 … (client supplied → Client Supplied, staging Yes) |
+| PRJ-070 Excel import | mcp-integration: … import_excel; features: PRJ-070 Excel import makes a project per sheet (not "template" sheets)… |
+| PRJ-071 Unknown pickups blanked on import | mcp-integration: application CRUD, pickup rules… (imported pickups); pickup-locations: imports turn unknown values into empty and report them |
+| PRJ-072 Manual auto-match after import | dtools-import-integration: establishes baseline, atomically imports… (manual link); features: PRJ-067/068/069/072 … matches manuals |
+| PRJ-073 Excel export | mcp-integration: … export_project_excel; project-wifi: CSV and Excel exports contain no WiFi fields; features: PRJ-073/074 Excel and CSV exports have the 30 canonical columns and every item, dropped rows included |
+| PRJ-074 CSV export | mcp-integration: … export_project_csv; features: PRJ-073/074 … |
+| PRJ-075 Client-side CSV export | project-wifi: … (the client export has no WiFi); browser: PRJ-075 the project menu exports the items as an 11-column CSV, dropped rows included|
+| PRJ-076 D-Tools picker and manual import | dtools: enumerates every GetProjects page using totalProjects; features: PRJ-076 the admin picker lists D-Tools projects with "already imported" and imports the selected ones once |
+| PRJ-077 D-Tools item mapping | features: PRJ-077/078 D-Tools items and projects are mapped field by field; systems are renamed or added |
+| PRJ-078 D-Tools system renames | features: PRJ-077/078 … |
+| PRJ-079 Labor, zero, negative skipped | dtools-co-removed: quantity 0 / negative / non-finite are dropped; Labor items are skipped; features: PRJ-077/078 … (labor line) |
+| PRJ-080 Accepted CO removals | dtools-co-removed (11 change-order tests); dtools-import-integration (change orders unreadable: import continues) |
+| PRJ-081 No automatic extra items | scripts: no automatic placeholder items (Ben 12/7); dtools-import-integration: imports a valid empty detail with zero items |
+| PRJ-082 Atomic, fails closed | dtools: fails closed on malformed list and detail payloads; dtools-import-integration: leaves no shell and retries failed detail retrieval… |
+| PRJ-083 Imports once | dtools-import-integration: records successful manual IDs so deleting a local project does not resurrect it; uses the database advisory lock and unique index… |
+| PRJ-084 Automatic import, baseline first (changed: hourly ProTech OS job) | dtools-import-integration: establishes baseline…; uses the database advisory lock…; features: PRJ-084 (changed: hourly ProTech OS job) projects-dtools-import runs the 12-hour import only when D-Tools is set up and switched on |
+| PRJ-085 Auto-import panel and Sync now | dtools-import-integration: sync now bypasses the timer and pause without re-enabling automation; features: PRJ-085 the automatic-import panel shows status and history; pause is audited… |
+| PRJ-086 D-Tools product library | feature-settings-integration: blocks lower-level D-Tools calls, including a cached product library, when disabled; features: PRJ-107 … (library without labor lines) |
+| PRJ-087 D-Tools not configured | features: PRJ-087 without a D-Tools key the status says not configured and the picker explains it; browser: PRJ-087/113 … D-Tools says it is not configured |
+| PRJ-088 Package matching | package-sync-matching (log reasons); package-sync-integration: explicit link overrides PO…; exact PO and order number…; shared order narrows by SKU…; …ambiguous identity changes nothing; tracking token in comments…; PO suffix mismatch…; two packages claim one item… |
+| PRJ-089 Status mapping, forward only | package-sync-integration: mappings only…; protected statuses never change…; unconfigured target status fails closed… |
+| PRJ-090 Atomic, idempotent sync with log | package-sync-integration: repeated sync and status capitalization do not re-apply; concurrent syncs apply once… |
+| PRJ-091 Sync triggers (changed: not scheduled until ProTrack joins) | package-sync-integration: background sweep considers only Active projects; ProTech OS MCP (projects_* tools)…; features: PRJ-091/092 no package job is scheduled; a project sync makes no tracker call… |
+| PRJ-092 Package sync on/off (changed: off until ProTrack joins) | package-sync-integration: toggle off: no tracker calls, no logs, no sweep…; feature-settings-integration: round-trips package sync…; features: PRJ-091/092 …; PRJ-008 … (audited). Fixed bug: Settings reports package sync on while it is off |
+| PRJ-093 Complete tracker responses | package-sync-integration: tracker HTTP adapter validates complete responses… |
+| PRJ-094 Explicit package links | package-sync-integration: explicit link overrides PO; link/unlink/list endpoints and MCP scopes; ProTech OS MCP (projects_* tools): link/unlink, filtered logs… |
+| PRJ-095 Deduction outbox | inventory-deduction-integration: Inventory → Van: exactly one row…; Locker → Van and inserts/duplicates…; case-insensitive Inventory → On-Site…; Inventory → installed Yes…; an existing Installed status option…; Ordered → Van… never enqueue; inventory-module: takes stock out of Inventory when a Projects item goes to the van… |
+| PRJ-096 Revert events and cycles | inventory-deduction-integration: two real returns…; revert without a prior deduct…; revert gating…; flag modes…; restore mode…; late restored response…; late Installed departure… |
+| PRJ-097 Delivery worker (changed: job projects-inventory-sync to the Inventory module) | inventory-module: takes stock out of Inventory when a Projects item goes to the van, inside ProTech OS; inventory-deduction-integration: 500, 500, 200…; two workers…; receiver committed but response lost…; timeout stays pending…; missing URL stays pending…; NODE_ENV=production… cannot send to a remote receiver |
+| PRJ-098 Inventory switches | inventory-deduction-integration: toggle off: no enqueue AND no sending…; feature-settings-integration: individual app connections suppress their sync… |
+| PRJ-099 Outbox read endpoint | inventory-deduction-integration: ProTech OS MCP projects_update_item attributes to the token's user; read tool paginates and exposes outbox |
+| PRJ-100 Inventory reserved notes (changed: Inventory module inside ProTech OS) | inventory-reserved-notes: notes reject IDs/prices/HTML…; reserved notes: isolated DEV database and exact local Inventory contract; features: PRJ-100 the projects-inventory-sync job copies Inventory's reservation note onto the item, and clears it… |
+| PRJ-101 Manual library and upload (changed: ProTech OS storage) | mcp-integration: … upload_manual; features: PRJ-101 managers upload PDFs to ProTech OS storage, named from the file; everyone with access lists them |
+| PRJ-102 External manual links | features: PRJ-102/106 managers add an http(s) link as a manual and link or unlink manuals on an item |
+| PRJ-103 Open, rename, delete manuals | mcp-integration: projects_download_manual returns the uploaded manual; features: PRJ-103 manuals open from ProTech OS storage, can be renamed, and delete removes the file and every item link |
+| PRJ-104 Manuals ZIP | mcp-integration: … download_manual_zip; features: PRJ-104 the ZIP holds every stored manual once, de-duplicates names and skips links |
+| PRJ-105 Automatic manual matching | features: PRJ-105 matching links the top three manuals scoring at least 0.4, replaces old automatic links and keeps manual ones. Fixed bug: "Link to Items" (POST /api/manuals/match) and the project item-manual list answer 500 |
+| PRJ-106 Link/unlink manuals on an item | features: PRJ-102/106 …link or unlink manuals on an item. Fixed bug: the drawer's Upload PDF re-match hits the same 500 as PRJ-105 |
+| PRJ-107 AI manual identification | features: PRJ-107 AI identification renames manuals to the exact D-Tools name or a "Brand Model" name, then re-links items |
+| PRJ-108 Local manuals move to storage | mcp-integration: … migrate_manuals_to_cloud; features: PRJ-108 at start-up, manuals still on local disk move to ProTech OS storage |
+| PRJ-109 Project reports | browser: PRJ-109 Reports show the total cost of a project without Returned rows|
+| PRJ-110 Dropdown options administration | features: PRJ-110 the app admin edits dropdown options: color, active, value, order and delete; others cannot |
+| PRJ-111 Dropdown seeding | features: PRJ-111 the first start seeds the default lists (no demo project); later starts only restore a missing red Returned status |
+| PRJ-112 Feature switches | feature-settings-integration (7 tests); mcp-integration: … feature gates; features: PRJ-008 … feature switches are audited; PRJ-028 (switch) … |
+| PRJ-113 Connected apps links (changed: section tabs in the ProTech OS shell) | browser: PRJ-087/113 section tabs replace the app sidebar (no links to the Replit apps)…|
+| PRJ-114 Theme (changed: ProTech OS theme) | shell browser: light and dark mode |
+| PRJ-115 Installable web app (changed: ProTech OS is the installable app) | features: PRJ-115 (changed: ProTech OS is the installable app) the ProTech OS manifest and icons are linked from the page |
+| PRJ-116 MCP credentials (changed: ProTech OS bot tokens) | platform: only the token hash is stored, and creation is audited without the token; tokens cannot reach admin routes, and revoked tokens stop working; module: offers the app's tools as projects_* to bot tokens with the projects scope |
+| PRJ-117 MCP endpoint and auth (changed: the one ProTech OS /mcp) | platform: lists and calls tools over MCP; a token scoped to read cannot pass a module edit check; mcp: lists exactly the tools each token may call, once each |
+| PRJ-118 Tools call the real routes | mcp: route adapter preserves middleware denial…; bounded multipart adapter…; mcp-empty-response (2 tests); mcp-integration: application CRUD… |
+| PRJ-119 Confirmation strings and scopes | mcp: list redaction, pagination bounds, destructive confirmation…; contact, CompanyCam … scope denial and validation |
+| PRJ-120 Safe output | mcp: safe field projection removes authentication, contact and storage fields recursively; list redaction…; project-wifi: list mapping and MCP list exclude passwords… |
+| PRJ-121 File uploads/downloads | mcp: file validation rejects traversal, malformed data, excessive rows and unsafe workbook containers; bounded multipart adapter…; mcp-integration: … files |
+| PRJ-122 Audit records (changed: ProTech OS audit log) | mcp: list redaction… (audit has the call, never the token); mcp-integration: … (projects_delete_item audited) |
+| PRJ-123 Error pass-through | pickup-locations: MCP route adapter passes the pickup validation message through; mcp: … D-Tools scope lock (message passed through) |
+| PRJ-124 Startup schema guards | dtools-import-integration and feature-settings-integration (guards run before each suite); features: PRJ-124 start-up schema guards only add (never drop) and keep saved settings across restarts |
+| PRJ-125 Backups never served | features: PRJ-125 no path with a "backups" segment is served, inside or outside Projects |

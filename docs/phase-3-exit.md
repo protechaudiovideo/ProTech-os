@@ -10,11 +10,11 @@ Status on 2026-12-09, branch `claude/phase-3`, Vercel preview. **Not passed yet.
 | --- | --- | --- | --- | --- | --- |
 | Intake Form (25 features) | Intake | Yes: save, encrypted fields locked without the key | Yes (server and browser) | **Done**: every feature mapped to a passing test (`docs/features/intake-form.md`) | Desktop and phone done (`docs/parity/intake/`) |
 | Sign (57) | Sign | Yes: Blob upload, PDF preview, send flow | Yes | **Done**: every feature mapped to a passing test (`docs/features/sign.md`): 50 server and 14 browser tests | Not done |
-| Proposals / Fieldline (81) | Proposals | Yes: all five sections load | Yes | Fieldline's own 167 tests plus 7 module and 3 browser tests; partly mapped | ProTech OS screenshots only (`docs/parity/proposals/`) |
-| Projects (125) | Projects (`/jobs`) | Yes: list loads, D-Tools import job hourly | Yes | The app's unit and integration tests ported (158 tests), 3 module and 2 browser tests; map not written | ProTech OS screenshot only |
-| Inventory (93) | Inventory | Yes: locations and folders load | Yes | The app's 4 integration scripts ported (25 tests), 5 module and 2 browser tests; map not written | ProTech OS screenshot only (`docs/parity/inventory-location-desktop.png`) |
+| Proposals / Fieldline (81) | Proposals | Yes: all five sections load | Yes | **Done**: 80 of 81 features mapped to passing tests; FLD-080 (Fieldline's seed script) doesn't exist in ProTech OS (`docs/features/fieldline.md`) | ProTech OS screenshots only (`docs/parity/proposals/`) |
+| Projects (125) | Projects (`/jobs`) | Yes: list loads, D-Tools import job hourly | Yes | **Done**: every feature mapped to a passing test; 2 bugs also on Replit wait for Ben (`docs/features/projects.md`) | ProTech OS screenshot only |
+| Inventory (93) | Inventory | Yes: locations and folders load | Yes | **Done**: 90 of 93 mapped to passing tests; 3 can't be automated (microphone, request log); 1 bug also on Replit waits for Ben (`docs/features/inventory.md`) | ProTech OS screenshot only (`docs/parity/inventory-location-desktop.png`) |
 
-Every push runs the server suite (513 passing, 1 skipped) and the browser suite on desktop and phone (59 passing; 15 run on only one of the two).
+Every push runs the server suite (659 passing, 3 expected failures waiting on Ben's item 13, 1 skipped) and the browser suite on desktop and phone (109 passing; 27 run on only one of the two).
 
 ## Found and fixed while checking
 
@@ -35,6 +35,14 @@ Every push runs the server suite (513 passing, 1 skipped) and the browser suite 
 | Sign backup's audit file left out the hashes, IP and browser | Raw audit rows, as the Replit backup had |
 | A damaged PDF, or one with a truly blank page, gave a server error | Clear "damaged" message; blank pages kept |
 | A malformed contact or template id gave a server error | Answers 400 |
+| Proposals: editing a product to a duplicate SKU gave a server error | Answers "duplicate product" (409) |
+| Proposals: Stripe's return address and the QuickBooks connect flow pointed outside `/proposals` (QuickBooks could never finish) | Addresses under `/proposals`; Ben registers the new QuickBooks address (attention 8i) |
+| Proposals: old Fieldline `#` links landed on the overview | They open the right page again |
+| Projects: manual matching ("Link to Items") gave a server error when a project had items | Fixed |
+| Projects: calendar lookup said "no match found" instead of "not connected" | Says not connected |
+| Projects: Settings showed package sync on while it was off | Shows off, as it is |
+| Inventory: the photo tool for bots always failed | Fixed |
+| Inventory: Settings showed user and bot-token controls that no longer work | Points to ProTech OS Admin → Users and Bot tokens |
 | **Projects → Inventory stock deductions would all have failed**: Drizzle writes `FOR UPDATE OF "inventory"."items"`, which Postgres refuses | Lock by the bare table name; end-to-end test added |
 
 ## Connected inside ProTech OS
@@ -44,7 +52,7 @@ Every push runs the server suite (513 passing, 1 skipped) and the browser suite 
 
 ## Still to do before this exit passes
 
-1. A feature → test table in each feature list, closing any feature without a test.
+1. ~~A feature → test table in each feature list~~: done for all five modules.
 2. ~~Port the app test suites~~: done for Inventory and Projects.
 3. Side-by-side screenshots for Sign, Proposals, Projects and Inventory. These apps need a sign-in, so Ben picks the way (`docs/attention.md` item 12).
-4. Ben's answers on `docs/attention.md` items 6–12.
+4. Ben's answers on `docs/attention.md` items 6–13.

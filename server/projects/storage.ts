@@ -41,7 +41,7 @@ import { db } from "./db";
 import { updateItemWithDeduction } from "./inventory-deduction";
 import { COUNTED_ITEM_SQL } from "@shared/projects/item-visibility";
 import { withoutInventoryNote } from "@shared/projects/inventory-note";
-import { eq, and, sql, desc } from "drizzle-orm";
+import { eq, and, sql, desc, inArray } from "drizzle-orm";
 
 // PRO-303 option F: counters skip Returned rows and dropped rows
 // (see isDroppedItem in shared/item-visibility.ts).
@@ -348,7 +348,8 @@ export class DatabaseStorage implements IStorage {
       .select({ enabled: dropdownOptions.isActive })
       .from(dropdownOptions)
       .where(eq(dropdownOptions.id, PACKAGE_SYNC_SETTING_ID));
-    return setting?.enabled ?? true;
+    // ProTech OS: no stored setting means off, as packageSyncEnabled() (the sync itself) treats it.
+    return setting?.enabled ?? false;
   }
 
   async setPackageSyncEnabled(enabled: boolean): Promise<boolean> {
@@ -634,7 +635,7 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(itemManuals)
       .innerJoin(productManuals, eq(itemManuals.manualId, productManuals.id))
-      .where(sql`${itemManuals.itemId} = ANY(${itemIds})`);
+      .where(inArray(itemManuals.itemId, itemIds)); // ProTech OS: drizzle 0.45 sends a JS array as a list, not a Postgres array
     const result: Record<string, ItemManualWithDetails[]> = {};
     for (const r of rows) {
       const key = r.item_manuals.itemId;

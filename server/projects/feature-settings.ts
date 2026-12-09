@@ -77,6 +77,9 @@ async function readRequestedFeatures(): Promise<Record<FeatureId, boolean>> {
   // authoritative. Never introduce a second conflicting copy of either.
   if (packageRows[0]?.enabled !== undefined && packageRows[0]?.enabled !== null) {
     requested.package_sync = packageRows[0].enabled;
+  } else {
+    // ProTech OS: no stored setting means off, as packageSyncEnabled() (the sync itself) treats it.
+    requested.package_sync = false;
   }
   if (dtoolsRows[0]?.enabled !== undefined && dtoolsRows[0]?.enabled !== null) {
     requested.dtools_auto_import = dtoolsRows[0].enabled;
