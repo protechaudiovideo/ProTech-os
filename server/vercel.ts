@@ -18,6 +18,7 @@ async function buildApi(): Promise<Express> {
 }
 
 const app = express();
+app.disable('x-powered-by');
 app.use(async (req, res, next) => {
   try {
     const inner = await (api ??= buildApi().catch((err) => {
