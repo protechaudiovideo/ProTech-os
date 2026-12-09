@@ -46,6 +46,23 @@ The exit check is met: real D-Tools customers are browsable on the preview, and 
   - **e. Linking to a customer.** An intake can optionally be linked to a customer, which puts it on their timeline.
   - **f. Client activity.** When a client saves through their link, whoever made the link gets one notification a day.
 
+### 7. Sign module: choices and settings (Phase 3)
+- **Word files (A-SGN-09).** Vercel can't run LibreOffice, which the Replit app used to turn .docx into PDF. For now ProTech OS takes PDFs only and asks people to export Word files as PDF. Pick one:
+  - **A.** Keep PDF only. Simplest, and free.
+  - **B.** A small always-on converter (Railway, about $5 a month). Word files work as before.
+  - **C.** A paid conversion service per file.
+- **Email.** Sign emails (invitations, codes, completed copies) go through Resend and wait in the queue until you switch email on. Until then staff can use "New link" to copy a signing link and send it themselves. To switch email on (**you only**, a secret):
+  1. Add `RESEND_API_KEY` in Vercel → protech-os → Environment Variables, Sensitive.
+  2. Set `OUTBOUND_ENABLED` to `true`.
+  3. In Sign → Settings, enter a sender address on a domain verified in Resend.
+- **`SIGN_NOTIFY_EMAIL` (GrokBot can do this, it's not a secret).** The address that gets copies of completed, voided and declined agreements (the Replit app's ADMIN_EMAIL). Add it in Vercel → Environment Variables.
+- **`DATA_ENCRYPTION_KEY`** (item 6) also protects queued Sign emails, which contain signing links. Sending needs it.
+- **Defaults I chose (say if any should change):**
+  - **a. Sender notifications (open question 6).** The staff member who prepared an agreement gets a ProTech OS notification when everyone has signed or someone declines.
+  - **b. Customer link (open question 7).** On send, a "Client" recipient's email is matched to a customer, and the signed agreement then shows on that customer's timeline and customer link.
+  - **c. Links after completion (A-SGN-16, not picked).** A signer's link keeps working after completion, so they can re-download, as today.
+  - **d. Signing-page branding (open question 4).** The signing page keeps the ProTech mark; the logo and colour settings apply to emails, as today.
+
 ## Done
 - Matching report decisions (D-22): applied on the preview.
 - Notion source (D-23) and opportunities (D-24): recorded and built.
