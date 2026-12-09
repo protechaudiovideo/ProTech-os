@@ -1,0 +1,21 @@
+// Projects' background work as a ProTech OS job (A-*: Vercel Schedules instead of in-process timers).
+// The app's D-Tools automatic import kept its due time in Postgres and woke every 5 minutes; here a cron
+// wakes it hourly and the import itself still honours its 12-hour interval and advisory lock. It only reads
+// D-Tools. ProTrack package sync and Inventory stock deductions are not scheduled yet: they call the other
+// apps, which join ProTech OS later (docs/attention.md).
+import { registerJob } from "../platform/jobs";
+import { runDToolsImport } from "./dtools-import";
+import { isDToolsConfigured } from "./dtools";
+import { isFeatureEnabled } from "./feature-settings";
+
+registerJob({
+  name: "projects-dtools-import",
+  schedule: "29 * * * *",
+  leaseSeconds: 290,
+  async run() {
+    if (!isDToolsConfigured()) return "D-Tools is not configured";
+    if (!(await isFeatureEnabled("dtools")) || !(await isFeatureEnabled("dtools_auto_import"))) return "automatic import is switched off";
+    const result = await runDToolsImport({ trigger: "automatic" });
+    return JSON.stringify(result).slice(0, 500);
+  },
+});

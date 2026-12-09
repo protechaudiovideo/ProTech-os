@@ -57,6 +57,13 @@
       "when": 1796790993421,
       "tag": "0007_proposals_library",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796792076655,
+      "tag": "0008_projects",
+      "breakpoints": true
     }
   ]
 }

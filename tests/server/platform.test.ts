@@ -129,7 +129,7 @@ describe('bot access (MCP and REST mirror)', () => {
     request(app).post('/mcp').set('Authorization', `Bearer ${token}`).set('Accept', 'application/json, text/event-stream').send(body);
 
   it('lists and calls tools over MCP', async () => {
-    const { token } = await makeToken(['core:read', 'projects:read']);
+    const { token } = await makeToken(['core:read', 'balances:read']);
     const init = await mcp(token, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } });
     expect(init.status).toBe(200);
     expect(init.body.result.serverInfo.name).toBe('protech-os');
@@ -138,11 +138,11 @@ describe('bot access (MCP and REST mirror)', () => {
     const call = await mcp(token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'core_whoami', arguments: {} } });
     const who = JSON.parse(call.body.result.content[0].text);
     expect(who.user.name).toBe('GrokBot');
-    expect(who.scopes).toEqual(['core:read', 'projects:read']);
+    expect(who.scopes).toEqual(['core:read', 'balances:read']);
   });
 
   it('a token without core:read sees no core tools', async () => {
-    const { token } = await makeToken(['projects:read']);
+    const { token } = await makeToken(['balances:read']);
     const res = await request(app).get('/api/agent/tools').set('Authorization', `Bearer ${token}`);
     expect(res.body).toEqual([]);
   });

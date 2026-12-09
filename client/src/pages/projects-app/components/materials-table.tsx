@@ -1,0 +1,795 @@
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import type { DropdownOption } from "@shared/schema/projects";
+import { isDroppedItem } from "@shared/projects/item-visibility";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/pages/projects-app/components/ui/table";
+import { Checkbox } from "@/pages/projects-app/components/ui/checkbox";
+import { Badge } from "@/pages/projects-app/components/ui/badge";
+import { Button } from "@/pages/projects-app/components/ui/button";
+import { Input } from "@/pages/projects-app/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from "@/pages/projects-app/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/pages/projects-app/components/ui/tooltip";
+import { MoreHorizontal, Info, CheckCircle2, XCircle, MessageSquare, Truck, Copy, AlertCircle } from "lucide-react";
+import type { Item } from "@shared/schema/projects";
+import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
+import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { COLOR_CSS_MAP } from "@/pages/projects-app/lib/status-colors";
+import { sortStatusOptionsForDisplay } from "@/pages/projects-app/lib/dropdown-options";
+import { MobilePicker } from "@/pages/projects-app/components/mobile-picker";
+import { useIsMobile } from "@/pages/projects-app/hooks/use-mobile";
+
+interface PackageMatch {
+  itemId: string;
+  itemName: string;
+  packageName: string;
+  trackingNumber: string;
+  carrier: string;
+  packageStatus: string;
+  mappedStatus: string;
+  updated: boolean;
+  score: number;
+}
+
+interface MaterialsTableProps {
+  items: Item[];
+  onItemClick: (itemId: string) => void;
+  projectId: string;
+  isEditMode?: boolean;
+  selectedItems?: Set<string>;
+  onToggleSelect?: (itemId: string) => void;
+  onBatchSelect?: (itemIds: string[], selected: boolean) => void;
+  packageMatches?: Map<string, PackageMatch>;
+}
+
+export function MaterialsTable({ items: allItems, onItemClick, projectId, isEditMode = false, selectedItems = new Set(), onToggleSelect, onBatchSelect, packageMatches }: MaterialsTableProps) {
+  // PRO-303 option F: never render dropped rows (qty 0, never ordered),
+  // on desktop or mobile, even if a caller passes them in.
+  const items = allItems.filter((item) => !isDroppedItem(item));
+  const [scrollingItemId, setScrollingItemId] = useState<string | null>(null);
+  const { toast } = useToast();
+  const isMobile = useIsMobile();
+
+  const [mobilePicker, setMobilePicker] = useState<{
+    type: "status";
+    itemId: string;
+    currentValue: string | null;
+  } | null>(null);
+
+  const handleNameClick = (itemId: string, e: React.MouseEvent<HTMLParagraphElement>) => {
+    e.stopPropagation();
+    const el = e.currentTarget;
+    if (el.scrollWidth > el.clientWidth) {
+      setScrollingItemId(scrollingItemId === itemId ? null : itemId);
+    }
+  };
+
+  const { data: dropdownOptions = [] } = useQuery<DropdownOption[]>({
+    queryKey: ["/api/dropdown-options"],
+  });
+
+  const { data: commentCounts = {} } = useQuery<Record<string, number>>({
+    queryKey: ["/api/projects", projectId, "comment-counts"],
+  });
+
+  const statusOptions = sortStatusOptionsForDisplay(
+    dropdownOptions.filter(opt => opt.type === "status"),
+  );
+  const statusColorMap = new Map<string, string>();
+  statusOptions.forEach(opt => {
+    if (opt.color && COLOR_CSS_MAP[opt.color]) {
+      statusColorMap.set(opt.value.toLowerCase(), opt.color);
+    }
+  });
+  const locationOptions = dropdownOptions
+    .filter(opt => opt.type === "pickup_location" && opt.isActive)
+    .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+
+  // The desktop table (md and wider) is always editable inline; the mobile
+  // cards still require the page's Edit mode.
+  const desktopEditable = true;
+
+  const renderPickupLocation = (item: Item, editable: boolean = isEditMode) => {
+    if (!editable) return <span className="text-xs truncate">{item.pickupLocation1 || "-"}</span>;
+    const values = Array.from(new Set([
+      ...locationOptions.map(option => option.value),
+      "On-Site",
+      ...(item.pickupLocation1 ? [item.pickupLocation1] : []),
+    ]));
+    return (
+      <select
+        aria-label={`Pickup location for ${item.itemName || "item"}`}
+        value={item.pickupLocation1 || ""}
+        onClick={event => event.stopPropagation()}
+        onChange={event => updateItemMutation.mutate({
+          itemId: item.id, updates: { pickupLocation1: event.target.value },
+        })}
+        className="h-8 w-full min-w-0 rounded-md border bg-background px-1 text-xs"
+        data-testid={`select-pickup-location-${item.id}`}
+      >
+        <option value="">Not set</option>
+        {values.map(value => <option key={value} value={value}>{value}</option>)}
+      </select>
+    );
+  };
+
+  const updateItemMutation = useMutation({
+    mutationFn: async ({ itemId, updates }: { itemId: string; updates: Partial<Item> }) => {
+      return apiRequest("PATCH", `/api/items/${itemId}`, updates);
+    },
+    onMutate: async ({ itemId, updates }) => {
+      await queryClient.cancelQueries({ queryKey: ["/api/projects", projectId, "items"] });
+      const previousItems = queryClient.getQueryData<Item[]>(["/api/projects", projectId, "items"]);
+      queryClient.setQueryData<Item[]>(["/api/projects", projectId, "items"], (old) =>
+        old?.map((item) => item.id === itemId ? { ...item, ...updates } : item)
+      );
+      return { previousItems };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previousItems) {
+        queryClient.setQueryData(["/api/projects", projectId, "items"], context.previousItems);
+      }
+      toast({
+        title: "Error",
+        description: "Failed to update item",
+        variant: "destructive",
+      });
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "items"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"], exact: true });
+    },
+  });
+
+  const duplicateItemMutation = useMutation({
+    mutationFn: async (itemId: string) => {
+      return apiRequest("POST", `/api/items/${itemId}/duplicate`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "items"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"], exact: true });
+      toast({ title: "Item duplicated" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to duplicate item", variant: "destructive" });
+    },
+  });
+
+  const getReadyStatusBadge = (status: string | null) => {
+    switch (status) {
+      case "Yes":
+        return <Badge variant="secondary" className="bg-green-500/10 text-green-700 dark:text-green-400 w-[72px] justify-center">Staged</Badge>;
+      case "Taken":
+        return <Badge variant="secondary" className="bg-purple-500/10 text-purple-700 dark:text-purple-400 w-[72px] justify-center">Taken</Badge>;
+      case "N/A":
+        return <Badge variant="secondary" className="bg-gray-500/10 text-gray-700 dark:text-gray-400 w-[72px] justify-center">N/A</Badge>;
+      default:
+        return <Badge variant="secondary" className="bg-red-500/10 text-red-700 dark:text-red-400 w-[72px] justify-center">Unstaged</Badge>;
+    }
+  };
+
+  const getInstalledBadge = (status: string | null) => {
+    switch (status) {
+      case "Yes":
+        return <CheckCircle2 className="h-4 w-4 text-green-500" />;
+      case "No":
+        return <XCircle className="h-4 w-4 text-red-500" />;
+      default:
+        return <span className="text-xs text-muted-foreground">-</span>;
+    }
+  };
+
+  const getStatusBadge = (status: string | null, trackingIcon?: React.ReactNode) => {
+    const baseClass = "w-[120px] justify-center truncate gap-1";
+    const label = (text: string) => <>{trackingIcon}{text}</>;
+    if (!status || status === "-" || status === "- -") {
+      return <Badge variant="secondary" className={`bg-gray-500/10 text-gray-500 ${baseClass}`}>{label("-")}</Badge>;
+    }
+    const statusLower = status.toLowerCase();
+    const customColor = statusColorMap.get(statusLower);
+    if (customColor && COLOR_CSS_MAP[customColor]) {
+      const c = COLOR_CSS_MAP[customColor];
+      return <Badge variant="secondary" className={`${c.bg} ${c.text} ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower === "not ordered") {
+      return <Badge variant="secondary" className={`bg-gray-600/15 text-gray-600 dark:text-gray-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower === "ordered") {
+      return <Badge variant="secondary" className={`bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower.includes("out for delivery")) {
+      return <Badge variant="secondary" className={`bg-orange-500/10 text-orange-700 dark:text-orange-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower.includes("transit")) {
+      return <Badge variant="secondary" className={`bg-blue-500/10 text-blue-700 dark:text-blue-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower === "van") {
+      return <Badge variant="secondary" className={`bg-orange-500/10 text-orange-700 dark:text-orange-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower === "locker") {
+      return <Badge variant="secondary" className={`bg-lime-800/20 text-lime-800 dark:text-lime-600 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower === "on-site" || statusLower === "onsite") {
+      return <Badge variant="secondary" className={`bg-green-400/20 text-green-600 dark:text-green-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower === "client supplied") {
+      return <Badge variant="secondary" className={`bg-pink-500/15 text-pink-700 dark:text-pink-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower === "returned") {
+      return <Badge variant="secondary" className={`bg-red-500/10 text-red-700 dark:text-red-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower.includes("staple")) {
+      return <Badge variant="secondary" className={`bg-red-500/10 text-red-700 dark:text-red-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower.includes("order") || statusLower.includes("pending")) {
+      return <Badge variant="secondary" className={`bg-blue-500/10 text-blue-700 dark:text-blue-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower.includes("ship")) {
+      return <Badge variant="secondary" className={`bg-purple-500/10 text-purple-700 dark:text-purple-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower.includes("deliver") || statusLower.includes("receiv") || statusLower.includes("arrived")) {
+      return <Badge variant="secondary" className={`bg-green-500/10 text-green-700 dark:text-green-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower.includes("back") || statusLower.includes("delay") || statusLower.includes("issue")) {
+      return <Badge variant="secondary" className={`bg-red-500/10 text-red-700 dark:text-red-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    if (statusLower.includes("pick") || statusLower.includes("ready")) {
+      return <Badge variant="secondary" className={`bg-amber-500/10 text-amber-700 dark:text-amber-400 ${baseClass}`}>{label(status)}</Badge>;
+    }
+    return <Badge variant="secondary" className={`bg-gray-500/10 text-gray-700 dark:text-gray-400 ${baseClass}`}>{label(status)}</Badge>;
+  };
+
+  const getTrackingIndicator = (itemId: string, itemStatus?: string | null) => {
+    if (!itemStatus?.toLowerCase().includes("staple")) return null;
+    const match = packageMatches?.get(itemId);
+    if (!match) return null;
+    const formatStatus = (s: string) => s.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div className="inline-flex items-center shrink-0 text-green-600 dark:text-green-400" data-testid={`tracking-icon-${itemId}`}>
+            <Truck className="h-3.5 w-3.5" />
+          </div>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-[250px]">
+          <div className="text-xs space-y-1">
+            <p className="font-medium">{match.packageName}</p>
+            <p className="font-mono text-muted-foreground">{match.trackingNumber}</p>
+            <p>{match.carrier.toUpperCase()} &middot; {formatStatus(match.packageStatus)}</p>
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    );
+  };
+
+  const updateInstalledStatus = (itemId: string, installed: string) => {
+    updateItemMutation.mutate({ itemId, updates: { installed } });
+  };
+
+  const NA_STATUSES = ["couriered", "client supplied", "on-site", "onsite", "returned"];
+
+  const updateStatus = (itemId: string, newStatus: string) => {
+    const isNAStatus = NA_STATUSES.includes(newStatus.toLowerCase());
+    const updates: Record<string, any> = { lastUpdatedStatus1: newStatus };
+    if (newStatus.toLowerCase() === "couriered" &&
+        items.find(item => item.id === itemId)?.lastUpdatedStatus1?.toLowerCase() !== "couriered") {
+      updates.pickupLocation1 = "On-Site";
+    }
+    if (isNAStatus) {
+      updates.inBinReady = "N/A";
+      if (newStatus.toLowerCase() === "returned") {
+        updates.installed = "No";
+        updates.testedProvisioned = "No";
+      }
+    } else if (newStatus.toLowerCase() === "van") {
+      updates.inBinReady = "Taken";
+    } else {
+      const currentItem = items.find(i => i.id === itemId);
+      if (currentItem && NA_STATUSES.includes((currentItem.lastUpdatedStatus1 || "").toLowerCase())) {
+        updates.inBinReady = "No";
+      }
+    }
+    updateItemMutation.mutate({ itemId, updates });
+  };
+
+  const updateReadyStatus = (itemId: string, newStatus: string) => {
+    const updates: Record<string, any> = { inBinReady: newStatus };
+    if (newStatus === "Taken") {
+      updates.lastUpdatedStatus1 = "Van";
+    }
+    updateItemMutation.mutate({ itemId, updates });
+  };
+
+  const updateQtyOrdered = (itemId: string, qtyOrdered: number) => {
+    updateItemMutation.mutate({ itemId, updates: { qtyOrdered } });
+  };
+
+  const updateItemName = (itemId: string, itemName: string) => {
+    updateItemMutation.mutate({ itemId, updates: { itemName: itemName.trim() } });
+  };
+
+  return (
+    <div>
+      {/* Mobile card layout */}
+      <div className="md:hidden p-3 space-y-3">
+        {items.map((item) => {
+          const isSelected = selectedItems.has(item.id);
+          const isReturned = item.lastUpdatedStatus1?.trim().toLowerCase() === "returned";
+          return (
+            <div
+              key={item.id}
+              className={`bg-card rounded-md border transition-all ${isReturned ? "opacity-60" : ""} ${
+                isEditMode && isSelected 
+                  ? 'ring-2 ring-primary/50 border-primary/30 bg-primary/5' 
+                  : ''
+              }`}
+              data-testid={`row-item-${item.id}`}
+            >
+              {/* Item name header with view button */}
+              <div className="px-4 pt-3 pb-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-1 overflow-hidden">
+                  <div className={isEditMode ? "visible" : "invisible w-0 overflow-hidden"}>
+                    <Checkbox 
+                      checked={isSelected} 
+                      onCheckedChange={() => onToggleSelect?.(item.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      data-testid={`checkbox-item-${item.id}`}
+                    />
+                  </div>
+                  {isEditMode ? (
+                    <Input
+                      defaultValue={item.itemName || ""}
+                      className="h-8 min-w-0 text-sm font-medium"
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={(e) => {
+                        const newValue = e.target.value.trim();
+                        if (newValue !== (item.itemName || "")) {
+                          updateItemName(item.id, newValue);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.currentTarget.blur();
+                        if (e.key === "Escape") {
+                          e.currentTarget.value = item.itemName || "";
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      aria-label={`Item name for ${item.itemName || "unnamed item"}`}
+                      data-testid={`input-item-name-${item.id}`}
+                    />
+                  ) : (
+                    <p
+                      className={`text-sm font-medium ${
+                        scrollingItemId === item.id
+                          ? "animate-scroll-text whitespace-nowrap cursor-pointer"
+                          : "truncate cursor-pointer"
+                      }`}
+                      onClick={(e) => handleNameClick(item.id, e)}
+                      data-testid={`text-item-name-${item.id}`}
+                    >
+                      {item.itemName || <span className="text-muted-foreground italic">No name</span>}
+                    </p>
+                  )}
+                </div>
+                <div className={`flex items-center gap-1 shrink-0`}>
+                  {isEditMode ? (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={(e) => { e.stopPropagation(); duplicateItemMutation.mutate(item.id); }}
+                      data-testid={`button-duplicate-mobile-${item.id}`}
+                    >
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={() => onItemClick(item.id)}
+                        data-testid={`button-view-${item.id}`}
+                      >
+                        <Info className="h-4 w-4" />
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+              
+              {/* Details section */}
+              <div className="px-4 pb-3 space-y-2" onClick={!isEditMode ? (e) => e.stopPropagation() : undefined}>
+                {/* Quantities row */}
+                <div className="flex items-center gap-3 text-sm">
+                  <div className="flex items-center gap-1">
+                    <span className="text-[0.7rem] uppercase tracking-wide text-muted-foreground">REQ</span>
+                    <span className="tabular-nums font-semibold">{item.qtyRequired || 0}</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[0.7rem] uppercase tracking-wide text-muted-foreground">ORD</span>
+                    {isEditMode ? (
+                      <input
+                        type="number"
+                        min="0"
+                        defaultValue={item.qtyOrdered || 0}
+                        className="w-8 h-5 text-center tabular-nums font-semibold bg-muted border rounded text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        onClick={(e) => e.stopPropagation()}
+                        onBlur={(e) => {
+                          const newValue = parseInt(e.target.value) || 0;
+                          if (newValue !== (item.qtyOrdered || 0)) {
+                            updateQtyOrdered(item.id, newValue);
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.currentTarget.blur();
+                          }
+                        }}
+                        data-testid={`input-qty-ordered-${item.id}`}
+                      />
+                    ) : (
+                      <span className="tabular-nums font-semibold">{item.qtyOrdered || 0}</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 min-w-0">
+                    <span className="text-[0.7rem] uppercase tracking-wide text-muted-foreground shrink-0">Pickup</span>
+                    {renderPickupLocation(item, isEditMode)}
+                  </div>
+                </div>
+                
+                {/* Status & Actions row - grid for consistent column alignment */}
+                <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
+                    {/* Ready status - toggle cycle: No → Yes → Taken → No */}
+                    <button
+                      onClick={() => {
+                        if (!isEditMode) return;
+                        if (NA_STATUSES.includes((item.lastUpdatedStatus1 || "").toLowerCase())) return;
+                        const current = item.inBinReady || "No";
+                        const next = current === "No" ? "Yes" : current === "Yes" ? "Taken" : "No";
+                        updateReadyStatus(item.id, next);
+                      }}
+                      className={isEditMode && !NA_STATUSES.includes((item.lastUpdatedStatus1 || "").toLowerCase()) ? "cursor-pointer" : "cursor-default"}
+                      data-testid={`button-ready-toggle-${item.id}`}
+                    >
+                      {getReadyStatusBadge(NA_STATUSES.includes((item.lastUpdatedStatus1 || "").toLowerCase()) ? "N/A" : item.inBinReady)}
+                    </button>
+                    {/* Status */}
+                    <div className="flex items-center justify-center min-w-0">
+                      <button 
+                        className={`flex items-center gap-1 min-w-0 ${isEditMode ? "cursor-pointer" : "cursor-default"}`} 
+                        data-testid={`button-status-${item.id}`}
+                        onClick={() => {
+                          if (!isEditMode) return;
+                          setMobilePicker({ type: "status", itemId: item.id, currentValue: item.lastUpdatedStatus1 });
+                        }}
+                      >
+                        {getStatusBadge(item.lastUpdatedStatus1, getTrackingIndicator(item.id, item.lastUpdatedStatus1))}
+                      </button>
+                    </div>
+                    {/* Installed - toggle: No → Yes → No */}
+                    <button
+                      className={`flex items-center gap-1 px-1.5 py-1 rounded-sm bg-muted/50 ${isEditMode ? "cursor-pointer" : "cursor-default"}`}
+                      onClick={() => {
+                        if (!isEditMode) return;
+                        const next = item.installed === "Yes" ? "No" : "Yes";
+                        updateInstalledStatus(item.id, next);
+                      }}
+                      data-testid={`button-toggle-installed-${item.id}`}
+                    >
+                      {getInstalledBadge(item.installed)}
+                      <span className="text-xs text-muted-foreground">Installed</span>
+                    </button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop table layout */}
+      <div className="hidden md:block overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className={`w-10 ${isEditMode ? "visible" : "hidden"}`}>
+                <Checkbox
+                  checked={items.every(item => selectedItems.has(item.id)) && items.length > 0}
+                  onCheckedChange={() => {
+                    const allSelected = items.every(item => selectedItems.has(item.id));
+                    const itemIds = items.map(item => item.id);
+                    if (onBatchSelect) {
+                      onBatchSelect(itemIds, !allSelected);
+                    } else {
+                      itemIds.forEach(id => onToggleSelect?.(id));
+                    }
+                  }}
+                  data-testid="checkbox-select-all"
+                />
+              </TableHead>
+              <TableHead className="min-w-[300px]">Item Name</TableHead>
+              <TableHead className="min-w-[140px]">Model / Part #</TableHead>
+              <TableHead className="w-16 text-right">Qty Req</TableHead>
+              <TableHead className="w-16 text-right">Qty Ord</TableHead>
+              <TableHead className="w-28">Pickup Status</TableHead>
+              <TableHead className="w-32">Item Status</TableHead>
+              <TableHead className="w-24">Pickup Location</TableHead>
+              <TableHead className="w-16 text-center">Installed</TableHead>
+              <TableHead className="w-10"></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((item) => {
+              const isReturned = item.lastUpdatedStatus1?.trim().toLowerCase() === "returned";
+              return (
+              <TableRow 
+                key={item.id} 
+                className={`hover-elevate ${isReturned ? "opacity-60" : ""}`}
+                data-testid={`row-item-${item.id}`}
+              >
+                <TableCell className={isEditMode ? "visible" : "hidden"} onClick={(e) => e.stopPropagation()}>
+                  <Checkbox
+                    checked={selectedItems.has(item.id)}
+                    onCheckedChange={() => onToggleSelect?.(item.id)}
+                    data-testid={`checkbox-item-${item.id}`}
+                  />
+                </TableCell>
+                <TableCell className="font-medium">
+                  {desktopEditable ? (
+                    <Input
+                      key={`name-${item.itemName || ""}`}
+                      defaultValue={item.itemName || ""}
+                      className="h-8 min-w-[220px] text-sm font-medium"
+                      onBlur={(e) => {
+                        const newValue = e.target.value.trim();
+                        if (newValue !== (item.itemName || "")) {
+                          updateItemName(item.id, newValue);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.currentTarget.blur();
+                        if (e.key === "Escape") {
+                          e.currentTarget.value = item.itemName || "";
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      aria-label={`Item name for ${item.itemName || "unnamed item"}`}
+                      data-testid={`input-item-name-${item.id}`}
+                    />
+                  ) : (
+                    <div className="flex items-center gap-1.5 max-w-[300px]">
+                      <span className="truncate" title={item.itemName || ""}>
+                        {item.itemName || <span className="text-muted-foreground italic">No name</span>}
+                      </span>
+                    </div>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <span className="truncate text-muted-foreground text-xs" title={item.modelPartSku || ""} data-testid={`text-model-${item.id}`}>
+                    {item.modelPartSku || ""}
+                  </span>
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{item.qtyRequired || 0}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {desktopEditable ? (
+                    <Input
+                      type="number"
+                      min="0"
+                      key={`qty-${item.qtyOrdered || 0}`}
+                      defaultValue={item.qtyOrdered || 0}
+                      className="h-8 w-16 ml-auto text-right tabular-nums"
+                      onBlur={(e) => {
+                        const newValue = Math.max(0, parseInt(e.target.value, 10) || 0);
+                        e.target.value = String(newValue);
+                        if (newValue !== (item.qtyOrdered || 0)) {
+                          updateQtyOrdered(item.id, newValue);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.currentTarget.blur();
+                        if (e.key === "Escape") {
+                          e.currentTarget.value = String(item.qtyOrdered || 0);
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      aria-label={`Quantity ordered for ${item.itemName || "unnamed item"}`}
+                      data-testid={`input-qty-ordered-${item.id}`}
+                    />
+                  ) : (
+                    item.qtyOrdered || 0
+                  )}
+                </TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  {NA_STATUSES.includes((item.lastUpdatedStatus1 || "").toLowerCase()) ? (
+                    <span data-testid={`button-toggle-ready-${item.id}`}>
+                      {getReadyStatusBadge("N/A")}
+                    </span>
+                  ) : (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild disabled={!desktopEditable}>
+                      <button
+                        className={desktopEditable ? "cursor-pointer" : "cursor-default"}
+                        onClick={(e) => !desktopEditable && e.preventDefault()}
+                        data-testid={`button-toggle-ready-${item.id}`}
+                      >
+                        {getReadyStatusBadge(item.inBinReady)}
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuItem 
+                        onClick={() => updateReadyStatus(item.id, "No")}
+                        data-testid={`menu-ready-${item.id}-not-ready`}
+                      >
+                        <XCircle className="h-4 w-4 mr-2 text-red-500" />
+                        Unstaged
+                      </DropdownMenuItem>
+                      <DropdownMenuItem 
+                        onClick={() => updateReadyStatus(item.id, "Yes")}
+                        data-testid={`menu-ready-${item.id}-ready`}
+                      >
+                        <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
+                        Staged
+                      </DropdownMenuItem>
+                      <DropdownMenuItem 
+                        onClick={() => updateReadyStatus(item.id, "Taken")}
+                        data-testid={`menu-ready-${item.id}-taken`}
+                      >
+                        <CheckCircle2 className="h-4 w-4 mr-2 text-purple-500" />
+                        Taken
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  )}
+                </TableCell>
+
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-1.5">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild disabled={!desktopEditable}>
+                        <button 
+                          className={desktopEditable ? "cursor-pointer" : "cursor-default"} 
+                          onClick={(e) => !desktopEditable && e.preventDefault()}
+                          data-testid={`button-status-${item.id}`}
+                        >
+                          {getStatusBadge(item.lastUpdatedStatus1, getTrackingIndicator(item.id, item.lastUpdatedStatus1))}
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        {statusOptions.map((opt) => (
+                          <DropdownMenuItem 
+                            key={opt.id} 
+                            onClick={() => updateStatus(item.id, opt.value)}
+                            data-testid={`menu-status-${item.id}-${opt.value}`}
+                          >
+                            {opt.value}
+                          </DropdownMenuItem>
+                        ))}
+                        <DropdownMenuItem 
+                          onClick={() => updateStatus(item.id, "")}
+                          className="text-muted-foreground"
+                          data-testid={`menu-status-${item.id}-clear`}
+                        >
+                          Clear
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <div className="px-2 py-1.5">
+                          <Input
+                            placeholder="Custom status..."
+                            className="h-8 text-sm"
+                            onClick={(e) => e.stopPropagation()}
+                            onKeyDown={(e) => {
+                              e.stopPropagation();
+                              if (e.key === 'Enter') {
+                                const value = e.currentTarget.value.trim();
+                                if (value) {
+                                  updateStatus(item.id, value);
+                                  e.currentTarget.value = '';
+                                }
+                              }
+                            }}
+                            data-testid={`input-custom-status-desktop-${item.id}`}
+                          />
+                        </div>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </TableCell>
+                <TableCell onClick={event => event.stopPropagation()}>
+                  {renderPickupLocation(item, desktopEditable)}
+                </TableCell>
+                <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild disabled={!desktopEditable}>
+                      <button
+                        className={desktopEditable ? "cursor-pointer" : "cursor-default"}
+                        onClick={(e) => !desktopEditable && e.preventDefault()}
+                        data-testid={`button-toggle-installed-${item.id}`}
+                      >
+                        {getInstalledBadge(item.installed)}
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem 
+                        onClick={() => updateInstalledStatus(item.id, "No")}
+                        data-testid={`menu-installed-${item.id}-no`}
+                      >
+                        <XCircle className="h-4 w-4 mr-2 text-red-500" />
+                        Not Installed
+                      </DropdownMenuItem>
+                      <DropdownMenuItem 
+                        onClick={() => updateInstalledStatus(item.id, "Yes")}
+                        data-testid={`menu-installed-${item.id}-yes`}
+                      >
+                        <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
+                        Installed
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
+                <TableCell onClick={(e) => e.stopPropagation()}>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" data-testid={`button-item-menu-${item.id}`}>
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => onItemClick(item.id)}>
+                        <Info className="h-4 w-4 mr-2" />
+                        View Details
+                      </DropdownMenuItem>
+                      {isEditMode && (
+                        <DropdownMenuItem 
+                          onClick={() => duplicateItemMutation.mutate(item.id)}
+                          data-testid={`button-duplicate-${item.id}`}
+                        >
+                          <Copy className="h-4 w-4 mr-2" />
+                          Duplicate
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </TableCell>
+              </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+
+      {mobilePicker?.type === "status" && (
+        <MobilePicker
+          open={true}
+          onOpenChange={(open) => !open && setMobilePicker(null)}
+          title="Status"
+          value={mobilePicker.currentValue}
+          options={[
+            ...statusOptions.map((opt) => ({
+              label: opt.value,
+              value: opt.value,
+            })),
+            { label: "Clear", value: "", className: "text-muted-foreground" },
+          ]}
+          onSelect={(value) => {
+            updateStatus(mobilePicker!.itemId, value);
+          }}
+        />
+      )}
+
+    </div>
+  );
+}

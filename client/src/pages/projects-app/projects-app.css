@@ -1,0 +1,31 @@
+/* Projects module: the app's own classes from its index.css (the rest of its theme is ProTech OS's). */
+@keyframes scroll-text {
+  0% {
+    transform: translateX(0);
+  }
+  5% {
+    transform: translateX(0);
+  }
+  45% {
+    transform: translateX(calc(-100% + 200px));
+  }
+  55% {
+    transform: translateX(calc(-100% + 200px));
+  }
+  95% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.animate-scroll-text {
+  display: inline-block;
+  animation: scroll-text 5s ease-in-out forwards;
+}
+
+@media (max-width: 640px) {
+  .mobile-hide-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+  .mobile-hide-scrollbar::-webkit-scrollbar { display: none; }
+}

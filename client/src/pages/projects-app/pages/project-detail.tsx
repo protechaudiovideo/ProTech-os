@@ -1,0 +1,1653 @@
+import { useParams, Link, useLocation } from "wouter";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/pages/projects-app/components/ui/card";
+import { Checkbox } from "@/pages/projects-app/components/ui/checkbox";
+import { Button } from "@/pages/projects-app/components/ui/button";
+import { Badge } from "@/pages/projects-app/components/ui/badge";
+import { Input } from "@/pages/projects-app/components/ui/input";
+import { Skeleton } from "@/pages/projects-app/components/ui/skeleton";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from "@/pages/projects-app/components/ui/dropdown-menu";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/pages/projects-app/components/ui/collapsible";
+import { 
+  ArrowLeft, 
+  Search, 
+  MoreHorizontal, 
+  FileDown, 
+  Copy, 
+  Archive, 
+  Trash2,
+  Package,
+  HelpCircle,
+  CheckCircle2,
+  Wrench,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  Check,
+  ChevronsUpDown,
+  Pencil,
+  X,
+  XCircle,
+  ClipboardList,
+  RefreshCw,
+  MapPin,
+  FileText,
+  CalendarSearch,
+  Filter,
+  Loader2,
+  Sparkles,
+  Camera,
+  ExternalLink,
+} from "lucide-react";
+import { Textarea } from "@/pages/projects-app/components/ui/textarea";
+import { createPortal } from "react-dom";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/pages/projects-app/components/ui/alert-dialog";
+import type { Project, Item, ProjectWithStats, DropdownOption } from "@shared/schema/projects";
+import { ItemDrawer } from "@/pages/projects-app/components/item-drawer";
+import { MaterialsTable } from "@/pages/projects-app/components/materials-table";
+import { DeviceSummaryList } from "@/pages/projects-app/components/device-summary";
+import { ProjectDocuments } from "@/pages/projects-app/components/project-documents";
+import { ProjectContactDetails } from "@/pages/projects-app/components/project-contact-details";
+import { ProjectWifiDetails } from "@/pages/projects-app/components/project-wifi-details";
+import { FormattedScope } from "@/pages/projects-app/components/formatted-scope";
+import { TechnicianChecklist } from "@/pages/projects-app/components/technician-checklist";
+import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
+import { aggregateDeviceSummaries, filterDeviceSummaries } from "@/pages/projects-app/lib/device-summary";
+import { sortStatusOptionsForDisplay } from "@/pages/projects-app/lib/dropdown-options";
+import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { projectPaths } from "@/pages/projects-app/lib/project-urls";
+import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
+import { visibleProjectItems } from "@shared/projects/item-visibility";
+
+export default function ProjectDetail() {
+  const { id: routeId } = useParams<{ id: string }>();
+  const [, navigate] = useLocation();
+  const { data: projects, isLoading, isError } = useQuery<ProjectWithStats[]>({
+    queryKey: ["/api/projects"],
+  });
+  const paths = projectPaths(projects || []);
+  const resolved = useRef<{ route: string; id: string } | undefined>(undefined);
+  const project = projects?.find(p => p.id === routeId)
+    || projects?.find(p => paths.get(p.id) === `/projects/${routeId}`)
+    || (resolved.current?.route === routeId
+      ? projects?.find(p => p.id === resolved.current?.id) : undefined);
+  if (project) resolved.current = { route: routeId, id: project.id };
+  const canonicalPath = project ? paths.get(project.id) : undefined;
+  useEffect(() => {
+    if (canonicalPath && canonicalPath !== `/projects/${routeId}`) {
+      navigate(canonicalPath, { replace: true });
+    }
+  }, [canonicalPath, routeId, navigate]);
+  if (isLoading) return <div className="p-6">Loading project…</div>;
+  if (isError) return <div className="p-6">Could not load the project. Please refresh to try again.</div>;
+  if (!project) return <div className="p-6">Project not found. <Link href="/">Back to projects</Link></div>;
+  return <ProjectDetailContent key={project.id} id={project.id} />;
+}
+
+function ProjectDetailContent({ id }: { id: string }) {
+  const [, navigate] = useLocation();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [isCreatingItem, setIsCreatingItem] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [activeFilter, setActiveFilter] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const [itemView, setItemView] = useState<"system" | "devices">("system");
+  const [scopeOpen, setScopeOpen] = useState(false);
+  const [editingScope, setEditingScope] = useState(false);
+  const [scopeText, setScopeText] = useState("");
+  const [renamingGroup, setRenamingGroup] = useState<{ field: "system" | "location"; oldValue: string } | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [editingName, setEditingName] = useState(false);
+  const [nameText, setNameText] = useState("");
+  const { toast } = useToast();
+  const { features, isLoading: featureSettingsLoading } = useFeatureSettings();
+  const packageSyncReady = Boolean(features);
+  const packageSyncEnabled = Boolean(features?.package_sync);
+  const calendarSyncEnabled = Boolean(features?.calendar_sync);
+  const exportsEnabled = Boolean(features?.exports);
+  const aiScopeFormattingEnabled = Boolean(features?.ai_scope_formatting);
+
+  const formatScopeMutation = useMutation({
+    mutationFn: async (scope: string) => {
+      if (!aiScopeFormattingEnabled) throw new Error("AI scope formatting is disabled in Settings.");
+      const response = await apiRequest("POST", `/api/projects/${id}/format-scope`, { scope });
+      return response.json() as Promise<{ formatted: string }>;
+    },
+    onSuccess: ({ formatted }) => {
+      setScopeText(formatted);
+      toast({
+        title: "Scope formatted",
+        description: "Review the formatted scope, then save when it looks right.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Could not format scope",
+        description: error.message || "Try again in a moment.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const toggleSelect = (itemId: string) => {
+    setSelectedItems(prev => {
+      const newSelected = new Set(prev);
+      if (newSelected.has(itemId)) {
+        newSelected.delete(itemId);
+      } else {
+        newSelected.add(itemId);
+      }
+      return newSelected;
+    });
+  };
+
+  const batchSelect = (itemIds: string[], selected: boolean) => {
+    setSelectedItems(prev => {
+      const newSelected = new Set(prev);
+      itemIds.forEach(id => {
+        if (selected) newSelected.add(id);
+        else newSelected.delete(id);
+      });
+      return newSelected;
+    });
+  };
+
+  const [showFloatingBar, setShowFloatingBar] = useState(false);
+  const [isBarActive, setIsBarActive] = useState(false);
+  const [bulkMenuOpen, setBulkMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (isEditMode) {
+      setShowFloatingBar(true);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setIsBarActive(true);
+        });
+      });
+    } else {
+      setIsBarActive(false);
+      const timer = setTimeout(() => setShowFloatingBar(false), 300);
+      return () => clearTimeout(timer);
+    }
+  }, [isEditMode]);
+
+  const exitEditMode = () => {
+    setIsEditMode(false);
+    setSelectedItems(new Set());
+    setBulkMenuOpen(false);
+  };
+
+  const changeItemView = (view: "system" | "devices") => {
+    if (view === "devices") {
+      exitEditMode();
+      setSelectedItemId(null);
+    }
+    setItemView(view);
+  };
+
+  const deleteItemsMutation = useMutation({
+    mutationFn: async (itemIds: string[]) => {
+      const count = itemIds.length;
+      await Promise.all(itemIds.map(itemId => apiRequest("DELETE", `/api/items/${itemId}`)));
+      return count;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", id, "items"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      setSelectedItems(new Set());
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete items",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteProjectMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("DELETE", `/api/projects/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      navigate("/");
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete project. You may not have permission.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateProjectMutation = useMutation({
+    mutationFn: async (updates: Partial<Project>) => {
+      return apiRequest("PATCH", `/api/projects/${id}`, updates);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", id, "technician-checklist"] });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update project.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const duplicateProjectMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/projects/${id}/duplicate`);
+      return response.json();
+    },
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      navigate(`/projects/${data.id}`);
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to duplicate project.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const exportToCSV = () => {
+    if (!exportsEnabled) {
+      toast({
+        title: "Exports are disabled",
+        description: "An administrator can enable exports from Settings.",
+      });
+      return;
+    }
+    if (!items || items.length === 0) {
+      toast({
+        title: "No items",
+        description: "There are no items to export.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const headers = ["Item Name", "System", "Qty Required", "Qty Ordered", "Cost", "Extended Cost", "Item Status", "Pickup Status", "Installed", "Vendor", "Pickup Location"];
+    const csvContent = [
+      headers.join(","),
+      ...items.map(item => [
+        `"${(item.itemName || "").replace(/"/g, '""')}"`,
+        `"${item.system || ""}"`,
+        item.qtyRequired || 0,
+        item.qtyOrdered || 0,
+        item.costPerUnit || 0,
+        item.extendedCost || 0,
+        `"${item.lastUpdatedStatus1 || ""}"`,
+        item.inBinReady || "No",
+        item.installed || "No",
+        `"${item.vendor || ""}"`,
+        `"${item.pickupLocation1 || ""}"`
+      ].join(","))
+    ].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${project?.name || "project"}-items.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const markComplete = () => {
+    updateProjectMutation.mutate({ status: "Complete" });
+  };
+
+  const markActive = () => {
+    updateProjectMutation.mutate({ status: "Active" });
+  };
+
+  const archiveProject = () => {
+    updateProjectMutation.mutate({ status: "Archived" });
+  };
+
+  const { data: project, isLoading: projectLoading } = useQuery<ProjectWithStats>({
+    queryKey: ["/api/projects", id],
+  });
+
+  const { data: items, isLoading: itemsLoading } = useQuery<Item[]>({
+    queryKey: ["/api/projects", id, "items"],
+    enabled: !!id,
+  });
+
+  const { data: dropdownOptions = [] } = useQuery<DropdownOption[]>({
+    queryKey: ["/api/dropdown-options"],
+  });
+
+  interface PackageMatch {
+    itemId: string;
+    itemName: string;
+    packageName: string;
+    trackingNumber: string;
+    carrier: string;
+    packageStatus: string;
+    mappedStatus: string;
+    updated: boolean;
+    score: number;
+  }
+
+  const refreshScopeMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/projects/${id}/refresh-scope-from-dtools`);
+      return res.json() as Promise<{ changed: boolean; message?: string }>;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", id, "technician-checklist"] });
+      toast({
+        title: data.changed ? "Scope refreshed" : "Scope unchanged",
+        description: data.message,
+      });
+    },
+    onError: (error: Error) => {
+      const raw = error?.message || "";
+      let description = "Could not refresh the scope from D-Tools.";
+      try {
+        const body = JSON.parse(raw.slice(raw.indexOf(":") + 1));
+        if (typeof body?.message === "string") description = body.message;
+      } catch {}
+      toast({ title: "Refresh failed", description, variant: "destructive" });
+    },
+  });
+
+  const syncCalendarMutation = useMutation({
+    mutationFn: async () => {
+      if (!calendarSyncEnabled) throw new Error("Calendar sync is disabled in Settings.");
+      const res = await apiRequest("POST", `/api/projects/${id}/sync-calendar`);
+      return res.json() as Promise<{ found: boolean; eventTitle?: string; message?: string }>;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      toast({
+        title: data.found ? "Client info found" : "No match found",
+        description: data.found
+          ? `Pulled client details from calendar event "${data.eventTitle}"`
+          : data.message || "No matching calendar event with client details",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Calendar sync failed",
+        description: error?.message || "Could not check Google Calendar",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const syncPackagesMutation = useMutation({
+    mutationFn: async () => {
+      if (!packageSyncEnabled) throw new Error("Package sync is disabled in Settings.");
+      const res = await apiRequest("POST", `/api/projects/${id}/sync-packages`);
+      return res.json() as Promise<{ matches: PackageMatch[]; synced: number; disabled?: boolean; message?: string }>;
+    },
+    onSuccess: (data) => {
+      if (data.disabled) {
+        toast({
+          title: "Package sync is off",
+          description: data.message || "Enable Package Tracker sync in Settings to run it.",
+        });
+        return;
+      }
+      if (data.synced > 0) {
+        queryClient.invalidateQueries({ queryKey: ["/api/projects", id, "items"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/projects", id] });
+        queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+        toast({
+          title: "Packages synced",
+          description: `${data.synced} item${data.synced === 1 ? "" : "s"} updated from package tracker`,
+        });
+      }
+      setPackageMatches(data.matches);
+    },
+    onError: () => {
+      hasSynced.current = null;
+    },
+  });
+
+  const [packageMatches, setPackageMatches] = useState<PackageMatch[]>([]);
+  const hasSynced = useRef<string | null>(null);
+
+  const packageMatchMap = new Map<string, PackageMatch>();
+  for (const m of packageMatches) {
+    packageMatchMap.set(m.itemId, m);
+  }
+
+  useEffect(() => {
+    if (id && hasSynced.current !== id) {
+      setPackageMatches([]);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    if (packageSyncReady && packageSyncEnabled && id && items && items.length > 0 && hasSynced.current !== id && !syncPackagesMutation.isPending) {
+      hasSynced.current = id;
+      syncPackagesMutation.mutate();
+    }
+  }, [id, items?.length, packageSyncReady, packageSyncEnabled]);
+
+  const statusOptions = sortStatusOptionsForDisplay(
+    dropdownOptions.filter(opt => opt.type === "status" && opt.isActive),
+  );
+  const pickupLocationOptions = dropdownOptions.filter(opt => opt.type === "pickup_location" && opt.isActive);
+
+  const bulkUpdateMutation = useMutation({
+    mutationFn: async ({ itemIds, updates }: { itemIds: string[]; updates: Partial<Item> }) => {
+      await Promise.all(itemIds.map(itemId => 
+        apiRequest("PATCH", `/api/items/${itemId}`, updates)
+      ));
+      return itemIds.length;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", id, "items"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to update items",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const renameGroupMutation = useMutation({
+    mutationFn: async ({ field, oldValue, newValue }: { field: "system" | "location"; oldValue: string; newValue: string }) => {
+      const res = await apiRequest("PATCH", `/api/projects/${id}/rename-group`, { field, oldValue, newValue });
+      return res.json();
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", id, "items"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects", id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      setRenamingGroup(null);
+      setRenameValue("");
+      toast({
+        title: "Renamed",
+        description: `${variables.field === "system" ? "System" : "Location"} renamed to "${variables.newValue}"`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to rename group",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const startRename = (field: "system" | "location", oldValue: string) => {
+    setRenamingGroup({ field, oldValue });
+    setRenameValue(oldValue === "General" || oldValue === "Uncategorized" ? "" : oldValue);
+  };
+
+  const submitRename = () => {
+    if (!renamingGroup || !renameValue.trim()) return;
+    if (renameValue.trim() === renamingGroup.oldValue) {
+      setRenamingGroup(null);
+      return;
+    }
+    renameGroupMutation.mutate({
+      field: renamingGroup.field,
+      oldValue: renamingGroup.oldValue,
+      newValue: renameValue.trim(),
+    });
+  };
+
+  const toTitleCase = (str: string) => {
+    return str.toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase());
+  };
+
+  // PRO-303 option F: dropped rows (qty 0, never ordered) are hidden like
+  // placeholder rows, so search and status filters never show them.
+  const { visible: projectItems, droppedCount: droppedHiddenCount } = visibleProjectItems(items || []);
+  const droppedRowsNote = droppedHiddenCount > 0 ? (
+    <p className="text-xs text-muted-foreground" data-testid="text-dropped-rows-hidden">
+      {droppedHiddenCount} dropped rows hidden (qty 0, never ordered)
+    </p>
+  ) : null;
+
+  const filteredItems = projectItems.filter((item) => {
+    const searchLower = searchQuery.toLowerCase();
+    const statusVal = item.lastUpdatedStatus1?.toLowerCase() || "";
+    const statusMatches = statusVal === searchLower || statusVal.startsWith(searchLower + " ") || statusVal.startsWith(searchLower + "/");
+    const matchesSearch = (
+      item.itemName?.toLowerCase().includes(searchLower) ||
+      item.system?.toLowerCase().includes(searchLower) ||
+      item.vendor?.toLowerCase().includes(searchLower) ||
+      statusMatches ||
+      item.pickupLocation1?.toLowerCase().includes(searchLower)
+    );
+    if (!matchesSearch) return false;
+    if (statusFilter && statusVal !== statusFilter.toLocaleLowerCase()) return false;
+    
+    if (activeFilter === "not-ready") {
+      return item.inBinReady !== "Yes" && item.inBinReady !== "N/A" && item.installed !== "Yes";
+    }
+    if (activeFilter === "ready") {
+      return item.inBinReady === "Yes";
+    }
+    if (activeFilter === "installed") {
+      return item.installed === "Yes";
+    }
+    return true;
+  });
+
+  const deviceSummaries = filterDeviceSummaries(
+    aggregateDeviceSummaries(projectItems),
+    searchQuery,
+    activeFilter,
+    statusFilter,
+  );
+  const hasVisibleItems = itemView === "devices"
+    ? deviceSummaries.length > 0
+    : filteredItems.length > 0;
+
+  // Group items first by location, then by system within each location
+  const groupedByLocationAndSystem = filteredItems.reduce((acc, item) => {
+    const location = item.location || "General";
+    const system = item.system || "Uncategorized";
+    if (!acc[location]) acc[location] = {};
+    if (!acc[location][system]) acc[location][system] = [];
+    acc[location][system].push(item);
+    return acc;
+  }, {} as Record<string, Record<string, Item[]>>);
+
+  // Sort locations alphabetically, with "General" at the end
+  const sortedLocations = Object.keys(groupedByLocationAndSystem).sort((a, b) => {
+    if (a === "General") return 1;
+    if (b === "General") return -1;
+    return a.localeCompare(b);
+  });
+
+  const systemOrder = ["Network", "Audio & Video", "Security", "Lighting", "Returns", "Sundries", "Uncategorized"];
+  
+  // For backwards compatibility, create flat groupedItems for legacy code
+  const groupedItems = filteredItems.reduce((acc, item) => {
+    const system = item.system || "Uncategorized";
+    if (!acc[system]) acc[system] = [];
+    acc[system].push(item);
+    return acc;
+  }, {} as Record<string, Item[]>);
+
+  const sortedGroups = Object.keys(groupedItems).sort((a, b) => {
+    const aIndex = systemOrder.indexOf(a);
+    const bIndex = systemOrder.indexOf(b);
+    if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);
+    if (aIndex === -1) return 1;
+    if (bIndex === -1) return -1;
+    return aIndex - bIndex;
+  });
+  
+  // Create flat list of all groups for expand/collapse: "location|system" format
+  const allGroupKeys: string[] = [];
+  sortedLocations.forEach(location => {
+    const systems = Object.keys(groupedByLocationAndSystem[location]).sort((a, b) => {
+      const aIndex = systemOrder.indexOf(a);
+      const bIndex = systemOrder.indexOf(b);
+      if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);
+      if (aIndex === -1) return 1;
+      if (bIndex === -1) return -1;
+      return aIndex - bIndex;
+    });
+    systems.forEach(system => {
+      allGroupKeys.push(`${location}|${system}`);
+    });
+  });
+
+  const toggleGroup = (group: string) => {
+    const newExpanded = new Set(expandedGroups);
+    if (newExpanded.has(group)) {
+      newExpanded.delete(group);
+    } else {
+      newExpanded.add(group);
+    }
+    setExpandedGroups(newExpanded);
+  };
+
+  const expandAll = () => {
+    setExpandedGroups(new Set(allGroupKeys));
+  };
+
+  const collapseAll = () => {
+    setExpandedGroups(new Set());
+  };
+
+  const [hasInitiallyExpanded, setHasInitiallyExpanded] = useState(false);
+  if (!hasInitiallyExpanded && allGroupKeys.length > 0) {
+    setExpandedGroups(new Set(allGroupKeys));
+    setHasInitiallyExpanded(true);
+  }
+
+  if (projectLoading) {
+    return (
+      <div className="flex-1 overflow-auto p-6">
+        <div className="max-w-7xl mx-auto space-y-6">
+          <Skeleton className="h-8 w-64" />
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <Skeleton key={i} className="h-24" />
+            ))}
+          </div>
+          <Skeleton className="h-96" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!project) {
+    return (
+      <div className="flex-1 flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <Package className="h-12 w-12 text-muted-foreground mx-auto" />
+          <h2 className="text-xl font-semibold">Project not found</h2>
+          <Link href="/">
+            <Button>Back to Dashboard</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const stats = [
+    { label: "Total", value: project.totalItems, icon: Package, color: "text-primary", filter: "total" },
+    { label: "Unstaged", value: project.unaccountedItems, icon: HelpCircle, color: "text-orange-500", filter: "not-ready" },
+    { label: "Staged", value: project.readyItems, icon: CheckCircle2, color: "text-green-500", filter: "ready" },
+    { label: "Installed", value: project.installedItems, icon: Wrench, color: "text-blue-500", filter: "installed" },
+  ];
+
+  const handleFilterClick = (filter: string) => {
+    if (activeFilter === filter) {
+      setActiveFilter(null);
+    } else {
+      setActiveFilter(filter);
+      expandAll();
+    }
+  };
+
+  return (
+      <div className="flex-1 overflow-auto overflow-x-hidden">
+        <div className="p-6 max-w-7xl mx-auto space-y-6 min-w-0">
+        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+          <div className="min-w-0 w-full space-y-1">
+            <div className="flex items-center gap-2">
+              <Link href="/">
+                <Button variant="ghost" size="icon" data-testid="button-back">
+                  <ArrowLeft className="h-4 w-4" />
+                </Button>
+              </Link>
+              {editingName ? (
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={nameText}
+                    onChange={(e) => setNameText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        const trimmed = nameText.trim();
+                        if (trimmed && trimmed !== project.name) {
+                          updateProjectMutation.mutate({ name: trimmed });
+                        }
+                        setEditingName(false);
+                      } else if (e.key === "Escape") {
+                        setEditingName(false);
+                      }
+                    }}
+                    autoFocus
+                    className="text-2xl font-semibold tracking-tight h-auto py-1 max-w-md"
+                    data-testid="input-project-name"
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => {
+                      const trimmed = nameText.trim();
+                      if (trimmed && trimmed !== project.name) {
+                        updateProjectMutation.mutate({ name: trimmed });
+                      }
+                      setEditingName(false);
+                    }}
+                    data-testid="button-save-project-name"
+                  >
+                    <Check className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setEditingName(false)}
+                    data-testid="button-cancel-project-name"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <h1 className="text-2xl font-semibold tracking-tight" data-testid="text-project-name">
+                    {project.name}
+                  </h1>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground"
+                    onClick={() => {
+                      setNameText(project.name);
+                      setEditingName(true);
+                    }}
+                    data-testid="button-edit-project-name"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Badge variant="secondary">{project.status}</Badge>
+                </>
+              )}
+            </div>
+            {project.siteAddress && (
+              <div className="ml-11 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-sm text-muted-foreground">
+                  {project.siteAddress && (
+                    <span className="flex items-center gap-1" data-testid="text-client-address">
+                      <MapPin className="h-3.5 w-3.5 shrink-0" />
+                      {project.siteAddress}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+            <ProjectContactDetails key={project.id} project={project} />
+            <div className="ml-11 pt-2" data-testid="section-company-cam">
+              {project.companyCamUrl ? (
+                <Button asChild size="sm" variant="outline" className="gap-2">
+                  <a
+                    href={project.companyCamUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="link-company-cam"
+                  >
+                    <Camera className="h-4 w-4" />
+                    CompanyCam Photos
+                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
+                  </a>
+                </Button>
+              ) : (
+                <span className="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="text-company-cam-missing">
+                  <Camera className="h-3.5 w-3.5" />
+                  CompanyCam link not added yet
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <ProjectWifiDetails key={`wifi-${project.id}`} project={project} />
+
+        <Collapsible open={scopeOpen} onOpenChange={setScopeOpen}>
+          <div className="flex items-center gap-2">
+            <CollapsibleTrigger asChild>
+              <Button variant="ghost" size="sm" className="gap-1 px-2 h-8 text-muted-foreground" data-testid="button-toggle-scope">
+                {scopeOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                <FileText className="h-3.5 w-3.5" />
+                <span className="text-xs font-medium">Scope of Work</span>
+              </Button>
+            </CollapsibleTrigger>
+          </div>
+          <CollapsibleContent>
+            <Card className="mt-2">
+              <CardContent className="pt-4 pb-3">
+                {project.dtoolsProjectId ? (
+                  <div className="space-y-2" data-testid="text-scope-of-work">
+                    {project.scopeOfWork ? (
+                      <FormattedScope value={project.scopeOfWork} />
+                    ) : (
+                      <p className="text-sm text-muted-foreground italic">No scope of work from D-Tools yet.</p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 justify-end">
+                      <span className="text-xs text-muted-foreground">Scope of work comes from D-Tools.</span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => refreshScopeMutation.mutate()}
+                        disabled={refreshScopeMutation.isPending}
+                        data-testid="button-refresh-scope-dtools"
+                      >
+                        {refreshScopeMutation.isPending ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <RefreshCw className="mr-2 h-4 w-4" />
+                        )}
+                        {refreshScopeMutation.isPending ? "Refreshing…" : "Refresh scope from D-Tools"}
+                      </Button>
+                    </div>
+                  </div>
+                ) : editingScope ? (
+                  <div className="space-y-2">
+                    <Textarea
+                      value={scopeText}
+                      onChange={(e) => setScopeText(e.target.value)}
+                      placeholder="Enter scope of work details..."
+                      className="min-h-[120px] text-sm"
+                      data-testid="input-scope-of-work"
+                    />
+                    <div className="flex flex-wrap gap-2 justify-end">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => formatScopeMutation.mutate(scopeText)}
+                        disabled={featureSettingsLoading || !aiScopeFormattingEnabled || !scopeText.trim() || formatScopeMutation.isPending}
+                        title={aiScopeFormattingEnabled ? "Clean up spacing, headings and bullets without changing wording" : "AI scope formatting is disabled in Settings"}
+                        data-testid="button-format-scope"
+                      >
+                        {formatScopeMutation.isPending ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Sparkles className="mr-2 h-4 w-4" />
+                        )}
+                        {formatScopeMutation.isPending ? "Formatting…" : "Auto Format"}
+                      </Button>
+                      {!aiScopeFormattingEnabled && !featureSettingsLoading && (
+                        <span className="self-center text-xs text-muted-foreground">
+                          AI scope formatting is disabled in Settings.
+                        </span>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setEditingScope(false);
+                          setScopeText(project?.scopeOfWork || "");
+                        }}
+                        data-testid="button-cancel-scope"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          updateProjectMutation.mutate({ scopeOfWork: scopeText || null } as Partial<Project>);
+                          setEditingScope(false);
+                        }}
+                        disabled={updateProjectMutation.isPending}
+                        data-testid="button-save-scope"
+                      >
+                        Save
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className="cursor-pointer group min-h-[40px] rounded-md p-2 -m-2"
+                    onClick={() => {
+                      setScopeText(project?.scopeOfWork || "");
+                      setEditingScope(true);
+                    }}
+                    data-testid="text-scope-of-work"
+                  >
+                    {project?.scopeOfWork ? (
+                      <FormattedScope value={project.scopeOfWork} />
+                    ) : (
+                      <p className="text-sm text-muted-foreground italic">Click to add scope of work...</p>
+                    )}
+                    <Pencil className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 float-right mt-1" />
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </CollapsibleContent>
+        </Collapsible>
+
+        <TechnicianChecklist projectId={id} scopeOfWork={project.scopeOfWork} />
+
+        <ProjectDocuments projectId={id || ""} />
+
+        <div className="grid gap-2 grid-cols-4 w-full min-w-0">
+          {stats.map((stat) => (
+            <button
+              key={stat.label}
+              onClick={() => handleFilterClick(stat.filter)}
+              className={`flex flex-col items-center justify-center p-2 rounded-md border transition-all hover-elevate ${
+                activeFilter === stat.filter 
+                  ? "ring-2 ring-primary bg-primary/5" 
+                  : "bg-card"
+              }`}
+              data-testid={`button-filter-${stat.filter}`}
+            >
+              <stat.icon className={`h-4 w-4 ${stat.color}`} />
+              <span className="text-lg font-bold tabular-nums" data-testid={`text-stat-${stat.label.toLowerCase().replace(/\s+/g, '-')}`}>
+                {stat.value}
+              </span>
+              <span className="text-[10px] text-muted-foreground">{stat.label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <div className="relative hidden md:block">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                placeholder="Search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9"
+                data-testid="input-search-items-desktop"
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="relative"
+                  title="Filter item view"
+                  aria-label="Filter item view"
+                  data-testid="button-item-view-filter"
+                >
+                  <Filter className="h-4 w-4" />
+                  {statusFilter && (
+                    <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" />
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem onClick={() => changeItemView("system")} data-testid="menu-item-view-system">
+                  <Check className={`h-4 w-4 mr-2 ${itemView === "system" ? "opacity-100" : "opacity-0"}`} />
+                  Room / System
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => changeItemView("devices")} data-testid="menu-item-view-devices">
+                  <Check className={`h-4 w-4 mr-2 ${itemView === "devices" ? "opacity-100" : "opacity-0"}`} />
+                  All Devices
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Status</DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => setStatusFilter(null)} data-testid="menu-status-all">
+                  <Check className={`h-4 w-4 mr-2 ${statusFilter === null ? "opacity-100" : "opacity-0"}`} />
+                  All statuses
+                </DropdownMenuItem>
+                {statusOptions.map((option) => (
+                  <DropdownMenuItem
+                    key={option.id}
+                    onClick={() => setStatusFilter(option.value)}
+                    data-testid={`menu-status-${option.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+                  >
+                    <Check className={`h-4 w-4 mr-2 ${statusFilter === option.value ? "opacity-100" : "opacity-0"}`} />
+                    {option.value}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {(!packageSyncReady || packageSyncEnabled) && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => syncPackagesMutation.mutate()}
+                disabled={!packageSyncReady || !packageSyncEnabled || syncPackagesMutation.isPending}
+                title={
+                  featureSettingsLoading
+                    ? "Checking Package Tracker sync setting"
+                    : packageSyncReady && packageSyncEnabled
+                      ? "Sync with Package Tracker"
+                      : "Package sync is disabled in Settings"
+                }
+                data-testid="button-sync-packages"
+              >
+                <RefreshCw className={`h-4 w-4 mr-1 ${syncPackagesMutation.isPending ? "animate-spin" : ""}`} />
+                {!packageSyncReady
+                  ? featureSettingsLoading
+                    ? "Checking..."
+                    : "Sync Unavailable"
+                  : !packageSyncEnabled
+                    ? "Sync Disabled"
+                  : syncPackagesMutation.isPending
+                    ? "Syncing..."
+                    : "Sync"}
+              </Button>
+            )}
+            {itemView === "system" && (
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => expandedGroups.size >= allGroupKeys.length ? collapseAll() : expandAll()}
+                data-testid="button-toggle-expand"
+              >
+                <ChevronsUpDown className="h-4 w-4" />
+              </Button>
+            )}
+            {itemView === "system" && (
+              <Button
+                size="icon"
+                onClick={() => setIsCreatingItem(true)}
+                data-testid="button-add-item"
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" data-testid="button-project-menu">
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {project.status !== "Complete" ? (
+                  <DropdownMenuItem onClick={markComplete} data-testid="menu-mark-complete">
+                    <Check className="h-4 w-4 mr-2" />
+                    Mark Complete
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem onClick={markActive} data-testid="menu-mark-active">
+                    <Check className="h-4 w-4 mr-2" />
+                    Mark Active
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={exportToCSV}
+                  disabled={featureSettingsLoading || !exportsEnabled}
+                  title={exportsEnabled ? "Export project items as CSV" : "Exports are disabled in Settings"}
+                  data-testid="menu-export-csv"
+                >
+                  <FileDown className="h-4 w-4 mr-2" />
+                  Export to CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => syncCalendarMutation.mutate()}
+                  disabled={featureSettingsLoading || !calendarSyncEnabled || syncCalendarMutation.isPending}
+                  title={calendarSyncEnabled ? "Get client info from Google Calendar" : "Calendar sync is disabled in Settings"}
+                  data-testid="menu-sync-calendar"
+                >
+                  <CalendarSearch className="h-4 w-4 mr-2" />
+                  {syncCalendarMutation.isPending ? "Checking Calendar..." : "Get Client Info from Calendar"}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem 
+                  onClick={() => duplicateProjectMutation.mutate()} 
+                  disabled={duplicateProjectMutation.isPending}
+                  data-testid="menu-duplicate"
+                >
+                  <Copy className="h-4 w-4 mr-2" />
+                  Duplicate Project
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={archiveProject} data-testid="menu-archive">
+                  <Archive className="h-4 w-4 mr-2" />
+                  Archive Project
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem 
+                  className="text-destructive" 
+                  data-testid="menu-delete"
+                  onClick={() => {
+                    if (confirm("Are you sure you want to delete this project? This cannot be undone.")) {
+                      deleteProjectMutation.mutate();
+                    }
+                  }}
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete Project
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+
+          {itemsLoading ? (
+            <div className="space-y-4">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-48" />
+              ))}
+            </div>
+          ) : !hasVisibleItems ? (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+                <Package className="h-12 w-12 text-muted-foreground mb-4" />
+                <h3 className="text-lg font-semibold mb-2">No items found</h3>
+                <p className="text-muted-foreground mb-4">
+                  {searchQuery 
+                    ? "Try adjusting your search" 
+                    : "Add materials to start tracking this project"}
+                </p>
+                {!searchQuery && itemView === "system" && (
+                  <Button onClick={() => setIsCreatingItem(true)} data-testid="button-add-first-item">
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Item
+                  </Button>
+                )}
+                {droppedRowsNote && <div className="mt-4">{droppedRowsNote}</div>}
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-6 pb-32 md:pb-12">
+              {isEditMode && itemView === "system" && (() => {
+                const selectedInView = filteredItems.filter(item => selectedItems.has(item.id)).length;
+                const allInViewSelected = filteredItems.length > 0 && selectedInView === filteredItems.length;
+                return (
+                  <div className="flex items-center gap-2 px-1">
+                    <Checkbox
+                      checked={allInViewSelected}
+                      onCheckedChange={() => {
+                        setSelectedItems(prev => {
+                          const next = new Set(prev);
+                          if (allInViewSelected) {
+                            filteredItems.forEach(item => next.delete(item.id));
+                          } else {
+                            filteredItems.forEach(item => next.add(item.id));
+                          }
+                          return next;
+                        });
+                      }}
+                      data-testid="checkbox-select-all-items"
+                    />
+                    <span className="text-sm text-muted-foreground">
+                      Select all ({selectedInView} of {filteredItems.length} selected)
+                    </span>
+                  </div>
+                );
+              })()}
+              {itemView === "devices" ? (
+                <DeviceSummaryList summaries={deviceSummaries} />
+              ) : sortedLocations.map((location) => {
+                const systemsInLocation = Object.keys(groupedByLocationAndSystem[location]).sort((a, b) => {
+                  const aIndex = systemOrder.indexOf(a);
+                  const bIndex = systemOrder.indexOf(b);
+                  if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);
+                  if (aIndex === -1) return 1;
+                  if (bIndex === -1) return -1;
+                  return aIndex - bIndex;
+                });
+                
+                const locationItemCount = systemsInLocation.reduce((sum, sys) => 
+                  sum + groupedByLocationAndSystem[location][sys].length, 0);
+                
+                return (
+                  <div key={location} className="space-y-3">
+                    {/* Location header */}
+                    <div className="flex items-center gap-3 px-1">
+                      {isEditMode && (
+                        <Checkbox
+                          checked={(() => {
+                            const locationItemIds = systemsInLocation.flatMap(sys => 
+                              groupedByLocationAndSystem[location][sys].map(i => i.id));
+                            return locationItemIds.length > 0 && locationItemIds.every(id => selectedItems.has(id));
+                          })()}
+                          onCheckedChange={() => {
+                            const locationItemIds = systemsInLocation.flatMap(sys => 
+                              groupedByLocationAndSystem[location][sys].map(i => i.id));
+                            const allSelected = locationItemIds.every(id => selectedItems.has(id));
+                            const newSelected = new Set(selectedItems);
+                            locationItemIds.forEach(id => {
+                              if (allSelected) newSelected.delete(id);
+                              else newSelected.add(id);
+                            });
+                            setSelectedItems(newSelected);
+                          }}
+                          data-testid={`checkbox-location-${location.toLowerCase().replace(/\s+/g, '-')}`}
+                        />
+                      )}
+                      {isEditMode && renamingGroup?.field === "location" && renamingGroup.oldValue === location ? (
+                        <div className="flex items-center gap-2">
+                          <Input
+                            value={renameValue}
+                            onChange={(e) => setRenameValue(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") submitRename();
+                              if (e.key === "Escape") setRenamingGroup(null);
+                            }}
+                            className="h-8 w-48 text-base font-semibold"
+                            autoFocus
+                            placeholder="Location name"
+                            data-testid="input-rename-location"
+                          />
+                          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={submitRename} disabled={renameGroupMutation.isPending} data-testid="button-rename-location-confirm">
+                            <Check className="h-4 w-4" />
+                          </Button>
+                          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => setRenamingGroup(null)} data-testid="button-rename-location-cancel">
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <>
+                          <h3 className="text-lg font-semibold text-foreground" data-testid={`header-location-${location.toLowerCase().replace(/\s+/g, '-')}`}>
+                            {location}
+                          </h3>
+                          {isEditMode && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 w-7 p-0 opacity-60 hover:opacity-100"
+                              onClick={() => startRename("location", location)}
+                              data-testid={`button-rename-location-${location.toLowerCase().replace(/\s+/g, '-')}`}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </>
+                      )}
+                      <Badge variant="outline" className="text-xs">
+                        {locationItemCount} items
+                      </Badge>
+                    </div>
+                    
+                    {/* Systems within this location */}
+                    <div className="space-y-3 pl-0 md:pl-4">
+                      {systemsInLocation.map((system) => {
+                        const groupKey = `${location}|${system}`;
+                        const items = groupedByLocationAndSystem[location][system];
+                        
+                        return (
+                          <Collapsible
+                            key={groupKey}
+                            open={expandedGroups.has(groupKey)}
+                            onOpenChange={() => toggleGroup(groupKey)}
+                          >
+                            <Card className="overflow-visible">
+                              <CollapsibleTrigger asChild>
+                                <CardHeader 
+                                  className="cursor-pointer hover-elevate rounded-t-lg sticky top-0 z-40 bg-card border-b border-border"
+                                  data-testid={`header-system-${system.toLowerCase().replace(/\s+/g, '-')}`}
+                                >
+                                  <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                      {expandedGroups.has(groupKey) ? (
+                                        <ChevronDown className="h-4 w-4" />
+                                      ) : (
+                                        <ChevronRight className="h-4 w-4" />
+                                      )}
+                                      {isEditMode && renamingGroup?.field === "system" && renamingGroup.oldValue === system ? (
+                                        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                                          <Input
+                                            value={renameValue}
+                                            onChange={(e) => setRenameValue(e.target.value)}
+                                            onKeyDown={(e) => {
+                                              if (e.key === "Enter") submitRename();
+                                              if (e.key === "Escape") setRenamingGroup(null);
+                                            }}
+                                            className="h-7 w-40 text-sm font-semibold"
+                                            autoFocus
+                                            placeholder="System name"
+                                            data-testid="input-rename-system"
+                                          />
+                                          <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={(e) => { e.stopPropagation(); submitRename(); }} disabled={renameGroupMutation.isPending} data-testid="button-rename-system-confirm">
+                                            <Check className="h-3.5 w-3.5" />
+                                          </Button>
+                                          <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={(e) => { e.stopPropagation(); setRenamingGroup(null); }} data-testid="button-rename-system-cancel">
+                                            <X className="h-3.5 w-3.5" />
+                                          </Button>
+                                        </div>
+                                      ) : (
+                                        <>
+                                          <CardTitle className="text-base">{toTitleCase(system)}</CardTitle>
+                                          {isEditMode && (
+                                            <Button
+                                              size="sm"
+                                              variant="ghost"
+                                              className="h-6 w-6 p-0 opacity-60 hover:opacity-100"
+                                              onClick={(e) => { e.stopPropagation(); startRename("system", system); }}
+                                              data-testid={`button-rename-system-${system.toLowerCase().replace(/\s+/g, '-')}`}
+                                            >
+                                              <Pencil className="h-3 w-3" />
+                                            </Button>
+                                          )}
+                                        </>
+                                      )}
+                                      <Badge variant="secondary" className="text-xs">
+                                        {items.length} items
+                                      </Badge>
+                                    </div>
+                                  </div>
+                                </CardHeader>
+                              </CollapsibleTrigger>
+                              <CollapsibleContent>
+                                <CardContent className="p-0">
+                                  <MaterialsTable 
+                                    items={items} 
+                                    onItemClick={(itemId) => setSelectedItemId(itemId)}
+                                    projectId={id!}
+                                    isEditMode={isEditMode}
+                                    selectedItems={selectedItems}
+                                    onToggleSelect={toggleSelect}
+                                    onBatchSelect={batchSelect}
+                                    packageMatches={packageMatchMap}
+                                  />
+                                </CardContent>
+                              </CollapsibleContent>
+                            </Card>
+                          </Collapsible>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+              {droppedRowsNote}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <ItemDrawer 
+        itemId={selectedItemId} 
+        projectId={id!}
+        packageTrackingNumber={selectedItemId ? packageMatchMap.get(selectedItemId)?.trackingNumber : undefined}
+        onClose={() => setSelectedItemId(null)}
+        readOnly={false}
+      />
+      {isCreatingItem && (
+        <ItemDrawer 
+          itemId={null}
+          projectId={id!}
+          onClose={() => setIsCreatingItem(false)}
+          mode="create"
+        />
+      )}
+
+      {/* Floating action bar for edit mode */}
+      {showFloatingBar && itemView === "system" && createPortal(
+        <div className={`fixed left-1/2 -translate-x-1/2 z-[9999] flex flex-col items-center gap-2 transition-all duration-300 ease-out ${isBarActive ? "bottom-10 opacity-100" : "-bottom-20 opacity-0"}`}>
+          {/* Secondary bulk action bubbles */}
+          <div className={`flex items-center gap-1.5 px-2 transition-all duration-200 ease-out ${bulkMenuOpen ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 pointer-events-none"}`}>
+            {/* Bulk Staged dropdown */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full shadow-lg bg-card text-xs h-8 px-2.5"
+                  disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
+                  data-testid="button-bulk-ready-mobile"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5 mr-1 shrink-0" />
+                  Staged
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center" side="top" collisionPadding={16}>
+                <DropdownMenuItem
+                  onClick={() => bulkUpdateMutation.mutate({ 
+                    itemIds: Array.from(selectedItems), 
+                    updates: { inBinReady: "Yes" } 
+                  })}
+                  data-testid="menu-bulk-ready-yes-mobile"
+                >
+                  <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
+                  Mark Staged
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => bulkUpdateMutation.mutate({ 
+                    itemIds: Array.from(selectedItems), 
+                    updates: { inBinReady: "Taken" } 
+                  })}
+                  data-testid="menu-bulk-ready-taken-mobile"
+                >
+                  <CheckCircle2 className="h-4 w-4 mr-2 text-purple-500" />
+                  Taken
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => bulkUpdateMutation.mutate({ 
+                    itemIds: Array.from(selectedItems), 
+                    updates: { inBinReady: "No" } 
+                  })}
+                  data-testid="menu-bulk-ready-no-mobile"
+                >
+                  <XCircle className="h-4 w-4 mr-2 text-red-500" />
+                  Unstaged
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {/* Bulk Status dropdown */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full shadow-lg bg-card text-xs h-8 px-2.5"
+                  disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
+                  data-testid="button-bulk-status-mobile"
+                >
+                  <ClipboardList className="h-3.5 w-3.5 mr-1 shrink-0" />
+                  Status
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center" side="top" collisionPadding={16}>
+                {statusOptions.map((opt) => (
+                  <DropdownMenuItem
+                    key={opt.id}
+                    onClick={() => bulkUpdateMutation.mutate({ 
+                      itemIds: Array.from(selectedItems), 
+                      updates: { lastUpdatedStatus1: opt.value } 
+                    })}
+                    data-testid={`menu-bulk-status-${opt.value}-mobile`}
+                  >
+                    {opt.value}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => bulkUpdateMutation.mutate({ 
+                    itemIds: Array.from(selectedItems), 
+                    updates: { lastUpdatedStatus1: "" } 
+                  })}
+                  className="text-muted-foreground"
+                  data-testid="menu-bulk-status-clear-mobile"
+                >
+                  Clear
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {/* Bulk Pickup Location dropdown */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full shadow-lg bg-card text-xs h-8 px-2.5"
+                  disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
+                  data-testid="button-bulk-pickup-mobile"
+                >
+                  <MapPin className="h-3.5 w-3.5 mr-1 shrink-0" />
+                  Pickup
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center" side="top" collisionPadding={16}>
+                {pickupLocationOptions.map((opt) => (
+                  <DropdownMenuItem
+                    key={opt.id}
+                    onClick={() => bulkUpdateMutation.mutate({ 
+                      itemIds: Array.from(selectedItems), 
+                      updates: { pickupLocation1: opt.value } 
+                    })}
+                    data-testid={`menu-bulk-pickup-${opt.value}-mobile`}
+                  >
+                    {opt.value}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => bulkUpdateMutation.mutate({ 
+                    itemIds: Array.from(selectedItems), 
+                    updates: { pickupLocation1: "" } 
+                  })}
+                  className="text-muted-foreground"
+                  data-testid="menu-bulk-pickup-clear-mobile"
+                >
+                  Clear
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {/* Bulk Installed dropdown */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full shadow-lg bg-card text-xs h-8 px-2.5"
+                  disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
+                  data-testid="button-bulk-installed-mobile"
+                >
+                  <Wrench className="h-3.5 w-3.5 mr-1 shrink-0" />
+                  Installed
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center" side="top" collisionPadding={16}>
+                <DropdownMenuItem
+                  onClick={() => bulkUpdateMutation.mutate({ 
+                    itemIds: Array.from(selectedItems), 
+                    updates: { installed: "Yes" } 
+                  })}
+                  data-testid="menu-bulk-installed-yes-mobile"
+                >
+                  <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
+                  Installed
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => bulkUpdateMutation.mutate({ 
+                    itemIds: Array.from(selectedItems), 
+                    updates: { installed: "No" } 
+                  })}
+                  data-testid="menu-bulk-installed-no-mobile"
+                >
+                  <XCircle className="h-4 w-4 mr-2 text-red-500" />
+                  Not Installed
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+          {/* Main floating bar */}
+          <div
+            className="flex items-center gap-2 px-4 py-2.5 bg-card rounded-full shadow-xl border justify-center"
+            data-testid="floating-action-bar"
+          >
+            <span className="text-sm font-medium min-w-[24px] text-center" data-testid="text-selected-count">
+              {selectedItems.size}
+            </span>
+            <div className="h-4 w-px bg-border" />
+            <Button
+              variant="destructive"
+              size="sm"
+              className="rounded-full"
+              onClick={() => setShowDeleteDialog(true)}
+              disabled={selectedItems.size === 0 || deleteItemsMutation.isPending}
+              data-testid="button-delete-selected"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+            <Button
+              variant={bulkMenuOpen ? "default" : "outline"}
+              size="sm"
+              className="rounded-full"
+              onClick={() => setBulkMenuOpen(!bulkMenuOpen)}
+              disabled={selectedItems.size === 0}
+              data-testid="button-bulk-actions"
+            >
+              <Pencil className="h-4 w-4 mr-1 shrink-0" />
+              Bulk
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={exitEditMode}
+              data-testid="button-cancel-edit-mode"
+            >
+              Done
+            </Button>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Floating mobile search - hidden while editing, viewing, or creating an item */}
+      {!isEditMode && !selectedItemId && !isCreatingItem && createPortal(
+        <div className="fixed bottom-[1.875rem] left-4 right-24 z-[9998] md:hidden">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-zinc-300"
+              aria-hidden="true"
+            />
+            <Input
+              placeholder="Search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="h-11 rounded-full border !border-white/10 bg-[#1b1b1f]/85 pl-11 pr-4 text-base text-zinc-100 placeholder:text-zinc-400 shadow-[0_10px_30px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.38)] backdrop-blur-2xl backdrop-saturate-150 transition-colors focus:!outline-0 focus:!outline-none focus-visible:!border-white/10 focus-visible:!bg-[#1b1b1f]/85 focus-visible:!outline-0 focus-visible:!outline-none focus-visible:!ring-0 focus-visible:!ring-offset-0"
+              data-testid="input-search-items-mobile"
+            />
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Floating Edit Mode Button - Room / System view only */}
+      {itemView === "system" && !isEditMode && !selectedItemId && !isCreatingItem && createPortal(
+        <button
+          className="fixed bottom-[1.875rem] right-6 z-[9999] flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-[#1b1b1f]/85 text-zinc-200 shadow-[0_10px_30px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.38)] backdrop-blur-2xl backdrop-saturate-150 transition-all hover:bg-[#242429]/90 animate-in fade-in zoom-in-75 duration-200 active:scale-90"
+          onClick={() => setIsEditMode(true)}
+          data-testid="button-toggle-edit-mode"
+        >
+          <Pencil className="h-5 w-5" />
+        </button>,
+        document.body
+      )}
+
+      {/* Delete confirmation dialog */}
+      <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {selectedItems.size} item(s)?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. The selected items will be permanently deleted.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                deleteItemsMutation.mutate(Array.from(selectedItems));
+                setShowDeleteDialog(false);
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      </div>
+  );
+}
