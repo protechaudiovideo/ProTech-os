@@ -63,6 +63,21 @@ The exit check is met: real D-Tools customers are browsable on the preview, and 
   - **c. Links after completion (A-SGN-16, not picked).** A signer's link keeps working after completion, so they can re-download, as today.
   - **d. Signing-page branding (open question 4).** The signing page keeps the ProTech mark; the logo and colour settings apply to emails, as today.
 
+### 8. Proposals (Fieldline) is in: defaults to confirm (Phase 3)
+Fieldline now runs inside ProTech OS under **Proposals**, with its layout kept and the ProTech colours. Your labor-rate, payment-option and service-plan decisions (D-01, D-02, D-03, D-17) are built: see Proposals → Library → **Rates, payments & plans**. Fieldline's remaining open questions are ported as Fieldline behaves today. Say if any should change:
+- **a. Opportunities vs the CRM pipeline.** Proposals keeps Fieldline's own opportunity board (New → Discovery → Estimating → Proposal → Won/Lost), separate from the Customers pipeline. Every Proposals client is linked to its ProTech OS customer, and saved proposal copies and approvals show on that customer's timeline. *My recommendation:* later, link a pipeline lead to its opportunity so both move together. Want that?
+- **b. Change orders (question 4).** Kept as Fieldline does it: a separate change order whenever you make one, not one rolling draft per project.
+- **c. Fieldline projects vs the Projects module (question 6).** For now an accepted proposal still becomes a Fieldline project (tasks, change orders, milestone payments) inside Proposals. The Projects module is next. *My recommendation:* when it lands, an accepted proposal also creates the ProTech OS project, and Fieldline's project page stays for contract, change orders and payments.
+- **d. Catalog (question 8).** Proposals keeps Fieldline's own catalog (with labor hours and price-sheet import). The D-Tools product list stays in Customers → Products. *My recommendation:* let the proposal product picker search D-Tools products too. Want that?
+- **e. Approval vs signature (question 9).** Recorded offline approval is kept; Sign is separate. *Possible later:* a "Send for signature" button on a presented proposal.
+- **f. Fieldline's live data (question 7).** Fieldline on its own Vercel/Neon isn't touched (read-only rule). Is there real data in it to copy over in the final data move, or only test records? And is any of the older Fieldline code (the `service-plans` branch, the ChatGPT Sites version) still in use (question 5)?
+- **g. Who can do what.** Proposals uses ProTech OS roles: view to look, edit to work on proposals, manage for company settings, QuickBooks and labor rates. Built-in roles: Admin manages, Project Manager edits, Virtual Assistant views, Technician has no access.
+- **h. Agents.** Fieldline's tools are on the one ProTech OS MCP endpoint as `proposals_*` (e.g. `proposals_draft_proposal`). GrokBot needs a bot token with `proposals:read` / `proposals:write` (Admin → Bot tokens).
+- **i. Payments, AI drafting and QuickBooks** stay off until keys are added, as in Fieldline (TEST Stripe only). The variable names are unchanged: `STRIPE_TEST_SECRET_KEY`, `STRIPE_TEST_PUBLISHABLE_KEY`, `AI_PROVIDER` + `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, `QBO_CLIENT_ID`, `QBO_CLIENT_SECRET`, `QBO_REDIRECT_URI`, `QBO_TOKEN_ENCRYPTION_KEY` (**you only**, all secrets). No rush.
+
+### 9. Two test fixtures left out because GitHub blocked them (you only, optional)
+GitHub's push protection flagged two **fake** Stripe live keys in Fieldline's payment test (they start with `sk_live_FAKE…` and `rk_live_FAKE…`). I left those two test cases out rather than disguise them. The rest of the live-key check still runs. To bring them back, open the two "allow secret" links GitHub showed for the push (repository Security → Secret scanning), mark them as test values, and tell me.
+
 ## Done
 - Matching report decisions (D-22): applied on the preview.
 - Notion source (D-23) and opportunities (D-24): recorded and built.

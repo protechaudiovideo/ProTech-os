@@ -1,7 +1,7 @@
 # Fieldline — feature list
 
 Repo `protechaudiovideo/fieldline` @ 4fb7107 · Not a Replit app (Vercel + Neon) · Hono + React 19 (neither Template A nor B)
-Status: draft for Ben's review (Phase 0)
+Status: **built in ProTech OS (Phase 3)** as the Proposals module. See "ProTech OS status" at the end.
 
 Paths: `server/` = `src/server/`, `shared/` = `src/shared/`, `client/` = `src/client/`. GitHub `main` is the source (see `phase0/diff-fieldline.md`).
 
@@ -664,3 +664,28 @@ Exposed both at `POST /mcp` and `POST /api/agent` (`server/routes/agent.ts`). In
 7. **Users and workspaces.** Fieldline is single-owner per workspace; `ALLOW_SIGNUP` makes separate workspaces, not teammates. In ProTech OS all users share one company workspace with roles. Is there only one production workspace to migrate?
 8. **Catalog.** Fieldline has its own product catalog (with costs and price-sheet import); the plan makes D-Tools Cloud the master product list. Should Fieldline's catalog be replaced by the D-Tools import, or merged (Fieldline-only products kept)?
 9. **Approval vs signature.** Fieldline records offline approval only; ProTech Sign does e-signatures. Should "Accepted" in ProTech OS require a Sign signature, or keep offline approval as an alternative?
+
+## ProTech OS status
+
+**Where it lives.** Server: `server/proposals/` (Fieldline's Hono app and services, mounted at `/api/proposals` by `server/proposals/index.ts`). Shared: `shared/proposals/`. Screens: `client/src/pages/proposals/` at `/proposals/...`. Tables: the `proposals` schema (migrations `0006_proposals`, `0007_proposals_library`).
+
+**Kept as written.** Every route, domain service, the pricing engine, snapshots, approval, projects, change orders, catalog and import, transcripts and AI drafting, payments (Stripe TEST) and QuickBooks (sandbox). The page files are Fieldline's own; the layout and section sidebar are kept, inside the ProTech OS shell. Styles are scoped to `.fl-root` and use the ProTech theme's base colours and fonts, light and dark; Fieldline's status colours stay.
+
+**Changed to fit ProTech OS.**
+
+| Fieldline | ProTech OS |
+| --- | --- |
+| Own login, `/setup`, sessions, `ALLOW_SIGNUP` workspaces (FLD-001–004) | ProTech OS sign-in (D-07). One company workspace; Fieldline's `tenant_id` and isolation checks stay, with the tenant `protech`. Roles: view to read, edit to change, manage for company settings, QuickBooks and labor rates. |
+| Same-origin guard (FLD-005) | ProTech OS's same-origin check on every `/api` write. |
+| Agent tokens `flk_…` and its own `/mcp` (FLD-006, FLD-057) | ProTech OS bot tokens and the one MCP endpoint; tools renamed `fieldline_*` → `proposals_*`, scopes `proposals:read` / `proposals:write`. Agent connections page points there. `GET/POST /api/proposals/agent` (REST) is kept for the page's tool list. |
+| Images in Postgres `asset_blobs` | Private storage (Vercel Blob), write-once, at `proposals/<tenant>/<id>`. Stored image paths stay `/api/assets/<id>` and are served through Proposals. |
+| Theme switch (FLD-074) | Follows the ProTech OS theme menu. |
+| Installable app, manifest, service worker (FLD-076) | ProTech OS's own. |
+| Old hash links (FLD-077) | Still redirect, under `/proposals`. |
+| Clients (FLD-015) | Each client is linked to a ProTech OS customer (matched by email, phone, then name + address; no match creates one; several go to the CRM review list). Saved copies and recorded approvals appear on the customer timeline. |
+
+**New (Ben's decisions).** D-01 named labor rates (admins), D-02 payment options, D-03/D-17 service plans with monthly and annual prices: Proposals → Library → Rates, payments & plans. New proposals and transcript drafts start from the defaults; a proposal keeps copies, so library edits never reprice it. The customer document shows a plan's yearly price when set (documents without one are unchanged, so existing snapshot fingerprints still match).
+
+**Tests.** Fieldline's own server tests run against the shared database: `tests/server/proposals/*.test.ts`. Its MCP-transport, origin and migration tests are replaced by `tests/server/proposals-module.test.ts` (roles, same-origin, customer links, timeline, images, `proposals_*` tools). Two fake live-key cases in `payments.test.ts` are left out because GitHub push protection flags them (`docs/attention.md` item 9). Library: `tests/server/proposals/library.test.ts`. Browser: `tests/e2e/proposals.spec.ts` runs Fieldline's own walkthrough (steps 1–9) on desktop and phone, the role checks, and the library.
+
+**Open questions 4–9** are ported as Fieldline behaves today, with recommendations in `docs/attention.md` item 8.
