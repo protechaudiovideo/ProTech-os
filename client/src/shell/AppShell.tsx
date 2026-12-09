@@ -252,7 +252,8 @@ function UserMenu() {
  * Proposals (Fieldline) keeps its own left menu, so on desktop the ProTech sidebar folds to its icon rail there
  * and opens again on leaving, unless the person changed it meanwhile (side-by-side check, Dec 9).
  */
-const WIDE_MODULES = ['/proposals'];
+// Wide modules fold the sidebar on desktop: Proposals, and Rack Builder, whose editor was full-screen.
+const WIDE_MODULES = ['/proposals', '/rack-builder'];
 function WideModules({ location }: { location: string }) {
   const { open, setOpen, isMobile } = useSidebar();
   const folded = useRef(false);
