@@ -11,10 +11,10 @@ Status on 2026-12-09, branch `claude/phase-3`, Vercel preview. **Not passed yet.
 | Intake Form (25 features) | Intake | Yes: save, encrypted fields locked without the key | Yes (server and browser) | **Done**: every feature mapped to a passing test (`docs/features/intake-form.md`) | Desktop and phone done (`docs/parity/intake/`) |
 | Sign (57) | Sign | Yes: Blob upload, PDF preview, send flow | Yes | **Done**: every feature mapped to a passing test (`docs/features/sign.md`): 50 server and 14 browser tests | Not done |
 | Proposals / Fieldline (81) | Proposals | Yes: all five sections load | Yes | **Done**: 80 of 81 features mapped to passing tests; FLD-080 (Fieldline's seed script) doesn't exist in ProTech OS (`docs/features/fieldline.md`) | ProTech OS screenshots only (`docs/parity/proposals/`) |
-| Projects (125) | Projects (`/jobs`) | Yes: list loads, D-Tools import job hourly | Yes | **Done**: every feature mapped to a passing test; 2 bugs also on Replit wait for Ben (`docs/features/projects.md`) | ProTech OS screenshot only |
-| Inventory (93) | Inventory | Yes: locations and folders load | Yes | **Done**: 90 of 93 mapped to passing tests; 3 can't be automated (microphone, request log); 1 bug also on Replit waits for Ben (`docs/features/inventory.md`) | ProTech OS screenshot only (`docs/parity/inventory-location-desktop.png`) |
+| Projects (125) | Projects (`/jobs`) | Yes: list loads, D-Tools import job hourly | Yes | **Done**: every feature mapped to a passing test; 2 bugs that were also on Replit fixed (`docs/features/projects.md`) | ProTech OS screenshot only |
+| Inventory (93) | Inventory | Yes: locations and folders load | Yes | **Done**: 90 of 93 mapped to passing tests; 3 can't be automated (microphone, request log); 1 bug that was also on Replit fixed (`docs/features/inventory.md`) | ProTech OS screenshot only (`docs/parity/inventory-location-desktop.png`) |
 
-Every push runs the server suite (659 passing, 3 expected failures waiting on Ben's item 13, 1 skipped) and the browser suite on desktop and phone (109 passing; 27 run on only one of the two).
+Every push runs the server suite (662 passing, 1 skipped) and the browser suite on desktop and phone (109 passing; 27 run on only one of the two).
 
 ## Found and fixed while checking
 
@@ -43,6 +43,9 @@ Every push runs the server suite (659 passing, 3 expected failures waiting on Be
 | Projects: Settings showed package sync on while it was off | Shows off, as it is |
 | Inventory: the photo tool for bots always failed | Fixed |
 | Inventory: Settings showed user and bot-token controls that no longer work | Points to ProTech OS Admin → Users and Bot tokens |
+| Projects Regenerate / Retry never made a new checklist (also on Replit) | Regenerates unless a generation is running (Ben) |
+| Projects: Returned didn't clear Tested (also on Replit) | Clears it (Ben) |
+| Inventory text commands accepted partial phone numbers (also on Replit) | Whole numbers only (Ben) |
 | **Projects → Inventory stock deductions would all have failed**: Drizzle writes `FOR UPDATE OF "inventory"."items"`, which Postgres refuses | Lock by the bare table name; end-to-end test added |
 
 ## Connected inside ProTech OS
@@ -55,4 +58,4 @@ Every push runs the server suite (659 passing, 3 expected failures waiting on Be
 1. ~~A feature → test table in each feature list~~: done for all five modules.
 2. ~~Port the app test suites~~: done for Inventory and Projects.
 3. Side-by-side screenshots for Sign, Proposals, Projects and Inventory. These apps need a sign-in, so Ben picks the way (`docs/attention.md` item 12).
-4. Ben's answers on `docs/attention.md` items 6–13.
+4. Ben's answers on `docs/attention.md` items 6–11 (defaults).

@@ -1145,7 +1145,7 @@ describe('SMS bridge with GPT and ClickSend stubbed (INV-067 to INV-072)', () =>
   // any short tail of an approved number ("0101"), so those senders are treated as approved and their text
   // changes stock. Fix: require a non-empty sender with at least 10 digits and compare whole numbers (e.g. the
   // last 10 digits of both, or the E.164 form only), never a suffix of the sender.
-  it.fails('a sender with no number, or only the last digits of an approved number, is not treated as approved', async () => {
+  it('a sender with no number, or only the last digits of an approved number, is not treated as approved', async () => {
     const { tech, keystone } = await bridge();
     gpt({ action: 'add', quantity: 1, rawItemText: 'Cat6 Keystone', location: 'Van Stock' });
     await sms(tech, { from: '', body: 'add 1 cat6 keystone', message_id: 'anon-1' });

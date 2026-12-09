@@ -8,7 +8,6 @@ All five Phase 3 modules (Intake, Sign, Proposals, Projects, Inventory) are buil
 
 Quickest answers that unblock the most, in order:
 1. **Item 12:** how to get side-by-side screenshots of the signed-in Replit apps (A, B or C).
-2. **Item 13:** fix the three bugs that also exist in the Replit apps? (I recommend yes.)
 4. **Item 7:** Word files in Sign (A, B or C).
 
 Secrets only you can add, whenever you're ready: `DATA_ENCRYPTION_KEY` (item 6), `RESEND_API_KEY` (item 7), `OPENAI_API_KEY` (items 8i, 11e).
@@ -115,14 +114,8 @@ The exit check needs each page next to its Replit original. The Sign, Proposals,
 - **B. Allow the local run.** Say that installing these apps' packages from the public npm registry is fine, and I'll run each Replit snapshot on a scratch database and take both sides myself.
 - **C. Skip side-by-side for these four** and rely on the tests plus your own look at the preview.
 
-### 13. Bugs that are also in the Replit apps: fix them in ProTech OS? (Phase 3)
-Testing every feature found these. They behave the same in the live Replit apps today, so I didn't change them without asking. Each has a test ready that will pass once fixed. My recommendation: fix all three.
-- **a. Projects: "Regenerate" / "Retry" on the technician checklist does nothing.** It returns the existing checklist instead of making a new one.
-- **b. Projects: choosing "Returned" doesn't clear "Tested".** The page sends it, but the server drops it, so returned items still count as tested.
-- **c. Inventory: the SMS approved-sender check matches partial numbers.** A text from a number ending in the same last few digits as an approved number (or with no number) is accepted and can change stock. Texts can't reach ProTech OS yet, so there's no risk until SMS is switched over. The fix compares whole 10-digit numbers.
-
-Two smaller things in Projects, also as on Replit, not tested: the "Unstaged" count includes Returned items that the Unstaged filter hides, and the Invoice / PO number can only be filled by an import (the app and bots can't set it). Say if you want either changed.
-
 ## Done
+- Item 13 (Dec 9): the three bugs that were also in the Replit apps are fixed in ProTech OS, with tests: Projects Regenerate/Retry now regenerates; Returned clears Tested; Inventory text commands only accept whole approved phone numbers (last 10 digits).
+- Item 10a (Dec 9): Technicians have Projects edit.
 - Matching report decisions (D-22): applied on the preview.
 - Notion source (D-23) and opportunities (D-24): recorded and built.

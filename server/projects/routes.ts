@@ -610,7 +610,9 @@ export async function registerRoutes(
         const updatedAt = existing?.updatedAt;
         const pendingExpired = existing?.status === "pending" &&
           (!updatedAt || Date.now() - new Date(updatedAt).getTime() > TECHNICIAN_CHECKLIST_PENDING_LEASE_MS);
-        if (existing && (!parsed.data.force || !pendingExpired)) {
+        // Ben (Dec 9): force (Regenerate / Retry) replaces any checklist, except while a generation is still
+        // running (a live pending lease). The Replit app returned the old row whenever it wasn't an expired lease.
+        if (existing && (!parsed.data.force || (existing.status === "pending" && !pendingExpired))) {
           return res.json(technicianChecklistResponse(existing, project.scopeOfWork));
         }
 
@@ -1176,6 +1178,8 @@ export async function registerRoutes(
         modelPartSku: z.string().optional(),
         inBinReady: z.string().optional(),
         installed: z.string().optional(),
+        // Ben (Dec 9): the table sends Tested = No with Returned; the Replit app's schema dropped it.
+        testedProvisioned: z.string().optional(),
         pickupLocation1: z.string().optional(),
         pickupLocation2: z.string().optional(),
         lastUpdatedStatus1: z.string().optional(),

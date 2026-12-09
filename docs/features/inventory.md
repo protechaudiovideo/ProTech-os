@@ -793,7 +793,7 @@ All 80 tools from `server/mcp/tools.ts` (identical on Replit and GitHub). "Admin
 
 ### Feature → test map
 
-Server tests: `tests/server/inventory-features.test.ts` ("features", OpenAI stubbed and every outside host refused), `tests/server/inventory-module.test.ts` ("module"), the ported app scripts in `tests/server/inventory/` ("deductions", "restores", "link", "reserved"), and the ProTech OS sign-in and MCP tests `tests/server/auth.test.ts` ("auth") and `tests/server/platform.test.ts` ("platform"). Browser tests: `tests/e2e/inventory.spec.ts` ("browser", desktop only). The map found three bugs. Two came from the move into ProTech OS and are fixed: INV-033 (the `inventory_read_item_image` tool) and INV-006/088 (Settings offered the removed user and MCP-token controls; it now points to ProTech OS Admin). One is also in the Replit app and is kept as an expected failure for Ben: INV-067 (SMS sender matching, `docs/attention.md` item 13). Uncovered: INV-058, INV-092, INV-093 (reasons in the table).
+Server tests: `tests/server/inventory-features.test.ts` ("features", OpenAI stubbed and every outside host refused), `tests/server/inventory-module.test.ts` ("module"), the ported app scripts in `tests/server/inventory/` ("deductions", "restores", "link", "reserved"), and the ProTech OS sign-in and MCP tests `tests/server/auth.test.ts` ("auth") and `tests/server/platform.test.ts` ("platform"). Browser tests: `tests/e2e/inventory.spec.ts` ("browser", desktop only). The map found three bugs. Two came from the move into ProTech OS and are fixed: INV-033 (the `inventory_read_item_image` tool) and INV-006/088 (Settings offered the removed user and MCP-token controls; it now points to ProTech OS Admin). One was also in the Replit app and is fixed after Ben's go-ahead: INV-067 (SMS sender matching now compares whole numbers). Uncovered: INV-058, INV-092, INV-093 (reasons in the table).
 
 | Feature | Test |
 | --- | --- |
@@ -863,7 +863,7 @@ Server tests: `tests/server/inventory-features.test.ts` ("features", OpenAI stub
 | INV-064 Voice create item | features: voice create (sundries start “good”) and voice delete, audited with the transcript |
 | INV-065 Voice delete item | features: voice create … and voice delete removes one, audited with the transcript |
 | INV-066 Product catalog (voice aliases) | features: D-Tools CSV, two-column CSV, add, replace all, list, delete |
-| INV-067 Inbound SMS commands (changed: behind ProTech OS sign-in) | features: inbound texts (off, rejected, applied, logged, always 200); features: a sender with no number or only the last digits is not approved (expected failure; Bug also in the Replit app, left for Ben (`docs/attention.md` item 13)) |
+| INV-067 Inbound SMS commands (changed: behind ProTech OS sign-in) | features: inbound texts (off, rejected, applied, logged, always 200); features: a sender with no number or only the last digits is not approved (bug also in the Replit app, fixed on Ben's go-ahead) |
 | INV-068 SMS safety rules | features: SMS safety (unclear, create/delete refused, 0.6 / 0.9 thresholds, over-removal) |
 | INV-069 SMS auto-create | features: SMS auto-create in the first top-level folder or a new General folder |
 | INV-070 SMS dedupe and logging | features: a repeated ClickSend message ID is processed once; inbound texts (logged accepted/failed/rejected with reason) |

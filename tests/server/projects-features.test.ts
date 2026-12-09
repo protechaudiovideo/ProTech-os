@@ -460,10 +460,10 @@ describe('Technician checklist (fake OpenAI)', () => {
     expect(aiCalls).toHaveLength(2);
   });
 
-  // Bug also in the Replit app (left for Ben, docs/attention.md item 13): routes.ts:613 returns the existing row whenever it is not an expired
+  // Was a bug in the Replit app too; fixed on Ben's go-ahead (Dec 9): routes.ts:613 returns the existing row whenever it is not an expired
   // pending row — `if (existing && (!parsed.data.force || !pendingExpired))` — so force=true (sent by
   // "Regenerate" and by "Retry generation" after a failure) never replaces a draft or a failed checklist.
-  it.fails('PRJ-030: Regenerate / Retry (force) replaces a draft or failed checklist after confirmation', async () => {
+  it('PRJ-030: Regenerate / Retry (force) replaces a draft or failed checklist after confirmation', async () => {
     const { pm } = await people();
     const job = await newProject(pm, { scopeOfWork: SCOPE });
     await db.insert(S.technicianChecklists).values({ projectId: job.id, sections: [], sourceScope: SCOPE, sourceHash: 'x', status: 'failed', generationError: 'timeout' });
@@ -713,10 +713,10 @@ describe('Equipment items', () => {
     expect(res.body).toMatchObject({ lastUpdatedStatus1: 'Returned', inBinReady: 'N/A', installed: 'No' });
   });
 
-  // Bug also in the Replit app (left for Ben, docs/attention.md item 13): PATCH /api/items/:id validates with a zod object that has no testedProvisioned
+  // Was a bug in the Replit app too; fixed on Ben's go-ahead (Dec 9): PATCH /api/items/:id validates with a zod object that has no testedProvisioned
   // field (routes.ts:1162-1186), so the "tested No" that the table sends with Returned is silently dropped and a
   // returned item still counts as tested (testedItems on the project).
-  it.fails('PRJ-056: choosing Returned also clears Tested', async () => {
+  it('PRJ-056: choosing Returned also clears Tested', async () => {
     const { pm } = await people();
     const job = await newProject(pm);
     const line = await newItem(pm, job.id, { itemName: 'Mount', inBinReady: 'Yes', installed: 'Yes' });

@@ -613,14 +613,16 @@ export class DatabaseStorage implements IStorage {
     const [exact] = await db.select().from(smsApprovedNumbers).where(eq(smsApprovedNumbers.phone, normalized));
     if (exact) return exact;
 
-    const digits = normalized.replace(/\D/g, "");
+    // Ben (Dec 9): whole numbers only. The Replit app also accepted a sender whose digits were the tail of an
+    // approved number (or empty). Compare the last 10 digits, so "+1 610…" and "610…" still match.
+    const last10 = (value: string) => {
+      const d = value.replace(/\D/g, "");
+      return d.length >= 10 ? d.slice(-10) : null;
+    };
+    const sender = last10(normalized);
+    if (!sender) return undefined;
     const allNumbers = await db.select().from(smsApprovedNumbers);
-    return allNumbers.find(n => {
-      const storedDigits = n.phone.replace(/\D/g, "");
-      return digits === storedDigits ||
-        digits.endsWith(storedDigits) ||
-        storedDigits.endsWith(digits);
-    });
+    return allNumbers.find(n => last10(n.phone) === sender);
   }
 
   async createSmsApprovedNumber(data: InsertSmsApprovedNumber): Promise<SmsApprovedNumber> {
