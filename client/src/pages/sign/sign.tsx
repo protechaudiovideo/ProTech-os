@@ -110,25 +110,25 @@ export default function SignPage() {
     <Frame business={s.businessName}>
       <div className="mx-auto max-w-5xl px-5 pb-72 pt-8">
         <div className="mb-8">
-          <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">For {s.recipient.name}</div>
+          <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-primary">For {s.recipient.name}</div>
           <h1 className="mt-2 font-display text-4xl leading-tight md:text-5xl" data-testid="text-signing-title">{s.title}</h1>
-          {s.message && <p className="mt-4 max-w-2xl whitespace-pre-line rounded-lg border-l-2 border-accent bg-card px-4 py-3 text-[15px] text-muted-foreground">{s.message}</p>}
+          {s.message && <p className="mt-4 max-w-2xl whitespace-pre-line rounded-lg border-l-2 border-primary bg-card px-4 py-3 text-[15px] text-muted-foreground">{s.message}</p>}
           <p className="mt-4 text-sm text-muted-foreground">Review the document and complete the highlighted fields. Nothing is submitted until you choose <strong className="text-foreground">Finish Signing</strong>.</p>
         </div>
         <PdfPages url={s.pdfUrl} overlay={(page) => s.fields.filter((f) => f.page === page).map((f) => {
           const v = values[f.id] ?? "";
           const filled = f.type === "checkbox" ? v === "true" : !!v;
-          const box = cn("absolute rounded-[3px] border text-[clamp(9px,1.4vw,13px)]", filled ? "border-primary/30 bg-primary/[0.04]" : "border-accent bg-accent/10");
+          const box = cn("absolute rounded-[3px] border text-[clamp(9px,1.4vw,13px)]", filled ? "border-primary/30 bg-primary/[0.04]" : "border-primary bg-primary/10");
           const style = { left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.width * 100}%`, height: `${f.height * 100}%` };
           if (f.type === "signature" || f.type === "initials") return (
             <button key={f.id} type="button" data-sign-field={f.id} className={cn(box, "flex items-center justify-center")} style={style} onClick={() => setSigField(f)} data-testid={`sign-field-${f.id}`}>
-              {v ? <img src={v} alt={FIELD_LABELS[f.type]} className="h-full w-full object-contain" /> : <span className="flex items-center gap-1 font-medium text-accent"><PenLine className="h-3 w-3" />{f.label || (f.type === "signature" ? "Sign" : "Initial")}{f.required && " *"}</span>}
+              {v ? <img src={v} alt={FIELD_LABELS[f.type]} className="h-full w-full object-contain" /> : <span className="flex items-center gap-1 font-medium text-primary"><PenLine className="h-3 w-3" />{f.label || (f.type === "signature" ? "Sign" : "Initial")}{f.required && " *"}</span>}
             </button>
           );
           if (f.type === "checkbox") return (
             <button key={f.id} type="button" data-sign-field={f.id} className={cn(box, "flex items-center justify-center font-bold text-primary")} style={style} onClick={() => set(f.id, v === "true" ? "false" : "true")} aria-pressed={v === "true"} aria-label={f.label || "Checkbox"} data-testid={`sign-field-${f.id}`}>{v === "true" ? "X" : ""}</button>
           );
-          return <input key={f.id} data-sign-field={f.id} className={cn(box, "px-1 text-primary outline-none focus:ring-2 focus:ring-accent")} style={style} value={v} readOnly={f.type==="date"||f.type==="name"} placeholder={(f.label || FIELD_LABELS[f.type]) + (f.required ? " *" : "")} onChange={(e) => set(f.id, e.target.value)} data-testid={`sign-field-${f.id}`} />;
+          return <input key={f.id} data-sign-field={f.id} className={cn(box, "px-1 text-primary outline-none focus:ring-2 focus:ring-primary")} style={style} value={v} readOnly={f.type==="date"||f.type==="name"} placeholder={(f.label || FIELD_LABELS[f.type]) + (f.required ? " *" : "")} onChange={(e) => set(f.id, e.target.value)} data-testid={`sign-field-${f.id}`} />;
         })} />
       </div>
 
@@ -136,7 +136,7 @@ export default function SignPage() {
         <div className="mx-auto max-w-5xl space-y-3 px-5 py-4">
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="font-medium" data-testid="text-progress">{required.length - missing.length} of {required.length} required fields complete</span>
-            {missing.length > 0 && <button onClick={jumpToNext} className="text-accent underline-offset-2 hover:underline" data-testid="button-next-field">Go to next field</button>}
+            {missing.length > 0 && <button onClick={jumpToNext} className="text-primary underline-offset-2 hover:underline" data-testid="button-next-field">Go to next field</button>}
           </div>
           {s.requiresCode && (
             <div className="flex flex-wrap items-center gap-2">

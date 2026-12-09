@@ -192,7 +192,7 @@ export function FieldEditor({ doc }: { doc: Document }) {
 
       <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
         <div className="order-2 min-w-0 lg:order-1">
-          {tool && <div className="mb-4 rounded-md border border-accent/40 bg-accent/5 px-4 py-2.5 text-sm">Click on the page to place a <strong>{FIELD_LABELS[tool]}</strong> field for <strong>{draft.recipients.find((r) => r.id === activeRid)?.name || "this recipient"}</strong>. <button className="ml-2 underline" onClick={() => setTool(null)}>Cancel</button></div>}
+          {tool && <div className="mb-4 rounded-md border border-primary/40 bg-primary/5 px-4 py-2.5 text-sm">Click on the page to place a <strong>{FIELD_LABELS[tool]}</strong> field for <strong>{draft.recipients.find((r) => r.id === activeRid)?.name || "this recipient"}</strong>. <button className="ml-2 underline" onClick={() => setTool(null)}>Cancel</button></div>}
           <PdfPages url={doc.pdfUrl} overlay={(page) => (
             <div data-overlay className={cn("absolute inset-0", tool && "cursor-crosshair")} onClick={(e) => placeField(page, e)} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
               {draft.fields.filter((f) => f.page === page).map((f) => {
@@ -283,7 +283,7 @@ export function FieldEditor({ doc }: { doc: Document }) {
                       {Object.values(DocumentFieldType).map((t) => {
                         const Icon = TOOL_ICONS[t];
                         return (
-                          <button key={t} onClick={() => setTool(tool === t ? null : t)} className={cn("flex items-center gap-2 rounded-lg border bg-card px-3 py-2.5 text-sm hover:border-primary/40", tool === t && "border-accent bg-accent/5 text-accent")} data-testid={`tool-${t}`}>
+                          <button key={t} onClick={() => setTool(tool === t ? null : t)} className={cn("flex items-center gap-2 rounded-lg border bg-card px-3 py-2.5 text-sm hover:border-primary/40", tool === t && "border-primary bg-primary/5 text-primary")} data-testid={`tool-${t}`}>
                             <Icon className="h-4 w-4" />{FIELD_LABELS[t]}
                           </button>
                         );

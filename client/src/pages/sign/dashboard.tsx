@@ -30,7 +30,7 @@ export default function Dashboard() {
               <div key={s.label} className="bg-card p-6">
                 <div className="text-xs text-muted-foreground">{s.label}</div>
                 {q.isLoading ? <Skeleton className="mt-3 h-10 w-16" /> :
-                  <div className={`mt-2 font-display text-5xl ${s.accent ? "text-accent" : ""}`} data-testid={`stat-${s.label}`}>{s.value ?? 0}</div>}
+                  <div className={`mt-2 font-display text-5xl ${s.accent ? "text-primary" : ""}`} data-testid={`stat-${s.label}`}>{s.value ?? 0}</div>}
               </div>
             ))}
           </div>
@@ -69,7 +69,7 @@ export default function Dashboard() {
                   <ol className="relative space-y-5 border-l pl-5">
                     {d.activity.map((a) => (
                       <li key={a.id} className="relative" data-testid={`activity-${a.id}`}>
-                        <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-accent ring-4 ring-background" />
+                        <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-primary ring-4 ring-background" />
                         <div className="text-sm"><span className="font-medium">{a.actor}</span> <span className="text-muted-foreground">{a.action}</span></div>
                         <Link href={`/sign/documents/${a.documentId}`} className="text-sm text-foreground/80 underline-offset-2 hover:underline">{a.documentTitle}</Link>
                         <div className="font-mono text-[11px] text-muted-foreground">{fmtAgo(a.createdAt)}</div>

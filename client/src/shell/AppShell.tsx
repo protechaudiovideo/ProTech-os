@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
-  SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger,
+  SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
 } from '@/components/ui/sidebar';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
@@ -100,6 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <UserMenu />
         </SidebarFooter>
       </Sidebar>
+      <WideModules location={location} />
       <SidebarInset className="min-w-0">
         <header data-shell-header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-4">
           <SidebarTrigger data-testid="button-sidebar-toggle" />
@@ -246,3 +247,34 @@ function UserMenu() {
     </SidebarMenu>
   );
 }
+
+/**
+ * Proposals (Fieldline) keeps its own left menu, so on desktop the ProTech sidebar folds to its icon rail there
+ * and opens again on leaving, unless the person changed it meanwhile (side-by-side check, Dec 9).
+ */
+const WIDE_MODULES = ['/proposals'];
+function WideModules({ location }: { location: string }) {
+  const { open, setOpen, isMobile } = useSidebar();
+  const folded = useRef(false);
+  const wide = WIDE_MODULES.some((p) => location === p || location.startsWith(`${p}/`));
+  useEffect(() => {
+    if (isMobile) return;
+    if (wide && open && !folded.current) {
+      folded.current = true;
+      setOpen(false);
+    } else if (!wide && folded.current) {
+      folded.current = false;
+      setOpen(true);
+    }
+    // Only react to moving between modules, not to the person toggling the sidebar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wide, isMobile]);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    // Opened by hand while in a wide module: leave it as they want it, and don't reopen it later either.
+    if (wide && open && !wasOpen.current && folded.current) folded.current = false;
+    wasOpen.current = open;
+  }, [open, wide]);
+  return null;
+}
+

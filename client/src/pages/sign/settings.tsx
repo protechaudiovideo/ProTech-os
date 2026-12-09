@@ -15,8 +15,8 @@ import { EmailEvents } from "@/pages/sign/components/email-events";
 function Ready({ ok, label, hint }: { ok: boolean; label: string; hint: string }) {
   return (
     <div className="flex gap-3 py-4" data-testid={`ready-${label}`}>
-      {ok ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[hsl(160_40%_36%)]" /> : <CircleAlert className="mt-0.5 h-5 w-5 shrink-0 text-accent" />}
-      <div><div className="text-sm font-medium">{label} <span className={cn("ml-1 font-normal", ok ? "text-muted-foreground" : "text-accent")}>{ok ? "Ready" : "Needs attention"}</span></div><div className="text-sm text-muted-foreground">{hint}</div></div>
+      {ok ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[hsl(160_40%_36%)]" /> : <CircleAlert className="mt-0.5 h-5 w-5 shrink-0 text-primary" />}
+      <div><div className="text-sm font-medium">{label} <span className={cn("ml-1 font-normal", ok ? "text-muted-foreground" : "text-primary")}>{ok ? "Ready" : "Needs attention"}</span></div><div className="text-sm text-muted-foreground">{hint}</div></div>
     </div>
   );
 }
@@ -79,7 +79,7 @@ export default function SettingsPage() {
                 {field("senderName", "Sender name", { maxLength: 150, required: true })}
               </div>
               {field("senderEmail", "Sender email", { type: "email", required: true, placeholder: "contracts@yourdomain.com" }, "Must be an address on a domain verified in your Resend account. Sending is blocked until this is set.")}
-              {!f.senderEmail && <p className="rounded-md border border-accent/40 bg-accent/5 px-4 py-3 text-sm" data-testid="text-sender-guidance">No sender email yet. Verify your domain in Resend (Domains, add DNS records), then enter an address on that domain here. Documents can't be sent until this is saved.</p>}
+              {!f.senderEmail && <p className="rounded-md border border-primary/40 bg-primary/5 px-4 py-3 text-sm" data-testid="text-sender-guidance">No sender email yet. Verify your domain in Resend (Domains, add DNS records), then enter an address on that domain here. Documents can't be sent until this is saved.</p>}
               <div className="space-y-2">
                 <Label htmlFor="adminEmail">Notification email</Label>
                 <Input id="adminEmail" value={q.data!.adminEmail} readOnly disabled className="h-11 font-mono text-sm" data-testid="text-admin-email" />

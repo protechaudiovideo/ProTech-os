@@ -268,129 +268,17 @@ export default function AdminSettings() {
           </TabsList>
 
           <TabsContent value="account" className="space-y-6">
-            <Card className="max-w-md">
+            {/* ProTech OS: sign-in and passwords belong to ProTech OS (D-07); the app's own form is gone. */}
+            <Card className="max-w-md" data-testid="card-protech-account">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Lock className="h-5 w-5" />
                   Change Password
                 </CardTitle>
                 <CardDescription>
-                  Update your password to keep your account secure
+                  Your password is your ProTech OS password. Change it on your <a className="underline" href="/account">ProTech OS account page</a>.
                 </CardDescription>
               </CardHeader>
-              <CardContent>
-                <Form {...passwordForm}>
-                  <form onSubmit={passwordForm.handleSubmit(onPasswordSubmit)} className="space-y-4">
-                    <FormField
-                      control={passwordForm.control}
-                      name="currentPassword"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Current Password</FormLabel>
-                          <FormControl>
-                            <div className="relative">
-                              <Input
-                                {...field}
-                                type={showCurrentPassword ? "text" : "password"}
-                                placeholder="Current password"
-                                className="pr-10"
-                                data-testid="input-current-password"
-                              />
-                              <button
-                                type="button"
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                                onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                                data-testid="button-toggle-current-password"
-                                tabIndex={-1}
-                              >
-                                {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                              </button>
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={passwordForm.control}
-                      name="newPassword"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>New Password</FormLabel>
-                          <FormControl>
-                            <div className="relative">
-                              <Input
-                                {...field}
-                                type={showNewPassword ? "text" : "password"}
-                                placeholder="New password"
-                                className="pr-10"
-                                data-testid="input-new-password"
-                              />
-                              <button
-                                type="button"
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                                onClick={() => setShowNewPassword(!showNewPassword)}
-                                data-testid="button-toggle-new-password"
-                                tabIndex={-1}
-                              >
-                                {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                              </button>
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={passwordForm.control}
-                      name="confirmPassword"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Confirm New Password</FormLabel>
-                          <FormControl>
-                            <div className="relative">
-                              <Input
-                                {...field}
-                                type={showConfirmPassword ? "text" : "password"}
-                                placeholder="Confirm password"
-                                className="pr-10"
-                                data-testid="input-confirm-password"
-                              />
-                              <button
-                                type="button"
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                data-testid="button-toggle-confirm-password"
-                                tabIndex={-1}
-                              >
-                                {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                              </button>
-                            </div>
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <Button 
-                      type="submit" 
-                      disabled={changePasswordMutation.isPending}
-                      data-testid="button-change-password"
-                    >
-                      {changePasswordMutation.isPending ? (
-                        <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          Changing...
-                        </>
-                      ) : (
-                        "Change Password"
-                      )}
-                    </Button>
-                  </form>
-                </Form>
-              </CardContent>
             </Card>
           </TabsContent>
 

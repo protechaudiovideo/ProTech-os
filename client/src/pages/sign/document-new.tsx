@@ -74,10 +74,10 @@ export default function DocumentNew() {
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files[0]); }}
         onClick={() => !busy && inputRef.current?.click()}
-        className={cn("flex cursor-pointer flex-col items-center rounded-2xl border-2 border-dashed bg-card px-6 py-14 text-center transition-colors", drag ? "border-accent bg-accent/5" : "hover:border-primary/40")}
+        className={cn("flex cursor-pointer flex-col items-center rounded-2xl border-2 border-dashed bg-card px-6 py-14 text-center transition-colors", drag ? "border-primary bg-primary/5" : "hover:border-primary/40")}
         data-testid="dropzone-upload">
         <input ref={inputRef} type="file" accept=".pdf,.docx,application/pdf" className="hidden" onChange={(e) => pick(e.target.files?.[0])} data-testid="input-file" />
-        <FileUp className="h-7 w-7 text-accent" />
+        <FileUp className="h-7 w-7 text-primary" />
         {file ? (
           <div className="mt-4 flex items-center gap-3">
             <div><div className="font-medium">{file.name}</div><div className="font-mono text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</div></div>

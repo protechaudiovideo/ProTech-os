@@ -302,7 +302,7 @@ html, body { overflow-x: clip; }
 .mobile-sheet-right { right: 0; padding-right: env(safe-area-inset-right); animation: panel-in-r .22s var(--ease-out) both; }
 .mobile-sheet > aside { width: 100%; flex: 1 1 auto; border: 0; }
 @media (max-width: 767px) {
-  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px !important; }
+  input:not([type="checkbox"]):not([type="radio"]):not([data-sign-field]), select, textarea { font-size: 16px !important; }
   .app-main table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .app-main pre { max-width: 100%; overflow-x: auto; }
   [role="dialog"] { max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }

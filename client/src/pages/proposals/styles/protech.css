@@ -54,3 +54,8 @@
 .fl-root.fl-standalone {
   min-height: 100dvh;
 }
+
+/* Fieldline relied on the browser's default list styles (bullets, numbers, indent); ProTech OS's base CSS
+   (Tailwind preflight) removes them. Restore them inside Proposals at zero specificity, so Fieldline's own list
+   rules (menus, chips) still win. Found in the side-by-side check (docs/parity/README.md). */
+:where(.fl-root) :where(ul, ol) { list-style: revert; margin: revert; padding-inline-start: revert; }
