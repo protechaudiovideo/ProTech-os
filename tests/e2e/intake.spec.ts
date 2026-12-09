@@ -97,3 +97,63 @@ test('a client fills in their part through the link, without login and without s
   await expect(page.getByTestId('input-client_names')).toHaveValue('Sam Park');
   await client.close();
 });
+
+test('dialogs, rename, delete, multi-choice "other", hints, failed saves and print (INT-003..005, 007, 010, 013, 021, 025)', async ({ page, request, isMobile }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Desktop only; the phone layout is covered above.');
+  expect(await (await request.get('/api/health')).json()).toEqual({ ok: true }); // INT-025, now the ProTech OS health check
+  await login(page, 'admin@e2e.test');
+  await page.goto('/intake');
+
+  // INT-005: the name box is focused; Escape and a backdrop click close without changes.
+  await page.getByTestId('button-intake-new').click();
+  await expect(page.getByTestId('input-intake-name')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByTestId('button-intake-new').click();
+  await page.locator('.modal-backdrop').click({ position: { x: 5, y: 5 } });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByTestId('button-intake-new').click();
+  await page.getByTestId('input-intake-name').fill('Dialogs test');
+  await page.getByTestId('input-intake-name').press('Enter');
+  await expect(page.getByTestId('text-intake-name')).toHaveText('Dialogs test');
+
+  // INT-010: hints and placeholders as in the Replit app.
+  await expect(page.getByTestId('input-project_name')).toHaveAttribute('placeholder', 'e.g. dhruv residence — wynnewood');
+  await expect(page.getByTestId('question-site_visit_date')).toContainText('when you completed this intake');
+
+  // INT-013: chips toggle on and off; the "other" box is always there.
+  const chips = page.getByTestId('question-scope_breadth');
+  await expect(page.getByTestId('other-scope_breadth')).toBeVisible();
+  await chips.getByText('Lighting control', { exact: true }).click();
+  await expect(chips.getByText('Lighting control', { exact: true })).toHaveAttribute('aria-checked', 'true');
+  await chips.getByText('Lighting control', { exact: true }).click();
+  await expect(chips.getByText('Lighting control', { exact: true })).toHaveAttribute('aria-checked', 'false');
+  await page.getByTestId('other-scope_breadth').fill('Pool house');
+  await expect(page.getByTestId('text-intake-saved')).toHaveClass(/show/);
+
+  // INT-007 (audit A-INT-07): a failed save no longer shows "saved"; it says so and retries, and the page keeps working.
+  await page.route('**/api/intake/intakes/*', (route) => (route.request().method() === 'PATCH' ? route.abort() : route.continue()));
+  await page.getByTestId('input-client_names').fill('Offline Ann');
+  await expect(page.getByTestId('text-intake-error')).toBeVisible();
+  await page.unroute('**/api/intake/intakes/*');
+  await expect(page.getByTestId('text-intake-error')).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByTestId('text-intake-saved')).toHaveClass(/show/);
+
+  // INT-021: print shows every section, not just the current one.
+  await page.emulateMedia({ media: 'print' });
+  for (const id of ['setup', 'access', 'recon']) await expect(page.getByTestId(`section-${id}`)).toBeVisible();
+  await page.emulateMedia({ media: 'screen' });
+  await expect(page.getByTestId('section-access')).toBeHidden();
+
+  // INT-003 / INT-004: rename, then delete with confirmation.
+  await page.getByTestId('button-intake-rename').click();
+  await page.getByTestId('input-intake-name').fill('Dialogs test (renamed)');
+  await page.getByTestId('button-intake-confirm').click();
+  await expect(page.getByTestId('text-intake-name')).toHaveText('Dialogs test (renamed)');
+  await page.getByTestId('button-intake-delete').click();
+  await expect(page.getByRole('dialog')).toContainText('permanently remove "Dialogs test (renamed)"');
+  await page.getByTestId('button-intake-confirm').click();
+  await expect(page.getByTestId('select-intake').locator('option', { hasText: 'Dialogs test (renamed)' })).toHaveCount(0);
+  void isMobile;
+});

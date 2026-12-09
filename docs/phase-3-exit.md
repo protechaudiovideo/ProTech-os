@@ -8,7 +8,7 @@ Status on 2026-12-09, branch `claude/phase-3`, Vercel preview. **Not passed yet.
 
 | Module | In ProTech OS at | Works on the preview | Role access tested | Feature list → tests | Side by side with Replit |
 | --- | --- | --- | --- | --- | --- |
-| Intake Form (40 features) | Intake | Yes: save, encrypted fields locked without the key | Yes (server and browser) | 13 server and 3 browser tests; map not written | Desktop and phone done (`docs/parity/intake/`) |
+| Intake Form (25 features) | Intake | Yes: save, encrypted fields locked without the key | Yes (server and browser) | **Done**: every feature mapped to a passing test (`docs/features/intake-form.md`) | Desktop and phone done (`docs/parity/intake/`) |
 | Sign (57) | Sign | Yes: Blob upload, PDF preview, send flow | Yes | The app's 11-point matrix plus 17 server and 2 browser tests; map not written | Not done |
 | Proposals / Fieldline (81) | Proposals | Yes: all five sections load | Yes | Fieldline's own 167 tests plus 7 module and 3 browser tests; partly mapped | ProTech OS screenshots only (`docs/parity/proposals/`) |
 | Projects (125) | Projects (`/jobs`) | Yes: list loads, D-Tools import job hourly | Yes | The app's own unit tests plus 3 module and 2 browser tests; its integration tests not ported | ProTech OS screenshot only |

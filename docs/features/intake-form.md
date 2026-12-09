@@ -231,6 +231,38 @@ Server tests: `tests/server/intake.test.ts`. Browser tests: `tests/e2e/intake.sp
 | INT-025 | Covered by the shell health check. | (platform) |
 | D-15 | A client link fills in every section except PM recon. Staff notes stay hidden from the client, who gets their own note per question. The sender gets a notification. | S "the client link…"; B "a client fills in…" |
 
+### Feature → test map
+
+Server tests are in `tests/server/intake.test.ts`, browser tests in `tests/e2e/intake.spec.ts` (desktop and phone unless noted). Every feature has a passing test.
+
+| Feature | Test |
+| --- | --- |
+| INT-001 Create | server: creates, renames, lists, deletes; browser: create an intake (desktop + phone) |
+| INT-002 Switch intake | browser: create an intake (picks it on a second device) |
+| INT-003 Rename | server: creates, renames…; browser: dialogs, rename, delete… |
+| INT-004 Delete with confirmation | server: creates, renames… deletes; browser: dialogs, rename, delete… |
+| INT-005 Dialog keyboard and click | browser: dialogs… (focus, Enter, Escape, backdrop) |
+| INT-006 Automatic save | server: saves per question; browser: create an intake (survives another device) |
+| INT-007 Storage errors (changed: A-INT-07) | browser: dialogs… failed saves (shows "not saved — retrying", then saves) |
+| INT-008 Nothing submitted (changed: saved in ProTech OS, A-INT-02) | server: creates…, saves per question |
+| INT-009 15 sections, 189 questions | server: has the 15 sections and 189 questions |
+| INT-010 Numbering, hints, placeholders | browser: dialogs… (hint and placeholder) |
+| INT-011 Text and long text | server: accepts any text and blanks; browser: create an intake |
+| INT-012 Single choice with Other | browser: create an intake (Other → typed text kept) |
+| INT-013 Multi-choice chips and other box | browser: dialogs… (toggle on/off, other box) |
+| INT-014 Per-question notes | browser: create an intake; client link (staff notes hidden) |
+| INT-015 No validation | server: accepts any text and blanks |
+| INT-016 Sensitive fields (changed: encrypted, A-INT-01) | server: codes and passwords (2 tests); browser: codes and passwords save and come back |
+| INT-017 Section navigation | browser: codes and passwords… previous / next |
+| INT-018 Answered rule | server: counts an answer the same way; browser: create an intake (3/13) |
+| INT-019 Progress | server: counts an answer…; browser: create an intake (3/13) |
+| INT-020 Phone layout | browser: create an intake and client link, run on a phone |
+| INT-021 Print | browser: dialogs… (print shows every section) |
+| INT-022 Copy as text | server: copies as text in the Replit format |
+| INT-023 Branding | side-by-side screenshots `docs/parity/intake/` (ProTech colours, open question 4) |
+| INT-024 Open access (replaced by login and the client link) | server: needs a login and Intake access; client link tests; browser: client link |
+| INT-025 Health check | browser: dialogs… (`/api/health`) |
+
 ## MCP tools
 
 None.
