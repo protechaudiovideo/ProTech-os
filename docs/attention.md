@@ -4,7 +4,7 @@ A running list, newest last. Each item says whether GrokBot can do it. Items tha
 
 ## Status (Dec 9, evening)
 
-**Phase 3 approved** (D-29). Phase 4 (ProTrack, Auto SMS, Timeclock, Rack Builder, Origin, KGEAR, Mission Control) is under way on branch `claude/phase-4`.
+**Phase 3 approved** (D-29). Phase 4 (ProTrack, Auto SMS, Timeclock, Rack Builder, Origin, KGEAR, Mission Control) is under way on branch `claude/phase-4`. One question before Mission Control is built: **item 14** (how it signs in).
 
 Still open below, none blocking: the module defaults in items 6–11 (fine as they are unless you want changes), the Notion items 1–2, item 5 (Phase 2 sign-off, if anything there should change), and item 9.
 
@@ -102,6 +102,14 @@ Inventory Pro now runs inside ProTech OS at **Inventory** in the sidebar, with i
 - **f. Open questions, as built:** password reset gone (ProTech OS sign-in replaces it, Q2); search still shows reserved Projects stock (Q3); SMS rules as the code does them, 0.6 confidence and can create items (Q5); D-Tools alias import maps Model only (Q6); old `api_keys` and chat tables not carried over (Q7); Low Stock page counts devices at 0 (Q8); deductions in `flag` mode, `restore` available (Q9).
 - **g. Bots.** Tools are `inventory_*` on the one ProTech OS MCP endpoint (76 tools; the four user tools are gone). GrokBot needs a bot token with `inventory:read` / `inventory:write` (Admin → Bot tokens, GrokBot can make it if it's signed in as admin).
 - **h. Projects → Inventory deductions are connected.** When a Projects item moves from Inventory to Van or On-site, ProTech OS takes it out of Inventory stock within a minute, exactly once, using both apps' own rules (reserved Projects copies first, van vs warehouse goes to review). It all happens inside ProTech OS; the live Replit apps are never called. The Projects settings "Inventory app" and "Inventory webhook" switch it on and off, as before. While testing this I found and fixed a bug that would have made every deduction fail in ProTech OS.
+
+### 14. Mission Control: how it signs in (Phase 4, needed before I build it; it's last)
+Mission Control has its own login today: Replit sign-in, sessions that last 400 days, and an optional secret link (`/k/<token>`) for a TV. In ProTech OS everyone signs in the ProTech OS way. My recommendation:
+- **a.** You use Mission Control with your normal ProTech OS login.
+- **b.** For a TV or wall screen, ProTech OS issues a **device link** from Admin: a long-lived login for that one screen that only opens Mission Control and can be revoked any time. This replaces the secret link. Is the secret link actually used on a TV today?
+- **c.** GrokBot keeps pushing questions the same way (same payloads), just to the ProTech OS address with a ProTech OS bot token, so its routine only changes the URL and token.
+
+Say "yes to all", or what to change.
 
 ## Done
 - Item 12 (Dec 9): option B. The Replit snapshots run locally on scratch databases for the side-by-side screenshots (`docs/parity/`).
