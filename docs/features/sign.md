@@ -1,7 +1,7 @@
 # ProTech Sign — feature list
 
 Repo `protechaudiovideo/protech-sign` @ 9559ff1 · Replit app "ProTech Sign" (replId 01243c9d-ed3d-4ea8-b2cf-073acf174f9b) · Template B (SQL-migration schema)
-Status: draft for Ben's review (Phase 0)
+Status: **built in ProTech OS (Phase 3).** See "ProTech OS status" below.
 
 Source compared: every server file, the OpenAPI spec and the main pages on Replit (last updated 2026-12-08 01:43 UTC) match the GitHub snapshot, so this list applies to both. Only `.replit` differs (Replit also sets `ADMIN_EMAIL` to a company mailbox). The SQL migrations are in neither place (see Data and `phase0/diff-sign.md`).
 
@@ -396,6 +396,31 @@ Files in Replit private object storage (`PRIVATE_OBJECT_DIR`): `uploads/<uuid>` 
 - **What:** `GET /api/healthz` → `{status:"ok"}`; used by Replit deploy and by the Settings readiness panel.
 - **Where:** `routes/health.ts`.
 - **Proof:** Server test.
+
+## ProTech OS status
+
+Server tests: `tests/server/sign.test.ts`, which follow the app's own 11-point test matrix (A-SGN-23). Browser tests: `tests/e2e/sign.spec.ts`, covering the full prepare → send → sign flow on desktop and signing on a phone.
+
+The screens are the Sign app's own page files, copied unchanged except for three things:
+- import paths and `/sign/...` routes;
+- the upload step, which now goes direct to private Blob storage;
+- the fixes below.
+
+They can be diffed against `artifacts/protech-sign/src`. A live side-by-side screenshot isn't possible, because the Replit staff pages need a Clerk sign-in.
+
+| Area | In ProTech OS |
+| --- | --- |
+| SGN-001–004 | Replaced by ProTech OS login and the Sign permission, checked on every request (admin: manage; PM and VA: edit; technician: none). |
+| SGN-005–008 | Same rules. Files of 20 MB go straight to private Blob storage, and the raw upload is deleted after copying (A-SGN-14). Word files show "export as PDF" until Ben picks a converter (A-SGN-09). |
+| SGN-009–015 | Same editor and checks. Drafts can now be deleted from the editor, and sent documents no longer show a Delete that always failed (A-SGN-07). The deletion is kept as a tombstone with its audit event (A-SGN-08). |
+| SGN-016–018 | Same. Links are built from APP_URL (A-SGN-17), and the audit names who asked for each link (A-SGN-03). |
+| SGN-019–027 | Same signing page. The consent sentence shown is the one recorded (A-SGN-01). Draw or type is recorded (A-SGN-05). The script font is self-hosted with no Google Fonts (A-SGN-22). |
+| SGN-028–034 | Same final PDF and certificate. The certificate and signature images are hash-checked (A-SGN-04, A-SGN-05). |
+| SGN-035–042 | Same. The next group's invitation resets the reminder clock (A-SGN-19). |
+| SGN-043–047 | Same. `SIGN_NOTIFY_EMAIL` replaces ADMIN_EMAIL. |
+| SGN-048–051 | Same queue, now leased outside transactions (A-SGN-10), polled with a limit (A-SGN-11) and filtered on the server (A-SGN-13). Nothing is sent until email is switched on (plan §1). |
+| SGN-052–057 | Same export (A-SGN-06 not picked), rate limits, same-origin check and headers. |
+| Extras (defaults, see attention list) | The sender gets a ProTech OS notification on completion or decline. A "Client" recipient is matched to a customer, and the signature then shows on their timeline and customer link. |
 
 ## MCP tools
 

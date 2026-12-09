@@ -17,6 +17,15 @@ import { ProductsPage, ProjectDetailPage, ProjectsPage } from '@/pages/crm/catal
 import { DToolsPage } from '@/pages/crm/dtools';
 import { IntakePage } from '@/pages/intake/IntakePage';
 import { IntakeClientPage } from '@/pages/intake/IntakeClientPage';
+import { SignLayout } from '@/pages/sign/layout';
+import SignDashboard from '@/pages/sign/dashboard';
+import SignDocuments from '@/pages/sign/documents';
+import SignDocumentNew from '@/pages/sign/document-new';
+import SignDocumentDetail from '@/pages/sign/document-detail';
+import SignTemplates from '@/pages/sign/templates';
+import SignContacts from '@/pages/sign/contacts';
+import SignSettings from '@/pages/sign/settings';
+import SignPage from '@/pages/sign/sign';
 
 function Routes() {
   const [location] = useLocation();
@@ -26,6 +35,8 @@ function Routes() {
   // A client's private intake link (D-15) also needs no login.
   const intakeLink = /^\/i\/([A-Za-z0-9_-]{20,})$/.exec(location);
   if (intakeLink) return <IntakeClientPage token={intakeLink[1]!} />;
+  // A signer's private link (43-character token): no login, no ProTech OS shell.
+  if (/^\/sign\/[A-Za-z0-9_-]{43}$/.test(location)) return <Route path="/sign/:token" component={SignPage} />;
   return <SignedInRoutes location={location} />;
 }
 
@@ -54,6 +65,7 @@ function SignedInRoutes({ location }: { location: string }) {
   }
 
   const crm = (user.access.crm ?? 'none') !== 'none';
+  const sign = (user.access.sign ?? 'none') !== 'none';
   return (
     <AppShell>
       <Switch>
@@ -63,6 +75,14 @@ function SignedInRoutes({ location }: { location: string }) {
         <Route path="/m/crm"><Redirect to="/customers" /></Route>
         <Route path="/m/intake"><Redirect to="/intake" /></Route>
         {(user.access.intake ?? 'none') !== 'none' && <Route path="/intake" component={IntakePage} />}
+        <Route path="/m/sign"><Redirect to="/sign" /></Route>
+        {sign && <Route path="/sign"><SignLayout><SignDashboard /></SignLayout></Route>}
+        {sign && <Route path="/sign/documents"><SignLayout><SignDocuments /></SignLayout></Route>}
+        {sign && <Route path="/sign/documents/new"><SignLayout><SignDocumentNew /></SignLayout></Route>}
+        {sign && <Route path="/sign/documents/:id">{() => <SignLayout><SignDocumentDetail /></SignLayout>}</Route>}
+        {sign && <Route path="/sign/templates"><SignLayout><SignTemplates /></SignLayout></Route>}
+        {sign && <Route path="/sign/contacts"><SignLayout><SignContacts /></SignLayout></Route>}
+        {sign && <Route path="/sign/settings"><SignLayout><SignSettings /></SignLayout></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
         {crm && <Route path="/customers" component={CustomersPage} />}
         {crm && <Route path="/customers/:id">{(p) => <CustomerDetailPage key={p.id} id={p.id} />}</Route>}
