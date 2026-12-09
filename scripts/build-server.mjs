@@ -1,7 +1,7 @@
 // Bundles the server with esbuild. With --vercel it first embeds the built web app (dist/public)
 // into server/static-assets.generated.ts so the Vercel function can serve it.
 import { build } from 'esbuild';
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, extname, sep } from 'node:path';
 
 const vercel = process.argv.includes('--vercel');
@@ -12,6 +12,18 @@ const TYPES = {
 };
 
 if (vercel) {
+  // Sign's Word → PDF converter reads these at runtime (server/sign/docx.ts). Copied next to the other server
+  // assets so the function ships them (vercel.json includeFiles has a 256-character limit).
+  const vendor = 'server/assets/vendor';
+  mkdirSync(vendor, { recursive: true });
+  copyFileSync('node_modules/docx-preview/dist/docx-preview.min.js', join(vendor, 'docx-preview.min.js'));
+  copyFileSync('node_modules/jszip/dist/jszip.min.js', join(vendor, 'jszip.min.js'));
+  for (const pkg of ['carlito', 'caladea', 'arimo', 'tinos', 'cousine']) {
+    for (const v of ['400-normal', '700-normal', '400-italic', '700-italic']) {
+      copyFileSync(`node_modules/@fontsource/${pkg}/files/${pkg}-latin-${v}.woff2`, join(vendor, `${pkg}-latin-${v}.woff2`));
+    }
+  }
+
   const root = 'dist/public';
   const walk = (dir) => readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)]));
   const assets = {};

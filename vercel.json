@@ -5,7 +5,7 @@
   "functions": {
     "server.ts": {
       "maxDuration": 300,
-      "includeFiles": "{server/assets/**,node_modules/@sparticuz/chromium/bin/**,node_modules/docx-preview/dist/docx-preview.min.js,node_modules/jszip/dist/jszip.min.js,node_modules/@fontsource/{carlito,caladea,arimo,tinos,cousine}/files/*-latin-{400,700}-{normal,italic}.woff2,node_modules/@fontsource/{carlito,caladea,arimo,tinos,cousine}/package.json}"
+      "includeFiles": "{server/assets/**,node_modules/@sparticuz/chromium/bin/**}"
     }
   },
   "crons": [

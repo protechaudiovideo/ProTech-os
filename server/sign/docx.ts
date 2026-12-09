@@ -71,14 +71,18 @@ let pageAssets: Promise<string> | undefined;
 /** The scripts and @font-face rules the rendering page needs, read once from node_modules. */
 function assets(): Promise<string> {
   pageAssets ??= (async () => {
-    const js = async (pkg: string, file: string) => readFile(path.join(packageDir(pkg), file), 'utf8');
+    // On Vercel the build copies these into server/assets/vendor (scripts/build-server.mjs); elsewhere they're
+    // read from node_modules.
+    const vendor = path.join(process.cwd(), 'server/assets/vendor');
+    const fromVendor = (name: string) => readFile(path.join(vendor, name));
+    const js = async (pkg: string, file: string) =>
+      (await fromVendor(path.basename(file)).catch(() => readFile(path.join(packageDir(pkg), file)))).toString('utf8');
     const [jszip, docxPreview] = await Promise.all([js('jszip', 'dist/jszip.min.js'), js('docx-preview', 'dist/docx-preview.min.js')]);
     const faces: string[] = [];
     for (const [family, pkg] of FONTS) {
-      const dir = path.join(packageDir(`@fontsource/${pkg}`), 'files');
       for (const [weight, style] of [['400', 'normal'], ['700', 'normal'], ['400', 'italic'], ['700', 'italic']] as const) {
-        const file = path.join(dir, `${pkg}-latin-${weight}-${style}.woff2`);
-        const data = await readFile(file).catch(() => null);
+        const name = `${pkg}-latin-${weight}-${style}.woff2`;
+        const data = await fromVendor(name).catch(() => readFile(path.join(packageDir(`@fontsource/${pkg}`), 'files', name)).catch(() => null));
         if (data) faces.push(`@font-face{font-family:"${family}";font-weight:${weight};font-style:${style};src:url(data:font/woff2;base64,${data.toString('base64')}) format("woff2");}`);
       }
     }
