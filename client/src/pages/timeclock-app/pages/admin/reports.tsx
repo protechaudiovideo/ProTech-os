@@ -1231,7 +1231,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
             <>
           <DialogHeader>
             <DialogTitle>Edit Time Entry</DialogTitle>
-            <DialogDescription>Saved edits are sent to #timeclock-changes.</DialogDescription>
+            <DialogDescription>Saved edits are sent to the Timeclock managers' notifications.</DialogDescription>
           </DialogHeader>
           {editEntry && (
             <div className="min-w-0 space-y-4">
