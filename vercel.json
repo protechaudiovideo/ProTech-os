@@ -2,5 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "express",
   "buildCommand": "npm run build:vercel",
-  "crons": [{ "path": "/api/jobs/core-cleanup", "schedule": "17 7 * * *" }]
+  "functions": { "server.ts": { "maxDuration": 300 } },
+  "crons": [
+    { "path": "/api/jobs/core-cleanup", "schedule": "17 7 * * *" },
+    { "path": "/api/jobs/dtools-sync", "schedule": "41 * * * *" },
+    { "path": "/api/jobs/crm-follow-ups", "schedule": "7 12 * * *" }
+  ]
 }

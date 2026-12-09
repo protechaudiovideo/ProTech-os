@@ -314,3 +314,15 @@ describe('GrokBot CRM tools', () => {
     expect(detail.body.result.timeline.map((e: { title: string }) => e.title)).toContain('Service call: Lead → Proposal');
   });
 });
+
+describe('scheduled jobs', () => {
+  it('every registered job has a Vercel cron with the same schedule', async () => {
+    const { listJobs } = await import('../../server/platform/jobs');
+    const { readFileSync } = await import('node:fs');
+    const crons: Array<{ path: string; schedule: string }> = JSON.parse(readFileSync('vercel.json', 'utf8')).crons;
+    for (const job of listJobs()) {
+      expect(crons, job.name).toContainEqual({ path: `/api/jobs/${job.name}`, schedule: job.schedule });
+    }
+    expect(crons).toHaveLength(listJobs().length);
+  });
+});
