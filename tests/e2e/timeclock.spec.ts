@@ -145,3 +145,18 @@ test('settings: notifications replace Slack; Google Calendar reports not connect
   await expect(page.getByTestId('button-connect-calendar')).toBeDisabled();
   await expect(page.getByTestId('text-mcp-protech-tokens')).toContainText('Admin → Bot tokens');
 });
+
+test('paychecks: the payroll cost calculator uses the PA rates; there is no automatic Wise send (TCK-111, Q4)', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/timeclock/admin/paychecks');
+  await page.getByTestId('card-payroll-calculator').getByText('Payroll Cost Calculator').click();
+  await expect(page.getByTestId('input-payroll-rate-emp-0')).toBeVisible();
+  await page.getByTestId('input-payroll-rate-emp-0').fill('25');
+  await page.getByTestId('input-payroll-hours-emp-0').fill('40');
+  // $1,000 gross: Social Security 6.2%, Medicare 1.45%, FUTA 0.6%, PA SUI 3.69% = $119.40.
+  await expect(page.getByTestId('text-calc-gross')).toHaveText('$1,000.00');
+  await expect(page.getByTestId('text-calc-taxes')).toHaveText('$119.40');
+  await expect(page.getByTestId('text-calc-total')).toHaveText('$1,119.40');
+  const send = await api(page, 'POST', '/admin/paychecks/none/send-wise');
+  expect(send.status).toBe(501);
+});

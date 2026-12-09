@@ -11,7 +11,8 @@
 import crypto from "node:crypto";
 import { z, type ZodRawShape } from "zod";
 import { registerTool, type ToolContext } from "../platform/mcp";
-import { forbidden } from "../lib/http";
+import { HttpError, badRequest, forbidden } from "../lib/http";
+import { PayrollError } from "./payroll-calculation";
 import { LOCATION_TYPES } from "@shared/schema/timeclock";
 import { mcpWorkerCreateFields, mcpWorkerUpdateFields } from "./worker-management";
 import { loadPaycheckReadData, paycheckOvertime, paycheckReadFields } from "./paycheck-read-report";
@@ -120,8 +121,26 @@ async function mutate(ctx: ToolContext, toolName: string, input: any, operation:
   }
 }
 
+/** The app told the bot why a tool failed ("changed since it was read; refresh and retry"); so does ProTech OS. */
+function asToolError(error: unknown): unknown {
+  if (error instanceof HttpError || error instanceof z.ZodError) return error;
+  if (error instanceof PayrollError) return new HttpError(error.status, error.message);
+  const pgCode = (error as { code?: unknown })?.code;
+  if (typeof pgCode === "string" && /^[0-9A-Z]{5}$/.test(pgCode)) return error; // database errors stay internal
+  return badRequest(error instanceof Error ? error.message : "Tool failed");
+}
+
 function tool<S extends ZodRawShape>(name: string, access: "read" | "write", description: string, input: S, handler: (args: z.infer<z.ZodObject<S>>, ctx: ToolContext) => Promise<unknown>) {
-  registerTool({ name: `timeclock_${name}`, module: "timeclock", access, description: `${description} Requires Timeclock manage.`, input, handler });
+  registerTool({
+    name: `timeclock_${name}`, module: "timeclock", access, description: `${description} Requires Timeclock manage.`, input,
+    async handler(args, ctx) {
+      try {
+        return await handler(args, ctx);
+      } catch (error) {
+        throw asToolError(error);
+      }
+    },
+  });
 }
 
 // ---- Read-only payroll reports (not audited in the app: SELECT-only) ----
