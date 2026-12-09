@@ -4,11 +4,9 @@ A running list, newest last. Each item says whether GrokBot can do it. Items tha
 
 ## Status (Dec 9, evening)
 
-**Phase 3 is ready for your sign-off** (`docs/phase-3-exit.md`). Intake, Sign, Proposals, Projects and Inventory run on the preview; every feature has a passing test except four that can't be automated; each page was compared side by side with the Replit code (`docs/parity/README.md`, with screenshots) and the differences were fixed or are intended. Your answers from this morning are done: Technicians edit Projects, the three Replit bugs are fixed, Word files convert to PDF for free inside ProTech OS, and the side-by-side used the Replit snapshots run locally.
+**Phase 3 approved** (D-29). Phase 4 (ProTrack, Auto SMS, Timeclock, Rack Builder, Origin, KGEAR, Mission Control) is under way on branch `claude/phase-4`.
 
-To sign off, say "Phase 3 approved" (or what to change). Next is Phase 4: ProTrack, Auto SMS, Timeclock, Rack Builder, Origin, KGEAR and Mission Control.
-
-Still open below, none blocking: the module defaults in items 6–11 (fine as they are unless you want changes), the Notion items 1–2, and item 9.
+Still open below, none blocking: the module defaults in items 6–11 (fine as they are unless you want changes), the Notion items 1–2, item 5 (Phase 2 sign-off, if anything there should change), and item 9.
 
 Secrets only you can add, whenever you're ready: `DATA_ENCRYPTION_KEY` (item 6), `RESEND_API_KEY` (item 7), `OPENAI_API_KEY` (items 8i, 11e).
 

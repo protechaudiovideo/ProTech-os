@@ -1,6 +1,6 @@
 # Phase 3 exit check
 
-Status on 2026-12-09 (evening), branch `claude/phase-3`, Vercel preview. **Ready for Ben's sign-off.** All five modules are built and work on the preview; every feature has a passing test (except four that can't be automated, listed below); each page was compared side by side with the Replit app and the differences were fixed or are intended (`docs/parity/README.md`); role access is tested.
+Status on 2026-12-09 (evening), branch `claude/phase-3`, Vercel preview. **Passed: Ben approved Phase 3 on Dec 9 (D-29).** All five modules are built and work on the preview; every feature has a passing test (except four that can't be automated, listed below); each page was compared side by side with the Replit app and the differences were fixed or are intended (`docs/parity/README.md`); role access is tested.
 
 **Exit check (plan §6, module exit):** every item on each module's feature list has a passing test, each page matches the Replit app side by side, and role access is tested.
 
@@ -58,4 +58,4 @@ Every push runs the server suite (666 passing, 1 skipped) and the browser suite 
 1. ~~A feature → test table in each feature list~~: done for all five modules.
 2. ~~Port the app test suites~~: done for Inventory and Projects.
 3. ~~Side-by-side screenshots~~: done (`docs/parity/`). Each Replit snapshot ran locally on a scratch database (Ben's option B); every difference found was fixed or is intended.
-4. Ben's sign-off. The module defaults in `docs/attention.md` items 6–11 stay as they are unless Ben wants changes.
+4. ~~Ben's sign-off~~: approved Dec 9. The module defaults in `docs/attention.md` items 6–11 stay as they are unless Ben wants changes.

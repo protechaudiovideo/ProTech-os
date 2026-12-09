@@ -51,4 +51,10 @@ Ben's answers to Phase 0 questions. Each decision is also noted under the matchi
 | D-23 | Ben: the Notion **Clients Knowledge Base** counts as customer history. | Each Client Profile goes into its customer's timeline: one profile entry (who they are, how to talk to them, status, link to Notion), plus one entry per Decision Log line, dated and typed by its source. Matching uses name plus site address, taken from the profile and its Project Profiles. A profile that doesn't match becomes one review item, which offers customers with the same name. Once Ben picks the customer, later imports go straight there. Notion is only read. |
 | D-24 | Ben: D-Tools **opportunities** are proposal drafts from before a client accepts. They should be created in ProTech OS, not imported. | Opportunities are not imported. Proposal drafts are built in the Proposals module (Fieldline, Phase 3). |
 
+| D-25 | Ben (Dec 9): Technicians get Projects edit. | Built-in Technician role has Projects **edit** (the app's Manager level); migration 0010 switches existing databases unless an admin changed the role. |
+| D-26 | Ben (Dec 9): fix the three bugs that were also in the Replit apps. | Projects Regenerate/Retry regenerates; Returned clears Tested; Inventory text commands only accept whole approved numbers. |
+| D-27 | Ben (Dec 9): Sign should convert Word to PDF with a free option. | Headless Chromium inside the ProTech OS function draws the file and prints a PDF (`server/sign/docx.ts`); the Replit app's safety checks still apply. Replaces A-SGN-09's LibreOffice. |
+| D-28 | Ben (Dec 9): side-by-side screenshots by running the Replit snapshots locally (option B), with packages from the public npm registry. | Done for Sign, Proposals, Projects and Inventory (`docs/parity/`). |
+| D-29 | Ben (Dec 9): **Phase 3 approved.** | Phase 4 starts on branch `claude/phase-4`. |
+
 Open questions in the feature files that are still unanswered are settled when their module is built. Each is either asked then, or ported as it behaves today.
