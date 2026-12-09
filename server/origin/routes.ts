@@ -184,7 +184,7 @@ export function originRoutes(db: Db) {
 
   // ---- Database page (ORG-049, ORG-050, ORG-051) ----
   r.get('/specs/speakers', view, async (_req, res) => {
-    res.json(await db.select().from(originSpeakerSpecs).orderBy(originSpeakerSpecs.name));
+    res.json(await db.select().from(originSpeakerSpecs).orderBy(sql`${originSpeakerSpecs.name} collate "C"`));
   });
 
   r.post('/specs/speakers', manage, async (req, res) => {
@@ -228,7 +228,7 @@ export function originRoutes(db: Db) {
   });
 
   r.get('/specs/amplifiers', view, async (_req, res) => {
-    res.json(await db.select().from(originAmplifierSpecs).orderBy(originAmplifierSpecs.model));
+    res.json(await db.select().from(originAmplifierSpecs).orderBy(sql`${originAmplifierSpecs.model} collate "C"`));
   });
 
   r.post('/specs/amplifiers', manage, async (req, res) => {

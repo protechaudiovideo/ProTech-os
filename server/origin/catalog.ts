@@ -60,8 +60,8 @@ export async function ensureOriginCatalog(db: Db): Promise<{ speakers: number; a
  */
 export async function loadCatalog(db: Conn): Promise<Catalog> {
   const [ampRows, speakerRows] = await Promise.all([
-    db.select().from(originAmplifierSpecs).orderBy(asc(originAmplifierSpecs.model)),
-    db.select().from(originSpeakerSpecs).orderBy(asc(originSpeakerSpecs.name)),
+    db.select().from(originAmplifierSpecs).orderBy(sql`${originAmplifierSpecs.model} collate "C"`),
+    db.select().from(originSpeakerSpecs).orderBy(sql`${originSpeakerSpecs.name} collate "C"`),
   ]);
   return {
     amps: ampRows.map(toAmplifierData),
