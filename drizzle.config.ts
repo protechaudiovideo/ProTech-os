@@ -5,6 +5,6 @@ export default defineConfig({
   // Projects keeps its Replit table names (projects, items, ...), so it is not re-exported from the index.
   schema: ['./shared/schema/index.ts', './shared/schema/projects.ts', './shared/schema/inventory.ts'],
   out: './migrations',
-  schemaFilter: ['core', 'intake', 'sign', 'projects', 'inventory', 'kgear'],
+  schemaFilter: ['core', 'intake', 'sign', 'projects', 'inventory', 'kgear', 'origin'],
   dbCredentials: { url: process.env.DATABASE_URL ?? 'postgres://localhost/protech_os' },
 });

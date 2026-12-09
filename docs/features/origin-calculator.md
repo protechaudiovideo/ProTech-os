@@ -584,5 +584,135 @@ None. The app has no MCP endpoint.
 7. In ProTech OS, do outside dealers still sign up (self sign-up as "dealer")? Plan §2 has only 4–5 internal users.
    - **Ben, 2026-12-09:** No. ProTech OS login replaces self sign-up, so no outside dealer accounts (D-07).
 8. Delete protection targets role "admin" + `admin@admin.local`, but the seed script creates that account as "superadmin", so it is not actually protected. Which account should be protected?
+
+## ProTech OS status
+
+Module key `origin` (Project Manager edit, Technician view, Virtual Assistant none; admins manage). Native rebuild like Sign:
+- Server: `server/origin/engine.ts` (the calculator, ported line for line), `server/origin/catalog.ts` (catalog load, start-up seed, datasheet matching), `server/origin/routes.ts` (API under `/api/origin`, public shared view under `/api/public/origin`), `server/origin/xlsx-import.ts` + `scripts/origin-import-xlsx.ts` (master-spreadsheet import). Seed data: `server/origin/data/*.json` (the app's 134 speakers and 20 amps).
+- Database: Postgres schema `origin` (`shared/schema/origin.ts`, migration `0011_origin.sql`) with the app's table and column names: `speaker_specs`, `amplifier_specs`, `saved_configs` (owner is a ProTech OS user), `datasheets`. The catalog is seeded at start-up when empty (`ensureOriginCatalog`, next to the built-in roles in `server/index.ts` and `server/vercel.ts`).
+- Client: `client/src/pages/origin/*` at `/origin` (Dashboard), `/origin/project-builder`, `/origin/database`, `/origin/analytics`, and the public `/origin/shared/<token>`. Section tabs replace the app's sidebar. The pages are the app's own files; the dark Origin palette is mapped onto ProTech OS theme tokens (`origin.css`), so they follow light and dark mode.
+- Rules document: `docs/origin/CALCULATOR_RULES.md` (the app's, with §5 changed to the D-13 scale).
+- Engine proof: `tests/server/fixtures/origin/golden.json` holds 138 projects (the §17 rule cases, edge cases and 120 seeded random projects with Lo-Z overrides, 100ft+ runs, Dante and consolidation) plus find-amplifier and check-matching inputs, each with the output of the **app's own engine code**, run unchanged against its own seed catalog in Postgres. The port reproduces all of them exactly.
+
+### Changed to fit ProTech OS
+
+| Area | In ProTech OS |
+| --- | --- |
+| ORG-068 sign-up, ORG-069 sign-in, ORG-070 password reset, ORG-071 first Super Admin setup, ORG-072 break-glass reset, ORG-078 welcome email | Replaced by ProTech OS login (D-07: no self sign-up, no dealer accounts). No Origin emails remain, so nothing goes through Resend; A-ORG-19 (unescaped name in emails) is moot. |
+| ORG-073 roles, ORG-074 role permission editor, ORG-075 gated menu, ORG-076 user management | Replaced by ProTech OS roles and admin (D-14). view = calculator, specs, datasheets, PDF, own projects read-only; edit = also save, overwrite, duplicate, delete, share (the app's normal user); manage = also the Database page, catalog edits, datasheet uploads and Analytics (the app's Admin and Super Admin, incl. the Database page only Super Admin had). Checked on the server per request (ORG-052 holds: a changed level applies at once). |
+| Guests | The app's calculator was open to guests. In ProTech OS it needs a login with Origin access; only the shared-project view is public. |
+| ORG-067 shared view | Public page `/origin/shared/<token>` outside the shell. It recalculates through the share link (`POST /api/public/origin/shared/:token/calculate`, rate limited) because the calculator API needs a login. A-ORG-11: it sends the builder's fields (Lo-Z wattage, 100ft+) and reads the saved text values as numbers, so it shows the owner's rack (the app dropped those fields, and with typed quantities its calculate call was refused and no rack showed). |
+| ORG-079 security headers / CORS, ORG-080 health | ProTech OS same-origin API, its headers and `/api/health` (A-ORG-05). |
+| ORG-044, ORG-047 caches | No in-memory cache: the catalog is read once per request (A-ORG-14, A-ORG-15), so Database edits apply at once. |
+| ORG-046 datasheets | The PDFs live in private file storage as `files` rows (module `origin`, entity `datasheet`, the Replit file names); the same fuzzy name matching picks one (A-ORG-16 not picked). Phase 6 copies the 27 PDFs from `attached_assets` (they are not in the snapshot), e.g. with `POST /api/files?module=origin&entity=datasheet`. |
+| ORG-053 seed | Speakers and amplifiers are seeded independently, under an advisory lock (A-ORG-20). The role-permission seed is dropped (D-14). |
+| ORG-060 PDF | Same jsPDF document and Origin logo. Labels and colours use the D-13 scale. A-ORG-12: the PDF, the header count and the total all use the rack as swapped on the cards (Dante and optimal swaps). |
+| ORG-036, ORG-057 status scale | D-13: one scale everywhere (≥ 90 Risk, ≥ 85 High, ≥ 80 Above Target, ≥ 30 Optimal, else Oversized). The gauge's "Low" became "Oversized"; channel utilisation colours (builder > 95 / > 85, shared page ≥ 70 / ≥ 40) follow the same scale. |
+| ORG-004 (A-ORG-09) | Groups with quantity ≤ 0 are skipped in Hi-Z too (the app bought an empty ProA125.1). |
+| A-ORG-10 | Demands are keyed by zone position + group position: two zones with the same name stay separate, and the same speaker twice in a zone reports each group. Results for every other project are unchanged (golden test). |
+| ORG-077 analytics | Same numbers, counted in SQL (A-ORG-21). "Total users" counts ProTech OS users. |
+| ORG-081 scripts | `import-xlsx` ported (`scripts/origin-import-xlsx.ts`; tested with a generated workbook). The stress test became the golden same-data test. `seed-admin` and `test:catalog-access` are replaced by ProTech OS login and the role tests. |
+| ORG-063 open from Dashboard | Same sessionStorage hand-off; the load effect runs after the zone list is set up (as first ported, only the first zone of an opened project showed). |
+| Amplifier with an existing model | 409 "An amplifier with this model already exists" instead of the app's 500. |
+| Left out (Q6 default: unreachable code) | `api/lib/amplifinder.ts` (ORG-082, nothing imports it) and the Amplifinder CSV; speaker→amp pairings (ORG-048, computed but never returned); `countAvailableSlots`, `getBtlWattsHiZ`, `requirePermission`, the `debugMode` argument; the `conversations` / `messages` schema files and the OpenAI integration packages (no route uses them, so the module makes no OpenAI call and needs no key); `pdf-parse`; the older CSV importers `scripts/import-speakers.ts`, `scripts/import-amplifiers.ts`, `scripts/verify-import.ts` (superseded by `import-xlsx`); `mockup-sandbox`. |
+| Kept although the UI never calls them (Q6 default: reachable) | `POST /calculate/find-amplifier`, `POST /calculate/check-matching`, datasheet upload records (`/datasheets*`, metadata only as in the app). |
+
+### Feature → test map
+
+Server: `tests/server/origin-engine.test.ts` ("engine") and `tests/server/origin.test.ts` ("api"). Browser: `tests/e2e/origin.spec.ts` ("browser", desktop and phone).
+
+| Feature | Test |
+| --- | --- |
+| ORG-001 Project calculation endpoint | engine: same-data comparison (138 golden projects); api: returns the original engine result through the API |
+| ORG-002 Request validation | api: rejects malformed requests with the app messages; anything but "consolidation" is price mode… |
+| ORG-003 Missing speakers skipped | engine: unknown speakers and Lo-Z quantity 0 are skipped; golden "Unknown speaker skipped" |
+| ORG-004 Lo-Z quantity 0 skipped | engine: unknown speakers and Lo-Z quantity 0…; A-ORG-09 (Hi-Z too) |
+| ORG-005 Default power / impedance | engine: same-data comparison (70V speakers with no impedance, e.g. 10BP-IG-70V) |
+| ORG-006 Lo-Z wattage override | engine: golden "Lo-Z wattage override" and random cases; browser: speaker specs popover and Lo-Z controls |
+| ORG-007 Hi-Z tap default 25 W | engine: Test B |
+| ORG-008 Speakers per channel | engine: speakers per Lo-Z channel… |
+| ORG-009 100ft+ long wire run | engine: speakers per Lo-Z channel… (100ft+); golden "Long wire run"; browser: Lo-Z controls |
+| ORG-010 Parallel load impedance | engine: parallel load impedance |
+| ORG-011 Lo-Z power lookup | engine: power lookups by load |
+| ORG-012 Hi-Z power lookup | engine: power lookups by load |
+| ORG-013 BTL power lookup | engine: power lookups by load |
+| ORG-014 Impedance stability | engine: impedance stability… |
+| ORG-015 Channel load | engine: same-data comparison |
+| ORG-016 85% ceiling | engine: same-data comparison; price and consolidation ranking |
+| ORG-017 Hi-Z speakers per output | engine: Test A |
+| ORG-018 Hi-Z bridged pair | engine: Test A (channels 1 and 3) |
+| ORG-019 Lo-Z speakers per channel | engine: same-data comparison |
+| ORG-020 BTL fallback | engine: same-data comparison (25 racks with BTL) |
+| ORG-021 Dante filter | engine: Dante filter…; api: requireDante only when exactly true |
+| ORG-022 Dante warning | engine: Test E |
+| ORG-023 Price ranking | engine: price and consolidation ranking |
+| ORG-024 Consolidation ranking | engine: price and consolidation ranking; golden "Consolidation mode" |
+| ORG-025 Mixed normal + BTL | engine: §6.5 |
+| ORG-026 Whole-zone amp choice | engine: Test D |
+| ORG-027 Zone order | engine: same-data comparison (multi-zone random cases) |
+| ORG-028 Reuse spare channels | engine: golden "Two small zones consolidate" and random cases |
+| ORG-029 Zone split fallback | engine: golden "100 speakers one zone", "No amp can drive 2000W" |
+| ORG-030 Channel allocation | engine: Test A, §6.5 (channel numbers) |
+| ORG-031 Consolidation pass | engine: same-data comparison |
+| ORG-032 Downsize pass | engine: same-data comparison |
+| ORG-033 Dual strategy | engine: same-data comparison (multi-zone price cases) |
+| ORG-034 Amps without price | engine: an amp with no price makes the project total null |
+| ORG-035 Rack result per amp | engine: same-data comparison |
+| ORG-036 Status thresholds | engine: D-13 one load scale; browser: above-target rack… |
+| ORG-037 Zone status | engine: same-data comparison (error, warning and optimal zones) |
+| ORG-038 Calculation breakdown | engine: Test D (Mixed); same-data comparison |
+| ORG-039 Dante variant pairing | engine: Dante filter… and Dante pairing |
+| ORG-040 Dante alternative for .4 | engine: .4 models get a Dante replacement set |
+| ORG-041 Optimal alternative | engine: above-target amps offer an optimal alternative; browser: above-target rack… |
+| ORG-042 Find-amplifier | engine: find-amplifier gives the original racks; api: find-amplifier and check-matching |
+| ORG-043 Check-matching | engine: check-matching gives the original answers; api: find-amplifier and check-matching |
+| ORG-044 Speaker list | api: lists speakers with the picker fields |
+| ORG-045 Specs popover | api: speaker specs with a datasheet link…; browser: speaker specs popover |
+| ORG-046 Datasheet matching and serving | api: speaker specs with a datasheet link…; matches datasheets by name and series tokens |
+| ORG-047 Amplifier list | api: lists amplifiers |
+| ORG-048 Pairings | Left out (dead code, Q6) |
+| ORG-049 Database browse and search | browser: Database page: browse, search, add, edit and delete |
+| ORG-050 Speaker edits | api: admin adds, edits and deletes speakers…; browser: Database page… |
+| ORG-051 Amplifier edits | api: admin edits amplifier prices…; admin adds and deletes amplifiers |
+| ORG-052 Live role check | api: a lowered per-user level takes effect on the next request |
+| ORG-053 Catalog seed | api: seeds 134 speakers and 20 amplifiers once…; fills amplifiers even when speakers already exist |
+| ORG-054 Datasheet upload records | api: stores metadata for each uploaded file; lists and deletes |
+| ORG-055 Builder form | browser: build, generate, swap, PDF, save, share… (zones, picker, modes, taps); Lo-Z controls |
+| ORG-056 Generate rack | browser: build, generate… |
+| ORG-057 Rack panel | browser: build, generate…; above-target rack… |
+| ORG-058 Dante swap | browser: build, generate, swap… |
+| ORG-059 Optimal swap | browser: above-target rack offers the optimal amp… |
+| ORG-060 PDF export | browser: build… (file name, PDF content); above-target rack… (swapped amp and price in the PDF, no "Safe") |
+| ORG-061 Save | api: saves, lists newest first…; browser: build… (save) |
+| ORG-062 Load, duplicate, delete | api: saves, lists, updates, duplicates and deletes; browser: build… (dashboard open loads the project) |
+| ORG-063 Dashboard | browser: build… (dashboard duplicate, delete, open) |
+| ORG-064 Summary counts | api: saves, lists newest first with counts; the shared rack… (text quantities joined, as in the app) |
+| ORG-065 Private projects | api: projects are private to their owner; a view-level user can list own projects but not change them |
+| ORG-066 Share link | api: share link: 32-hex token…; browser: build… (share, copy, revoke) |
+| ORG-067 Public shared view | api: share link…; the shared rack is calculated with the owner's wattage override…; browser: build… (opened with no account, then revoked) |
+| ORG-068–072 Accounts | Replaced by ProTech OS login (D-07); api: needs a login |
+| ORG-073–076 Roles, permissions, users | Replaced by ProTech OS roles (D-14); api: access by ProTech OS role (6 tests); browser: Lo-Z controls (technician), Analytics… (VA has no Origin) |
+| ORG-077 Analytics | api: counts users and projects…; browser: Analytics for manage… |
+| ORG-078 Welcome email | Replaced (no sign-up, D-07) |
+| ORG-079 Headers / CORS | Replaced by the ProTech OS platform (same-origin check in its platform tests) |
+| ORG-080 Health check | Replaced by `/api/health` |
+| ORG-081 Import and test scripts | api: parses the master spreadsheet columns…; replaces the catalog from an .xlsx file; engine: same-data comparison (in place of the stress test) |
+| ORG-082 Amplifinder lookup | Left out (not wired, Q6) |
+
+### Open questions: defaults used
+
+- Q3 (Database page): as the app behaves — only the top tier (ProTech OS manage) sees the Database page; the catalog read APIs stay open to view.
+- Q4 (Dante / consolidation switches): as is — the builder always sends price mode, no Dante; Dante stays a per-amp swap.
+- Q5 (shared links): resolved by Ben's pick A-ORG-11 (D-20) — the shared view uses the builder's fields.
+- Q6 (dead pieces): reachable endpoints kept, unreachable code left out (list above).
+- Q8 (protected account): moot — ProTech OS user admin replaces it (A-ORG-07).
+
+### Bugs in the app, ported as they are (for Ben)
+
+- The saved-project speaker count joins the form's text values: a project with 2 and 4 speakers in two zones shows "00204 speakers" on the Dashboard and in the Load list, and Analytics counts each text quantity as 1.
+- Analytics "Top Speakers" shows speaker ids, not names: saved projects carry no speaker names.
+- The PDF uses "⚠", "✓" and "✗", which jsPDF's built-in font cannot draw.
+- CALCULATOR_RULES.md Test A describes a 2 + 2 split; the code gives 3 + 1 (same amp and price). Noted in the ProTech OS copy.
+- Seed data: ProA1200.1 has no BTL 100 V value while the other 2RU amps do (A-ORG-20, data for Ben).
 </content>
 </invoke>

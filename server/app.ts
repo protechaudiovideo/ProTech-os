@@ -22,6 +22,7 @@ import { proposalsRoutes } from './proposals';
 import { projectsRoutes } from './projects';
 import { inventoryRoutes } from './inventory';
 import { kgearRoutes } from './kgear/routes';
+import { originRoutes, publicOriginRoutes } from './origin/routes';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -55,6 +56,7 @@ export function createApp(db: Db) {
   api.use(authenticate(db));
   api.use(sameOrigin);
   api.use('/public/sign', publicSignRoutes(db));
+  api.use('/public/origin', publicOriginRoutes(db));
   api.use('/public', publicCustomerRoutes(db), publicIntakeRoutes(db));
   api.use('/auth/google', googleRoutes(db));
   api.use('/auth', authRoutes(db));
@@ -68,6 +70,7 @@ export function createApp(db: Db) {
   api.use('/projects', requireUser, projectsRoutes());
   api.use('/inventory', requireUser, inventoryRoutes());
   api.use('/kgear', requireUser, kgearRoutes(db));
+  api.use('/origin', requireUser, originRoutes(db));
   // Images uploaded in Proposals are stored as /api/assets/<id> inside proposals (Fieldline's paths, kept so
   // its data moves over unchanged): serve those through the Proposals module too.
   api.get('/assets/:id', requireUser, (req, _res, next) => { req.url = `/assets/${encodeURIComponent(req.params.id as string)}`; next(); }, proposalsRoutes());

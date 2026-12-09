@@ -78,6 +78,7 @@
     "framer-motion": "^12.43.0",
     "hono": "4.13.19",
     "html5-qrcode": "^2.3.8",
+    "jspdf": "4.2.1",
     "jszip": "3.10.2",
     "lucide-react": "^0.545.0",
     "multer": "^2.5.0",

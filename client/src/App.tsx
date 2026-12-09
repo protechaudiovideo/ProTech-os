@@ -33,6 +33,8 @@ import { lazy, Suspense } from 'react';
 const ProposalsApp = lazy(() => import('@/pages/proposals/ProposalsApp'));
 const ProjectsApp = lazy(() => import('@/pages/projects-app/ProjectsApp'));
 const InventoryApp = lazy(() => import('@/pages/inventory-app/InventoryApp'));
+const OriginApp = lazy(() => import('@/pages/origin/OriginApp'));
+const OriginSharedApp = lazy(() => import('@/pages/origin/OriginApp').then((m) => ({ default: m.OriginSharedApp })));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
 const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
@@ -46,6 +48,9 @@ function Routes() {
   if (intakeLink) return <IntakeClientPage token={intakeLink[1]!} />;
   // A signer's private link (43-character token): no login, no ProTech OS shell.
   if (/^\/sign\/[A-Za-z0-9_-]{43}$/.test(location)) return <Route path="/sign/:token" component={SignPage} />;
+  // A shared Origin project (ORG-067): public and read-only, no login.
+  const originShared = /^\/origin\/shared\/([A-Za-z0-9]{10,})$/.exec(location);
+  if (originShared) return <Suspense fallback={loadingProposals}><OriginSharedApp token={originShared[1]!} /></Suspense>;
   return <SignedInRoutes location={location} />;
 }
 
@@ -99,6 +104,8 @@ function SignedInRoutes({ location }: { location: string }) {
         <Route path="/m/projects"><Redirect to="/jobs" /></Route>
         <Route path="/m/inventory"><Redirect to="/inventory" /></Route>
         {(user.access.inventory ?? 'none') !== 'none' && <Route path="/inventory/*?"><Suspense fallback={loadingProposals}><InventoryApp /></Suspense></Route>}
+        <Route path="/m/origin"><Redirect to="/origin" /></Route>
+        {(user.access.origin ?? 'none') !== 'none' && <Route path="/origin/*?"><Suspense fallback={loadingProposals}><OriginApp /></Suspense></Route>}
         {(user.access.projects ?? 'none') !== 'none' && <Route path="/jobs/*?"><Suspense fallback={loadingProposals}><ProjectsApp /></Suspense></Route>}
         {proposals && <Route path="/proposals/*?"><Suspense fallback={loadingProposals}><ProposalsApp /></Suspense></Route>}
         <Route path="/m/kgear"><Redirect to="/kgear" /></Route>
