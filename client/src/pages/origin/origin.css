@@ -1,0 +1,82 @@
+/* Origin Calculator module: the app's own base styles from its index.css, scoped to the module.
+   Its dark Origin palette is mapped onto the ProTech OS theme tokens, so it follows light and dark
+   mode; the status colours are tuned per mode to stay readable. */
+.origin-app {
+  --o-field: var(--secondary);
+  --o-inset: var(--background);
+  --o-green: 142 64% 32%;
+  --o-orange: 32 95% 42%;
+  --o-red: 4 86% 48%;
+  --o-purple: 271 76% 53%;
+  --o-rust: 21 70% 44%;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.dark .origin-app {
+  --o-green: 124 84% 54%;
+  --o-orange: 37 91% 55%;
+  --o-red: 5 97% 49%;
+  --o-purple: 271 91% 65%;
+}
+
+@layer base {
+  .origin-app h1, .origin-app h2, .origin-app h3, .origin-app h4, .origin-app h5, .origin-app h6 {
+    font-weight: 600;
+    margin: 0;
+  }
+  .origin-app h5 {
+    font-size: 1.1rem;
+  }
+  .origin-app select, .origin-app input[type="number"], .origin-app input[type="text"] {
+    background-color: hsl(var(--o-field));
+    border: 1px solid hsl(var(--foreground) / 0.08);
+    color: hsl(var(--foreground) / 0.85);
+    font-size: 13px;
+    font-weight: 400;
+    border-radius: 3px;
+    height: 38px;
+    padding: 0 10px;
+    transition: border-color 0.2s;
+  }
+  .origin-app .q-field select,
+  .origin-app .q-field input[type="number"],
+  .origin-app .q-field input[type="text"] {
+    background: transparent;
+    border: none;
+    height: auto;
+    padding: 0;
+    border-radius: 0;
+  }
+  .origin-app .q-field select:focus,
+  .origin-app .q-field input:focus {
+    border-color: transparent;
+  }
+  .origin-app select:focus, .origin-app input:focus {
+    outline: none;
+    border-color: hsl(var(--primary) / 0.5);
+  }
+  .origin-app input[type="checkbox"] {
+    width: 14px;
+    height: 14px;
+    accent-color: hsl(var(--primary));
+    cursor: pointer;
+  }
+  .origin-app table {
+    border-collapse: collapse;
+    border-spacing: 0;
+  }
+  .origin-app button {
+    cursor: pointer;
+  }
+  .origin-app ::placeholder {
+    color: hsl(var(--foreground) / 0.3);
+  }
+}
+
+@keyframes origin-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.origin-app .animate-fade-in {
+  animation: origin-fade-in 0.4s ease-out forwards;
+}

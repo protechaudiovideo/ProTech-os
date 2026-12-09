@@ -319,6 +319,15 @@ describe('saved projects (ORG-061..066)', () => {
     expect(shared).toEqual(owner);
     const without = (await pm.post('/api/origin/calculate/project').send({ zones: zones.map((z) => ({ ...z, speakerGroups: z.speakerGroups.map((g: any) => ({ ...g, loZWattage: null, longWireRun: false })) })) })).body;
     expect(shared).not.toEqual(without);
+
+    // The builder saves its raw form values, so typed numbers are text; the shared view reads them as
+    // numbers like the builder does (the app's shared page got a 400 and showed no rack).
+    const asText = { zones: zones.map((z) => ({ ...z, speakerGroups: z.speakerGroups.map((g: any) => ({ ...g, quantity: String(g.quantity), loZWattage: g.loZWattage == null ? '' : String(g.loZWattage) })) })) };
+    const cfg2 = (await pm.post('/api/origin/configs').send({ name: 'Typed', config: asText })).body;
+    const token2 = (await pm.post(`/api/origin/configs/${cfg2.id}/share`)).body.shareToken;
+    expect((await request(app).post(`/api/public/origin/shared/${token2}/calculate`).set('Origin', ORIGIN).set('Host', '127.0.0.1')).body).toEqual(owner);
+    // ORG-064 as in the app: text quantities are joined, not added (bug listed for Ben).
+    expect((await pm.get('/api/origin/configs')).body.find((c: any) => c.name === 'Typed').speakerCount).toBe('00206');
   });
 
   it('a view-level user can list own projects but not change them', async () => {

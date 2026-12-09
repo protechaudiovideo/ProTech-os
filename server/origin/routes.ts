@@ -68,14 +68,18 @@ function computeSummary(config: Record<string, unknown>) {
  * Lo-Z wattage override and the 100ft+ flag, so a shared rack could differ from the owner's).
  */
 export function zonesForCalculation(zones: Array<{ name: string; speakerGroups: any[] }>): ProjectZone[] {
+  // Saved projects hold the form's raw values, where typed numbers are text ("4"). The builder turns
+  // them into numbers before calculating (its zod schema), so the shared view does the same. (The
+  // app's shared page sent the text on, and its calculate endpoint refused it, so no rack showed.)
+  const num = (v: unknown) => (v === null || v === undefined || v === '' ? v : Number(v));
   return zones.map((z) => ({
     name: z.name,
     speakerGroups: (z.speakerGroups ?? []).filter((g) => g.speakerId).map((g) => ({
       speakerId: g.speakerId,
-      quantity: g.quantity,
+      quantity: num(g.quantity) as number,
       impedanceMode: g.impedanceMode,
-      tapWattage: g.impedanceMode === 'hiZ' && g.tapWattage ? g.tapWattage : null,
-      loZWattage: g.impedanceMode === 'lowZ' && g.loZWattage ? g.loZWattage : null,
+      tapWattage: g.impedanceMode === 'hiZ' && num(g.tapWattage) ? (num(g.tapWattage) as number) : null,
+      loZWattage: g.impedanceMode === 'lowZ' && num(g.loZWattage) ? (num(g.loZWattage) as number) : null,
       longWireRun: g.impedanceMode === 'lowZ' ? !!g.longWireRun : undefined,
     })),
   })).filter((z) => z.speakerGroups.length > 0);
