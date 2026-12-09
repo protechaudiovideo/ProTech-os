@@ -139,7 +139,7 @@ Open point for Phase 0: how to read Replit file storage from outside Replit (lik
 - [x] **Stop approval prompts:** organization connector approvals relaxed (done 2026-12-08).
 - [ ] **GitHub:** rename `protechaudiovideo/protech-os` to `protech-os-replit`, create a new empty `protechaudiovideo/protech-os`, and give the Claude GitHub app access to it.
 - [ ] **D-Tools Cloud:** confirm the connector appears in the new build session; if not, have an API key ready for the secure form.
-- [ ] **Vercel:** move to the Pro plan (business use). The new project and its Neon database get created during Phase 1.
+- [x] **Vercel:** move to the Pro plan (business use) (done 2026-12-09). The project `protech-os`, its Neon database and its private Blob store were created in Phase 1.
 - [ ] **Brand:** logo files (SVG or PNG) and confirmation that protechaudiovideo.com is the color source.
 - [ ] **Mobbin (optional):** paid plan, if Mobbin should guide the shell design.
 - [ ] **Before Phase 6:** the 12 production database addresses (section 8).
