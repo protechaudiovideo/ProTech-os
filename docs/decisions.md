@@ -57,4 +57,5 @@ Ben's answers to Phase 0 questions. Each decision is also noted under the matchi
 | D-28 | Ben (Dec 9): side-by-side screenshots by running the Replit snapshots locally (option B), with packages from the public npm registry. | Done for Sign, Proposals, Projects and Inventory (`docs/parity/`). |
 | D-29 | Ben (Dec 9): **Phase 3 approved.** | Phase 4 starts on branch `claude/phase-4`. |
 
+| D-30 | Ben (Dec 9), Mission Control sign-in: yes to all. | (a) Ben uses Mission Control with his normal ProTech OS login. (b) A TV or wall screen gets a **device link** from Admin: a long-lived login for that one screen, limited to Mission Control and revocable; it replaces the app's secret `/k/<token>` link. (c) GrokBot keeps pushing questions with the same payloads, to the ProTech OS address with a ProTech OS bot token. |
 Open questions in the feature files that are still unanswered are settled when their module is built. Each is either asked then, or ported as it behaves today.

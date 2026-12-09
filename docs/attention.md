@@ -4,7 +4,7 @@ A running list, newest last. Each item says whether GrokBot can do it. Items tha
 
 ## Status (Dec 9, evening)
 
-**Phase 3 approved** (D-29). Phase 4 (ProTrack, Auto SMS, Timeclock, Rack Builder, Origin, KGEAR, Mission Control) is under way on branch `claude/phase-4`. One question before Mission Control is built: **item 14** (how it signs in).
+**Phase 3 approved** (D-29). Phase 4 (ProTrack, Auto SMS, Timeclock, Rack Builder, Origin, KGEAR, Mission Control) is under way on branch `claude/phase-4`.
 
 Still open below, none blocking: the module defaults in items 6–11 (fine as they are unless you want changes), the Notion items 1–2, item 5 (Phase 2 sign-off, if anything there should change), and item 9.
 
@@ -103,14 +103,6 @@ Inventory Pro now runs inside ProTech OS at **Inventory** in the sidebar, with i
 - **g. Bots.** Tools are `inventory_*` on the one ProTech OS MCP endpoint (76 tools; the four user tools are gone). GrokBot needs a bot token with `inventory:read` / `inventory:write` (Admin → Bot tokens, GrokBot can make it if it's signed in as admin).
 - **h. Projects → Inventory deductions are connected.** When a Projects item moves from Inventory to Van or On-site, ProTech OS takes it out of Inventory stock within a minute, exactly once, using both apps' own rules (reserved Projects copies first, van vs warehouse goes to review). It all happens inside ProTech OS; the live Replit apps are never called. The Projects settings "Inventory app" and "Inventory webhook" switch it on and off, as before. While testing this I found and fixed a bug that would have made every deduction fail in ProTech OS.
 
-### 14. Mission Control: how it signs in (Phase 4, needed before I build it; it's last)
-Mission Control has its own login today: Replit sign-in, sessions that last 400 days, and an optional secret link (`/k/<token>`) for a TV. In ProTech OS everyone signs in the ProTech OS way. My recommendation:
-- **a.** You use Mission Control with your normal ProTech OS login.
-- **b.** For a TV or wall screen, ProTech OS issues a **device link** from Admin: a long-lived login for that one screen that only opens Mission Control and can be revoked any time. This replaces the secret link. Is the secret link actually used on a TV today?
-- **c.** GrokBot keeps pushing questions the same way (same payloads), just to the ProTech OS address with a ProTech OS bot token, so its routine only changes the URL and token.
-
-Say "yes to all", or what to change.
-
 ### 15. KGEAR Calculator is in: defaults to confirm (Phase 4)
 KGEAR now runs inside ProTech OS at **KGEAR Calculator**. Its matching engine is the app's own code, unchanged, and gives the same answers as the Replit app on 1,312 test cases. Say if any of these should change:
 - **a. Technicians** (KGEAR **view**) can calculate but not save or load projects; Project Managers (edit) can. Should technicians save their own projects too?
@@ -118,6 +110,7 @@ KGEAR now runs inside ProTech OS at **KGEAR Calculator**. Its matching engine is
 - **c. Bugs also in the Replit app, kept as they are unless you say:** two zones with the same name and type merge into one result card; on a phone, a long speaker name pushes its remove (✕) button off screen.
 
 ## Done
+- Item 14 (Dec 9): Mission Control sign-in, yes to all (D-30): ProTech OS login, a revocable device link for a TV, GrokBot pushes the same way with a bot token.
 - Item 12 (Dec 9): option B. The Replit snapshots run locally on scratch databases for the side-by-side screenshots (`docs/parity/`).
 - Sign Word files (Dec 9): free conversion inside ProTech OS (item 7).
 - Item 13 (Dec 9): the three bugs that were also in the Replit apps are fixed in ProTech OS, with tests: Projects Regenerate/Retry now regenerates; Returned clears Tested; Inventory text commands only accept whole approved phone numbers (last 10 digits).
