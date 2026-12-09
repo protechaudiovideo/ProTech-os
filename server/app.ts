@@ -21,6 +21,7 @@ import { publicSignRoutes, signRoutes } from './sign/routes';
 import { proposalsRoutes } from './proposals';
 import { projectsRoutes } from './projects';
 import { inventoryRoutes } from './inventory';
+import { timeclockRoutes } from './timeclock';
 import { kgearRoutes } from './kgear/routes';
 import { originRoutes, publicOriginRoutes } from './origin/routes';
 import { rackbuilderRoutes } from './rackbuilder';
@@ -70,6 +71,7 @@ export function createApp(db: Db) {
   api.use('/proposals', requireUser, proposalsRoutes());
   api.use('/projects', requireUser, projectsRoutes());
   api.use('/inventory', requireUser, inventoryRoutes());
+  api.use('/timeclock', requireUser, timeclockRoutes());
   api.use('/kgear', requireUser, kgearRoutes(db));
   api.use('/origin', requireUser, originRoutes(db));
   api.use('/rackbuilder', requireUser, rackbuilderRoutes());

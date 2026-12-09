@@ -33,6 +33,7 @@ export function authenticate(db: Db): RequestHandler {
         if (!p) return next(unauthorized('The user behind this token is inactive.'));
         p.scopes = t.scopes;
         p.tokenName = t.name;
+        p.tokenId = t.id;
         req.principal = p;
         // Record use at most once a minute.
         if (!t.lastUsedAt || Date.now() - t.lastUsedAt.getTime() > 60_000) {

@@ -1,0 +1,244 @@
+import { Card } from "@/pages/timeclock-app/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/pages/timeclock-app/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/pages/timeclock-app/components/ui/tooltip";
+import { LocationBadge } from "@/pages/timeclock-app/components/location-badge";
+import { formatTime, formatDate, formatDuration, calculateDuration, isSameDay, getWeekDates } from "@/pages/timeclock-app/lib/utils";
+import type { TimeEntryWithProject } from "@shared/schema/timeclock";
+import { Clock, MapPin } from "lucide-react";
+
+interface TimesheetTableProps {
+  entries: TimeEntryWithProject[];
+  weekStart: Date;
+}
+
+export function TimesheetTable({ entries, weekStart }: TimesheetTableProps) {
+  const weekDates = getWeekDates(weekStart);
+
+  const getEntriesForDay = (date: Date) => {
+    return entries
+      .filter(entry => isSameDay(entry.clockInTime, date))
+      .sort((a, b) => new Date(a.clockInTime).getTime() - new Date(b.clockInTime).getTime()
+        || a.id.localeCompare(b.id));
+  };
+
+  const getDayTotal = (date: Date) => {
+    const dayEntries = getEntriesForDay(date);
+    return dayEntries.reduce((acc, entry) => {
+      if (!entry.clockOutTime) return acc;
+      return acc + calculateDuration(entry.clockInTime, entry.clockOutTime) - (entry.breakMinutes || 0);
+    }, 0);
+  };
+
+  return (
+    <>
+      <Card className="hidden md:block overflow-hidden" data-testid="card-timesheet-desktop">
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-muted/50">
+                <TableHead className="w-28 font-semibold">Date</TableHead>
+                <TableHead className="font-semibold">Location</TableHead>
+                <TableHead className="w-24 font-semibold">Clock In</TableHead>
+                <TableHead className="w-24 font-semibold">Clock Out</TableHead>
+                <TableHead className="w-20 font-semibold text-right">Hours</TableHead>
+                <TableHead className="font-semibold">Notes</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {weekDates.map((date, dayIndex) => {
+                const dayEntries = getEntriesForDay(date);
+                const dayTotal = getDayTotal(date);
+                const isToday = isSameDay(date, new Date());
+
+                if (dayEntries.length === 0) {
+                  return (
+                    <TableRow 
+                      key={date.toISOString()} 
+                      className={isToday ? "bg-primary/5" : undefined}
+                      data-testid={`row-day-${dayIndex}`}
+                    >
+                      <TableCell className="font-medium">
+                        <div className={isToday ? "text-primary font-semibold" : ""}>
+                          {formatDate(date)}
+                        </div>
+                      </TableCell>
+                      <TableCell colSpan={5} className="text-muted-foreground text-sm">
+                        No entries
+                      </TableCell>
+                    </TableRow>
+                  );
+                }
+
+                return dayEntries.map((entry, entryIndex) => (
+                  <TableRow 
+                    key={entry.id} 
+                    className={isToday ? "bg-primary/5" : undefined}
+                    data-testid={`row-entry-${entry.id}`}
+                  >
+                    {entryIndex === 0 && (
+                      <TableCell 
+                        className="font-medium align-top" 
+                        rowSpan={dayEntries.length}
+                      >
+                        <div className={isToday ? "text-primary font-semibold" : ""}>
+                          {formatDate(date)}
+                        </div>
+                        {dayTotal > 0 && (
+                          <div className="text-xs text-muted-foreground mt-1">
+                            Total: {formatDuration(dayTotal)}
+                          </div>
+                        )}
+                      </TableCell>
+                    )}
+                    <TableCell>
+                      <LocationBadge 
+                        type={entry.locationType} 
+                        projectName={entry.project?.name}
+                        size="sm"
+                      />
+                    </TableCell>
+                    <TableCell className="tabular-nums text-sm">
+                      <div className="flex flex-col gap-0.5">
+                        <span>{formatTime(entry.clockInTime)}</span>
+                        {entry.address && (
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(entry.address)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-green-600 hover:text-green-700 dark:text-green-500 dark:hover:text-green-400 hover:underline flex items-center gap-1 max-w-[180px]"
+                            onClick={(e) => e.stopPropagation()}
+                            data-testid={`link-address-timesheet-${entry.id}`}
+                          >
+                            <MapPin className="h-3 w-3 shrink-0" />
+                            <span className="truncate">{entry.address}</span>
+                          </a>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="tabular-nums text-sm">
+                      {entry.clockOutTime ? (
+                        formatTime(entry.clockOutTime)
+                      ) : (
+                        <span className="flex items-center gap-1 text-primary">
+                          <Clock className="h-3 w-3 animate-pulse" />
+                          Active
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums font-medium text-sm">
+                      {entry.clockOutTime ? (
+                        <div className="flex flex-col items-end">
+                          <span>{formatDuration(calculateDuration(entry.clockInTime, entry.clockOutTime) - (entry.breakMinutes || 0))}</span>
+                          {entry.breakMinutes && entry.breakMinutes > 0 && (
+                            <span className="text-xs text-amber-600 dark:text-amber-400">
+                              ({formatDuration(entry.breakMinutes)} break)
+                            </span>
+                          )}
+                        </div>
+                      ) : "—"}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground max-w-[200px] truncate">
+                      {entry.notes || "—"}
+                    </TableCell>
+                  </TableRow>
+                ));
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      </Card>
+
+      <div className="md:hidden space-y-3" data-testid="card-timesheet-mobile">
+        {weekDates.map((date, dayIndex) => {
+          const dayEntries = getEntriesForDay(date);
+          const dayTotal = getDayTotal(date);
+          const isToday = isSameDay(date, new Date());
+
+          return (
+            <Card 
+              key={date.toISOString()} 
+              className={`p-4 ${isToday ? 'border-primary/30 bg-primary/5' : ''}`}
+              data-testid={`card-day-${dayIndex}`}
+            >
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className={`font-semibold ${isToday ? 'text-primary' : ''}`}>
+                  {formatDate(date)}
+                </div>
+                {dayTotal > 0 && (
+                  <div className="text-sm text-muted-foreground">
+                    {formatDuration(dayTotal)} total
+                  </div>
+                )}
+              </div>
+
+              {dayEntries.length === 0 ? (
+                <div className="text-sm text-muted-foreground">No entries</div>
+              ) : (
+                <div className="space-y-3">
+                  {dayEntries.map((entry) => (
+                    <div 
+                      key={entry.id} 
+                      className="p-3 rounded-md bg-muted/30 space-y-2"
+                      data-testid={`mobile-entry-${entry.id}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <LocationBadge 
+                          type={entry.locationType} 
+                          projectName={entry.project?.name}
+                          size="sm"
+                        />
+                        <div className="text-sm font-medium tabular-nums text-right">
+                          {entry.clockOutTime ? (
+                            <div className="flex flex-col items-end">
+                              <span>{formatDuration(calculateDuration(entry.clockInTime, entry.clockOutTime) - (entry.breakMinutes || 0))}</span>
+                              {entry.breakMinutes && entry.breakMinutes > 0 && (
+                                <span className="text-xs text-amber-600 dark:text-amber-400">
+                                  ({formatDuration(entry.breakMinutes)} break)
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="flex items-center gap-1 text-primary">
+                              <Clock className="h-3 w-3 animate-pulse" />
+                              Active
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+                        <div className="flex items-center gap-2">
+                          <span className="tabular-nums">{formatTime(entry.clockInTime)}</span>
+                          <span>—</span>
+                          <span className="tabular-nums">
+                            {entry.clockOutTime ? formatTime(entry.clockOutTime) : 'In progress'}
+                          </span>
+                        </div>
+                        {entry.address && (
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(entry.address)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-green-600 hover:text-green-700 dark:text-green-500 dark:hover:text-green-400 hover:underline flex items-center gap-1"
+                            data-testid={`link-address-mobile-${entry.id}`}
+                          >
+                            <MapPin className="h-3 w-3 shrink-0" />
+                            <span className="line-clamp-1">{entry.address}</span>
+                          </a>
+                        )}
+                      </div>
+                      {entry.notes && (
+                        <div className="text-sm text-muted-foreground truncate">
+                          {entry.notes}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          );
+        })}
+      </div>
+    </>
+  );
+}

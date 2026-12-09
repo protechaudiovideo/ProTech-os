@@ -19,6 +19,8 @@ export interface Principal {
   /** token scopes when via = 'token' */
   scopes?: string[];
   tokenName?: string;
+  /** bot token id when via = 'token' */
+  tokenId?: string;
 }
 
 export async function loadPrincipal(db: Db, userId: string, via: Principal['via'] = 'session'): Promise<Principal | null> {

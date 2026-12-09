@@ -772,3 +772,177 @@ Known MCP defect kept for parity decisions: Date fields come out as `{}` (audit 
 10. **Payroll Cost Calculator rates.** PA SUI 3.69% and the 2025 Social Security wage base 176,100 are hard-coded. Should they become editable settings?
 11. **QuickBooks history tables and legacy Wise bank details.** Migrate the QuickBooks tables as read-only history, or leave them? Legacy `wise_recipients.account_details` may hold bank numbers — confirm they should not be copied.
 12. **Managers vs project managers.** "Manager" is remote-only and cannot open Reports; "Project Manager" can edit everyone's time. Confirm both roles map onto ProTech OS roles (plan §2 lists Project Manager and Technician, not Manager).
+
+## ProTech OS status
+
+Lives at `/timeclock`. Client: `client/src/pages/timeclock-app/` (the app's own pages, with their own QueryClient that
+sends the app's `/api/...` paths to `/api/timeclock/...`). Server: `server/timeclock/`, where the app's Express 4 routes
+run in a sub-app behind ProTech OS sign-in and the Timeclock level (`server/timeclock/index.ts`, the same bridge as
+Projects and Inventory). Tables: pg schema `timeclock` (`shared/schema/timeclock.ts`, with the app's table and column
+names; migration `0014_timeclock.sql`). Shared rules: `shared/timeclock/` (drive time, weekly hours, payroll period).
+
+Tests:
+- "app server": the app's own server tests, ported to vitest (`tests/server/timeclock/*.test.ts`).
+- "module" and "features": ProTech OS module tests (`tests/server/timeclock-module.test.ts`, `tests/server/timeclock-features.test.ts`).
+- "app browser": the app's own Playwright tests, ported (`tests/e2e/timeclock-app/*.spec.ts`). They run in the desktop project, set their own phone or desktop sizes, and answer the API themselves, as in the app.
+- "browser": ProTech OS browser tests against the real server (`tests/e2e/timeclock.spec.ts`), on desktop and phone. They include clocking in with the browser's GPS permission.
+
+### Roles (Q12, a default for Ben)
+
+| ProTech OS Timeclock level | Acts in the app as | Built-in roles at this level |
+| --- | --- | --- |
+| manage | admin: everyone's time, approvals, projects, workers, settings, payroll and Wise | Admin, **Project Manager** |
+| edit | the worker's own Timeclock role. By default that is technician (own time and requests). An admin can set it on the Timeclock Users page to `manager` (remote-only clock-in, TCK-012) or `project_manager` (Reports, and editing anyone's time, TCK-004) | Technician, Virtual Assistant |
+| view | read only (GET requests) | none |
+
+**Flag for Ben:** the built-in ProTech OS Project Manager role has Timeclock **manage**. A ProTech OS Project Manager
+therefore gets the app's admin powers, including payroll, paychecks and Wise, which the app's `project_manager` role
+did not have. To keep the app's split, set Project Manager's Timeclock level to **edit** and choose "Project Manager"
+for those people on the Timeclock Users page. The Virtual Assistant (Timeclock edit) acts as a technician unless set to
+"Manager" (remote-only) on the Users page.
+
+### Changed to fit ProTech OS
+
+| Area | In ProTech OS |
+| --- | --- |
+| TCK-001–003 sign-in, sign-up, session (D-07, A-TCK-25) | ProTech OS login. There are no sign-up, login or logout routes. On first use, a ProTech OS person is linked to their Timeclock worker row (matched by email, ignoring case), or a new row is made. Archived workers, and workers whose sign-in is turned off, cannot use Timeclock. |
+| TCK-004/005 roles | Set by the ProTech OS Timeclock level (table above), and checked on the server for every request. |
+| TCK-006 theme | The header switch uses the one ProTech OS light/dark setting. ProTech colours and fonts (A-TCK-26: no Google Fonts). |
+| TCK-007 installable app | ProTech OS's own manifest, icons and service worker: all of ProTech OS installs to the home screen. |
+| TCK-013 GPS to street address | Browser geolocation as before. The OpenStreetMap lookup now goes through `/api/timeclock/geocode/reverse`, because ProTech OS's page security lets the browser talk only to ProTech OS. |
+| TCK-021, 035, 038, 150–153 Slack (D-10, D-16) | ProTech OS notifications, with the same wording and triggers. Clock events, requests, the overtime watch and the time-change audit go to the people with Timeclock manage. Reminders go to the worker, and also to the managers who used to read the clocktrack channel. The Slack buttons now open `/timeclock/reminder`, which acts only when a button is pressed (POST). Each action has its own token, which expires at the end of the Eastern day and is compared in constant time (A-TCK-18). |
+| TCK-034/157/158 company settings (A-TCK-09) | The notification switches, reminder times and drive allowance are company settings; in the app they changed only the admin's own row. Until they are first saved, they read the first admin's row, as the app did. Saving the drive allowance sets every employee's allowance, because payroll reads each worker's own; bots can still change one worker's. Follow-up clock-out reminders use the company clock-out time; the app read each technician's own time, which no screen could set. |
+| TCK-036/037 requests (A-TCK-06/08/24) | Same screens. Each request is checked like an admin edit: clock-out after clock-in, and the break within the entry. Approve and reject claim the request first, so it is applied once. A rejection notifies the technician, and My Requests lists the last 30 days of decisions with the reason. |
+| TCK-040/041/053 weeks and overtime (D-06, D-11, D-12, A-TCK-16) | One rule everywhere, the paycheck rule (`computeOvertimeBreakdown`): overtime is time over 40 hours in a Sunday–Saturday Eastern week, after the drive-time rule, with each entry counted on its clock-in day. The timesheet and calendar weeks run Sunday–Saturday, and the timesheet's Work Hours card shows overtime when there is any. Reports use the QuickBooks two-week period (anchored on Sunday 25 Oct 2026). |
+| TCK-043/044/156 Google Calendar (Q9) | Not connected in ProTech OS yet. The calendar page and Settings say so, Connect is disabled, and the 7 AM digest job reports it. The digest filters are kept, and the OAuth scope list now includes the email scope for when Calendar is connected (A-TCK-23). |
+| TCK-056 CSV (A-TCK-21) | Quotes inside a cell are doubled. Cells that start with `=`, `+`, `-` or `@` get a leading `'`. |
+| TCK-058 delete (A-TCK-05) | Admins only; the app also let technicians delete their own entries. |
+| TCK-059 manual entry (A-TCK-11, A-TCK-22) | The server reads the times as Eastern time (Vercel runs in UTC). The dialog's default date is the Eastern date. |
+| TCK-074 project hours (A-TCK-12) | Archived workers keep their names. |
+| TCK-080 employee users (D-07) | Employees are ProTech OS users. Add User explains this, and everyone with Timeclock access in ProTech OS appears on the Users page. The edit dialog keeps display name, role and the sign-in switch; passwords are managed in ProTech OS. |
+| TCK-123 automatic paychecks (A-TCK-10, A-TCK-29) | A daily job (`timeclock-paychecks`) creates every period that has ended in one run, as the fixed `system` actor. An overlap for one worker does not stop the others. |
+| TCK-140–143 Wise (Q4, A-TCK-19/20/28) | Status, saved recipients, linking and quotes work once `WISE_API_TOKEN` is set. **The send route never sends money:** it answers 501, "not switched on in ProTech OS". The status route reads only the saved status. Bank details are never stored or returned. The legacy form creates a Wise recipient only when outbound sends are switched on. |
+| TCK-170–173 MCP | One ProTech OS MCP endpoint, with a REST mirror. All 32 tools keep their names as `timeclock_<name>`; no user-admin tools were added, and create/update_user take no password or role (A-TCK-17). Bots use ProTech OS bot tokens with `timeclock:read` or `timeclock:write`, for a user with Timeclock manage. Dates come out as ISO strings (A-TCK-04). Reasons, idempotency keys and the MCP audit list are kept, and Settings shows the audit list and where to create tokens. |
+| TCK-179 QuickBooks | Nothing to call: the sync was removed before the port. The tables are kept as history. |
+| TCK-190 address search (A-TCK-02) | Needs sign-in, and allows 60 searches a minute per person. |
+| TCK-192 caching | ProTech OS's static server: hashed assets are immutable, HTML is no-cache. |
+| Timers (A-TCK-10) | Scheduled jobs in `vercel.json`: `timeclock-minute` (reminders, follow-ups, drive alerts, audit delivery), `timeclock-overtime-watch` (hourly), `timeclock-paychecks` (daily) and `timeclock-calendar-digest` (7 AM Eastern on weekdays). The "already sent" markers are stored in the database. |
+| Other audit items Ben picked | A-TCK-01: project routes need sign-in, renaming needs an admin, and only known fields are accepted. A-TCK-03: no seed users or demo data; the signing key is made on first use and kept in the database. A-TCK-20: the unused Wise, Slack and sidebar code is not ported. A-TCK-27: Record a Day, GPS capture and the location lists are shared code. A-TCK-30: errors are logged, never re-thrown. |
+
+### Feature → test map
+
+| Feature | Test |
+| --- | --- |
+| TCK-001 Email + password sign-in (replaced: ProTech OS login) | module: maps ProTech OS levels onto the app roles and links workers by email (401 when signed out or archived); browser: every test signs in |
+| TCK-002 Self sign-up (removed, D-07) | module: maps ProTech OS levels… (sign-up and login routes 404) |
+| TCK-003 Long-lived session (replaced) | ProTech OS sessions (tests/server/auth.test.ts) |
+| TCK-004 Four roles | module: maps ProTech OS levels… (manage → admin, edit → technician, stored manager/project_manager); app server: permissions.test.ts; app browser: project-manager.spec.ts |
+| TCK-005 Page and menu access by role | browser: roles: the virtual assistant clocks their own time only…; app browser: project-manager.spec.ts (PM cannot open admin pages; technicians get no Reports); module: view level only reads |
+| TCK-006 Light/dark theme (ProTech OS theme) | tests/e2e/shell.spec.ts (light and dark mode); the header toggle on every Timeclock page |
+| TCK-007 Installable app (replaced) | browser: installable and cached like the app… |
+| TCK-010 Clock in with location type | module: clocks in with GPS and a project… (already clocked in); browser: a technician clocks in on-site with GPS… |
+| TCK-011 Project required for job types | module: clocks in with GPS… (400 without a project); app browser: project-experience.spec.ts |
+| TCK-012 Managers clock in to Remote only | app server: manager-clock-in.test.ts; app browser: manager-remote-only.spec.ts |
+| TCK-013 GPS capture and street address | browser: a technician clocks in on-site with GPS… (browser geolocation permission, address saved on the entry); module: Google Calendar reports not connected; GPS addresses come through ProTech OS; app server: time-entry-switch.test.ts (coordinate pairs) |
+| TCK-014 Add a project while clocking in | app browser: project-experience.spec.ts (new project address suggestions populate the field) |
+| TCK-015 Project picker | app browser: project-experience.spec.ts (home selection collapses…) |
+| TCK-016 Optional notes at clock-in | app browser: project-experience.spec.ts (compact clock-in… optional notes) |
+| TCK-017 Clock out | module: clocks in with GPS… (clock-out with notes); browser: a technician clocks in…; app browser: switch-activity.spec.ts |
+| TCK-018 Breaks | module: clocks in with GPS… (already on break); browser: a technician clocks in… takes a break |
+| TCK-019 Live shift banner | browser: a technician clocks in… (Clocked In / On Break, project); app browser: switch-activity.spec.ts |
+| TCK-020 Switch activity | app server: time-entry-switch.test.ts; module: clocks in with GPS… (switch; a stale entry gets 409); app browser: switch-activity.spec.ts |
+| TCK-021 Clock event posts (changed: notifications) | module: clocks in with GPS… managers get the clock events (and the company switch turns them off) |
+| TCK-030 Request a late clock-in | features: TCK-030/031/032/034/035…; module: time-change requests… |
+| TCK-031 Adjust clock-in | features: TCK-030/031/032/034/035… (owner check; one pending request per entry) |
+| TCK-032 Adjust clock-out | features: TCK-030/031/032/034/035…; module: time-change requests… (clock-out before clock-in refused) |
+| TCK-033 Record a Day | module: time-change requests… (request with clock-out and break; marked manual on approval); features: … (an admin's own applies at once); app browser: project-experience.spec.ts (adjustment dialogs fit mobile) |
+| TCK-034 Require-approval switch | features: TCK-030/031/032/034/035… (switched off: applied by "auto") |
+| TCK-035 Request alerts (changed: notifications) | module: time-change requests… (managers notified, with the Requests link); features: … "(auto-applied)" |
+| TCK-036 Admin request queue | browser: a time-change request is approved by an admin…; module: time-change requests… (applied once) |
+| TCK-037 My Requests | browser: a time-change request… (pending banner); module: time-change requests… (recent decisions with the reason) |
+| TCK-038 Time-change audit (changed: notifications) | app server: time-change-audit.test.ts; module: time-change requests… (delivered to managers); module: reminders… (drive clock-out audited) |
+| TCK-040 Weekly timesheet (changed: Sunday weeks) | app browser: timesheet-order.spec.ts; browser: a technician clocks in… (the timesheet starts on Sunday and lists the entry) |
+| TCK-041 Weekly summary cards (changed: one overtime rule) | app server: drive-time.test.ts and payroll-read-reports.test.ts (the shared rule); browser: a technician clocks in… (timesheet) |
+| TCK-042 Admin manual entry on the timesheet | module: workers: … manual entry in Eastern time; app browser: manual-entry-fit.spec.ts |
+| TCK-043 Google Calendar view (not connected, Q9) | module: Google Calendar reports not connected…; browser: settings: … Google Calendar reports not connected |
+| TCK-044 Calendar connect/disconnect (not connected) | module: Google Calendar reports not connected… (connect answers 503) |
+| TCK-050 Report period (changed: QuickBooks period, D-06) | browser: a time-change request is approved…; Reports use the QuickBooks period; app server: payroll-period.test.ts |
+| TCK-051 Report filters | app browser: project-experience.spec.ts (reports fit mobile widths… selected filters); app browser: project-manager.spec.ts |
+| TCK-052 Report stat cards | app browser: project-experience.spec.ts (reports…); the shared rule: payroll-read-reports.test.ts (one overtime rule…) |
+| TCK-053 Reports overtime (changed: one rule, D-12) | app server: payroll-read-reports.test.ts (one overtime rule: drive exclusions first… same as paychecks); paycheck-read-report.test.ts |
+| TCK-054 Entries by week and day | app browser: time-entry-edit.spec.ts; project-experience.spec.ts |
+| TCK-055 Hours by technician, by project, locations | app browser: project-experience.spec.ts (reports fit mobile widths with long job names) |
+| TCK-056 CSV export (changed: escaping, A-TCK-21) | `csvCell` in reports.tsx; the app browser report tests open the page that builds it (the download itself is not checked) |
+| TCK-057 Admin/PM edit of any entry | features: TCK-057/058/060…; app browser: time-entry-edit.spec.ts; project-manager.spec.ts |
+| TCK-058 Delete a time entry (changed: admins only) | features: TCK-057/058/060…; module: time-change requests… (technician gets 403); app browser: time-entry-edit.spec.ts |
+| TCK-059 Manual entry for any worker | module: workers: … manual entry in Eastern time; features: TCK-074/083… (archived worker refused); app browser: subcontractors.spec.ts |
+| TCK-060 Worker list for time adjustment | features: TCK-057/058/060… |
+| TCK-070 Project list and search | app browser: projects-mobile-delete.spec.ts |
+| TCK-071 Add and edit project | module: projects need sign-in, renames need an admin…; app browser: projects-mobile-delete.spec.ts |
+| TCK-072 Archive project | module: projects need sign-in… (archive) |
+| TCK-073 Delete project only when unused | app server: project-deletion.test.ts; module: projects need sign-in… (409) |
+| TCK-074 Project hours dialog | features: TCK-074/083…; app browser: projects-mobile-delete.spec.ts (hours dialog) |
+| TCK-080 Employee users (changed: ProTech OS users) | module: workers: employees come from ProTech OS…; app browser: subcontractors.spec.ts (employee creation points to ProTech OS); project-manager.spec.ts (edit the role) |
+| TCK-081 Tracking-only subcontractors | app server: subcontractors.test.ts; module: workers…; app browser: subcontractors.spec.ts |
+| TCK-082 Subcontractors excluded from payroll, PTO and reminders | app server: subcontractors.test.ts; payroll-read-reports.test.ts |
+| TCK-083 Archive and reactivate workers | features: TCK-074/083…; app browser: subcontractors.spec.ts |
+| TCK-084 Users page filters and counts | app browser: subcontractors.spec.ts (filters…) |
+| TCK-100 Drive-time exclusion | app server: drive-time.test.ts; payroll-calculation.test.ts |
+| TCK-101 Current-week billable minutes (changed: Sunday week) | app server: weekly-hours.test.ts; module: the 32-hour warning… |
+| TCK-102 Paycheck period | app server: payroll-period.test.ts; app browser: paychecks-recalculate.spec.ts (QuickBooks defaults across DST) |
+| TCK-103 Paycheck regular/overtime split | app server: paycheck-read-report.test.ts; features: TCK-120/121/124… (45 hours → 5 hours overtime) |
+| TCK-104 Paycheck pay formula | app server: paycheck-read-report.test.ts; features: TCK-120/121/124… |
+| TCK-105 Manual overtime override | app browser: paycheck-overtime.spec.ts; app server: paycheck-read-report.test.ts |
+| TCK-106 Legacy recalculation rule | app server: payroll-calculation.test.ts; pto.test.ts; app browser: paychecks-recalculate.spec.ts |
+| TCK-107 Hours summary (changed: one rule, D-11/D-12) | app server: payroll-read-reports.test.ts (one overtime rule…) |
+| TCK-108 Overtime watch threshold (changed: Sunday week) | module: the 32-hour warning…; app server: slack.test.ts |
+| TCK-109 Drive time alert threshold | module: reminders: … drive alert |
+| TCK-110 Paid leave units | app server: pto.test.ts; app browser: pto.spec.ts |
+| TCK-111 Payroll Cost Calculator | browser: paychecks: the payroll cost calculator uses the PA rates… |
+| TCK-112 Minutes in the project hours dialog | app browser: projects-mobile-delete.spec.ts (hours dialog) |
+| TCK-120 Calculate preview | features: TCK-120/121/124/125/126/104…; app browser: paycheck-overtime.spec.ts |
+| TCK-121 Create paycheck | features: TCK-120/121/124… (overlap refused); module: paychecks: automatic periods…; app browser: paycheck-overtime.spec.ts |
+| TCK-122 Save hourly rate | module: workers… (PATCH hourlyRate); app browser: paycheck-overtime.spec.ts |
+| TCK-123 Automatic next paycheck (changed: catches up; system actor) | module: paychecks: automatic periods catch up with the system actor… |
+| TCK-124 Paycheck history and edit | features: TCK-120/121/124…; app browser: paycheck-overtime.spec.ts (saved paycheck comparison) |
+| TCK-125 Delete paycheck | features: TCK-120/121/124/125… |
+| TCK-126 Sent paychecks are frozen | features: TCK-120/121/124/125/126…; app server: payroll-calculation.test.ts |
+| TCK-127 Payroll locking | app server: payroll-calculation.test.ts (concurrent recalculations…); pto.test.ts (races) |
+| TCK-130 Technician leave request | app server: pto.test.ts; app browser: pto.spec.ts |
+| TCK-131 Leave balances and history | app browser: pto.spec.ts |
+| TCK-132 Admin allowances | app server: pto.test.ts; app browser: pto.spec.ts |
+| TCK-133 Admin review | app server: pto.test.ts; app browser: pto.spec.ts |
+| TCK-134 Admin records approved leave | app server: pto.test.ts; app browser: pto.spec.ts (scoped employee leave…) |
+| TCK-135 Leave from calendar events (bot) | app server: pto.test.ts (the same sourceEventId is recorded once); mcp-schema.test.ts |
+| TCK-136 Leave on paychecks | app server: pto.test.ts; payroll-calculation.test.ts |
+| TCK-137 Leave management entry points | app browser: pto.spec.ts (desktop Users exposes scoped employee leave…) |
+| TCK-140 Wise connection status | features: TCK-140/141/142… (fake Wise); module: paychecks… (not configured) |
+| TCK-141 Link a saved Wise recipient (changed: no bank details) | features: TCK-140/141/142…; module: paychecks… (A-TCK-19) |
+| TCK-142 Pay via Wise (quote) | features: TCK-140/141/142… (balance preferred; no transfer calls) |
+| TCK-143 Automated Wise transfer (switched off, Q4) | module: paychecks… Wise never sends; browser: paychecks… no automatic Wise send |
+| TCK-150 Daily reminders (changed: notifications) | module: reminders: daily… |
+| TCK-151 Follow-up reminders | module: reminders: … follow-up |
+| TCK-152 Overtime watch alert | module: the 32-hour warning… (once per week; the claim is kept) |
+| TCK-153 Drive time alert | module: reminders: … drive alert |
+| TCK-154 Reminder action links (changed: reminder page + POST, A-TCK-18) | module: reminders: … snooze / day off by signed POST (wrong action, forged and expired tokens refused); browser: a reminder opens the Timeclock reminder page… |
+| TCK-155 Admin "Day Off" switch | module: reminders… (a muted worker is skipped; the day-off action); app browser: subcontractors.spec.ts (Users page switches) |
+| TCK-156 Calendar digest (not connected) | module: Google Calendar reports not connected… (digest job and the Send button) |
+| TCK-157 Notification switches (changed: company-wide) | module: clocks in with GPS… (switching off stops clock events); browser: settings: notifications replace Slack… |
+| TCK-158 Drive time allowance setting (changed: company-wide) | module: company settings: drive time allowance sets every employee… |
+| TCK-170 MCP endpoint and credentials (changed: ProTech OS tokens) | module: offers the app’s tools as timeclock_* to bot tokens…; app server: mcp-auth.test.ts |
+| TCK-171 Scopes, reasons and idempotency | module: offers the app’s tools… (write needs timeclock:write; a reused key is replayed); app server: mcp-schema.test.ts |
+| TCK-172 MCP audit view | module: offers the app’s tools… (the audit list shows "replayed"); browser: settings… |
+| TCK-173 Output redaction (changed: ISO dates) | app server: mcp-auth.test.ts; quickbooks-mcp.test.ts; module: offers the app’s tools… (ISO dates) |
+| TCK-174 Safe time-entry edits by bots | features: TCK-174/175/176… (compare-and-swap, overlap, preview token) |
+| TCK-175 Bot approvals are race-safe | features: TCK-174/175/176… (a second approval is refused) |
+| TCK-176 Weekly inconsistency review | features: TCK-174/175/176… |
+| TCK-177 Read-only payroll reports | app server: payroll-read-reports.test.ts |
+| TCK-178 Paycheck overtime for the payroll bot | app server: paycheck-read-report.test.ts |
+| TCK-179 QuickBooks sync removed | app server: quickbooks-mcp.test.ts; app browser: quickbooks-removed.spec.ts |
+| TCK-190 Address autocomplete (changed: sign-in, rate limit) | app server: address-geocoding.test.ts; app browser: project-experience.spec.ts (suggestions, provider errors) |
+| TCK-191 Mobile-friendly dialogs | app browser: time-entry-edit.spec.ts (keyboard viewport); project-experience.spec.ts (keyboard-reduced viewport; leaving a dialog releases the page); manual-entry-fit.spec.ts |
+| TCK-192 Static caching (replaced) | browser: installable and cached like the app… (immutable assets, no-cache HTML) |
+| TCK-193 Geolocation permission header | module: Google Calendar reports not connected; GPS addresses… (`Permissions-Policy: geolocation=(self)`) |
+
+Not done yet: the same-data comparisons against the Replit production copy (Phase 6; needs `SRC_TIMECLOCK_DATABASE_URL`)
+and side-by-side screenshots.

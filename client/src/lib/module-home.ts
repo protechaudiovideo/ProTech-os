@@ -6,6 +6,7 @@ export const MODULE_HOME: Record<string, { href: string; paths: string[] }> = {
   // /projects is the D-Tools project list under Customers, so the Projects module lives at /jobs.
   projects: { href: '/jobs', paths: ['/jobs'] },
   inventory: { href: '/inventory', paths: ['/inventory'] },
+  timeclock: { href: '/timeclock', paths: ['/timeclock'] },
   kgear: { href: '/kgear', paths: ['/kgear'] },
   origin: { href: '/origin', paths: ['/origin'] },
   rackbuilder: { href: '/rack-builder', paths: ['/rack-builder'] },

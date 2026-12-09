@@ -1,0 +1,121 @@
+// Ported from the Replit app's own Playwright test (subcontractors.spec.ts). The app's API is answered by the test (as in the
+// app's version); ProTech OS serves the page at /timeclock and the app's API under /api/timeclock, so routes and
+// paths gain that prefix and the test signs in to ProTech OS first. Desktop project only (the tests set their
+// own phone or desktop sizes).
+import { signInForAppTest } from "./sign-in";
+import { test, expect, type Page } from "@playwright/test";
+
+test.beforeEach(signInForAppTest);
+
+async function mockWorkers(page: Page) {
+  const admin = { id: "admin", role: "admin", username: "admin", displayName: "Office Admin", employmentType: "employee", isActive: true };
+  const employee = { id: "employee", role: "technician", username: "morgan", displayName: "Morgan Field", email: "morgan@example.test", employmentType: "employee", isActive: true };
+  const subcontractor = { id: "sub", role: null, username: null, password: null, email: null, displayName: "Riley Audio", vendorCompany: "Signal Install", employmentType: "subcontractor", loginEnabled: false, hourlyRate: 47.25, endDate: null, isActive: true };
+  const workers = [admin, employee, subcontractor];
+  const writes: { method: string; path: string; body: Record<string, unknown> | null }[] = [];
+  await page.route("**/api/timeclock/**", async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname.replace(/^\/api\/timeclock\//, "/api/");
+    const method = request.method();
+    let data: unknown = [];
+    if (path === "/api/auth/me") data = admin;
+    if (path === "/api/admin/users" || path === "/api/time-adjustment/users") data = workers;
+    if (path === "/api/time-entries/active") data = null;
+    if (path === "/api/calendar/status") data = { connected: false };
+    if (method !== "GET") {
+      const body = request.postData() ? request.postDataJSON() : null;
+      writes.push({ method, path, body });
+      if (path === "/api/admin/users" && method === "POST") {
+        const created = { ...subcontractor, ...body, id: "created" };
+        workers.push(created);
+        data = created;
+      }
+      if (path === "/api/admin/users/sub") {
+        if (method === "DELETE") subcontractor.isActive = false;
+        if (method === "PATCH") Object.assign(subcontractor, body);
+        data = subcontractor;
+      }
+      if (path === "/api/admin/users/sub/reactivate") subcontractor.isActive = true;
+    }
+    await route.fulfill({ json: data });
+  });
+  return writes;
+}
+
+test("adds a tracking-only subcontractor without credentials or an employee role", async ({ page }) => {
+  const writes = await mockWorkers(page);
+  await page.goto("/timeclock/admin/users");
+  await page.getByTestId("button-add-subcontractor").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("No sign-in");
+  await expect(dialog.getByTestId("input-password")).toHaveCount(0);
+  await page.getByTestId("input-subcontractor-name").fill("Casey Install");
+  await page.getByTestId("input-subcontractor-rate").fill("0");
+  await page.getByTestId("button-save-subcontractor").click();
+  await expect(dialog).not.toBeVisible();
+  expect(writes).toContainEqual({
+    method: "POST", path: "/api/admin/users",
+    body: { employmentType: "subcontractor", displayName: "Casey Install", email: null, vendorCompany: null, hourlyRate: 0, endDate: null },
+  });
+});
+
+test("filters, edits, archives and reactivates without granting sign-in", async ({ page }) => {
+  const writes = await mockWorkers(page);
+  await page.goto("/timeclock/admin/users");
+  await expect(page.getByTestId("row-user-sub")).toContainText("Subcontractor");
+  await page.getByTestId("select-worker-type").click();
+  await page.getByRole("option", { name: "Subcontractors", exact: true }).click();
+  await expect(page.getByTestId("row-user-employee")).toHaveCount(0);
+  await page.getByTestId("button-edit-user-sub").click();
+  await expect(page.getByTestId("input-subcontractor-rate")).toHaveValue("47.25");
+  await page.getByTestId("input-subcontractor-vendor").fill("Signal Partners");
+  await page.getByTestId("button-save-subcontractor").click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  const patch = writes.find(w => w.method === "PATCH");
+  expect(patch?.body).not.toHaveProperty("role");
+  expect(patch?.body).not.toHaveProperty("loginEnabled");
+  await page.getByTestId("button-delete-user-sub").click();
+  await expect(page.getByRole("alertdialog")).toContainText("time history is preserved");
+  await page.getByTestId("button-confirm-delete-user").click();
+  await page.getByRole("button", { name: /Show 1 archived/ }).click();
+  await page.getByTestId("button-reactivate-user-sub").click();
+  await expect(page.getByTestId("row-user-sub")).toContainText("No sign-in");
+  expect(writes.some(w => w.path === "/api/admin/users/sub/reactivate" && w.method === "POST")).toBeTruthy();
+});
+
+// ProTech OS (D-07): the app's test checked the employee form (username, password, role). Employees now come
+// from ProTech OS: Add User explains where, sends nothing, and the edit form has no password field.
+test("employee creation points to ProTech OS and never sends a password", async ({ page }) => {
+  const writes = await mockWorkers(page);
+  await page.goto("/timeclock/admin/users");
+  await page.getByTestId("button-add-user").click();
+  await expect(page.getByTestId("panel-add-user-protech")).toBeVisible();
+  await expect(page.getByTestId("input-password")).toHaveCount(0);
+  await expect(page.getByTestId("input-username")).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+});
+
+test("manual entry labels subcontractors while payroll excludes them", async ({ page }) => {
+  await mockWorkers(page);
+  await page.goto("/timeclock/admin/reports");
+  await page.getByTestId("button-admin-add-entry").click();
+  await page.getByTestId("select-manual-user").click();
+  await expect(page.getByRole("option", { name: /Riley Audio · Subcontractor/ })).toBeVisible();
+  await page.goto("/timeclock/admin/paychecks");
+  await page.getByTestId("button-add-recipient").click();
+  await page.getByTestId("select-recipient-user").click();
+  await expect(page.getByRole("option", { name: /Morgan Field/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Riley Audio/ })).toHaveCount(0);
+});
+
+test("mobile cards safely render nullable usernames and emails", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockWorkers(page);
+  await page.goto("/timeclock/admin/users");
+  const card = page.getByTestId("card-user-sub");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Subcontractor · No sign-in");
+  await page.getByTestId("button-edit-user-mobile-sub").click();
+  await expect(page.getByRole("dialog")).toContainText("Tracking only");
+  await expect(page.getByTestId("input-subcontractor-email")).toHaveValue("");
+});

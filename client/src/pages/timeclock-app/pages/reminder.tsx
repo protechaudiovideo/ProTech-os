@@ -1,0 +1,73 @@
+// ProTech OS: the Slack reminder buttons ("Snooze for 1 Hour", "Day Off", "Clock Out Now") as a page that the
+// reminder notification opens (D-16). The action happens only when a button is pressed (a POST), never by
+// opening the link (audit A-TCK-18). The confirmation texts are the app's small HTML pages.
+import { useState } from "react";
+import { useSearch, Link } from "wouter";
+import { useMutation } from "@tanstack/react-query";
+import { AlarmClock, Loader2, Palmtree, LogOut } from "lucide-react";
+import { Button } from "@/pages/timeclock-app/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/pages/timeclock-app/components/ui/card";
+import { apiRequest, queryClient } from "@/pages/timeclock-app/lib/queryClient";
+
+type Result = { title: string; message: string };
+
+export default function ReminderAction() {
+  const params = new URLSearchParams(useSearch());
+  const kind = params.get("kind") ?? "clock-in";
+  const userId = params.get("userId") ?? "";
+  const [result, setResult] = useState<Result | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const action = useMutation({
+    mutationFn: async ({ name, token }: { name: string; token: string }) => {
+      const res = await apiRequest("POST", `/api/reminder-actions/${name}`, { userId, token });
+      return res.json() as Promise<Result>;
+    },
+    onSuccess: (data) => {
+      setResult(data);
+      queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active"] });
+    },
+    onError: (e: Error) => {
+      const text = e.message.replace(/^\d+:\s*/, "");
+      try { setError(JSON.parse(text).message); } catch { setError(text); }
+    },
+  });
+
+  const buttons = kind === "drive"
+    ? [{ name: "drive-clock-out", token: params.get("clockOut"), label: "Clock Out Now", icon: LogOut, variant: "destructive" as const }]
+    : [
+        { name: kind === "clock-out" ? "snooze-clock-out" : "snooze-clock-in", token: params.get("snooze"), label: "Snooze for 1 Hour", icon: AlarmClock, variant: "default" as const },
+        { name: "day-off", token: params.get("dayOff"), label: "Day Off", icon: Palmtree, variant: "outline" as const },
+      ];
+  const heading = kind === "drive" ? "Drive Time Alert" : kind === "clock-out" ? "Clock-Out Reminder" : "Clock-In Reminder";
+
+  return (
+    <div className="container max-w-md mx-auto p-6">
+      <Card data-testid="card-reminder-action">
+        <CardHeader className="text-center">
+          <CardTitle>{result ? result.title : error ? "Invalid or expired link" : heading}</CardTitle>
+          <CardDescription data-testid="text-reminder-result">
+            {result ? result.message : error ? error : "Choose an action for this reminder."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          {!result && !error && buttons.map((b) => (
+            <Button
+              key={b.name}
+              variant={b.variant}
+              disabled={!b.token || action.isPending}
+              onClick={() => b.token && action.mutate({ name: b.name, token: b.token })}
+              data-testid={`button-reminder-${b.name}`}
+            >
+              {action.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <b.icon className="h-4 w-4 mr-2" />}
+              {b.label}
+            </Button>
+          ))}
+          <Link href="/">
+            <Button variant="ghost" className="w-full" data-testid="button-reminder-home">Back to Clock-In</Button>
+          </Link>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
