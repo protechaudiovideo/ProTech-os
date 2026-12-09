@@ -9,3 +9,4 @@ test-results/
 playwright-report/
 .tmp/
 server/assets/vendor/
+.claude/worktrees/
