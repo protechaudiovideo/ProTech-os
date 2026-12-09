@@ -85,6 +85,13 @@
       "when": 1796850030577,
       "tag": "0011_kgear",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796853238527,
+      "tag": "0012_technician_kgear_edit",
+      "breakpoints": true
     }
   ]
 }

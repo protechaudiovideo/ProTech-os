@@ -58,4 +58,5 @@ Ben's answers to Phase 0 questions. Each decision is also noted under the matchi
 | D-29 | Ben (Dec 9): **Phase 3 approved.** | Phase 4 starts on branch `claude/phase-4`. |
 
 | D-30 | Ben (Dec 9), Mission Control sign-in: yes to all. | (a) Ben uses Mission Control with his normal ProTech OS login. (b) A TV or wall screen gets a **device link** from Admin: a long-lived login for that one screen, limited to Mission Control and revocable; it replaces the app's secret `/k/<token>` link. (c) GrokBot keeps pushing questions with the same payloads, to the ProTech OS address with a ProTech OS bot token. |
+| D-31 | Ben (Dec 9): technicians can save their own KGEAR projects. | Built-in Technician role has KGEAR **edit** (migration 0012 unless an admin changed it). Projects stay private to the person who saved them. |
 Open questions in the feature files that are still unanswered are settled when their module is built. Each is either asked then, or ported as it behaves today.

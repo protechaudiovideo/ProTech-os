@@ -151,17 +151,17 @@ test('save, save as, load, new and delete projects', async ({ page }, info) => {
   await expect(page.getByTestId('list-projects').getByText(`${name} copy`, { exact: true })).toBeVisible();
 });
 
-test('technicians calculate but cannot save; virtual assistants have no KGEAR', async ({ page, browser }) => {
-  await login(page, 'tech@e2e.test');
+test('technicians calculate and save their own projects; virtual assistants have no KGEAR', async ({ page, browser }) => {
+  await login(page, 'tech@e2e.test'); // Ben, Dec 9: technicians save their own projects (KGEAR edit)
   await expect(page.getByTestId('card-module-kgear')).toBeVisible();
   await page.goto('/kgear');
-  await expect(page.getByTestId('text-save-hint')).toBeVisible();
-  await expect(page.getByTestId('button-save')).toHaveCount(0);
+  await expect(page.getByTestId('button-save')).toBeVisible();
+  await expect(page.getByTestId('text-save-hint')).toHaveCount(0);
   await pickSpeaker(page, 0, 0, 'gc6');
   await page.getByTestId('input-qty').fill('8');
   await page.getByTestId('button-calculate').click();
   await expect(page.getByTestId('text-total-amps')).toHaveText('1 amp');
-  expect((await page.request.post('/api/kgear/projects', { data: { name: 'x', data: {} } })).status()).toBe(403);
+  expect((await page.request.post('/api/kgear/projects', { data: { name: 'Tech job', data: {} } })).status()).toBe(200);
 
   const va = await browser.newPage();
   await login(va, 'va@e2e.test');

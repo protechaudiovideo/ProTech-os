@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { eq } from 'drizzle-orm';
-import { auditLog, kgearProjects, users } from '@shared/schema';
+import { auditLog, kgearProjects, userPermissionOverrides, users } from '@shared/schema';
 import * as engine from '../../server/kgear/engine';
 import { kgearCases } from '../../scripts/kgear-golden';
 import { buildProjectCsv } from '@/pages/kgear/csv';
@@ -22,7 +22,10 @@ beforeEach(async () => {
   await resetDb();
   await createUser({ email: 'admin@example.com', role: 'admin' });
   await createUser({ email: 'pm@example.com', role: 'project_manager' }); // kgear: edit
-  await createUser({ email: 'tech@example.com', role: 'technician' }); // kgear: view
+  await createUser({ email: 'tech@example.com', role: 'technician' }); // kgear: edit (Ben, Dec 9: technicians save their own projects)
+  // View-only KGEAR is still a level an admin can give someone: a technician with a per-user override.
+  const viewer = await createUser({ email: 'viewer@example.com', role: 'technician' });
+  await db.insert(userPermissionOverrides).values({ userId: viewer.id, module: 'kgear', level: 'view' });
   await createUser({ email: 'va@example.com', role: 'virtual_assistant' }); // kgear: none
 });
 
@@ -270,12 +273,15 @@ describe('KGEAR access (KGR-025..030 replaced by ProTech OS login and roles)', (
     for (const r of routes) expect((await va.get(r)).status, r).toBe(403);
     expect((await va.post('/api/kgear/project').send({ zones: [{ name: 'A', speakers: [{ speakerId: 'gh8', count: 2 }] }] })).status).toBe(403);
 
-    const tech = await loggedIn('tech@example.com'); // kgear: view — calculates, cannot save
-    for (const r of routes) expect((await tech.get(r)).status, r).toBe(200);
-    expect((await tech.post('/api/kgear/project').send({ zones: [{ name: 'A', speakers: [{ speakerId: 'gh8', count: 2 }] }] })).status).toBe(200);
-    expect((await tech.post('/api/kgear/projects').send({ name: 'Nope', data: {} })).status).toBe(403);
-    expect((await tech.put('/api/kgear/projects/1').send({ name: 'Nope' })).status).toBe(403);
-    expect((await tech.delete('/api/kgear/projects/1')).status).toBe(403);
+    const viewer = await loggedIn('viewer@example.com'); // kgear: view (override) — calculates, cannot save
+    for (const r of routes) expect((await viewer.get(r)).status, r).toBe(200);
+    expect((await viewer.post('/api/kgear/project').send({ zones: [{ name: 'A', speakers: [{ speakerId: 'gh8', count: 2 }] }] })).status).toBe(200);
+    expect((await viewer.post('/api/kgear/projects').send({ name: 'Nope', data: {} })).status).toBe(403);
+    expect((await viewer.put('/api/kgear/projects/1').send({ name: 'Nope' })).status).toBe(403);
+    expect((await viewer.delete('/api/kgear/projects/1')).status).toBe(403);
+
+    const tech = await loggedIn('tech@example.com'); // kgear: edit — saves their own projects
+    expect((await tech.post('/api/kgear/projects').send({ name: 'Tech job', data: {} })).status).toBe(200);
 
     const pm = await loggedIn('pm@example.com'); // kgear: edit
     expect((await pm.post('/api/kgear/projects').send({ name: 'Yes', data: {} })).status).toBe(200);
