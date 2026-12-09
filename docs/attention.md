@@ -123,6 +123,21 @@ Rack Builder runs inside ProTech OS at **Rack Builder**, ported exactly as it is
 - **Bugs also in the Replit app, kept for the rework:** adding a duplicate maker + model gives a confusing error; on the Standards page, the group order says "top to bottom" but the rule reads it bottom to top.
 - **Phase 6:** its files copy from Replit storage into ProTech OS file storage in the final data move.
 
+### 18. Timeclock is in: one decision on payroll access (Phase 4)
+Timeclock runs inside ProTech OS at **Timeclock**. Your rules are built: Reports use the QuickBooks Sunday–Saturday period, and there is one overtime rule everywhere (over 40 hours in a Sunday–Saturday week, after drive time). Slack alerts are now ProTech OS notifications. All 17 audit fixes you picked are in.
+- **a. Decision: Project Managers and payroll.** In ProTech OS, Project Managers have Timeclock **manage**, which acts as the app's admin, so they would see payroll, paychecks and Wise. In the Replit app, project managers could edit everyone's time but **not** payroll. My recommendation: set Project Manager to Timeclock **edit**, and mark those people "Project Manager" on the Timeclock Users page. That keeps the app's split, so only Admin sees payroll. Want that?
+- **b. Defaults:** settings like reminder times and drive allowance are now company-wide, not stored on one admin's account. Only admins can delete time entries. Technicians see approved and rejected requests from the last 30 days, and are told when a request is rejected. Bot edits stay locked once a paycheck covers the period; web edits don't (as today).
+- **c. Off until you switch it on:** the automatic Wise send is disabled (it also had a bug that would have paid total minus the fee). Google Calendar's 7 AM digest says "not connected". Wise status and quotes need `WISE_API_TOKEN`, and address search needs `GOOGLE_PLACES_API_KEY` (both **you only**).
+- **d. Bug also in the Replit app:** "Record a Day" drops the address typed in the form. Fix it?
+
+### 19. Auto SMS is in: texting is off until you switch it on (Phase 4)
+Auto SMS runs inside ProTech OS at **Auto SMS**, starting in Dry Run with sending off. The 25 audit fixes you picked are in, and texts sent to or from a matched customer go on their timeline.
+- **a. To go live (you only, secrets):** add `CLICKSEND_USERNAME`, `CLICKSEND_API_KEY`, `CLICKSEND_FROM` and `AUTOSMS_WEBHOOK_SECRET` (at least 16 characters) in Vercel. Point ClickSend's inbound rule at `/api/webhooks/autosms/clicksend/<that secret>`, then set `OUTBOUND_ENABLED=true`. Until then, texts that would go out are saved as **Held** and shown on the page.
+- **b. Rotate:** treat the current ClickSend key and Slack webhook as exposed, since they sat in the old app's database (audit A-SMS-03). Make new ones when you set this up.
+- **c. Google Calendar** needs ProTech OS's Google connection (a later step), so it shows "not connected" for now.
+- **d. Defaults:** one text per appointment, as today (the 2-hour consultation reminder could never fire, so it's no longer added). Send Now approves a queued text in Manual Approval mode. Texts more than an hour late are still dropped, and the help text now says so.
+- **e. Bugs also in the Replit app, kept unless you say:** Send Now says "sent" even when ClickSend refuses; deleting a template that's in use fails without a message.
+
 ## Done
 - Item 14 (Dec 9): Mission Control sign-in, yes to all (D-30): ProTech OS login, a revocable device link for a TV, GrokBot pushes the same way with a bot token.
 - Item 12 (Dec 9): option B. The Replit snapshots run locally on scratch databases for the side-by-side screenshots (`docs/parity/`).
