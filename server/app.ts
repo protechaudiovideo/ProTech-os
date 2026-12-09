@@ -24,6 +24,7 @@ import { inventoryRoutes } from './inventory';
 import { kgearRoutes } from './kgear/routes';
 import { originRoutes, publicOriginRoutes } from './origin/routes';
 import { rackbuilderRoutes } from './rackbuilder';
+import { autosmsRoutes, autosmsWebhookRoutes } from './autosms/routes';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -32,6 +33,7 @@ import './proposals/tools';
 import './inventory/tools';
 import './inventory/projects-link';
 import './kgear/tools';
+import './autosms/jobs';
 
 export function createApp(db: Db) {
   const app = express();
@@ -50,6 +52,8 @@ export function createApp(db: Db) {
 
   // Cron calls carry their own secret and no user.
   app.use('/api/jobs', jobRoutes(db));
+  // ClickSend posts Auto SMS replies here: no login and no Origin header, so a shared secret in the URL (A-SMS-02).
+  app.use('/api/webhooks/autosms', autosmsWebhookRoutes(db));
 
   const api = Router();
   // 4 MB: a signer's drawn signatures arrive as images (Sign allowed 4 MB; Vercel's cap is about 4.5 MB).
@@ -73,6 +77,7 @@ export function createApp(db: Db) {
   api.use('/kgear', requireUser, kgearRoutes(db));
   api.use('/origin', requireUser, originRoutes(db));
   api.use('/rackbuilder', requireUser, rackbuilderRoutes());
+  api.use('/autosms', requireUser, autosmsRoutes(db));
   // Images uploaded in Proposals are stored as /api/assets/<id> inside proposals (Fieldline's paths, kept so
   // its data moves over unchanged): serve those through the Proposals module too.
   api.get('/assets/:id', requireUser, (req, _res, next) => { req.url = `/assets/${encodeURIComponent(req.params.id as string)}`; next(); }, proposalsRoutes());

@@ -28,6 +28,13 @@ const schema = z.object({
   // Gets copies of Sign's completed / voided / declined emails (Sign's ADMIN_EMAIL).
   SIGN_NOTIFY_EMAIL: z.string().email().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
+  // Auto SMS texts go through ClickSend (audit A-SMS-04: keys are settings, not database rows). Nothing is sent
+  // unless OUTBOUND_ENABLED=true as well.
+  CLICKSEND_USERNAME: z.string().optional(),
+  CLICKSEND_API_KEY: z.string().optional(),
+  CLICKSEND_FROM: z.string().optional(),
+  /** Shared secret in the ClickSend inbound-reply URL (/api/webhooks/autosms/clicksend/<secret>), A-SMS-02. */
+  AUTOSMS_WEBHOOK_SECRET: z.string().min(16).optional(),
   VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),
   /** Turns on sends to outside services (push). Off unless Ben switches it on (plan §1). */
   OUTBOUND_ENABLED: z.enum(['true', 'false']).default('false'),

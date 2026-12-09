@@ -1,7 +1,7 @@
 # Auto SMS — feature list
 
 Repo `protechaudiovideo/protech-auto-sms` @ 20ccd52 · Replit app "Auto SMS" (replId d743bdce-83b5-43c4-9ea0-edeb9d80e9f5) · Template A
-Status: draft for Ben's review (Phase 0)
+Status: **built in ProTech OS (Phase 4).** See "ProTech OS status" below.
 
 Source note: written from the Replit current code. The GitHub snapshot matches it except for export-time redactions (see `phase0/diff-auto-sms.md`); where they differ, Replit wins.
 
@@ -496,3 +496,115 @@ None. The app has no MCP endpoint.
 10. **Customer timeline.** Plan §3 wants texts in the customer timeline. Auto SMS events are matched to customers only by phone in free text. Should the module match events to ProTech OS customers by phone?
 11. **Is the Replit app on an always-on VM?** replit.md says it was switched to a VM on 2026-02-27, but the live `.replit` says `autoscale` (which sleeps and stops the 10-minute job). A leftover Replit file `sed77cBV3` holds the VM version. Please check the Replit Deployments page; it decides whether today's texts go out on time and what the same-data comparison should expect.
 12. **Quiet hours help text** promises late texts go out "at the next allowed time", but texts more than 1 hour late are dropped. Which behavior do you want in ProTech OS?
+
+## ProTech OS status
+
+Built as a native module (like Sign and KGEAR); the app's server is small, and 20 of the 25 picked audit items change it, so a rebuild was safer than running the old Express routes in a bridge. Where it lives:
+- Server: `server/autosms/` — `parser.ts` (the app's `server/parser.ts`, two marked changes), `scheduler.ts`, `calendar.ts` (sync, plus a Google Calendar REST client for when Google is connected), `clicksend.ts`, `outbound.ts` (claim-then-send), `core.ts` (settings and seed, template choice, rendering, timeline, notifications), `routes.ts` (`/api/autosms/...` and the reply webhook), `jobs.ts` (the 10-minute job).
+- Data: `shared/schema/autosms.ts`, Postgres schema `autosms`, the app's seven tables with their table and column names; migration `migrations/0015_autosms.sql`.
+- Pages: `client/src/pages/autosms/` at `/auto-sms` — the app's `dashboard.tsx`, `templates.tsx`, `messages.tsx`, `conversations.tsx`, `settings.tsx` and `not-found.tsx` with the changes listed at the top of each file; `AutoSmsApp.tsx` turns the app's sidebar into section tabs with the send-state indicator at their end. The pages can be diffed against `client/src/pages/` in protech-auto-sms.
+- Job: `autosms-scheduler`, Vercel cron `*/10 * * * *` (`/api/jobs/autosms-scheduler`): calendar sync, then the scheduler.
+- Settings (Vercel, Ben only): `CLICKSEND_USERNAME`, `CLICKSEND_API_KEY`, `CLICKSEND_FROM`, `AUTOSMS_WEBHOOK_SECRET`, and `OUTBOUND_ENABLED=true` to let texts go out.
+
+Access (ProTech OS roles): admin manage, project manager edit, virtual assistant edit, technician none. View looks only. Edit is normal use: add / Send Now / Skip / Delete events, Refresh, templates, adding an opt-out. Manage is the app's settings powers: Settings, Rules, removing an opt-out, the test text and the API-only admin routes (re-parse all, validate keys, run the scheduler).
+
+### Changed to fit ProTech OS
+
+| Area | In ProTech OS |
+| --- | --- |
+| SMS-066 | Replaced by ProTech OS login and the Auto SMS permission on every request (A-SMS-01, D-07). |
+| SMS-035, SMS-052, SMS-053 | Nothing goes to ClickSend unless `OUTBOUND_ENABLED=true` **and** the ClickSend keys are set. A text that would have gone out (Auto mode, Send Now, a YES/NO auto-reply, the test text) is saved with status **Held** and its reason, the event waits as Scheduled, and Send Now sends that same text once texting is on. A banner on every Auto SMS page and the SMS tab say when texting is off. Dry Run and Manual Approval behave as before. |
+| SMS-052 | The ClickSend username, API key and from number are Vercel settings (A-SMS-04), not database columns. The SMS tab shows whether each is set (never the key) and whether client replies are received. The `settings` table no longer has `clicksend_*` or `slack_webhook_url`; Phase 6 drops those columns when it copies the row. |
+| SMS-048 | Slack is replaced by ProTech OS notifications (D-16): "Appointment Confirmed" / "Appointment Reschedule Requested" with the same client, phone, event, date and reply text, sent to everyone with Auto SMS edit or manage, in the app and as phone push. The General tab's Slack card is now a Notifications card. |
+| SMS-043 | The reply webhook is `POST /api/webhooks/autosms/clicksend/<AUTOSMS_WEBHOOK_SECRET>` (A-SMS-02): no login, the secret compared in constant time, JSON or form posts. Without the secret set the route does not exist. Ben points ClickSend's inbound rule at that URL. |
+| SMS-001, SMS-002, SMS-011 | Google Calendar is not connected in ProTech OS yet: Settings > Calendar shows "Not Connected — Google Calendar is not connected in ProTech OS yet.", Refresh / Sync Now answer "Google Calendar is not connected", and the 10-minute job skips the sync and still runs the scheduler. The sync code is kept and tested with a fake calendar; it takes a client through `setCalendarProvider` once ProTech OS's Google OAuth is connected (`googleCalendarApi(accessToken)`). |
+| SMS-027 | The node-cron timer and the run 5 seconds after start-up are the `autosms-scheduler` job every 10 minutes (A-SMS-23); the job lease stops overlapping runs. |
+| SMS-061 | "On every start" is now once per server instance, on the first Auto SMS request or job run. |
+| SMS-062, SMS-063 | The ProTech OS shell provides the light/dark switch, the phone menu and the home-screen app; the app's sidebar is the section tabs. |
+| SMS-064 | Kept at `/api/autosms/health` (ProTech OS also has `/api/health`). |
+| SMS-065 | Replaced: ProTech OS does not log request or response bodies, and the module's log lines carry event ids, not phones or names (A-SMS-03). |
+| SMS-067 | The demonstration events are not created (A-SMS-28); Phase 6 must not copy them if they still exist in production. |
+| Customer timeline (plan §3, Q10) | A text that reached the client (status sent) or a reply from them goes on a customer's timeline when the event's phone (or name + address) clearly matches one ProTech OS customer (`matchCustomer`); otherwise it is left unmatched. Dry-run, held and queued texts do not. |
+| Audit fixes built (D-20) | A-SMS-03 (no keys in any response), A-SMS-04 (keys in Vercel), A-SMS-05 (opt-outs stored and looked up as +1XXXXXXXXXX; a short number is refused), A-SMS-06 (second STOP is fine; a ClickSend retry with the same `message_id` is handled once), A-SMS-07 (Send Now, the test text and auto-replies refuse opted-out phones; quiet hours still don't apply to Send Now), A-SMS-08 (a calendar that fails to load keeps its events), A-SMS-09 (events that have started are not deleted as "not seen"), A-SMS-10 (all-day events start at midnight in the app's time zone), A-SMS-11 (each text's row is claimed before sending, so overlapping runs and double taps send once; a second tap gets "already sent"), A-SMS-12 (one template choice for scheduler, Send Now and Preview: override → rule → type → Any Type; Send Now and Preview use the event's first active rule), A-SMS-13 (help text now says what happens; a passed window is recorded once as a **Missed** message, seen in Message Logs and the event's history), A-SMS-14 (Send Now on a queued or held text sends that row), A-SMS-15 (one text per appointment as today; the seed no longer adds the dead 2-hour consultation rule), A-SMS-16 (the setting is labelled "Early-Send Window" with the 10-minute job explained), A-SMS-17 ({timezone} renders EST/EDT), A-SMS-18 (page dates follow the Default Timezone setting, Eastern by default), A-SMS-19 (every write route checks its body; generic errors), A-SMS-20 (replies match only the latest appointment text — not test texts, auto-replies or missed records — for an event that has not started), A-SMS-21 (moot on Vercel), A-SMS-22 (versioned migration), A-SMS-23 (job), A-SMS-24 (dead pages and packages not ported; API-only routes kept as manage-only admin routes), A-SMS-25 (indexes on `events.calendar_event_id`, `events.event_start`, `messages.phone`, `messages.event_id`; one lookup per sync or run; counts and timeframes in SQL), A-SMS-26 (one render, status and phone helper), A-SMS-27 (kept: auto-replies go at once in Manual Approval, open question 7), A-SMS-28 (no demo events). |
+
+Ported as-is (Ben hasn't answered; the app's behaviour today): open question 1 (the send switch starts off and the mode Dry Run, as the app's defaults; texting also stays off in ProTech OS until `OUTBOUND_ENABLED`), 2 (one text per appointment, see A-SMS-15), 4 (Service Call wording says "tomorrow"), 5 (Manual Approval kept; Send Now now approves the queued text, A-SMS-14), 6 (Service Call defaults come back), 7 (auto-replies immediate in Manual Approval), 8 (Send Now stays hidden for events in error), 9 (old pages dropped; parse-test kept as an API route), 11 (moot after Vercel), 12 (the 1-hour late limit stays; the help text is corrected, A-SMS-13). D-09: wording and the date format are unchanged.
+
+Bugs in the app, ported unchanged for Ben to decide:
+- Send Now shows "SMS sent successfully!" even when ClickSend refuses the text (the response is `success: false` with the error, and the event goes to Error). Held texts get their own "SMS held" message.
+- A template used by a rule, an event or any past message cannot be deleted (the database refuses); the Templates page shows nothing when that happens. ProTech OS answers 409 with a clear message, but the page, like the app, has no error toast for delete. In practice the seeded templates can never be deleted once a text has used them.
+- Calendar events with an empty description or location count as "updated" on every sync (an empty value is stored as null and compared with ""); harmless apart from the count.
+
+### Feature → test map
+
+Server tests: `tests/server/autosms.test.ts` ("server"). Browser tests: `tests/e2e/autosms.spec.ts` ("browser", desktop and phone, browser clock in Los Angeles). Every feature has a passing test or is listed as replaced.
+
+| Feature | Test |
+| --- | --- |
+| SMS-001 Pull events from selected calendars | server: pulls selected calendars within the window, follows paging, records the sync time |
+| SMS-002 Auto-sync switch; manual sync always | server: pulls selected calendars… (job makes no Calendar call with auto-sync off; Sync Now does); not connected: …Sync Now answers 409 |
+| SMS-003 Sync window length | server: pulls selected calendars… (21-day window brings in the far event); statuses… (event outside the 14-day window untouched) |
+| SMS-004 Keyword filter, include / exclude | server: include and exclude keyword filters on the description |
+| SMS-005 "Service call" always matches | server: include and exclude keyword filters… ("Service call - TV" imported with only CONSULTATION listed) |
+| SMS-006 Update changed events | server: changes update the row… |
+| SMS-007 Rescheduled events get a new text | server: changes update the row; a moved event that was texted gets a new text |
+| SMS-008 Status recomputed | server: changes update the row… (missing_phone → ready) |
+| SMS-009 Removed events deleted unless texted | server: removed events are deleted unless texted, started, or their calendar failed to load |
+| SMS-010 Last sync time and result | server: pulls selected calendars… (counts, lastSyncAt); scheduled job detail line |
+| SMS-011 Connection status and picker | server: not connected…; pulls selected calendars… (calendar list, Primary); browser: admin… (Calendar tab "Not Connected" and the message) |
+| SMS-012 Phone from description, then title | server: phone from the description, then the title; normalized to +1 |
+| SMS-013 Event type keywords | server: event type from the description only, in priority order |
+| SMS-014 Client name | server: name from description lines, then the title… |
+| SMS-015 Address and notes | server: address and notes lines; browser: add an event… (notes in the detail) |
+| SMS-016 Re-parse all | server: reparse-all re-runs the parser… |
+| SMS-017 Parser test endpoint | server: POST /parse-test returns the parse without saving |
+| SMS-018 Stat tiles | server: list by timeframe and the four stat counts; browser: add an event… (Sent tile filter) |
+| SMS-019 Event list with search | server: list by timeframe…; browser: add an event… (display title, name, Eastern time, phone, search) |
+| SMS-020 Event detail | browser: add an event… (Message History, description); server: skip and delete (messages by event) |
+| SMS-021 Message preview | server: preview uses the scheduler’s template choice; browser: add an event… (preview text) |
+| SMS-022 Send Now | server: Send Now tests (dry run, held, sent, failed, approve); browser: add an event… (dry run); admin… (held) |
+| SMS-023 Skip | server: skip and delete; browser: add an event… (Skip) |
+| SMS-024 Delete | server: skip and delete (inbound rows unlinked); browser: add an event… (Delete) |
+| SMS-025 Add an event by hand | server: adding an event parses it and sets ready / missing_phone / unknown_type; browser: add an event… |
+| SMS-026 Status badges and type colours | browser: add an event… (Ready, No Phone, Sent, Skipped); admin… (Scheduled) |
+| SMS-027 Every 10 minutes | server: the 10-minute job runs the sync… then the scheduler; autosms-scheduler has the Vercel cron |
+| SMS-028 Manual scheduler run | server: POST /scheduler/run runs it once |
+| SMS-029 Which events are considered | server: statuses — skipped, sent, confirmed and opted_out are left… |
+| SMS-030 Send window | server: sends inside the window only; late by more than an hour… |
+| SMS-031 Dedupe | server: two runs inside the window (even at once) send one text |
+| SMS-032 "All Types" rules | server: "All Types" rules apply to every type; no active rules = nothing runs |
+| SMS-033 Template choice | server: preview uses the scheduler’s template choice; no template = no text |
+| SMS-034 Quiet hours | server: quiet hours hold texts |
+| SMS-035 Send modes and master switch | server: each send mode…; Manual Approval queues…; browser: admin… (Auto Send / Active, held) |
+| SMS-036 Record after a send | server: each send mode… (template, body, offset, provider id, scheduled and sent time, event status) |
+| SMS-037 Template tags | server: every tag, in the app time zone… |
+| SMS-038 Template editor | browser: admin… (create with tag button, counts, sample preview, edit, delete); server: template create / edit / delete with checks |
+| SMS-039 Default confirmation texts | server: a new database gets the app’s settings, templates (exact wording) and rules… |
+| SMS-040 Default reply texts | server: a new database gets…; YES confirms… (rendered YES reply) |
+| SMS-041 Default rules | server: a new database gets… (without the 2 h rule, A-SMS-15) |
+| SMS-042 Company and sender names | server: a new database gets…; settings: … (companyName saved); browser: admin… (General tab) |
+| SMS-043 Inbound webhook | server: the webhook needs the secret…; YES confirms…; ClickSend retry…/form posts |
+| SMS-044 Reply words | server: the exact reply words |
+| SMS-045 YES confirms, NO reschedules | server: YES confirms…; NO asks to reschedule… |
+| SMS-046 STOP opts out | server: STOP opts the phone out; a second STOP is fine |
+| SMS-047 Auto reply | server: YES confirms… (dry run reply); NO asks to reschedule… (held in Manual Approval) |
+| SMS-048 Alert on confirm / reschedule | server: YES confirms, notifies everyone who works in Auto SMS…; NO … (Reschedule Requested) — replaced Slack |
+| SMS-049 Opt-out list | server: opt-outs are stored normalized…; browser: admin… (add and remove) |
+| SMS-050 Message Logs | server: messages newest first; browser: add an event… (search and status filter); admin… (Held filter) |
+| SMS-051 Conversations | browser: add an event… (thread and bubble) |
+| SMS-052 ClickSend credentials | server: settings: no ClickSend key anywhere…; Send Now… (payload: source "ProTech SMS", from number); browser: admin… (SMS tab "Not set") |
+| SMS-053 Test SMS | server: the test text needs the keys, is held while texting is off, is sent when on… |
+| SMS-054 Validate credentials | server: validate checks /v3/account with the keys |
+| SMS-055 Settings form and save | server: settings: … bad values are a 400; id and lastSyncAt cannot be set; browser: admin… (Save) |
+| SMS-056 Rules editor | server: rules: "default" stores no template…; browser: admin… (Add Rule, "3h 15m before event") |
+| SMS-057 Job interval setting | server: the job interval setting only widens how early a text may go; browser: admin… (Schedule tab) |
+| SMS-058 Send-state indicator | browser: add an event… (Dry Run / Paused); admin… (Auto Send / Active) |
+| SMS-059 Phone display format | server: phones show as (XXX) XXX-XXXX; browser: rows, preview, opt-outs |
+| SMS-060 Times in Eastern | browser: add an event… (browser in Los Angeles, page shows Eastern); server: every tag… |
+| SMS-061 Service Call defaults re-created | server: the Service Call keyword, template and rule come back at the next start |
+| SMS-062 Light and dark mode | replaced by the ProTech OS shell (tests/e2e/shell.spec.ts) |
+| SMS-063 Phone layout | browser: every test on the phone project; ProTech OS shell |
+| SMS-064 Health check | server: health check |
+| SMS-065 Request logging | replaced (no body logging, A-SMS-03) |
+| SMS-066 No login | replaced; server: needs a login; technicians have no Auto SMS…; browser: role access… |
+| SMS-067 Demo events | not created; server: a new database gets… (no events) |
+| Q10 customer timeline | server: texts to and from a phone that clearly matches one customer go on that customer’s timeline |
