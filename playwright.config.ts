@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 5179;
+const PORT = Number(process.env.E2E_PORT ?? 5179); // parallel work can use its own port and E2E_DATABASE_URL
 export const E2E_DB = process.env.E2E_DATABASE_URL ?? 'postgres://postgres@127.0.0.1:54329/protech_os_e2e';
 
 export default defineConfig({
