@@ -33,7 +33,7 @@ describe('uploading and preparing (SGN-005..008)', () => {
     expect(audit.map((e) => e.action)).toEqual(['Document uploaded']);
   });
 
-  it('refuses reused uploads, size mismatches, non-PDFs, Word files (for now) and over 100 pages', async () => {
+  it('refuses reused uploads, size mismatches, non-PDFs, broken Word files and over 100 pages', async () => {
     await createUser({ email: 'pm@example.com', role: 'project_manager' });
     const a = await loggedIn('pm@example.com');
     expect((await a.post('/api/sign/uploads').send({ name: 'virus.exe', size: 10, contentType: 'x' })).status).toBe(400);

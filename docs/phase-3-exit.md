@@ -57,5 +57,5 @@ Every push runs the server suite (662 passing, 1 skipped) and the browser suite 
 
 1. ~~A feature → test table in each feature list~~: done for all five modules.
 2. ~~Port the app test suites~~: done for Inventory and Projects.
-3. Side-by-side screenshots for Sign, Proposals, Projects and Inventory. These apps need a sign-in, so Ben picks the way (`docs/attention.md` item 12).
+3. Side-by-side screenshots for Sign, Proposals, Projects and Inventory: in progress, running each Replit snapshot locally (Ben's option B).
 4. Ben's answers on `docs/attention.md` items 6–11 (defaults).

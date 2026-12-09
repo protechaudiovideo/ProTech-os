@@ -32,9 +32,10 @@ jobs:
           PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'create database protech_os_e2e'
       - name: Typecheck
         run: npm run check
-      - name: Server tests
-        run: npm test
+      # Before the server tests: Sign's Word → PDF tests convert real files with headless Chromium.
       - name: Install browser
         run: npx playwright install --with-deps chromium
+      - name: Server tests
+        run: npm test
       - name: Browser tests
         run: npx playwright test --trace off

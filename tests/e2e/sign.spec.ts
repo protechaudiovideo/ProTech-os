@@ -1,4 +1,5 @@
 // Sign in the browser: prepare and send an agreement, then a client signs it without an account.
+import { makeDocx } from '../server/fixtures/docx';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
@@ -485,20 +486,27 @@ test('Sign pages need Sign access: a technician gets "Page not found", a signed-
   await ctx.close();
 });
 
-test('the upload page takes only PDF and Word files, fills the title, and explains that Word is not converted yet', async ({ page }, info) => {
+test('the upload page takes only PDF and Word files, fills the title, and turns a Word file into a PDF to prepare', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop only.');
   await login(page, 'pm@e2e.test');
   await page.goto('/sign/documents/new');
   await page.getByTestId('input-file').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
   await expect(page.getByTestId('text-error')).toHaveText('Only PDF and Word (.docx) files are accepted.');
   await expect(page.getByTestId('button-upload')).toBeDisabled();
-  await page.getByTestId('input-file').setInputFiles({ name: 'Lee install.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from('PK\u0003\u0004 not really a docx') });
+  // A broken Word file gets the plain message (SGN-007).
+  await page.getByTestId('input-file').setInputFiles({ name: 'Broken.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from('PK\u0003\u0004 not really a docx') });
+  await page.getByTestId('button-upload').click();
+  await expect(page.getByTestId('text-error')).toContainText('Export this document as a PDF');
+  // A real one becomes a two-page PDF and opens in the editor (Ben, Dec 9: free Word → PDF).
+  await page.goto('/sign/documents/new');
+  await page.getByTestId('input-file').setInputFiles({ name: 'Lee install.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: await makeDocx({ pages: 2 }) });
   await expect(page.getByTestId('input-title')).toHaveValue('Lee install');
   await page.getByTestId('button-upload').click();
-  await expect(page.getByTestId('text-error')).toContainText('Export this document as a PDF'); // changed: A-SGN-09
+  await expect(page).toHaveURL(/\/sign\/documents\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  await expect(page.getByTestId('input-draft-title')).toHaveValue('Lee install');
 });
 
-// Known bugs, left failing on purpose (see "Feature → test map" in docs/features/sign.md).
+// Bugs these tests found, now fixed (see "Feature → test map" in docs/features/sign.md).
 test('Settings: "Save settings" works when no logo is set', async ({ page, baseURL }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop only.');
   await login(page, 'pm@e2e.test');

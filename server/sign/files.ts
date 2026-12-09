@@ -7,6 +7,7 @@ import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, degrees, rgb, type PDFFont } from 'pdf-lib';
 import { signAudit, signFields, signRecipients } from '@shared/schema';
 import { getStorage } from '../platform/files';
+import { convertDocx } from './docx';
 import { HttpError } from '../lib/http';
 import { hash, newId, type Conn, type Doc, type FieldData } from './core';
 
@@ -30,13 +31,11 @@ export async function fileBytes(key: string, max = 30 * 1024 * 1024) {
 }
 
 /**
- * Checks and flattens an uploaded PDF (SGN-008). Word files need a converter Vercel can't run
- * (A-SGN-09, waiting on Ben), so for now they get a clear "export as PDF" message.
+ * Checks and flattens an uploaded PDF (SGN-008). A Word file is first checked and converted to PDF
+ * (SGN-007, docx.ts), then goes through the same checks.
  */
-export async function prepareFile(bytes: Buffer, name: string) {
-  if (name.toLowerCase().endsWith('.docx')) {
-    throw new HttpError(422, 'Word files can’t be converted here yet. Export this document as a PDF and upload it instead.');
-  }
+export async function prepareFile(input: Buffer, name: string) {
+  const bytes = name.toLowerCase().endsWith('.docx') ? await convertDocx(input) : input;
   if (!bytes.subarray(0, 1024).includes(Buffer.from('%PDF-'))) throw new HttpError(400, 'The uploaded file is not a PDF.');
   const damaged = () => new HttpError(400, 'Cannot read this PDF. Password-protected or damaged PDFs are not supported.');
   let source: PDFDocument;

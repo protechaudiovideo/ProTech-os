@@ -2,13 +2,11 @@
 
 A running list, newest last. Each item says whether GrokBot can do it. Items that need your own login or a secret are marked **you only**.
 
-## Overnight summary (Dec 9)
+## Status (Dec 9, evening)
 
-All five Phase 3 modules (Intake, Sign, Proposals, Projects, Inventory) are built and running on the preview. Every feature in their lists now has an automated test, except four that can't be automated, and the work found and fixed 24 problems, mostly from the move into ProTech OS (listed in `docs/phase-3-exit.md`). Projects now takes stock out of Inventory inside ProTech OS. The Phase 3 exit (`docs/phase-3-exit.md`) waits on side-by-side screenshots and your answers.
+All five Phase 3 modules (Intake, Sign, Proposals, Projects, Inventory) are built and running on the preview, with every feature covered by an automated test except four that can't be automated. Your answers from this morning are done: Technicians edit Projects, the three bugs that were also on Replit are fixed, and Word files convert to PDF for free inside ProTech OS. Side-by-side screenshots against the Replit code are being taken now (your option B); they finish the Phase 3 exit (`docs/phase-3-exit.md`).
 
-Quickest answers that unblock the most, in order:
-1. **Item 12:** how to get side-by-side screenshots of the signed-in Replit apps (A, B or C).
-4. **Item 7:** Word files in Sign (A, B or C).
+Still open below: the defaults in items 6–11 (fine as they are unless you want changes), the Notion items 1–2, and item 9.
 
 Secrets only you can add, whenever you're ready: `DATA_ENCRYPTION_KEY` (item 6), `RESEND_API_KEY` (item 7), `OPENAI_API_KEY` (items 8i, 11e).
 
@@ -57,10 +55,7 @@ The exit check is met: real D-Tools customers are browsable on the preview, and 
   - **f. Client activity.** When a client saves through their link, whoever made the link gets one notification a day.
 
 ### 7. Sign module: choices and settings (Phase 3)
-- **Word files (A-SGN-09).** Vercel can't run LibreOffice, which the Replit app used to turn .docx into PDF. For now ProTech OS takes PDFs only and asks people to export Word files as PDF. Pick one:
-  - **A.** Keep PDF only. Simplest, and free.
-  - **B.** A small always-on converter (Railway, about $5 a month). Word files work as before.
-  - **C.** A paid conversion service per file.
+- **Word files: done (Ben, Dec 9, free option).** Word files are converted to PDF inside ProTech OS, with no extra server or service. The Replit app's safety checks still apply. The layout is close to Word but not identical: plain agreements (text, headings, tables, images, page breaks) come out right, and unusual layouts (text boxes, columns, tracked changes) may shift. You always see the PDF in the editor before sending.
 - **Email.** Sign emails (invitations, codes, completed copies) go through Resend and wait in the queue until you switch email on. Until then staff can use "New link" to copy a signing link and send it themselves. To switch email on (**you only**, a secret):
   1. Add `RESEND_API_KEY` in Vercel → protech-os → Environment Variables, Sensitive.
   2. Set `OUTBOUND_ENABLED` to `true`.
@@ -108,13 +103,9 @@ Inventory Pro now runs inside ProTech OS at **Inventory** in the sidebar, with i
 - **g. Bots.** Tools are `inventory_*` on the one ProTech OS MCP endpoint (76 tools; the four user tools are gone). GrokBot needs a bot token with `inventory:read` / `inventory:write` (Admin → Bot tokens, GrokBot can make it if it's signed in as admin).
 - **h. Projects → Inventory deductions are connected.** When a Projects item moves from Inventory to Van or On-site, ProTech OS takes it out of Inventory stock within a minute, exactly once, using both apps' own rules (reserved Projects copies first, van vs warehouse goes to review). It all happens inside ProTech OS; the live Replit apps are never called. The Projects settings "Inventory app" and "Inventory webhook" switch it on and off, as before. While testing this I found and fixed a bug that would have made every deduction fail in ProTech OS.
 
-### 12. Side-by-side screenshots for the Phase 3 exit: pick a way (Phase 3)
-The exit check needs each page next to its Replit original. The Sign, Proposals, Projects and Inventory apps need a sign-in, and I don't sign into your live apps. I tried running each app's own code locally instead, but its packages come from Replit's private package mirror. A safety check stopped me from redirecting the install to the public npm registry, so I left it. Pick one:
-- **A. Screenshots from the live apps (you, or GrokBot if it can sign in to them).** Only looking, nothing changed. I'll send the list of pages and widths.
-- **B. Allow the local run.** Say that installing these apps' packages from the public npm registry is fine, and I'll run each Replit snapshot on a scratch database and take both sides myself.
-- **C. Skip side-by-side for these four** and rely on the tests plus your own look at the preview.
-
 ## Done
+- Item 12 (Dec 9): option B. The Replit snapshots run locally on scratch databases for the side-by-side screenshots (`docs/parity/`).
+- Sign Word files (Dec 9): free conversion inside ProTech OS (item 7).
 - Item 13 (Dec 9): the three bugs that were also in the Replit apps are fixed in ProTech OS, with tests: Projects Regenerate/Retry now regenerates; Returned clears Tested; Inventory text commands only accept whole approved phone numbers (last 10 digits).
 - Item 10a (Dec 9): Technicians have Projects edit.
 - Matching report decisions (D-22): applied on the preview.
