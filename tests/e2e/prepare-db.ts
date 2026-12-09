@@ -19,7 +19,7 @@ async function prepare() {
   await admin.end();
 
   const pool = new pg.Pool({ connectionString: url });
-  await pool.query('drop schema if exists core cascade; drop schema if exists drizzle cascade;');
+  await pool.query('drop schema if exists core cascade; drop schema if exists intake cascade; drop schema if exists drizzle cascade;');
   const db = drizzle(pool);
   await migrate(db, { migrationsFolder: 'migrations', migrationsSchema: 'drizzle' });
   await ensureBuiltInRoles(db as never);

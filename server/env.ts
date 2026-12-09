@@ -21,6 +21,8 @@ const schema = z.object({
   DTOOLS_API_KEY: z.string().optional(),
   DTOOLS_BASIC_AUTH: z.string().optional(),
   VAPID_PUBLIC_KEY: z.string().optional(),
+  // 32 random bytes, base64. Encrypts secret answers (alarm codes, passwords) at rest.
+  DATA_ENCRYPTION_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),
   /** Turns on sends to outside services (push). Off unless Ben switches it on (plan §1). */

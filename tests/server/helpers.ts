@@ -14,8 +14,8 @@ export const ORIGIN = 'http://127.0.0.1';
 export async function resetDb() {
   await db.execute(sql`
     do $$ declare r record; begin
-      for r in select tablename from pg_tables where schemaname = 'core' loop
-        execute 'truncate table core.' || quote_ident(r.tablename) || ' restart identity cascade';
+      for r in select schemaname, tablename from pg_tables where schemaname in ('core', 'intake') loop
+        execute 'truncate table ' || quote_ident(r.schemaname) || '.' || quote_ident(r.tablename) || ' restart identity cascade';
       end loop;
     end $$;`);
   await ensureBuiltInRoles(db);
