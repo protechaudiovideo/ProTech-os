@@ -465,6 +465,9 @@ function ContactDialog({ open, onOpenChange, customerId, onSaved }: { open: bool
   );
 }
 
+/** Readable names for timeline import sources. */
+const IMPORT_SOURCES: Record<string, string> = { 'notion-kb': 'the Notion Clients Knowledge Base', notion: 'Notion' };
+
 const KIND_LABELS: Record<string, string> = {
   note: 'Note', text: 'Text', email: 'Email', call: 'Call', document: 'Document', proposal: 'Proposal', project: 'Project', lead: 'Pipeline', signature: 'Signature', link: 'Customer link',
 };
@@ -514,7 +517,7 @@ function Timeline({ customerId }: { customerId: string }) {
                     <time className="text-xs text-muted-foreground" dateTime={e.occurredAt}>{dateTime(e.occurredAt)}</time>
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
-                    {[KIND_LABELS[e.kind] ?? e.kind, e.projectName, e.actorName, e.module?.startsWith('import:') ? `from ${e.module.slice(7)}` : null].filter(Boolean).join(' · ')}
+                    {[KIND_LABELS[e.kind] ?? e.kind, e.projectName, e.actorName, e.module?.startsWith('import:') ? `from ${IMPORT_SOURCES[e.module.slice(7)] ?? e.module.slice(7)}` : null].filter(Boolean).join(' · ')}
                   </div>
                   {e.body && <p className="mt-1.5 whitespace-pre-wrap text-sm">{e.body}</p>}
                 </li>

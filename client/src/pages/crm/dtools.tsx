@@ -159,7 +159,7 @@ function ReviewSection() {
               <div key={r.id} className="space-y-2 px-4 py-3 text-sm" data-testid={`row-review-${r.id}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline">{REASONS[r.reason] ?? r.reason}</Badge>
-                  <span className="text-xs text-muted-foreground">{isImport ? `From ${r.source.slice(7)}` : 'D-Tools'} · {dateTime(r.createdAt)}</span>
+                  <span className="text-xs text-muted-foreground">{isImport ? (r.source === 'import:notion-kb' ? 'From the Notion Clients Knowledge Base' : `From ${r.source.slice(7)}`) : 'D-Tools'} · {dateTime(r.createdAt)}</span>
                 </div>
                 <div className="font-medium">{r.label}</div>
                 {isImport && (
