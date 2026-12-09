@@ -109,6 +109,13 @@ KGEAR now runs inside ProTech OS at **KGEAR Calculator**. Its matching engine is
 - **b. Open questions kept as today:** no "overpowered" warning (Q1); 70V/100V speakers still not matched (Q2); catalog stays in code, no prices (Q3); amp peak watts compared with speaker power (Q6). The two unused endpoints are now GrokBot tools `kgear_match` and `kgear_recommend` (Q5).
 - **c. Bugs also in the Replit app, kept as they are unless you say:** two zones with the same name and type merge into one result card; on a phone, a long speaker name pushes its remove (✕) button off screen.
 
+### 16. Origin Calculator is in: defaults to confirm (Phase 4)
+Origin now runs inside ProTech OS at **Origin Calculator**, with its 134 speakers and 20 amps. Its calculator gives the same answers as the Replit app on 138 test projects. Your earlier picks are built: one load scale everywhere, so the screen and PDF agree (D-13); ProTech OS roles instead of the app's permission switches (D-14); and the audit fixes you chose (D-20). Say if any of these should change:
+- **a. Who does what.** View: use the calculator, datasheets and PDF, and open your own projects. Edit: also save, duplicate, delete and share. Manage: also the Database page, catalog edits, datasheet uploads and Analytics.
+- **b. Unused pieces.** Three are kept for now because they can still be reached, though no screen uses them: "find amplifier", "check matching" and datasheet uploads. Your audit pick A-ORG-17 suggested dropping them. Drop them?
+- **c. Bugs also in the Replit app, kept as they are unless you say:** the Dashboard shows speaker counts joined as text ("00204 speakers" instead of 6); Analytics lists speaker codes instead of names; the PDF's ⚠ ✓ ✗ symbols don't print. Fix them?
+- **d. Phase 6 note:** the 27 datasheet PDFs need copying from Replit in the final data move.
+
 ## Done
 - Item 14 (Dec 9): Mission Control sign-in, yes to all (D-30): ProTech OS login, a revocable device link for a TV, GrokBot pushes the same way with a bot token.
 - Item 12 (Dec 9): option B. The Replit snapshots run locally on scratch databases for the side-by-side screenshots (`docs/parity/`).
