@@ -19,7 +19,11 @@ Run 2026-12-09 on the Vercel preview (`claude/phase-2`). D-Tools was only read, 
 
 Automated proof on every push: 75 server tests and 24 browser tests on desktop and phone. Features and their tests are listed in `docs/features/crm.md`.
 
-Waiting on Ben:
-1. His decisions on the 3 review items.
-2. Which Notion pages count as customer history.
-3. Whether D-Tools opportunities should come in as leads.
+Ben's answers (D-22 to D-24) were applied on the preview:
+
+| Step | Result |
+| --- | --- |
+| Possible duplicates | Two are "same person": the record without projects folds into the one with projects. One is "removed". D-Tools is unchanged, and the hourly import keeps all three outcomes |
+| Notion Clients Knowledge Base | 34 client profiles read (read-only). The import produced 1,011 timeline entries: one profile entry per client plus every Decision Log line. 990 landed on 30 customers, matched by name plus site address |
+| Still to review | 4 profiles (21 entries). Two are businesses filed in D-Tools under the owner's name, and the review list suggests them by address. One business has no suggestion. One client is not in D-Tools |
+| Opportunities | Not imported. Proposal drafts are created in the Proposals module in Phase 3 |
