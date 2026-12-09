@@ -16,6 +16,7 @@ import type { ModuleWithLevel } from '@/lib/types';
 import type { Notification } from '@shared/schema';
 import { getModule } from '@shared/modules';
 import { ModuleIcon } from '@/shell/ModuleIcon';
+import { MODULE_HOME } from '@/lib/module-home';
 
 const LEVEL_LABEL = { view: 'View', edit: 'Edit', manage: 'Manage', none: '' } as const;
 
@@ -42,7 +43,7 @@ export function HomePage() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="grid-modules">
           {modules.map((m) => (
-            <Link key={m.key} href={`/m/${m.key}`} data-testid={`card-module-${m.key}`}>
+            <Link key={m.key} href={MODULE_HOME[m.key]?.href ?? `/m/${m.key}`} data-testid={`card-module-${m.key}`}>
               <Card className="hover-elevate h-full">
                 <CardHeader className="flex flex-row items-start gap-3 space-y-0">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"><ModuleIcon name={m.icon} className="size-5" /></span>

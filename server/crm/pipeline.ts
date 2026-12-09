@@ -139,9 +139,10 @@ export function pipelineRoutes(db: Db) {
   // ---------- Follow-ups ----------
 
   r.get('/follow-ups', view, async (req, res) => {
-    const q = z.object({ scope: z.enum(['mine', 'all']).default('mine'), status: z.enum(['open', 'done', 'all']).default('open') }).parse(req.query);
+    const q = z.object({ scope: z.enum(['mine', 'all']).default('mine'), status: z.enum(['open', 'done', 'all']).default('open'), leadId: z.string().uuid().optional() }).parse(req.query);
     const p = currentPrincipal(req);
     const conds = [];
+    if (q.leadId) conds.push(eq(followUps.leadId, q.leadId));
     if (q.scope === 'mine') conds.push(eq(followUps.assigneeUserId, p.userId));
     if (q.status === 'open') conds.push(isNull(followUps.doneAt));
     if (q.status === 'done') conds.push(sql`${followUps.doneAt} is not null`);

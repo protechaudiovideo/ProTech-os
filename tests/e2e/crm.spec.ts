@@ -1,0 +1,117 @@
+// Phase 2 workflows in the browser: customers, timeline, pipeline, follow-ups, customer link, D-Tools page.
+import { expect, test, type Page } from '@playwright/test';
+import { PASSWORD } from './users';
+
+async function login(page: Page, email: string) {
+  await page.goto('/login');
+  await page.getByTestId('input-email').fill(email);
+  await page.getByTestId('input-password').fill(PASSWORD);
+  await page.getByTestId('button-sign-in').click();
+  await expect(page.getByTestId('grid-modules')).toBeVisible();
+}
+
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+test('view-only staff can browse imported customers and projects but not change them', async ({ page }) => {
+  await login(page, 'tech@e2e.test');
+  await page.getByTestId('card-module-crm').click();
+  await expect(page).toHaveURL(/\/customers$/);
+  await expect(page.getByTestId('button-new-customer')).toHaveCount(0);
+  await page.getByTestId('input-customer-search').fill('Beach Ave');
+  await page.getByRole('link', { name: 'Smith Residence' }).click();
+  await expect(page.getByTestId('text-page-title')).toHaveText('Smith Residence');
+  await expect(page.getByText('Shore house')).toBeVisible();
+  await expect(page.getByText('Jane Smith')).toBeVisible();
+  await expect(page.getByTestId('button-edit-customer')).toHaveCount(0);
+  await page.getByText('P-2001 · Theater').click();
+  await expect(page.getByTestId('text-page-title')).toHaveText('P-2001 · Theater');
+  await expect(page.getByText('$25,499.99')).toBeVisible();
+  // Costs are for Customers "manage" only.
+  await page.getByTestId('tab-crm-products').click();
+  await expect(page.getByText('Sonos AMP')).toBeVisible();
+  await expect(page.getByText('$450')).toHaveCount(0);
+  await expect(page.getByTestId('tab-crm-d-tools')).toHaveCount(0);
+});
+
+test('a new customer gets an address and a timeline note', async ({ page }, info) => {
+  const name = `Lee Family ${info.project.name}`;
+  await login(page, 'va@e2e.test');
+  await page.goto('/customers');
+  await page.getByTestId('button-new-customer').click();
+  await page.getByTestId('input-customer-name').fill(name);
+  await page.getByTestId('input-customer-email').fill(`lee-${info.project.name}@example.com`);
+  await page.getByTestId('input-customer-address').fill('9 Elm Rd');
+  await page.getByTestId('button-save-customer').click();
+  await expect(page.getByTestId('text-page-title')).toHaveText(name);
+  await expect(page.getByText('9 Elm Rd')).toBeVisible();
+  await page.getByTestId('tab-timeline').click();
+  await expect(page.getByText('Customer added by Val Assistant')).toBeVisible();
+  await page.getByTestId('input-note-title').fill('Asked about outdoor speakers');
+  await page.getByTestId('button-add-note').click();
+  await expect(page.getByTestId('list-timeline').getByText('Asked about outdoor speakers')).toBeVisible();
+});
+
+test('a lead moves through the pipeline and its follow-up is done', async ({ page }, info) => {
+  const title = `Whole-home audio ${info.project.name}`;
+  await login(page, 'va@e2e.test');
+  await page.goto('/pipeline');
+  await page.getByTestId('button-new-lead').click();
+  await page.getByTestId('button-lead-new-customer').click();
+  await page.getByTestId('input-lead-customer-name').fill(`Park Residence ${info.project.name}`);
+  await page.getByTestId('input-lead-title').fill(title);
+  await page.getByTestId('input-lead-follow-up').fill(today());
+  await page.getByTestId('button-save-lead').click();
+  const card = page.locator('[data-testid^="card-lead-"]', { hasText: title });
+  await expect(page.getByTestId('column-lead').locator('[data-testid^="card-lead-"]', { hasText: title })).toBeVisible();
+  await expect(card.getByText('Today')).toBeVisible();
+  await card.locator('[data-testid^="select-stage-"]').click();
+  await page.getByRole('option', { name: 'Discovery call' }).click();
+  await expect(page.getByTestId('column-discovery_call').locator('[data-testid^="card-lead-"]', { hasText: title })).toBeVisible();
+
+  await page.getByTestId('tab-crm-follow-ups').click();
+  const row = page.locator('[data-testid^="row-follow-up-"]', { hasText: title });
+  await expect(row).toBeVisible();
+  await row.locator('[data-testid^="button-done-"]').click();
+  await expect(row).toHaveCount(0);
+});
+
+test('admins manage the customer link; the customer opens it without logging in', async ({ page, browser }) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/customers');
+  await page.getByTestId('input-customer-search').fill('Smith');
+  await page.getByRole('link', { name: 'Smith Residence' }).click();
+  await page.getByTestId('button-create-link').click();
+  const url = await page.getByTestId('input-customer-link').inputValue();
+  expect(url).toMatch(/\/c\/[A-Za-z0-9_-]{20,}$/);
+  const path = new URL(url).pathname;
+
+  const outsider = await browser.newPage();
+  await outsider.goto(path);
+  await expect(outsider.getByTestId('text-link-customer')).toHaveText('Smith Residence');
+  await expect(outsider.getByText('No proposals yet.')).toBeVisible();
+
+  await page.getByTestId('button-revoke-link').click();
+  await expect(page.getByTestId('text-link-status')).toHaveText('No active link.');
+  await outsider.reload();
+  await expect(outsider.getByTestId('text-link-invalid')).toBeVisible();
+  await outsider.close();
+});
+
+test('the D-Tools page is for Customers "manage" and says when keys are missing', async ({ page }) => {
+  await login(page, 'pm@e2e.test'); // Customers: edit
+  await page.goto('/crm/d-tools');
+  await expect(page.getByTestId('text-not-found')).toBeVisible();
+  await page.goto('/customers');
+  await expect(page.getByTestId('tab-crm-d-tools')).toHaveCount(0);
+
+  await page.context().clearCookies();
+  await login(page, 'admin@e2e.test');
+  await page.goto('/crm/d-tools');
+  await expect(page.getByTestId('text-dtools-not-configured')).toBeVisible();
+  await expect(page.getByTestId('button-dtools-sync')).toBeDisabled();
+  await expect(page.getByTestId('text-imported-customers')).toHaveText('1');
+  await expect(page.getByTestId('text-no-reviews')).toBeVisible();
+});

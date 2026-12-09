@@ -10,10 +10,22 @@ import { AccountPage, HomePage, ModulePage, NotFoundPage, NotificationsPage } fr
 import { UsersPage } from '@/pages/admin/users';
 import { RolesPage } from '@/pages/admin/roles';
 import { TokensPage } from '@/pages/admin/tokens';
+import { CustomerLinkPage } from '@/pages/customer-link';
+import { CustomerDetailPage, CustomersPage } from '@/pages/crm/customers';
+import { FollowUpsPage, PipelinePage } from '@/pages/crm/pipeline';
+import { ProductsPage, ProjectDetailPage, ProjectsPage } from '@/pages/crm/catalog';
+import { DToolsPage } from '@/pages/crm/dtools';
 
 function Routes() {
-  const { data, user, isLoading, error } = useAuth();
   const [location] = useLocation();
+  // The customer's private link page needs no login.
+  const customerLink = /^\/c\/([A-Za-z0-9_-]{20,})$/.exec(location);
+  if (customerLink) return <CustomerLinkPage token={customerLink[1]!} />;
+  return <SignedInRoutes location={location} />;
+}
+
+function SignedInRoutes({ location }: { location: string }) {
+  const { data, user, isLoading, error } = useAuth();
 
   if (error && !data) {
     return (
@@ -36,13 +48,23 @@ function Routes() {
     return location === '/login' ? <LoginPage /> : <Redirect to="/login" />;
   }
 
+  const crm = (user.access.crm ?? 'none') !== 'none';
   return (
     <AppShell>
       <Switch>
         <Route path="/" component={HomePage} />
         <Route path="/login"><Redirect to="/" /></Route>
         <Route path="/setup"><Redirect to="/" /></Route>
+        <Route path="/m/crm"><Redirect to="/customers" /></Route>
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
+        {crm && <Route path="/customers" component={CustomersPage} />}
+        {crm && <Route path="/customers/:id">{(p) => <CustomerDetailPage key={p.id} id={p.id} />}</Route>}
+        {crm && <Route path="/pipeline" component={PipelinePage} />}
+        {crm && <Route path="/follow-ups" component={FollowUpsPage} />}
+        {crm && <Route path="/projects" component={ProjectsPage} />}
+        {crm && <Route path="/projects/:id">{(p) => <ProjectDetailPage key={p.id} id={p.id} />}</Route>}
+        {crm && <Route path="/products" component={ProductsPage} />}
+        {crm && <Route path="/crm/d-tools" component={DToolsPage} />}
         <Route path="/notifications" component={NotificationsPage} />
         <Route path="/account" component={AccountPage} />
         {user.isAdmin && <Route path="/admin/users" component={UsersPage} />}

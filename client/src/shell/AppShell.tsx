@@ -21,6 +21,8 @@ import { useTheme, type ThemeChoice } from '@/hooks/use-theme';
 import { post } from '@/lib/api';
 import type { ModuleWithLevel } from '@/lib/types';
 import { ModuleIcon } from './ModuleIcon';
+import { MODULE_HOME } from '@/lib/module-home';
+
 
 const GROUP_ORDER = ['Customers', 'Sales', 'Delivery', 'Operations', 'Design tools', 'Finance'] as const;
 
@@ -60,8 +62,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <SidebarMenu>
                     {items.map((m) => (
                       <SidebarMenuItem key={m.key}>
-                        <SidebarMenuButton asChild isActive={location.startsWith(`/m/${m.key}`)} tooltip={m.name}>
-                          <Link href={`/m/${m.key}`} data-testid={`nav-module-${m.key}`}>
+                        <SidebarMenuButton asChild isActive={isModuleActive(m.key, location)} tooltip={m.name}>
+                          <Link href={MODULE_HOME[m.key]?.href ?? `/m/${m.key}`} data-testid={`nav-module-${m.key}`}>
                             <ModuleIcon name={m.icon} />
                             <span>{m.name}</span>
                           </Link>
@@ -98,7 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <UserMenu />
         </SidebarFooter>
       </Sidebar>
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-4">
           <SidebarTrigger data-testid="button-sidebar-toggle" />
           <GlobalSearch />
@@ -111,6 +113,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       </SidebarInset>
     </SidebarProvider>
   );
+}
+
+function isModuleActive(key: string, location: string) {
+  const home = MODULE_HOME[key];
+  if (home) return home.paths.some((p) => location === p || location.startsWith(`${p}/`));
+  return location.startsWith(`/m/${key}`);
 }
 
 function GlobalSearch() {
