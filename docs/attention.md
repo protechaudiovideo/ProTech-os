@@ -9,7 +9,6 @@ All five Phase 3 modules (Intake, Sign, Proposals, Projects, Inventory) are buil
 Quickest answers that unblock the most, in order:
 1. **Item 12:** how to get side-by-side screenshots of the signed-in Replit apps (A, B or C).
 2. **Item 13:** fix the three bugs that also exist in the Replit apps? (I recommend yes.)
-3. **Item 10a:** give Technicians edit access in Projects? (I recommend yes.)
 4. **Item 7:** Word files in Sign (A, B or C).
 
 Secrets only you can add, whenever you're ready: `DATA_ENCRYPTION_KEY` (item 6), `RESEND_API_KEY` (item 7), `OPENAI_API_KEY` (items 8i, 11e).
@@ -92,7 +91,7 @@ GitHub's push protection flagged two **fake** Stripe live keys in Fieldline's pa
 
 ### 10. Projects (materials checklist) is in: defaults to confirm (Phase 3)
 Projects now runs inside ProTech OS at **Projects** in the sidebar (address `/jobs`, because `/projects` is the D-Tools list under Customers). Its pages are the app's own; its sidebar became tabs across the top, like Sign. Open questions 2–10 are ported as the app behaves today. Say if any should change:
-- **a. Roles (question 7).** Projects **manage** = the app's Admin, **edit** = Manager, **view** = look only. Built-in roles: Project Manager manages, Virtual Assistant views, **Technician has no Projects access**. In the Replit app technicians used it as "User" to update items. *My recommendation:* give Technician Projects **edit**. Want that?
+- **a. Roles (question 7). Done (Ben, Dec 9):** Technicians now have Projects **edit** (the app's Manager level), so they can update items as before. The preview's built-in Technician role is switched by migration 0010 unless an admin already changed it.
 - **b. Three kinds of "project".** D-Tools projects (Customers → Projects), Fieldline projects (Proposals) and these materials-checklist projects are separate records for now. *My recommendation:* make this module's project the one ProTech OS project, linked to the D-Tools project and the accepted proposal. That is a bigger change, best done as its own step.
 - **c. Google Calendar lookup ("Get client info from calendar").** It used a Replit-only connector, so it says "not connected" for now. Connecting Google Calendar for ProTech OS is a separate setup step. Want it?
 - **d. Package sync (ProTrack).** It talks to the ProTrack Replit app, so it stays off until ProTrack is inside ProTech OS (Phase 4). Stock deductions to Inventory now work inside ProTech OS (item 11h).

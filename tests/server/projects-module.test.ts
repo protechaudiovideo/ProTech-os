@@ -14,11 +14,12 @@ describe('Projects module', () => {
   it('follows the ProTech OS role levels', async () => {
     await createUser({ email: 'pm@example.com', role: 'project_manager' }); // projects: manage → app admin
     await createUser({ email: 'va@example.com', role: 'virtual_assistant' }); // projects: view
-    await createUser({ email: 'tech@example.com', role: 'technician' }); // projects: none
+    await createUser({ email: 'tech@example.com', role: 'technician' }); // projects: edit (Ben, Dec 9)
 
     expect((await request(app).get('/api/projects/projects')).status).toBe(401);
     const tech = await loggedIn('tech@example.com');
-    expect((await tech.get('/api/projects/projects')).status).toBe(403);
+    expect((await tech.get('/api/projects/projects')).status).toBe(200);
+    expect((await tech.get('/api/projects/auth/user')).body.role).toBe('manager'); // edit → the app's Manager
 
     const pm = await loggedIn('pm@example.com');
     const created = await pm.post('/api/projects/projects').send({ name: 'Smith Residence', clientName: 'Jordan Smith', siteAddress: '12 Oak Lane' });

@@ -52,9 +52,11 @@ test('a project manager creates a project and adds equipment', async ({ page }, 
   expect(errors.filter((e) => !/favicon|ResizeObserver/.test(e))).toEqual([]);
 });
 
-test('roles: a technician has no Projects; a virtual assistant can look but not change', async ({ page }) => {
+test('roles: a technician works in Projects; a virtual assistant can look but not change', async ({ page }) => {
   await login(page, 'tech@e2e.test');
-  await expect(page.getByTestId('card-module-projects')).toHaveCount(0);
+  await expect(page.getByTestId('card-module-projects')).toBeVisible(); // Ben (Dec 9): technicians edit Projects
+  await page.goto('/jobs');
+  await expect(page.getByTestId('page-projects')).toBeVisible();
   await page.context().clearCookies();
   await login(page, 'va@e2e.test');
   await page.goto('/jobs');

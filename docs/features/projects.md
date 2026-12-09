@@ -966,7 +966,7 @@ Not exposed by MCP: login/logout/register/change password, MCP credential manage
 
 | Replit app | ProTech OS |
 | --- | --- |
-| Landing, login, sign-up, sessions, User Management (PRJ auth features) | ProTech OS sign-in and Admin → Users (D-07). Projects level: manage = the app's Admin, edit = Manager, view = read only. |
+| Landing, login, sign-up, sessions, User Management (PRJ auth features) | ProTech OS sign-in and Admin → Users (D-07). Projects level: manage = the app's Admin, edit = Manager, view = read only. Built-in roles: Project Manager manages; Technician edits (Ben, Dec 9); Virtual Assistant views. |
 | Own MCP server and credentials | The one ProTech OS MCP endpoint; tools are `projects_<name>`; scopes `projects:read` / `projects:write`. User-admin tools removed. |
 | Replit object storage | ProTech OS private storage under `projects/` (`server/projects/replit_integrations/object_storage.ts`). |
 | In-process timers (D-Tools scheduler, package sweep, inventory worker) | D-Tools import: hourly ProTech OS job `projects-dtools-import` (reads D-Tools; 12-hour interval kept). Inventory deductions and reserved notes: delivered to the Inventory module inside ProTech OS by the job `projects-inventory-sync` every minute (`server/inventory/projects-link.ts`). Package sync: not scheduled until ProTrack joins. No calls to the live Replit apps. |

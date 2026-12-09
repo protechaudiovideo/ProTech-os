@@ -34,7 +34,8 @@ describe('module list per role (Phase 1 exit check, server side)', () => {
 
     expect(await keys('admin@example.com')).toEqual(MODULES.map((m) => m.key).sort());
     const tech = await keys('tech@example.com');
-    expect(tech).not.toContain('projects'); // plan §2 example: technicians cannot open project management
+    expect(tech).toContain('projects'); // Ben (Dec 9): technicians edit Projects, as they did in the Replit app
+    expect(tech).not.toContain('sign');
     expect(tech).not.toContain('balances');
     expect(tech).toContain('timeclock');
     const va = await keys('va@example.com');
@@ -49,6 +50,7 @@ describe('server-side checks', () => {
   const probe = express();
   probe.use(authenticate(db));
   probe.get('/projects', requireModule('projects', 'view'), (_req, res) => void res.json({ ok: true }));
+  probe.get('/sign', requireModule('sign', 'view'), (_req, res) => void res.json({ ok: true }));
   probe.post('/projects', requireModule('projects', 'edit'), (_req, res) => void res.json({ ok: true }));
   probe.use(errorHandler);
 
@@ -60,7 +62,7 @@ describe('server-side checks', () => {
   it('refuses a module the role cannot open, even when the URL is typed directly', async () => {
     await createUser({ email: 'tech@example.com', role: 'technician' });
     const cookie = await cookieFor('tech@example.com');
-    expect((await request(probe).get('/projects').set('Cookie', cookie)).status).toBe(403);
+    expect((await request(probe).get('/sign').set('Cookie', cookie)).status).toBe(403); // technicians have no Sign
   });
 
   it('separates view from edit', async () => {

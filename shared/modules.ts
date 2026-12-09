@@ -81,7 +81,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     name: 'Technician',
     isAdmin: false,
     permissions: {
-      crm: 'view', proposals: 'none', sign: 'none', intake: 'edit', projects: 'none', inventory: 'edit',
+      crm: 'view', proposals: 'none', sign: 'none', intake: 'edit', projects: 'edit', inventory: 'edit',
       protrack: 'edit', autosms: 'none', timeclock: 'edit', missioncontrol: 'none', rackbuilder: 'view',
       origin: 'view', kgear: 'view', balances: 'none',
     },
