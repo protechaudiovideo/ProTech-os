@@ -155,10 +155,18 @@ export const customers = core.table(
     firstName: text('first_name'),
     lastName: text('last_name'),
     email: text('email'),
+    secondaryEmail: text('secondary_email'),
     phone: text('phone'),
+    mobile: text('mobile'),
+    website: text('website'),
+    number: text('number'), // D-Tools client number
     notes: text('notes'),
+    isActive: boolean('is_active').notNull().default(true),
     source: text('source'), // where the record came from: 'dtools', 'intake', 'manual', ...
+    /** D-Tools is the master list (plan §3): fields it supplies are read-only in ProTech OS. */
     dtoolsId: text('dtools_id').unique(),
+    dtoolsModifiedAt: timestamp('dtools_modified_at', { withTimezone: true }),
+    dtoolsSyncedAt: timestamp('dtools_synced_at', { withTimezone: true }),
     createdById: uuid('created_by_id'),
     updatedById: uuid('updated_by_id'),
     createdAt: createdAt(),
@@ -178,11 +186,15 @@ export const properties = core.table(
     city: text('city'),
     state: text('state'),
     postalCode: text('postal_code'),
+    country: text('country'),
     notes: text('notes'),
+    isBilling: boolean('is_billing').notNull().default(false),
+    /** Stable key of the D-Tools address this came from (D-Tools addresses have no id). */
+    dtoolsKey: text('dtools_key'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('properties_customer_idx').on(t.customerId)],
+  (t) => [index('properties_customer_idx').on(t.customerId), uniqueIndex('properties_dtools_idx').on(t.customerId, t.dtoolsKey)],
 );
 
 export const contacts = core.table(
@@ -193,15 +205,18 @@ export const contacts = core.table(
     name: text('name').notNull(),
     email: text('email'),
     phone: text('phone'),
+    mobile: text('mobile'),
     role: text('role'),
+    notes: text('notes'),
     isPrimary: boolean('is_primary').notNull().default(false),
+    dtoolsId: text('dtools_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('contacts_customer_idx').on(t.customerId)],
+  (t) => [index('contacts_customer_idx').on(t.customerId), uniqueIndex('contacts_dtools_idx').on(t.customerId, t.dtoolsId)],
 );
 
-/** Lifecycle stages from plan §3. Optional stages are marked in the shell, not here. */
+/** Lifecycle stages from plan §3. Optional stages are listed in OPTIONAL_LEAD_STAGES. */
 export const LEAD_STAGES = [
   'lead',
   'discovery_call',
@@ -215,6 +230,8 @@ export const LEAD_STAGES = [
   'scheduling',
   'closeout',
 ] as const;
+export type LeadStage = (typeof LEAD_STAGES)[number];
+export const OPTIONAL_LEAD_STAGES: readonly LeadStage[] = ['design_agreement', 'design_services'];
 
 export const leads = core.table(
   'leads',
@@ -225,6 +242,9 @@ export const leads = core.table(
     title: text('title').notNull(),
     stage: text('stage').notNull().default('lead'),
     source: text('source'), // 'phone' | 'email' | 'website' | ...
+    notes: text('notes'),
+    status: text('status').notNull().default('open'), // 'open' | 'won' | 'lost'
+    stageChangedAt: timestamp('stage_changed_at', { withTimezone: true }).notNull().defaultNow(),
     ownerUserId: uuid('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
     estimatedValueCents: bigint('estimated_value_cents', { mode: 'number' }),
     closedAt: timestamp('closed_at', { withTimezone: true }),
@@ -262,11 +282,91 @@ export const projects = core.table(
     number: text('number'),
     status: text('status').notNull().default('active'),
     dtoolsId: text('dtools_id').unique(),
+    dtoolsStage: text('dtools_stage'),
+    dtoolsStageGroup: text('dtools_stage_group'),
+    priceCents: bigint('price_cents', { mode: 'number' }),
+    projectManager: text('project_manager'),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    dtoolsCreatedAt: timestamp('dtools_created_at', { withTimezone: true }),
+    dtoolsModifiedAt: timestamp('dtools_modified_at', { withTimezone: true }),
     createdById: uuid('created_by_id'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [index('projects_customer_idx').on(t.customerId)],
+);
+
+/** Master product list from D-Tools Cloud (plan §3), shared by Inventory, Projects and Proposals. */
+export const products = core.table(
+  'products',
+  {
+    id: id(),
+    dtoolsId: text('dtools_id').unique(),
+    name: text('name').notNull(),
+    brand: text('brand'),
+    model: text('model'),
+    partNumber: text('part_number'),
+    shortDescription: text('short_description'),
+    description: text('description'),
+    category: text('category'),
+    supplier: text('supplier'),
+    system: text('system'),
+    sellUnit: text('sell_unit'),
+    msrpCents: bigint('msrp_cents', { mode: 'number' }),
+    unitCostCents: bigint('unit_cost_cents', { mode: 'number' }),
+    unitPriceCents: bigint('unit_price_cents', { mode: 'number' }),
+    isTaxable: boolean('is_taxable'),
+    isStockItem: boolean('is_stock_item'),
+    isClientSupplied: boolean('is_client_supplied'),
+    isDiscontinued: boolean('is_discontinued'),
+    isActive: boolean('is_active').notNull().default(true),
+    upc: text('upc'),
+    imageUrl: text('image_url'),
+    dtoolsModifiedAt: timestamp('dtools_modified_at', { withTimezone: true }),
+    dtoolsSyncedAt: timestamp('dtools_synced_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('products_search_idx').on(sql`lower(coalesce(${t.brand}, '') || ' ' || coalesce(${t.model}, '') || ' ' || ${t.name})`),
+    index('products_part_idx').on(sql`lower(${t.partNumber})`),
+  ],
+);
+
+/** One row per import or sync run, with counts, for the admin report. */
+export const syncRuns = core.table('sync_runs', {
+  id: id(),
+  source: text('source').notNull(), // 'dtools' | 'timeline-import' | ...
+  trigger: text('trigger').notNull(), // 'schedule' | 'manual' | 'bot'
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  status: text('status').notNull().default('running'), // 'running' | 'ok' | 'error'
+  counts: jsonb('counts'),
+  error: text('error'),
+  startedById: uuid('started_by_id'),
+});
+
+/**
+ * Records that could not be matched to one customer automatically (plan §3: email, then phone,
+ * then name + address; anything unmatched goes to a review list for Ben).
+ */
+export const matchReviews = core.table(
+  'match_reviews',
+  {
+    id: id(),
+    source: text('source').notNull(), // e.g. 'dtools-duplicate', 'notion', 'projects'
+    sourceRef: text('source_ref').notNull(),
+    label: text('label').notNull(), // what the record is, in words
+    reason: text('reason').notNull(), // 'no_match' | 'several_matches' | 'possible_duplicate'
+    details: jsonb('details'), // the record's contact data and any candidate customer ids
+    payload: jsonb('payload'), // what to create once resolved (e.g. a timeline event)
+    status: text('status').notNull().default('pending'), // 'pending' | 'resolved' | 'dismissed'
+    resolvedCustomerId: uuid('resolved_customer_id').references(() => customers.id, { onDelete: 'set null' }),
+    resolvedById: uuid('resolved_by_id'),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('match_reviews_source_idx').on(t.source, t.sourceRef), index('match_reviews_status_idx').on(t.status)],
 );
 
 /** One feed per customer: texts, emails, calls, documents, proposals, project activity (plan §3). */
@@ -394,6 +494,14 @@ export const pushSubscriptions = core.table(
 export type Role = typeof roles.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Customer = typeof customers.$inferSelect;
+export type Property = typeof properties.$inferSelect;
+export type Contact = typeof contacts.$inferSelect;
+export type Lead = typeof leads.$inferSelect;
+export type FollowUp = typeof followUps.$inferSelect;
+export type Project = typeof projects.$inferSelect;
+export type Product = typeof products.$inferSelect;
+export type TimelineEvent = typeof timelineEvents.$inferSelect;
+export type MatchReview = typeof matchReviews.$inferSelect;
 export type FileRecord = typeof files.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
 export type ApiToken = typeof apiTokens.$inferSelect;

@@ -1,0 +1,316 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { eq } from 'drizzle-orm';
+import { customers, matchReviews, notifications, products, projects, properties, timelineEvents } from '@shared/schema';
+import { setDToolsGet, type DtClient, type DtProduct, type DtProject } from '../../server/integrations/dtools';
+import { runDToolsSync } from '../../server/crm/dtools-sync';
+import { matchCustomer, normAddress, normPhone } from '../../server/crm/matching';
+import { remindFollowUps } from '../../server/crm/pipeline';
+import { resetEnvCache } from '../../server/env';
+import { runJob } from '../../server/platform/jobs';
+import { app, createUser, db, loggedIn, resetDb } from './helpers';
+
+// ---------- Fake D-Tools ----------
+let fakeClients: DtClient[] = [];
+let fakeProjects: DtProject[] = [];
+let fakeProducts: DtProduct[] = [];
+const calls: string[] = [];
+
+function installFake() {
+  setDToolsGet(async (path, query) => {
+    calls.push(path);
+    const page = Number(query.page ?? 1);
+    const slice = <T,>(all: T[]) => all.slice((page - 1) * 100, page * 100);
+    if (path === '/Clients/GetClients') return { clients: slice(fakeClients).map(({ id, name, modifiedDate, isActive }) => ({ id, name, modifiedDate, isActive })), totalClients: fakeClients.length };
+    if (path === '/Clients/GetClient') return fakeClients.find((c) => c.id === query.id);
+    if (path === '/Projects/GetProjects') return { projects: slice(fakeProjects), totalProjects: fakeProjects.length };
+    if (path === '/Products/GetProducts') return { products: slice(fakeProducts), totalProducts: fakeProducts.length };
+    throw new Error(`unexpected ${path}`);
+  });
+}
+
+beforeAll(() => {
+  process.env.DTOOLS_API_KEY = 'test-key';
+  process.env.DTOOLS_BASIC_AUTH = 'Basic dGVzdA==';
+  resetEnvCache();
+  installFake();
+});
+afterAll(() => {
+  delete process.env.DTOOLS_API_KEY;
+  delete process.env.DTOOLS_BASIC_AUTH;
+  resetEnvCache();
+});
+
+beforeEach(async () => {
+  await resetDb();
+  calls.length = 0;
+  fakeClients = [
+    {
+      id: 'dt-c1', name: 'Smith Residence', type: 'Residential', number: 'C-1001', email: 'jane@smith.example', phone: '(610) 555-0101', mobile: null,
+      modifiedDate: '2026-11-01T10:00:00Z', isActive: true,
+      billingAddress: { addressLine1: '12 Oak Street', city: 'Bryn Mawr', state: 'PA', postalCode: '19010' },
+      siteAddresses: [{ name: 'Shore house', addressLine1: '4 Beach Ave', city: 'Ocean City', state: 'NJ', postalCode: '08226' }],
+      contacts: [{ id: 'dt-p1', name: 'Jane Smith', email: 'jane@smith.example', mobile: '610-555-0199', isPrimary: true }],
+    },
+    { id: 'dt-c2', name: 'Acme Dental', type: 'Commercial', email: 'office@acme.example', phone: '215 555 0102', modifiedDate: '2026-11-02T10:00:00Z', isActive: false, contacts: [] },
+  ];
+  fakeProjects = [
+    { id: 'dt-j1', clientId: 'dt-c1', name: 'Theater', number: 'P-2001', systemState: 'Active', stage: 'Install', stageGroup: 'In Progress', price: 25499.99, projectManager: 'Mike', createdDate: '2026-10-01T12:00:00Z', modifiedDate: '2026-11-01T12:00:00Z' },
+    { id: 'dt-j2', clientId: 'dt-c2', name: 'Lobby audio', systemState: 'Completed', createdDate: '2026-09-01T12:00:00Z', modifiedDate: '2026-09-15T12:00:00Z' },
+  ];
+  fakeProducts = [
+    { id: 'dt-x1', name: 'Sonos Amp', brand: 'Sonos', model: 'AMP', partNumber: 'AMPG1US1BLK', category: 'Audio', unitCost: 450, unitPrice: 699, msrp: 699, isActive: true, modifiedDate: '2026-11-01T00:00:00Z', images: [{ url: 'https://img.example/amp.png', isDefault: true }] },
+  ];
+});
+
+describe('matching', () => {
+  it('normalizes phones and street names', () => {
+    expect(normPhone('+1 (610) 555-0101')).toBe(normPhone('610.555.0101'));
+    expect(normAddress('12 Oak Street')).toBe(normAddress('12 oak st.'));
+  });
+
+  it('matches by email, then phone, then name and address; several matches are not guessed', async () => {
+    await runDToolsSync(db, { trigger: 'manual' });
+    const smith = (await db.select().from(customers).where(eq(customers.dtoolsId, 'dt-c1')))[0]!;
+    expect(await matchCustomer(db, { email: 'JANE@smith.example' })).toEqual({ status: 'matched', customerId: smith.id, method: 'email' });
+    expect(await matchCustomer(db, { phone: '610 555 0199' })).toEqual({ status: 'matched', customerId: smith.id, method: 'phone' }); // contact mobile
+    expect(await matchCustomer(db, { name: 'smith residence', address1: '4 Beach Avenue' })).toEqual({ status: 'matched', customerId: smith.id, method: 'name_address' });
+    expect(await matchCustomer(db, { email: 'nobody@example.com' })).toEqual({ status: 'none' });
+    await db.insert(customers).values({ displayName: 'Jane again', email: 'jane@smith.example' });
+    expect((await matchCustomer(db, { email: 'jane@smith.example' })).status).toBe('several');
+  });
+});
+
+describe('D-Tools import', () => {
+  it('imports customers, addresses, contacts, projects and products, read-only', async () => {
+    const { counts } = await runDToolsSync(db, { trigger: 'manual' });
+    expect(counts).toMatchObject({ clientsSeen: 2, customersCreated: 2, propertiesUpserted: 2, contactsUpserted: 1, projectsCreated: 2, productsCreated: 1, finished: true });
+    expect(calls.every((c) => c.includes('/Get'))).toBe(true); // only GET endpoints exist in the client
+    const [smith] = await db.select().from(customers).where(eq(customers.dtoolsId, 'dt-c1'));
+    expect(smith).toMatchObject({ displayName: 'Smith Residence', kind: 'residential', number: 'C-1001', source: 'dtools', isActive: true });
+    const [acme] = await db.select().from(customers).where(eq(customers.dtoolsId, 'dt-c2'));
+    expect(acme).toMatchObject({ kind: 'commercial', companyName: 'Acme Dental', isActive: false });
+    const props = await db.select().from(properties).where(eq(properties.customerId, smith!.id));
+    expect(props.map((p) => [p.label, p.isBilling]).sort()).toEqual([['Billing', true], ['Shore house', false]]);
+    const [theater] = await db.select().from(projects).where(eq(projects.dtoolsId, 'dt-j1'));
+    expect(theater).toMatchObject({ customerId: smith!.id, priceCents: 2549999, status: 'active', dtoolsStage: 'Install' });
+    const [lobby] = await db.select().from(projects).where(eq(projects.dtoolsId, 'dt-j2'));
+    expect(lobby!.status).toBe('completed');
+    const [amp] = await db.select().from(products);
+    expect(amp).toMatchObject({ brand: 'Sonos', unitCostCents: 45000, unitPriceCents: 69900, imageUrl: 'https://img.example/amp.png' });
+    const events = await db.select().from(timelineEvents).where(eq(timelineEvents.customerId, smith!.id));
+    expect(events.map((e) => e.title)).toContain('Project P-2001 Theater created in D-Tools');
+  });
+
+  it('a second run reads only what changed', async () => {
+    await runDToolsSync(db, { trigger: 'manual' });
+    calls.length = 0;
+    const second = await runDToolsSync(db, { trigger: 'manual' });
+    expect(second.counts).toMatchObject({ customersUnchanged: 2, customersUpdated: 0, projectsUpdated: 0, productsUpdated: 0 });
+    expect(calls.filter((c) => c === '/Clients/GetClient')).toHaveLength(0);
+    fakeClients[0]!.email = 'jane.new@smith.example';
+    fakeClients[0]!.modifiedDate = '2026-12-01T10:00:00Z';
+    const third = await runDToolsSync(db, { trigger: 'manual' });
+    expect(third.counts.customersUpdated).toBe(1);
+    const [smith] = await db.select().from(customers).where(eq(customers.dtoolsId, 'dt-c1'));
+    expect(smith!.email).toBe('jane.new@smith.example');
+  });
+
+  it('stops at its time budget and finishes on the next run', async () => {
+    fakeClients = Array.from({ length: 30 }, (_, i) => ({ id: `bulk-${i}`, name: `Client ${i}`, modifiedDate: '2026-11-01T00:00:00Z', isActive: true }));
+    const first = await runDToolsSync(db, { trigger: 'manual', budgetMs: 1 });
+    expect(first.counts.finished).toBe(false);
+    const rest = await runDToolsSync(db, { trigger: 'manual' });
+    expect(rest.counts.finished).toBe(true);
+    expect((await db.select().from(customers)).length).toBe(30);
+  });
+
+  it('puts customers sharing an email or phone on the review list once, never merging them', async () => {
+    fakeClients[1]!.phone = '610-555-0101'; // same as Smith
+    await runDToolsSync(db, { trigger: 'manual' });
+    await runDToolsSync(db, { trigger: 'manual' });
+    const reviews = await db.select().from(matchReviews);
+    expect(reviews).toHaveLength(1);
+    expect(reviews[0]).toMatchObject({ source: 'possible-duplicate', reason: 'possible_duplicate', status: 'pending' });
+    expect((await db.select().from(customers)).length).toBe(2);
+  });
+
+  it('D-Tools fields are read-only in ProTech OS; notes are not', async () => {
+    await createUser({ email: 'pm@example.com', role: 'project_manager' });
+    await runDToolsSync(db, { trigger: 'manual' });
+    const [smith] = await db.select().from(customers).where(eq(customers.dtoolsId, 'dt-c1'));
+    const pm = await loggedIn('pm@example.com');
+    const locked = await pm.patch(`/api/crm/customers/${smith!.id}`).send({ email: 'x@example.com' });
+    expect(locked.status).toBe(400);
+    expect(locked.body.code).toBe('dtools_locked');
+    expect((await pm.patch(`/api/crm/customers/${smith!.id}`).send({ notes: 'Gate code is with Mike' })).status).toBe(200);
+  });
+
+  it('the admin page tests the connection, and the hourly job skips when D-Tools is not set up', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    const admin = await loggedIn('admin@example.com');
+    const test = await admin.post('/api/crm/dtools/test');
+    expect(test.body).toEqual({ ok: true, totals: { customers: 2, projects: 2, products: 1 } });
+    delete process.env.DTOOLS_API_KEY;
+    resetEnvCache();
+    try {
+      expect((await runJob(db, 'dtools-sync')).detail).toMatch(/not set up/);
+      expect((await admin.post('/api/crm/dtools/test')).status).toBe(400);
+    } finally {
+      process.env.DTOOLS_API_KEY = 'test-key';
+      resetEnvCache();
+    }
+  });
+
+  it('only Customers "manage" can sync or see the review list', async () => {
+    await createUser({ email: 'pm@example.com', role: 'project_manager' }); // crm: edit
+    const pm = await loggedIn('pm@example.com');
+    expect((await pm.post('/api/crm/dtools/sync')).status).toBe(403);
+    expect((await pm.get('/api/crm/reviews')).status).toBe(403);
+  });
+});
+
+describe('customers', () => {
+  it('lists and searches, including by address', async () => {
+    await createUser({ email: 'tech@example.com', role: 'technician' }); // crm: view
+    await runDToolsSync(db, { trigger: 'manual' });
+    const tech = await loggedIn('tech@example.com');
+    const all = await tech.get('/api/crm/customers?active=all');
+    expect(all.body.total).toBe(2);
+    expect((await tech.get('/api/crm/customers')).body.total).toBe(1); // inactive hidden by default
+    expect((await tech.get('/api/crm/customers?q=Beach&active=all')).body.items[0].displayName).toBe('Smith Residence');
+    expect((await tech.get('/api/crm/customers?q=C-1001')).body.total).toBe(1);
+  });
+
+  it('view-only roles cannot add customers', async () => {
+    await createUser({ email: 'tech@example.com', role: 'technician' });
+    const tech = await loggedIn('tech@example.com');
+    expect((await tech.post('/api/crm/customers').send({ displayName: 'New' })).status).toBe(403);
+  });
+
+  it('a manual customer with an address is created, editable, and starts its timeline', async () => {
+    await createUser({ email: 'va@example.com', role: 'virtual_assistant', name: 'Val' }); // crm: edit
+    const va = await loggedIn('va@example.com');
+    const res = await va.post('/api/crm/customers').send({ displayName: 'Lee Family', email: 'lee@example.com', property: { address1: '9 Elm Rd', city: 'Wayne', state: 'PA' } });
+    expect(res.status).toBe(201);
+    const detail = await va.get(`/api/crm/customers/${res.body.id}`);
+    expect(detail.body.properties[0].address1).toBe('9 Elm Rd');
+    expect((await va.patch(`/api/crm/customers/${res.body.id}`).send({ phone: '484-555-0100' })).body.phone).toBe('484-555-0100');
+    const tl = await va.get(`/api/crm/customers/${res.body.id}/timeline`);
+    expect(tl.body.items[0].title).toBe('Customer added by Val');
+    await va.post(`/api/crm/customers/${res.body.id}/notes`).send({ kind: 'call', title: 'Called about a quote' });
+    expect((await va.get(`/api/crm/customers/${res.body.id}/timeline?kind=call`)).body.items).toHaveLength(1);
+  });
+
+  it('hides product costs unless the person manages Customers', async () => {
+    await createUser({ email: 'tech@example.com', role: 'technician' });
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    await runDToolsSync(db, { trigger: 'manual' });
+    expect((await (await loggedIn('tech@example.com')).get('/api/crm/products')).body.items[0].unitCostCents).toBeNull();
+    expect((await (await loggedIn('admin@example.com')).get('/api/crm/products')).body.items[0].unitCostCents).toBe(45000);
+  });
+});
+
+describe('pipeline and follow-ups', () => {
+  it('creates a lead with a new customer and a follow-up, moves it, and records the timeline', async () => {
+    const va = await createUser({ email: 'va@example.com', role: 'virtual_assistant', name: 'Val' });
+    const a = await loggedIn('va@example.com');
+    const lead = await a.post('/api/crm/leads').send({
+      newCustomer: { displayName: 'Park Residence', phone: '610-555-0300' }, title: 'Whole-home audio', source: 'phone',
+      followUp: { dueOn: '2026-12-10', note: 'Call back about the walkthrough' },
+    });
+    expect(lead.status).toBe(201);
+    expect(lead.body.ownerUserId).toBe(va.id);
+    const moved = await a.patch(`/api/crm/leads/${lead.body.id}`).send({ stage: 'discovery_call' });
+    expect(moved.body.stage).toBe('discovery_call');
+    await a.patch(`/api/crm/leads/${lead.body.id}`).send({ status: 'won' });
+    const tl = (await a.get(`/api/crm/customers/${lead.body.customerId}/timeline`)).body.items.map((e: { title: string }) => e.title);
+    expect(tl).toEqual(expect.arrayContaining(['New lead: Whole-home audio (Lead)', 'Whole-home audio: Lead → Discovery call', 'Whole-home audio: won']));
+    const mine = await a.get('/api/crm/follow-ups');
+    expect(mine.body).toHaveLength(1);
+    await a.patch(`/api/crm/follow-ups/${mine.body[0].id}`).send({ done: true });
+    expect((await a.get('/api/crm/follow-ups')).body).toHaveLength(0);
+  });
+
+  it('a lead needs exactly one of an existing or new customer', async () => {
+    await createUser({ email: 'va@example.com', role: 'virtual_assistant' });
+    const a = await loggedIn('va@example.com');
+    expect((await a.post('/api/crm/leads').send({ title: 'No one' })).status).toBe(400);
+  });
+
+  it('reminds each person once a day about follow-ups due or overdue', async () => {
+    const va = await createUser({ email: 'va@example.com', role: 'virtual_assistant' });
+    const a = await loggedIn('va@example.com');
+    await a.post('/api/crm/leads').send({ newCustomer: { displayName: 'A' }, title: 'One', followUp: { dueOn: '2026-12-01' } });
+    await a.post('/api/crm/leads').send({ newCustomer: { displayName: 'B' }, title: 'Two', followUp: { dueOn: '2026-12-09' } });
+    await a.post('/api/crm/leads').send({ newCustomer: { displayName: 'C' }, title: 'Later', followUp: { dueOn: '2026-12-20' } });
+    expect(await remindFollowUps(db, '2026-12-09')).toBe(1);
+    expect(await remindFollowUps(db, '2026-12-09')).toBe(0);
+    const [n] = await db.select().from(notifications).where(eq(notifications.userId, va.id));
+    expect(n).toMatchObject({ title: '2 follow-ups due', body: '1 overdue.' });
+  });
+});
+
+describe('customer links', () => {
+  it('creates, replaces and revokes the one link; the public page shows no internal data', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    await createUser({ email: 'pm@example.com', role: 'project_manager' }); // crm: edit, not manage
+    const admin = await loggedIn('admin@example.com');
+    const c = await admin.post('/api/crm/customers').send({ displayName: 'Lee Family', notes: 'secret internal note' });
+    expect((await (await loggedIn('pm@example.com')).post(`/api/crm/customers/${c.body.id}/link`)).status).toBe(403);
+
+    const first = await admin.post(`/api/crm/customers/${c.body.id}/link`);
+    const token1 = first.body.url.split('/c/')[1];
+    const pub = await request(app).get(`/api/public/customer-link/${token1}`);
+    expect(pub.status).toBe(200);
+    expect(pub.body).toEqual({ customerName: 'Lee Family', proposals: [], signatures: [] });
+    expect(JSON.stringify(pub.body)).not.toContain('secret');
+
+    const second = await admin.post(`/api/crm/customers/${c.body.id}/link`);
+    const token2 = second.body.url.split('/c/')[1];
+    expect((await request(app).get(`/api/public/customer-link/${token1}`)).status).toBe(404);
+    expect((await request(app).get(`/api/public/customer-link/${token2}`)).status).toBe(200);
+    await admin.delete(`/api/crm/customers/${c.body.id}/link`);
+    expect((await request(app).get(`/api/public/customer-link/${token2}`)).status).toBe(404);
+    expect((await admin.get(`/api/crm/customers/${c.body.id}/link`)).body.active).toBe(false);
+  });
+});
+
+describe('timeline import', () => {
+  it('adds matched history, sends the rest to review, and is safe to repeat', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    await runDToolsSync(db, { trigger: 'manual' });
+    const admin = await loggedIn('admin@example.com');
+    const events = [
+      { sourceRef: 'notion:1', kind: 'call', occurredAt: '2026-10-20T13:05:00Z', title: 'Call about the theater', match: { email: 'jane@smith.example' } },
+      { sourceRef: 'notion:2', kind: 'note', occurredAt: '2026-10-21T13:05:00Z', title: 'Unknown caller', match: { phone: '999-555-0000' } },
+    ];
+    expect((await admin.post('/api/crm/timeline/import').send({ source: 'notion', events })).body).toEqual({ added: 1, alreadyThere: 0, toReview: 1 });
+    expect((await admin.post('/api/crm/timeline/import').send({ source: 'notion', events })).body).toEqual({ added: 0, alreadyThere: 2, toReview: 0 });
+    const reviews = (await admin.get('/api/crm/reviews')).body;
+    const pending = reviews.items.find((r: { sourceRef: string }) => r.sourceRef === 'notion:2');
+    const [acme] = await db.select().from(customers).where(eq(customers.dtoolsId, 'dt-c2'));
+    expect((await admin.post(`/api/crm/reviews/${pending.id}/resolve`).send({ customerId: acme!.id })).status).toBe(200);
+    const tl = await db.select().from(timelineEvents).where(eq(timelineEvents.customerId, acme!.id));
+    expect(tl.map((e) => e.title)).toContain('Unknown caller');
+  });
+});
+
+describe('GrokBot CRM tools', () => {
+  it('reads and updates the CRM with crm scopes', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    const bot = await createUser({ email: 'grok@example.com', role: 'virtual_assistant', name: 'GrokBot' });
+    await runDToolsSync(db, { trigger: 'manual' });
+    const admin = await loggedIn('admin@example.com');
+    const { token } = (await admin.post('/api/admin/tokens').send({ name: 'GrokBot', userId: bot.id, scopes: ['crm:read', 'crm:write'] })).body;
+    const call = (name: string, body: object) => request(app).post(`/api/agent/tools/${name}`).set('Authorization', `Bearer ${token}`).send(body);
+    const found = await call('crm_search_customers', { query: 'smith' });
+    expect(found.body.result[0].name).toBe('Smith Residence');
+    const lead = await call('crm_create_lead', { customerId: found.body.result[0].id, title: 'Service call' });
+    expect(lead.status).toBe(200);
+    expect((await call('crm_move_lead', { leadId: lead.body.result.id, stage: 'proposal' })).body.result.stage).toBe('proposal');
+    expect((await call('crm_list_leads', {})).body.result).toHaveLength(1);
+    const detail = await call('crm_get_customer', { customerId: found.body.result[0].id });
+    expect(detail.body.result.timeline.map((e: { title: string }) => e.title)).toContain('Service call: Lead → Proposal');
+  });
+});

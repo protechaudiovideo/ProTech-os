@@ -15,6 +15,13 @@
       "when": 1796781049418,
       "tag": "0001_google_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796783721366,
+      "tag": "0002_crm_core",
+      "breakpoints": true
     }
   ]
 }

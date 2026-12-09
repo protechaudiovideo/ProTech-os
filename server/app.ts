@@ -12,7 +12,13 @@ import { fileRoutes } from './platform/files';
 import { jobRoutes } from './platform/jobs';
 import { notificationRoutes } from './platform/notifications';
 import { agentRestRoutes, mcpRoutes } from './platform/mcp';
+import { crmRoutes } from './crm/routes';
+import { pipelineRoutes } from './crm/pipeline';
+import { crmAdminRoutes } from './crm/admin';
+import { customerLinkRoutes, publicCustomerRoutes } from './crm/links';
 import './platform/core-jobs';
+import './crm/jobs';
+import './crm/tools';
 
 export function createApp(db: Db) {
   const app = express();
@@ -36,12 +42,14 @@ export function createApp(db: Db) {
   api.use(express.json({ limit: '1mb' }));
   api.use(authenticate(db));
   api.use(sameOrigin);
+  api.use('/public', publicCustomerRoutes(db));
   api.use('/auth/google', googleRoutes(db));
   api.use('/auth', authRoutes(db));
   api.use('/admin', adminRoutes(db));
   api.use('/notifications', requireUser, notificationRoutes(db));
   api.use('/files', requireUser, fileRoutes(db));
   api.use('/agent', requireUser, agentRestRoutes(db));
+  api.use('/crm', requireUser, crmRoutes(db), pipelineRoutes(db), crmAdminRoutes(db), customerLinkRoutes(db));
   api.use('/', requireUser, coreRoutes(db));
   api.use((_req, _res, next) => next(notFound()));
   app.use('/api', api);

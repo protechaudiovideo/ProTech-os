@@ -1,0 +1,76 @@
+// Customer links (plan §2, §5): one reusable link per customer that Ben can replace or revoke.
+// It shows the customer's proposals and signatures (filled in as those modules arrive in Phase 3).
+// Only a hash of the link is stored; replacing a link revokes the old one at once.
+import { Router } from 'express';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { customerLinks, customers, timelineEvents } from '@shared/schema';
+import type { Db } from '../db';
+import { env } from '../env';
+import { randomToken, sha256 } from '../lib/crypto';
+import { notFound, uuidParam } from '../lib/http';
+import { currentPrincipal, requireModule } from '../access/middleware';
+import { audit } from '../core/audit';
+import { addTimeline } from './timeline';
+
+export function customerLinkRoutes(db: Db) {
+  const r = Router();
+
+  r.get('/customers/:id/link', requireModule('crm', 'view'), async (req, res) => {
+    const customerId = uuidParam.parse(req.params.id);
+    const [link] = await db.select().from(customerLinks).where(and(eq(customerLinks.customerId, customerId), isNull(customerLinks.revokedAt))).orderBy(desc(customerLinks.createdAt)).limit(1);
+    res.json({ active: Boolean(link), createdAt: link?.createdAt ?? null });
+  });
+
+  // Creates a link, or replaces the current one. The full link is shown once.
+  r.post('/customers/:id/link', requireModule('crm', 'manage'), async (req, res) => {
+    const customerId = uuidParam.parse(req.params.id);
+    const [c] = await db.select({ id: customers.id }).from(customers).where(eq(customers.id, customerId));
+    if (!c) throw notFound();
+    const p = currentPrincipal(req);
+    const token = randomToken();
+    await db.transaction(async (tx) => {
+      await tx.update(customerLinks).set({ revokedAt: new Date() }).where(and(eq(customerLinks.customerId, customerId), isNull(customerLinks.revokedAt)));
+      await tx.insert(customerLinks).values({ customerId, tokenHash: sha256(token), createdById: p.userId });
+    });
+    await addTimeline(db, { customerId, kind: 'link', title: 'Customer link created (any earlier link stopped working)', actorUserId: p.userId });
+    await audit(db, req, { module: 'crm', action: 'customer_link.created', entity: 'customer', entityId: customerId });
+    const base = env().APP_URL ?? `${req.protocol}://${req.headers['x-forwarded-host'] ?? req.headers.host}`;
+    res.status(201).json({ url: `${base}/c/${token}` });
+  });
+
+  r.delete('/customers/:id/link', requireModule('crm', 'manage'), async (req, res) => {
+    const customerId = uuidParam.parse(req.params.id);
+    const p = currentPrincipal(req);
+    const revoked = await db.update(customerLinks).set({ revokedAt: new Date() }).where(and(eq(customerLinks.customerId, customerId), isNull(customerLinks.revokedAt))).returning();
+    if (revoked.length) {
+      await addTimeline(db, { customerId, kind: 'link', title: 'Customer link turned off', actorUserId: p.userId });
+      await audit(db, req, { module: 'crm', action: 'customer_link.revoked', entity: 'customer', entityId: customerId });
+    }
+    res.json({ ok: true });
+  });
+
+  return r;
+}
+
+/** Public, no login: what the customer sees through their link. Never shows internal data. */
+export function publicCustomerRoutes(db: Db) {
+  const r = Router();
+  r.get('/customer-link/:token', async (req, res) => {
+    const token = String(req.params.token ?? '');
+    if (token.length < 20) throw notFound('This link is not valid.');
+    const [link] = await db.select().from(customerLinks).where(and(eq(customerLinks.tokenHash, sha256(token)), isNull(customerLinks.revokedAt)));
+    if (!link) throw notFound('This link is not valid. Ask ProTech for a new one.');
+    const [c] = await db.select({ name: customers.displayName }).from(customers).where(eq(customers.id, link.customerId));
+    if (!c) throw notFound('This link is not valid.');
+    // Proposals and signatures arrive with the Proposals and Sign modules (Phase 3); their events show here.
+    const docs = await db
+      .select({ kind: timelineEvents.kind, title: timelineEvents.title, occurredAt: timelineEvents.occurredAt })
+      .from(timelineEvents)
+      .where(and(eq(timelineEvents.customerId, link.customerId), inArray(timelineEvents.kind, ['proposal', 'signature'])))
+      .orderBy(desc(timelineEvents.occurredAt));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Robots-Tag', 'noindex');
+    res.json({ customerName: c.name, proposals: docs.filter((d) => d.kind === 'proposal'), signatures: docs.filter((d) => d.kind === 'signature') });
+  });
+  return r;
+}

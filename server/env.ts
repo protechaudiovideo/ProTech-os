@@ -17,6 +17,9 @@ const schema = z.object({
   /** ProTech's own Google OAuth client for "Sign in with Google" (decision D-21). */
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
+  /** D-Tools Cloud API (read-only during the build): API key and the published Basic value. */
+  DTOOLS_API_KEY: z.string().optional(),
+  DTOOLS_BASIC_AUTH: z.string().optional(),
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),
