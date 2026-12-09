@@ -2,6 +2,18 @@
 
 A running list, newest last. Each item says whether GrokBot can do it. Items that need your own login or a secret are marked **you only**.
 
+## Overnight summary (Dec 9)
+
+All five Phase 3 modules (Intake, Sign, Proposals, Projects, Inventory) are built and running on the preview. Every feature in their lists now has an automated test, except four that can't be automated, and the work found and fixed 24 problems, mostly from the move into ProTech OS (listed in `docs/phase-3-exit.md`). Projects now takes stock out of Inventory inside ProTech OS. The Phase 3 exit (`docs/phase-3-exit.md`) waits on side-by-side screenshots and your answers.
+
+Quickest answers that unblock the most, in order:
+1. **Item 12:** how to get side-by-side screenshots of the signed-in Replit apps (A, B or C).
+2. **Item 13:** fix the three bugs that also exist in the Replit apps? (I recommend yes.)
+3. **Item 10a:** give Technicians edit access in Projects? (I recommend yes.)
+4. **Item 7:** Word files in Sign (A, B or C).
+
+Secrets only you can add, whenever you're ready: `DATA_ENCRYPTION_KEY` (item 6), `RESEND_API_KEY` (item 7), `OPENAI_API_KEY` (items 8i, 11e).
+
 ## Open
 
 ### 1. Four Notion profiles waiting on the review list (Phase 2)
