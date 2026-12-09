@@ -9,7 +9,7 @@ import { clientSections, QUESTIONS, SCHEMA_VERSION, SENSITIVE_IDS, STAFF_ONLY_SE
 import type { Db } from '../db';
 import { badRequest, notFound, parseBody, uuidParam } from '../lib/http';
 import { randomToken, sha256 } from '../lib/crypto';
-import { seal, unseal } from '../lib/seal';
+import { seal, sealingConfigured, unseal } from '../lib/seal';
 import { rateLimit } from '../lib/rate-limit';
 import { currentPrincipal, requireModule } from '../access/middleware';
 import { atLeast } from '@shared/modules';
@@ -92,7 +92,7 @@ export function intakeRoutes(db: Db) {
       .returning();
     if (row!.customerId) await addTimeline(db, { customerId: row!.customerId, kind: 'document', title: `Site intake started: ${row!.name}`, module: 'intake', sourceRef: `intake:${row!.id}:started`, actorUserId: p.userId });
     await audit(db, req, { module: 'intake', action: 'intake.created', entity: 'intake', entityId: row!.id, after: { name: row!.name } });
-    res.status(201).json({ id: row!.id, name: row!.name, customerId: row!.customerId, version: row!.version, answers: {}, secretsHidden: false });
+    res.status(201).json({ id: row!.id, name: row!.name, customerId: row!.customerId, version: row!.version, answers: {}, secretsHidden: false, secretsEnabled: sealingConfigured() });
   });
 
   r.get('/intakes/:id', read, async (req, res) => {
@@ -101,7 +101,7 @@ export function intakeRoutes(db: Db) {
     if (!row) throw notFound();
     const p = currentPrincipal(req);
     const [c] = row.customerId ? await db.select({ name: customers.displayName }).from(customers).where(eq(customers.id, row.customerId)) : [];
-    res.json({ id: row.id, name: row.name, customerId: row.customerId, customerName: c?.name ?? null, version: row.version, updatedAt: row.updatedAt, clientUpdatedAt: row.updatedByClient, ...view(row, { secrets: atLeast(p.access.intake ?? 'none', 'edit') }) });
+    res.json({ id: row.id, name: row.name, customerId: row.customerId, customerName: c?.name ?? null, version: row.version, updatedAt: row.updatedAt, clientUpdatedAt: row.updatedByClient, secretsEnabled: sealingConfigured(), ...view(row, { secrets: atLeast(p.access.intake ?? 'none', 'edit') }) });
   });
 
   /** Rename, link a customer, or save answers (per question; null clears one). */
@@ -195,7 +195,7 @@ export function publicIntakeRoutes(db: Db) {
     if (!row) throw notFound();
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Robots-Tag', 'noindex');
-    res.json({ name: row.name, version: row.version, sections: [...CLIENT_SECTIONS], ...view(row, { secrets: true, client: true, sections: CLIENT_SECTIONS }) });
+    res.json({ name: row.name, version: row.version, sections: [...CLIENT_SECTIONS], secretsEnabled: sealingConfigured(), ...view(row, { secrets: true, client: true, sections: CLIENT_SECTIONS }) });
   });
 
   r.patch('/intake/:token', async (req, res) => {

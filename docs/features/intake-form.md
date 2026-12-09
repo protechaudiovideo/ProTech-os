@@ -1,7 +1,7 @@
 # Project Intake Form — feature list
 
 Repo `protechaudiovideo/protech-intake-form` @ 4504d1e · Replit app "Project Intake Form" (replId 4a156a62-3fd1-4456-9153-3abf8a390f19) · Template B
-Status: draft for Ben's review (Phase 0)
+Status: **built in ProTech OS (Phase 3).** See "ProTech OS status" below for how each feature is kept and tested.
 
 Source compared: the Replit app (last updated 2026-12-08 01:55 UTC) and the GitHub snapshot are identical in every hand-written file checked, so this list applies to both. See `phase0/diff-intake-form.md`.
 
@@ -203,6 +203,33 @@ No email (Resend), SMS, Slack, OpenAI or MCP is used.
 - **What:** `GET /api/healthz` returns `{ "status": "ok" }`. The front end never calls it.
 - **Where:** `artifacts/api-server/src/routes/health.ts:6-9`, `lib/api-spec/openapi.yaml`.
 - **Proof:** Server test (covered by the ProTech OS shell health check).
+
+## ProTech OS status
+
+Server tests: `tests/server/intake.test.ts`. Browser tests: `tests/e2e/intake.spec.ts`, run at desktop and phone size. Side-by-side screenshots of the Replit app and ProTech OS are in `docs/parity/intake/`.
+
+| ID | In ProTech OS | Test |
+| --- | --- | --- |
+| INT-001 | Same dialog and wording. A blank name becomes "untitled site". | S "creates, renames…"; B "create an intake…" |
+| INT-002 | The list is shared by the team (on the server). The last intake you opened is remembered on your device. | B "…survive a reload on another device" |
+| INT-003 | Same. A blank rename is ignored. | S "creates, renames…" |
+| INT-004 | Same confirmation, and deletion is permanent. | S "creates, renames…" |
+| INT-005 | Same: Enter confirms, Escape or a backdrop click closes. | B (dialogs used in every test) |
+| INT-006 | Saves to the server 400 ms after the last change, per question. "saved" shows only after the server confirms (A-INT-06). Edits are flushed on switch, create or delete and when the page closes (A-INT-05). | S "saves per question…"; B "create an intake…" |
+| INT-007 | Replaced: a failed save shows "not saved — retrying" and is retried. Nothing is lost silently. | (component) |
+| INT-008 | Changed by D-04. Answers go to the module's own save endpoint, and nothing else is sent. | S |
+| INT-009 | The question config is copied unchanged (`shared/intake/sections.ts`). | S "has the 15 sections and 189 questions…" |
+| INT-010–014 | The same markup and class names are ported, so the layout and behaviour are unchanged. | B; screenshots |
+| INT-015 | Still no required fields or format checks. | S "accepts any text and blanks…" |
+| INT-016 | Codes and passwords are encrypted at rest and shown only with Intake edit (A-INT-01). They are switched off until `DATA_ENCRYPTION_KEY` is set. | S "codes and passwords…" |
+| INT-017–019 | Same. | S "counts an answer…"; B "previous / next…" |
+| INT-020 | Same drawer. It sits under the ProTech OS top bar. | B (phone project) |
+| INT-021 | Same print layout. The ProTech OS shell is hidden, and notes print even when closed (A-INT-04). | (print CSS) |
+| INT-022 | Same text format. "Other" keeps the typed text (A-INT-03), and the client's notes are included. "copied" or a failure message is shown (A-INT-08). | S "copies as text…" |
+| INT-023 | The layout is kept, and colours and fonts follow the ProTech theme. The "elevate." wording is kept for now (attention list). | screenshots |
+| INT-024 | Replaced: ProTech OS login with Intake access, checked on the server. | S "needs a login and Intake access" |
+| INT-025 | Covered by the shell health check. | (platform) |
+| D-15 | A client link fills in every section except PM recon. Staff notes stay hidden from the client, who gets their own note per question. The sender gets a notification. | S "the client link…"; B "a client fills in…" |
 
 ## MCP tools
 

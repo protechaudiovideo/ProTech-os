@@ -15,12 +15,17 @@ import { CustomerDetailPage, CustomersPage } from '@/pages/crm/customers';
 import { FollowUpsPage, PipelinePage } from '@/pages/crm/pipeline';
 import { ProductsPage, ProjectDetailPage, ProjectsPage } from '@/pages/crm/catalog';
 import { DToolsPage } from '@/pages/crm/dtools';
+import { IntakePage } from '@/pages/intake/IntakePage';
+import { IntakeClientPage } from '@/pages/intake/IntakeClientPage';
 
 function Routes() {
   const [location] = useLocation();
   // The customer's private link page needs no login.
   const customerLink = /^\/c\/([A-Za-z0-9_-]{20,})$/.exec(location);
   if (customerLink) return <CustomerLinkPage token={customerLink[1]!} />;
+  // A client's private intake link (D-15) also needs no login.
+  const intakeLink = /^\/i\/([A-Za-z0-9_-]{20,})$/.exec(location);
+  if (intakeLink) return <IntakeClientPage token={intakeLink[1]!} />;
   return <SignedInRoutes location={location} />;
 }
 
@@ -56,6 +61,8 @@ function SignedInRoutes({ location }: { location: string }) {
         <Route path="/login"><Redirect to="/" /></Route>
         <Route path="/setup"><Redirect to="/" /></Route>
         <Route path="/m/crm"><Redirect to="/customers" /></Route>
+        <Route path="/m/intake"><Redirect to="/intake" /></Route>
+        {(user.access.intake ?? 'none') !== 'none' && <Route path="/intake" component={IntakePage} />}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
         {crm && <Route path="/customers" component={CustomersPage} />}
         {crm && <Route path="/customers/:id">{(p) => <CustomerDetailPage key={p.id} id={p.id} />}</Route>}

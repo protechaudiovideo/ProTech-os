@@ -33,6 +33,19 @@ Add this under Authorized redirect URIs on the protech-os Google OAuth client:
 ### 5. Phase 2 sign-off
 The exit check is met: real D-Tools customers are browsable on the preview, and you've reviewed the matching report (`docs/phase-2-exit.md`). Phase 3 work continues on branch `claude/phase-3`. Say if anything in Phase 2 should change first.
 
+### 6. Intake module: one setting and a few defaults to confirm (Phase 3)
+- **`DATA_ENCRYPTION_KEY` (you only, it's a secret).** Codes and passwords on intakes are encrypted with this key. Until it's set, those fields show as switched off, and everything else works. Steps:
+  1. On a Mac, open Terminal and run `openssl rand -base64 32`. Copy the line it prints.
+  2. In Vercel → protech-os → Settings → Environment Variables, add `DATA_ENCRYPTION_KEY` with that value, for Production and Preview, marked Sensitive.
+  3. Keep a copy in your password manager. Without it, saved codes can't be read back.
+- **Defaults I chose (say if any should change):**
+  - **a. What the client link shows.** Clients see every section except **15 PM recon** (gut read and quote notes). That includes access codes and account credentials, which clients enter themselves. They never see staff notes, and they get their own note box per question.
+  - **b. Who sees codes and passwords.** Anyone with Intake **edit** sees them: all four built-in roles. A view-only role sees "hidden".
+  - **c. The "elevate." wording** is kept, with ProTech colours and fonts. Rename it to ProTech?
+  - **d. Questions asked twice** (Wi-Fi password, lead paint, shoes-off, newborn) are kept, and the later one shows "asked earlier: …".
+  - **e. Linking to a customer.** An intake can optionally be linked to a customer, which puts it on their timeline.
+  - **f. Client activity.** When a client saves through their link, whoever made the link gets one notification a day.
+
 ## Done
 - Matching report decisions (D-22): applied on the preview.
 - Notion source (D-23) and opportunities (D-24): recorded and built.

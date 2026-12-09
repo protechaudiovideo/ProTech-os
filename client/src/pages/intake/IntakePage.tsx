@@ -1,0 +1,262 @@
+// Intake module, staff side: every intake is on the server (D-04), shared by the team.
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'wouter';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/hooks/use-auth';
+import { del, get, patch, post } from '@/lib/api';
+import { intakeAsText } from '@shared/intake/logic';
+import { atLeast, type AccessLevel } from '@shared/modules';
+import { Header, Modal, SECTIONS, SectionsView, Sidebar, StatusTags, sendJson, useAutosave, useSection, type Answer, type Answers } from './Questionnaire';
+
+interface ListEntry { id: string; name: string; customerId: string | null; customerName: string | null; pct: number }
+interface Intake { id: string; name: string; customerId: string | null; customerName: string | null; version: number; answers: Answers; secretsHidden: boolean; secretsEnabled: boolean; clientUpdatedAt: string | null }
+type ModalState = { kind: 'new' } | { kind: 'rename' } | { kind: 'delete' } | { kind: 'customer' } | { kind: 'link' } | null;
+
+const CURRENT_KEY = 'intake:current';
+const remembered = () => { try { return localStorage.getItem(CURRENT_KEY); } catch { return null; } };
+const remember = (id: string | null) => { try { if (id) localStorage.setItem(CURRENT_KEY, id); else localStorage.removeItem(CURRENT_KEY); } catch { /* per-device convenience only */ } };
+
+export function IntakePage() {
+  const { user } = useAuth();
+  const level = (user?.access.intake ?? 'none') as AccessLevel;
+  const canEdit = atLeast(level, 'edit');
+  const qc = useQueryClient();
+  const { data: list = [], isLoading: listLoading } = useQuery<ListEntry[]>({ queryKey: ['/api/intake/intakes'] });
+  const [currentId, setCurrentId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('id') ?? remembered());
+  const [intake, setIntake] = useState<Intake | null>(null);
+  const [answers, setAnswers] = useState<Answers>({});
+  const { sectionIndex, setSectionIndex, sidebarOpen, setSidebarOpen, goto } = useSection();
+  const [modal, setModal] = useState<ModalState>(null);
+  const [modalInput, setModalInput] = useState('');
+  const [copyMsg, setCopyMsg] = useState<string | undefined>();
+  const [notesKey, setNotesKey] = useState(0);
+
+  const save = useCallback(async (p: Record<string, Answer | null>, opts?: { keepalive?: boolean }) => {
+    if (!intake) return;
+    await sendJson('PATCH', `/api/intake/intakes/${intake.id}`, { answers: p }, opts?.keepalive);
+  }, [intake]);
+  const autosave = useAutosave(save);
+
+  // INT-002: the remembered intake if it still exists, else the first one.
+  useEffect(() => {
+    if (listLoading) return;
+    if (currentId && list.some((i) => i.id === currentId)) return;
+    setCurrentId(list[0]?.id ?? null);
+  }, [list, listLoading, currentId]);
+
+  useEffect(() => {
+    remember(currentId);
+    setSectionIndex(0);
+    setNotesKey((k) => k + 1);
+    if (!currentId) {
+      setIntake(null);
+      setAnswers({});
+      return;
+    }
+    let live = true;
+    get<Intake>(`/api/intake/intakes/${currentId}`).then((i) => {
+      if (!live) return;
+      setIntake(i);
+      setAnswers(i.answers);
+    }, () => live && setIntake(null));
+    return () => { live = false; };
+  }, [currentId, setSectionIndex]);
+
+  const refreshList = () => qc.invalidateQueries({ queryKey: ['/api/intake/intakes'] });
+  const switchTo = async (id: string | null) => {
+    await autosave.flush();
+    setCurrentId(id);
+  };
+  const onAnswer = (qid: string, a: Answer) => {
+    setAnswers((prev) => ({ ...prev, [qid]: a }));
+    // The client's own note is theirs to change; staff saves leave it alone.
+    const { clientNotes: _client, ...staff } = a;
+    autosave.queue(qid, staff);
+  };
+
+  function open(kind: NonNullable<ModalState>['kind']) {
+    setModal({ kind } as ModalState);
+    setModalInput(kind === 'rename' ? intake?.name ?? '' : '');
+  }
+  async function confirm() {
+    if (!modal) return;
+    await autosave.flush();
+    if (modal.kind === 'new') {
+      const row = await post<{ id: string }>('/api/intake/intakes', { name: modalInput.trim() });
+      await refreshList();
+      setCurrentId(row.id);
+    } else if (modal.kind === 'rename' && intake && modalInput.trim()) {
+      await patch(`/api/intake/intakes/${intake.id}`, { name: modalInput.trim() });
+      setIntake({ ...intake, name: modalInput.trim() });
+      await refreshList();
+    } else if (modal.kind === 'delete' && intake) {
+      await del(`/api/intake/intakes/${intake.id}`);
+      const next = list.filter((i) => i.id !== intake.id);
+      await refreshList();
+      setCurrentId(next[0]?.id ?? null);
+    }
+    setModal(null);
+  }
+
+  /** INT-022, with "copied" / failure shown (audit A-INT-08). */
+  function copyAsText() {
+    if (!intake) return;
+    navigator.clipboard.writeText(intakeAsText(intake.name, answers)).then(
+      () => { setCopyMsg('copied'); autosave.flash('saved'); window.setTimeout(() => setCopyMsg(undefined), 1300); },
+      () => { setCopyMsg('copy failed — your browser blocked the clipboard'); autosave.flash('saved'); window.setTimeout(() => setCopyMsg(undefined), 3000); },
+    );
+  }
+
+  return (
+    <div className="intake" data-testid="page-intake">
+      <button className="menu-toggle" onClick={() => setSidebarOpen((v) => !v)}>menu</button>
+      <div className="app">
+        <Sidebar
+          open={sidebarOpen} sections={SECTIONS} answers={answers} sectionIndex={sectionIndex} onSection={goto}
+          footer={
+            <>
+              <button className="btn-action" onClick={() => window.print()} data-testid="button-intake-print">export · print</button>
+              <button className="btn-action secondary" onClick={copyAsText} disabled={!intake} data-testid="button-intake-copy">copy as text</button>
+              {canEdit && <button className="btn-action secondary" onClick={() => open('link')} disabled={!intake} data-testid="button-intake-client-link">client link</button>}
+            </>
+          }
+        >
+          <div className="project-switcher">
+            <label>active project</label>
+            <div className="project-row">
+              <select value={currentId ?? ''} onChange={(e) => void switchTo(e.target.value || null)} data-testid="select-intake">
+                {list.length === 0 ? <option value="">— no projects —</option> : list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </div>
+            {canEdit && (
+              <div className="project-row">
+                <button onClick={() => open('new')} data-testid="button-intake-new">+ new</button>
+                <button disabled={!intake} onClick={() => open('rename')} data-testid="button-intake-rename">rename</button>
+                <button disabled={!intake} onClick={() => open('delete')} data-testid="button-intake-delete">delete</button>
+              </div>
+            )}
+            {intake && (
+              <div className="customer-link" data-testid="text-intake-customer">
+                {intake.customerId ? <>customer: <Link href={`/customers/${intake.customerId}`}>{intake.customerName}</Link></> : 'no customer linked'}
+                {canEdit && <> · <a href="#" onClick={(e) => { e.preventDefault(); open('customer'); }} data-testid="link-intake-customer">{intake.customerId ? 'change' : 'link one'}</a></>}
+              </div>
+            )}
+          </div>
+        </Sidebar>
+
+        <main className="main">
+          <Header name={intake?.name ?? null} />
+          {!currentId || (!intake && !listLoading && list.length === 0) ? (
+            <div className="empty-state">
+              <h2>start a project</h2>
+              <p>create your first intake — name it after the client or the address.</p>
+              {canEdit && <button onClick={() => open('new')} data-testid="button-intake-first">+ new project</button>}
+            </div>
+          ) : intake ? (
+            <SectionsView
+              key={notesKey} sections={SECTIONS} sectionIndex={sectionIndex} answers={answers} onAnswer={onAnswer} onSection={goto}
+              readOnly={!canEdit} secretsHidden={intake.secretsHidden} secretsDisabled={!intake.secretsEnabled} notesField="notes" showClientNotes
+            />
+          ) : null}
+        </main>
+      </div>
+
+      <StatusTags status={autosave.status} message={copyMsg} />
+
+      {modal && (
+        <Modal onClose={() => setModal(null)}>
+          {modal.kind === 'new' && (
+            <>
+              <h3>new project</h3>
+              <p>give this site a name you'll recognize later — usually the client's last name or the property address.</p>
+              <input autoFocus type="text" placeholder="e.g. dhruv residence — wynnewood" value={modalInput} onChange={(e) => setModalInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void confirm()} data-testid="input-intake-name" />
+            </>
+          )}
+          {modal.kind === 'rename' && (
+            <>
+              <h3>rename project</h3>
+              <p>update the label for this site.</p>
+              <input autoFocus type="text" value={modalInput} onChange={(e) => setModalInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void confirm()} data-testid="input-intake-name" />
+            </>
+          )}
+          {modal.kind === 'delete' && (
+            <>
+              <h3>delete project</h3>
+              <p>permanently remove "{intake?.name}"? this cannot be undone.</p>
+            </>
+          )}
+          {(modal.kind === 'new' || modal.kind === 'rename' || modal.kind === 'delete') && (
+            <div className="modal-actions">
+              <button onClick={() => setModal(null)}>cancel</button>
+              <button className="primary" onClick={() => void confirm()} data-testid="button-intake-confirm">{modal.kind === 'delete' ? 'delete' : 'confirm'}</button>
+            </div>
+          )}
+          {modal.kind === 'customer' && intake && (
+            <CustomerPicker
+              onPick={async (c) => {
+                await patch(`/api/intake/intakes/${intake.id}`, { customerId: c?.id ?? null });
+                setIntake({ ...intake, customerId: c?.id ?? null, customerName: c?.name ?? null });
+                await refreshList();
+                setModal(null);
+              }}
+              onCancel={() => setModal(null)}
+            />
+          )}
+          {modal.kind === 'link' && intake && <ClientLink intakeId={intake.id} clientUpdatedAt={intake.clientUpdatedAt} onClose={() => setModal(null)} />}
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function CustomerPicker({ onPick, onCancel }: { onPick: (c: { id: string; name: string } | null) => void; onCancel: () => void }) {
+  const [q, setQ] = useState('');
+  const { data } = useQuery<{ items: Array<{ id: string; displayName: string; city: string | null }> }>({ queryKey: [`/api/crm/customers?active=all&q=${encodeURIComponent(q.trim())}`], enabled: q.trim().length >= 2 });
+  return (
+    <>
+      <h3>link a customer</h3>
+      <p>the intake shows on that customer's timeline.</p>
+      <input autoFocus type="text" placeholder="search customers" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-intake-customer-search" />
+      <div style={{ maxHeight: 220, overflowY: 'auto', marginBottom: 16 }}>
+        {(data?.items ?? []).map((c) => (
+          <button key={c.id} className="nav-section" style={{ width: '100%', background: 'none', border: 'none', borderBottom: '1px solid var(--hairline)', textAlign: 'left', cursor: 'pointer' }} onClick={() => onPick({ id: c.id, name: c.displayName })}>
+            <span className="nav-label">{c.displayName}</span>
+            <span className="nav-check">{c.city ?? ''}</span>
+          </button>
+        ))}
+      </div>
+      <div className="modal-actions">
+        <button onClick={() => onPick(null)}>unlink</button>
+        <button className="primary" onClick={onCancel}>close</button>
+      </div>
+    </>
+  );
+}
+
+/** D-15: a private link the client fills in. Shown once; nothing is sent to the client automatically. */
+function ClientLink({ intakeId, clientUpdatedAt, onClose }: { intakeId: string; clientUpdatedAt: string | null; onClose: () => void }) {
+  const key = `/api/intake/intakes/${intakeId}/link`;
+  const { data, refetch } = useQuery<{ active: boolean; createdAt: string | null; lastUsedAt: string | null }>({ queryKey: [key] });
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const make = () => post<{ url: string }>(key).then((r) => { setUrl(r.url); void refetch(); }, (e: Error) => setError(e.message));
+  const off = () => del(key).then(() => { setUrl(null); void refetch(); }, (e: Error) => setError(e.message));
+  return (
+    <>
+      <h3>client link</h3>
+      <p>a private link where the client fills in this intake themselves. they see every section except pm recon, and never see your notes. nothing is sent to them — copy the link and send it yourself.</p>
+      {error && <p style={{ color: 'var(--warn)' }}>{error}</p>}
+      <p data-testid="text-intake-link-status">
+        {data?.active ? `active since ${new Date(data.createdAt!).toLocaleDateString()}${data.lastUsedAt ? ` · client last saved ${new Date(data.lastUsedAt).toLocaleString()}` : ''}` : 'no active link.'}
+        {!data?.active && clientUpdatedAt ? ` client last saved ${new Date(clientUpdatedAt).toLocaleString()}.` : ''}
+      </p>
+      {url && <input readOnly value={url} onFocus={(e) => e.target.select()} data-testid="input-intake-link" />}
+      <div className="modal-actions">
+        {data?.active && <button onClick={() => void off()} data-testid="button-intake-link-off">turn off</button>}
+        {url && <button onClick={() => void navigator.clipboard.writeText(url)}>copy</button>}
+        <button className="primary" onClick={() => void make()} data-testid="button-intake-link-create">{data?.active ? 'replace link' : 'create link'}</button>
+        <button onClick={onClose}>close</button>
+      </div>
+    </>
+  );
+}

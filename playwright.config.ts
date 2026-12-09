@@ -28,6 +28,8 @@ export default defineConfig({
       DATABASE_URL: E2E_DB,
       SETUP_TOKEN: 'e2e-setup-token-0123456789abcdef',
       LOCAL_FILES_DIR: '.tmp/e2e-files',
+      // A fixed test-only key; real keys live in Vercel.
+      DATA_ENCRYPTION_KEY: 'ZTJlLXRlc3Qta2V5LW5vdC1zZWNyZXQtMDEyMzQ1Njc=',
     },
   },
 });
