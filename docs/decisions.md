@@ -29,8 +29,11 @@ Ben's answers to Phase 0 questions. Each decision is also noted under the matchi
 | D-16 | Notifications (all modules) | Everything moves off Slack. Notifications are in the app and pushed to phones; an iOS app comes later. | **New feature:** a ProTech OS notification centre with phone push. Built now on web push (works for an app saved to an iPhone home screen), with a native iOS app able to plug in later. Every Slack message in Projects, ProTrack, Inventory, Timeclock and the other modules becomes a notification with the same trigger and content. Slack buttons (snooze, day off, clock out now) become actions in the app. No Slack integration is ported. |
 | D-17 | Fieldline | Service plans have both a monthly and an annual price. | Each plan in the service-plan library (D-03) stores both prices. |
 
-## Still waiting on Ben
+## Phase 0 sign-off (2026-12-09)
 
-- Approval of each feature list (or corrections).
-- Which audit items to pick (`audit.md`; section 3 has the 52 to decide before Phase 1).
-- The remaining open questions in each feature file.
+| ID | Decision |
+| --- | --- |
+| D-18 | Ben approved all 13 feature lists as the parity baseline. Feature IDs are now fixed; later changes are recorded here. |
+| D-19 | Ben picked **all of `audit.md` section 3** (52 items). Each is built into the module it belongs to. Phase 1 covers the shared ones: ProTech OS login with no public sign-up, roles checked on the server, scheduled jobs instead of in-process timers, secrets only in settings, private file storage, and recording who made each change. Other audit items are ported as they behave today unless Ben picks them later. |
+
+Open questions in the feature files that are still unanswered are settled when their module is built. Each is either asked then, or ported as it behaves today.
