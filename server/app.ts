@@ -1,0 +1,55 @@
+// Builds the Express app. Used by the local server, the Vercel function and the tests.
+import express, { Router } from 'express';
+import type { Db } from './db';
+import { errorHandler, notFound } from './lib/http';
+import { authenticate, sameOrigin } from './auth/authenticate';
+import { requireUser } from './access/middleware';
+import { authRoutes } from './auth/routes';
+import { adminRoutes } from './admin/routes';
+import { coreRoutes } from './core/routes';
+import { fileRoutes } from './platform/files';
+import { jobRoutes } from './platform/jobs';
+import { notificationRoutes } from './platform/notifications';
+import { agentRestRoutes, mcpRoutes } from './platform/mcp';
+import './platform/core-jobs';
+
+export function createApp(db: Db) {
+  const app = express();
+  app.set('trust proxy', true);
+  app.disable('x-powered-by');
+
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    next();
+  });
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  // Cron calls carry their own secret and no user.
+  app.use('/api/jobs', jobRoutes(db));
+
+  const api = Router();
+  api.use(express.json({ limit: '1mb' }));
+  api.use(authenticate(db));
+  api.use(sameOrigin);
+  api.use('/auth', authRoutes(db));
+  api.use('/admin', adminRoutes(db));
+  api.use('/notifications', requireUser, notificationRoutes(db));
+  api.use('/files', requireUser, fileRoutes(db));
+  api.use('/agent', requireUser, agentRestRoutes(db));
+  api.use('/', requireUser, coreRoutes(db));
+  api.use((_req, _res, next) => next(notFound()));
+  app.use('/api', api);
+
+  const mcp = Router();
+  mcp.use(express.json({ limit: '1mb' }));
+  mcp.use(authenticate(db));
+  mcp.use(mcpRoutes(db));
+  app.use('/mcp', mcp);
+
+  app.use(errorHandler);
+  return app;
+}

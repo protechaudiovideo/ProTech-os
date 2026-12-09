@@ -1,0 +1,50 @@
+// All configuration comes from environment variables (Vercel settings in production).
+// Secrets are never hardcoded or given defaults (audit A-PRJ-02, A-RCK-01, A-TCK-03, ...).
+import { z } from 'zod';
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  /** Public origin, e.g. https://os.protechaudiovideo.com. Used for links and the same-origin check. */
+  APP_URL: z.string().url().optional(),
+  /** One-time token that unlocks /setup to create the first admin when no users exist. */
+  SETUP_TOKEN: z.string().min(24).optional(),
+  /** Bearer secret Vercel Cron sends to /api/jobs/*. */
+  CRON_SECRET: z.string().min(16).optional(),
+  BLOB_READ_WRITE_TOKEN: z.string().optional(),
+  /** Local file storage folder when Blob is not configured (development and tests only). */
+  LOCAL_FILES_DIR: z.string().default('.tmp/files'),
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),
+  /** Turns on sends to outside services (push). Off unless Ben switches it on (plan §1). */
+  OUTBOUND_ENABLED: z.enum(['true', 'false']).default('false'),
+  VERCEL_ENV: z.string().optional(),
+  VERCEL_URL: z.string().optional(),
+  VERCEL_BRANCH_URL: z.string().optional(),
+  VERCEL_PROJECT_PRODUCTION_URL: z.string().optional(),
+});
+
+export type Env = z.infer<typeof schema>;
+
+let cached: Env | undefined;
+
+export function env(): Env {
+  if (!cached) {
+    const parsed = schema.safeParse(process.env);
+    if (!parsed.success) {
+      const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+      throw new Error(`Invalid configuration: ${issues}`);
+    }
+    cached = parsed.data;
+  }
+  return cached;
+}
+
+/** For tests that change process.env between cases. */
+export function resetEnvCache() {
+  cached = undefined;
+}
+
+export const isProduction = () => env().NODE_ENV === 'production';
+export const outboundEnabled = () => env().OUTBOUND_ENABLED === 'true';

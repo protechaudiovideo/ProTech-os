@@ -1,0 +1,75 @@
+import type { RequestHandler } from 'express';
+import { and, eq, gt, isNull, or } from 'drizzle-orm';
+import { apiTokens } from '@shared/schema';
+import type { Db } from '../db';
+import { env } from '../env';
+import { sha256 } from '../lib/crypto';
+import { forbidden, unauthorized } from '../lib/http';
+import { loadPrincipal } from '../access/permissions';
+import { readSession } from './sessions';
+
+export const TOKEN_PREFIX = 'ptos_';
+
+/** Sets req.principal from a session cookie or a bot bearer token. Never rejects by itself. */
+export function authenticate(db: Db): RequestHandler {
+  return async (req, res, next) => {
+    try {
+      const authz = req.headers.authorization;
+      if (authz?.startsWith('Bearer ')) {
+        const token = authz.slice(7).trim();
+        if (!token.startsWith(TOKEN_PREFIX)) return next(unauthorized('Unknown token.'));
+        const [t] = await db
+          .select()
+          .from(apiTokens)
+          .where(
+            and(
+              eq(apiTokens.tokenHash, sha256(token)),
+              isNull(apiTokens.revokedAt),
+              or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, new Date())),
+            ),
+          );
+        if (!t) return next(unauthorized('This token is not valid.'));
+        const p = await loadPrincipal(db, t.userId, 'token');
+        if (!p) return next(unauthorized('The user behind this token is inactive.'));
+        p.scopes = t.scopes;
+        p.tokenName = t.name;
+        req.principal = p;
+        // Record use at most once a minute.
+        if (!t.lastUsedAt || Date.now() - t.lastUsedAt.getTime() > 60_000) {
+          await db.update(apiTokens).set({ lastUsedAt: new Date() }).where(eq(apiTokens.id, t.id));
+        }
+        return next();
+      }
+      const s = await readSession(db, req, res);
+      if (s) {
+        req.sessionId = s.id;
+        const p = await loadPrincipal(db, s.userId, 'session');
+        if (p) req.principal = p;
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+/**
+ * Blocks cross-site form posts against cookie sessions: a state-changing request must come from
+ * this app's own origin. Bearer-token requests are exempt (no cookies involved).
+ */
+export const sameOrigin: RequestHandler = (req, _res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  if (req.headers.authorization?.startsWith('Bearer ')) return next();
+  const origin = req.headers.origin;
+  if (!origin) {
+    // Browsers always send Origin on cross-site POSTs; a missing Origin means a non-browser client.
+    return env().NODE_ENV === 'production' ? next(forbidden('Missing Origin header.')) : next();
+  }
+  const host = req.headers['x-forwarded-host'] ?? req.headers.host;
+  const allowed = new Set<string>();
+  if (host) allowed.add(`https://${host}`).add(`http://${host}`);
+  const appUrl = env().APP_URL;
+  if (appUrl) allowed.add(new URL(appUrl).origin);
+  if (!allowed.has(origin)) return next(forbidden('Cross-site request blocked.'));
+  next();
+};

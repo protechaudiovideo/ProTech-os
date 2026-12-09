@@ -1,0 +1,72 @@
+// Effective access = per-user override if set, else the role's level, else 'none'.
+// Admin roles get 'manage' on every module. Checked on the server for every request (plan §5).
+import { eq } from 'drizzle-orm';
+import { MODULES, type AccessLevel, isAccessLevel } from '@shared/modules';
+import { roles, rolePermissions, userPermissionOverrides, users } from '@shared/schema';
+import type { Db } from '../db';
+
+export interface Principal {
+  userId: string;
+  name: string;
+  email: string;
+  roleId: string;
+  roleName: string;
+  isAdmin: boolean;
+  /** module key -> level */
+  access: Record<string, AccessLevel>;
+  /** how the request was authenticated */
+  via: 'session' | 'token';
+  /** token scopes when via = 'token' */
+  scopes?: string[];
+  tokenName?: string;
+}
+
+export async function loadPrincipal(db: Db, userId: string, via: Principal['via'] = 'session'): Promise<Principal | null> {
+  const [row] = await db
+    .select({
+      userId: users.id,
+      name: users.name,
+      email: users.email,
+      isActive: users.isActive,
+      roleId: roles.id,
+      roleName: roles.name,
+      isAdmin: roles.isAdmin,
+    })
+    .from(users)
+    .innerJoin(roles, eq(users.roleId, roles.id))
+    .where(eq(users.id, userId));
+  if (!row || !row.isActive) return null;
+
+  const [rolePerms, overrides] = await Promise.all([
+    db.select().from(rolePermissions).where(eq(rolePermissions.roleId, row.roleId)),
+    db.select().from(userPermissionOverrides).where(eq(userPermissionOverrides.userId, userId)),
+  ]);
+  return {
+    userId: row.userId,
+    name: row.name,
+    email: row.email,
+    roleId: row.roleId,
+    roleName: row.roleName,
+    isAdmin: row.isAdmin,
+    access: computeAccess(row.isAdmin, rolePerms, overrides),
+    via,
+  };
+}
+
+export function computeAccess(
+  isAdmin: boolean,
+  rolePerms: Array<{ module: string; level: string }>,
+  overrides: Array<{ module: string; level: string }>,
+): Record<string, AccessLevel> {
+  const access: Record<string, AccessLevel> = {};
+  for (const m of MODULES) {
+    if (isAdmin) {
+      access[m.key] = 'manage';
+      continue;
+    }
+    const o = overrides.find((x) => x.module === m.key)?.level;
+    const r = rolePerms.find((x) => x.module === m.key)?.level;
+    access[m.key] = isAccessLevel(o) ? o : isAccessLevel(r) ? r : 'none';
+  }
+  return access;
+}

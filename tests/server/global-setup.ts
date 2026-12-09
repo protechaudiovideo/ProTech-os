@@ -1,0 +1,13 @@
+// Prepares a clean test database once per run: drops everything and applies the migrations.
+import pg from 'pg';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+
+export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://postgres@127.0.0.1:54329/protech_os_test';
+
+export default async function setup() {
+  const pool = new pg.Pool({ connectionString: TEST_DB });
+  await pool.query('drop schema if exists core cascade; drop schema if exists drizzle cascade;');
+  await migrate(drizzle(pool), { migrationsFolder: 'migrations', migrationsSchema: 'drizzle' });
+  await pool.end();
+}

@@ -1,0 +1,99 @@
+// The modules of ProTech OS. Each old app becomes one module (plan §4); `crm` is the new CRM core.
+// `phase` is the build phase that brings the module in (plan §6). Keys are stable: they are stored
+// in role permissions, so never rename one.
+
+export const ACCESS_LEVELS = ['none', 'view', 'edit', 'manage'] as const;
+export type AccessLevel = (typeof ACCESS_LEVELS)[number];
+
+export function levelRank(level: AccessLevel): number {
+  return ACCESS_LEVELS.indexOf(level);
+}
+
+export function atLeast(have: AccessLevel, need: AccessLevel): boolean {
+  return levelRank(have) >= levelRank(need);
+}
+
+export function isAccessLevel(value: unknown): value is AccessLevel {
+  return typeof value === 'string' && (ACCESS_LEVELS as readonly string[]).includes(value);
+}
+
+export interface ModuleDef {
+  key: string;
+  name: string;
+  description: string;
+  /** lucide-react icon name used by the shell */
+  icon: string;
+  phase: number;
+  /** Replit app or repo this module comes from; null for new modules */
+  source: string | null;
+  group: 'Customers' | 'Sales' | 'Delivery' | 'Operations' | 'Design tools' | 'Finance';
+}
+
+export const MODULES: readonly ModuleDef[] = [
+  { key: 'crm', name: 'Customers', description: 'Customers, properties, contacts, pipeline and timeline', icon: 'Users', phase: 2, source: null, group: 'Customers' },
+  { key: 'proposals', name: 'Proposals', description: 'Proposals, catalog, approvals and payments', icon: 'FileText', phase: 3, source: 'fieldline', group: 'Sales' },
+  { key: 'sign', name: 'Sign', description: 'E-signatures by link', icon: 'PenLine', phase: 3, source: 'protech-sign', group: 'Sales' },
+  { key: 'intake', name: 'Intake', description: 'Client and site intake form', icon: 'ClipboardList', phase: 3, source: 'protech-intake-form', group: 'Sales' },
+  { key: 'projects', name: 'Projects', description: 'Project materials checklist', icon: 'FolderKanban', phase: 3, source: 'protech-projects', group: 'Delivery' },
+  { key: 'inventory', name: 'Inventory', description: 'ProTech stock, locations and audit log', icon: 'Boxes', phase: 3, source: 'protech-inventory', group: 'Delivery' },
+  { key: 'protrack', name: 'ProTrack', description: 'Incoming packages from vendor and carrier emails', icon: 'Package', phase: 4, source: 'protech-protrack', group: 'Operations' },
+  { key: 'autosms', name: 'Auto SMS', description: 'Appointment confirmation texts', icon: 'MessageSquare', phase: 4, source: 'protech-auto-sms', group: 'Operations' },
+  { key: 'timeclock', name: 'Timeclock', description: 'Clock in and out, timesheets and payroll', icon: 'Clock', phase: 4, source: 'protech-timeclock', group: 'Operations' },
+  { key: 'missioncontrol', name: 'Mission Control', description: 'Questions from the bots, answered in one tap', icon: 'Inbox', phase: 4, source: 'protech-mission-control', group: 'Operations' },
+  { key: 'rackbuilder', name: 'Rack Builder', description: 'Rack elevations', icon: 'Server', phase: 4, source: 'protech-rack-builder', group: 'Design tools' },
+  { key: 'origin', name: 'Origin Calculator', description: 'Origin speakers and ProA amplifier matching', icon: 'Speaker', phase: 4, source: 'protech-origin-calculator', group: 'Design tools' },
+  { key: 'kgear', name: 'KGEAR Calculator', description: 'KGEAR speaker and amplifier matching', icon: 'AudioLines', phase: 4, source: 'protech-kgear-calculator', group: 'Design tools' },
+  { key: 'balances', name: 'Account Balances', description: 'Distributor and bank balances', icon: 'Landmark', phase: 5, source: 'protech-account-balances', group: 'Finance' },
+] as const;
+
+export type ModuleKey = (typeof MODULES)[number]['key'];
+
+export const MODULE_KEYS: readonly string[] = MODULES.map((m) => m.key);
+
+export function isModuleKey(value: unknown): value is ModuleKey {
+  return typeof value === 'string' && MODULE_KEYS.includes(value);
+}
+
+export function getModule(key: string): ModuleDef | undefined {
+  return MODULES.find((m) => m.key === key);
+}
+
+/** Built-in roles seeded on first run (plan §2). Admins can edit them and add more. */
+export const DEFAULT_ROLES: ReadonlyArray<{
+  key: string;
+  name: string;
+  isAdmin: boolean;
+  permissions: Partial<Record<ModuleKey, AccessLevel>>;
+}> = [
+  { key: 'admin', name: 'Admin', isAdmin: true, permissions: {} },
+  {
+    key: 'project_manager',
+    name: 'Project Manager',
+    isAdmin: false,
+    permissions: {
+      crm: 'edit', proposals: 'edit', sign: 'edit', intake: 'edit', projects: 'manage', inventory: 'edit',
+      protrack: 'edit', autosms: 'edit', timeclock: 'manage', missioncontrol: 'none', rackbuilder: 'edit',
+      origin: 'edit', kgear: 'edit', balances: 'none',
+    },
+  },
+  {
+    key: 'technician',
+    name: 'Technician',
+    isAdmin: false,
+    permissions: {
+      crm: 'view', proposals: 'none', sign: 'none', intake: 'edit', projects: 'none', inventory: 'edit',
+      protrack: 'edit', autosms: 'none', timeclock: 'edit', missioncontrol: 'none', rackbuilder: 'view',
+      origin: 'view', kgear: 'view', balances: 'none',
+    },
+  },
+  {
+    key: 'virtual_assistant',
+    name: 'Virtual Assistant',
+    isAdmin: false,
+    permissions: {
+      crm: 'edit', proposals: 'view', sign: 'edit', intake: 'edit', projects: 'view', inventory: 'view',
+      protrack: 'view', autosms: 'edit', timeclock: 'edit', missioncontrol: 'none', rackbuilder: 'none',
+      origin: 'none', kgear: 'none', balances: 'none',
+    },
+  },
+];

@@ -1,0 +1,387 @@
+// The `core` schema (plan §5): people, access, CRM records, timeline, audit and the shared
+// platform services (files, jobs, notifications, bot tokens). Module tables live in their own
+// schemas and point at core customers/projects.
+import { sql } from 'drizzle-orm';
+import {
+  pgSchema,
+  uuid,
+  text,
+  boolean,
+  timestamp,
+  integer,
+  bigint,
+  jsonb,
+  primaryKey,
+  uniqueIndex,
+  index,
+  date,
+} from 'drizzle-orm/pg-core';
+
+export const core = pgSchema('core');
+
+const id = () => uuid('id').primaryKey().default(sql`gen_random_uuid()`);
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
+
+export const accessLevel = core.enum('access_level', ['none', 'view', 'edit', 'manage']);
+
+// ---------- People and access ----------
+
+export const roles = core.table('roles', {
+  id: id(),
+  key: text('key').notNull().unique(),
+  name: text('name').notNull(),
+  isAdmin: boolean('is_admin').notNull().default(false),
+  isBuiltIn: boolean('is_built_in').notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const rolePermissions = core.table(
+  'role_permissions',
+  {
+    roleId: uuid('role_id').notNull().references(() => roles.id, { onDelete: 'cascade' }),
+    module: text('module').notNull(),
+    level: accessLevel('level').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.roleId, t.module] })],
+);
+
+export const users = core.table(
+  'users',
+  {
+    id: id(),
+    email: text('email').notNull(),
+    name: text('name').notNull(),
+    passwordHash: text('password_hash'),
+    roleId: uuid('role_id').notNull().references(() => roles.id),
+    isActive: boolean('is_active').notNull().default(true),
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    createdById: uuid('created_by_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('users_email_lower_idx').on(sql`lower(${t.email})`)],
+);
+
+/** Per-user override of the role's level for one module (plan §2: "per role and per user"). */
+export const userPermissionOverrides = core.table(
+  'user_permission_overrides',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    module: text('module').notNull(),
+    level: accessLevel('level').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.module] })],
+);
+
+export const sessions = core.table(
+  'sessions',
+  {
+    id: text('id').primaryKey(), // SHA-256 of the cookie token; the token itself is never stored
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+    ip: text('ip'),
+    userAgent: text('user_agent'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId)],
+);
+
+/** One-time links: account invites and admin-issued password resets. Only the hash is stored. */
+export const accountLinks = core.table(
+  'account_links',
+  {
+    id: id(),
+    tokenHash: text('token_hash').notNull().unique(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    purpose: text('purpose').notNull(), // 'invite' | 'reset'
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdById: uuid('created_by_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('account_links_user_idx').on(t.userId)],
+);
+
+/** Sliding-window login throttle, kept in the database so it works across serverless instances. */
+export const loginAttempts = core.table(
+  'login_attempts',
+  {
+    key: text('key').primaryKey(), // 'email:<lower email>' or 'ip:<address>'
+    count: integer('count').notNull().default(0),
+    windowStart: timestamp('window_start', { withTimezone: true }).notNull().defaultNow(),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+  },
+);
+
+/** Bot access (GrokBot). Tokens act as `userId` and are limited by scope (plan §5). */
+export const apiTokens = core.table('api_tokens', {
+  id: id(),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  tokenPrefix: text('token_prefix').notNull(), // first characters, shown to admins
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  scopes: text('scopes').array().notNull().default(sql`'{}'::text[]`),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  createdById: uuid('created_by_id'),
+  createdAt: createdAt(),
+});
+
+// ---------- CRM core (screens arrive in Phase 2) ----------
+
+export const customers = core.table(
+  'customers',
+  {
+    id: id(),
+    kind: text('kind').notNull().default('residential'), // 'residential' | 'commercial'
+    displayName: text('display_name').notNull(),
+    companyName: text('company_name'),
+    firstName: text('first_name'),
+    lastName: text('last_name'),
+    email: text('email'),
+    phone: text('phone'),
+    notes: text('notes'),
+    source: text('source'), // where the record came from: 'dtools', 'intake', 'manual', ...
+    dtoolsId: text('dtools_id').unique(),
+    createdById: uuid('created_by_id'),
+    updatedById: uuid('updated_by_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('customers_name_idx').on(sql`lower(${t.displayName})`), index('customers_email_idx').on(sql`lower(${t.email})`)],
+);
+
+export const properties = core.table(
+  'properties',
+  {
+    id: id(),
+    customerId: uuid('customer_id').notNull().references(() => customers.id, { onDelete: 'cascade' }),
+    label: text('label'),
+    address1: text('address1').notNull(),
+    address2: text('address2'),
+    city: text('city'),
+    state: text('state'),
+    postalCode: text('postal_code'),
+    notes: text('notes'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('properties_customer_idx').on(t.customerId)],
+);
+
+export const contacts = core.table(
+  'contacts',
+  {
+    id: id(),
+    customerId: uuid('customer_id').notNull().references(() => customers.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    email: text('email'),
+    phone: text('phone'),
+    role: text('role'),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('contacts_customer_idx').on(t.customerId)],
+);
+
+/** Lifecycle stages from plan §3. Optional stages are marked in the shell, not here. */
+export const LEAD_STAGES = [
+  'lead',
+  'discovery_call',
+  'design_agreement',
+  'site_consultation',
+  'design_services',
+  'proposal',
+  'signature',
+  'project',
+  'materials',
+  'scheduling',
+  'closeout',
+] as const;
+
+export const leads = core.table(
+  'leads',
+  {
+    id: id(),
+    customerId: uuid('customer_id').references(() => customers.id, { onDelete: 'set null' }),
+    propertyId: uuid('property_id').references(() => properties.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    stage: text('stage').notNull().default('lead'),
+    source: text('source'), // 'phone' | 'email' | 'website' | ...
+    ownerUserId: uuid('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
+    estimatedValueCents: bigint('estimated_value_cents', { mode: 'number' }),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    closedReason: text('closed_reason'),
+    createdById: uuid('created_by_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('leads_customer_idx').on(t.customerId), index('leads_stage_idx').on(t.stage)],
+);
+
+export const followUps = core.table(
+  'follow_ups',
+  {
+    id: id(),
+    leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+    dueOn: date('due_on').notNull(),
+    assigneeUserId: uuid('assignee_user_id').references(() => users.id, { onDelete: 'set null' }),
+    note: text('note'),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+    createdById: uuid('created_by_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('follow_ups_due_idx').on(t.dueOn)],
+);
+
+export const projects = core.table(
+  'projects',
+  {
+    id: id(),
+    customerId: uuid('customer_id').references(() => customers.id, { onDelete: 'set null' }),
+    propertyId: uuid('property_id').references(() => properties.id, { onDelete: 'set null' }),
+    leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    number: text('number'),
+    status: text('status').notNull().default('active'),
+    dtoolsId: text('dtools_id').unique(),
+    createdById: uuid('created_by_id'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('projects_customer_idx').on(t.customerId)],
+);
+
+/** One feed per customer: texts, emails, calls, documents, proposals, project activity (plan §3). */
+export const timelineEvents = core.table(
+  'timeline_events',
+  {
+    id: id(),
+    customerId: uuid('customer_id').references(() => customers.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    kind: text('kind').notNull(), // 'text' | 'email' | 'call' | 'document' | 'proposal' | 'project' | 'note'
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    title: text('title').notNull(),
+    body: text('body'),
+    module: text('module'),
+    sourceRef: text('source_ref'), // id in the source module or import (e.g. Notion page id)
+    actorUserId: uuid('actor_user_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('timeline_customer_idx').on(t.customerId, t.occurredAt),
+    uniqueIndex('timeline_source_idx').on(t.module, t.sourceRef),
+  ],
+);
+
+/** The reusable, revocable link per customer (plan §2). Only the hash is stored. */
+export const customerLinks = core.table('customer_links', {
+  id: id(),
+  customerId: uuid('customer_id').notNull().references(() => customers.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  createdById: uuid('created_by_id'),
+  createdAt: createdAt(),
+});
+
+// ---------- Audit ----------
+
+export const auditLog = core.table(
+  'audit_log',
+  {
+    id: id(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    actorUserId: uuid('actor_user_id'),
+    actorKind: text('actor_kind').notNull(), // 'user' | 'bot' | 'system'
+    actorLabel: text('actor_label'), // name at the time, or token name for bots
+    module: text('module').notNull(),
+    action: text('action').notNull(),
+    entity: text('entity'),
+    entityId: text('entity_id'),
+    before: jsonb('before'),
+    after: jsonb('after'),
+    ip: text('ip'),
+  },
+  (t) => [index('audit_entity_idx').on(t.entity, t.entityId), index('audit_at_idx').on(t.at)],
+);
+
+// ---------- Platform services ----------
+
+export const files = core.table(
+  'files',
+  {
+    id: id(),
+    storageKey: text('storage_key').notNull().unique(),
+    filename: text('filename').notNull(),
+    contentType: text('content_type').notNull(),
+    size: bigint('size', { mode: 'number' }).notNull(),
+    sha256: text('sha256').notNull(),
+    module: text('module').notNull(), // access to the file follows this module's permission
+    entity: text('entity'),
+    entityId: text('entity_id'),
+    uploadedById: uuid('uploaded_by_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('files_entity_idx').on(t.module, t.entity, t.entityId)],
+);
+
+/** Scheduled jobs: one row per job name, used as a lease so two runs never overlap. */
+export const jobs = core.table('jobs', {
+  name: text('name').primaryKey(),
+  lockedUntil: timestamp('locked_until', { withTimezone: true }),
+  lockedBy: text('locked_by'),
+  lastStartedAt: timestamp('last_started_at', { withTimezone: true }),
+  lastFinishedAt: timestamp('last_finished_at', { withTimezone: true }),
+  lastStatus: text('last_status'), // 'ok' | 'error' | 'skipped'
+  lastError: text('last_error'),
+  runCount: integer('run_count').notNull().default(0),
+});
+
+export const notifications = core.table(
+  'notifications',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    module: text('module').notNull(),
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    body: text('body'),
+    url: text('url'),
+    data: jsonb('data'),
+    dedupeKey: text('dedupe_key'),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    pushedAt: timestamp('pushed_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('notifications_user_idx').on(t.userId, t.createdAt),
+    uniqueIndex('notifications_dedupe_idx').on(t.userId, t.dedupeKey),
+  ],
+);
+
+export const pushSubscriptions = core.table(
+  'push_subscriptions',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    endpoint: text('endpoint').notNull().unique(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    userAgent: text('user_agent'),
+    lastSuccessAt: timestamp('last_success_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('push_user_idx').on(t.userId)],
+);
+
+export type Role = typeof roles.$inferSelect;
+export type User = typeof users.$inferSelect;
+export type Customer = typeof customers.$inferSelect;
+export type FileRecord = typeof files.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
+export type ApiToken = typeof apiTokens.$inferSelect;

@@ -1,0 +1,144 @@
+// GrokBot access (plan §5): one MCP endpoint at /mcp plus a REST mirror at /api/agent/tools.
+// Tools register here with their module and read/write scope. The old apps' tools keep their
+// names under a module prefix (e.g. `projects_list_projects`), so GrokBot routines move over by
+// changing the URL and token.
+import { Router, type Request } from 'express';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { z, type ZodRawShape } from 'zod';
+import { MODULES, atLeast } from '@shared/modules';
+import type { Db } from '../db';
+import { forbidden, notFound, unauthorized } from '../lib/http';
+import { hasScope } from '../access/middleware';
+import type { Principal } from '../access/permissions';
+import { audit } from '../core/audit';
+
+export const BOT_SCOPES: string[] = ['core:read', ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
+
+export interface ToolContext {
+  db: Db;
+  principal: Principal;
+  req: Request;
+}
+
+export interface ToolDef<S extends ZodRawShape = ZodRawShape> {
+  name: string;
+  module: string;
+  access: 'read' | 'write';
+  description: string;
+  input: S;
+  handler: (args: z.infer<z.ZodObject<S>>, ctx: ToolContext) => Promise<unknown>;
+}
+
+const tools = new Map<string, ToolDef>();
+
+export function registerTool<S extends ZodRawShape>(def: ToolDef<S>) {
+  if (!/^[a-z0-9]+_[a-z0-9_]+$/.test(def.name) || !def.name.startsWith(`${def.module}_`)) {
+    throw new Error(`Tool name ${def.name} must start with "${def.module}_"`);
+  }
+  tools.set(def.name, def as unknown as ToolDef);
+}
+
+/** Tools this principal may call: module level (view for read, edit for write) and token scope. */
+export function visibleTools(p: Principal): ToolDef[] {
+  return [...tools.values()].filter((t) => allowed(p, t));
+}
+
+function allowed(p: Principal, t: ToolDef): boolean {
+  const need = t.access === 'read' ? 'view' : 'edit';
+  if (t.module === 'core') return p.via !== 'token' || (p.scopes ?? []).includes('core:read');
+  return atLeast(p.access[t.module] ?? 'none', need) && hasScope(p, t.module, need);
+}
+
+async function callTool(db: Db, req: Request, name: string, rawArgs: unknown) {
+  const p = req.principal;
+  if (!p) throw unauthorized();
+  const tool = tools.get(name);
+  if (!tool) throw notFound(`No tool named ${name}.`);
+  if (!allowed(p, tool)) throw forbidden('This token cannot use that tool.');
+  const args = z.object(tool.input).parse(rawArgs ?? {});
+  const result = await tool.handler(args, { db, principal: p, req });
+  if (tool.access === 'write') await audit(db, req, { module: tool.module, action: `tool.${name}`, after: args });
+  return result;
+}
+
+export function mcpRoutes(db: Db) {
+  const r = Router();
+
+  // Stateless Streamable HTTP: a fresh server per request, filtered to the caller's tools.
+  r.post('/', async (req, res) => {
+    const p = req.principal;
+    if (!p || p.via !== 'token') throw unauthorized('Use a ProTech OS bot token.');
+    const server = new McpServer({ name: 'protech-os', version: '0.1.0' });
+    for (const t of visibleTools(p)) {
+      server.registerTool(
+        t.name,
+        { description: t.description, inputSchema: t.input, annotations: { readOnlyHint: t.access === 'read' } },
+        async (args: unknown) => {
+          try {
+            const result = await callTool(db, req, t.name, args);
+            return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+          } catch (err) {
+            return { isError: true, content: [{ type: 'text' as const, text: err instanceof Error ? err.message : String(err) }] };
+          }
+        },
+      );
+    }
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    res.on('close', () => {
+      void transport.close();
+      void server.close();
+    });
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  });
+
+  const notAllowed = (_req: Request, res: import('express').Response) => {
+    res.status(405).json({ jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed.' }, id: null });
+  };
+  r.get('/', notAllowed);
+  r.delete('/', notAllowed);
+  return r;
+}
+
+export function agentRestRoutes(db: Db) {
+  const r = Router();
+  r.get('/tools', (req, res) => {
+    const p = req.principal;
+    if (!p) throw unauthorized();
+    res.json(visibleTools(p).map((t) => ({ name: t.name, module: t.module, access: t.access, description: t.description, input: z.toJSONSchema(z.object(t.input)) })));
+  });
+  r.post('/tools/:name', async (req, res) => {
+    res.json({ result: await callTool(db, req, String(req.params.name), req.body) });
+  });
+  return r;
+}
+
+// ---------- Core tools ----------
+
+registerTool({
+  name: 'core_whoami',
+  module: 'core',
+  access: 'read',
+  description: 'Who this token acts as, its scopes, and the ProTech OS modules it can reach.',
+  input: {},
+  async handler(_args, { principal }) {
+    return {
+      user: { name: principal.name, email: principal.email, role: principal.roleName },
+      token: principal.tokenName ?? null,
+      scopes: principal.scopes ?? [],
+      modules: MODULES.filter((m) => principal.access[m.key] !== 'none').map((m) => ({ key: m.key, name: m.name, level: principal.access[m.key] })),
+    };
+  },
+});
+
+registerTool({
+  name: 'core_list_modules',
+  module: 'core',
+  access: 'read',
+  description: 'All ProTech OS modules with their build phase and the old app each replaces.',
+  input: {},
+  async handler() {
+    return MODULES.map((m) => ({ key: m.key, name: m.name, description: m.description, phase: m.phase, replaces: m.source }));
+  },
+});

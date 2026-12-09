@@ -1,0 +1,148 @@
+// Team notifications (decision D-16): every module notifies people here instead of Slack.
+// Each notification shows in the app and is pushed to the person's phones with Web Push, which
+// works for ProTech OS saved to an iPhone home screen. A native iOS app can add its own channel later.
+import { Router } from 'express';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import webpush from 'web-push';
+import { notifications, pushSubscriptions, users } from '@shared/schema';
+import type { Db } from '../db';
+import { env } from '../env';
+import { parseBody, uuidParam } from '../lib/http';
+import { currentPrincipal } from '../access/middleware';
+
+export interface NotifyInput {
+  userIds: string[];
+  module: string;
+  kind: string;
+  title: string;
+  body?: string;
+  /** Path inside ProTech OS to open, e.g. /m/timeclock */
+  url?: string;
+  data?: Record<string, unknown>;
+  /** Same key for the same user is stored once (replaces the old apps' "send once" markers). */
+  dedupeKey?: string;
+}
+
+export function pushConfigured(): boolean {
+  return Boolean(env().VAPID_PUBLIC_KEY && env().VAPID_PRIVATE_KEY);
+}
+
+/** Pluggable sender so tests never reach a real push service (plan §7). */
+export type PushSender = (sub: { endpoint: string; p256dh: string; auth: string }, payload: string) => Promise<{ gone?: boolean }>;
+
+let sender: PushSender = async (sub, payload) => {
+  try {
+    await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, {
+      vapidDetails: { subject: env().VAPID_SUBJECT, publicKey: env().VAPID_PUBLIC_KEY!, privateKey: env().VAPID_PRIVATE_KEY! },
+      TTL: 60 * 60 * 24,
+    });
+    return {};
+  } catch (err) {
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status === 404 || status === 410) return { gone: true };
+    throw err;
+  }
+};
+
+export function setPushSender(s: PushSender) {
+  sender = s;
+}
+
+export async function notify(db: Db, input: NotifyInput): Promise<number> {
+  if (!input.userIds.length) return 0;
+  const active = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, input.userIds), eq(users.isActive, true)));
+  const inserted = await db
+    .insert(notifications)
+    .values(active.map((u) => ({ userId: u.id, module: input.module, kind: input.kind, title: input.title, body: input.body, url: input.url, data: input.data, dedupeKey: input.dedupeKey })))
+    .onConflictDoNothing()
+    .returning();
+  if (pushConfigured()) {
+    for (const n of inserted) await pushOne(db, n).catch((err) => console.error('Push failed', err));
+  }
+  return inserted.length;
+}
+
+async function pushOne(db: Db, n: typeof notifications.$inferSelect) {
+  const subs = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, n.userId));
+  if (!subs.length) return;
+  const [{ unread }] = (await db
+    .select({ unread: sql<number>`count(*)::int` })
+    .from(notifications)
+    .where(and(eq(notifications.userId, n.userId), isNull(notifications.readAt)))) as [{ unread: number }];
+  const payload = JSON.stringify({ id: n.id, title: n.title, body: n.body ?? '', url: n.url ?? '/notifications', badge: unread });
+  let delivered = false;
+  for (const s of subs) {
+    const result = await sender(s, payload).catch((err) => {
+      console.error('Push send error', err);
+      return { gone: false, failed: true };
+    });
+    if (result.gone) await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
+    else if (!('failed' in result)) {
+      delivered = true;
+      await db.update(pushSubscriptions).set({ lastSuccessAt: new Date() }).where(eq(pushSubscriptions.id, s.id));
+    }
+  }
+  if (delivered) await db.update(notifications).set({ pushedAt: new Date() }).where(eq(notifications.id, n.id));
+}
+
+export function notificationRoutes(db: Db) {
+  const r = Router();
+
+  r.get('/', async (req, res) => {
+    const p = currentPrincipal(req);
+    const [items, counts] = await Promise.all([
+      db.select().from(notifications).where(eq(notifications.userId, p.userId)).orderBy(desc(notifications.createdAt)).limit(50),
+      db.select({ unread: sql<number>`count(*)::int` }).from(notifications).where(and(eq(notifications.userId, p.userId), isNull(notifications.readAt))),
+    ]);
+    res.json({ items, unread: counts[0]?.unread ?? 0 });
+  });
+
+  r.post('/read-all', async (req, res) => {
+    const p = currentPrincipal(req);
+    await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, p.userId), isNull(notifications.readAt)));
+    res.json({ ok: true });
+  });
+
+  r.post('/:id/read', async (req, res) => {
+    const p = currentPrincipal(req);
+    await db
+      .update(notifications)
+      .set({ readAt: new Date() })
+      .where(and(eq(notifications.id, uuidParam.parse(req.params.id)), eq(notifications.userId, p.userId), isNull(notifications.readAt)));
+    res.json({ ok: true });
+  });
+
+  r.get('/push', (_req, res) => {
+    res.json({ configured: pushConfigured(), publicKey: env().VAPID_PUBLIC_KEY ?? null });
+  });
+
+  r.post('/push/subscribe', async (req, res) => {
+    const p = currentPrincipal(req);
+    const body = parseBody(
+      z.object({ endpoint: z.string().url().max(1000), keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }) }),
+      req,
+    );
+    await db
+      .insert(pushSubscriptions)
+      .values({ userId: p.userId, endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth, userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300) })
+      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: p.userId, p256dh: body.keys.p256dh, auth: body.keys.auth } });
+    res.json({ ok: true });
+  });
+
+  r.post('/push/unsubscribe', async (req, res) => {
+    const p = currentPrincipal(req);
+    const { endpoint } = parseBody(z.object({ endpoint: z.string() }), req);
+    await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, p.userId)));
+    res.json({ ok: true });
+  });
+
+  // "Send me a test" button on the notifications page.
+  r.post('/test', async (req, res) => {
+    const p = currentPrincipal(req);
+    await notify(db, { userIds: [p.userId], module: 'core', kind: 'test', title: 'Test notification', body: 'Notifications are working on this device.', url: '/notifications' });
+    res.json({ ok: true, pushed: pushConfigured() });
+  });
+
+  return r;
+}

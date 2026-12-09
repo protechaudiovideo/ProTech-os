@@ -1,0 +1,17 @@
+import { and, isNotNull, lt, or } from 'drizzle-orm';
+import { accountLinks, loginAttempts } from '@shared/schema';
+import { purgeExpiredSessions } from '../auth/sessions';
+import { registerJob } from './jobs';
+
+registerJob({
+  name: 'core-cleanup',
+  schedule: '17 7 * * *',
+  leaseSeconds: 300,
+  async run({ db }) {
+    await purgeExpiredSessions(db);
+    const dayAgo = new Date(Date.now() - 864e5);
+    await db.delete(loginAttempts).where(lt(loginAttempts.windowStart, dayAgo));
+    await db.delete(accountLinks).where(or(lt(accountLinks.expiresAt, dayAgo), and(isNotNull(accountLinks.usedAt), lt(accountLinks.usedAt, dayAgo))));
+    return 'Expired sessions, login attempts and account links removed.';
+  },
+});
