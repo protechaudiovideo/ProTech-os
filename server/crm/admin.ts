@@ -11,7 +11,7 @@ import { audit } from '../core/audit';
 import { dtools, dtoolsConfigured, DToolsError } from '../integrations/dtools';
 import { runJob } from '../platform/jobs';
 import { lastDToolsRun, runDToolsSync } from './dtools-sync';
-import { matchCustomer, sameNameCustomers, type MatchResult } from './matching';
+import { matchCustomer, sameAddressCustomers, sameNameCustomers, type MatchResult } from './matching';
 import { visibleCustomer } from './visible';
 import { addTimeline, TIMELINE_KINDS } from './timeline';
 
@@ -65,9 +65,13 @@ export async function importTimeline(db: Db, input: z.infer<typeof importBody>, 
       if (m.status === 'matched') customerId = m.customerId;
       else if (m.status === 'several') [candidates, reason] = [m.candidateIds, 'several_matches'];
       else {
-        // Same name but no matching email, phone or address: offered, never linked automatically.
-        candidates = await sameNameCustomers(db, e.match.name);
-        if (candidates.length) reason = 'same_name_only';
+        // Same name, or same address under another name (a business filed under its owner):
+        // offered as suggestions, never linked automatically.
+        const byName = await sameNameCustomers(db, e.match.name);
+        const byAddress = await sameAddressCustomers(db, e.match.address1);
+        candidates = [...new Set([...byName, ...byAddress])];
+        if (byName.length) reason = 'same_name_only';
+        else if (byAddress.length) reason = 'same_address_only';
       }
     }
     if (customerId) {

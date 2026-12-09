@@ -28,7 +28,7 @@ interface ReviewList { items: Review[]; customers: ReviewPerson[]; counts: { pen
 
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong.');
 const REASONS: Record<string, string> = {
-  possible_duplicate: 'Possible duplicate', no_match: 'No customer found', several_matches: 'More than one customer matched', same_name_only: 'Same name, nothing else matched',
+  possible_duplicate: 'Possible duplicate', no_match: 'No customer found', several_matches: 'More than one customer matched', same_name_only: 'Same name, nothing else matched', same_address_only: 'Same address, different name',
 };
 
 export function DToolsPage() {

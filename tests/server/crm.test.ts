@@ -358,6 +358,16 @@ describe('importing a source record with many entries (Notion client profiles)',
     expect((await admin.post('/api/crm/timeline/import').send({ source: 'notion', events: profile([later]) })).body).toEqual({ added: 1, alreadyThere: 2, toReview: 0, skipped: 0 });
   });
 
+  it('a business filed in D-Tools under its owner is suggested by address, not linked', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    const admin = await loggedIn('admin@example.com');
+    const owner = await admin.post('/api/crm/customers').send({ displayName: 'Shawn Rice', property: { address1: '1325 North Lee Street' } });
+    const ev = { sourceRef: 'notion:s1:profile', group: 'notion:s1', groupLabel: 'Notion profile: Spoke Society', kind: 'document', occurredAt: '2026-11-28T12:00:00Z', title: 'Client profile', match: { name: 'Spoke Society', address1: '1325 N Lee St, Philadelphia' } };
+    expect((await admin.post('/api/crm/timeline/import').send({ source: 'notion', events: [ev] })).body).toMatchObject({ added: 0, toReview: 1 });
+    const [item] = (await admin.get('/api/crm/reviews')).body.items;
+    expect(item).toMatchObject({ reason: 'same_address_only', details: { candidateIds: [owner.body.id] } });
+  });
+
   it('a dismissed record is skipped on later imports', async () => {
     await createUser({ email: 'admin@example.com', role: 'admin' });
     const admin = await loggedIn('admin@example.com');

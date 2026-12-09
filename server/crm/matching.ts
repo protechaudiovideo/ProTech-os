@@ -96,6 +96,15 @@ export async function sameNameCustomers(db: Db, name?: string | null): Promise<s
   return rows.rows.filter((r) => normName(r.display_name) === n).map((r) => r.id);
 }
 
+/** Customers with an address at the same house number and street: suggestions only, like same-name ones. */
+export async function sameAddressCustomers(db: Db, address?: string | null): Promise<string[]> {
+  const key = addressKey(address);
+  if (!key) return [];
+  const rows = await db.execute<{ id: string; address1: string }>(sql`
+    select c.id, p.address1 from core.customers c join core.properties p on p.customer_id = c.id where c.merged_into_id is null and c.removed_at is null`);
+  return [...new Set(rows.rows.filter((r) => addressKey(r.address1) === key).map((r) => r.id))];
+}
+
 async function ids_(db: Db, query: ReturnType<typeof sql>): Promise<string[]> {
   const res = await db.execute<{ id: string }>(query);
   return [...new Set(res.rows.map((r) => r.id ?? (r as unknown as { customer_id: string }).customer_id))];
