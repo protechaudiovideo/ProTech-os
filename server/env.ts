@@ -14,6 +14,9 @@ const schema = z.object({
   BLOB_READ_WRITE_TOKEN: z.string().optional(),
   /** Local file storage folder when Blob is not configured (development and tests only). */
   LOCAL_FILES_DIR: z.string().default('.tmp/files'),
+  /** ProTech's own Google OAuth client for "Sign in with Google" (decision D-21). */
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),

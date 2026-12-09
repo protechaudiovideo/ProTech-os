@@ -41,6 +41,7 @@ tests/e2e          Playwright, desktop and phone
 - Levels per module: none, view, edit, manage. Effective level = the per-user override if one is set, otherwise the role's level. Admin roles get manage everywhere.
 - Every module route uses `requireModule(module, level)` on the server. The menu only shows what the server allows, but hiding a menu item is never the check.
 - Bot tokens act as a user and also need a matching scope (`<module>:read` or `<module>:write`).
+- People sign in with email and password, or with Google (D-21). Google sign-in only matches existing accounts by verified email.
 - There is no public sign-up (decision D-07). The first admin is created with `SETUP_TOKEN` at `/setup`, or with `npm run create-owner`. Everyone else is invited from Admin → Users, which gives a one-time link. Nothing is emailed during the build.
 
 ## Running it
@@ -65,5 +66,6 @@ Schema changes: edit `shared/schema/*.ts`, run `npm run db:generate`, and commit
 | `SETUP_TOKEN` | Phase 1 | One-time code for `/setup`; remove after the first admin exists |
 | `CRON_SECRET` | Phase 1 | Vercel Cron bearer |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Phase 1 | Phone push |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Ben (Google Cloud) | Sign in with Google (D-21). Redirect URI: `<app address>/api/auth/google/callback` |
 | `APP_URL` | Later | The production address, once a domain is chosen |
 | `ALLOW_PRODUCTION_MIGRATIONS` | Ben | Allows production schema changes during the build |

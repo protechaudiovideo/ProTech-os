@@ -37,4 +37,10 @@ Ben's answers to Phase 0 questions. Each decision is also noted under the matchi
 | D-19 | Ben picked **all of `audit.md` section 3** (52 items). Each is built into the module it belongs to. Phase 1 covers the shared ones: ProTech OS login with no public sign-up, roles checked on the server, scheduled jobs instead of in-process timers, secrets only in settings, private file storage, and recording who made each change. See D-20 for the rest of the audit. |
 | D-20 | Ben picked **option A** in `audit-to-pick.md`: the 191 items marked ✓ (every bug plus every small, low-risk fix). The other 42 audit items are ported as they behave today. |
 
+## Phase 1 (2026-12-09)
+
+| ID | Decision | Effect on the build |
+| --- | --- | --- |
+| D-21 | Ben: let users sign in with Google. | **New feature:** a "Sign in with Google" button, alongside email and password. Google only proves who someone is: it lets in people who already have a ProTech OS account, matched by verified Google email and then linked to that Google account. It never creates accounts (D-07 still holds). An invited person can use Google instead of choosing a password. Admins see a "Google" badge and can unlink it. The button appears once `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. |
+
 Open questions in the feature files that are still unanswered are settled when their module is built. Each is either asked then, or ported as it behaves today.

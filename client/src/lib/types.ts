@@ -12,6 +12,7 @@ export interface Me {
 export interface AuthState {
   needsSetup: boolean;
   setupEnabled: boolean;
+  googleEnabled: boolean;
   user: Me | null;
 }
 

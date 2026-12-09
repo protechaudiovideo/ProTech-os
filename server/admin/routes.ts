@@ -30,6 +30,7 @@ export function adminRoutes(db: Db) {
       .select({
         id: users.id, name: users.name, email: users.email, roleId: users.roleId, roleName: roles.name,
         isActive: users.isActive, hasPassword: sql<boolean>`${users.passwordHash} is not null`,
+        googleLinked: sql<boolean>`${users.googleSub} is not null`,
         lastLoginAt: users.lastLoginAt, createdAt: users.createdAt,
       })
       .from(users)
@@ -87,6 +88,14 @@ export function adminRoutes(db: Db) {
       }
     });
     await audit(db, req, { module: 'core', action: 'user.overrides_changed', entity: 'user', entityId: id, before, after: body });
+    res.json({ ok: true });
+  });
+
+  r.post('/users/:id/google-unlink', async (req, res) => {
+    const id = uuidParam.parse(req.params.id);
+    const [row] = await db.update(users).set({ googleSub: null, updatedAt: new Date() }).where(eq(users.id, id)).returning();
+    if (!row) throw notFound();
+    await audit(db, req, { module: 'core', action: 'user.google_unlinked', entity: 'user', entityId: id });
     res.json({ ok: true });
   });
 

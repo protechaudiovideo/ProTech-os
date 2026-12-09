@@ -5,6 +5,7 @@ import { errorHandler, notFound } from './lib/http';
 import { authenticate, sameOrigin } from './auth/authenticate';
 import { requireUser } from './access/middleware';
 import { authRoutes } from './auth/routes';
+import { googleRoutes } from './auth/google';
 import { adminRoutes } from './admin/routes';
 import { coreRoutes } from './core/routes';
 import { fileRoutes } from './platform/files';
@@ -35,6 +36,7 @@ export function createApp(db: Db) {
   api.use(express.json({ limit: '1mb' }));
   api.use(authenticate(db));
   api.use(sameOrigin);
+  api.use('/auth/google', googleRoutes(db));
   api.use('/auth', authRoutes(db));
   api.use('/admin', adminRoutes(db));
   api.use('/notifications', requireUser, notificationRoutes(db));

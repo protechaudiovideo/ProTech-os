@@ -1,0 +1,142 @@
+// "Sign in with Google" (decision D-21). Google only proves who someone is: they get in only if
+// an admin already gave them a ProTech OS account (no public sign-up, decision D-07).
+// Flow: OAuth 2.0 authorization code with PKCE and a nonce. The ID token comes straight from
+// Google's token endpoint over TLS, so its claims are checked (issuer, audience, expiry, nonce,
+// verified email) without fetching signing keys (OpenID Connect Core 3.1.3.7).
+import { Router, type Request } from 'express';
+import { createHash } from 'node:crypto';
+import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { oauthStates, users } from '@shared/schema';
+import type { Db } from '../db';
+import { env } from '../env';
+import { randomToken, sha256 } from '../lib/crypto';
+import { audit } from '../core/audit';
+import { createSession, destroySession } from './sessions';
+
+const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
+const STATE_MINUTES = 10;
+
+export function googleConfigured(): boolean {
+  return Boolean(env().GOOGLE_CLIENT_ID && env().GOOGLE_CLIENT_SECRET);
+}
+
+/** Exchanges the code for tokens. Replaceable in tests so they never call Google (plan §7). */
+export type TokenExchange = (body: URLSearchParams) => Promise<{ id_token?: string; error?: string }>;
+
+let exchange: TokenExchange = async (body) => {
+  const res = await fetch(TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+  return (await res.json()) as { id_token?: string; error?: string };
+};
+
+export function setTokenExchange(fn: TokenExchange) {
+  exchange = fn;
+}
+
+export interface GoogleClaims {
+  iss: string;
+  aud: string;
+  sub: string;
+  exp: number;
+  nonce?: string;
+  email?: string;
+  email_verified?: boolean;
+  name?: string;
+}
+
+export function decodeIdToken(idToken: string): GoogleClaims {
+  const part = idToken.split('.')[1];
+  if (!part) throw new Error('Malformed ID token');
+  return JSON.parse(Buffer.from(part, 'base64url').toString('utf8')) as GoogleClaims;
+}
+
+/** Why a Google sign-in was refused; shown on the sign-in page. */
+type Failure = 'google_cancelled' | 'google_expired' | 'google_failed' | 'google_unverified' | 'google_no_account';
+
+function redirectUri(req: Request): string {
+  const base = env().APP_URL ?? `${req.protocol}://${req.headers['x-forwarded-host'] ?? req.headers.host}`;
+  return `${base.replace(/\/$/, '')}/api/auth/google/callback`;
+}
+
+export function googleRoutes(db: Db) {
+  const r = Router();
+
+  r.get('/start', async (req, res) => {
+    if (!googleConfigured()) return void res.redirect(302, '/login?error=google_failed');
+    const state = randomToken();
+    const codeVerifier = randomToken(48);
+    const nonce = randomToken();
+    const uri = redirectUri(req);
+    await db.delete(oauthStates).where(lt(oauthStates.expiresAt, new Date()));
+    await db.insert(oauthStates).values({ stateHash: sha256(state), codeVerifier, nonce, redirectUri: uri, expiresAt: new Date(Date.now() + STATE_MINUTES * 60_000) });
+    const params = new URLSearchParams({
+      client_id: env().GOOGLE_CLIENT_ID!,
+      redirect_uri: uri,
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      nonce,
+      code_challenge: createHash('sha256').update(codeVerifier).digest('base64url'),
+      code_challenge_method: 'S256',
+      prompt: 'select_account',
+    });
+    res.redirect(302, `${AUTH_URL}?${params}`);
+  });
+
+  r.get('/callback', async (req, res) => {
+    const fail = (reason: Failure) => res.redirect(302, `/login?error=${reason}`);
+    const { code, state, error } = req.query as Record<string, string | undefined>;
+    if (error || !code || !state) return fail(error === 'access_denied' ? 'google_cancelled' : 'google_failed');
+    if (!googleConfigured()) return fail('google_failed');
+
+    // Single use: the state row is deleted as it is read.
+    const [saved] = await db
+      .delete(oauthStates)
+      .where(and(eq(oauthStates.stateHash, sha256(state)), gt(oauthStates.expiresAt, new Date())))
+      .returning();
+    if (!saved) return fail('google_expired');
+
+    let claims: GoogleClaims;
+    try {
+      const tokens = await exchange(
+        new URLSearchParams({
+          code,
+          client_id: env().GOOGLE_CLIENT_ID!,
+          client_secret: env().GOOGLE_CLIENT_SECRET!,
+          redirect_uri: saved.redirectUri,
+          grant_type: 'authorization_code',
+          code_verifier: saved.codeVerifier,
+        }),
+      );
+      if (!tokens.id_token) throw new Error(tokens.error ?? 'No ID token');
+      claims = decodeIdToken(tokens.id_token);
+    } catch (err) {
+      console.error('Google sign-in failed', err instanceof Error ? err.message : err);
+      return fail('google_failed');
+    }
+    if (!ISSUERS.includes(claims.iss) || claims.aud !== env().GOOGLE_CLIENT_ID || claims.exp * 1000 < Date.now() || claims.nonce !== saved.nonce || !claims.sub) {
+      return fail('google_failed');
+    }
+    if (!claims.email || claims.email_verified !== true) return fail('google_unverified');
+
+    // Match the linked Google account first, then an unlinked account with the same email.
+    const email = claims.email.toLowerCase();
+    let [user] = await db.select().from(users).where(eq(users.googleSub, claims.sub));
+    if (!user) {
+      [user] = await db.select().from(users).where(and(sql`lower(${users.email}) = ${email}`, isNull(users.googleSub)));
+      if (user?.isActive) {
+        await db.update(users).set({ googleSub: claims.sub, updatedAt: new Date() }).where(eq(users.id, user.id));
+        await audit(db, null, { module: 'core', action: 'account.google_linked', entity: 'user', entityId: user.id, after: { email } });
+      }
+    }
+    if (!user || !user.isActive) return fail('google_no_account');
+
+    if (req.sessionId) await destroySession(db, res, req.sessionId);
+    await createSession(db, req, res, user.id);
+    await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
+    res.redirect(302, '/');
+  });
+
+  return r;
+}

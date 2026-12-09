@@ -1,0 +1,169 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { oauthStates, users } from '@shared/schema';
+import { resetEnvCache } from '../../server/env';
+import { setTokenExchange } from '../../server/auth/google';
+import { sha256 } from '../../server/lib/crypto';
+import { agent, createUser, db, loggedIn, resetDb } from './helpers';
+
+const CLIENT_ID = 'test-client.apps.googleusercontent.com';
+
+function idToken(claims: Record<string, unknown>) {
+  const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  return `${enc({ alg: 'RS256' })}.${enc(claims)}.signature`;
+}
+
+/** Fake Google: answers the token exchange with whatever claims the test sets. */
+let nextClaims: (nonce: string) => Record<string, unknown>;
+let exchanged: URLSearchParams | undefined;
+
+beforeAll(() => {
+  process.env.GOOGLE_CLIENT_ID = CLIENT_ID;
+  process.env.GOOGLE_CLIENT_SECRET = 'test-secret';
+  resetEnvCache();
+});
+afterAll(() => {
+  delete process.env.GOOGLE_CLIENT_ID;
+  delete process.env.GOOGLE_CLIENT_SECRET;
+  resetEnvCache();
+});
+
+beforeEach(async () => {
+  await resetDb();
+  exchanged = undefined;
+  setTokenExchange(async (body) => {
+    exchanged = body;
+    return { id_token: idToken(nextClaims(currentNonce)) };
+  });
+});
+
+let currentNonce = '';
+
+/** Runs /start, then the callback with the state Google would send back. */
+async function signInWithGoogle(claims: (nonce: string) => Record<string, unknown>) {
+  const a = agent();
+  const start = await a.get('/api/auth/google/start');
+  expect(start.status).toBe(302);
+  const url = new URL(start.headers.location!);
+  currentNonce = url.searchParams.get('nonce')!;
+  nextClaims = claims;
+  const cb = await a.get(`/api/auth/google/callback?code=abc&state=${url.searchParams.get('state')}`);
+  return { a, cb, url };
+}
+
+const good = (email: string, sub = 'google-sub-1') => (nonce: string) => ({
+  iss: 'https://accounts.google.com', aud: CLIENT_ID, sub, exp: Math.floor(Date.now() / 1000) + 300, nonce, email, email_verified: true,
+});
+
+describe('Sign in with Google', () => {
+  it('sends people to Google with state, nonce and a PKCE challenge, storing only a hash of the state', async () => {
+    const { url } = await signInWithGoogle(good('nobody@example.com'));
+    expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
+    expect(url.searchParams.get('client_id')).toBe(CLIENT_ID);
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(url.searchParams.get('scope')).toBe('openid email profile');
+    expect(url.searchParams.get('redirect_uri')).toMatch(/\/api\/auth\/google\/callback$/);
+    expect(exchanged?.get('code_verifier')).toBeTruthy();
+    expect(exchanged?.get('client_secret')).toBe('test-secret');
+  });
+
+  it('signs in an invited user by verified email and links the Google account', async () => {
+    const u = await createUser({ email: 'Tech@Example.com', role: 'technician' });
+    await db.update(users).set({ passwordHash: null }).where(eq(users.id, u.id));
+    const { a, cb } = await signInWithGoogle(good('tech@example.com'));
+    expect(cb.status).toBe(302);
+    expect(cb.headers.location).toBe('/');
+    expect((await a.get('/api/auth/me')).body.email.toLowerCase()).toBe('tech@example.com');
+    const [row] = await db.select().from(users).where(eq(users.id, u.id));
+    expect(row!.googleSub).toBe('google-sub-1');
+  });
+
+  it('after linking, matches by Google account even if the Google email changes', async () => {
+    await createUser({ email: 'tech@example.com', role: 'technician' });
+    await signInWithGoogle(good('tech@example.com', 'sub-x'));
+    const { a, cb } = await signInWithGoogle(good('renamed@gmail.com', 'sub-x'));
+    expect(cb.headers.location).toBe('/');
+    expect((await a.get('/api/auth/me')).body.email).toBe('tech@example.com');
+  });
+
+  it('never creates an account: an unknown Google email is refused (decision D-07)', async () => {
+    const { cb } = await signInWithGoogle(good('stranger@gmail.com'));
+    expect(cb.headers.location).toBe('/login?error=google_no_account');
+    expect(await db.select().from(users)).toHaveLength(0);
+  });
+
+  it('refuses deactivated users', async () => {
+    await createUser({ email: 'gone@example.com', role: 'technician', active: false });
+    const { cb } = await signInWithGoogle(good('gone@example.com'));
+    expect(cb.headers.location).toBe('/login?error=google_no_account');
+  });
+
+  it('refuses an email Google has not verified', async () => {
+    await createUser({ email: 'tech@example.com', role: 'technician' });
+    const { cb } = await signInWithGoogle((nonce) => ({ ...good('tech@example.com')(nonce), email_verified: false }));
+    expect(cb.headers.location).toBe('/login?error=google_unverified');
+  });
+
+  it('refuses a token for another app, a wrong nonce or an expired token', async () => {
+    await createUser({ email: 'tech@example.com', role: 'technician' });
+    for (const bad of [
+      (n: string) => ({ ...good('tech@example.com')(n), aud: 'someone-else' }),
+      (n: string) => ({ ...good('tech@example.com')(n), nonce: `${n}x` }),
+      (n: string) => ({ ...good('tech@example.com')(n), exp: Math.floor(Date.now() / 1000) - 10 }),
+      (n: string) => ({ ...good('tech@example.com')(n), iss: 'https://evil.example' }),
+    ]) {
+      const { cb } = await signInWithGoogle(bad);
+      expect(cb.headers.location).toBe('/login?error=google_failed');
+    }
+    const [row] = await db.select().from(users);
+    expect(row!.googleSub).toBeNull();
+  });
+
+  it('a state works once', async () => {
+    await createUser({ email: 'tech@example.com', role: 'technician' });
+    const a = agent();
+    const start = await a.get('/api/auth/google/start');
+    const url = new URL(start.headers.location!);
+    currentNonce = url.searchParams.get('nonce')!;
+    nextClaims = good('tech@example.com');
+    const state = url.searchParams.get('state')!;
+    expect((await a.get(`/api/auth/google/callback?code=abc&state=${state}`)).headers.location).toBe('/');
+    expect((await a.get(`/api/auth/google/callback?code=abc&state=${state}`)).headers.location).toBe('/login?error=google_expired');
+    expect(await db.select().from(oauthStates).where(eq(oauthStates.stateHash, sha256(state)))).toHaveLength(0);
+  });
+
+  it('reports a cancelled Google screen plainly', async () => {
+    const res = await agent().get('/api/auth/google/callback?error=access_denied&state=x');
+    expect(res.headers.location).toBe('/login?error=google_cancelled');
+  });
+
+  it('an admin can unlink a Google account', async () => {
+    await createUser({ email: 'admin@example.com', role: 'admin' });
+    const u = await createUser({ email: 'tech@example.com', role: 'technician' });
+    await signInWithGoogle(good('tech@example.com'));
+    const admin = await loggedIn('admin@example.com');
+    const list = (await admin.get('/api/admin/users')).body as Array<{ id: string; googleLinked: boolean }>;
+    expect(list.find((x) => x.id === u.id)!.googleLinked).toBe(true);
+    await admin.post(`/api/admin/users/${u.id}/google-unlink`);
+    const [row] = await db.select().from(users).where(eq(users.id, u.id));
+    expect(row!.googleSub).toBeNull();
+  });
+
+  it('reports whether Google sign-in is available', async () => {
+    expect((await agent().get('/api/auth/state')).body.googleEnabled).toBe(true);
+  });
+});
+
+describe('Google sign-in not set up', () => {
+  it('hides the button and refuses to start', async () => {
+    delete process.env.GOOGLE_CLIENT_ID;
+    resetEnvCache();
+    try {
+      expect((await agent().get('/api/auth/state')).body.googleEnabled).toBe(false);
+      expect((await agent().get('/api/auth/google/start')).headers.location).toBe('/login?error=google_failed');
+    } finally {
+      process.env.GOOGLE_CLIENT_ID = CLIENT_ID;
+      resetEnvCache();
+    }
+  });
+});

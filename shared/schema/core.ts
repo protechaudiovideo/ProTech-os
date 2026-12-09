@@ -54,6 +54,8 @@ export const users = core.table(
     email: text('email').notNull(),
     name: text('name').notNull(),
     passwordHash: text('password_hash'),
+    /** Google account id ("sub"), linked on the first Google sign-in (decision D-21). */
+    googleSub: text('google_sub').unique(),
     roleId: uuid('role_id').notNull().references(() => roles.id),
     isActive: boolean('is_active').notNull().default(true),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
@@ -104,6 +106,16 @@ export const accountLinks = core.table(
   },
   (t) => [index('account_links_user_idx').on(t.userId)],
 );
+
+/** In-flight Google sign-ins: state, PKCE verifier and nonce, single use, 10 minutes. */
+export const oauthStates = core.table('oauth_states', {
+  stateHash: text('state_hash').primaryKey(),
+  codeVerifier: text('code_verifier').notNull(),
+  nonce: text('nonce').notNull(),
+  redirectUri: text('redirect_uri').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+});
 
 /** Sliding-window login throttle, kept in the database so it works across serverless instances. */
 export const loginAttempts = core.table(

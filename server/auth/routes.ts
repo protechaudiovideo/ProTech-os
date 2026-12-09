@@ -13,6 +13,7 @@ import { audit } from '../core/audit';
 import { ensureBuiltInRoles, userCount } from '../core/seed';
 import { dummyVerify, hashPassword, passwordProblem, verifyPassword } from './password';
 import { createSession, destroySession, destroyUserSessions } from './sessions';
+import { googleConfigured } from './google';
 import { clearFailures, isLocked, recordFailure } from './throttle';
 
 const email = z.string().trim().toLowerCase().email().max(254);
@@ -22,7 +23,7 @@ export function authRoutes(db: Db) {
 
   r.get('/state', async (req, res) => {
     const needsSetup = (await userCount(db)) === 0;
-    res.json({ needsSetup, setupEnabled: needsSetup && Boolean(env().SETUP_TOKEN), user: req.principal ? meJson(req.principal) : null });
+    res.json({ needsSetup, setupEnabled: needsSetup && Boolean(env().SETUP_TOKEN), googleEnabled: googleConfigured(), user: req.principal ? meJson(req.principal) : null });
   });
 
   r.get('/me', requireUser, (req, res) => {

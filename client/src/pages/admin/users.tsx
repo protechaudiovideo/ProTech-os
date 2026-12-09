@@ -17,7 +17,7 @@ import { ACCESS_LEVELS, MODULES, type AccessLevel } from '@shared/modules';
 import { PageHeader } from '../main';
 
 interface AdminUser {
-  id: string; name: string; email: string; roleId: string; roleName: string; isActive: boolean; hasPassword: boolean;
+  id: string; name: string; email: string; roleId: string; roleName: string; isActive: boolean; hasPassword: boolean; googleLinked: boolean;
   lastLoginAt: string | null; overrides: Record<string, AccessLevel>;
 }
 export interface AdminRole { id: string; key: string; name: string; isAdmin: boolean; isBuiltIn: boolean; userCount: number; permissions: Record<string, AccessLevel> }
@@ -86,7 +86,8 @@ export function UsersPage() {
                     </Select>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
-                    {!u.isActive ? <Badge variant="secondary">Deactivated</Badge> : !u.hasPassword ? <Badge variant="outline">Invited</Badge> : <Badge>Active</Badge>}
+                    {!u.isActive ? <Badge variant="secondary">Deactivated</Badge> : !u.hasPassword && !u.googleLinked ? <Badge variant="outline">Invited</Badge> : <Badge>Active</Badge>}
+                    {u.googleLinked && <Badge variant="outline" className="ml-1">Google</Badge>}
                   </TableCell>
                   <TableCell className="hidden text-sm text-muted-foreground md:table-cell">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleDateString() : '—'}</TableCell>
                   <TableCell>
@@ -95,6 +96,9 @@ export function UsersPage() {
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onSelect={() => issueLink(u)}><Link2 /> {u.hasPassword ? 'Password reset link' : 'New invite link'}</DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => setOverridesFor(u)}><SlidersHorizontal /> Custom access</DropdownMenuItem>
+                        {u.googleLinked && (
+                          <DropdownMenuItem onSelect={() => post(`/api/admin/users/${u.id}/google-unlink`).then(refresh, fail)}>Unlink Google account</DropdownMenuItem>
+                        )}
                         {u.id !== me?.id && (
                           <DropdownMenuItem onSelect={() => update.mutate({ id: u.id, isActive: !u.isActive })}>{u.isActive ? 'Deactivate' : 'Reactivate'}</DropdownMenuItem>
                         )}
