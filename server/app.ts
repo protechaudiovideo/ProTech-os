@@ -17,9 +17,11 @@ import { pipelineRoutes } from './crm/pipeline';
 import { crmAdminRoutes } from './crm/admin';
 import { customerLinkRoutes, publicCustomerRoutes } from './crm/links';
 import { intakeRoutes, publicIntakeRoutes } from './intake/routes';
+import { publicSignRoutes, signRoutes } from './sign/routes';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
+import './sign/jobs';
 
 export function createApp(db: Db) {
   const app = express();
@@ -40,9 +42,11 @@ export function createApp(db: Db) {
   app.use('/api/jobs', jobRoutes(db));
 
   const api = Router();
-  api.use(express.json({ limit: '1mb' }));
+  // 4 MB: a signer's drawn signatures arrive as images (Sign allowed 4 MB; Vercel's cap is about 4.5 MB).
+  api.use(express.json({ limit: '4mb' }));
   api.use(authenticate(db));
   api.use(sameOrigin);
+  api.use('/public/sign', publicSignRoutes(db));
   api.use('/public', publicCustomerRoutes(db), publicIntakeRoutes(db));
   api.use('/auth/google', googleRoutes(db));
   api.use('/auth', authRoutes(db));
@@ -51,6 +55,7 @@ export function createApp(db: Db) {
   api.use('/files', requireUser, fileRoutes(db));
   api.use('/agent', requireUser, agentRestRoutes(db));
   api.use('/intake', requireUser, intakeRoutes(db));
+  api.use('/sign', requireUser, signRoutes(db));
   api.use('/crm', requireUser, crmRoutes(db), pipelineRoutes(db), crmAdminRoutes(db), customerLinkRoutes(db));
   api.use('/', requireUser, coreRoutes(db));
   api.use((_req, _res, next) => next(notFound()));

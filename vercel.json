@@ -2,10 +2,28 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "express",
   "buildCommand": "npm run build:vercel",
-  "functions": { "server.ts": { "maxDuration": 300 } },
+  "functions": {
+    "server.ts": {
+      "maxDuration": 300,
+      "includeFiles": "server/assets/**"
+    }
+  },
   "crons": [
-    { "path": "/api/jobs/core-cleanup", "schedule": "17 7 * * *" },
-    { "path": "/api/jobs/dtools-sync", "schedule": "41 * * * *" },
-    { "path": "/api/jobs/crm-follow-ups", "schedule": "7 12 * * *" }
+    {
+      "path": "/api/jobs/core-cleanup",
+      "schedule": "17 7 * * *"
+    },
+    {
+      "path": "/api/jobs/dtools-sync",
+      "schedule": "41 * * * *"
+    },
+    {
+      "path": "/api/jobs/crm-follow-ups",
+      "schedule": "7 12 * * *"
+    },
+    {
+      "path": "/api/jobs/sign-worker",
+      "schedule": "* * * * *"
+    }
   ]
 }

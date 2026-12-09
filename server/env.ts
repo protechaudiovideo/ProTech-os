@@ -23,6 +23,10 @@ const schema = z.object({
   VAPID_PUBLIC_KEY: z.string().optional(),
   // 32 random bytes, base64. Encrypts secret answers (alarm codes, passwords) at rest.
   DATA_ENCRYPTION_KEY: z.string().optional(),
+  // Email (Resend). Nothing is sent unless OUTBOUND_ENABLED=true as well (plan §1).
+  RESEND_API_KEY: z.string().optional(),
+  // Gets copies of Sign's completed / voided / declined emails (Sign's ADMIN_EMAIL).
+  SIGN_NOTIFY_EMAIL: z.string().email().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),
   /** Turns on sends to outside services (push). Off unless Ben switches it on (plan §1). */
