@@ -87,6 +87,17 @@ Projects now runs inside ProTech OS at **Projects** in the sidebar (address `/jo
 - **e. Items asked about before:** comments stay bot-only (question 2); calendar lookup overwrite behaviour unchanged (3); client-supplied staging as today (4); Archived/On Hold under "Active" (5); "Taken" counts as Unstaged (6); statuses Active, Complete, On Hold, Archived (9); both CSV exports kept (10). The unused pieces (question 8) were not carried over.
 - **f. Bots.** The app's tools are on the one ProTech OS MCP endpoint as `projects_*` (Gavin's routines need the new names and a bot token with `projects:read` / `projects:write`). The four user-admin tools are gone (users are managed in ProTech OS).
 
+### 11. Inventory is in: defaults to confirm (Phase 3)
+Inventory Pro now runs inside ProTech OS at **Inventory** in the sidebar, with its own sidebar and pages kept. Say if any of these should change:
+- **a. Roles.** Inventory **manage** = the app's admin, **edit** = technician, **view** = viewer. Built-in roles: Admin manages; Project Manager and Technician edit; Virtual Assistant views. The app's admin-only actions (such as adding locations) need manage, so only Admin can do them.
+- **b. Alerts.** Low-stock, low-wire and "order placed" messages now arrive as ProTech OS notifications (the bell) for people with Inventory manage, not in Slack (D-16).
+- **c. Text-message commands (ClickSend).** Off. Replies need `OUTBOUND_ENABLED=true`, and ClickSend's incoming-text webhook can't reach ProTech OS yet because it sits behind sign-in. Keep using the Replit app for texts until we switch this over together. Gavin conflict alerts are off too.
+- **d. Item photos (open question 4).** New photos go to ProTech OS private storage. The Replit app's existing photos are on its own disk and get copied in the final data move. Do you know if production has photos worth keeping?
+- **e. Voice commands.** Need an OpenAI key (`OPENAI_API_KEY`, **you only**, a secret; the same key Proposals AI drafting can use). Vercel has no ffmpeg, so recordings go to Whisper as recorded. I couldn't test this without the key, so check voice once the key is in.
+- **f. Open questions, as built:** password reset gone (ProTech OS sign-in replaces it, Q2); search still shows reserved Projects stock (Q3); SMS rules as the code does them, 0.6 confidence and can create items (Q5); D-Tools alias import maps Model only (Q6); old `api_keys` and chat tables not carried over (Q7); Low Stock page counts devices at 0 (Q8); deductions in `flag` mode, `restore` available (Q9).
+- **g. Bots.** Tools are `inventory_*` on the one ProTech OS MCP endpoint (76 tools; the four user tools are gone). GrokBot needs a bot token with `inventory:read` / `inventory:write` (Admin → Bot tokens, GrokBot can make it if it's signed in as admin).
+- **h. Projects → Inventory deductions.** Both are now in ProTech OS, but the direct link between them isn't built yet. Deductions wait in a queue; nothing touches the live Replit Inventory. Next on my list.
+
 ## Done
 - Matching report decisions (D-22): applied on the preview.
 - Notion source (D-23) and opportunities (D-24): recorded and built.

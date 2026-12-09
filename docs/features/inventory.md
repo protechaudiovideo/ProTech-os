@@ -1,7 +1,7 @@
 # ProTech Inventory — feature list
 
 Repo `protechaudiovideo/protech-inventory` @ 64af036 · Replit app "ProTech Inventory" (replId 23ce8421-8c49-46e2-9c0e-ea3f14ebe970) · Template A
-Status: draft for Ben's review (Phase 0)
+Status: **built in ProTech OS (Phase 3)**. See "ProTech OS status" at the end.
 
 Source basis: the Replit code is the running version and wins where it differs from GitHub. The only
 behavior-relevant difference found is the Replit `.replit` file, which sets
@@ -766,3 +766,28 @@ All 80 tools from `server/mcp/tools.ts` (identical on Replit and GitHub). "Admin
 7. **Legacy `api_keys` table and `conversations`/`messages` tables.** docs/mcp.md says the legacy `api_keys` table must be preserved; the chat tables are unused. Migrate them or leave them behind?
 8. **Low-stock threshold for devices.** The Low Stock page and stats only count device/equipment at quantity 0, but Slack alerts fire at the item's low-stock threshold. Should the page also use the threshold?
 9. **Restore mode.** Production runs `flag` mode. Is restore mode (INV-082) wanted in ProTech OS, or can it be built but left off?
+
+## ProTech OS status
+
+**Where it lives.** Server: `server/inventory/` (the app's own route, storage and integration files, run on Express 4 in a sub-app mounted at `/api/inventory` by `server/inventory/index.ts`). Tables: `shared/schema/inventory.ts`, schema `inventory` (migration `0009_inventory`). Screens: `client/src/pages/inventory-app/` at `/inventory`, with the app's own sidebar kept inside the ProTech OS shell.
+
+**Changed to fit ProTech OS.**
+
+| Replit app | ProTech OS |
+| --- | --- |
+| Email/password sign-in, sign-up, forgot password, user management (INV-001 to INV-007) | ProTech OS sign-in and Admin → Users. Inventory level: manage = the app's admin, edit = technician, view = viewer (looks only; voice transcription still allowed). Open question 2 is answered by this: the unusable reset flow is gone. |
+| Own MCP server, tokens and OAuth | The one ProTech OS MCP endpoint; tools are `inventory_<name>`; the four user tools are removed. Tools call the app's routes as the bot token's owner. |
+| Slack webhook alerts (low stock, low wire, order placed) | ProTech OS notifications to everyone with Inventory **manage** (D-16). The Slack URL setting is ignored. |
+| ClickSend SMS replies | Off until `OUTBOUND_ENABLED=true`. The inbound SMS webhook and the Projects webhook (`PROJECTS_API_KEY`) sit behind ProTech OS sign-in, so outside services can't reach them yet. |
+| Gavin alert webhook and 60-second outbox timer | Not sent (needs `REPLIT_DEPLOYMENT`); alerts wait in `alert_outbox`. |
+| Item photos on local disk (`uploads/`) | ProTech OS private storage under `inventory/uploads/`; photo URLs keep the `/uploads/<file>` form. Old photos need exporting (open question 4). |
+| ffmpeg audio conversion | Vercel has no ffmpeg, so the original recording goes to Whisper unconverted (the app's own fallback). |
+| OpenAI client created at start-up | Created on first use, so the app runs without a key; voice and SMS parsing need `OPENAI_API_KEY`. |
+| Light/dark toggle | Follows the ProTech OS theme. |
+
+**Open questions, as built.** 1: all 80 tools kept except the four user-admin ones (76 tools); bots need new names and a ProTech OS token. 3, 5, 6, 8: code behaviour kept. 7: `api_keys` and chat tables not carried over. 9: `flag` mode by default, `restore` available through `PROJECT_DEDUCTION_REVERT_MODE`.
+
+**Not connected yet.** Projects → Inventory stock deductions: both modules are in ProTech OS, but the in-codebase call that replaces the HTTP webhook is not built; deductions stay queued in Projects.
+
+**Tests.** Module tests: `tests/server/inventory-module.test.ts`. Browser: `tests/e2e/inventory.spec.ts`. The app's own integration tests are not ported yet. Screenshot: `docs/parity/inventory-location-desktop.png`.
+
