@@ -116,6 +116,13 @@ Origin now runs inside ProTech OS at **Origin Calculator**, with its 134 speaker
 - **c. Bugs also in the Replit app, kept as they are unless you say:** the Dashboard shows speaker counts joined as text ("00204 speakers" instead of 6); Analytics lists speaker codes instead of names; the PDF's ⚠ ✓ ✗ symbols don't print. Fix them?
 - **d. Phase 6 note:** the 27 datasheet PDFs need copying from Replit in the final data move.
 
+### 17. Rack Builder is in (Phase 4)
+Rack Builder runs inside ProTech OS at **Rack Builder**, ported exactly as it is (your D-08: it gets reworked later, so its 12 questions are deferred). Roles: Admin manages (the app's admin), Project Managers edit (team), Technicians view: they can look, check racks and export PDFs. Things to know:
+- **AI features** (PDF extraction, AI arrange, artwork) need `OPENAI_API_KEY` (**you only**, a secret). D-Tools imports use the keys you already set.
+- **Uploads over 4.5 MB** (up to the app's 10 MB) will fail on Vercel, which caps request size. Fine for most PDFs. Say if big uploads matter and I'll route them straight to file storage the way Sign does.
+- **Bugs also in the Replit app, kept for the rework:** adding a duplicate maker + model gives a confusing error; on the Standards page, the group order says "top to bottom" but the rule reads it bottom to top.
+- **Phase 6:** its files copy from Replit storage into ProTech OS file storage in the final data move.
+
 ## Done
 - Item 14 (Dec 9): Mission Control sign-in, yes to all (D-30): ProTech OS login, a revocable device link for a TV, GrokBot pushes the same way with a bot token.
 - Item 12 (Dec 9): option B. The Replit snapshots run locally on scratch databases for the side-by-side screenshots (`docs/parity/`).
