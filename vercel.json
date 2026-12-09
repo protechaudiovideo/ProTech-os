@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "express",
+  "buildCommand": "npm run build:vercel",
+  "crons": [{ "path": "/api/jobs/core-cleanup", "schedule": "17 7 * * *" }]
+}

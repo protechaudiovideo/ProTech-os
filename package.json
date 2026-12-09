@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "tsx watch --clear-screen=false server/index.ts",
     "build": "vite build && node scripts/build-server.mjs",
-    "build:vercel": "vite build && node scripts/build-server.mjs --vercel",
+    "build:vercel": "bash scripts/vercel-build.sh",
     "start": "NODE_ENV=production node dist/server/index.mjs",
     "check": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
