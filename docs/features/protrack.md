@@ -856,3 +856,4 @@ All 35 tools, exact names (`server/mcp-tools.ts:83-119`, logic in `server/mcp-op
 10. **Naming and delivery-location rules** (Notion: name = item only; P.O. = client/company/"Business Expenses"; delivery location "Staples" or "{FirstName}'s House"; carrier packages only) are bot rules today. Should ProTech OS validate or suggest them in the form?
 11. **Storage location presets** are Locker, On-Site, Van, Ben's House; delivery-location presets are Staples, On Site, Ben's House. Keep both lists as they are?
 12. **Photo privacy.** Photos are served without login so Slack can show them. In ProTech OS (private Blob), should Slack get signed expiring links instead?
+   - **Ben, 2026-12-09:** Slack is dropped in every module; package messages become in-app and phone notifications (D-16). Photos stay private behind login.

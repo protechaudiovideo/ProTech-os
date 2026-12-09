@@ -761,7 +761,7 @@ Known MCP defect kept for parity decisions: Date fields come out as `{}` (audit 
 2. **Reports period vs payroll period.** Admin Reports use Monday-anchored two-week periods and Mon–Sun overtime; paychecks and QBO use Sunday–Saturday periods anchored 25 Oct 2026. Keep Reports as they are, or switch them to the QBO period?
    - **Ben, 2026-12-09:** Reports switch to the QuickBooks Sunday–Saturday period (D-06).
 3. **Four different overtime numbers.** Paycheck OT (Sun–Sat, after drive exclusions), Reports OT (Mon–Sun, after drive exclusions, browser time), `get_payroll_hours_summary` OT (Mon–Sun, no exclusions) and the 32 h watch (Mon–Sun, includes open shifts). All are kept as listed. Confirm that only paycheck OT is used for pay.
-   - **Ben, 2026-12-09:** Ben asked what this means; explained on 2026-12-09, awaiting his answer.
+   - **Ben, 2026-12-09:** One rule everywhere: overtime is any time over 40 hours in a Sunday–Saturday week, after the drive-time rule (D-11, D-12). Reports, timesheet, the bots' hours summary and the 32-hour warning all use it.
 4. **Automated Wise send.** The API route that sends money through Wise is not used by the screen (which opens wise.com with totalPay + fee). Port it, or drop it? If kept, its amount rule (employee receives totalPay − fee) conflicts with the SOP.
 5. **Technicians deleting their own entries.** The server allows a technician to delete their own time entries without approval (no screen offers it). Keep or restrict to admins?
 6. **Rejection reasons.** The Requests page says the reason "will be shared with the technician", but techs only ever see pending requests. Should My Requests show recent approved/rejected items?

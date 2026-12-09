@@ -8,20 +8,29 @@ Ben's answers to Phase 0 questions. Each decision is also noted under the matchi
 | --- | --- | --- | --- |
 | D-01 | Fieldline (proposals) | Labor rates are editable data, not fixed from the SOPs. Admins can create several named labor rates. | **New feature:** a labor-rate list in proposals settings (create, edit, retire). A proposal or line picks a rate, and existing proposals keep the rate they were priced with. Replaces the hardcoded $125/h default. |
 | D-02 | Fieldline | Payment options are created by the team with any percentages. | **New feature:** a list of named payment options (milestones and percentages totalling 100%). A proposal picks one and can still be adjusted. No built-in 30/30/30/10 and no SOP guard. |
-| D-03 | Fieldline | Service plans are created and edited in Fieldline. | **New feature:** a service-plan library (name, description, price, terms) that proposals pick from. Nothing is taken from the SOPs. *Still to confirm:* monthly price, annual price, or both. |
-| D-04 | Intake Form | Intakes are saved to a secure database, not just the browser. | **New feature:** submissions are stored in ProTech OS. Sensitive answers (alarm and lock codes, Wi-Fi and account passwords) are encrypted at rest and visible only to allowed roles. *Still open:* staff-only or also a client link, and how to recover intakes saved in browsers today. |
+| D-03 | Fieldline | Service plans are created and edited in Fieldline. | **New feature:** a service-plan library (name, description, price, terms) that proposals pick from. Nothing is taken from the SOPs. Each plan has a monthly and an annual price (D-17). |
+| D-04 | Intake Form | Intakes are saved to a secure database, not just the browser. | **New feature:** submissions are stored in ProTech OS. Sensitive answers (alarm and lock codes, Wi-Fi and account passwords) are encrypted at rest and visible only to allowed roles. See D-15. |
 | D-05 | Sign | ProTech Sign has never signed a real contract. It is being built to replace a paid DocuSign-type service. | No legal evidence to migrate; production rows are test data. The consent-wording fix (A-SGN-01) can be made freely. |
 | D-06 | Timeclock | Reports use the QuickBooks Sunday–Saturday period. | Change: Admin Reports move from Monday-anchored to Sun–Sat periods (A-TCK-16 picked). TCK-053 and the reports features update accordingly. |
 | D-07 | All apps | ProTech OS login replaces every public self sign-up. | No sign-up pages in Projects, ProTrack, Timeclock, Origin or KGEAR. Admins add users. Origin and KGEAR "dealer" accounts are not carried over. |
 | D-08 | Rack Builder | Rack Builder needs serious rework later. | Ported as it is for now (Phase 4). Its open questions are deferred to that rework, which joins the "Later" list. |
 | D-09 | Auto SMS | Text wording and date format can stay as they are. | No change. |
-| D-10 | Timeclock | Notifications should be built into ProTech OS instead of Slack. | **New feature:** ProTech OS notifications for Timeclock events (overtime watch, reminders, clock events, approvals). Timeclock's Slack integration is not ported. *Still open:* in-app only or also phone push, and whether other modules (Inventory, ProTrack, Projects) also move off Slack. |
+| D-10 | Timeclock | Notifications should be built into ProTech OS instead of Slack. | **New feature:** ProTech OS notifications for Timeclock events (overtime watch, reminders, clock events, approvals). Timeclock's Slack integration is not ported. Extended to every module, with phone push, in D-16. |
+
+### Follow-up answers (same day)
+
+| ID | Area | Decision | Effect on the build |
+| --- | --- | --- | --- |
+| D-11 | Timeclock | Drive time: the first 45 minutes of the drive to the job site in the morning and the first 45 minutes of the drive home are unpaid. Drives between jobs are paid. This applies across the board. | This is already the paycheck rule (TCK-100, per-worker allowance defaulting to 45 minutes). Every other hours figure must use it too: timesheet, Reports, the bots' hours summary (TCK-107 today counts all drive time) and the 32-hour warning. |
+| D-12 | Timeclock | Overtime is any time over 40 hours in a week. | One rule everywhere: hours over 40 in a Sunday–Saturday week, after the drive-time rule. The four different overtime numbers become one. The 32-hour warning uses the same rule and also counts the shift in progress. Paid leave still does not count toward the 40. |
+| D-13 | Origin | Fix the amp load labels so they make sense. | One scale on screen, in the PDF and in the rules doc: the calculator's own cutoffs (90%+ Risk, 85%+ High, 80%+ Above target, 30%+ Optimal, below Oversized), which match how it picks amps. |
+| D-14 | Origin | Roles decide who can open Origin; drop the permission switches. | The five unenforced switches and Origin's own role-permission editor are not ported. ProTech OS roles (view/edit/manage) control the module. Resolves A-ORG-03. |
+| D-15 | Intake Form | Both staff and clients fill it in. No intakes have been saved yet. | Staff fill it in inside ProTech OS. Clients use a public link, and their answers go to the same secure store (D-04). Nothing to recover or migrate. |
+| D-16 | Notifications (all modules) | Everything moves off Slack. Notifications are in the app and pushed to phones; an iOS app comes later. | **New feature:** a ProTech OS notification centre with phone push. Built now on web push (works for an app saved to an iPhone home screen), with a native iOS app able to plug in later. Every Slack message in Projects, ProTrack, Inventory, Timeclock and the other modules becomes a notification with the same trigger and content. Slack buttons (snooze, day off, clock out now) become actions in the app. No Slack integration is ported. |
+| D-17 | Fieldline | Service plans have both a monthly and an annual price. | Each plan in the service-plan library (D-03) stores both prices. |
 
 ## Still waiting on Ben
 
-- **Timeclock overtime numbers** (timeclock.md Q3): explained 2026-12-09.
-- **Origin load-status scale and permission switches** (origin-calculator.md Q1–2): explained 2026-12-09.
-- **Intake Form:** staff-only or client link; recovering today's browser-only intakes.
-- **Notifications:** in-app only or phone push too; Slack for the other modules.
-- **Service plans:** monthly, annual or both prices.
-- The remaining open questions in each feature file, and which audit items to pick (`audit.md`).
+- Approval of each feature list (or corrections).
+- Which audit items to pick (`audit.md`; section 3 has the 52 to decide before Phase 1).
+- The remaining open questions in each feature file.

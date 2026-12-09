@@ -574,9 +574,9 @@ None. The app has no MCP endpoint.
 ## Open questions for Ben
 
 1. Status scale: the engine and gauge use ≥ 90 risk / ≥ 85 high / ≥ 80 above target / ≥ 30 optimal; CALCULATOR_RULES.md §5 and the PDF use > 95 risk / > 85 high / ≥ 60 optimal / ≥ 30 safe. Which is correct? (Port keeps both as they are unless told.)
-   - **Ben, 2026-12-09:** Ben asked what this means; explained on 2026-12-09, awaiting his answer.
+   - **Ben, 2026-12-09:** Use one load scale everywhere, so screen and PDF agree. We use the calculator's own cutoffs, which match how it picks amps (D-13).
 2. Permissions `project_builder`, `save_load_projects`, `pdf_export`, `project_sharing`, `speaker_datasheets` are shown in Settings but never enforced. In ProTech OS should these become real per-role checks, or be dropped in favor of OS roles?
-   - **Ben, 2026-12-09:** Ben asked what this means; explained on 2026-12-09, awaiting his answer.
+   - **Ben, 2026-12-09:** Drop the switches. ProTech OS roles decide who can open Origin (D-14).
 3. `/database` needs the `database` permission, which only Super Admin has by default (not Admin), while replit.md says the Database page is open to everyone. Which is intended?
 4. The Project Builder never sends `requireDante: true` or `optimizeFor: "consolidation"`; Dante is only a per-amp swap. Keep that, or expose the switches?
 5. Shared links recalculate without the Lo-Z wattage override and the 100ft+ flag, so a shared rack can differ from the owner's. Fix in the new module?

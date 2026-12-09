@@ -28,9 +28,10 @@ ProTech OS is one CRM for ProTech Audio & Video, built around the customer. It b
 | Look | protechaudiovideo.com colors and feel; light and dark mode; Mobbin for the shell if the paid plan is added |
 | Repos | New `protech-os` repo; the current one is renamed `protech-os-replit` |
 | Proposal settings (2026-12-09) | Labor rates, payment options (any percentages) and service plans are created and edited in the proposals module; nothing is fixed from the SOPs |
-| Intake form (2026-12-09) | Submissions are stored in a secure ProTech OS database, not only in the browser |
-| Notifications (2026-12-09) | Timeclock notifications are built into ProTech OS instead of Slack |
+| Intake form (2026-12-09) | Staff and clients (by link) fill it in; submissions are stored in a secure ProTech OS database |
+| Notifications (2026-12-09) | Every module's notifications are in the app with phone push (iOS app later); nothing goes through Slack |
 | Sign-up (2026-12-09) | No public sign-up in any module; ProTech OS login only |
+| Time rules (2026-12-09) | First 45 min of the drive to the site and of the drive home are unpaid; overtime is anything over 40 h in a Sunday–Saturday week; the same rules in every report, paycheck and bot answer |
 | Later (after the build) | Redesign Account Balances (unreliable today) and ProTrack's email checking; rework Rack Builder; a customer portal |
 
 ## 3. CRM model and job lifecycle
@@ -93,7 +94,7 @@ The old Replit "ProTech OS" never had the apps' code (its notes say "awaiting so
 - **Access control:** roles → permissions per module (view / edit / manage); per-user overrides; admins create roles. Checked on the server for every request, not just hidden in the menu.
 - **Customer links:** one revocable link per customer, signed and replaceable; shows proposals and signatures; public intake and quote forms stay open.
 - **GrokBot:** one MCP endpoint plus a REST mirror, with a GrokBot token limited by scope. The existing MCP tools of Projects, ProTrack, Inventory and Timeclock keep their names and behavior under module prefixes, so GrokBot's routines move over by changing the URL and token.
-- **Background jobs:** Vercel Schedules (Auto SMS every 10 minutes, ProTrack email checks, any nightly syncs). Files in Vercel Blob (private). Email through Resend, texts through ClickSend.
+- **Background jobs:** Vercel Schedules (Auto SMS every 10 minutes, ProTrack email checks, any nightly syncs). Files in Vercel Blob (private). Email through Resend, texts through ClickSend, team notifications in the app with phone push (no Slack).
 - **Replit replacements:** Google Calendar/Gmail through ProTech's own Google OAuth app; Replit file storage → Vercel Blob; Replit login → ProTech OS login; Playwright scraping → a Railway worker if still needed.
 
 ## 6. Build phases
@@ -142,7 +143,7 @@ Open point for Phase 0: how to read Replit file storage from outside Replit (lik
 - [ ] **Brand:** logo files (SVG or PNG) and confirmation that protechaudiovideo.com is the color source.
 - [ ] **Mobbin (optional):** paid plan, if Mobbin should guide the shell design.
 - [ ] **Before Phase 6:** the 12 production database addresses (section 8).
-- [ ] **When each module goes live:** provider keys in Vercel (ClickSend, Slack webhooks, Google OAuth for Gmail/Calendar, OpenAI, Resend, QuickBooks, Plaid, carrier APIs, JustCall).
+- [ ] **When each module goes live:** provider keys in Vercel (ClickSend, Google OAuth for Gmail/Calendar, OpenAI, Resend, QuickBooks, Plaid, carrier APIs, JustCall).
 
 ## 10. How to run the build
 
