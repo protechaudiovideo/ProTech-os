@@ -15,7 +15,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  // Sign uploads go from the browser straight to private Vercel Blob (client upload).
+  "connect-src 'self' https://vercel.com/api/blob/ https://blob.vercel-storage.com",
   "worker-src 'self'",
   "manifest-src 'self'",
   "frame-ancestors 'none'",
