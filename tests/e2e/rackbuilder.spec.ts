@@ -87,7 +87,7 @@ test('RCK-011: an unreadable browser draft opens a blank rack and keeps a copy',
   await login(page, 'pm@e2e.test');
   await page.evaluate(() => localStorage.setItem('protech.rackbuilder.draft.v1', JSON.stringify({ hello: 'world' })));
   await page.goto('/rack-builder/editor');
-  await expect(page.getByText('Draft not restored')).toBeVisible();
+  await expect(page.getByText('Draft not restored').first()).toBeVisible();
   await expect(page.getByTestId('text-rack-name')).toHaveText('Untitled rack');
   expect(await page.evaluate(() => localStorage.getItem('protech.rackbuilder.draft.v1.unreadable'))).toBe('{"hello":"world"}');
 });
