@@ -34,6 +34,7 @@ Ben's answers to Phase 0 questions. Each decision is also noted under the matchi
 | ID | Decision |
 | --- | --- |
 | D-18 | Ben approved all 13 feature lists as the parity baseline. Feature IDs are now fixed; later changes are recorded here. |
-| D-19 | Ben picked **all of `audit.md` section 3** (52 items). Each is built into the module it belongs to. Phase 1 covers the shared ones: ProTech OS login with no public sign-up, roles checked on the server, scheduled jobs instead of in-process timers, secrets only in settings, private file storage, and recording who made each change. Other audit items are ported as they behave today unless Ben picks them later. |
+| D-19 | Ben picked **all of `audit.md` section 3** (52 items). Each is built into the module it belongs to. Phase 1 covers the shared ones: ProTech OS login with no public sign-up, roles checked on the server, scheduled jobs instead of in-process timers, secrets only in settings, private file storage, and recording who made each change. See D-20 for the rest of the audit. |
+| D-20 | Ben picked **option A** in `audit-to-pick.md`: the 191 items marked ✓ (every bug plus every small, low-risk fix). The other 42 audit items are ported as they behave today. |
 
 Open questions in the feature files that are still unanswered are settled when their module is built. Each is either asked then, or ported as it behaves today.
