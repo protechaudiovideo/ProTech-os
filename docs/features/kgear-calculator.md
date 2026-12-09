@@ -1,7 +1,7 @@
 # KGEAR Calculator — feature list
 
 Repo `protechaudiovideo/protech-kgear-calculator` @ be66bd4 · Replit app "KGEAR Calculator" (replId c17ca430-ca63-4470-91b5-3b3a1c38e0f2) · Template B
-Status: draft for Ben's review (Phase 0)
+Status: **built in ProTech OS (Phase 4).** See "ProTech OS status" below.
 
 Source basis: Replit current code. The engine, all routes and the calculator page match the GitHub snapshot. The one code difference is the default admin seeding in `lib/db.ts` (Replit hardcodes a password; GitHub reads `ADMIN_SEED_PASSWORD`), see `phase0/diff-kgear-calculator.md`. Replit wins: on Replit the default admin is created with a fixed password. Paths: `api/` = `artifacts/api-server/src/`, `web/` = `artifacts/speaker-calc/src/`.
 
@@ -266,3 +266,75 @@ None.
 6. Amp watts are "peak" figures (125 W peak @ 4 Ω etc.) compared against speaker power handling. Confirm this is the matching-table method and not RMS.
 </content>
 </invoke>
+
+## ProTech OS status
+
+Built as a native module (like Sign and Intake). Where it lives:
+- Server: `server/kgear/engine.ts` (the app's `kgear-engine.ts`, **byte for byte**: same SHA-256), `server/kgear/routes.ts` (`/api/kgear/...`), `server/kgear/tools.ts` (agent tools).
+- Data: `shared/schema/kgear.ts`, Postgres schema `kgear`, table `projects` with the app's column names (`id`, `user_id`, `name`, `data`, `created_at`, `updated_at`); migration `migrations/0011_kgear.sql`.
+- Page: `client/src/pages/kgear/calculator.tsx` at `/kgear` (one page, so no section tabs), with `kgear-data.ts`, `api.ts` and `csv.ts` beside it. The page is the app's own file with the changes below; it can be diffed against `artifacts/speaker-calc/src/pages/calculator.tsx`.
+- Same-data comparison: `scripts/kgear-golden.ts` ran the Replit app's own engine (repo @ be66bd4) on 1,312 cases and saved the answers in `tests/server/fixtures/kgear-golden.json`: every amplifier × speaker × application type (504), every speaker × 6 counts × application type (756, full answers checked by digest), and 52 projects (12 hand-made, including two above 500,000 combinations that take the greedy fallback, plus 40 seeded random ones). ProTech OS gives the same answers, through the engine and through the API.
+
+Access (ProTech OS roles): admin manage, project manager edit, technician view, virtual assistant none. "View" can use the calculator; saving, renaming and deleting saved projects need "edit".
+
+| Area | In ProTech OS |
+| --- | --- |
+| KGR-001–018 | Same engine file, same catalog, same endpoints under `/api/kgear` with the same query names, input cleaning and error messages. They now need a ProTech OS login and KGEAR access (the app let guests calculate). |
+| KGR-011, KGR-012 | Kept for GrokBot (open question 5, default): also the agent tools `kgear_match` and `kgear_recommend` on the ProTech OS MCP endpoint (read-only; scope `kgear:read` and a user with KGEAR access). |
+| KGR-019–022 | Same Project Builder page, layout and wording. The app's header (KGEAR logo, Settings link, user name, Sign In/Out) is replaced by the ProTech OS shell. Colours follow the ProTech theme; the status colours (green/amber/red) keep the app's dark-mode look and gain a light-mode version. The CSV text is built by `csv.ts`, unchanged. |
+| KGR-023 | Same Save / Save As / New / Load / Delete, now at `/api/kgear/projects`. People with KGEAR "view" (technicians) see "Your KGEAR access lets you calculate but not save or load projects." where guests saw "Sign in or create an account to save and load projects." Saves are recorded in the ProTech OS audit log. |
+| KGR-024 | Same: each person sees and changes only their own saved projects (now tied to their ProTech OS user). |
+| KGR-025, KGR-026, KGR-027 | Replaced by ProTech OS login (D-07: no self sign-up, no app password reset). |
+| KGR-028 | Replaced by ProTech OS roles (admin/dealer are gone). |
+| KGR-029 | Dropped: no seeded default admin (A-KGR-01). |
+| KGR-030 | Replaced by ProTech OS user admin (`/admin/users`). |
+| KGR-031 | Not ported: the welcome and reset emails belonged to sign-up and password reset, which ProTech OS replaces. Nothing is emailed. |
+| KGR-032 | Replaced by ProTech OS's `/api/health`. |
+| KGR-033 | Replaced: same-origin ProTech OS API (no open CORS) and a Drizzle migration instead of start-up `CREATE TABLE`. |
+
+Ported as-is (Ben hasn't answered; the app's behaviour today): open question 1 (no "overpowered" flag, range maximum unused), 2 (70V/100V speakers not matched), 3 (catalog stays in code, no prices), 5 (`/match` and `/recommend` kept, as GrokBot tools), 6 (peak watts compared with speaker power handling). Audit items not picked are ported unchanged, including A-KGR-08 (greedy fallback is silent), A-KGR-09 (zones with the same name and type merge into one result card), A-KGR-12 (counts saved as text).
+
+Bugs in the app, ported unchanged for Ben to decide:
+- A-KGR-09, as above.
+- On a phone, a speaker row holding a long name such as "GC6T 70V / 100V transformer" is wider than the screen, so its ✕ (remove row) button sits off the right edge. The Replit app's page has the same layout and does the same.
+- `POST /api/kgear/project` with a zone that is `null` (not something the page sends) answers 500 instead of 400.
+
+### Feature → test map
+
+Server tests: `tests/server/kgear.test.ts` ("server"). Browser tests: `tests/e2e/kgear.spec.ts` ("browser", desktop and phone). Every feature has a passing test or is listed as replaced.
+
+| Feature | Test |
+| --- | --- |
+| KGR-001 Amplifier catalog | server: is the Replit app's kgear-engine.ts byte for byte; the same catalog…; catalog endpoints… (`/amplifiers` equals the app's list) |
+| KGR-002 Speaker catalog | server: the same catalog (21 speakers by category, switchable impedances); catalog endpoints… |
+| KGR-003 Public speaker list hides impedance numbers | server: catalog endpoints; the speaker list hides impedance numbers |
+| KGR-004 Application types and power targets | server: the same catalog (ranges and order); catalog endpoints…; /match … falls back to bar-restaurant; POST /project cleans its input (unknown type → bar) |
+| KGR-005 Max speakers per channel | server: every amplifier × speaker × application type matches (504 cases); speakers per channel = speaker Ω ÷ 4 Ω |
+| KGR-006 Power per speaker | server: 504 cases; power per speaker and the recommended count (GA43 + GH8) |
+| KGR-007 Recommended speakers per channel | server: 504 cases; power per speaker and the recommended count (incl. no recommendation) |
+| KGR-008 Match status | server: status at the boundaries; 504 cases (only optimal / not-full-power / not-recommended appear) |
+| KGR-009 Selectable-impedance speakers | server: switchable speakers are tried at each setting, best status first; 504 cases |
+| KGR-010 70V/100V speakers are not matched | server: 70V/100V speakers are not matched; browser: 70V speakers are warned and nothing can be matched |
+| KGR-011 Single match endpoint | server: /match checks its inputs…; agent tools: kgear_match… |
+| KGR-012 Recommend endpoint | server: every speaker × count × application type recommends the same (756 cases); /recommend checks the count; agent tools: kgear_recommend… |
+| KGR-013 Project calculation endpoint and input cleaning | server: POST /project cleans its input the app's way |
+| KGR-014 Candidate options per speaker group | server: the same projects (52); the API gives the golden answer for every project case |
+| KGR-015 Minimum total amplifiers | server: the same projects (52, exhaustive search) + API |
+| KGR-016 Greedy fallback | server: the same projects (two cases above 500,000 combinations) + API |
+| KGR-017 Packing channels into amp units | server: the same projects (spill across units, shared units) + API; browser: build zones… (Amplifier Rack) |
+| KGR-018 Result: zones, summary, shopping list | server: the same projects + API; browser: build zones… (tiles, zone breakdown, shopping list) |
+| KGR-019 Zone and speaker editing | browser: build zones, calculate… (defaults, add/remove zone and rows, grouped speaker list, edits clear the result) |
+| KGR-020 Calculate | browser: build zones, calculate… (disabled until a row is complete); 70V speakers are warned… (no-match message) |
+| KGR-021 Results display | browser: build zones, calculate… (desktop + phone) |
+| KGR-022 CSV export | server: CSV export text (exact text, quoting); browser: build zones… (download name and content) |
+| KGR-023 Save, Save As, New, Load, Delete | server: save, update, list (newest first), delete; checks the name and id like the app; browser: save, save as, load, new and delete projects |
+| KGR-024 Projects are private | server: each person sees and changes only their own projects |
+| KGR-025 Sign up (replaced: no self sign-up, D-07) | server: needs a login and KGEAR access… (the app's auth routes are 404) |
+| KGR-026 Sign in, sign out (replaced: ProTech OS login) | server: needs a login and KGEAR access (401 signed out) |
+| KGR-027 Forgot / reset password (replaced: ProTech OS login) | server: needs a login… (the app's auth routes are 404) |
+| KGR-028 Two roles (replaced: ProTech OS roles) | server: needs a login and KGEAR access; saving needs edit; agent tools need the kgear:read scope and a user with KGEAR access; browser: technicians calculate but cannot save; virtual assistants have no KGEAR |
+| KGR-029 Default admin (dropped, A-KGR-01) | — (nothing seeded) |
+| KGR-030 User management (replaced: ProTech OS user admin) | server: needs a login… (`/api/kgear/admin/users` is 404); ProTech OS user admin has its own tests |
+| KGR-031 Welcome and reset emails (not ported: their flows are replaced) | — |
+| KGR-032 Health check (replaced: `/api/health`) | server: health check |
+| KGR-033 CORS and start-up tables (replaced) | server: cross-site writes are refused; the migration runs in every test run |
