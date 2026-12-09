@@ -779,7 +779,7 @@ All 80 tools from `server/mcp/tools.ts` (identical on Replit and GitHub). "Admin
 | Own MCP server, tokens and OAuth | The one ProTech OS MCP endpoint; tools are `inventory_<name>`; the four user tools are removed. Tools call the app's routes as the bot token's owner. |
 | Slack webhook alerts (low stock, low wire, order placed) | ProTech OS notifications to everyone with Inventory **manage** (D-16). The Slack URL setting is ignored. |
 | ClickSend SMS replies | Off until `OUTBOUND_ENABLED=true`. The inbound SMS webhook and the Projects webhook (`PROJECTS_API_KEY`) sit behind ProTech OS sign-in, so outside services can't reach them yet. |
-| Gavin alert webhook and 60-second outbox timer | Not sent (needs `REPLIT_DEPLOYMENT`); alerts wait in `alert_outbox`. |
+| Gavin alert webhook and 60-second outbox timer | Alerts wait in `alert_outbox` until `OUTBOUND_ENABLED=true` (only a local test receiver is ever posted to before that). The app had sent whenever the webhook URL was set. |
 | Item photos on local disk (`uploads/`) | ProTech OS private storage under `inventory/uploads/`; photo URLs keep the `/uploads/<file>` form. Old photos need exporting (open question 4). |
 | ffmpeg audio conversion | Vercel has no ffmpeg, so the original recording goes to Whisper unconverted (the app's own fallback). |
 | OpenAI client created at start-up | Created on first use, so the app runs without a key; voice and SMS parsing need `OPENAI_API_KEY`. |
@@ -789,5 +789,5 @@ All 80 tools from `server/mcp/tools.ts` (identical on Replit and GitHub). "Admin
 
 **Projects → Inventory.** The Projects module's outbox delivers stock events to this module's own receiver over a private 127.0.0.1 server with a per-process key (`server/inventory/projects-link.ts`, job `projects-inventory-sync` every minute), and reads reserved-stock notes the same way. Nothing calls the Replit apps. `PROJECTS_API_KEY` still works for the Replit Projects app if it is set. Locking fix: Drizzle writes `FOR UPDATE OF "inventory"."items"`, which Postgres refuses, so `integrations/project-deductions.ts` locks by the bare table name.
 
-**Tests.** Module tests: `tests/server/inventory-module.test.ts` (roles, items, alerts, tools, and a Projects item moving to the van taking stock out once). Browser: `tests/e2e/inventory.spec.ts`. The app's own integration tests are not ported yet. Screenshot: `docs/parity/inventory-location-desktop.png`.
+**Tests.** Module tests: `tests/server/inventory-module.test.ts` (roles, items, alerts, tools, a Projects item moving to the van taking stock out once, Gavin alerts held while outbound is off). The app's four integration scripts, ported: `tests/server/inventory/` (25 tests: deductions, restores, Projects link, reserved items). Browser: `tests/e2e/inventory.spec.ts`. Screenshot: `docs/parity/inventory-location-desktop.png`.
 

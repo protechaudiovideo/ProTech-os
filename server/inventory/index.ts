@@ -3,7 +3,7 @@
 //  - view → the app's viewer (reads; the three voice "parse" helpers too); edit → technician; manage → admin
 //  - the app's sign-in, password reset, user admin and own /mcp are ProTech OS's (D-07, plan §5)
 //  - outbound messages stay off: Slack alerts become ProTech OS notifications (D-16), ClickSend replies wait
-//    for OUTBOUND_ENABLED, Gavin alerts are never sent from here, and nothing calls the live Replit apps
+//    for OUTBOUND_ENABLED, Gavin alerts stay queued until OUTBOUND_ENABLED too, and nothing calls the live Replit apps
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { type NextFunction, type Request, type Response, Router } from "express";

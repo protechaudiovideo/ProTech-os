@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { and, asc, eq, inArray, lte } from "drizzle-orm";
 import { alertOutbox as outbox, auditLogs } from "@shared/schema/inventory";
 import { db } from "../db";
+import { outboundEnabled } from "../../env";
 import { plainLabel } from "./reserved-conflict-presentation";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -112,6 +113,11 @@ async function postAlert(alert: AlertMessage, webhookUrl: string, secret: string
   }
 }
 
+function mayPost(url: string): boolean {
+  if (outboundEnabled()) return true;
+  try { return isLoopback(new URL(url)); } catch { return false; }
+}
+
 export async function sendTestGavinAlert() {
   const url = process.env.GAVIN_ALERT_WEBHOOK_URL?.trim();
   const notConfigured = { status: "skipped", reason: "webhook_not_configured" } as const;
@@ -119,14 +125,8 @@ export async function sendTestGavinAlert() {
   const secret = process.env.GAVIN_ALERT_WEBHOOK_SECRET;
   if (!secret?.trim()) return notConfigured;
 
-  const published = process.env.NODE_ENV === "production" && process.env.REPLIT_DEPLOYMENT === "1";
-  if (!published) {
-    try {
-      if (!isLoopback(new URL(url))) return { status: "skipped", reason: "local_mock_only" } as const;
-    } catch {
-      return { status: "skipped", reason: "local_mock_only" } as const;
-    }
-  }
+  // ProTech OS: nothing leaves until Ben switches outbound on (plan §1); a local test receiver is always allowed.
+  if (!mayPost(url)) return { status: "skipped", reason: "local_mock_only" } as const;
 
   const flagId = `TEST-${Date.now()}`;
   const text = "TEST ALERT, not a real conflict: Inventory is verifying the Gavin alert connection.";
@@ -158,6 +158,8 @@ export async function deliverDueGavinAlerts() {
   if (!url) return;
   const secret = process.env.GAVIN_ALERT_WEBHOOK_SECRET;
   if (!secret?.trim()) return;
+  // ProTech OS: alerts stay queued until outbound is switched on (plan §1); a local test receiver is always allowed.
+  if (!mayPost(url)) return;
   for (let i = 0; i < BATCH_SIZE; i++) {
     const alert = await claimNext();
     if (alert === null) return;

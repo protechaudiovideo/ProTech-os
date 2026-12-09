@@ -100,4 +100,23 @@ describe('Inventory module', () => {
     expect(await runProjectsInventorySync()).toMatch(/^0 stock event/);
     expect((await pm.get(`/api/inventory/items/${stock.body.id}`)).body.quantity).toBe(3);
   });
+
+  it('keeps Gavin alerts queued while outbound is off (plan §1)', async () => {
+    const { sendTestGavinAlert, deliverDueGavinAlerts } = await import('../../server/inventory/integrations/gavin-alert-outbox');
+    const saved = { url: process.env.GAVIN_ALERT_WEBHOOK_URL, secret: process.env.GAVIN_ALERT_WEBHOOK_SECRET, fetch: globalThis.fetch };
+    const calls: string[] = [];
+    process.env.GAVIN_ALERT_WEBHOOK_URL = 'https://gavin.example.com/hook';
+    process.env.GAVIN_ALERT_WEBHOOK_SECRET = 'test-only';
+    globalThis.fetch = (async (url: string | URL) => { calls.push(String(url)); return new Response('{}'); }) as typeof fetch;
+    try {
+      expect(await sendTestGavinAlert()).toMatchObject({ status: 'skipped' });
+      await deliverDueGavinAlerts();
+      expect(calls).toEqual([]);
+    } finally {
+      globalThis.fetch = saved.fetch;
+      if (saved.url === undefined) delete process.env.GAVIN_ALERT_WEBHOOK_URL; else process.env.GAVIN_ALERT_WEBHOOK_URL = saved.url;
+      if (saved.secret === undefined) delete process.env.GAVIN_ALERT_WEBHOOK_SECRET; else process.env.GAVIN_ALERT_WEBHOOK_SECRET = saved.secret;
+    }
+  });
 });
+

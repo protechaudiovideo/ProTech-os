@@ -12,7 +12,7 @@ Status on 2026-12-09, branch `claude/phase-3`, Vercel preview. **Not passed yet.
 | Sign (57) | Sign | Yes: Blob upload, PDF preview, send flow | Yes | The app's 11-point matrix plus 17 server and 2 browser tests; map not written | Not done |
 | Proposals / Fieldline (81) | Proposals | Yes: all five sections load | Yes | Fieldline's own 167 tests plus 7 module and 3 browser tests; partly mapped | ProTech OS screenshots only (`docs/parity/proposals/`) |
 | Projects (125) | Projects (`/jobs`) | Yes: list loads, D-Tools import job hourly | Yes | The app's own unit tests plus 3 module and 2 browser tests; its integration tests not ported | ProTech OS screenshot only |
-| Inventory (93) | Inventory | Yes: locations and folders load | Yes | 4 module and 2 browser tests; the app's 4 integration test scripts being ported now | ProTech OS screenshot only (`docs/parity/inventory-location-desktop.png`) |
+| Inventory (93) | Inventory | Yes: locations and folders load | Yes | The app's 4 integration scripts ported (25 tests), 5 module and 2 browser tests; map not written | ProTech OS screenshot only (`docs/parity/inventory-location-desktop.png`) |
 
 Every push runs the server suite (383 passing, 1 skipped) and the browser suite on desktop and phone (46 passing).
 
@@ -25,6 +25,7 @@ Every push runs the server suite (383 passing, 1 skipped) and the browser suite 
 | Proposals compare view called the wrong address; level check read the wrong field | Fixed, with tests |
 | Projects and Inventory lost the request's query string under Express 5 | Fixed in both bridges |
 | Inventory start-up clean-up used table names without the `inventory.` schema | Qualified |
+| Gavin conflict alerts were gated only by their webhook settings, not by the outbound switch | Held until `OUTBOUND_ENABLED=true`, with a test |
 | **Projects → Inventory stock deductions would all have failed**: Drizzle writes `FOR UPDATE OF "inventory"."items"`, which Postgres refuses | Lock by the bare table name; end-to-end test added |
 
 ## Connected inside ProTech OS
@@ -35,6 +36,6 @@ Every push runs the server suite (383 passing, 1 skipped) and the browser suite 
 ## Still to do before this exit passes
 
 1. A feature → test table in each feature list, closing any feature without a test.
-2. Port the remaining app test suites (Inventory now in progress; Projects integration tests next).
+2. Port the remaining app test suites (Inventory done; Projects integration tests in progress).
 3. Side-by-side screenshots for Sign, Proposals, Projects and Inventory. These apps need a sign-in, so Ben picks the way (`docs/attention.md` item 12).
 4. Ben's answers on `docs/attention.md` items 6–12.
