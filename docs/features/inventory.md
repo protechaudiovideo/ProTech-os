@@ -4,9 +4,12 @@ Repo `protechaudiovideo/protech-inventory` @ 64af036 · Replit app "ProTech Inve
 Status: draft for Ben's review (Phase 0)
 
 Source basis: the Replit code is the running version and wins where it differs from GitHub. The only
-difference found is the Replit `.replit` file, which sets `PROJECT_DEDUCTION_REVERT_MODE = "flag"` for
-the published app (see INV-075). Two large files (`server/routes.ts`, `client/src/pages/location.tsx`)
-are over the Replit reader's 100 KB limit. They are described from the GitHub copy (see the diff report).
+behavior-relevant difference found is the Replit `.replit` file, which sets
+`PROJECT_DEDUCTION_REVERT_MODE = "flag"` for the published app (see INV-075); the other two differences
+(`.gitignore`, a redacted dev-only fallback in `server/session-config.ts`) come from the snapshot process.
+Two large files (`server/routes.ts`, `client/src/pages/location.tsx`) are over the Replit reader's 100 KB
+limit and some client files were not compared because of rate limits; they are described from the GitHub
+copy (see the Phase 0 diff report).
 
 ## Summary
 
@@ -308,7 +311,7 @@ app reserves, moves and deducts stock through API-key webhooks.
 ### Search and browsing
 
 #### INV-037 Smart search
-- **What:** Search names, barcodes, tags, folder and group names (database ILIKE), then rank: name 10, barcode 8, tags 7, group/variant 5, folder/location 4, wire notes 2; exact 100, starts-with 80, prefix 60, acronym 50, tag-exact 45, contains 20 (min 3 chars); top 50.
+- **What:** Search names, barcodes, tags, folder and group names (database ILIKE), then rank: name 10, barcode 8, tags 7, group/variant 5, folder/location 4, wire notes 2; exact 100, starts-with 80, prefix 60, acronym 50, tag-exact 45, contains 20 (min 3 chars); queries of 1–2 characters keep only real matches; ties sort by name; top 50.
 - **Why:** attached prompt "Improve Search Accuracy/Relevance" (Replit `attached_assets`); weights in `server/search-scoring.ts:19-39`.
 - **Where:** `server/routes.ts:1128`, `server/storage.ts:383`, `server/search-scoring.ts`.
 - **Proof:** Same-data comparison of ranked results for a fixed query set.

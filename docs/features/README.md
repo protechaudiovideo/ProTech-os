@@ -1,0 +1,24 @@
+# Feature lists
+
+One file per app. Each feature has a stable ID, says what it does, why it works that way (with its source: code, `replit.md`, a Notion SOP, or marked "Inferred"), where it lives in the code, and how a test will prove it still works. Every module must pass all of its IDs before it is called done (plan §6–7).
+
+Lists are built from the code running on Replit now. Where Replit and GitHub differ, Replit wins; see `../source-diff.md`. Some apps number IDs in blocks per area (for example Timeclock: 001–007, 010–021, …). Gaps are deliberate and IDs never get reused.
+
+| App | File | ID prefix | Features | MCP tools | Open questions |
+| --- | --- | --- | --- | --- | --- |
+| ProTech Projects | [projects.md](projects.md) | PRJ | 125 | 76 | 10 |
+| ProTrack | [protrack.md](protrack.md) | TRK | 117 | 35 | 12 |
+| ProTech Inventory | [inventory.md](inventory.md) | INV | 93 | 80 | 9 |
+| Timeclock Pro | [timeclock.md](timeclock.md) | TCK | 110 | 32 | 12 |
+| Auto SMS | [auto-sms.md](auto-sms.md) | SMS | 67 | – | 12 |
+| Rack Builder | [rack-builder.md](rack-builder.md) | RCK | 113 | – | 12 |
+| Origin Calculator | [origin-calculator.md](origin-calculator.md) | ORG | 82 | – | 8 |
+| KGEAR Calculator | [kgear-calculator.md](kgear-calculator.md) | KGR | 33 | – | 6 |
+| Project Intake Form | [intake-form.md](intake-form.md) | INT | 25 | – | 6 |
+| ProTech Sign | [sign.md](sign.md) | SGN | 57 | – | 9 |
+| Mission Control | [mission-control.md](mission-control.md) | MC | 49 | see file | 8 |
+| Account Balances | [account-balances.md](account-balances.md) | BAL | 53 | – | 8 |
+| Fieldline | [fieldline.md](fieldline.md) | FLD | 81 | see file | 9 |
+| **Total** | | | **1,005** | | **121** |
+
+Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.
