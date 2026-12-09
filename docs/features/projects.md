@@ -974,4 +974,4 @@ Not exposed by MCP: login/logout/register/change password, MCP credential manage
 | Sidebar layout, theme toggle | Section tabs inside the ProTech OS shell; ProTech OS theme. |
 | Request logger with WiFi redaction | Not carried over; the bridge never logs response bodies. |
 
-**Tests.** The app's unit tests: `tests/server/projects/*` (under vitest). Its opt-in integration tests (separate database namespace) are not ported yet. Module tests: `tests/server/projects-module.test.ts`. Browser: `tests/e2e/projects.spec.ts`.
+**Tests.** The app's unit tests and its six integration suites (D-Tools import, feature settings, inventory deductions, package sync, MCP tools), all under vitest in `tests/server/projects/`, run on every push. Its MCP checks now go through the `projects_*` tools; the old credential store, transport and user-admin checks were dropped (listed in each file's header). Module tests: `tests/server/projects-module.test.ts`. Browser: `tests/e2e/projects.spec.ts`.

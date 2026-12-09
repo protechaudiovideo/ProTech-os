@@ -15,6 +15,7 @@ import { appBodyParsers } from "./body-parsers";
 import { registerRoutes } from "./routes";
 import { registerInventoryDeductionRoutes } from "./inventory-deduction-routes";
 import { registerPackageSyncRoutes } from "./package-sync-routes";
+import { registerManualDownloadRoute } from "./mcp-files";
 import { registerProjectsTools } from "./mcp-tools";
 import { isAuthenticated } from "./replit_integrations/auth";
 import "./jobs";
@@ -38,6 +39,9 @@ function subApp(): Promise<express.Express> {
     await registerRoutes(null as never, app);
     registerInventoryDeductionRoutes(app);
     registerPackageSyncRoutes(app);
+    // The manual download route was registered by the app's own MCP server (dropped here); the app's pages and
+    // the projects_download_manual tool both use it.
+    registerManualDownloadRoute(app);
     app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
       const status = err.status || err.statusCode || 500;
       if (status >= 500) console.error("[projects]", err?.message ?? err);

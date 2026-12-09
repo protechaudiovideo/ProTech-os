@@ -1,3 +1,4 @@
+import os from "node:os";
 import express, { type Express } from "express4";
 import { createServer, type Server } from "http";
 import path from "path";
@@ -215,10 +216,17 @@ const upload = multer({
   },
 });
 
+// ProTech OS: uploads are only staged on disk before they go to storage. Vercel's app folder is read-only,
+// so there they are staged in the system temp folder; elsewhere in <cwd>/uploads as in the Replit app.
+function uploadStagingDir(...parts: string[]): string {
+  const root = process.env.VERCEL ? path.join(os.tmpdir(), "protech-projects") : process.cwd();
+  return path.join(root, "uploads", ...parts);
+}
+
 const pdfUpload = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => {
-      const dir = path.join(process.cwd(), "uploads", "manuals");
+      const dir = uploadStagingDir("manuals");
       fs.mkdirSync(dir, { recursive: true });
       cb(null, dir);
     },
@@ -289,7 +297,7 @@ function removeTemporaryUpload(filePath?: string): void {
 const projectDocumentUpload = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => {
-      const dir = path.join(process.cwd(), "uploads", "project-documents");
+      const dir = uploadStagingDir("project-documents");
       fs.mkdirSync(dir, { recursive: true });
       cb(null, dir);
     },
