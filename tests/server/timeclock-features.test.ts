@@ -65,7 +65,7 @@ describe('Timeclock features', () => {
   it('TCK-057/058/060: admin and project-manager edits follow the app rules; only admins delete', async () => {
     const { admin, tech, techWorker } = await setup();
     const [e] = await db.insert(timeEntries).values(entry(techWorker.id, '2026-12-01T14:00:00Z', '2026-12-01T22:00:00Z')).returning();
-    const put = (body: unknown) => admin.put(`/api/timeclock/admin/time-entries/${e!.id}`).send(body);
+    const put = (body: object) => admin.put(`/api/timeclock/admin/time-entries/${e!.id}`).send(body);
     expect((await put({ clockOutTime: '2026-12-01T13:00:00.000Z' })).body.message).toBe('Clock-out time must be after clock-in time');
     expect((await put({ breakMinutes: 600 })).body.message).toBe('Break time cannot exceed the entry duration');
     expect((await put({ locationType: 'on-site' })).body.message).toBe('Project is required for this location type');
@@ -137,7 +137,7 @@ describe('Timeclock features', () => {
     const { admin, tech, techWorker } = await setup();
     const bot = await createUser({ email: 'grok@example.com', role: 'admin', name: 'GrokBot' });
     const token = (await admin.post('/api/admin/tokens').send({ name: 'GrokBot', userId: bot.id, scopes: ['timeclock:write'] })).body.token as string;
-    const call = (name: string, body: unknown) => request(app).post(`/api/agent/tools/timeclock_${name}`).set('Authorization', `Bearer ${token}`).send(body);
+    const call = (name: string, body: object) => request(app).post(`/api/agent/tools/timeclock_${name}`).set('Authorization', `Bearer ${token}`).send(body);
     const [e] = await db.insert(timeEntries).values(entry(techWorker.id, '2026-11-30T14:00:00Z', '2026-11-30T22:00:00Z')).returning();
     const snap = (await call('get_time_entry_snapshot', { id: e!.id })).body.result;
     expect(snap.entry.clockInTime).toBe('2026-11-30T14:00:00.000Z');

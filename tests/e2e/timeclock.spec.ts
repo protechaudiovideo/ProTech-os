@@ -160,3 +160,17 @@ test('paychecks: the payroll cost calculator uses the PA rates; there is no auto
   const send = await api(page, 'POST', '/admin/paychecks/none/send-wise');
   expect(send.status).toBe(501);
 });
+
+test('installable and cached like the app: manifest, home-screen icon, immutable built files (TCK-007, TCK-192)', async ({ page }) => {
+  await login(page, 'tech@e2e.test');
+  await page.goto('/timeclock');
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest.webmanifest');
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/apple-touch-icon.png');
+  const manifest = await (await page.request.get('/manifest.webmanifest')).json();
+  expect(manifest.display).toBe('standalone');
+  const script = await page.locator('script[type="module"][src^="/assets/"]').first().getAttribute('src');
+  const asset = await page.request.get(script!);
+  expect(asset.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
+  const html = await page.request.get('/timeclock');
+  expect(html.headers()['cache-control']).toBe('no-cache');
+});
