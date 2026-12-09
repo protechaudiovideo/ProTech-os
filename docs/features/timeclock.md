@@ -759,12 +759,15 @@ Known MCP defect kept for parity decisions: Date fields come out as `{}` (audit 
 
 1. **Settings that only change the admin's own row.** The Slack switches, drive time allowance and reminder times in Settings are saved on the signed-in admin's user record, but clock events, approvals and payroll use each technician's own values. Should these be company-wide settings (as the screen says), or per-worker settings shown on the Users page? Payroll depends on the answer (drive allowance).
 2. **Reports period vs payroll period.** Admin Reports use Monday-anchored two-week periods and Mon–Sun overtime; paychecks and QBO use Sunday–Saturday periods anchored 25 Oct 2026. Keep Reports as they are, or switch them to the QBO period?
+   - **Ben, 2026-12-09:** Reports switch to the QuickBooks Sunday–Saturday period (D-06).
 3. **Four different overtime numbers.** Paycheck OT (Sun–Sat, after drive exclusions), Reports OT (Mon–Sun, after drive exclusions, browser time), `get_payroll_hours_summary` OT (Mon–Sun, no exclusions) and the 32 h watch (Mon–Sun, includes open shifts). All are kept as listed. Confirm that only paycheck OT is used for pay.
+   - **Ben, 2026-12-09:** Ben asked what this means; explained on 2026-12-09, awaiting his answer.
 4. **Automated Wise send.** The API route that sends money through Wise is not used by the screen (which opens wise.com with totalPay + fee). Port it, or drop it? If kept, its amount rule (employee receives totalPay − fee) conflicts with the SOP.
 5. **Technicians deleting their own entries.** The server allows a technician to delete their own time entries without approval (no screen offers it). Keep or restrict to admins?
 6. **Rejection reasons.** The Requests page says the reason "will be shared with the technician", but techs only ever see pending requests. Should My Requests show recent approved/rejected items?
 7. **Bot edits locked by payroll, web edits not.** MCP refuses changes to entries inside any saved paycheck period; the admin web edit does not. Which rule should ProTech OS use?
 8. **Self sign-up.** Keep open sign-up for any company email (creates a technician immediately) once ProTech OS login exists?
+   - **Ben, 2026-12-09:** No. ProTech OS login replaces self sign-up (D-07).
 9. **Daily digest owner.** The 7 AM digest is "Ben's Schedule & Availability" and uses the first admin with a connected calendar and the calendars named "ProTech"/"Vital". Keep tied to Ben's account, and are those calendar names still right?
 10. **Payroll Cost Calculator rates.** PA SUI 3.69% and the 2025 Social Security wage base 176,100 are hard-coded. Should they become editable settings?
 11. **QuickBooks history tables and legacy Wise bank details.** Migrate the QuickBooks tables as read-only history, or leave them? Legacy `wise_recipients.account_details` may hold bank numbers — confirm they should not be copied.

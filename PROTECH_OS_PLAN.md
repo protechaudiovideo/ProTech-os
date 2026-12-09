@@ -8,7 +8,7 @@ ProTech OS is one CRM for ProTech Audio & Video, built around the customer. It b
 
 - **Every feature keeps working.** Code may be restructured into one consistent codebase and bugs may be fixed, but no existing behavior is lost. Each feature is listed, understood (why it works that way) and tested before its app is called done.
 - **Layouts stay the same.** Each app's screens keep their layout; colors and type follow one ProTech theme.
-- **No unrequested features.** New features only where this plan names them: CRM core, pipeline, follow-ups, customer timeline, roles, customer links, GrokBot access.
+- **No unrequested features.** New features only where this plan names them: CRM core, pipeline, follow-ups, customer timeline, roles, customer links, GrokBot access, and the additions Ben asked for in `docs/decisions.md`.
 - **Replit apps stay running.** Nothing on Replit is retired, changed or deleted. The only Replit-side action is getting each app's latest code.
 - **Read-only on outside systems during the build.** D-Tools Cloud, Notion and the Replit production databases are only read. No texts, emails, payments or orders go out until Ben switches each one on.
 
@@ -27,7 +27,11 @@ ProTech OS is one CRM for ProTech Audio & Video, built around the customer. It b
 | Hosting | Vercel + Neon Postgres + Vercel Blob (files); a small Railway worker only if one job truly needs an always-on server |
 | Look | protechaudiovideo.com colors and feel; light and dark mode; Mobbin for the shell if the paid plan is added |
 | Repos | New `protech-os` repo; the current one is renamed `protech-os-replit` |
-| Later (after the build) | Redesign Account Balances (unreliable today) and ProTrack's email checking; a customer portal |
+| Proposal settings (2026-12-09) | Labor rates, payment options (any percentages) and service plans are created and edited in the proposals module; nothing is fixed from the SOPs |
+| Intake form (2026-12-09) | Submissions are stored in a secure ProTech OS database, not only in the browser |
+| Notifications (2026-12-09) | Timeclock notifications are built into ProTech OS instead of Slack |
+| Sign-up (2026-12-09) | No public sign-up in any module; ProTech OS login only |
+| Later (after the build) | Redesign Account Balances (unreliable today) and ProTrack's email checking; rework Rack Builder; a customer portal |
 
 ## 3. CRM model and job lifecycle
 

@@ -804,6 +804,8 @@ All under `/api`. Role in brackets.
 
 ## Open questions for Ben
 
+**Ben, 2026-12-09:** Rack Builder needs serious rework later. For now it is ported as it is, and these questions are deferred until that rework (D-08).
+
 1. **Half-width devices can never pass a saved check.** Saved rack documents have no left/right `side` field, and the editor cannot place two half-width units in one U. The server then reports `side_required` on every half-width device and `unknown_size` on every device with unknown width (including all 10 starter devices), so such racks can only be saved as unverified drafts and never approved. Keep this as is, or add proper half-width support (that would be a new feature)?
 2. **Two different "heavy" rules.** The editor/save check warns at ≥40 lb in the upper half (`uBottom > height/2`); the standards review warns at ≥30 lb when the top U is above `ceil(height/2)`. Which threshold is ProTech's rule? Keep both as-is for parity?
 3. **Vent rules vs the Notion SOP.** Notion says "Put a 1U vented panel between each piece of rack equipment" and "4U of blanks… with the WattBox 12-outlet on the back rails". The app only checks a vent above amplifiers (warning) and a configurable gap above amplifiers (error in previews). Should ProTech OS keep the app's rules only (parity), or is enforcing the SOP a later feature?

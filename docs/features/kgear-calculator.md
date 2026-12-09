@@ -261,6 +261,7 @@ None.
 2. 70V/100V speakers (GC6T, GC8T, and the 70V modes of GF4/GF6 and GG6) are rejected, and GA43/GA46 70V/100V outputs are ignored. Is distributed-line support wanted in ProTech OS, or keep as is?
 3. The catalog is hardcoded from the 2024-05-24 matching table. Kai's Notion page lists a KGEAR 2026 REV1 price sheet (https://app.notion.com/p/3f8ef63881a681639164e94a6ced8275). Move the catalog into editable data (like Origin) or keep it in code? Prices are not shown today; add them?
 4. Is self sign-up (anyone becomes a "dealer") still wanted once this is inside ProTech OS?
+   - **Ben, 2026-12-09:** No. ProTech OS login replaces self sign-up (D-07).
 5. `/match` and `/recommend` endpoints are unused by the UI. Keep for GrokBot, or drop?
 6. Amp watts are "peak" figures (125 W peak @ 4 Ω etc.) compared against speaker power handling. Confirm this is the matching-table method and not RMS.
 </content>

@@ -574,12 +574,15 @@ None. The app has no MCP endpoint.
 ## Open questions for Ben
 
 1. Status scale: the engine and gauge use ≥ 90 risk / ≥ 85 high / ≥ 80 above target / ≥ 30 optimal; CALCULATOR_RULES.md §5 and the PDF use > 95 risk / > 85 high / ≥ 60 optimal / ≥ 30 safe. Which is correct? (Port keeps both as they are unless told.)
+   - **Ben, 2026-12-09:** Ben asked what this means; explained on 2026-12-09, awaiting his answer.
 2. Permissions `project_builder`, `save_load_projects`, `pdf_export`, `project_sharing`, `speaker_datasheets` are shown in Settings but never enforced. In ProTech OS should these become real per-role checks, or be dropped in favor of OS roles?
+   - **Ben, 2026-12-09:** Ben asked what this means; explained on 2026-12-09, awaiting his answer.
 3. `/database` needs the `database` permission, which only Super Admin has by default (not Admin), while replit.md says the Database page is open to everyone. Which is intended?
 4. The Project Builder never sends `requireDante: true` or `optimizeFor: "consolidation"`; Dante is only a per-amp swap. Keep that, or expose the switches?
 5. Shared links recalculate without the Lo-Z wattage override and the 100ft+ flag, so a shared rack can differ from the owner's. Fix in the new module?
 6. Dead or unfinished pieces: datasheet upload (stores no file), Amplifinder lookup, speaker pairings, OpenAI libraries, `conversations`/`messages` tables, find-amplifier and check-matching endpoints. Port or drop?
 7. In ProTech OS, do outside dealers still sign up (self sign-up as "dealer")? Plan §2 has only 4–5 internal users.
+   - **Ben, 2026-12-09:** No. ProTech OS login replaces self sign-up, so no outside dealer accounts (D-07).
 8. Delete protection targets role "admin" + `admin@admin.local`, but the seed script creates that account as "superadmin", so it is not actually protected. Which account should be protected?
 </content>
 </invoke>

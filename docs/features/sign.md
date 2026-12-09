@@ -404,8 +404,10 @@ None.
 ## Open questions for Ben
 
 1. **Is ProTech Sign used for real contracts yet?** The checklist says it was never fully browser-tested and the publishing checklist is unticked, and contracts still go through Dropbox Sign per the Blair page. If production has completed documents, their files, hashes and audit chains must be migrated byte-for-byte (they are legal evidence). If not, Phase 6 can be lighter.
+   - **Ben, 2026-12-09:** No. ProTech Sign has never signed a real contract; it is being built to replace a paid DocuSign-type service (D-05). Production rows are test data only.
 2. **Database schema source:** the SQL migrations are not in GitHub and the Replit `migrations/` folder lists as empty. OK to read the schema (types, defaults, foreign keys, cascades, RLS) directly from the production database during Phase 6? Until then the column list above is inferred.
 3. **Consent wording:** the signer sees one consent sentence but the audit records a different one (A-SGN-01). Which text is the legal one? The checklist also says counsel should review it.
+   - **Ben, 2026-12-09:** No real contracts exist, so the wording can be fixed now with no legacy impact. Recommendation: record exactly the sentence the signer sees (A-SGN-01).
 4. **"Branding on signing pages":** the Settings logo and color are used only in emails; the signing page always shows the ProTech mark. Keep as is, or should the signing page use them?
 5. **Deleting drafts:** the API supports it but the UI can't reach it (Delete only shows on non-drafts, where it always fails). Should ProTech OS show Delete on drafts (likely the intent) or hide it?
 6. **Who gets status emails:** only signers and `ADMIN_EMAIL` get completed/declined/voided emails; the staff member who sent it does not. Keep, or also notify the sender?

@@ -211,7 +211,9 @@ None.
 ## Open questions for Ben
 
 1. **Public or staff?** The plan says the intake form "stays public" and calls it a "public client/site intake". The app is clearly a staff walkthrough form ("How do techs get into the house?", alarm and smart-lock codes, Wi-Fi and account passwords, "PM recon", "first impressions / gut read", "quote considerations / pricing notes"). Should ProTech OS put it behind login (e.g. Admin + Project Manager), or is there a separate client-facing form you meant? Making this version public with server storage would expose client credentials and internal pricing notes.
+   - **Ben, 2026-12-09:** Intakes must be saved to a secure ProTech OS database, not only the browser (D-04). Whether clients also fill it in by link, or only staff, is still open.
 2. **Where are the existing intakes?** They exist only in the browsers of whoever filled them in. The Replit database is empty, so the Phase 6 data copy will find nothing. Is the app used today, on which devices, and do you want those intakes moved (this needs a one-time export/import from each device), or can ProTech OS start empty?
+   - **Ben, 2026-12-09:** Still open: how to recover intakes saved in staff browsers today.
 3. **Link to CRM records?** Today an intake is a free-standing record with typed client name/address/phone/email. Should the ProTech OS version attach each intake to a customer/property/project (plan §3 says everything hangs off the customer), or stay free-standing for now to avoid unrequested features?
 4. **"elevate." name:** keep the "elevate. — project intake, phase 01" wording in ProTech OS, or rename to ProTech? (Colors/fonts change to the ProTech theme either way.)
 5. **Duplicate questions:** Wi-Fi password is asked in section 06 and section 11; lead paint in sections 05 and 14; shoes-off in two questions in section 09. Keep both copies for parity (default), or merge?

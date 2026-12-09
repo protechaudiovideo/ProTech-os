@@ -947,6 +947,7 @@ Not exposed by MCP: login/logout/register/change password, MCP credential manage
 ## Open questions for Ben
 
 1. **Open self-signup.** Anyone who finds the URL can register and immediately see every project, client contact and WiFi password. Should ProTech OS drop public signup (admins invite users)? (Audit A-PRJ-01.)
+   - **Ben, 2026-12-09:** Yes. ProTech OS login replaces public sign-up (D-07).
 2. **Item comments.** The item drawer still loads comments but no longer shows them; only bots use them through MCP. Keep comments as a bot-only feature, or show them again in the drawer?
 3. **Calendar sync overwrite.** Manual "Get Client Info from Calendar" overwrites phone and email, while the import-time lookup and replit.md say "never overwrites". Which is intended?
 4. **Client-supplied staging.** CSV import marks client-supplied rows staging "Yes" (Staged), D-Tools import marks them "N/A". Which is right?
