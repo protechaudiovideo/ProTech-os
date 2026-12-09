@@ -1,6 +1,6 @@
-# Phase 3 exit check (in progress)
+# Phase 3 exit check
 
-Status on 2026-12-09, branch `claude/phase-3`, Vercel preview. **Not passed yet.** All five modules are built and work on the preview. The per-feature test map and side-by-side screenshots the exit needs are still being put together.
+Status on 2026-12-09 (evening), branch `claude/phase-3`, Vercel preview. **Ready for Ben's sign-off.** All five modules are built and work on the preview; every feature has a passing test (except four that can't be automated, listed below); each page was compared side by side with the Replit app and the differences were fixed or are intended (`docs/parity/README.md`); role access is tested.
 
 **Exit check (plan §6, module exit):** every item on each module's feature list has a passing test, each page matches the Replit app side by side, and role access is tested.
 
@@ -9,12 +9,12 @@ Status on 2026-12-09, branch `claude/phase-3`, Vercel preview. **Not passed yet.
 | Module | In ProTech OS at | Works on the preview | Role access tested | Feature list → tests | Side by side with Replit |
 | --- | --- | --- | --- | --- | --- |
 | Intake Form (25 features) | Intake | Yes: save, encrypted fields locked without the key | Yes (server and browser) | **Done**: every feature mapped to a passing test (`docs/features/intake-form.md`) | Desktop and phone done (`docs/parity/intake/`) |
-| Sign (57) | Sign | Yes: Blob upload, PDF preview, send flow | Yes | **Done**: every feature mapped to a passing test (`docs/features/sign.md`): 50 server and 14 browser tests | Not done |
-| Proposals / Fieldline (81) | Proposals | Yes: all five sections load | Yes | **Done**: 80 of 81 features mapped to passing tests; FLD-080 (Fieldline's seed script) doesn't exist in ProTech OS (`docs/features/fieldline.md`) | ProTech OS screenshots only (`docs/parity/proposals/`) |
-| Projects (125) | Projects (`/jobs`) | Yes: list loads, D-Tools import job hourly | Yes | **Done**: every feature mapped to a passing test; 2 bugs that were also on Replit fixed (`docs/features/projects.md`) | ProTech OS screenshot only |
-| Inventory (93) | Inventory | Yes: locations and folders load | Yes | **Done**: 90 of 93 mapped to passing tests; 3 can't be automated (microphone, request log); 1 bug that was also on Replit fixed (`docs/features/inventory.md`) | ProTech OS screenshot only (`docs/parity/inventory-location-desktop.png`) |
+| Sign (57) | Sign | Yes: Blob upload, PDF preview, send flow | Yes | **Done**: every feature mapped to a passing test (`docs/features/sign.md`): 50 server and 14 browser tests | **Done** (`docs/parity/`) |
+| Proposals / Fieldline (81) | Proposals | Yes: all five sections load | Yes | **Done**: 80 of 81 features mapped to passing tests; FLD-080 (Fieldline's seed script) doesn't exist in ProTech OS (`docs/features/fieldline.md`) | **Done** (`docs/parity/`) |
+| Projects (125) | Projects (`/jobs`) | Yes: list loads, D-Tools import job hourly | Yes | **Done**: every feature mapped to a passing test; 2 bugs that were also on Replit fixed (`docs/features/projects.md`) | **Done** (`docs/parity/`) |
+| Inventory (93) | Inventory | Yes: locations and folders load | Yes | **Done**: 90 of 93 mapped to passing tests; 3 can't be automated (microphone, request log); 1 bug that was also on Replit fixed (`docs/features/inventory.md`) | **Done** (`docs/parity/`) |
 
-Every push runs the server suite (662 passing, 1 skipped) and the browser suite on desktop and phone (109 passing; 27 run on only one of the two).
+Every push runs the server suite (666 passing, 1 skipped) and the browser suite on desktop and phone (109 passing; 27 run on only one of the two).
 
 ## Found and fixed while checking
 
@@ -53,9 +53,9 @@ Every push runs the server suite (662 passing, 1 skipped) and the browser suite 
 - Projects → Inventory: an item moving from Inventory to Van or On-site takes the stock out within a minute, exactly once (job `projects-inventory-sync`). Reserved-stock notes flow back the same way. The Replit apps are never called.
 - Every module's agent tools are on the one ProTech OS MCP endpoint (`proposals_*`, `projects_*`, `inventory_*`).
 
-## Still to do before this exit passes
+## Exit checklist
 
 1. ~~A feature → test table in each feature list~~: done for all five modules.
 2. ~~Port the app test suites~~: done for Inventory and Projects.
-3. Side-by-side screenshots for Sign, Proposals, Projects and Inventory: in progress, running each Replit snapshot locally (Ben's option B).
-4. Ben's answers on `docs/attention.md` items 6–11 (defaults).
+3. ~~Side-by-side screenshots~~: done (`docs/parity/`). Each Replit snapshot ran locally on a scratch database (Ben's option B); every difference found was fixed or is intended.
+4. Ben's sign-off. The module defaults in `docs/attention.md` items 6–11 stay as they are unless Ben wants changes.

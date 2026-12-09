@@ -93,13 +93,14 @@ function DocumentView({ doc }: { doc: Document }) {
           <h1 className="mt-3 font-display text-4xl leading-tight md:text-5xl" data-testid="text-document-title">{doc.title}</h1>
           <p className="mt-2 text-sm text-muted-foreground">Sent {fmtDate(doc.sentAt)} · {doc.pageCount} pages{doc.completedAt && ` · Completed ${fmtDate(doc.completedAt)}`}</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        {/* Buttons stay on one line: ProTech's title font is wider than Sign's and the title may wrap (side-by-side check). */}
+        <div className="flex flex-wrap gap-2 md:shrink-0 md:flex-nowrap">
           {active && <Button variant="outline" onClick={() => run("remind")} disabled={action.isPending} data-testid="button-remind">{pending("remind") ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Bell className="mr-2 h-4 w-4" />}Remind</Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="outline" data-testid="button-downloads"><Download className="mr-2 h-4 w-4" />Download</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem asChild><a href={doc.pdfUrl} target="_blank" rel="noreferrer" data-testid="link-download-pdf">{doc.status === "Completed" ? "Signed PDF" : "Current PDF"}</a></DropdownMenuItem>
-              <DropdownMenuItem asChild><a href={doc.originalUrl ?? `/api/documents/${doc.id}/pdf?version=original`} target="_blank" rel="noreferrer" data-testid="link-download-original">Original file</a></DropdownMenuItem>
+              <DropdownMenuItem asChild><a href={doc.originalUrl ?? `/api/sign/documents/${doc.id}/pdf?version=original`} target="_blank" rel="noreferrer" data-testid="link-download-original">Original file</a></DropdownMenuItem>
               {doc.certificateUrl && <DropdownMenuItem asChild><a href={doc.certificateUrl} target="_blank" rel="noreferrer" data-testid="link-download-certificate">Completion certificate</a></DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
