@@ -933,6 +933,17 @@ by the database (A-TRK-04). 10: no validation added. 11: both preset lists kept.
   manager's rename does not mark it, so later emails can rename one but not the other.
 - A full page of `protrack_list_packages` always offers a next offset, even when nothing follows.
 
+**Phase 6 (data move):** `server/datamove/copiers/protrack.ts` (tests `tests/server/datamove/protrack.test.ts`) copies
+every table with its ids: users, packages, tracking events, labels, package labels, received photos (the rows; the
+image files come from the export bundle), the activity log and the settings row. User rows are linked to the ProTech OS
+person with the same email (`core_user_id`); one with no match is still copied and links when that person first opens
+ProTrack. Not copied: password hashes, the Gmail connection (tokens, expiry and mailbox: an admin reconnects Gmail),
+Amazon and UniFi cookies and switches, profile pictures, and the `sessions`, `mcp_credentials`, `mcp_activity`,
+`push_subscriptions` and `unifi_automation` tables. Duplicate tracking numbers (A-TRK-07): the oldest package with the
+number is copied, each later one is reported as rejected (a failed check for Ben) with its events and label links
+skipped; a repeated package/label link is copied once. A row ProTech OS already made (someone opened ProTrack before the
+copy) is never overwritten: the app's row is reported as a conflict.
+
 ### Feature → test map
 
 | Feature | Test |

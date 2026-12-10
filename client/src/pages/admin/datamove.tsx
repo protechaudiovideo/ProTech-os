@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, post } from '@/lib/api';
 import { PageHeader } from '../main';
+import { DataMoveFiles } from './datamove-files';
 
 type CheckStatus = 'pass' | 'warn' | 'fail';
 interface Step { key: string; label: string; status: string; rowsRead: number; rowsWritten: number; rowsReplaced: number; rowsSkipped: number; skipped: Record<string, number>; error: string | null }
@@ -54,6 +55,7 @@ export function DataMovePage() {
       <div className="space-y-4">
         {data?.apps.map((a) => <AppCard key={a.key} app={a} blocked={!!data.blocked} what={what} />)}
       </div>
+      <DataMoveFiles />
     </div>
   );
 }

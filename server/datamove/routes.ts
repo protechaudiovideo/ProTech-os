@@ -2,7 +2,7 @@
 // SRC_* setting exists, never its value), start or resume a rehearsal, progress, checks and the
 // unmatched lists as CSV. The copying itself happens in the datamove-worker job.
 import { Router } from 'express';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { datamoveChecks, datamoveRuns, datamoveSteps, datamoveUnmatched, users } from '@shared/schema';
 import type { Db } from '../db';
@@ -25,7 +25,7 @@ export async function runDetail(db: Db, runId: number) {
   const [steps, checks, unmatched] = await Promise.all([
     db.select().from(datamoveSteps).where(eq(datamoveSteps.runId, runId)).orderBy(asc(datamoveSteps.position)),
     db.select().from(datamoveChecks).where(eq(datamoveChecks.runId, runId)).orderBy(asc(datamoveChecks.id)),
-    db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, runId)).orderBy(desc(datamoveUnmatched.rows), asc(datamoveUnmatched.key)),
+    db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, runId)).orderBy(desc(datamoveUnmatched.rows), sql`${datamoveUnmatched.key} collate "C"`),
   ]);
   return {
     ...run.run,
@@ -87,7 +87,7 @@ export function datamoveRoutes(db: Db) {
       .select()
       .from(datamoveUnmatched)
       .where(and(eq(datamoveUnmatched.runId, runId), inArray(datamoveUnmatched.kind, [kind])))
-      .orderBy(desc(datamoveUnmatched.rows), asc(datamoveUnmatched.key));
+      .orderBy(desc(datamoveUnmatched.rows), sql`${datamoveUnmatched.key} collate "C"`);
     const head = kind === 'person' ? ['Email', 'Name', 'Rows not copied', 'What', 'Examples'] : ['Source record', 'Name', 'Rows', 'What', 'Examples', 'Why', 'Candidate customer ids'];
     const lines = rows.map((u) => {
       const d = u.details as { what?: Record<string, number>; examples?: string[]; reason?: string; candidates?: string[] };

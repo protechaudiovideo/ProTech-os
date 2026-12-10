@@ -21,7 +21,9 @@ export const REJECTED = 'rejected by ProTech OS';
 
 const PAGE = 5000;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const sourceName = (step: CopyStep) => qualified(step.source.schema ?? 'public', step.source.table);
+/** What a step reads from: its table, or its query (types.ts `source.query`). */
+export const sourceName = (step: CopyStep) =>
+  step.source.query ? `(${step.source.query}) as src` : qualified(step.source.schema ?? 'public', step.source.table);
 
 /** Source tables that no step copies and the copier does not list as deliberately left out. */
 export async function tablesCheck(source: SourceDb, copier: Copier): Promise<CheckResult> {
@@ -107,16 +109,25 @@ export async function countAndMoneyChecks(db: Db, source: SourceDb, app: string,
     eligible += page.length;
     cursor = keyText(page[page.length - 1]!, keys);
     const pageKeys = page.map((r) => keyText(r, keys));
+    // A composite key may change on the way (e.g. Rack Builder favorites: the user id becomes the ProTech OS
+    // user's), so its rows are found through the key each one was copied under; a single key never changes.
+    let targetKeyOf = (k: string) => k;
+    if (keys.length > 1) {
+      const copiedAs = await db.execute<{ s: string; t: string }>(sql`select source_key as s, target_key as t from datamove.copied_rows
+        where app = ${app} and step = ${step.key} and source_key = any(${sql.param(pageKeys)}::text[])`);
+      const byKey = new Map(copiedAs.rows.map((r) => [r.s, r.t]));
+      targetKeyOf = (k) => byKey.get(k) ?? k;
+    }
     const targetCols = money.map((m) => `, ${ident(m.target)}::text as ${ident(`m_${m.target}`)}`).join('');
     const found = await db.execute<Record<string, string>>(
-      sql`select ${targetKeyTextSql(t)} as k${sql.raw(targetCols)} from ${sql.raw(t.name)} where ${targetKeyIn(t, pageKeys)}`,
+      sql`select ${targetKeyTextSql(t)} as k${sql.raw(targetCols)} from ${sql.raw(t.name)} where ${targetKeyIn(t, pageKeys.map(targetKeyOf))}`,
     );
     const inTarget = new Map(found.rows.map((r) => [r.k, r]));
     present += inTarget.size;
     money.forEach((m, i) => {
       for (const r of page) {
         const cents = toCents(r[m.source], m.scale ?? 1);
-        const tr = inTarget.get(keyText(r, keys));
+        const tr = inTarget.get(targetKeyOf(keyText(r, keys)));
         if (tr) {
           sums[i]!.source += cents;
           sums[i]!.target += toCents(tr[`m_${m.target}`], 1);

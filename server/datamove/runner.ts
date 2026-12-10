@@ -7,11 +7,11 @@ import { datamoveChecks, datamoveCopiedRows, datamoveLease, datamoveRuns, datamo
 import type { Db } from '../db';
 import { randomToken } from '../lib/crypto';
 import { badRequest, conflict, forbidden, notFound } from '../lib/http';
-import { CONFLICT, REJECTED, columnsCheck, conflictsCheck, countAndMoneyChecks, sampleCheck, tablesCheck, type CheckResult, type StepTotals } from './checks';
+import { CONFLICT, REJECTED, columnsCheck, conflictsCheck, countAndMoneyChecks, sampleCheck, sourceName, tablesCheck, type CheckResult, type StepTotals } from './checks';
 import { loadPeople, Matcher } from './matching';
 import { getCopier } from './registry';
 import { ident, openSource, qualified, type SourceDb } from './source';
-import { bumpSequence, existingKeys, pgError, resolveKeyType, targetInfo, targetKeyText, upsert, type TargetInfo, type Tx } from './target';
+import { adoptSeeded, bumpSequences, existingKeys, pgError, resolveKeyType, targetInfo, targetKeyText, upsert, type TargetInfo, type Tx } from './target';
 import { keyCols, keyText, sourceAfter, sourceOrder } from './keys';
 import { isSkip, type Copier, type CopyStep, type Row, type StepContext } from './types';
 
@@ -205,6 +205,7 @@ async function processStep(
     source,
     state: {},
     person: (email, info) => matcher.person(email, info),
+    lookupPerson: (email) => matcher.lookup(email),
     customer: (input, info) => matcher.customer(input, info),
   };
   await step.prepare?.(ctx);
@@ -221,7 +222,7 @@ async function processStep(
   const size = opts.batchSize ?? step.batchSize ?? 500;
   const keys = keyCols(step.source.key);
   const cols = [...new Set([...keys, ...step.source.columns])];
-  const src = qualified(step.source.schema ?? 'public', step.source.table);
+  const src = sourceName(step);
   const where = step.source.where ? `(${step.source.where.sql})` : 'true';
 
   for (;;) {
@@ -248,7 +249,7 @@ async function processStep(
     await sampleCheck(db, run.id, run.app, step, t, { ...ctx, person: (e, i) => sampler.person(e, i), customer: (input, i) => sampler.customer(input, i) }, step.sample ?? 5),
   );
   await saveChecks(db, run.id, step.key, results, ['count', 'extra', 'money', 'sample', 'conflicts']);
-  await bumpSequence(db, t);
+  await bumpSequences(db, t, step.serialColumns);
   await db.update(datamoveSteps).set({ status: 'done', finishedAt: new Date(), updatedAt: new Date() }).where(and(eq(datamoveSteps.runId, run.id), eq(datamoveSteps.key, step.key)));
   return 'done';
 }
@@ -283,8 +284,9 @@ async function copyBatch(db: Db, run: DatamoveRun, step: CopyStep, t: TargetInfo
   const next = { ...totals, skipped: { ...totals.skipped }, skippedKeys: { ...totals.skippedKeys } };
   try {
     await db.transaction(async (tx) => {
-      // Target rows that exist but were not written by an earlier copy were made in ProTech OS.
       const keys = out.map((o) => targetKeyText(t, o.row));
+      const seed = step.seeded ? await adoptSeededRows(tx, run.app, step, t, out, skips) : { adopted: new Set<string>(), rejected: new Set<object>() };
+      // Target rows that exist but were not written by an earlier copy were made in ProTech OS.
       const exists = await existingKeys(tx, t, keys);
       const copied = keys.length
         ? new Set(
@@ -296,16 +298,14 @@ async function copyBatch(db: Db, run: DatamoveRun, step: CopyStep, t: TargetInfo
             ).map((r) => r.k),
           )
         : new Set<string>();
-      let rows = out;
-      let replaced = 0;
-      const foreign = out.filter((o) => exists.has(targetKeyText(t, o.row)) && !copied.has(targetKeyText(t, o.row)));
-      if (foreign.length) {
-        if (step.replaceSeeded) replaced = foreign.length;
-        else {
-          const bad = new Set(foreign);
-          rows = out.filter((o) => !bad.has(o));
-          for (const f of foreign) skips.push({ sourceKey: f.sourceKey, reason: CONFLICT });
-        }
+      let rows = out.filter((o) => !seed.rejected.has(o));
+      const foreign = rows.filter((o) => exists.has(targetKeyText(t, o.row)) && !copied.has(targetKeyText(t, o.row)));
+      // Seeded rows this batch adopted are replaced; other ProTech OS rows only where the step allows it.
+      const bad = new Set(step.replaceSeeded ? [] : foreign.filter((o) => !seed.adopted.has(targetKeyText(t, o.row))));
+      const replaced = foreign.length - bad.size;
+      if (bad.size) {
+        rows = rows.filter((o) => !bad.has(o));
+        for (const f of bad) skips.push({ sourceKey: f.sourceKey, reason: CONFLICT });
       }
       const written = await writeRows(tx, t, rows, skips);
       if (written.length) {
@@ -341,13 +341,34 @@ async function copyBatch(db: Db, run: DatamoveRun, step: CopyStep, t: TargetInfo
           updatedAt: new Date(),
         })
         .where(and(eq(datamoveSteps.runId, run.id), eq(datamoveSteps.key, step.key)));
-      await bumpSequence(tx, t);
+      await bumpSequences(tx, t, step.serialColumns);
     });
   } catch (err) {
     matcher.reset();
     throw err;
   }
   Object.assign(totals, next);
+}
+
+/**
+ * CopyStep.seeded: each row may take over a seeded ProTech OS row (one savepoint per row). A seeded row that
+ * other ProTech OS rows already point at cannot change its key: that source row is skipped as rejected.
+ */
+async function adoptSeededRows(tx: Tx, app: string, step: CopyStep, t: TargetInfo, out: Array<{ sourceKey: string; row: Row }>, skips: Array<{ sourceKey: string; reason: string }>) {
+  if (t.keys.length > 1) throw new StepFailure(`Copier bug: ${step.key} uses seeded, which needs a single-column key.`);
+  const adopted = new Set<string>();
+  const rejected = new Set<object>();
+  const keys = out.map((o) => o.row[t.key]);
+  for (const o of out) {
+    try {
+      if (await tx.transaction((sp) => adoptSeeded(sp, t, step.seeded!, { app, step: step.key }, o.row, keys))) adopted.add(String(o.row[t.key]));
+    } catch (err) {
+      if (!rowLevel(err)) throw err;
+      rejected.add(o);
+      skips.push({ sourceKey: o.sourceKey, reason: `${REJECTED}: the row ProTech OS seeded for it is already in use (${pgError(err).message})` });
+    }
+  }
+  return { adopted, rejected };
 }
 
 /**

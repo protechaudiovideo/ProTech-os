@@ -31,6 +31,8 @@ import { missionControlRoutes, publicMissionControlRoutes } from './missioncontr
 import { deviceGuard } from './missioncontrol/devices';
 import { datamoveRoutes } from './datamove/routes';
 import { balancesRoutes } from './balances/routes';
+import { datamoveFileRoutes } from './datamove/files/admin';
+import { importRoutes } from './datamove/files/import';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -64,6 +66,9 @@ export function createApp(db: Db) {
   app.use('/api/jobs', jobRoutes(db));
   // ClickSend posts Auto SMS replies here: no login and no Origin header, so a shared secret in the URL (A-SMS-02).
   app.use('/api/webhooks/autosms', autosmsWebhookRoutes(db));
+  // Phase 6 file move: the export script run in a Replit app's Shell sends that app's files here with a
+  // one-time import code (no session, no cookies; docs/datamove.md "Files").
+  app.use('/api/import-files', importRoutes(db));
 
   const api = Router();
   // 4 MB: a signer's drawn signatures arrive as images (Sign allowed 4 MB; Vercel's cap is about 4.5 MB).
@@ -78,6 +83,7 @@ export function createApp(db: Db) {
   api.use('/public', publicCustomerRoutes(db), publicIntakeRoutes(db));
   api.use('/auth/google', googleRoutes(db));
   api.use('/auth', authRoutes(db));
+  api.use('/admin/datamove/files', datamoveFileRoutes(db));
   api.use('/admin/datamove', datamoveRoutes(db));
   api.use('/admin', adminRoutes(db));
   api.use('/notifications', requireUser, notificationRoutes(db));

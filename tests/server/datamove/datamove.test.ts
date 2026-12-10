@@ -167,7 +167,7 @@ describe('KGEAR copier', () => {
     expect(checks['run.unmatched']!.status).toBe('warn');
     expect(checks['projects.extra']).toBeUndefined();
 
-    const unmatched = await db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, run!.id)).orderBy(asc(datamoveUnmatched.key));
+    const unmatched = await db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, run!.id)).orderBy(sql`${datamoveUnmatched.key} collate "C"`);
     expect(unmatched.map((u) => [u.kind, u.key, u.label, u.rows])).toEqual([
       ['person', '(no email) kgear user #4', 'KGEAR user #4', 1],
       ['person', 'admin@kgear.local', 'Admin User', 1],
@@ -380,7 +380,7 @@ describe('matching helpers', () => {
     expect(m.person('Someone@Example.com', { name: 'Someone', what: 'things' })).toBeNull();
     const [run] = await db.insert(datamoveRuns).values({ app: 'test', kind: 'rehearsal', environment: 'local' }).returning();
     await db.transaction((tx) => m.flush(tx, run!.id));
-    const rows = await db.select().from(datamoveUnmatched).orderBy(asc(datamoveUnmatched.kind));
+    const rows = await db.select().from(datamoveUnmatched).orderBy(sql`${datamoveUnmatched.kind} collate "C"`);
     expect(rows.map((r) => [r.kind, r.key, r.rows])).toEqual([
       ['customer', 'clients #2', 1],
       ['person', 'someone@example.com', 1],
@@ -407,9 +407,9 @@ describe('Data move admin API and job', () => {
     const res = await a.get('/api/admin/datamove');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ environment: 'local', kind: 'rehearsal', blocked: null });
-    const apps = res.body.apps.map((x: { key: string; envVar: string; configured: boolean }) => [x.key, x.envVar, x.configured]);
-    expect(apps.map((x: string[]) => x[0])).toEqual(COPIERS.map((c) => c.key));
-    expect(apps.slice(0, 2)).toEqual([
+    const apps = res.body.apps as Array<{ key: string; envVar: string; configured: boolean }>;
+    expect(apps.map((x) => x.key)).toEqual(COPIERS.map((c) => c.key));
+    expect(apps.filter((x) => ['kgear', 'origin'].includes(x.key)).map((x) => [x.key, x.envVar, x.configured])).toEqual([
       ['kgear', 'SRC_KGEAR_DATABASE_URL', false],
       ['origin', 'SRC_ORIGIN_DATABASE_URL', true],
     ]);
