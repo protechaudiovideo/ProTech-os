@@ -121,6 +121,7 @@
     "@types/supertest": "^7.2.1",
     "@types/web-push": "^3.6.4",
     "@types/yauzl": "^3.4.0",
+    "@vercel/nft": "^1.11.22",
     "@vitejs/plugin-react": "^5.2.0",
     "drizzle-kit": "^0.31.11",
     "esbuild": "^0.28.2",
