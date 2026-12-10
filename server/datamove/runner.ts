@@ -7,10 +7,10 @@ import { datamoveChecks, datamoveCopiedRows, datamoveLease, datamoveRuns, datamo
 import type { Db } from '../db';
 import { randomToken } from '../lib/crypto';
 import { badRequest, conflict, forbidden, notFound } from '../lib/http';
-import { CONFLICT, REJECTED, columnsCheck, conflictsCheck, countAndMoneyChecks, sampleCheck, tablesCheck, type CheckResult, type StepTotals } from './checks';
+import { CONFLICT, REJECTED, columnsCheck, conflictsCheck, countAndMoneyChecks, sampleCheck, sourceName, tablesCheck, type CheckResult, type StepTotals } from './checks';
 import { loadPeople, Matcher } from './matching';
 import { getCopier } from './registry';
-import { ident, openSource, qualified, type SourceDb } from './source';
+import { ident, openSource, type SourceDb } from './source';
 import { bumpSequence, existingKeys, pgError, resolveKeyType, targetInfo, upsert, type TargetInfo, type Tx } from './target';
 import { isSkip, type Copier, type CopyStep, type Row, type StepContext } from './types';
 
@@ -219,7 +219,7 @@ async function processStep(
   };
   const size = opts.batchSize ?? step.batchSize ?? 500;
   const cols = [...new Set([step.source.key, ...step.source.columns])];
-  const src = qualified(step.source.schema ?? 'public', step.source.table);
+  const src = sourceName(step);
   const key = ident(step.source.key);
   const where = step.source.where ? `(${step.source.where.sql})` : 'true';
 

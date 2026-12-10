@@ -34,6 +34,10 @@ const copier: Copier = {
 - `source.columns` are the columns the copy reads; a missing one **fails** the step with a clear message, a source
   column that is neither listed nor in `ignore` is a **warning** ("not copied"). `where` is a planned exclusion (e.g.
   Auto SMS demo events) and is shown in the count check.
+- `source.query` (optional) is a SELECT the rows come from instead of the table, when a target table also gets rows
+  derived from another source table (Timeclock: the app's `app_settings` rows plus the company settings taken from its
+  admin's `users` row). It must return `key` and `columns`; batches, counts and samples read it like a table, and the
+  columns check still checks `table`. Keep it deterministic, or the sample check reports differences.
 - `transform` returns target column names (snake_case, as in the database). Timestamps, dates and numerics arrive as
   the database's text and are written as text, so nothing shifts through a JavaScript Date. Values are converted to
   the target column types by Postgres (`jsonb_populate_recordset`). Returning a column the target lacks, or no key,

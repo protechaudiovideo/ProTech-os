@@ -829,6 +829,20 @@ the app. They act as the app's `project_manager` (set automatically for the buil
 | Timers (A-TCK-10) | Scheduled jobs in `vercel.json`: `timeclock-minute` (reminders, follow-ups, drive alerts, audit delivery), `timeclock-overtime-watch` (hourly), `timeclock-paychecks` (daily) and `timeclock-calendar-digest` (7 AM Eastern on weekdays). The "already sent" markers are stored in the database. |
 | Other audit items Ben picked | A-TCK-01: project routes need sign-in, renaming needs an admin, and only known fields are accepted. A-TCK-03: no seed users or demo data; the signing key is made on first use and kept in the database. A-TCK-20: the unused Wise, Slack and sidebar code is not ported. A-TCK-27: Record a Day, GPS capture and the location lists are shared code. A-TCK-30: errors are logged, never re-thrown. |
 
+**Phase 6 (data move):** `server/datamove/copiers/timeclock.ts` (tests `tests/server/datamove/timeclock.test.ts`) copies
+every table the module uses, with its ids: workers, projects, time entries, clock-in and clock-out requests, paychecks
+(total pay checked), paid-leave allowances and requests, Wise recipients, the QuickBooks employee map and sync log
+(history), the bot audit list and `app_settings` (approval switch, paycheck provenance, alert markers, the time-change
+audit outbox). Workers keep their Replit role (D-34 changes only what a person without Timeclock manage acts as);
+employees are linked to the ProTech OS person with the same email (`core_user_id`), an unmatched employee is copied and
+links on first use, subcontractors are never matched. Project clients go through the customer matching (listed when
+no D-Tools customer matches; no link is stored). Company settings (A-TCK-09): the notification switches, reminder times
+and drive allowance are written as the `company:*` settings from the app's admin account, the first active admin in the
+app's own table order, which is the row its reminder job read (the app's defaults where that row has none); a company
+setting already saved in ProTech OS is kept and reported. Not copied: password hashes, Wise `account_details` (bank
+details), and the `session`, `user_calendar_credentials` (Google tokens), `quickbooks_tokens`, `mcp_service_accounts`
+and `mcp_idempotency_records` tables.
+
 ### Feature → test map
 
 | Feature | Test |
