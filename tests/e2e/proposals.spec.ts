@@ -34,7 +34,8 @@ test.describe.configure({ mode: 'serial' });
 
 test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
   test.setTimeout(240_000);
-  const run = info.project.name; // both browser projects share one database
+  // Both browser projects share one database; a retry gets its own tag so its agent requestIds are new.
+  const run = `${info.project.name}${info.retry ? `-r${info.retry}` : ''}`;
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(`${page.url()} :: ${m.text().slice(0, 200)}`));
   page.on('pageerror', (e) => errors.push(`${page.url()} :: ${e.message}`));
@@ -507,8 +508,11 @@ test('FLD-072: global search (Ctrl/Cmd+K) finds a client and opens it', async ({
   await page.keyboard.press('Control+k');
   await expect(palette).toBeVisible();
   await expect(palette.getByRole('combobox', { name: 'Search' })).toBeFocused(); // focus moves in just after opening
-  await page.keyboard.press('Escape');
-  await expect(palette).toHaveCount(0);
+  // Escape can land while the dialog is still opening (CI, Dec 10): press again until it closes.
+  await expect(async () => {
+    if (await palette.count()) await page.keyboard.press('Escape');
+    await expect(palette).toHaveCount(0, { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
 });
 
 test('FLD-074 (changed): Proposals follows the ProTech OS light/dark menu', async ({ page }) => {
