@@ -5,3 +5,4 @@ export * from './kgear';
 export * from './origin';
 export * from './autosms';
 export * from './missioncontrol';
+export * from './datamove';

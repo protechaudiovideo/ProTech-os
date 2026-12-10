@@ -10,6 +10,7 @@ import { AccountPage, HomePage, ModulePage, NotFoundPage, NotificationsPage } fr
 import { UsersPage } from '@/pages/admin/users';
 import { RolesPage } from '@/pages/admin/roles';
 import { TokensPage } from '@/pages/admin/tokens';
+import { DataMovePage } from '@/pages/admin/datamove';
 import { CustomerLinkPage } from '@/pages/customer-link';
 import { CustomerDetailPage, CustomersPage } from '@/pages/crm/customers';
 import { FollowUpsPage, PipelinePage } from '@/pages/crm/pipeline';
@@ -149,6 +150,7 @@ function SignedInRoutes({ location }: { location: string }) {
         {user.isAdmin && <Route path="/admin/users" component={UsersPage} />}
         {user.isAdmin && <Route path="/admin/roles" component={RolesPage} />}
         {user.isAdmin && <Route path="/admin/tokens" component={TokensPage} />}
+        {user.isAdmin && <Route path="/admin/data-move" component={DataMovePage} />}
         <Route component={NotFoundPage} />
       </Switch>
     </AppShell>

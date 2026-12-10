@@ -29,6 +29,7 @@ import { rackbuilderRoutes } from './rackbuilder';
 import { autosmsRoutes, autosmsWebhookRoutes } from './autosms/routes';
 import { missionControlRoutes, publicMissionControlRoutes } from './missioncontrol/routes';
 import { deviceGuard } from './missioncontrol/devices';
+import { datamoveRoutes } from './datamove/routes';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -40,6 +41,7 @@ import './protrack/projects-link';
 import './kgear/tools';
 import './autosms/jobs';
 import './missioncontrol/jobs';
+import './datamove/jobs';
 
 export function createApp(db: Db) {
   const app = express();
@@ -74,6 +76,7 @@ export function createApp(db: Db) {
   api.use('/public', publicCustomerRoutes(db), publicIntakeRoutes(db));
   api.use('/auth/google', googleRoutes(db));
   api.use('/auth', authRoutes(db));
+  api.use('/admin/datamove', datamoveRoutes(db));
   api.use('/admin', adminRoutes(db));
   api.use('/notifications', requireUser, notificationRoutes(db));
   api.use('/files', requireUser, fileRoutes(db));
