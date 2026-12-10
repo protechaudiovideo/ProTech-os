@@ -352,3 +352,50 @@ Original: ProTrack (Replit). ProTech OS: `/protrack`. Sample: labels Maple Stree
 | Manage Labels (phone) | [labels-phone-replit.png](protrack/labels-phone-replit.png) | [labels-phone-protech-os.png](protrack/labels-phone-protech-os.png) | Matches. |
 | Activity log (desktop) | [audit-logs-desktop-replit.png](protrack/audit-logs-desktop-replit.png) | [audit-logs-desktop-protech-os.png](protrack/audit-logs-desktop-protech-os.png) | Matches. Entries say "by Ada Admin" (the ProTech OS name) instead of "by Ada". |
 | Activity log (phone) | [audit-logs-phone-replit.png](protrack/audit-logs-phone-replit.png) | [audit-logs-phone-protech-os.png](protrack/audit-logs-phone-protech-os.png) | Same as desktop. |
+
+## Phase 5: Account Balances (Dec 10, 2026)
+
+Original: ProTech Account Dashboard (Replit). ProTech OS: `/balances` (branch `claude/phase-5`). Same method as Phase 4:
+the original ran from a copy of its snapshot with packages from the public npm registry, ProTech OS ran from the
+working tree on its own scratch database, and both were dropped or stopped afterwards.
+
+**Sample data.** The original reads its numbers by logging in to Snap AV, Snap One and Origin with a robot browser.
+That did not happen here. Instead the same fictional numbers went into both sides: the original's saved snapshot file
+(`snapshot.json` in its data folder) and ProTech OS's `balances.sites` table. Three distributors with balances, credit
+limits and available credit; Snap AV with four open invoices (one past due) and two saved cards; Snap One with two
+invoices; Origin with two invoices, a saved card and two credit memos. Invoice numbers, P.O. names and card endings are
+made up.
+
+**How the original was run.**
+- No Snap AV, Snap One, Origin, Plaid or Rocket Money settings of any kind. Every outgoing connection from its server
+  was refused.
+- Its scheduler was kept from starting (a small local preload skips its 30-second start-up refresh and its 3-hour
+  timer). Without logins those runs would only have replaced the sample numbers with "Missing credentials" errors.
+- Refresh All was pressed once on each side at the end, to show the no-login state ("After Refresh All with no logins").
+  Without logins neither side starts a browser.
+- The Pay invoices dialog was only opened. Pay and Validate were never pressed on either side.
+- The browser blocked Plaid's script on the original (outside request).
+- Its package install tried to download Playwright's Chromium into the shared browser folder; that download was
+  removed again (the original never needs it here).
+
+**Intended changes (D-33).** The Bank & credit accounts section and Rocket Money are not built. A failed site keeps
+its last good numbers under a reason box, and the total says "(includes last good numbers — see card errors)". The pay
+dialog pre-selects every invoice due through the 15th of next month (the SOP), shows a red stop above $25,000 that Ben
+must confirm (not reached with this data), and says "Paying is switched off" with Validate instead of Pay. Run now and
+the last run's details are new (manage only). ProTech OS shell, light theme and fonts.
+
+**Looks like a problem:** nothing found on these pages.
+
+| Page | Original | ProTech OS | Result |
+| --- | --- | --- | --- |
+| Dashboard (desktop) | [dashboard-desktop-replit.png](balances/dashboard-desktop-replit.png) | [dashboard-desktop-protech-os.png](balances/dashboard-desktop-protech-os.png) | Same total ($10,970.15), "3 of 3 accounts loaded", same three cards and credit memos. Each card has a Run now button (manage). The Bank & credit accounts section is gone (D-33). The original is dark-only; ProTech OS uses the light theme. |
+| Dashboard (phone) | [dashboard-phone-replit.png](balances/dashboard-phone-replit.png) | [dashboard-phone-protech-os.png](balances/dashboard-phone-protech-os.png) | Same as desktop. |
+| Snap AV invoices (desktop) | [invoices-snapav-desktop-replit.png](balances/invoices-snapav-desktop-replit.png) | [invoices-snapav-desktop-protech-os.png](balances/invoices-snapav-desktop-protech-os.png) | Matches: 4 open invoices, $5,224.40, one past due. |
+| Snap AV invoices (phone) | [invoices-snapav-phone-replit.png](balances/invoices-snapav-phone-replit.png) | [invoices-snapav-phone-protech-os.png](balances/invoices-snapav-phone-protech-os.png) | Matches. |
+| Origin invoices (desktop) | [invoices-origin-desktop-replit.png](balances/invoices-origin-desktop-replit.png) | [invoices-origin-desktop-protech-os.png](balances/invoices-origin-desktop-protech-os.png) | Matches. |
+| Pay invoices, Snap AV (desktop) | [pay-dialog-snapav-desktop-replit.png](balances/pay-dialog-snapav-desktop-replit.png) | [pay-dialog-snapav-desktop-protech-os.png](balances/pay-dialog-snapav-desktop-protech-os.png) | Opened only. ProTech OS adds the "Paying is switched off" banner and a Dry Run badge, and its button says Validate instead of Pay. It pre-selects every invoice due through the 15th of next month (3 of 4, $4,812.40); the original pre-ticks only the past-due one ($1,212.40). All intended (D-33). The dialog is taller, so its total and buttons sit lower. |
+| Pay invoices, Snap AV (phone) | [pay-dialog-snapav-phone-replit.png](balances/pay-dialog-snapav-phone-replit.png) | [pay-dialog-snapav-phone-protech-os.png](balances/pay-dialog-snapav-phone-protech-os.png) | Same as desktop. With the banner and the note, the total and Validate button are below the fold (scroll inside the dialog, as in the original). |
+| Pay invoices, Origin (desktop) | [pay-dialog-origin-desktop-replit.png](balances/pay-dialog-origin-desktop-replit.png) | [pay-dialog-origin-desktop-protech-os.png](balances/pay-dialog-origin-desktop-protech-os.png) | Same as Snap AV. Because both invoices are pre-selected, ProTech OS shows the $160.00 credit-memo note and "$160.00 credit applied first"; the original shows them only once something is ticked. |
+| After Refresh All with no logins (desktop) | [dashboard-no-logins-desktop-replit.png](balances/dashboard-no-logins-desktop-replit.png) | [dashboard-no-logins-desktop-protech-os.png](balances/dashboard-no-logins-desktop-protech-os.png) | Original: every card blanks to "Failed to load data … Set Replit Secrets …", total empty, "0 of 3". ProTech OS: a "Not configured (login settings missing)" reason box naming the Vercel settings, the last good numbers kept (dimmed) with "Showing the last good numbers, from …", the total labelled "(includes last good numbers — see card errors)", and "Last run: error (not configured)". Intended (D-33). |
+| After Refresh All with no logins (phone) | [dashboard-no-logins-phone-replit.png](balances/dashboard-no-logins-phone-replit.png) | [dashboard-no-logins-phone-protech-os.png](balances/dashboard-no-logins-phone-protech-os.png) | Same as desktop. |
+| Snap AV invoices after a failed refresh | [invoices-snapav-no-logins-desktop-replit.png](balances/invoices-snapav-no-logins-desktop-replit.png) | [invoices-snapav-no-logins-desktop-protech-os.png](balances/invoices-snapav-no-logins-desktop-protech-os.png) | Original: "Couldn't load invoices", $0.00, no list. ProTech OS: "The latest refresh of this account failed", the reason, and the last good list under "Showing the last good list". Intended (D-33). |
