@@ -43,6 +43,14 @@ const copier: Copier = {
   the target column types by Postgres (`jsonb_populate_recordset`). Returning a column the target lacks, or no key,
   fails the step as a copier bug.
 - Register the copier in `server/datamove/registry.ts`. Steps run in order (parents before children).
+- `seeded: { match, where }` is for rows ProTech OS seeds from the same app data **under its own ids** (Rack Builder's
+  starter devices, unique by manufacturer + model; Auto SMS's single settings row with `match: []`). Before a batch is
+  written, a target row the copy did not write that satisfies `where` (SQL on the target columns: how a seeded row
+  looks) and equals the source row on every `match` column takes the source row's key and is replaced (counted as
+  replaced). A seeded row that ProTech OS rows already point at keeps its key, and the source row is reported as
+  rejected (a conflicts failure). Same-id seeded rows use `replaceSeeded` instead.
+- `serialColumns` names serial columns other than the key whose sequences must stay ahead of the copied values
+  (Sign's audit `sequence`, which orders each hash chain).
 - Composite keys are not supported: use a single unique, never-null column as `source.key`.
 
 ## Helpers
@@ -53,7 +61,11 @@ const copier: Copier = {
 | `loadSourceUsers(source, { table, id, email, name })` | `matching.ts` | The app's users table: id → email and name (fails clearly on missing columns) |
 | `ctx.person(email, { name, what, ref })` | step context | ProTech OS user id by lowercased email, or null; a miss is listed under "People not matched" |
 | `ctx.customer({ email, phone, name, address1 }, { key, label, what, ref })` | step context | Customer id via `server/crm/matching.ts` (email, phone, name + address), or null; listed with the reason and candidates |
+| `ctx.lookupPerson(email)` | step context | The same lookup without listing a miss: to decide whether a parent row was copied |
 | `skip(reason)`, `pick(row, cols)` | `types.ts` | Leave a row out (counted per reason); copy columns unchanged |
+| `utcColumns(ctx, table)`, `asUtc(row, cols)` | `copiers/common.ts` | Source `timestamp without time zone` columns (the apps wrote UTC), marked "+00" so the target's time zone can't shift them |
+| `storageKey(path, prefix)` | `copiers/common.ts` | Replit object path `/objects/<rest>` → ProTech OS storage key `<prefix>/<rest>` (the file import writes the same key) |
+| `personFor`, `hasPerson` | `copiers/common.ts` | ProTech OS user for an app user id (listed if missing), or a silent check |
 
 ## What the runner does (`runner.ts`)
 

@@ -66,6 +66,11 @@ export class Matcher {
     return null;
   }
 
+  lookup(email: string | null | undefined): string | null {
+    const key = normEmail(email);
+    return (key && this.people.get(key)) || null;
+  }
+
   async customer(input: MatchInput, info: CustomerInfo): Promise<string | null> {
     const cacheKey = JSON.stringify(input);
     let m = this.customerCache.get(cacheKey);
