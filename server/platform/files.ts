@@ -2,7 +2,7 @@
 // Every download goes through the server and is checked against the file's module permission
 // (audit A-INV-05, A-TRK-03: no public file URLs).
 import { Router, raw } from 'express';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -21,6 +21,13 @@ export interface FileStorage {
   put(key: string, data: Buffer, contentType: string): Promise<void>;
   get(key: string): Promise<Buffer | null>;
   delete(key: string): Promise<void>;
+  /** Whether a key is stored, without downloading it (optional: falls back to get()). */
+  exists?(key: string): Promise<boolean>;
+}
+
+/** Whether a key is stored (uses exists() when the storage has it). */
+export async function storageHas(s: FileStorage, key: string): Promise<boolean> {
+  return s.exists ? s.exists(key) : (await s.get(key)) !== null;
 }
 
 /** Vercel functions accept request bodies up to about 4.5 MB; bigger files will use direct client uploads. */
@@ -55,6 +62,16 @@ export function getStorage(): FileStorage {
         const { del } = await import('@vercel/blob');
         await del(key, { token });
       },
+      async exists(key) {
+        const { head, BlobNotFoundError } = await import('@vercel/blob');
+        try {
+          await head(key, { token });
+          return true;
+        } catch (err) {
+          if (err instanceof BlobNotFoundError) return false;
+          throw err;
+        }
+      },
     };
   } else {
     if (env().VERCEL_ENV) throw new Error('BLOB_READ_WRITE_TOKEN must be set on Vercel.');
@@ -79,6 +96,13 @@ export function getStorage(): FileStorage {
       },
       async delete(key) {
         await rm(full(key), { force: true });
+      },
+      async exists(key) {
+        try {
+          return (await stat(full(key))).isFile();
+        } catch {
+          return false;
+        }
       },
     };
   }

@@ -33,24 +33,81 @@ be rehearsed as soon as Ben adds the source addresses.
 
 ## Files (photos, signed PDFs, uploads, datasheets)
 
-Replit's file storage can't be read from outside Replit. The plan is a one-time **export bundle** per app (a single
-archive of its storage), uploaded privately to ProTech OS, which then imports each file and checks count and size.
-How to make each bundle without changing the Replit apps is an open item for Ben (attention list).
+Replit's file storage (a Google Cloud bucket) can only be read from inside each Replit app, so each app's files
+are **sent** to ProTech OS by a reviewed export script that a person runs once in that app's Replit **Shell**.
+How it works and is tested: `docs/datamove.md` "Files". Built Dec 10.
 
-Where the files are today (from the Replit code):
+| App | Where the files are | What moves | Where ProTech OS keeps them | Limit per file |
+| --- | --- | --- | --- | --- |
+| Projects | Replit file storage, top of the bucket | `manuals/<file>`, `project-documents/<project>/<id>-<name>` | `projects/<same path>` (rows keep `/os-manuals/manuals/…` and `storage_key`) | 50 MB |
+| ProTrack | Replit file storage, `<PRIVATE_OBJECT_DIR>/uploads/<id>` | package photos | `protrack/objects/uploads/<id>` (rows keep `/objects/uploads/<id>`) | 25 MB |
+| Rack Builder | Replit file storage, `<PRIVATE_OBJECT_DIR>/verified/<id>`, `uploads/<id>` | artwork, imports | `rackbuilder/verified/<id>`, `rackbuilder/uploads/<id>` (the copy sets `assets.object_path` to that key) | 10 MB |
+| Sign | Replit file storage, `<PRIVATE_OBJECT_DIR>/agreements/<id>.<ext>` | original, prepared and signed PDFs, signature images, certificates | `sign/agreements/<id>.<ext>` (the copy maps `/objects/agreements/…` to that key) | 30 MB |
+| Inventory | The app's own `uploads/` folder | item photos | `inventory/uploads/<file>` (rows keep `/uploads/<file>`) | 10 MB |
+| Origin | Datasheet PDFs that came with the app's code | nothing: already in ProTech OS | | |
 
-| App | Where | Export idea |
-| --- | --- | --- |
-| Projects, ProTrack, Rack Builder, Sign | Replit file storage (a Google Cloud bucket reached only from inside Replit) | A one-line command pasted into the app's Replit Shell downloads a reviewed script from ProTech OS and streams each file to ProTech OS with a one-time, expiring import code. Nothing is saved in the Replit app and its code isn't touched. |
-| Inventory | The app's own `uploads/` folder (item photos) | The same command, reading that folder |
-| Origin | Datasheet PDFs that came with the app's code | Already in ProTech OS |
+Sign's raw `uploads/` (temporary upload copies) and anything else outside these folders is counted and shown as
+"not part of this move", never sent.
+
+### What a person does, per app (written so a bot can follow it)
+
+Who: **steps 1 and 7 need a ProTech OS Admin login** (a person's session: bot tokens cannot make codes).
+**Steps 2–6 need Ben's Replit login** (or a Replit login Ben gives GrokBot). Nothing else needs a password or key.
+Do the apps one at a time. Repeat for: Projects, ProTrack, Rack Builder, Sign, Inventory.
+
+1. **Make an import code.** In ProTech OS (the preview for the rehearsal, production for the final move) open
+   Admin → Data move, scroll to **Files**, find "<App> files" and press **Create import code**. A box shows one line:
+   `curl -fsS 'https://<ProTech OS address>/api/import-files/script/ptfi_…' | node -`
+   Press **Copy**. It is shown only once; it works for this one app, for 24 hours, until the export finishes, or until
+   revoked. Treat it like a password: paste it only into that app's Replit Shell.
+2. **Open the app's Shell on Replit.** Sign in to Replit, open the app's Repl (the workspace, not the published
+   site), and open the **Shell** tab (Tools → Shell). Do not change any file, do not press Run/Publish, do not
+   install anything.
+3. **Check the folder.** Type `pwd` (it shows the Repl's folder, normally `/home/runner/workspace`). The script
+   checks the rest itself and stops if this is not the expected app.
+4. **For Projects, ProTrack, Rack Builder and Sign only:** type `echo $PRIVATE_OBJECT_DIR`. It should print
+   something like `/replit-objstore-…/.private`. If it prints nothing, find the value in the Repl's Secrets (or the
+   Object Storage tool: the bucket id, then `/.private`), type `export PRIVATE_OBJECT_DIR='<that value>'` and Enter.
+5. **Paste the line from step 1 and press Enter.** It prints `ProTech OS file export: <App> -> <address>`, how many
+   files it found, one line per file (`sent`, `had it` = already in ProTech OS, `refused`, `FAILED`), then
+   `Summary for <App>: … sent, … already in ProTech OS, … failed` and `This import code is now used up.` A storage
+   library warning such as "The `credentials` option is deprecated" is harmless (the app prints it too).
+6. **If it stopped part way** (closed tab, network): paste the same line again; files already sent are skipped.
+   If it printed `curl: (22) … error: 401` or `410`, the code is wrong, used, revoked or expired: go back to step 1.
+   If the summary lists failures: note them, make a new code (step 1) and run again; files already sent are
+   skipped. A failure that repeats (e.g. "Not one of … file folders", "over the limit") goes to Ben.
+7. **Check in ProTech OS.** Back on Admin → Data move → Files, the app's card shows the checks:
+   - *received*: every file the export listed arrived (count and size), or which did not;
+   - *refused / not moved*: files outside the app's folders or over the limit, and other folders seen;
+   - *summary*: the export's own counts and failures;
+   - *references*: every file the module's copied rows point to arrived (or was made in ProTech OS); the missing
+     ones are listed. Run this after the app's **data** copy, so the rows are there.
+   If a code was made but not used, press **Revoke**.
+
+**Preview protection.** If the preview deployment has Vercel Authentication switched on, the Replit Shell cannot
+reach it (curl shows error 401 or a login page). Ben chooses: switch it off for the rehearsal, or create a
+"Protection Bypass for Automation" secret in Vercel (**you only**), type it in the Shell as
+`export VERCEL_AUTOMATION_BYPASS_SECRET='…'` (never into a chat or a file), and use
+`curl -fsS -H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET" '<address>' | node -` instead of the
+line from step 1. The script sends the same header on its own requests when that variable is set.
+
+**Production.** Codes can be made in production only with `ALLOW_PRODUCTION_DATAMOVE=true` (after Ben's rehearsal
+sign-off), like the data copy.
+
+**Inventory photos (open question 4 in `docs/features/inventory.md`).** The published Inventory app saves photos
+on its own temporary disk, not in the workspace, so the Shell sees only the workspace's `uploads/` (1 photo when
+the snapshot was taken). Photos uploaded through the published site are probably not recoverable this way; the
+*references* check lists every item photo that did not arrive, for Ben to decide (re-take, or leave empty).
+Projects manuals still on the old app's own disk (`/uploads/manuals/…` rows) are counted on the same check as
+"not in file storage" (the app moves them into storage when it starts, so there should be none).
 
 ## Order
 
 1. Rehearsal: Ben adds the 11 `SRC_*` addresses to Vercel Preview; the copy runs on the preview; Ben reviews the
-   checks and the unmatched lists (`docs/phase-6-rehearsal.md` will hold the results).
+   checks and the unmatched lists (`docs/phase-6-rehearsal.md` will hold the results). The file move runs on the
+   preview too (the steps above, once per app), after each app's data copy so the *references* check is complete.
 2. Fixes, then rehearse again until clean.
-3. Final copy into production after Ben's sign-off, then GrokBot is pointed at ProTech OS and production goes live.
+3. Final copy into production after Ben's sign-off (data, then files with new codes made on production), then GrokBot is pointed at ProTech OS and production goes live.
    The Replit apps keep running as a backup.
 
 ## To review in the rehearsal (from building the copiers)

@@ -112,6 +112,64 @@ Try it locally:
 - [ ] Parents before children; foreign keys to unmatched parents are skipped with a reason, not left dangling.
 - [ ] Money columns are listed in `money` (with `scale` if units change).
 - [ ] Rows that ProTech OS seeds from the same data: `replaceSeeded: true`, and say so in a comment.
-- [ ] Files (photos, PDFs, uploads) are not part of these steps: they come from the export bundle (Phase 6 plan).
+- [ ] Files (photos, PDFs, uploads) are not part of these steps: they come through the file move ("Files" below).
+      If the module's rows hold the Replit object path (`/objects/<rel>`) but the module now reads a storage key,
+      map it with `keyFromObjectPath('<module>', ref)` from `server/datamove/files/apps.ts` (Rack Builder
+      `assets.object_path`, Sign `*_key` columns and signature `fields.value`).
 - [ ] Fixture (real schema + fictional seed) committed; tests cover rows, links, checks, rerun.
 - [ ] Anything in the snapshot code that may not match production is listed in the report.
+
+## Files (the file move)
+
+Each Replit app's stored files are sent to ProTech OS by a reviewed export script that a person runs once in the
+app's Replit Shell. The person's steps are in `docs/phase-6-plan.md` "Files". Code: `server/datamove/files/`
+(`apps.ts` rules, `import.ts` endpoint, `admin.ts` page API), the script `server/assets/datamove/export-files.cjs`,
+the page `client/src/pages/admin/datamove-files.tsx`, tables in `shared/schema/datamove-files.ts`
+(migration `0021_datamove_files`).
+
+**Import codes.** Admin → Data move → Files → *Create import code* (Admin session only; refused in production
+without `ALLOW_PRODUCTION_DATAMOVE=true`). A code is `ptfi_` + 32 random characters, for **one app**, valid
+**24 hours**, shown **once** (only its SHA-256 and last 4 characters are kept; the audit log never has it). A new
+code for an app revokes the app's older open code; *Revoke* ends one; the export's final report (`/finish`) uses it
+up. The page shows the command `curl -fsS '<this address>/api/import-files/script/<code>' | node -`.
+
+**Endpoints** (`/api/import-files`, outside the session API: no cookies, `Authorization: Bearer <code>`):
+
+| Call | What |
+| --- | --- |
+| `GET /script/<code>` | The committed script with only its `CONFIG` line filled in (`app`, this address, the code). `no-store`. 401/410 for a bad, used, revoked or expired code. |
+| `POST /start` | `{ files: [{ path, size }], notMoved }`: everything the export found. Kept on the code (the "listed" side of the checks); answers the limits and which paths it will refuse. |
+| `POST /check` | `{ path, size, sha256 }` → `have` (same path and hash already here: skip) or `need`; a different file under a known path is 409. |
+| `POST /upload` | The file (or a 3 MB piece: Vercel caps requests at about 4.5 MB) as the body, with `X-File-Path` (URI-encoded), `X-File-Size`, `X-File-Sha256`, `X-Chunk-Index`, `X-Chunk-Count`. |
+| `POST /finish` | The export's summary (sent, skipped, failed, failures); the code is used up. |
+
+**Rules on the server** (`apps.ts`; the script's own list is only a convenience): the path must match one of the
+app's exact shapes (e.g. ProTrack `uploads/<uuid>`, Sign `agreements/<id>.(pdf|png|docx)`, Inventory
+`<name>.(png|jpe?g|webp|gif)`), no `..`, no leading `/`, no backslash; the size must be within the app's cap
+(Projects 50 MB, ProTrack 25, Rack Builder 10, Sign 30, Inventory 10). The storage key is worked out from the path
+(`storageKey()`), never taken from the request. Size and SHA-256 are checked on arrival. Nothing is overwritten or
+deleted: the same path with the same hash is skipped; a different file under a known path, or a different object
+already at the key, is refused (409) and listed on the code. Pieces of a large file wait in
+`datamove.file_chunks` and are removed once the file is stored. Every received file is a row in `datamove.files`
+(app, path, size, sha256, storage key, code).
+
+**The script** (`export-files.cjs`, CommonJS, Node built-ins and the app's own `@google-cloud/storage`):
+checks it is inside the expected app (root `package.json` name plus the app's own files, e.g. Projects'
+`shared/schema.ts` with `"product_manuals"`; Sign's `artifacts/protech-sign`), lists the bucket from
+`PRIVATE_OBJECT_DIR` with the same Replit sign-in settings the apps use (`127.0.0.1:1106`), downloads each file into
+memory (Inventory: reads `uploads/`), and sends it. It only lists and downloads: no file writes, no storage
+changes, no other programs, and only the ProTech OS address in its `CONFIG` (a test reads the text for this). It
+retries network errors, runs 3 files at a time, prints a line per file and a summary, exits 1 if any file failed.
+
+**Checks on the page** (`fileChecks` in `admin.ts`, per app): *received* (the latest export's list vs what
+arrived, by path and size), *refused / not moved*, *summary* (the export's own report), *references* (every
+storage key the module's rows point to, via each app's `references()` query, is in `datamove.files`; keys not
+there are looked up in storage, up to 25, so files made in ProTech OS itself are not reported as missing).
+
+**Tests.** `tests/server/datamove/files.test.ts` (codes, endpoint rules, keys per module, idempotency, pieces,
+checks, the served script's text) and `tests/server/datamove/files-export.test.ts`, which runs the exact pasted
+command (`curl | node -`) in stand-in app folders against a local stand-in of `@google-cloud/storage` (and a temp
+`uploads/`), imports into the test server on 127.0.0.1, and proves the app folder and the storage are unchanged.
+The script was also run by hand against the real `@google-cloud/storage` 7.18 (ProTrack) and 8.4 (Sign) packages
+from the Replit snapshots, pointed at a local fake of the storage API (`STORAGE_EMULATOR_HOST`): listing with
+paging and downloads work. Browser: `tests/e2e/datamove-files.spec.ts`.
