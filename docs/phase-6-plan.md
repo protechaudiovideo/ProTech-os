@@ -52,3 +52,17 @@ Where the files are today (from the Replit code):
 2. Fixes, then rehearse again until clean.
 3. Final copy into production after Ben's sign-off, then GrokBot is pointed at ProTech OS and production goes live.
    The Replit apps keep running as a backup.
+
+## To review in the rehearsal (from building the copiers)
+
+- **Seeded defaults next to production's.** If a module starts before its copy runs, it creates its default lists
+  (Projects dropdowns, Inventory locations and folders) with new ids. Those stay beside the copied ones and show as
+  "extra rows" in the checks; nothing is deleted. For the final copy, run each copy before anyone uses that module in
+  production, or remove the unused defaults by hand with Ben's OK.
+- **Production switches come across as they are:** Projects package sync, D-Tools auto-import, feature switches.
+  Check them after the rehearsal; package sync now talks to the ProTrack module inside ProTech OS.
+- **Inventory keeps its ClickSend username, key and number in its settings row** and they are copied as stored,
+  because the module still reads them there. That key should be replaced anyway (audit A-SMS-03); enter the new one
+  in Inventory settings.
+- **Pending Projects → Inventory stock events older than 48 hours** are marked failed on delivery, as the app does.
+  Run the copy so pending events are delivered promptly, or check the failed list afterwards.
