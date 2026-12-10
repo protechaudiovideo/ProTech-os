@@ -1,8 +1,11 @@
 /* ProTrack module: the app's own classes from its index.css (the rest of its theme is ProTech OS's; the app's
    Inter/Manrope fonts give way to ProTech OS fonts, plan §1 "colors and type follow one ProTech theme"). */
 
+/* .protrack-portal marks what ProTrack draws straight into the page body (the phone bottom bar, the package
+   detail), outside the .protrack-app wrapper, so these rules reach it too (side-by-side check, Dec 10). */
+
 /* iOS Liquid Glass effect (the phone bottom bar) */
-.protrack-app .glass-panel {
+:is(.protrack-app, .protrack-portal) .glass-panel {
   background: hsla(var(--background), 0.85);
   backdrop-filter: blur(16px) saturate(180%);
   -webkit-backdrop-filter: blur(16px) saturate(180%);
@@ -10,20 +13,18 @@
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
 }
 
-.dark .protrack-app .glass-panel {
+.dark :is(.protrack-app, .protrack-portal) .glass-panel {
   background: hsla(var(--background), 0.8);
   border: 0.5px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
 }
 
 /* Eliminate 300ms tap delay on mobile */
-.protrack-app button,
-.protrack-app a,
-.protrack-app [role="button"] {
+:is(.protrack-app, .protrack-portal) :is(button, a, [role="button"]) {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
-.protrack-app .font-heading {
+:is(.protrack-app, .protrack-portal) .font-heading {
   font-weight: 700;
 }

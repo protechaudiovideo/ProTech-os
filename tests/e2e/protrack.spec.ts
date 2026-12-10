@@ -285,3 +285,18 @@ test('phone: the camera button slides out Take Photo and Photos (TRK-022)', asyn
   await page.getByTestId('button-slide-picked-up').click();
   await expect(page).toHaveURL(/\/protrack\/photos$/);
 });
+
+test('phone: the floating bottom bar keeps its frosted glass look, though it is drawn outside the module (side-by-side check)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'the bar is phone-only');
+  await login(page, 'tech@e2e.test');
+  await page.goto('/protrack');
+  await expect(app(page)).toBeVisible();
+  const bar = page.locator('.protrack-portal .glass-panel').first();
+  await expect(bar).toBeVisible();
+  const style = await bar.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { blur: s.backdropFilter || (s as unknown as { webkitBackdropFilter: string }).webkitBackdropFilter, shadow: s.boxShadow };
+  });
+  expect(style.blur).toContain('blur(16px)');
+  expect(style.shadow).not.toBe('none');
+});

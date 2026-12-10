@@ -1549,7 +1549,7 @@ function DesktopPackageModal({
     </>
   );
 
-  return createPortal(modalContent, document.body);
+  return createPortal(<div className="protrack-portal contents">{modalContent}</div>, document.body);
 }
 
 export function PackageDetail({ pkg, open, onOpenChange, onMutationStateChange }: PackageDetailProps) {
