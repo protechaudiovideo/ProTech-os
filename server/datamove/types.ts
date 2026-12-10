@@ -39,6 +39,8 @@ export interface StepContext {
   state: Record<string, unknown>;
   /** ProTech OS user id for an email (lowercased, trimmed), or null; a miss is listed as unmatched. */
   person(email: string | null | undefined, info: PersonInfo): string | null;
+  /** The same lookup without listing a miss: for deciding whether a parent row was copied. */
+  lookupPerson(email: string | null | undefined): string | null;
   /** ProTech OS customer id via the CRM matching (email, phone, name + address), or null (listed). */
   customer(input: MatchInput, info: CustomerInfo): Promise<string | null>;
 }
@@ -80,6 +82,17 @@ export interface CopyStep {
    * never touched and the source row is reported as a conflict.
    */
   replaceSeeded?: boolean;
+  /**
+   * ProTech OS seeded some of the same rows under its own keys (e.g. Rack Builder's starter devices, unique by
+   * manufacturer + model). Before a batch is written, a target row that the copy did not write, looks seeded
+   * (`where`, SQL on the target table's columns) and equals a copied row on every `match` column takes that
+   * row's source key, and the copy then replaces it (counted as replaced). `match: []` adopts any seeded row (a
+   * single-row settings table). A seeded row that ProTech OS rows already point at keeps its key; the source row
+   * is then reported as rejected.
+   */
+  seeded?: { match: string[]; where: string };
+  /** Other serial columns (besides the key) whose sequences must stay ahead of the copied values. */
+  serialColumns?: string[];
   /** Money columns compared by sum. */
   money?: MoneyColumn[];
   /** Random source rows compared field by field after transform. Default 5. */

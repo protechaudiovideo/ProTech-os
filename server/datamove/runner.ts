@@ -11,7 +11,7 @@ import { CONFLICT, REJECTED, columnsCheck, conflictsCheck, countAndMoneyChecks, 
 import { loadPeople, Matcher } from './matching';
 import { getCopier } from './registry';
 import { ident, openSource, qualified, type SourceDb } from './source';
-import { bumpSequence, existingKeys, pgError, resolveKeyType, targetInfo, upsert, type TargetInfo, type Tx } from './target';
+import { adoptSeeded, bumpSequences, existingKeys, pgError, resolveKeyType, targetInfo, upsert, type TargetInfo, type Tx } from './target';
 import { isSkip, type Copier, type CopyStep, type Row, type StepContext } from './types';
 
 export const DEFAULT_BUDGET_MS = 240_000;
@@ -204,6 +204,7 @@ async function processStep(
     source,
     state: {},
     person: (email, info) => matcher.person(email, info),
+    lookupPerson: (email) => matcher.lookup(email),
     customer: (input, info) => matcher.customer(input, info),
   };
   await step.prepare?.(ctx);
@@ -246,7 +247,7 @@ async function processStep(
     await sampleCheck(db, run.id, run.app, step, t, { ...ctx, person: (e, i) => sampler.person(e, i), customer: (input, i) => sampler.customer(input, i) }, step.sample ?? 5),
   );
   await saveChecks(db, run.id, step.key, results, ['count', 'extra', 'money', 'sample', 'conflicts']);
-  await bumpSequence(db, t);
+  await bumpSequences(db, t, step.serialColumns);
   await db.update(datamoveSteps).set({ status: 'done', finishedAt: new Date(), updatedAt: new Date() }).where(and(eq(datamoveSteps.runId, run.id), eq(datamoveSteps.key, step.key)));
   return 'done';
 }
@@ -280,8 +281,9 @@ async function copyBatch(db: Db, run: DatamoveRun, step: CopyStep, t: TargetInfo
   const next = { ...totals, skipped: { ...totals.skipped }, skippedKeys: { ...totals.skippedKeys } };
   try {
     await db.transaction(async (tx) => {
-      // Target rows that exist but were not written by an earlier copy were made in ProTech OS.
       const keys = out.map((o) => o.row[t.key]);
+      const seed = step.seeded ? await adoptSeededRows(tx, run.app, step, t, out, skips) : { adopted: new Set<string>(), rejected: new Set<object>() };
+      // Target rows that exist but were not written by an earlier copy were made in ProTech OS.
       const exists = await existingKeys(tx, t, keys);
       const copied = keys.length
         ? new Set(
@@ -293,16 +295,14 @@ async function copyBatch(db: Db, run: DatamoveRun, step: CopyStep, t: TargetInfo
             ).map((r) => r.k),
           )
         : new Set<string>();
-      let rows = out;
-      let replaced = 0;
-      const foreign = out.filter((o) => exists.has(String(o.row[t.key])) && !copied.has(String(o.row[t.key])));
-      if (foreign.length) {
-        if (step.replaceSeeded) replaced = foreign.length;
-        else {
-          const bad = new Set(foreign);
-          rows = out.filter((o) => !bad.has(o));
-          for (const f of foreign) skips.push({ sourceKey: f.sourceKey, reason: CONFLICT });
-        }
+      let rows = out.filter((o) => !seed.rejected.has(o));
+      const foreign = rows.filter((o) => exists.has(String(o.row[t.key])) && !copied.has(String(o.row[t.key])));
+      // Seeded rows this batch adopted are replaced; other ProTech OS rows only where the step allows it.
+      const bad = new Set(step.replaceSeeded ? [] : foreign.filter((o) => !seed.adopted.has(String(o.row[t.key]))));
+      const replaced = foreign.length - bad.size;
+      if (bad.size) {
+        rows = rows.filter((o) => !bad.has(o));
+        for (const f of bad) skips.push({ sourceKey: f.sourceKey, reason: CONFLICT });
       }
       const written = await writeRows(tx, t, rows, skips);
       if (written.length) {
@@ -338,13 +338,33 @@ async function copyBatch(db: Db, run: DatamoveRun, step: CopyStep, t: TargetInfo
           updatedAt: new Date(),
         })
         .where(and(eq(datamoveSteps.runId, run.id), eq(datamoveSteps.key, step.key)));
-      await bumpSequence(tx, t);
+      await bumpSequences(tx, t, step.serialColumns);
     });
   } catch (err) {
     matcher.reset();
     throw err;
   }
   Object.assign(totals, next);
+}
+
+/**
+ * CopyStep.seeded: each row may take over a seeded ProTech OS row (one savepoint per row). A seeded row that
+ * other ProTech OS rows already point at cannot change its key: that source row is skipped as rejected.
+ */
+async function adoptSeededRows(tx: Tx, app: string, step: CopyStep, t: TargetInfo, out: Array<{ sourceKey: string; row: Row }>, skips: Array<{ sourceKey: string; reason: string }>) {
+  const adopted = new Set<string>();
+  const rejected = new Set<object>();
+  const keys = out.map((o) => o.row[t.key]);
+  for (const o of out) {
+    try {
+      if (await tx.transaction((sp) => adoptSeeded(sp, t, step.seeded!, { app, step: step.key }, o.row, keys))) adopted.add(String(o.row[t.key]));
+    } catch (err) {
+      if (!rowLevel(err)) throw err;
+      rejected.add(o);
+      skips.push({ sourceKey: o.sourceKey, reason: `${REJECTED}: the row ProTech OS seeded for it is already in use (${pgError(err).message})` });
+    }
+  }
+  return { adopted, rejected };
 }
 
 /**

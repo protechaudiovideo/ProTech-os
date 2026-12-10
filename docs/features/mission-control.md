@@ -423,6 +423,8 @@ Open-question defaults (not answered by Ben, ported as the app behaves):
 - Q6: Grok keeps deciding what to push (S124, S161). Mission Control only hides codes for display.
 - Q8: the Replit agent notes were not read; they are not in the snapshot.
 
+**Phase 6 (data move):** `server/datamove/copiers/missioncontrol.ts` copies every `answered` row (permanent: it keeps answered questions hidden when Grok pushes them again), the latest `questions` and `tasks` pushes and the `answer_attempts` log, with their ids. An id answered in ProTech OS before the copy is kept and reported. Not copied: `sessions` and `users` (ProTech OS login and device links replace them). The data copy's tables check lists any seventh table production has (open question 4). Tests: `tests/server/datamove/missioncontrol.test.ts`.
+
 ### Feature → test map
 
 Server tests: `tests/server/missioncontrol.test.ts` ("server": the app's 82 tests ported group by group, plus device links and held sending) and `tests/server/missioncontrol-client.test.ts` ("unit": the app's `plain-language.test.mjs` and `tv-layout.test.mjs`). Browser tests: `tests/e2e/missioncontrol.spec.ts` ("browser", desktop and phone unless noted).

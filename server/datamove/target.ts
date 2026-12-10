@@ -86,6 +86,37 @@ export async function bumpSequence(conn: Conn, t: TargetInfo): Promise<void> {
   ))`);
 }
 
+/** bumpSequence for the key and any other serial columns the step names. */
+export async function bumpSequences(conn: Conn, t: TargetInfo, serialColumns: string[] = []): Promise<void> {
+  for (const key of [t.key, ...serialColumns]) await bumpSequence(conn, { ...t, key });
+}
+
+/**
+ * Gives a seeded target row (see CopyStep.seeded) the source row's key, so the upsert replaces it. Returns
+ * true when a row was adopted. Throws the Postgres error if the seeded row is already referenced.
+ */
+export async function adoptSeeded(
+  conn: Conn,
+  t: TargetInfo,
+  seeded: { match: string[]; where: string },
+  copy: { app: string; step: string },
+  row: Row,
+  batchKeys: unknown[],
+): Promise<boolean> {
+  const k = ident(t.key);
+  const same = seeded.match.map((c) => ` and x.${ident(c)} is not distinct from r.${ident(c)}`).join('');
+  const res = await conn.execute(sql`update ${sql.raw(t.name)} as s set ${sql.raw(k)} = r.${sql.raw(k)}
+    from jsonb_populate_record(null::${sql.raw(t.name)}, ${toJson([row]).slice(1, -1)}::jsonb) r
+    where s.${sql.raw(k)} = (
+      select x.${sql.raw(k)} from ${sql.raw(t.name)} x
+      where (${sql.raw(seeded.where)})${sql.raw(same)}
+        and x.${sql.raw(k)} <> all(${keyArray(t, batchKeys)})
+        and not exists (select 1 from datamove.copied_rows c where c.app = ${copy.app} and c.step = ${copy.step} and c.target_key = x.${sql.raw(k)}::text)
+      order by x.${sql.raw(k)} limit 1)
+    and not exists (select 1 from ${sql.raw(t.name)} y where y.${sql.raw(k)} = r.${sql.raw(k)})`);
+  return (res.rowCount ?? 0) > 0;
+}
+
 /** The Postgres error behind a Drizzle error. */
 export function pgError(err: unknown): { code?: string; message: string; detail?: string } {
   const e = err as { cause?: unknown; code?: string; message?: string; detail?: string };
