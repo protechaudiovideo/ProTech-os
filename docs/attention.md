@@ -142,7 +142,7 @@ Auto SMS runs inside ProTech OS at **Auto SMS**, starting in Dry Run with sendin
 Mission Control runs inside ProTech OS at **Mission Control**, with the sign-in you picked (D-30): your normal ProTech OS login, a revocable device link for the TV, and GrokBot pushing questions and tasks with a ProTech OS bot token. The old `/k/<token>` link is gone. Answers you give while sending is off are saved as **held** and go to Grok once it is on.
 - **a. GrokBot token (you only, it is a secret):** in ProTech OS, Admin > Bot tokens, make a token for GrokBot with the `missioncontrol:write` scope, and give it to GrokBot in place of the old `MC_PUSH_KEY`. The push addresses are the same paths under `/api/missioncontrol/`.
 - **b. Grok webhook (you only, secrets):** add `GROK_WEBHOOK_URL` and `GROK_WEBHOOK_KEY` in Vercel (the same values as the Replit app), then set `OUTBOUND_ENABLED=true` when answers should reach Grok.
-- **c. The TV (GrokBot can do this once you're signed in):** on the TV, open Mission Control > Settings > Screens from your account, make a device link, and open it on the TV. You can revoke it there any time; it can only see Mission Control.
+- **c. The TV (you only, needs your login):** on your phone or computer, open Mission Control > Settings > Screens, make a device link, and open that link on the TV. The link works like a password for that screen, so don't paste it anywhere else. You can revoke it there any time, and it can only see Mission Control.
 
 ## Done
 - Item 14 (Dec 9): Mission Control sign-in, yes to all (D-30): ProTech OS login, a revocable device link for a TV, GrokBot pushes the same way with a bot token.
