@@ -14,6 +14,13 @@ async function main() {
   // Origin's speaker and amplifier catalog on a fresh database (ORG-053); start even if it fails.
   await ensureOriginCatalog(db).catch((err) => console.error('Origin catalog seed failed', err));
   const app = express();
+  // Browser tests only: the fake distributor sites the Account Balances readers are pointed at (never on Vercel,
+  // which uses server/vercel.ts; the path is a variable so the bundler never packs the test fixtures).
+  if (env().NODE_ENV === 'test' && process.env.BALANCES_FAKE_PORTALS === '1') {
+    const fixtures = '../tests/fake-portals/index.ts';
+    const { fakePortalsRouter } = (await import(fixtures)) as typeof import('../tests/fake-portals/index');
+    app.use('/__fake-portals', fakePortalsRouter());
+  }
   app.use(createApp(db));
 
   if (env().NODE_ENV === 'production' || process.env.SERVE_BUILT === '1') {

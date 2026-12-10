@@ -68,6 +68,22 @@
     {
       "path": "/api/jobs/missioncontrol-outbox",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/jobs/balances-snapav",
+      "schedule": "2,17,32,47 * * * *"
+    },
+    {
+      "path": "/api/jobs/balances-snapone",
+      "schedule": "7,22,37,52 * * * *"
+    },
+    {
+      "path": "/api/jobs/balances-origin",
+      "schedule": "12,27,42,57 * * * *"
+    },
+    {
+      "path": "/api/jobs/balances-summary",
+      "schedule": "47 13 * * *"
     }
   ]
 }

@@ -42,6 +42,8 @@ const schema = z.object({
   VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),
   /** Turns on sends to outside services (push). Off unless Ben switches it on (plan §1). */
   OUTBOUND_ENABLED: z.enum(['true', 'false']).default('false'),
+  /** Account Balances: real invoice payments also need this (D-33); without it only the dry run ("Validate") runs. */
+  BALANCES_PAYMENTS_ENABLED: z.enum(['true', 'false']).default('false'),
   VERCEL_ENV: z.string().optional(),
   VERCEL_URL: z.string().optional(),
   VERCEL_BRANCH_URL: z.string().optional(),

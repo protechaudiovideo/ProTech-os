@@ -1,7 +1,7 @@
 # Account Balances — feature list
 
 Repo `protechaudiovideo/protech-account-balances` @ da900e8 · Replit app "Acount Balances" · Template B
-Status: draft for Ben's review (Phase 0)
+Status: approved baseline (D-18); rebuilt to work in Phase 5 (D-33). See "ProTech OS status" at the end.
 
 Paths below are relative to the repo root. API server code is in `artifacts/api-server/src/` (shortened to `api/`), the dashboard in `artifacts/dashboard/src/` (shortened to `web/`). Replit and GitHub code are identical (only comments differ), so every reference holds for both.
 
@@ -227,31 +227,33 @@ The app has **no database tables** (`lib/db/src/schema/index.ts` is the empty te
 
 ### Banks (Plaid)
 
-#### BAL-029 Connect a bank
+**Not built now (Ben, D-33):** the bank and credit accounts section is out of scope for Phase 5; no Plaid code is in ProTech OS.
+
+#### BAL-029 Connect a bank — Not built (D-33)
 - **What:** "Connect a bank" gets a link token from the server, opens Plaid Link automatically, then sends the public token (plus institution id/name) to the server, which exchanges it for an access token, looks up the bank name if missing, saves the item, and immediately loads its balances.
 - **Why:** "Eagerly refresh so the freshly linked accounts show up immediately" (`api/routes/plaid.ts:102`); fixed Plaid user id because "we don't have user auth" (`:25-27`).
 - **Where:** `api/routes/plaid.ts:16` (`POST /api/plaid/link-token`), `:45` (`POST /api/plaid/exchange`); `api/state/plaidItems.ts:58`; `web/components/connect-bank-button.tsx:41-123`.
 - **Proof:** Server test with a fake Plaid client; browser test with Plaid Link stubbed.
 
-#### BAL-030 Bank balances on every full refresh
+#### BAL-030 Bank balances on every full refresh — Not built (D-33)
 - **What:** For each linked item, calls Plaid "accounts balance" in parallel and maps each account (name, last 4, type, subtype, current, available, limit, currency). A failing item shows its error on that bank's card; others still load.
 - **Why:** Inferred: one bad bank connection should not hide the others.
 - **Where:** `api/lib/plaidAccounts.ts:84-180`; called from `api/lib/refreshAll.ts:14`.
 - **Proof:** Server test with fake Plaid (one ok, one error).
 
-#### BAL-031 Bank & credit accounts section
+#### BAL-031 Bank & credit accounts section — Not built (D-33)
 - **What:** Banks grouped by institution (A–Z), each with last-fetched time, account count, error banner, and one tile per account (current/available; credit cards also show limit). Empty state invites connecting a bank.
 - **Why:** Groups seeded from connected banks "so freshly-linked items with zero accounts (or in error) still render" (`web/components/bank-accounts-section.tsx:43-44`).
 - **Where:** `web/components/bank-accounts-section.tsx:37-312`.
 - **Proof:** Browser test with fake snapshot.
 
-#### BAL-032 Disconnect a bank
+#### BAL-032 Disconnect a bank — Not built (D-33)
 - **What:** Trash button asks "Disconnect X? Its accounts will stop syncing.", then the server revokes the item at Plaid (best effort), forgets it locally and refreshes banks. Works locally even if Plaid keys are gone.
 - **Why:** "either step failing shouldn't block the user from disconnecting" (`api/routes/plaid.ts:145-146`).
 - **Where:** `api/routes/plaid.ts:127` (`DELETE /api/plaid/items/:itemId`); `web/components/bank-accounts-section.tsx:183,232`.
 - **Proof:** Server test: 204, item removed, revoke called.
 
-#### BAL-033 Plaid settings
+#### BAL-033 Plaid settings — Not built (D-33)
 - **What:** Plaid environment from `PLAID_ENV` (sandbox default; development/production allowed); products requested `auth` + `transactions`; US only; English; app name "ProTech Account Dashboard". If keys are missing, link returns 503 and banks are simply empty.
 - **Why:** Inferred defaults.
 - **Where:** `api/lib/plaid.ts:14-53`; `api/routes/plaid.ts:17-22`; `api/lib/plaidAccounts.ts:116-118`.
@@ -341,31 +343,33 @@ The app has **no database tables** (`lib/db/src/schema/index.ts` is the empty te
 
 ### Rocket Money sync
 
-#### BAL-047 Push the vendor total to Rocket Money
+**Dropped (Ben, D-33):** Rocket Money is not built and will not be.
+
+#### BAL-047 Push the vendor total to Rocket Money — Not built (D-33)
 - **What:** After every full refresh, if a Rocket Money session is saved (or `ROCKETMONEY_EMAIL` is set), the snapshot is marked "syncing" and, in the background, a browser opens app.rocketmoney.com with the saved session, finds the manual account "ProTech Vendor Accounts" and updates its balance to the summed vendor total; if the account is missing it creates it as a manual **Loan** account. The dashboard polls every 5 s while syncing.
 - **Why:** "so the debt appears automatically in the user's Rocket Money net-worth picture" (`api/scrapers/rocketmoney.ts:3-5`); Loan type "a liability — reflects debt correctly" (`:520`).
 - **Where:** `api/lib/refreshService.ts:87-110,128-166`; `api/scrapers/rocketmoney.ts:333-721`; `web/pages/home.tsx:168-170`.
 - **Proof:** Worker fixture test; server test of status transitions.
 
-#### BAL-048 Rocket Money pushes never overlap; newest total wins
+#### BAL-048 Rocket Money pushes never overlap; newest total wins — Not built (D-33)
 - **What:** Only one push runs at a time; a total that arrives during a push is remembered (latest replaces older) and pushed right after.
 - **Why:** "the newer total must land last" (`api/lib/refreshService.ts:119-123`); agent memory invariant 4.
 - **Where:** `api/lib/refreshService.ts:124-166`.
 - **Proof:** Server test with a slow fake push.
 
-#### BAL-049 Connect Rocket Money by pasting a browser session
+#### BAL-049 Connect Rocket Money by pasting a browser session — Not built (D-33)
 - **What:** "Fix connection" opens a dialog that explains how to copy a session from a logged-in desktop browser (copyable devtools snippet, or Cookie-Editor JSON). `POST /api/rocketmoney/session` accepts 4 formats (Cookie-Editor JSON, Playwright storageState, `{cookies, localStorage}` snippet output, raw `document.cookie`), verifies it by opening the accounts page, saves the live session, and starts a push. Bad paste → 400; not logged in or site unreachable → 502 with a specific message. The session is never logged or echoed back.
 - **Why:** "Rocket Money's bot detection rejects automated logins outright … repeated attempts risk flagging the account" (`api/scrapers/rocketmoney.ts:7-13`; agent memory `rocketmoney-session-auth.md`: "Never reintroduce scripted (email/password) login").
 - **Where:** `api/routes/rocketmoney.ts:20-88`; `api/scrapers/rocketmoney.ts:105-322`; `web/components/RocketMoneySessionDialog.tsx:15-207`.
 - **Proof:** Unit tests of `parseSessionInput` for all 4 formats; server test for 400/502.
 
-#### BAL-050 Rocket Money session keeps itself alive
+#### BAL-050 Rocket Money session keeps itself alive — Not built (D-33)
 - **What:** After each successful push the rotated session is saved. The session is deleted only when Rocket Money explicitly sends the browser to the login page, and only if no newer session was imported meanwhile; network or selector failures keep it.
 - **Why:** Agent memory invariants 1–3 (`.agents/memory/rocketmoney-session-auth.md`); `api/lib/sessionStore.ts:14-18,143-165`.
 - **Where:** `api/scrapers/rocketmoney.ts:250-259,617-721`; `api/lib/sessionStore.ts:150-165`.
 - **Proof:** Server test: stale push cannot clear a newly imported session.
 
-#### BAL-051 Rocket Money status badge
+#### BAL-051 Rocket Money status badge — Not built (D-33)
 - **What:** Under the header: "Syncing to Rocket Money…", "Rocket Money synced (account created) · N min ago", or "Rocket Money sync failed" (hover shows the error) with a "Fix connection" link.
 - **Why:** "the most common cause is a missing/expired session, which the user can fix themselves" (`web/pages/home.tsx:84-85`).
 - **Where:** `web/pages/home.tsx:57-105`.
@@ -392,10 +396,162 @@ None. The app has no MCP endpoint or bot API.
 ## Open questions for Ben
 
 1. **Which invoices should a payment run cover?** The dashboard pre-ticks only past-due invoices and has no amount ceiling. Notion (SnapAV Dealer Ordering page) says every payment run pays *all* open invoices due through the 15th of the following month, and to stop and alert Ben if the total is over $25,000. Keep the app's behavior, or adopt the SOP rule?
+   **Ben, 2026-12-10 (D-33):** use the SOP rule. Pre-select every open invoice due through the 15th of next month; over $25,000 stop and Ben confirms.
 2. **Snap One numbers:** is the $35,000 credit limit and Net 30 still right? Both are hardcoded.
+   *Not answered: kept as they are ($35,000 line, Net 30), as named constants in `server/balances/config.ts`.*
 3. **Snap One balance rule:** the balance stops at the first $0.00 invoice ("everything older is paid"). Is that always true (partial payments, out-of-order payments)? See A-BAL-07.
+   *Phase 5 brief (D-33: "fix the app's bugs"): fixed. Every invoice page is read and every outstanding amount added (A-BAL-07).*
 4. **Production data:** the published app keeps Plaid tokens, sessions and history on its own (non-durable) disk, which we cannot read. Is it acceptable that Ben re-links banks in Plaid and re-pastes the Rocket Money session in ProTech OS? There is no database to copy, so `SRC_BALANCES_DATABASE_URL` is not needed.
+   *D-33: banks and Rocket Money are not built, so nothing to re-link now. Sessions and history start fresh; `SRC_BALANCES_DATABASE_URL` is not needed.*
 5. **Who may pay invoices and link banks in ProTech OS?** Suggest Admin only.
+   **Ben, 2026-12-10 (D-33):** Admin only (Balances manage). The other built-in roles have no access.
 6. **Is the Rocket Money sync still used?** It depends on a pasted session that dies when the deployment restarts.
+   **Ben, 2026-12-10 (D-33):** drop Rocket Money.
 7. **Real payments:** agent memory says "Real payments run through this project's production deployment". Should paying from ProTech OS be switched on at go-live, or kept off (dry-run only) until Ben turns it on, like texts and emails (plan §1)?
+   **Ben, 2026-12-10 (D-33):** off until Ben switches it on. Real submission needs `OUTBOUND_ENABLED=true` and `BALANCES_PAYMENTS_ENABLED=true`; otherwise only Validate (dry run).
 8. **Plaid environment:** is production Plaid in use (`PLAID_ENV`), and do you want balances only (the app also requests `auth` and `transactions`)?
+   **Ben, 2026-12-10 (D-33):** Plaid is not built now.
+
+## ProTech OS status
+
+Rebuilt to work (D-33), not ported bug for bug: the screens, the numbers and the workflow are the app's; the
+distributor readers and everything around them are new. Built as a native module. Where it lives:
+- Server: `server/balances/` — `routes.ts` (`/api/balances/...`), `runner.ts` (one reader run for one site),
+  `readers/snapav.ts`, `readers/snapone.ts`, `readers/origin.ts`, `pay/snapav.ts`, `pay/origin.ts`, `payments.ts`,
+  `browser.ts` (the headless browser), `parse.ts` (page text → numbers), `store.ts` (database side), `notify.ts`,
+  `jobs.ts`, `config.ts`, `errors.ts`. Shared: `shared/balances/money.ts` (the one money parser), `types.ts`, `sop.ts`.
+- Data: `shared/schema/balances.ts`, Postgres schema `balances` (tables `sites`, `runs`, `payments`,
+  `balance_history`, `state`); migration `migrations/0019_balances.sql`. The app had no tables (everything was in
+  files on its disk), so there is nothing to copy in Phase 6.
+- Pages: `client/src/pages/balances/` — `home.tsx` (`/balances`), `invoices.tsx` (`/balances/invoices/:siteId`),
+  `PayInvoicesDialog.tsx`.
+- Test fakes: `tests/fake-portals/index.ts` — local copies of the three sites' structure (selectors, text, redirects,
+  the Snap One "Show next 10" list, the Origin payment wizard with credit memos) and their failure variants.
+
+**How it runs on Vercel.** Each site is its own ProTech OS job — `balances-snapav`, `balances-snapone`,
+`balances-origin` — woken every 15 minutes (staggered, `vercel.json`). A job returns at once unless its site is due:
+its 3-hour slot (± up to 10 minutes) has come, Refresh All queued it, or a retry is owed. One site per run keeps each
+run well inside the 300-second limit (a run is cut at 240 s). The browser is **puppeteer-core** with Chromium from
+**@sparticuz/chromium** on Vercel — the same pair Sign's Word → PDF already ships and runs in this function, so no
+new dependency and no new packaging risk; locally and in tests it uses Playwright's Chromium. Both packages load only
+when a run starts (`server/balances/browser.ts`), and `scripts/vercel-trace-check.mjs` now also checks they ship.
+Against the local fake sites a run takes about 10.5 s (Snap AV), 11.3 s (Snap One) and 14.8 s (Origin) with the full
+human-like pauses and a fresh login; with a saved login it is shorter.
+
+**Access.** Admin only by default (`shared/modules.ts`; every other built-in role is `none`). If an admin gives a role
+more: view = dashboard and invoices; edit = Refresh All; manage = Run now, run history and diagnostics, Pay/Validate.
+
+**Settings** (Ben adds them in Vercel; never in code): `SNAPAV_USERNAME`/`SNAPAV_PASSWORD`,
+`SNAPONE_USERNAME`/`SNAPONE_PASSWORD`, `ORIGIN_USERNAME`/`ORIGIN_PASSWORD`; `DATA_ENCRYPTION_KEY` (already used by
+Intake) to keep saved logins; `OUTBOUND_ENABLED=true` **and** `BALANCES_PAYMENTS_ENABLED=true` to allow real payments.
+Tests point the readers at the fake sites with `BALANCES_TEST_PORTALS_URL`, which only works when `NODE_ENV=test`.
+
+### Changed to make it work (D-33) and to fit ProTech OS
+
+| Area | In ProTech OS |
+| --- | --- |
+| Hosting, state (A-BAL-03, A-BAL-04, A-BAL-20) | No long-running process, timers, memory or disk: Vercel crons call the three site jobs; every piece of state is in the `balances` schema. A database lease per site means two runs (or a run and a payment) never overlap, across instances. |
+| BAL-001 total | Sites whose latest refresh failed still count with their last good numbers; the label says "(includes last good numbers — see card errors)". "(partial — see card errors)" now means a site has never loaded. "N of M accounts loaded" counts sites whose latest refresh worked. |
+| BAL-002 cards (A-BAL-09) | A failed site keeps its last good numbers on the card, dimmed, under a reason box and "Showing the last good numbers, from …". Per-site progress ("Reading…", "Waiting…", "Paying…"). People with manage get **Run now** and the last run's diagnostic: who started it, saved login or logged in, the step reached, the page path, the missing element, and a private screenshot for "page changed" and "verification needed". |
+| Reasons (new, D-33) | Every failure is one of: Not configured (login settings missing), Login refused, Verification code needed, Page changed, Site unavailable or timed out, plus "Paused: daily login limit reached" (the lock-out protection). Each has a one-line "what to do". BAL-014's "Set Replit Secrets…" now names the Vercel settings. |
+| BAL-004 Refresh All, BAL-007 | Refresh All queues the three sites and the page starts each site's run separately and polls; the numbers stay on screen. A queued site no open page picks up is run by its job. Duplicate starts are refused by the lease ("already being read"). |
+| BAL-005, BAL-006 | `GET /api/balances` is `no-store`; the snapshot is the database, so a restart never blanks it. |
+| BAL-008, BAL-009 | Every 3 hours ± 10 minutes, then up to 2 retries in the slot, at least 10 minutes apart (cron granularity instead of 90/180 s), only for "page changed" and "site unavailable". No retry after a refused login or a verification page. |
+| BAL-010, BAL-011, BAL-013 | Same disguise: Chrome user agent matching the real engine version (with client hints), 1366×900, en-US, New York, `navigator.webdriver` hidden and the stealth plugin's main patches applied directly (playwright-extra isn't used), images/video skipped except on Origin. Pages are waited for by element, text or network idle instead of fixed sleeps. Browser lookup: `@sparticuz/chromium` on Vercel, `CHROMIUM_PATH`/`PW_CHROMIUM_PATH` or Playwright's Chromium elsewhere. |
+| BAL-012, A-BAL-02, A-BAL-05 | Saved logins (cookies and local storage) are sealed with `DATA_ENCRYPTION_KEY` in `balances.sites`. A failure no longer deletes them; only a refused login or a verification page does, and only if no newer session was saved (version check). A session that expires part-way through is replaced by one fresh login in the same run. Without `DATA_ENCRYPTION_KEY` the module runs without saving logins and the page says so. |
+| Lock-out protection (new, D-33) | Per site per New York day: at most 3 logins that did not end logged in and 8 logins in all. Over that, no form is submitted; automatic runs pause until midnight. A refused login pauses automatic runs until Run now or new credentials; a verification page pauses them until Run now. Ben is notified (once a day per site and reason). |
+| BAL-015 Snap AV login (A-BAL-23) | Logs in through the home page's header **Log In** menu, per the Notion SOP; `/shop/LogonForm` is never filled (the fake site rejects it, as the SOP says the real one does). Saved login: the balance page is opened first. |
+| BAL-016 – BAL-018, BAL-024 – BAL-028 (A-BAL-10, A-BAL-11) | Same selectors and text patterns; all money goes through one integer-cents parser that reads "$1234.56", "($12.00)", "-$50" correctly, and is stored and sent as cents. |
+| BAL-020 Snap One balance (A-BAL-07) | Every page of the invoice list is read (up to 20 "Show next" clicks) and every outstanding amount is added; the app stopped at the first $0.00 invoice and missed older unpaid ones. If the list never appears (and the page doesn't say there are none), the run fails as "page changed" instead of reporting $0.00. |
+| BAL-034, BAL-035 | Same page; when the latest refresh failed the last good list is shown under a note. "Pay invoices" shows for manage only. |
+| BAL-036 Pay dialog (SOP, D-33) | Pre-selects every open invoice due through the 15th of next month (the app pre-ticked past-due only). Over $25,000 selected, a red stop panel: "Ben must confirm this payment run" and a "Ben confirms paying $X" tick; the server refuses without it. Invoices with an unconfirmed payment can't be ticked. |
+| Paying off (D-33, plan §1) | Real submission only with `OUTBOUND_ENABLED=true` and `BALANCES_PAYMENTS_ENABLED=true`. Otherwise the dialog says "Paying is switched off" and only Validate runs; the server refuses a live request (403), and the driver re-checks both switches immediately before the submit click. `?dryRun=true` still forces Validate. |
+| A-BAL-06 payments | One browser job per site (the reader's lease); a database guard so the same invoice set can't have two live payments running; every attempt recorded in `balances.payments` (no CVV). After a submit with an unclear result, those invoices are blocked until a refresh that started after the payment shows them; a confirmed payment keeps them blocked while they still show open (up to 7 days). Snap AV's "already processed" banner (card not charged) doesn't block. |
+| BAL-042, A-BAL-17 | CVV is used once: removed from the request body after reading, never stored, logged, audited or put in a message. Post-submit logging is booleans only (no page text). Comments and test data carry no real card numbers or P.O. names. |
+| A-BAL-12, A-BAL-14, A-BAL-24 | Shared driver helpers (`pay/common.ts`); Origin's header comment fixed (credit memos stay ticked) with a test; ids from requests are escaped in selectors for both drivers. |
+| BAL-044 – BAL-046 (D-16) | Slack is replaced by ProTech OS notifications to people with Balances manage: the balance-change message (same wording, one per site run) and the 3-day summary (`balances-summary` job, daily check). The summary lists a failed site's last good number. Nothing else goes out. |
+| BAL-052 | Replaced by ProTech OS `/api/health`. |
+| BAL-053, A-BAL-01 | ProTech OS login and roles on every route; same-origin only. |
+| BAL-029 – BAL-033, BAL-047 – BAL-051 | **Not built (D-33):** banks (Plaid) and Rocket Money. No code for either. |
+
+### Audit items (A-BAL)
+
+| Item | Done |
+| --- | --- |
+| A-BAL-01 | Login + role checks on every route (Admin only by default). |
+| A-BAL-02 | Sessions sealed with AES-256-GCM (`server/lib/seal.ts`); Plaid tokens not built. |
+| A-BAL-03, A-BAL-04 | Vercel jobs + Postgres state + DB leases; no disk. |
+| A-BAL-05 | Sessions kept on failures; cleared only on refused login / verification, version-checked. |
+| A-BAL-06 | Lease shared with the reader, idempotency key and running-payment guard, payments log, re-pay block after unclear results. |
+| A-BAL-07 | Every invoice page read; every outstanding amount summed. |
+| A-BAL-08 | Moot: Rocket Money not built. |
+| A-BAL-09 | Last good numbers kept and shown with the failure. |
+| A-BAL-10, A-BAL-11 | One integer-cents parser (`shared/balances/money.ts`) with tests. |
+| A-BAL-12 | Shared helpers for the drivers. |
+| A-BAL-13 | Dead code not carried over (no `lib/db`, `findFirstVisible`, `cookie-parser`, mockup sandbox, unused invoice statuses). |
+| A-BAL-14 | Comment fixed; test proves memos stay ticked. |
+| A-BAL-15, A-BAL-18, A-BAL-19 | Moot: Plaid not built. |
+| A-BAL-16 | Kept as the app does (credit memos read through the wizard each run, never submitted). |
+| A-BAL-17 | No page text logged; no real card or P.O. data in code or tests. |
+| A-BAL-20, A-BAL-21 | Moot: database state; one browser job per site, Rocket Money not built. |
+| A-BAL-22 | Moot: Rocket Money not built (its guessing selectors are gone with it). |
+| A-BAL-23 | Snap AV header login per the SOP. |
+| A-BAL-24 | Selector values escaped in both drivers. |
+
+### Feature → test map
+
+Server tests: `tests/server/balances-readers.test.ts` ("readers": real headless Chromium against the fake sites) and
+`tests/server/balances.test.ts` ("server"). Browser tests: `tests/e2e/balances.spec.ts` ("browser", desktop and
+phone; the e2e server's readers read the same fake sites). Every feature has a passing test or is listed as not built.
+
+| Feature | Test |
+| --- | --- |
+| BAL-001 Total vendor balance due | browser: dashboard: Refresh All reads the three sites… (total, "(all accounts)", "3 of 3"); a failing site keeps its last good numbers… ("includes last good numbers", "2 of 3", "1 of 3") |
+| BAL-002 Distributor cards | browser: dashboard…; a failing site keeps its last good numbers… (reason box, stale note, diagnostic) |
+| BAL-003 Credit memos on the card | browser: dashboard… (Credit Memos (3), "Applied before your card is charged.") |
+| BAL-004 Refresh All | server: Refresh All queues the three sites; each queued site runs once…; browser: dashboard: Refresh All… |
+| BAL-005 Never HTTP-cached | server: GET /api/balances: three sites, never HTTP-cached |
+| BAL-006 Survives a restart | server: Refresh All… (state read back from the database by a new request); readers: every test reads results from `balances.sites` |
+| BAL-007 One browser job at a time | readers: two runs at once: one reads, the other is told it is busy; a run waits for the lease…; server: one payment at a time per site… |
+| BAL-008 Every 3 hours with jitter | server: a site job runs only when due… (slot 2 h 50 – 3 h 10); one job per site plus the summary, each with a matching Vercel cron |
+| BAL-009 Retries in the slot | readers: page changed: … retried later in the slot (10 min, at most 2) |
+| BAL-010 Disguised browser | readers: all runs (`server/balances/browser.ts`: user agent, viewport, locale, time zone, webdriver hidden) |
+| BAL-011 Skip images (not Origin) | readers: Snap AV… (no image request reached the site); Origin… (its images load) |
+| BAL-012 Reuse saved logins | readers: a failure keeps the saved login… (no new login when back up, `usedSavedSession`); Snap AV run seals the session |
+| BAL-013 Find a working Chromium | readers (local Chromium); `node scripts/vercel-trace-check.mjs` (packages ship for Vercel) |
+| BAL-014 Missing login settings | readers: not configured: no browser, card says which settings are missing |
+| BAL-015 Snap AV login | readers: Snap AV: header login (never /shop/LogonForm)…; login refused…; verification code needed… |
+| BAL-016 Snap AV balance | readers: Snap AV…; server: Snap AV grid by position after "Available Limit" |
+| BAL-017 Snap AV invoices | readers: Snap AV… (rows, P.O. names, credit memo skipped); server: rows anchored at the start |
+| BAL-018 Snap AV saved cards | readers: Snap AV… (VISA/MC, option values) |
+| BAL-019 Snap One login, My invoices link | readers: Snap One: My invoices link… (the fake shows a bot check if opened directly); session expires mid-run… |
+| BAL-020 Snap One balance (A-BAL-07) | readers: Snap One… every page, every outstanding amount; server: Snap One: every outstanding amount… |
+| BAL-021 $35,000 limit | readers: Snap One… (limit and available credit) |
+| BAL-022 Net 30 due dates | server: Snap One… Net 30 due dates in UTC |
+| BAL-023 Origin login | readers: Origin…; a failure keeps the saved login… (warm path); verification (captcha) |
+| BAL-024 Origin balance | readers: Origin… ("Available Items" doesn't confuse it); server: Origin labels… |
+| BAL-025 Origin invoices | readers: Origin… (dates read without time-zone shifts); server: loose dates |
+| BAL-026 Origin saved cards | readers: Origin… (card shown twice is deduped, default first) |
+| BAL-027 Origin credit memos | readers: Origin… credit memos without submitting (wizard opened once, no submissions) |
+| BAL-028 Money normalization | server: parses every format the sites use, in cents |
+| BAL-029 – BAL-033 Banks | Not built (D-33) |
+| BAL-034 Open-invoices page | browser: invoices page: sorted by due date, past due marked, totals (table on desktop, cards and sort pills on phone) |
+| BAL-035 Error and empty states | browser: invoices page… ("Account not found"); a failing site keeps its last good numbers… (the invoices page says the refresh failed and still lists the last good invoices) |
+| BAL-036 Pay dialog | browser: pay dialog: paying is off, SOP pre-selection, Validate…; pay dialog: over $25,000 stops until Ben confirms; server: over $25,000 selected…; SOP pre-selection unit test |
+| BAL-037 Credit-only Origin payment | server: Origin credit-only…; browser: pay dialog: Origin credit covers the invoice… |
+| BAL-038 Dry run | server: Validate (dry run) walks the whole flow and never submits; browser: Validate… (no submissions at the fake site) |
+| BAL-039 Pay Snap AV | server: with both switches on: pays Snap AV…; "already processed" banner…; an unclear result blocks re-paying… |
+| BAL-040 Pay Origin | server: Origin: credits first, then the card…; stops before the CVV when the site ignores the chosen card |
+| BAL-041 Result in the dialog | browser: Validate… (success text), Origin credit… (credit text); server: result statuses (ok, error, ambiguous) |
+| BAL-042 CVV never stored or logged | server: with both switches on… (no CVV in payments, audit log or any log line); the CVV column never exists |
+| BAL-043 Human-like timing | readers: full-timing run (`BALANCES_REAL_TIMING=1`: 10–15 s per site); drivers pause and type the CVV slowly (`pay/*.ts`) |
+| BAL-044 Balance change notification | readers: first value is recorded silently; a change notifies the Balances managers |
+| BAL-045 3-day summary | server: sends when due, with last good numbers for a failed site, then waits 3 days; buildSummary… |
+| BAL-046 Slack channel | Replaced by ProTech OS notifications (D-16) |
+| BAL-047 – BAL-051 Rocket Money | Not built (D-33, dropped) |
+| BAL-052 Health check | Replaced by `/api/health` (platform tests) |
+| BAL-053 Login and roles | server: built-in roles other than Admin cannot open the module; view sees, edit refreshes, only manage…; browser: only Admin opens Account Balances |
+| D-33 reasons | readers: not configured; login refused; verification code needed; page changed; site unavailable; server: Run now returns the run with its diagnostic… screenshot |
+| D-33 login cap | readers: at most 3 logins a day that did not succeed…; successful logins count too, up to 8 a day |
+| D-33 payments off | server: a real payment is impossible with either switch off; the driver's last gate re-checks the switches |
+| D-33 test-only base URL | server: the readers only go to the fake portals in a test run |

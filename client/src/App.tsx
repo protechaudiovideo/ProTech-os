@@ -42,6 +42,7 @@ const AutoSmsApp = lazy(() => import('@/pages/autosms/AutoSmsApp'));
 const MissionControlApp = lazy(() => import('@/pages/missioncontrol/MissionControlApp'));
 const MissionControlScreen = lazy(() => import('@/pages/missioncontrol/MissionControlApp').then((m) => ({ default: m.MissionControlScreen })));
 const MissionControlDeviceLink = lazy(() => import('@/pages/missioncontrol/device-link'));
+const BalancesApp = lazy(() => import('@/pages/balances/BalancesApp'));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
 const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
@@ -135,6 +136,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.autosms ?? 'none') !== 'none' && <Route path="/auto-sms/*?"><Suspense fallback={loadingProposals}><AutoSmsApp /></Suspense></Route>}
         <Route path="/m/missioncontrol"><Redirect to="/mission-control" /></Route>
         {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/mission-control/*?"><Suspense fallback={loadingProposals}><MissionControlApp /></Suspense></Route>}
+        <Route path="/m/balances"><Redirect to="/balances" /></Route>
+        {(user.access.balances ?? 'none') !== 'none' && <Route path="/balances/*?"><Suspense fallback={loadingProposals}><BalancesApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
         {crm && <Route path="/customers" component={CustomersPage} />}
         {crm && <Route path="/customers/:id">{(p) => <CustomerDetailPage key={p.id} id={p.id} />}</Route>}
