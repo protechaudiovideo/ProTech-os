@@ -39,7 +39,13 @@ const copier: Copier = {
   the target column types by Postgres (`jsonb_populate_recordset`). Returning a column the target lacks, or no key,
   fails the step as a copier bug.
 - Register the copier in `server/datamove/registry.ts`. Steps run in order (parents before children).
-- Composite keys are not supported: use a single unique, never-null column as `source.key`.
+- `source.key` is the primary key (or another unique, never-null column). A table with no id column, whose rows
+  are identified only by a unique pair, uses a **composite key**: `key: ['package_id', 'project_item_id']`
+  (Projects' `package_item_links`). Batches are then keyset-paginated on the tuple (`(a, b) > ($1, $2)`), the
+  cursor, `copied_rows` and skipped keys hold the pair as a JSON array of text (`["pkg-1","item-9"]`), rows are
+  upserted `on conflict (a, b)`, and the count, extra, conflict and sample checks look rows up by the pair.
+  `targetKey` defaults to the same columns; the target needs a unique index on exactly those columns, and the
+  key columns must never be null. Single-column keys work exactly as before.
 
 ## Helpers
 
@@ -50,13 +56,14 @@ const copier: Copier = {
 | `ctx.person(email, { name, what, ref })` | step context | ProTech OS user id by lowercased email, or null; a miss is listed under "People not matched" |
 | `ctx.customer({ email, phone, name, address1 }, { key, label, what, ref })` | step context | Customer id via `server/crm/matching.ts` (email, phone, name + address), or null; listed with the reason and candidates |
 | `skip(reason)`, `pick(row, cols)` | `types.ts` | Leave a row out (counted per reason); copy columns unchanged |
+| `keyCols(key)`, `keyText(row, cols)` | `keys.ts` | A step's key column(s); a row's key in the text form the bookkeeping uses (e.g. for a `ref`) |
 
 ## What the runner does (`runner.ts`)
 
 - **Start** (Admin → Data move, or `scripts/datamove.ts`) queues a run with one row per step. The `datamove-worker` job
   (every minute) takes the lease, continues the oldest active run and stops itself after ~240 s; the next tick resumes
   from each step's cursor. Each batch's rows, its bookkeeping and the cursor commit in one transaction.
-- Per step: columns check at the start; keyset batches on `source.key`; then the checks: **count** (source total,
+- Per step: columns check at the start; keyset batches on `source.key` (one column or a tuple); then the checks: **count** (source total,
   planned exclusions, skipped by reason, how many ProTech OS has), **extra** (target rows not from the source),
   **money** (sums of the copied rows, plus money in rows not copied), **conflicts** (ids or unique values already used
   in ProTech OS: always a failure), **sample** (N random copied rows read again, transformed again, and compared field
@@ -92,6 +99,7 @@ Try it locally:
       `clicksend_*`), planned exclusion (SMS-067 demo events), and data rule (ProTrack duplicate tracking numbers).
 - [ ] Every source table is either a step or in `ignoredTables` with the reason.
 - [ ] Every source column is in `columns` or `ignore` (password hashes, tokens, Replit-only fields).
+- [ ] A table without an id column is copied on its unique columns (`key: ['a', 'b']`), not left out.
 - [ ] People are mapped by email with `ctx.person`; customers with `ctx.customer`; nothing is guessed.
 - [ ] Parents before children; foreign keys to unmatched parents are skipped with a reason, not left dangling.
 - [ ] Money columns are listed in `money` (with `scale` if units change).

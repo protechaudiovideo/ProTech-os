@@ -4,6 +4,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import type { Db } from '../db';
+import { keyCols, keyText } from './keys';
 import { ident, qualified } from './source';
 import type { CopyStep, Row } from './types';
 
@@ -15,24 +16,58 @@ export interface TargetInfo {
   table: string;
   /** "schema"."table" */
   name: string;
+  /** The key column, or for a composite key its columns joined by ", " (used in messages). */
   key: string;
   /** SQL type of the key column, e.g. "integer" (set by resolveKeyType). */
   keyType: string;
+  /** The key column(s); more than one for a composite key. */
+  keys: string[];
+  /** SQL type of each key column (set by resolveKeyType). */
+  keyTypes: string[];
   columns: string[];
 }
 
 export function targetInfo(step: CopyStep): TargetInfo {
   const cfg = getTableConfig(step.target as PgTable);
   const schema = cfg.schema ?? 'public';
-  return { schema, table: cfg.name, name: qualified(schema, cfg.name), key: step.targetKey ?? 'id', keyType: 'text', columns: cfg.columns.map((c) => c.name) };
+  const keys = keyCols(step.targetKey ?? (Array.isArray(step.source.key) ? step.source.key : 'id'));
+  return {
+    schema, table: cfg.name, name: qualified(schema, cfg.name), key: keys.join(', '), keyType: 'text', keys, keyTypes: keys.map(() => 'text'),
+    columns: cfg.columns.map((c) => c.name),
+  };
 }
 
 export async function resolveKeyType(conn: Conn, t: TargetInfo): Promise<TargetInfo> {
-  const res = await conn.execute<{ t: string }>(
-    sql`select format_type(atttypid, atttypmod) as t from pg_attribute where attrelid = ${t.name}::regclass and attname = ${t.key} and not attisdropped`,
-  );
-  if (!res.rows[0]) throw new Error(`ProTech OS table ${t.schema}.${t.table} has no column ${t.key}.`);
-  return { ...t, keyType: res.rows[0].t };
+  const keyTypes: string[] = [];
+  for (const k of t.keys) {
+    const res = await conn.execute<{ t: string }>(
+      sql`select format_type(atttypid, atttypmod) as t from pg_attribute where attrelid = ${t.name}::regclass and attname = ${k} and not attisdropped`,
+    );
+    if (!res.rows[0]) throw new Error(`ProTech OS table ${t.schema}.${t.table} has no column ${k}.`);
+    keyTypes.push(res.rows[0].t);
+  }
+  return { ...t, keyType: keyTypes[0]!, keyTypes };
+}
+
+/** A target row's key in text form (see keys.ts). */
+export const targetKeyText = (t: TargetInfo, row: Row) => keyText(row, t.keys);
+
+/** SQL: the key's text form for a target row (alias.col), matching keyText(). */
+export function targetKeyTextSql(t: TargetInfo, alias?: string): SQL {
+  const col = (k: string) => `${alias ? `${alias}.` : ''}${ident(k)}`;
+  if (t.keys.length === 1) return sql.raw(`${col(t.keys[0]!)}::text`);
+  return sql.raw(`'[' || ${t.keys.map((k) => `to_json(${col(k)}::text)::text`).join(` || ',' || `)} || ']'`);
+}
+
+/** SQL: ORDER BY the key column(s). */
+export const targetKeyOrder = (t: TargetInfo) => sql.raw(t.keys.map(ident).join(', '));
+
+/** SQL: the target row's key is one of these (text forms), using the key's index. */
+export function targetKeyIn(t: TargetInfo, texts: string[]): SQL {
+  if (t.keys.length === 1) return sql`${sql.raw(ident(t.key))} = any(${keyArray(t, texts)})`;
+  const values = texts.map((x) => JSON.parse(x) as string[]);
+  const arrays = t.keys.map((_, i) => sql`${sql.param(values.map((v) => String(v[i])))}::text[]::${sql.raw(t.keyTypes[i]!)}[]`);
+  return sql`(${targetKeyOrder(t)}) in (select * from unnest(${sql.join(arrays, sql`, `)}))`;
 }
 
 /** keys (any type) as a typed array parameter, so the key index is used. */
@@ -59,24 +94,23 @@ export function populated(t: TargetInfo, rows: Row[]): SQL {
 export async function upsert(conn: Conn, t: TargetInfo, rows: Row[], columns: string[]): Promise<void> {
   if (!rows.length) return;
   const cols = columns.map(ident).join(', ');
-  const updates = columns.filter((c) => c !== t.key).map((c) => `${ident(c)} = excluded.${ident(c)}`);
+  const updates = columns.filter((c) => !t.keys.includes(c)).map((c) => `${ident(c)} = excluded.${ident(c)}`);
   const onConflict = updates.length ? `do update set ${updates.join(', ')}` : 'do nothing';
   await conn.execute(sql`insert into ${sql.raw(t.name)} (${sql.raw(cols)})
     select ${sql.raw(cols)} from jsonb_populate_recordset(null::${sql.raw(t.name)}, ${toJson(rows)}::jsonb)
-    on conflict (${sql.raw(ident(t.key))}) ${sql.raw(onConflict)}`);
+    on conflict (${targetKeyOrder(t)}) ${sql.raw(onConflict)}`);
 }
 
-/** Which of these keys already exist in the target table. */
-export async function existingKeys(conn: Conn, t: TargetInfo, keys: unknown[]): Promise<Set<string>> {
+/** Which of these keys (text forms) already exist in the target table. */
+export async function existingKeys(conn: Conn, t: TargetInfo, keys: string[]): Promise<Set<string>> {
   if (!keys.length) return new Set();
-  const res = await conn.execute<{ k: string }>(
-    sql`select ${sql.raw(ident(t.key))}::text as k from ${sql.raw(t.name)} where ${sql.raw(ident(t.key))} = any(${keyArray(t, keys)})`,
-  );
+  const res = await conn.execute<{ k: string }>(sql`select ${targetKeyTextSql(t)} as k from ${sql.raw(t.name)} where ${targetKeyIn(t, keys)}`);
   return new Set(res.rows.map((r) => r.k));
 }
 
 /** Keeps the table's id sequence ahead of the copied ids, so new ProTech OS rows never collide. */
 export async function bumpSequence(conn: Conn, t: TargetInfo): Promise<void> {
+  if (t.keys.length > 1) return; // a composite key has no id sequence
   const res = await conn.execute<{ seq: string | null }>(sql`select pg_get_serial_sequence(${`${t.name}`}, ${t.key}) as seq`);
   const seq = res.rows[0]?.seq;
   if (!seq) return;

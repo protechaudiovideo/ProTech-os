@@ -11,7 +11,8 @@ import { CONFLICT, REJECTED, columnsCheck, conflictsCheck, countAndMoneyChecks, 
 import { loadPeople, Matcher } from './matching';
 import { getCopier } from './registry';
 import { ident, openSource, qualified, type SourceDb } from './source';
-import { bumpSequence, existingKeys, pgError, resolveKeyType, targetInfo, upsert, type TargetInfo, type Tx } from './target';
+import { bumpSequence, existingKeys, pgError, resolveKeyType, targetInfo, targetKeyText, upsert, type TargetInfo, type Tx } from './target';
+import { keyCols, keyText, sourceAfter, sourceOrder } from './keys';
 import { isSkip, type Copier, type CopyStep, type Row, type StepContext } from './types';
 
 export const DEFAULT_BUDGET_MS = 240_000;
@@ -218,16 +219,17 @@ async function processStep(
     skippedKeys: Object.fromEntries(Object.entries(state.skippedKeys).map(([k, v]) => [k, [...v]])),
   };
   const size = opts.batchSize ?? step.batchSize ?? 500;
-  const cols = [...new Set([step.source.key, ...step.source.columns])];
+  const keys = keyCols(step.source.key);
+  const cols = [...new Set([...keys, ...step.source.columns])];
   const src = qualified(step.source.schema ?? 'public', step.source.table);
-  const key = ident(step.source.key);
   const where = step.source.where ? `(${step.source.where.sql})` : 'true';
 
   for (;;) {
     if (outOfTime()) return 'paused';
+    const after = totals.cursor === null ? null : sourceAfter(keys, totals.cursor);
     const batch: Row[] = await source.query(
-      `select ${cols.map(ident).join(', ')} from ${src} where ${where} ${totals.cursor === null ? '' : `and ${key} > $1`} order by ${key} limit ${size}`,
-      totals.cursor === null ? [] : [totals.cursor],
+      `select ${cols.map(ident).join(', ')} from ${src} where ${where} ${after ? `and ${after.sql}` : ''} order by ${sourceOrder(keys)} limit ${size}`,
+      after ? after.params : [],
     );
     if (!batch.length) break;
     await copyBatch(db, run, step, t, batch, ctx, matcher, totals);
@@ -264,8 +266,9 @@ type Totals = {
 async function copyBatch(db: Db, run: DatamoveRun, step: CopyStep, t: TargetInfo, batch: Row[], ctx: StepContext, matcher: Matcher, totals: Totals) {
   const out: Array<{ sourceKey: string; row: Row }> = [];
   const skips: Array<{ sourceKey: string; reason: string }> = [];
+  const sourceKeys = keyCols(step.source.key);
   for (const r of batch) {
-    const sourceKey = String(r[step.source.key]);
+    const sourceKey = keyText(r, sourceKeys);
     const res = await step.transform(r, ctx);
     if (isSkip(res)) {
       skips.push({ sourceKey, reason: res.skip });
@@ -273,7 +276,7 @@ async function copyBatch(db: Db, run: DatamoveRun, step: CopyStep, t: TargetInfo
     }
     const unknownCols = Object.keys(res).filter((c) => !t.columns.includes(c));
     if (unknownCols.length) throw new StepFailure(`Copier bug: ${step.key} writes column(s) ${unknownCols.join(', ')} that ${t.schema}.${t.table} does not have.`);
-    if (res[t.key] === undefined || res[t.key] === null) throw new StepFailure(`Copier bug: ${step.key} must set ${t.key} (the source key).`);
+    if (t.keys.some((k) => res[k] === undefined || res[k] === null)) throw new StepFailure(`Copier bug: ${step.key} must set ${t.key} (the source key).`);
     out.push({ sourceKey, row: res });
   }
 
@@ -281,7 +284,7 @@ async function copyBatch(db: Db, run: DatamoveRun, step: CopyStep, t: TargetInfo
   try {
     await db.transaction(async (tx) => {
       // Target rows that exist but were not written by an earlier copy were made in ProTech OS.
-      const keys = out.map((o) => o.row[t.key]);
+      const keys = out.map((o) => targetKeyText(t, o.row));
       const exists = await existingKeys(tx, t, keys);
       const copied = keys.length
         ? new Set(
@@ -289,13 +292,13 @@ async function copyBatch(db: Db, run: DatamoveRun, step: CopyStep, t: TargetInfo
               await tx
                 .select({ k: datamoveCopiedRows.targetKey })
                 .from(datamoveCopiedRows)
-                .where(and(eq(datamoveCopiedRows.app, run.app), eq(datamoveCopiedRows.step, step.key), inArray(datamoveCopiedRows.targetKey, keys.map(String))))
+                .where(and(eq(datamoveCopiedRows.app, run.app), eq(datamoveCopiedRows.step, step.key), inArray(datamoveCopiedRows.targetKey, keys)))
             ).map((r) => r.k),
           )
         : new Set<string>();
       let rows = out;
       let replaced = 0;
-      const foreign = out.filter((o) => exists.has(String(o.row[t.key])) && !copied.has(String(o.row[t.key])));
+      const foreign = out.filter((o) => exists.has(targetKeyText(t, o.row)) && !copied.has(targetKeyText(t, o.row)));
       if (foreign.length) {
         if (step.replaceSeeded) replaced = foreign.length;
         else {
@@ -308,14 +311,14 @@ async function copyBatch(db: Db, run: DatamoveRun, step: CopyStep, t: TargetInfo
       if (written.length) {
         await tx
           .insert(datamoveCopiedRows)
-          .values(written.map((o) => ({ app: run.app, step: step.key, targetKey: String(o.row[t.key]), sourceKey: o.sourceKey, firstRunId: run.id, lastRunId: run.id })))
+          .values(written.map((o) => ({ app: run.app, step: step.key, targetKey: targetKeyText(t, o.row), sourceKey: o.sourceKey, firstRunId: run.id, lastRunId: run.id })))
           .onConflictDoUpdate({
             target: [datamoveCopiedRows.app, datamoveCopiedRows.step, datamoveCopiedRows.targetKey],
             set: { lastRunId: run.id, sourceKey: sql`excluded.source_key` },
           });
       }
       await matcher.flush(tx, run.id);
-      next.cursor = String(batch[batch.length - 1]![step.source.key]);
+      next.cursor = keyText(batch[batch.length - 1]!, sourceKeys);
       next.rowsRead += batch.length;
       next.rowsWritten += written.length;
       next.rowsReplaced += Math.min(replaced, written.length);

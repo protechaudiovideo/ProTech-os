@@ -140,10 +140,21 @@ INSERT INTO public.inventory_deduction_outbox (id, project_item_id, event_kind, 
    '{"eventKind": "deduct", "deductCycle": 1, "eventId": "e0000000-0000-4000-8000-000000000003", "projectItemId": "c0000000-0000-4000-8000-000000000001", "projectId": "b0000000-0000-4000-8000-000000000001", "projectName": "Lakeside Theater", "itemName": "Sonos Amp", "modelPartSku": "SONOS-AMP", "quantity": 1, "fromStatus": "Locker", "toStatus": "Van", "actorName": "Ben Owner", "occurredAt": "2025-06-03T10:00:00.000Z"}',
    1, '2025-06-03 10:00:00+00', NULL, 200, '2025-06-03 10:00:02+00', 'needs_match', '2025-06-03 10:00:00+00', '2025-06-03 10:00:02+00');
 
--- Package sync: an explicit link and its state (keyed on the pair; see the copier) and one log entry.
+-- Package sync: explicit links and their state. Neither table has an id column; each row is identified by
+-- its (package_id, project_item_id) pair, so the copy pages over the pair: one package links several items,
+-- one item several packages, and one package id has a quote and a comma in it.
 INSERT INTO public.package_item_links (package_id, project_item_id, set_by, created_at) VALUES
-  ('pkg-fixture-1', 'c0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000001', '2025-05-15 09:00:00+00');
+  ('pkg-fixture-1', 'c0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000001', '2025-05-15 09:00:00+00'),
+  ('pkg-fixture-1', 'c0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002', '2025-05-15 09:05:00+00'),
+  ('pkg-fixture-2', 'c0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', '2025-05-18 10:00:00+00'),
+  ('pkg-fixture-2', 'c0000000-0000-4000-8000-000000000005', 'a0000000-0000-4000-8000-0000000000ff', '2025-06-01 07:10:00+00'),
+  ('pkg-fixture-3', 'c0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000003', '2025-05-20 12:30:00+00'),
+  ('pkg "quoted", 4', 'c0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000001', '2025-04-12 08:00:00+00');
 INSERT INTO public.package_sync_state (package_id, project_item_id, last_package_status, last_target_status, applied_at) VALUES
-  ('pkg-fixture-1', 'c0000000-0000-4000-8000-000000000002', 'delivered', 'Delivered', '2025-05-16 09:00:00+00');
+  ('pkg-fixture-1', 'c0000000-0000-4000-8000-000000000002', 'delivered', 'Delivered', '2025-05-16 09:00:00+00'),
+  ('pkg-fixture-1', 'c0000000-0000-4000-8000-000000000001', 'in_transit', 'In Transit', '2025-05-16 09:00:00+00'),
+  ('pkg-fixture-2', 'c0000000-0000-4000-8000-000000000001', 'delivered', 'Delivered', '2025-05-19 09:00:00+00'),
+  ('pkg-fixture-2', 'c0000000-0000-4000-8000-000000000005', 'label_created', NULL, NULL),
+  ('pkg "quoted", 4', 'c0000000-0000-4000-8000-000000000003', 'delivered', 'Delivered', '2025-04-14 09:00:00+00');
 INSERT INTO public.package_sync_log (id, run_id, trigger, project_id, package_id, project_item_id, decision, reason, from_status, to_status, created_at) VALUES
   ('e1000000-0000-4000-8000-000000000001', 'run-fixture-1', 'sweep', 'b0000000-0000-4000-8000-000000000001', 'pkg-fixture-1', 'c0000000-0000-4000-8000-000000000002', 'applied', 'explicit link', 'Ordered/Not Shipped', 'Delivered', '2025-05-16 09:00:00+00');

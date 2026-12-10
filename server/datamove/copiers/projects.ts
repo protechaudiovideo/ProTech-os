@@ -12,13 +12,18 @@
 // column on them, so the client details only go through the customer matching for the unmatched list.
 import {
   adminAuditLogs, dropdownOptions, dtoolsImportBaseline, dtoolsImportRuns, dtoolsImportSettings, featureSettings, inventoryDeductionOutbox,
-  itemActivityLog, itemComments, itemManuals, items, packageSyncLog, productManuals, projectDocuments, projects, technicianChecklists,
+  itemActivityLog, itemComments, itemManuals, items, packageItemLinks, packageSyncLog, packageSyncState, productManuals, projectDocuments, projects,
+  technicianChecklists,
 } from '@shared/schema/projects';
+import { keyCols, keyText } from '../keys';
 import { loadSourceUsers, type SourceUser } from '../matching';
 import { pick, type Copier, type CopyStep, type Row, type StepContext } from '../types';
 
 /** The app writes this when it does not know who acted (admin_audit_logs.actor_id is required). */
 export const UNKNOWN_ACTOR = 'unknown';
+
+/** The unique pair that identifies package_item_links and package_sync_state rows (no id column). */
+const PACKAGE_PAIR = ['package_id', 'project_item_id'];
 
 async function readUsers(ctx: StepContext) {
   ctx.state.users = await loadSourceUsers(ctx.source, { table: 'users', id: 'id', email: 'email', name: ['first_name', 'last_name'] });
@@ -37,7 +42,7 @@ function table(
   label: string,
   target: CopyStep['target'],
   columns: string[],
-  opts: { people?: string[]; what?: string; sourceKey?: string; replaceSeeded?: boolean; money?: CopyStep['money'] } = {},
+  opts: { people?: string[]; what?: string; sourceKey?: string | string[]; replaceSeeded?: boolean; money?: CopyStep['money'] } = {},
 ): CopyStep {
   const people = opts.people ?? [];
   const sourceKey = opts.sourceKey ?? 'id';
@@ -52,7 +57,7 @@ function table(
     ...(people.length ? { prepare: readUsers } : {}),
     transform(row, ctx) {
       const out: Row = pick(row, columns);
-      for (const col of people) out[col] = person(ctx, row[col], opts.what ?? label, `${key} ${row[sourceKey]}`);
+      for (const col of people) out[col] = person(ctx, row[col], opts.what ?? label, `${key} ${keyText(row, keyCols(sourceKey))}`);
       return out;
     },
   };
@@ -103,10 +108,6 @@ export const projectsCopier: Copier = {
     mcp_rate_limits: 'Short-lived MCP rate-limit windows.',
     conversations: 'Unused Replit chat template table (not registered).',
     messages: 'Unused Replit chat template table (not registered).',
-    // These two have no single id column, only a unique (package_id, project_item_id) pair, and the data
-    // move copies by one key column (docs/datamove.md). Listed in the Phase 6 report for a decision.
-    package_item_links: 'NOT COPIED YET: explicit package links (PRJ-094) are keyed on (package_id, project_item_id) with no id column, which the data move cannot copy. Set again, or extend the copy, before go-live.',
-    package_sync_state: 'NOT COPIED YET: package-sync state is keyed on (package_id, project_item_id) with no id column, which the data move cannot copy. Without it a sync re-applies statuses it already applied (forward-only, so no status goes back).',
   },
   steps: [
     // Dropdown ids are random; ProTech OS seeds its own default lists (new ids) on an empty database, so a
@@ -175,5 +176,21 @@ export const projectsCopier: Copier = {
     ]),
     table('package_sync_log', 'Package-sync log', packageSyncLog,
       ['id', 'run_id', 'trigger', 'project_id', 'package_id', 'project_item_id', 'decision', 'reason', 'from_status', 'to_status', 'created_at']),
+    // These two have no id column: each row is identified by its unique (package_id, project_item_id) pair,
+    // so they are copied on that composite key. Package ids are the ProTrack module's, which keeps them.
+    {
+      key: 'package_item_links',
+      label: 'Explicit package ↔ item links',
+      source: { table: 'package_item_links', key: PACKAGE_PAIR, columns: ['package_id', 'project_item_id', 'set_by', 'created_at'] },
+      target: packageItemLinks,
+      prepare: readUsers,
+      transform(row, ctx) {
+        // set_by is required: who linked it, as a ProTech OS user, or "unknown" when they have none.
+        const by = person(ctx, row.set_by, 'Projects package links (set by)', `package_item_links ${keyText(row, PACKAGE_PAIR)}`);
+        return { ...pick(row, ['package_id', 'project_item_id', 'created_at']), set_by: by ?? UNKNOWN_ACTOR };
+      },
+    },
+    table('package_sync_state', 'Package-sync state', packageSyncState,
+      ['package_id', 'project_item_id', 'last_package_status', 'last_target_status', 'applied_at'], { sourceKey: PACKAGE_PAIR }),
   ],
 };
