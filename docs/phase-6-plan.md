@@ -37,6 +37,14 @@ Replit's file storage can't be read from outside Replit. The plan is a one-time 
 archive of its storage), uploaded privately to ProTech OS, which then imports each file and checks count and size.
 How to make each bundle without changing the Replit apps is an open item for Ben (attention list).
 
+Where the files are today (from the Replit code):
+
+| App | Where | Export idea |
+| --- | --- | --- |
+| Projects, ProTrack, Rack Builder, Sign | Replit file storage (a Google Cloud bucket reached only from inside Replit) | A one-line command pasted into the app's Replit Shell downloads a reviewed script from ProTech OS and streams each file to ProTech OS with a one-time, expiring import code. Nothing is saved in the Replit app and its code isn't touched. |
+| Inventory | The app's own `uploads/` folder (item photos) | The same command, reading that folder |
+| Origin | Datasheet PDFs that came with the app's code | Already in ProTech OS |
+
 ## Order
 
 1. Rehearsal: Ben adds the 11 `SRC_*` addresses to Vercel Preview; the copy runs on the preview; Ben reviews the
