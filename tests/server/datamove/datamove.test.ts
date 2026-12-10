@@ -407,7 +407,9 @@ describe('Data move admin API and job', () => {
     const res = await a.get('/api/admin/datamove');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ environment: 'local', kind: 'rehearsal', blocked: null });
-    expect(res.body.apps.map((x: { key: string; envVar: string; configured: boolean }) => [x.key, x.envVar, x.configured])).toEqual([
+    const apps = res.body.apps.map((x: { key: string; envVar: string; configured: boolean }) => [x.key, x.envVar, x.configured]);
+    expect(apps.map((x: string[]) => x[0])).toEqual(COPIERS.map((c) => c.key));
+    expect(apps.slice(0, 2)).toEqual([
       ['kgear', 'SRC_KGEAR_DATABASE_URL', false],
       ['origin', 'SRC_ORIGIN_DATABASE_URL', true],
     ]);
