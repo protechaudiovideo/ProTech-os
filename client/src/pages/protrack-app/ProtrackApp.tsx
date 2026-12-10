@@ -1,0 +1,97 @@
+// ProTrack module (the Replit "ProTrack" package tracker) inside ProTech OS: the app's own App.tsx under the
+// /protrack base path and inside the ProTech OS shell. Kept: its pages (dashboard, received photos, settings,
+// activity log), header, floating phone bar, dialogs and sheet. ProTech OS sign-in replaces its landing (login)
+// and register pages (D-07); the theme switch uses the ProTech OS theme.
+import { Switch, Route, Router as WouterRouter } from "wouter";
+import { Suspense, lazy } from "react";
+import { queryClient } from "@/pages/protrack-app/lib/queryClient";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "@/pages/protrack-app/components/ui/toaster";
+import { TooltipProvider } from "@/pages/protrack-app/components/ui/tooltip";
+import { ThemeProvider } from "@/pages/protrack-app/components/theme-provider";
+import { PhotoDialogProvider } from "@/pages/protrack-app/contexts/photo-dialog-context";
+import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
+import "./protrack-app.css";
+
+const Home = lazy(() => import("@/pages/protrack-app/pages/home"));
+const Settings = lazy(() => import("@/pages/protrack-app/pages/settings"));
+const UnassignedPhotos = lazy(() => import("@/pages/protrack-app/pages/unassigned-photos"));
+const AuditLogsPage = lazy(() => import("@/pages/protrack-app/pages/audit-logs"));
+const NotFound = lazy(() => import("@/pages/protrack-app/pages/not-found"));
+
+function PageLoader() {
+  return (
+    <div className="min-h-[60vh] bg-background flex items-center justify-center">
+      <div className="flex flex-col items-center gap-4">
+        <div className="h-12 w-12 rounded-md flex items-center justify-center animate-pulse" style={{ backgroundColor: '#63C9FF' }}>
+          <svg
+            className="h-6 w-6"
+            fill="none"
+            stroke="white"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            viewBox="0 0 24 24"
+          >
+            <path d="m7.5 4.27 9 5.15"/>
+            <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+            <path d="m3.3 7 8.7 5 8.7-5"/>
+            <path d="M12 22V12"/>
+          </svg>
+        </div>
+        <p className="text-muted-foreground text-sm">Loading...</p>
+      </div>
+    </div>
+  );
+}
+
+function Router() {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <PageLoader />;
+  }
+
+  if (!isAuthenticated) {
+    // ProTech OS: people sign in to ProTech OS (D-07); the shell only shows ProTrack to people with access.
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center p-4">
+        <p className="text-muted-foreground" data-testid="text-protrack-no-access">ProTrack could not load your account. Reload the page or sign in again.</p>
+      </div>
+    );
+  }
+
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <Switch>
+          <Route path="/" component={Home} />
+          <Route path="/settings" component={Settings} />
+          <Route path="/photos" component={UnassignedPhotos} />
+          <Route path="/audit-logs" component={AuditLogsPage} />
+          <Route component={NotFound} />
+        </Switch>
+    </Suspense>
+  );
+}
+
+/** Under /protrack in ProTech OS; the app's own paths (/, /settings, /photos, /audit-logs) sit below it. */
+export const PROTRACK_BASE = "/protrack";
+
+export default function ProtrackApp() {
+  return (
+    <ThemeProvider defaultTheme="system" storageKey="packtrack-theme">
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <PhotoDialogProvider>
+            <WouterRouter base={PROTRACK_BASE}>
+              <div className="protrack-app -m-4 sm:-m-6" data-testid="page-protrack">
+                <Router />
+              </div>
+            </WouterRouter>
+            <Toaster />
+          </PhotoDialogProvider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
+  );
+}

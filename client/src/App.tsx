@@ -34,6 +34,7 @@ const ProposalsApp = lazy(() => import('@/pages/proposals/ProposalsApp'));
 const ProjectsApp = lazy(() => import('@/pages/projects-app/ProjectsApp'));
 const InventoryApp = lazy(() => import('@/pages/inventory-app/InventoryApp'));
 const TimeclockApp = lazy(() => import('@/pages/timeclock-app/TimeclockApp'));
+const ProtrackApp = lazy(() => import('@/pages/protrack-app/ProtrackApp'));
 const OriginApp = lazy(() => import('@/pages/origin/OriginApp'));
 const OriginSharedApp = lazy(() => import('@/pages/origin/OriginApp').then((m) => ({ default: m.OriginSharedApp })));
 const RackBuilderApp = lazy(() => import('@/pages/rackbuilder/RackBuilderApp'));
@@ -120,6 +121,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.inventory ?? 'none') !== 'none' && <Route path="/inventory/*?"><Suspense fallback={loadingProposals}><InventoryApp /></Suspense></Route>}
         <Route path="/m/timeclock"><Redirect to="/timeclock" /></Route>
         {(user.access.timeclock ?? 'none') !== 'none' && <Route path="/timeclock/*?"><Suspense fallback={loadingProposals}><TimeclockApp /></Suspense></Route>}
+        <Route path="/m/protrack"><Redirect to="/protrack" /></Route>
+        {(user.access.protrack ?? 'none') !== 'none' && <Route path="/protrack/*?"><Suspense fallback={loadingProposals}><ProtrackApp /></Suspense></Route>}
         <Route path="/m/origin"><Redirect to="/origin" /></Route>
         {(user.access.origin ?? 'none') !== 'none' && <Route path="/origin/*?"><Suspense fallback={loadingProposals}><OriginApp /></Suspense></Route>}
         {(user.access.projects ?? 'none') !== 'none' && <Route path="/jobs/*?"><Suspense fallback={loadingProposals}><ProjectsApp /></Suspense></Route>}

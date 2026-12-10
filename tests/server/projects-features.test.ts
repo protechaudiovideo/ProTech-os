@@ -1013,24 +1013,26 @@ describe('D-Tools (fixture API)', () => {
 });
 
 // ============================================================================================================
-describe('Package Tracker sync (changed: off until ProTrack joins ProTech OS)', () => {
-  it('PRJ-091/092: no package job is scheduled; a project sync makes no tracker call and answers "off" or "unavailable"', async () => {
+describe('Package Tracker sync (changed: the ProTrack module inside ProTech OS)', () => {
+  it('PRJ-091/092: the 30-minute sweep is a job; off by default; switched on, a sync asks the ProTrack module in-process', async () => {
     const { pm, ed } = await people();
-    expect(listJobs().map((j) => j.name).filter((n) => /package|protrack|tracker/i.test(n))).toEqual([]);
+    const sweep = listJobs().find((j) => j.name === 'projects-package-sync');
+    expect(sweep?.schedule).toBe('*/30 * * * *');
     await setFeatureRequested('package_tracker_app', true); // as seeded on a real first start
     const job = await newProject(pm);
     await newItem(pm, job.id, { itemName: 'Amp' });
     // Off by default (no stored setting), so the route refuses as a switched-off feature and calls nothing.
     const off = await pm.post(P(`/projects/${job.id}/sync-packages`)).send({});
     expect(off.body).toMatchObject({ code: 'featureDisabled', featureId: 'package_sync' });
+    expect(await runJob(db, 'projects-package-sync')).toMatchObject({ status: 'ok' });
     expect((await ed.patch(P('/settings/package-sync')).send({ enabled: true })).status).toBe(403);
     const on = await pm.patch(P('/settings/package-sync')).send({ enabled: true });
     expect(on.body).toEqual({ enabled: true });
     expect((await pm.get(P('/settings/package-sync'))).body).toEqual({ enabled: true });
-    // Switched on, there is still no ProTrack key in ProTech OS: refused before any request leaves.
-    const unavailable = await pm.post(P(`/projects/${job.id}/sync-packages`)).send({});
-    expect(unavailable.status).toBe(502);
-    expect(unavailable.body.message).toBe('Package sync unavailable; check tracker configuration');
+    // Switched on, Projects reads ProTrack's packages over its private 127.0.0.1 address: nothing leaves the server.
+    const synced = await pm.post(P(`/projects/${job.id}/sync-packages`)).send({});
+    expect(synced.status).toBe(200);
+    expect(synced.body).toMatchObject({ matches: [], synced: 0 });
     expect(outbound).toEqual([]);
   });
 

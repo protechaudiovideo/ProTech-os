@@ -10,6 +10,14 @@
   },
   "crons": [
     {
+      "path": "/api/jobs/protrack-email-checks",
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/jobs/projects-package-sync",
+      "schedule": "*/30 * * * *"
+    },
+    {
       "path": "/api/jobs/core-cleanup",
       "schedule": "17 7 * * *"
     },

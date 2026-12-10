@@ -857,3 +857,200 @@ All 35 tools, exact names (`server/mcp-tools.ts:83-119`, logic in `server/mcp-op
 11. **Storage location presets** are Locker, On-Site, Van, Ben's House; delivery-location presets are Staples, On Site, Ben's House. Keep both lists as they are?
 12. **Photo privacy.** Photos are served without login so Slack can show them. In ProTech OS (private Blob), should Slack get signed expiring links instead?
    - **Ben, 2026-12-09:** Slack is dropped in every module; package messages become in-app and phone notifications (D-16). Photos stay private behind login.
+
+
+## ProTech OS status
+
+Lives at `/protrack`. Client: `client/src/pages/protrack-app/` (the app's own pages and components, with their own
+QueryClient that sends the app's `/api/...` paths to `/api/protrack/...`). Server: `server/protrack/`, where the app's
+Express 4 routes run in a sub-app behind ProTech OS sign-in and the ProTrack level (`server/protrack/index.ts`, the same
+bridge as Projects, Inventory and Timeclock). Tables: pg schema `protrack` (`shared/schema/protrack.ts`, with the app's
+table and column names; migration `0018_protrack.sql`). Eastern-time helpers: `shared/protrack/eastern.ts`.
+
+Tests:
+- "app": the app's own server tests, ported to vitest (`tests/server/protrack/gmail.test.ts`, `home-depot-email.test.ts`,
+  `key-match.test.ts`, `request-timeout.test.ts`, `package-reconciliation.test.ts`, `gmail-transport.test.ts`,
+  `mcp.test.ts`, `unifi-removal.test.ts`; each file's header says what changed). `scheduler-runner.test.ts` now runs
+  against the database lock (module "One scan service…"); `mcp.database.test.ts` (ptmcp_ credentials) is dropped.
+- "rules": `tests/server/protrack/parsing.test.ts` (carriers, email rules, links, Eastern time).
+- "module": `tests/server/protrack-module.test.ts`.
+- "browser": `tests/e2e/protrack.spec.ts`, desktop and phone.
+No test reaches an outside host: Google is a fake (`setGoogleFetch`), carriers answer from stubbed `fetch`, and the
+module tests refuse every request that is not to 127.0.0.1.
+
+### Roles
+
+| ProTech OS ProTrack level | Acts in the app as | Built-in roles at this level |
+| --- | --- | --- |
+| manage | admin: Gmail connection, scan schedule, notification and photo settings, activity log, the bots' admin tools | Admin |
+| edit | the app's normal user (technician): add, edit, photograph, process, label, delete, sync | Project Manager, Technician |
+| view | looks only (GET requests) | Virtual Assistant |
+
+### Changed to fit ProTech OS
+
+| Area | In ProTech OS |
+| --- | --- |
+| TRK-001–004, 008 login, sign-up, seeded admin, sessions, user admin (D-07, A-TRK-01/02/15) | ProTech OS login and Admin → Users. No login, register, logout, seed or user-admin routes. A ProTech OS person is linked to the app's user row on first use (matched by email, ignoring case) or a row is made; the row keeps the scan settings and Gmail connection. "Sign Out" in ProTrack's menu signs out of ProTech OS. |
+| TRK-005 roles | From the ProTrack level (table above), checked on the server for every request. |
+| A-TRK-04 user deletion (Q9) | No row is cascade-deleted with a user any more: the database refuses to delete a user who still owns packages, labels, photos or audit rows (`ON DELETE RESTRICT`); "processed by" is cleared instead. |
+| TRK-099–103 Slack and web push (D-16, Q12) | ProTech OS notifications with phone push, same triggers, titles and fields, sent to everyone with ProTrack access. The 30-minute "send once" window is kept, in the database. The Settings switches (stored in the `slack_*` columns) now control these notifications and are labelled "Notifications". Pickup and photo messages say how many photos there are; photos are never sent out. The app's unused web push (no screen subscribed) is replaced by ProTech OS push. |
+| TRK-043, 048 photos (A-TRK-03, Q12) | Private ProTech OS storage (Vercel Blob) under `protrack/objects/uploads/<id>`, with the app's `/objects/uploads/<id>` paths kept in the rows. Upload address and photos both need sign-in and the ProTrack level (edit to upload, view to see). Only photos are accepted (checked by the file's first bytes); a photo over about 4 MB is scaled down in the browser first (Vercel's request limit). |
+| TRK-061–065 Gmail (Q4) | ProTech's own Google OAuth client (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`), scopes `gmail.readonly` and `userinfo.email` only, redirect `<APP_URL>/api/protrack/gmail/callback`. The one-time state lives in Postgres (5 minutes). Tokens are sealed with `DATA_ENCRYPTION_KEY` (connecting needs it). Google is called over REST through the app's own transport (30 s deadline, no retries, 50 MB cap), with the same three reads (list, get, attachment). A non-GET request to the Gmail API is refused unless `OUTBOUND_ENABLED=true`; the app makes none. Without a connected mailbox the card says "Gmail Not Connected", Scan now answers "Gmail not connected" and the job skips. |
+| TRK-065 scan time limit | 4.5 minutes instead of 10 (a Vercel function stops at 5). A scan cut short saves nothing and the next run starts over, as before. |
+| TRK-086/087 two import behaviours (A-TRK-06, Q2) | One reconciliation service for Scan now, the dashboard sync, the scheduled job and the bot. New packages are made as the app's Scan now made them (UPS/FedEx checked at once, delivered ones archived, events, the ADI label, a "New Package Added" notification). Existing packages get every update either path made, including the background path's forward-only email status for non-Amazon packages (respecting picked up). |
+| TRK-094–097 timers and keep-alive (A-TRK-07/10/11/15) | Job `protrack-email-checks` every minute (Vercel cron with the ProTech OS cron secret in a header). One database lease per mailbox (`protrack.scan_state`), so Scan now, the job and the bot never scan the same mailbox at once (Scan now answers 409 while one runs); start-to-start cadence. The keep-alive URL is gone. Opening the dashboard with an overdue scan, and the bot's `scan_email`, ask the job for a scan; it starts within a minute. |
+| TRK-098 database limits | ProTech OS's pool. The scan lock is a lease, so a stuck statement cannot hold it for ever. |
+| A-TRK-05 request bodies | Package, label and received-photo edits accept only the fields the screens edit; owner, status, photos and dates are ignored (status goes through `/status`, photos through the photo routes). |
+| A-TRK-07/17 duplicates and indexes | One package per tracking number (blank numbers excepted) and one label link per package, enforced by unique indexes; creating a package that already exists returns it. Indexes on status, archived, created, events by package, labels by label, photos by date. Phase 6 must check the copied data for duplicate tracking numbers first. |
+| A-TRK-08 photo rule (Q1) | One check for the screens, the API and the bots: processing needs a photo while "Require photos for processing" is on, and "picked up" needs a photo. The rule is 1 photo (the bots' rule); the card and toasts that said 2 now say 1. Bulk process skips packages without a photo and lists them. |
+| A-TRK-09 refresh | Refreshing an archived or picked-up package leaves it alone (like refresh-all and the bots). |
+| A-TRK-12/20 unused code (Q7, Q8) | Not carried over: Amazon cookie sync and its routes (it would contact Amazon), web push subscribe routes, the bulk "mark picked up" route (TRK-039; no screen used it), the simulated-tracking and Amazon-page helpers, Replit OIDC, ObjectUploader and pull-to-refresh, the unused Slack "archive" sender. The Amazon/UniFi user columns and the `unifi_automation`, `sessions`, `mcp_*` and `push_subscriptions` tables are not in the schema. |
+| A-TRK-13 logs | The scanner and carrier lookups log no senders, subjects, body text or carrier responses; warnings keep only their first line. |
+| A-TRK-18 CSV | Quotes inside cells are doubled and cells starting with `=`, `+`, `-` or `@` are prefixed with `'`. |
+| A-TRK-19 401 | Goes to the ProTech OS sign-in page. |
+| A-TRK-21 permissions | Mapped onto the ProTrack levels: edit may delete packages, labels and photos as the app's technicians could (a default for Ben); view cannot change anything. |
+| A-TRK-23 photo writes | Adding and removing a photo are single statements; linking a received photo is one locked transaction and is now audited ("Photo linked from received photos"). |
+| TRK-024 delivery map | Shown, as before, only when events have coordinates (no carrier gives them). Drawn as a plain plot with an "Open in OpenStreetMap" link instead of Leaflet tiles. |
+| TRK-108/109 external API | Only the Projects module calls it, over ProTrack's private 127.0.0.1 server with a per-process key (`server/protrack/projects-link.ts`); it is not reachable from outside. One joined label query instead of one per package. |
+| Projects ↔ ProTrack (PRJ-089–094) | Projects' package sync calls that private address instead of `protechtracker.replit.app` (`setTrackerEndpoint` in `server/projects/package-sync.ts`). The Projects "Track" button opens `/protrack`. Package sync stays off by default; switched on, opening a project, the truck button, `projects_sync_packages` and the new job `projects-package-sync` (every 30 minutes, the app's timer) all work. |
+| TRK-110–114 MCP | The one ProTech OS endpoint: tools `protrack_<name>` with the app's names, inputs, guards and redaction. ProTech OS bot tokens (`protrack:read` / `protrack:write`) replace ptmcp_ credentials; the app's admin-scope tools also need ProTrack manage. User-admin tools are dropped. Unknown extra arguments are dropped instead of refused. |
+| TRK-115/117 look | ProTech OS theme, fonts, light/dark switch and home-screen install. The app's header, cards, tabs, sheet and phone bottom bar are kept. The Slack and Amazon logos are drawn locally (no icon package). |
+
+### Defaults for open questions (Ben did not answer)
+
+1 (photo rule): enforced everywhere, 1 photo (A-TRK-08). 2: one service, see A-TRK-06 above. 3: replaced by the job.
+4: whichever admin connects Gmail in ProTrack Settings; only that mailbox is scanned (per-user, as in the app). 5: the
+code's 3 Amazon senders and the "Amazon" label. 6: the dead "cancelled orders" path is kept as-is (never filled). 7:
+Amazon cookie sync and web push dropped (unreachable; Amazon would be contacted). 8: dropped with A-TRK-12. 9: refused
+by the database (A-TRK-04). 10: no validation added. 11: both preset lists kept.
+
+### Bugs in the Replit app, ported as they are
+
+- After "Connect Gmail" Google returns to the dashboard (`/protrack?gmail_connected=true`), but only the Settings card
+  reads that flag, so the "connected" toast never shows.
+- The Projects "Track" button adds `?search=<tracking>`, which ProTrack never reads.
+- The card's label picker renames an unnamed package to "<Label> Package" and marks it hand-edited, while the label
+  manager's rename does not mark it, so later emails can rename one but not the other.
+- A full page of `protrack_list_packages` always offers a next offset, even when nothing follows.
+
+### Feature → test map
+
+| Feature | Test |
+| --- | --- |
+| TRK-001 Login (changed: ProTech OS) | module: maps ProTech OS levels… (401 signed out); the app's login, sign-up … routes are gone; `tests/server/auth.test.ts` |
+| TRK-002 Self-registration (removed, D-07) | module: the app's login, sign-up … routes are gone |
+| TRK-003 Seeded admin (removed, A-TRK-01) | module: the app's login, sign-up … routes are gone |
+| TRK-004 Sessions and logout (changed) | browser: settings and the activity log by role (Sign Out signs out of ProTech OS); `tests/server/auth.test.ts` |
+| TRK-005 Two roles | module: maps ProTech OS levels: manage → admin, edit → technician, view → reads only, none → refused |
+| TRK-006 Current user without secrets | module: links a row copied from the Replit app by email; the current user carries no tokens |
+| TRK-007 User name by id | module: TRK-007 |
+| TRK-008 User management (changed: ProTech OS Admin → Users) | module: routes are gone; A-TRK-04 a user who owns packages cannot be deleted; `tests/server/access.test.ts` |
+| TRK-009 Shared list | module: TRK-009/010/011; browser: a technician adds a package…; a virtual assistant can look… |
+| TRK-010 Status tabs and counts | module: TRK-009/010/011; browser: photos are private… (Processed tab) |
+| TRK-011 Processed paging | module: TRK-009/010/011 |
+| TRK-012 Search and filters | browser: a technician adds a package by hand, finds it by P.O.… |
+| TRK-013 Deployed sort order | browser: dashboard: deployed order, stats, list view, sync, select and bulk delete |
+| TRK-014 Stats cards | browser: dashboard… |
+| TRK-015 Grid or list view | browser: dashboard… (desktop) |
+| TRK-016 Sync button | browser: dashboard… (scan, then refresh-all, in order) |
+| TRK-017 Select mode and bulk actions | browser: dashboard… (select all / long-press, bulk delete); module: TRK-031, TRK-035, TRK-033/040/041 (bulk restore) |
+| TRK-018 CSV export (A-TRK-18) | browser: CSV export escapes quotes and formula starts |
+| TRK-019 Carrier links | rules: TRK-019 |
+| TRK-020 Amazon order link | module: TRK-020 |
+| TRK-021 Empty and loading states | not done: screenshot comparison (components unchanged) |
+| TRK-022 Phone bottom bar and gestures | browser (phone): dashboard… (long-press, bottom-bar Delete); photos are private… (bottom-bar Process); phone: the camera button slides out… |
+| TRK-023 Add a package | module: TRK-023; browser: a technician adds a package… |
+| TRK-024 Detail sheet | browser: a technician adds a package… (detail, first event; no map without coordinates) |
+| TRK-025 Rename and lock | module: TRK-025…030; TRK-063/086/089 (hand-edited name kept by a scan) |
+| TRK-026 Edit tracking number | module: TRK-025…030 |
+| TRK-027 Edit P.O. | module: TRK-025…030; the private lookup … filters by P.O. |
+| TRK-028 Delivery location | module: TRK-025…030 |
+| TRK-029 Notes | module: TRK-025…030 |
+| TRK-030 Field-level audit | module: TRK-025…030 |
+| TRK-031 Delete | module: TRK-031; browser: dashboard… |
+| TRK-032 Label renames package | browser: labels: add one from a card… |
+| TRK-033 Manual status | module: TRK-033/040/041 |
+| TRK-034 Process into a location | module: processing needs a location and…; browser: photos are private… |
+| TRK-035 Bulk process | module: TRK-035 |
+| TRK-036 Move processed package | module: processing needs a location and… (Storage location changed to Van) |
+| TRK-037 Photo before pick-up | module: TRK-037/038 |
+| TRK-038 Pick-up message | module: TRK-037/038 |
+| TRK-039 Bulk pick up (dropped, A-TRK-12) | module: routes are gone (`/packages/bulk-archive` 404) |
+| TRK-040 Restore | module: TRK-033/040/041 |
+| TRK-041 Cancel and restore | module: TRK-033/040/041; TRK-063/086/089 (canceled unchanged by a scan) |
+| TRK-042 Photo setting | module: processing needs a location and… (A-TRK-08); app: mcp business guards |
+| TRK-043 Upload to storage (changed) | module: upload, serve to signed-in people only…; browser: photos are private… |
+| TRK-044 Camera capture | browser: photos are private… ("Photo saved — Add another photo?") |
+| TRK-045 Remove a photo | module: two uploads at once keep both photos; remove one… |
+| TRK-046 Photo message | module: upload, serve… (Package Photo Added) |
+| TRK-047 Photos page | browser: the received-photos page…; module: TRK-047 |
+| TRK-048 Serve photos (changed: behind login) | module: upload, serve to signed-in people only… (401 signed out) |
+| TRK-049 Full-size viewer | browser: the received-photos page… (enlarged photo loads) |
+| TRK-050 Shared labels | module: shared labels…; browser: labels… |
+| TRK-051 Tag packages | module: shared labels…; browser: labels… |
+| TRK-052 Carrier detection | rules: TRK-052 |
+| TRK-053 FedEx | rules: TRK-053; TRK-083 |
+| TRK-054 UPS | rules: TRK-054; module: TRK-058/059 |
+| TRK-055 USPS | rules: TRK-055 |
+| TRK-056 Amazon no live tracking | rules: TRK-056/057 |
+| TRK-057 No fake data | rules: TRK-056/057; module: TRK-023 (first event without keys) |
+| TRK-058 Refresh one | module: TRK-058/059 (A-TRK-09) |
+| TRK-059 Refresh all | module: TRK-058/059 |
+| TRK-060 Network deadlines | app: request-timeout |
+| TRK-061 Connect Gmail (changed) | module: connect: read-only scope, one-time state, sealed tokens… |
+| TRK-062 Scan settings | module: maps ProTech OS levels… (technician 403); the job scans due mailboxes… |
+| TRK-063 Manual scan | module: TRK-063/086/089; without Google settings or a mailbox… |
+| TRK-064 What mail is searched | module: TRK-063/086/089 (in:anywhere, Spam/Trash); app: gmail (vendor discovery), gmail-transport (Amazon paging) |
+| TRK-065 Scan time limits (changed) | app: gmail-transport (stalled headers/body/refresh, no retries, gzip, scan deadline) |
+| TRK-066 UniFi retired | app: unifi-removal; module: routes are gone (410); TRK-063/086/089 (ui.com mail skipped) |
+| TRK-067 Amazon senders | rules: TRK-067/068 |
+| TRK-068 Amazon confirmation | rules: TRK-067/068 (year rollover); module: TRK-063/086/089 |
+| TRK-069 Amazon shipped | rules: TRK-069/070; module: TRK-063/086/089 |
+| TRK-070 Amazon order-update | rules: TRK-069/070 |
+| TRK-071 Amazon item name | rules: TRK-071/072; module: TRK-085 |
+| TRK-072 Name ranking | rules: TRK-071/072; module: TRK-085 |
+| TRK-073 Amazon Business P.O. | rules: TRK-073/074 |
+| TRK-074 Dirty P.O. repair | rules: TRK-073/074; app: home-depot-email |
+| TRK-075 Amazon timeline events | module: TRK-063/086/089; TRK-085 |
+| TRK-076 B&H | app: gmail (B&H cases); module: TRK-063/086/089 |
+| TRK-077 Origin fulfillment | app: gmail (Origin cases) |
+| TRK-078 Origin invoice PDF | rules: TRK-078 |
+| TRK-079 Home Depot | app: home-depot-email |
+| TRK-080 Snap One | rules: TRK-080 |
+| TRK-081 ADI | rules: TRK-081 |
+| TRK-082 Generic numbers | rules: TRK-082; app: gmail (generic extraction) |
+| TRK-083 Carrier validation | rules: TRK-083; TRK-056/057 |
+| TRK-084 Generic item name | app: gmail (generic shipment context) |
+| TRK-085 One package per number in a scan | module: TRK-085 |
+| TRK-086 Create from email | module: TRK-063/086/089 |
+| TRK-087 Scheduled create (changed: A-TRK-06) | module: the job scans due mailboxes… (same service) |
+| TRK-088 Update existing | module: TRK-063/086/089; app: package-reconciliation |
+| TRK-089 Vendor auto-labels | module: TRK-063/086/089 (names and colours) |
+| TRK-090 Vendor label backfill | module: TRK-090 |
+| TRK-091 Canceled-order path | app: package-reconciliation |
+| TRK-092 Last scan time and audit | module: TRK-063/086/089 |
+| TRK-093 Token refresh | module: TRK-093 |
+| TRK-094 Scheduler (changed: job + DB lock) | module: a manual scan and the job never run at once…; the job scans due mailboxes…; is registered with a matching Vercel cron |
+| TRK-095 Scan then carrier refresh | module: the job scans due mailboxes… ("1 new, 1 refreshed") |
+| TRK-096 Keep-alive (removed) | module: routes are gone; `tests/server/platform.test.ts` (cron secret in a header) |
+| TRK-097 Opening the app asks for an overdue scan | module: the job scans due mailboxes… |
+| TRK-098 Database limits (changed) | module: a manual scan and the job never run at once… (lease lock) |
+| TRK-099 Out for delivery / delivered | module: notifications go to everyone with ProTrack access… |
+| TRK-100 New package message | module: TRK-023; TRK-063/086/089 |
+| TRK-101 Processed / picked up messages | module: processing needs a location…; TRK-037/038 |
+| TRK-102 Notification switches | module: notifications…; browser: settings and the activity log by role |
+| TRK-103 Web push (changed: ProTech OS push) | module: routes are gone (push routes 404); `tests/server/platform.test.ts` (notifications and push) |
+| TRK-104 Settings by role | browser: settings and the activity log by role |
+| TRK-105 Amazon Orders card | browser: settings and the activity log by role |
+| TRK-106 Amazon cookie sync (dropped) | module: routes are gone |
+| TRK-107 Audit log | module: admins filter…; browser: settings and the activity log by role |
+| TRK-108 Lookup by P.O. (changed: private) | module: the private lookup answers only with the per-process key…; a Projects item picks up a ProTrack package's status in-process… |
+| TRK-109 Two-slot keys (changed: per-process key) | app: key-match; module: the private lookup… |
+| TRK-110 MCP endpoint (changed: ProTech OS /mcp) | module: the app's tool names under protrack_…; `tests/server/platform.test.ts` |
+| TRK-111 MCP credentials screen (replaced: Admin → Bot tokens) | browser: settings… (pointer to ProTech OS Admin); `tests/server/platform.test.ts` |
+| TRK-112 MCP auth and scopes | module: the app's tool names under protrack_… (scopes, manage) |
+| TRK-113 MCP privacy | app: mcp (recursive redaction); module: outputs are redacted… |
+| TRK-114 MCP business guards | app: mcp (guards, archive blocks before writing); module: business guards… |
+| TRK-115 Theme (changed: ProTech OS theme) | not done: screenshot comparison |
+| TRK-116 Eastern time | rules: TRK-116 |
+| TRK-117 Phone-friendly | browser: every test runs on the phone project too |
