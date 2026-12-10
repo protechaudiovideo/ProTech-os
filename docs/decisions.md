@@ -56,7 +56,7 @@ Ben's answers to Phase 0 questions. Each decision is also noted under the matchi
 | D-27 | Ben (Dec 9): Sign should convert Word to PDF with a free option. | Headless Chromium inside the ProTech OS function draws the file and prints a PDF (`server/sign/docx.ts`); the Replit app's safety checks still apply. Replaces A-SGN-09's LibreOffice. |
 | D-28 | Ben (Dec 9): side-by-side screenshots by running the Replit snapshots locally (option B), with packages from the public npm registry. | Done for Sign, Proposals, Projects and Inventory (`docs/parity/`). |
 | D-29 | Ben (Dec 9): **Phase 3 approved.** | Phase 4 starts on branch `claude/phase-4`. |
-
 | D-30 | Ben (Dec 9), Mission Control sign-in: yes to all. | (a) Ben uses Mission Control with his normal ProTech OS login. (b) A TV or wall screen gets a **device link** from Admin: a long-lived login for that one screen, limited to Mission Control and revocable; it replaces the app's secret `/k/<token>` link. (c) GrokBot keeps pushing questions with the same payloads, to the ProTech OS address with a ProTech OS bot token. |
 | D-31 | Ben (Dec 9): technicians can save their own KGEAR projects. | Built-in Technician role has KGEAR **edit** (migration 0012 unless an admin changed it). Projects stay private to the person who saved them. |
+| D-32 | Ben (Dec 10): **Phase 4 approved.** | Phase 5 (Account Balances, ported as it is) starts on branch `claude/phase-5`. Item 18a (Timeclock payroll access for Project Managers) is still open. |
 Open questions in the feature files that are still unanswered are settled when their module is built. Each is either asked then, or ported as it behaves today.
