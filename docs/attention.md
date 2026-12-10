@@ -2,9 +2,11 @@
 
 A running list, newest last. Each item says whether GrokBot can do it. Items that need your own login or a secret are marked **you only**.
 
-## Status (Dec 9, evening)
+## Status (Dec 10, early morning)
 
-**Phase 3 approved** (D-29). Phase 4 (ProTrack, Auto SMS, Timeclock, Rack Builder, Origin, KGEAR, Mission Control) is under way on branch `claude/phase-4`.
+**Phase 3 approved** (D-29). Phase 4 on branch `claude/phase-4`: KGEAR, Origin, Rack Builder, Timeclock, Auto SMS and Mission Control are in (items 15–20); ProTrack is still being built. Side-by-side screenshots for Phase 4 are being taken, then the Phase 4 exit check comes to you.
+
+**The Phase 4 preview was down from the Rack Builder merge until 00:30 UTC Dec 10** (it showed a Vercel "server error" page). Cause: a PDF reader that Vercel left out of the upload. Fixed, and CI now starts the server from exactly the files Vercel uploads, so this kind of break gets caught before it reaches the preview.
 
 Still open below, none blocking: the module defaults in items 6–11 (fine as they are unless you want changes), the Notion items 1–2, item 5 (Phase 2 sign-off, if anything there should change), and item 9.
 
