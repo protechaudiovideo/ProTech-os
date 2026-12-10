@@ -2,15 +2,13 @@
 
 A running list, newest last. Each item says whether GrokBot can do it. Items that need your own login or a secret are marked **you only**.
 
-## Status (Dec 10, early morning)
+## Status (Dec 10)
 
-**Phase 3 approved** (D-29). Phase 4 on branch `claude/phase-4`: KGEAR, Origin, Rack Builder, Timeclock, Auto SMS and Mission Control and ProTrack are in (items 15–21). Side-by-side screenshots are done and the differences they found are fixed. **The Phase 4 exit check is ready for your sign-off: `docs/phase-4-exit.md`.**
+**Phase 4 approved** (D-32). **Phase 5, Account Balances, is being built** on branch `claude/phase-5` (D-33): the Snap AV, Snap One and Origin readers are rebuilt to work, not just copied. Banks (Plaid) and Rocket Money are left out for now.
 
-**The Phase 4 preview was down from the Rack Builder merge until 00:30 UTC Dec 10** (it showed a Vercel "server error" page). Cause: a PDF reader that Vercel left out of the upload. Fixed, and CI now starts the server from exactly the files Vercel uploads, so this kind of break gets caught before it reaches the preview.
+**To make the balances work I need your logins in Vercel (item 22).** Everything else below is open but not blocking.
 
-Still open below, none blocking: the module defaults in items 6–11 (fine as they are unless you want changes), the Notion items 1–2, item 5 (Phase 2 sign-off, if anything there should change), and item 9.
-
-Secrets only you can add, whenever you're ready: `DATA_ENCRYPTION_KEY` (item 6), `RESEND_API_KEY` (item 7), `OPENAI_API_KEY` (items 8i, 11e).
+Secrets only you can add, whenever you're ready: `DATA_ENCRYPTION_KEY` (items 6 and 22), `RESEND_API_KEY` (item 7), `OPENAI_API_KEY` (items 8i, 11e).
 
 ## Open
 
@@ -153,6 +151,15 @@ ProTrack runs inside ProTech OS at **ProTrack**. Slack alerts are now ProTech OS
 - **c. Defaults (fine unless you say):** one photo is required everywhere (some texts said two); all email scans use one process; the mailbox is whichever admin connects; Amazon cookie sync and bulk "mark picked up" are gone; technicians can still delete packages, as today.
 - **d. Bugs also in the Replit app, kept unless you say:** after connecting Gmail the "connected" message never shows; the Projects "Track" link's search isn't used; renaming from the label picker vs the label manager behaves differently; the bot's package list always offers another page when a page is full.
 - **e. Projects package sync** stays off until you switch it on (item 10d).
+
+### 22. Account Balances: your distributor logins (Phase 5, **you only**)
+The rebuilt Account Balances logs in to Snap AV, Snap One and Origin the way the Replit app does, reads the numbers and saves the browser session encrypted. To test it against the real sites I need these in Vercel → protech-os → Settings → Environment Variables, for **Preview** (add Production later, at go-live):
+- `SNAPAV_USERNAME`, `SNAPAV_PASSWORD`
+- `SNAPONE_USERNAME`, `SNAPONE_PASSWORD`
+- `ORIGIN_USERNAME`, `ORIGIN_PASSWORD`
+- `DATA_ENCRYPTION_KEY`: any long random text (at least 32 characters). Keep a copy somewhere safe; it unlocks the saved sessions.
+
+Use the same logins the Replit app uses (they're in its Replit Secrets). The Replit app keeps running; both logging in to the same account should be fine, but if a site starts asking for a verification code, ProTech OS will show "verification needed" instead of retrying, so the account is never locked. **Paying invoices stays switched off** until you say so.
 
 ## Done
 - Item 14 (Dec 9): Mission Control sign-in, yes to all (D-30): ProTech OS login, a revocable device link for a TV, GrokBot pushes the same way with a bot token.
