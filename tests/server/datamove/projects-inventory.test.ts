@@ -167,7 +167,7 @@ describe('Projects copier', () => {
     ]);
     expect(await rows(sql`select project_item_id, decision from projects.package_sync_log`)).toEqual([{ project_item_id: I(2), decision: 'applied' }]);
     // The two package-sync tables have no id column: copied on their (package_id, project_item_id) pair.
-    expect(await rows(sql`select package_id, project_item_id, set_by, created_at::text from projects.package_item_links order by 1, 2`)).toEqual([
+    expect(await rows(sql`select package_id, project_item_id, set_by, created_at::text from projects.package_item_links order by package_id collate "C", project_item_id::text collate "C"`)).toEqual([
       { package_id: 'pkg "quoted", 4', project_item_id: I(3), set_by: ben, created_at: '2025-04-12 08:00:00+00' },
       { package_id: 'pkg-fixture-1', project_item_id: I(1), set_by: 'unknown', created_at: '2025-05-15 09:05:00+00' }, // Sam
       { package_id: 'pkg-fixture-1', project_item_id: I(2), set_by: ben, created_at: '2025-05-15 09:00:00+00' },
@@ -175,7 +175,7 @@ describe('Projects copier', () => {
       { package_id: 'pkg-fixture-2', project_item_id: I(5), set_by: 'unknown', created_at: '2025-06-01 07:10:00+00' }, // deleted account
       { package_id: 'pkg-fixture-3', project_item_id: I(2), set_by: mike, created_at: '2025-05-20 12:30:00+00' },
     ]);
-    expect(await rows(sql`select package_id, project_item_id, last_package_status, last_target_status from projects.package_sync_state order by 1, 2`)).toEqual([
+    expect(await rows(sql`select package_id, project_item_id, last_package_status, last_target_status from projects.package_sync_state order by package_id collate "C", project_item_id::text collate "C"`)).toEqual([
       { package_id: 'pkg "quoted", 4', project_item_id: I(3), last_package_status: 'delivered', last_target_status: 'Delivered' },
       { package_id: 'pkg-fixture-1', project_item_id: I(1), last_package_status: 'in_transit', last_target_status: 'In Transit' },
       { package_id: 'pkg-fixture-1', project_item_id: I(2), last_package_status: 'delivered', last_target_status: 'Delivered' },
@@ -272,11 +272,15 @@ describe('composite keys (Projects package links and sync state)', () => {
     });
     expect(msg).toMatch(/paused in package_item_links/);
     let step = (await stepsOf(run.id)).package_item_links!;
-    expect(step).toMatchObject({ status: 'running', rowsRead: 2, rowsWritten: 2, cursor: pair('pkg-fixture-1', I(1)) });
-    expect(await rows(sql`select package_id, project_item_id from projects.package_item_links order by 1, 2`)).toEqual([
-      { package_id: 'pkg "quoted", 4', project_item_id: I(3) },
-      { package_id: 'pkg-fixture-1', project_item_id: I(1) },
-    ]);
+    // The first page follows the source database's own sort order (which differs between databases: CI's ignores
+    // punctuation), so the expected pairs and cursor come from the source itself.
+    const firstPage = await onSource(projectsUrl, async (c) => (await c.query<{ package_id: string; project_item_id: string }>(
+      'select package_id, project_item_id::text as project_item_id from package_item_links order by package_id, project_item_id limit 2')).rows);
+    const lastOfPage = firstPage[1]!;
+    expect(step).toMatchObject({ status: 'running', rowsRead: 2, rowsWritten: 2, cursor: pair(lastOfPage.package_id, lastOfPage.project_item_id) });
+    expect(await rows(sql`select package_id, project_item_id from projects.package_item_links order by package_id collate "C", project_item_id::text collate "C"`)).toEqual(
+      [...firstPage].sort((x, y) => (x.package_id === y.package_id ? (x.project_item_id < y.project_item_id ? -1 : 1) : x.package_id < y.package_id ? -1 : 1)),
+    );
 
     // The source changes under the copy: the next batch fails, the run stops with the error and keeps its cursor.
     await onSource(projectsUrl, (c) => c.query('alter table package_item_links rename column set_by to set_by_old'));
@@ -286,7 +290,7 @@ describe('composite keys (Projects package links and sync state)', () => {
       expect(failed!.status).toBe('failed');
       expect(failed!.error).toMatch(/set_by/);
       step = (await stepsOf(run.id)).package_item_links!;
-      expect(step).toMatchObject({ status: 'failed', rowsRead: 2, cursor: pair('pkg-fixture-1', I(1)) });
+      expect(step).toMatchObject({ status: 'failed', rowsRead: 2, cursor: pair(lastOfPage.package_id, lastOfPage.project_item_id) });
     } finally {
       await onSource(projectsUrl, (c) => c.query('alter table package_item_links rename column set_by_old to set_by'));
     }
@@ -298,11 +302,13 @@ describe('composite keys (Projects package links and sync state)', () => {
     const [done] = await db.select().from(datamoveRuns).where(eq(datamoveRuns.id, run.id));
     expect(done!.status).toBe('done');
     step = (await stepsOf(run.id)).package_item_links!;
-    expect(step).toMatchObject({ status: 'done', rowsRead: 6, rowsWritten: 6, rowsSkipped: 0, cursor: pair('pkg-fixture-3', I(2)) });
+    const [lastPair] = await onSource(projectsUrl, async (c) => (await c.query<{ package_id: string; project_item_id: string }>(
+      'select package_id, project_item_id::text as project_item_id from package_item_links order by package_id desc, project_item_id desc limit 1')).rows);
+    expect(step).toMatchObject({ status: 'done', rowsRead: 6, rowsWritten: 6, rowsSkipped: 0, cursor: pair(lastPair!.package_id, lastPair!.project_item_id) });
     expect((await rows<{ n: number }>(sql`select count(*)::int as n from projects.package_item_links`))[0]!.n).toBe(6);
     expect((await rows<{ n: number }>(sql`select count(*)::int as n from projects.package_sync_state`))[0]!.n).toBe(5);
     const copied = await rows<{ target_key: string; source_key: string }>(sql`select target_key, source_key from datamove.copied_rows
-      where app = 'projects' and step = 'package_item_links' order by target_key`);
+      where app = 'projects' and step = 'package_item_links' order by target_key collate "C"`);
     expect(copied.map((c) => c.target_key)).toEqual([
       pair('pkg "quoted", 4', I(3)), pair('pkg-fixture-1', I(1)), pair('pkg-fixture-1', I(2)), pair('pkg-fixture-2', I(1)), pair('pkg-fixture-2', I(5)), pair('pkg-fixture-3', I(2)),
     ]);
