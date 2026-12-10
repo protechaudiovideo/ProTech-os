@@ -1,6 +1,6 @@
 # Phase 4 exit check
 
-Status on 2026-12-10, branch `claude/phase-4`, Vercel preview. **Waiting for Ben's sign-off.** All seven modules
+Status on 2026-12-10, branch `claude/phase-4`, Vercel preview. **Ready for Ben's sign-off.** All seven modules
 are built and run on the preview. Every feature has a passing test or is listed as replaced by ProTech OS. Each
 module was compared side by side with its Replit app (`docs/parity/README.md`, "Phase 4 modules"). The
 differences found are fixed or intended. Role access is tested.
@@ -23,8 +23,9 @@ matches the Replit app side by side, and role access is tested.
 Roles not listed have no access. "Every feature mapped" means each feature has a passing server or browser test, or is marked as replaced by
 ProTech OS (its login, users, Slack, timers). Browser tests run on desktop and phone.
 
-Every push runs: typecheck; the new Vercel startup check (below); the server suite (about 1,300 tests); and the
-browser suite on desktop and phone (about 270 tests).
+Every push runs: typecheck; the new Vercel startup check (below); the server suite (1,291 passing, 3 skipped); and
+the browser suite on desktop and phone (262 passing; 106 run on only one of the two, by design). CI passed on Dec 10
+with all seven modules in (`ec6c588`).
 
 ## Nothing leaves ProTech OS until you switch it on
 

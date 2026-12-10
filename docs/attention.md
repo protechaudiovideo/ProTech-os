@@ -4,7 +4,7 @@ A running list, newest last. Each item says whether GrokBot can do it. Items tha
 
 ## Status (Dec 10, early morning)
 
-**Phase 3 approved** (D-29). Phase 4 on branch `claude/phase-4`: KGEAR, Origin, Rack Builder, Timeclock, Auto SMS and Mission Control and ProTrack are in (items 15–21). Side-by-side screenshots are done and the differences they found are fixed; the Phase 4 exit check comes to you next.
+**Phase 3 approved** (D-29). Phase 4 on branch `claude/phase-4`: KGEAR, Origin, Rack Builder, Timeclock, Auto SMS and Mission Control and ProTrack are in (items 15–21). Side-by-side screenshots are done and the differences they found are fixed. **The Phase 4 exit check is ready for your sign-off: `docs/phase-4-exit.md`.**
 
 **The Phase 4 preview was down from the Rack Builder merge until 00:30 UTC Dec 10** (it showed a Vercel "server error" page). Cause: a PDF reader that Vercel left out of the upload. Fixed, and CI now starts the server from exactly the files Vercel uploads, so this kind of break gets caught before it reaches the preview.
 
