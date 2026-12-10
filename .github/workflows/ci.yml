@@ -38,7 +38,11 @@ jobs:
         run: npx vite build && node scripts/build-server.mjs --vercel && node scripts/vercel-trace-check.mjs
       # Before the server tests: Sign's Word → PDF tests convert real files with headless Chromium.
       - name: Install browser
-        run: npx playwright install --with-deps chromium
+        # The runner's Microsoft package list can refuse updates (403, Dec 10), which stops the system-package
+        # install; nothing here needs it.
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
+          npx playwright install --with-deps chromium
       - name: Server tests
         run: npm test
       - name: Browser tests
