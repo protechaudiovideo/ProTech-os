@@ -72,6 +72,16 @@ const results = [
      const worker = await import('pdf-parse/worker');
      PDFParse.setWorker(worker.getData());`,
   ),
+  // Account Balances' readers and Sign's Word → PDF load the browser only when they run (server/balances/browser.ts,
+  // server/sign/docx.ts): both packages must still ship. (The Chromium binary itself comes from vercel.json
+  // includeFiles: node_modules/@sparticuz/chromium/bin.)
+  run(
+    'the headless browser packages load from the traced files (Account Balances readers, Sign Word → PDF)',
+    `const puppeteer = (await import('puppeteer-core')).default;
+     if (typeof puppeteer.launch !== 'function') { console.error('puppeteer-core has no launch'); process.exit(1); }
+     const chromium = (await import('@sparticuz/chromium')).default;
+     if (typeof chromium.executablePath !== 'function') { console.error('@sparticuz/chromium has no executablePath'); process.exit(1); }`,
+  ),
 ];
 
 fs.rmSync(out, { recursive: true, force: true });

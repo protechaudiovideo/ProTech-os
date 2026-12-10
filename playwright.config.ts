@@ -34,6 +34,14 @@ export default defineConfig({
       // and answers are held (an .invalid host could never be reached anyway).
       GROK_WEBHOOK_URL: 'https://grok.invalid/mission-control',
       GROK_WEBHOOK_KEY: 'e2e-placeholder-not-a-key',
+      // Account Balances reads the local fake distributor sites this server serves (tests/fake-portals), with
+      // made-up logins; real sites are never reached. Paying stays off (OUTBOUND_ENABLED is not set).
+      BALANCES_FAKE_PORTALS: '1',
+      BALANCES_TEST_PORTALS_URL: `http://127.0.0.1:${PORT}/__fake-portals`,
+      BALANCES_TEST_TIME_SCALE: '0.05',
+      SNAPAV_USERNAME: 'dealer@protech.test', SNAPAV_PASSWORD: 'fake-portal-pass-1',
+      SNAPONE_USERNAME: 'dealer@protech.test', SNAPONE_PASSWORD: 'fake-portal-pass-1',
+      ORIGIN_USERNAME: 'dealer@protech.test', ORIGIN_PASSWORD: 'fake-portal-pass-1',
     },
   },
 });

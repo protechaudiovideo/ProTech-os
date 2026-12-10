@@ -30,6 +30,7 @@ import { autosmsRoutes, autosmsWebhookRoutes } from './autosms/routes';
 import { missionControlRoutes, publicMissionControlRoutes } from './missioncontrol/routes';
 import { deviceGuard } from './missioncontrol/devices';
 import { datamoveRoutes } from './datamove/routes';
+import { balancesRoutes } from './balances/routes';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -42,6 +43,7 @@ import './kgear/tools';
 import './autosms/jobs';
 import './missioncontrol/jobs';
 import './datamove/jobs';
+import './balances/jobs';
 
 export function createApp(db: Db) {
   const app = express();
@@ -93,6 +95,7 @@ export function createApp(db: Db) {
   api.use('/rackbuilder', requireUser, rackbuilderRoutes());
   api.use('/autosms', requireUser, autosmsRoutes(db));
   api.use('/missioncontrol', requireUser, missionControlRoutes(db));
+  api.use('/balances', requireUser, balancesRoutes(db));
   // Images uploaded in Proposals are stored as /api/assets/<id> inside proposals (Fieldline's paths, kept so
   // its data moves over unchanged): serve those through the Proposals module too.
   api.get('/assets/:id', requireUser, (req, _res, next) => { req.url = `/assets/${encodeURIComponent(req.params.id as string)}`; next(); }, proposalsRoutes());
