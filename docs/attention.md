@@ -4,7 +4,7 @@ A running list, newest last. Each item says whether GrokBot can do it. Items tha
 
 ## Status (Dec 10)
 
-**Phase 4 approved** (D-32). **Phase 5, Account Balances, is being built** on branch `claude/phase-5` (D-33): the Snap AV, Snap One and Origin readers are rebuilt to work, not just copied. Banks (Plaid) and Rocket Money are left out for now.
+**Phase 4 approved** (D-32). **Phase 5: Account Balances is built** on branch `claude/phase-5` (D-33) and passes its tests against practice copies of the three sites; it now needs the real sites (item 22). Banks (Plaid) and Rocket Money are left out for now. **Phase 6 (data move)** tooling is being built meanwhile (`docs/phase-6-plan.md`, item 23).
 
 **To make the balances work I need your logins in Vercel (item 22).** Everything else below is open but not blocking.
 
