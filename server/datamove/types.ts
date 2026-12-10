@@ -69,6 +69,12 @@ export interface CopyStep {
     ignore?: Record<string, string>;
     /** Planned exclusion (e.g. demo rows): SQL condition on the source table, and how it is shown. */
     where?: { sql: string; label: string };
+    /**
+     * Rows come from this SELECT instead of straight from `table` (e.g. the table's rows plus settings
+     * derived from another table, as Timeclock's company settings). It must return `key` and `columns`;
+     * batches, counts and samples read it like a table, and the columns check still checks `table`.
+     */
+    query?: string;
   };
   /** Target table (Drizzle). Rows are upserted on `targetKey`, which keeps the source key's value. */
   target: PgTable;

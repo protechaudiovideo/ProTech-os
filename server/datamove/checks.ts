@@ -20,7 +20,9 @@ export const REJECTED = 'rejected by ProTech OS';
 
 const PAGE = 5000;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const sourceName = (step: CopyStep) => qualified(step.source.schema ?? 'public', step.source.table);
+/** What a step reads from: its table, or its query (types.ts `source.query`). */
+export const sourceName = (step: CopyStep) =>
+  step.source.query ? `(${step.source.query}) as src` : qualified(step.source.schema ?? 'public', step.source.table);
 
 /** Source tables that no step copies and the copier does not list as deliberately left out. */
 export async function tablesCheck(source: SourceDb, copier: Copier): Promise<CheckResult> {
