@@ -21,7 +21,7 @@ for (const tool of AGENT_TOOLS) {
     async handler(args, { principal: p }) {
       const ctx = proposalsContext();
       const tenantId = await ensureTenant(ctx, { companyName: 'ProTech Audio & Video' });
-      const principal: Principal = { userId: p.userId, tenantId, displayName: p.name, email: p.email, via: p.via, scopes: ['agent'], tokenId: p.tokenName };
+      const principal: Principal = { userId: p.userId, tenantId, displayName: p.name, email: p.email, via: p.via === 'token' ? 'token' : 'session', scopes: ['agent'], tokenId: p.tokenName };
       return callAgentTool(ctx, principal, tool.name, args);
     },
   });

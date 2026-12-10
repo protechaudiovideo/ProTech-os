@@ -35,6 +35,10 @@ const schema = z.object({
   CLICKSEND_FROM: z.string().optional(),
   /** Shared secret in the ClickSend inbound-reply URL (/api/webhooks/autosms/clicksend/<secret>), A-SMS-02. */
   AUTOSMS_WEBHOOK_SECRET: z.string().min(16).optional(),
+  /** Mission Control posts Ben's answers and sync requests here (Grok's webhook; HTTPS only). Sent only when
+   *  OUTBOUND_ENABLED=true as well; until then answers are held and sent once it is switched on. */
+  GROK_WEBHOOK_URL: z.string().optional(),
+  GROK_WEBHOOK_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),
   /** Turns on sends to outside services (push). Off unless Ben switches it on (plan §1). */
   OUTBOUND_ENABLED: z.enum(['true', 'false']).default('false'),

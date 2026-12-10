@@ -30,6 +30,10 @@ export default defineConfig({
       LOCAL_FILES_DIR: '.tmp/e2e-files',
       // A fixed test-only key; real keys live in Vercel.
       DATA_ENCRYPTION_KEY: 'ZTJlLXRlc3Qta2V5LW5vdC1zZWNyZXQtMDEyMzQ1Njc=',
+      // Mission Control needs a webhook address to accept answers; OUTBOUND_ENABLED stays off, so nothing is sent
+      // and answers are held (an .invalid host could never be reached anyway).
+      GROK_WEBHOOK_URL: 'https://grok.invalid/mission-control',
+      GROK_WEBHOOK_KEY: 'e2e-placeholder-not-a-key',
     },
   },
 });

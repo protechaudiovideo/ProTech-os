@@ -7,6 +7,8 @@ export interface Me {
   role: string;
   isAdmin: boolean;
   access: Record<string, AccessLevel>;
+  /** 'device' is a Mission Control TV / wall screen (D-30b); it sees Mission Control only. */
+  kind?: 'user' | 'device';
 }
 
 export interface AuthState {

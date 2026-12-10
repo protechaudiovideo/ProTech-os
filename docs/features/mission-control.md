@@ -378,3 +378,103 @@ None. Grok talks to Mission Control through the REST push API (MC-012, MC-017, M
 6. **S124 (texts after 12 hours) and S161 (plain language, grouped by client)** are enforced by Grok before pushing; the app only cleans codes for display. Should ProTech OS keep it that way (bot decides what to push) or check anything itself?
 7. **Mockup sandbox and dev TV preview.** Drop the `mockup-sandbox` artifact and the `/dev-preview/tv` route in ProTech OS (replace with test fixtures)?
 8. **Replit Agent notes.** Replit has three agent memory notes (`.agents/memory/MEMORY.md`, `external-answer-routing.md`, `preview-build-modes.md`) that are not in GitHub. They may explain how Grok routes answers. Should the build read them?
+
+## ProTech OS status
+
+Built as a native module (like Sign, KGEAR and Auto SMS). The app's server is about 500 lines and its login stack is replaced entirely (D-30), so a rebuild was simpler than running its Express routes in a bridge. Where it lives:
+- Server: `server/missioncontrol/`: `store.ts` (the app's `question-store.ts`, `tasks.ts`, `delivery.ts`, `sync.ts` and the answered-in-chat route), `webhook.ts` (the app's `webhook.ts`), `routes.ts` (`/api/missioncontrol/...` and the public device-link routes), `devices.ts` (TV / wall-screen device links, D-30b), `jobs.ts` (the outbox job).
+- Contract: `shared/missioncontrol/api.ts`. It holds the request checks (the app's Zod rules, unchanged) and the response shapes, and both the server and the pages use it (A-MC-10).
+- Data: `shared/schema/missioncontrol.ts`, Postgres schema `missioncontrol`. It has the app's tables `questions`, `answered`, `answer_attempts` and `tasks` with their column names, plus `state`, `sending` and `device_links`. Migration `migrations/0017_missioncontrol.sql` (number to be set at merge).
+- Pages: `client/src/pages/missioncontrol/` at `/mission-control`. They are the app's `tv-dashboard.tsx`, `question-card.tsx`, `inbox.tsx`, `error-boundary.tsx` and `lib/` (`plain-language.ts`, `time-format.ts` and `paginate-cards.ts` copied unchanged), with the changes listed at the top of each file. New: `settings.tsx` (Screens, manage only) and `device-link.tsx` (the page a screen opens). The theme is the app's, scoped to the module (`missioncontrol.css`). Phone and TV layouts are the app's. Screenshots at 412 px, 1280×720 and 1920×1080 were checked by hand.
+- Job: `missioncontrol-outbox`, Vercel cron `*/5 * * * *`. Once `OUTBOUND_ENABLED=true`, it sends answers and a sync request that were held while sending was off. It also removes old device-link rows.
+- Settings (Vercel, Ben only): `GROK_WEBHOOK_URL` and `GROK_WEBHOOK_KEY` (same values as on Replit), and `OUTBOUND_ENABLED=true` to let answers go to Grok. GrokBot needs a ProTech OS bot token (Admin > Bot tokens) that acts as an admin and has the `missioncontrol:write` scope. Bot tokens expire after a year.
+
+Access (ProTech OS roles, unchanged defaults): only Admin has Mission Control (manage). View can read the inbox. Edit can also answer and ask Grok to sync. Manage also gets Settings > Screens. GrokBot's token needs `missioncontrol:write` to push, or `missioncontrol:read` to read tasks.
+
+### Changed to fit ProTech OS
+
+| Area | In ProTech OS |
+| --- | --- |
+| MC-001 – MC-006 | Replaced by ProTech OS login (D-30a) and the Mission Control permission, checked on every request. The header shows "Mission Control / <first name>" from the ProTech OS account. Deactivating a person or removing their access takes effect at once (MC-003). Normal sessions keep ProTech OS's length (30 days, rolling). The app's `sessions` and `users` tables are not ported (A-MC-02, A-MC-08, A-MC-11). Log out signs out of ProTech OS. "Sign in" in the 401 state goes to the ProTech OS login, and "Switch account" (403) signs out. |
+| MC-004, MC-007 | The secret `/k/<token>` link and 400-day TV sessions become **device links** (D-30b). In Mission Control > Settings > Screens, an admin (Mission Control manage, signed in as a person) adds a screen by name and gets a link that is shown once: `/mission-control/device#<token>`. The token is in the URL fragment, so it never reaches a server log. The link must be opened within 7 days and works for one screen. The screen confirms, gets its own cookie (`pt_device`) and stays signed in for 400 days, rolling (renewed at most once an hour). Only SHA-256 hashes of the link and session tokens are stored, and they are compared in constant time. The list shows the name, when and by whom it was created, last use, the browser and the status (Not opened yet / Signed in / Revoked / Expired). Revoke signs the screen out on its next request. A screen sees Mission Control only, full window, with no ProTech OS shell, and every other page leads back to it. Its principal is `via: 'device'` with access `{ missioncontrol: 'edit' }` and nothing else. `deviceGuard` (on `/api` and `/mcp`) refuses every other API path, and admin routes, bot-token routes and MCP also require a person or a bot. Log out on a screen ends that screen's login, so it needs a new link. Opening a link in a browser where a person is signed in signs that person out. |
+| MC-008, MC-010, A-MC-03 | One app: ProTech OS serves the pages and API behind its login. The web-gate process and `/api/healthz` are gone; ProTech OS has `/api/health`, which reveals nothing. Mission Control's API answers keep `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Frame-Options: SAMEORIGIN` and `nosniff`. Unexpected errors answer `{"error":"Request failed"}` and are logged without details. Request bodies are not logged. Oversized JSON is refused by ProTech OS's 4 MB limit (413) instead of the app's 2 MB (400). |
+| MC-009 | Same rule (same-origin JSON, Sec-Fetch-Site), on top of ProTech OS's own Origin check. |
+| MC-011 | Same 503 `{"error":"not configured"}` when `GROK_WEBHOOK_URL` or `GROK_WEBHOOK_KEY` is missing or unsafe. Only the variable name is logged. `MC_PUSH_KEY` and `ALLOWED_REPLIT_USER` no longer exist. |
+| MC-012 – MC-020 | Same routes, bodies and answers under `/api/missioncontrol/` (`POST /questions`, `POST /questions/answered`, `POST /tasks`, `GET /tasks`). A ProTech OS bot token authorises them instead of `MC_PUSH_KEY` (D-30c). No token or a wrong one gets 401; a token without the scope, or a person's session, gets 403. Grok's routine only changes the address and the token. Pushes insert in one statement, and answered-in-chat is set-based (A-MC-09). Date-only task due dates are stored as UTC midnight, as the app's UTC database did. |
+| MC-018, MC-032, A-MC-01 | "Last update from Grok" and the once-a-minute sync limit are kept in `missioncontrol.state`. They now hold across Vercel instances and restarts (the app forgot them on restart). |
+| MC-021, MC-048, open question 7 | The development seed of seven "Example:" tasks and the `/dev-preview/tv` page are not ported. The browser tests push their own fixtures through the API instead. The mockup sandbox is dropped. |
+| MC-025, MC-031, plan §1 | Outbound webhooks stay off unless `OUTBOUND_ENABLED=true`. Until then an answer is **held**: it is saved in `answered` and in `answer_attempts` with status `held` and the exact webhook body. The card shows "Saved, sends to Grok when sending is on" and leaves, and a re-push keeps it hidden. A sync request is saved too ("Sync request saved at …"). The header says "Sending to Grok is off in ProTech OS: N answers are waiting". Once sending is on, the `missioncontrol-outbox` job sends the held answers (oldest first) and the held sync request; a failure stays held for the next run. With sending on, delivery works as in the app. What is sent, and where: `POST GROK_WEBHOOK_URL` (HTTPS only) with `Authorization: Bearer GROK_WEBHOOK_KEY`. The body is either `{client, question, answer, question_id, answered_at, text}` (text `Mission Control: <client>: <name> — <answer>`) or `{type:"sync_request", requested_at, source:"mission-control", text}`. Nothing else leaves Mission Control. |
+| MC-028, A-MC-06 | One send at a time per question, through a `sending` row (409 "Answer is already sending") instead of a session advisory lock. That lock needs one database connection held for the whole webhook call, which does not work through Neon's pooler. A claim left by a stopped process expires after 2 minutes. |
+| MC-029, A-MC-07 | The inbox shows a pending attempt older than 2 minutes as failed, without writing to the database on every poll. The row is marked "Delivery interrupted; please retry" when the question is answered again. |
+| A-MC-04 | If Grok removed a question while Ben was answering it, the card shows "This question was closed by Grok" and then leaves, instead of a retry bar that always fails. |
+| A-MC-05 | An answer to a question that is already answered (e.g. in the Grok chat) returns `{ok:true, already_answered:true}` and the card says "Already answered", not "Sent". Nothing is sent. |
+| A-MC-12 | Code hiding kept as in the app (case-insensitive). Tests now pin that "co-2" and a product "P-5" are hidden too. |
+| A-MC-13 | Kept: if saving fails after Grok accepted an answer, the card shows failed and a retry sends it again. This is now a GrokBot contract test: Grok must deduplicate on `question_id`. |
+| MC-044 | Full screen shows the dashboard itself, because inside ProTech OS the page also holds the shell. On a screen it is the whole page, as before. |
+| MC-046 | The app's dark TV look and ProTech blues are kept, scoped to the module and independent of ProTech OS's light/dark switch. Fonts are ProTech OS's (Poppins and the system monospace) instead of Google Fonts. In ProTech OS the sidebar folds to icons on Mission Control (like Proposals and Rack Builder), so the TV grid has the full width. |
+| MC-049 | `shared/missioncontrol/api.ts` replaces the OpenAPI file and the Orval clients as the single source (A-MC-10). The push request and response shapes are the app's, and the server tests pin them. |
+| A-MC-11 | Dead code, unused packages, the `users` table and the 55 shadcn components are not ported. |
+
+Open-question defaults (not answered by Ben, ported as the app behaves):
+- Q1: same push routes, payloads and webhook. D-30c settles the token.
+- Q3: answered by D-30b for screens. People keep ProTech OS's session length.
+- Q4: the code has six tables and four are ported. If a seventh exists in production, the Phase 6 data copy checks it.
+- Q5: `mission-control-updates.md` on the bot Mac is treated as a separate thing; nothing reads it.
+- Q6: Grok keeps deciding what to push (S124, S161). Mission Control only hides codes for display.
+- Q8: the Replit agent notes were not read; they are not in the snapshot.
+
+### Feature → test map
+
+Server tests: `tests/server/missioncontrol.test.ts` ("server": the app's 82 tests ported group by group, plus device links and held sending) and `tests/server/missioncontrol-client.test.ts` ("unit": the app's `plain-language.test.mjs` and `tv-layout.test.mjs`). Browser tests: `tests/e2e/missioncontrol.spec.ts` ("browser", desktop and phone unless noted).
+
+| Feature | Test |
+| --- | --- |
+| MC-001 Replit sign-in (replaced: ProTech OS login) | server: only Admin has Mission Control by default…; browser: only Admin has Mission Control by default… |
+| MC-002 Allow-list (replaced: Mission Control permission) | server: only Admin has Mission Control by default; everyone else gets 403, signed out gets 401 |
+| MC-003 Live revocation | server: a deactivated person loses access at once; revoking ends the screen’s login on its next request |
+| MC-004 400-day rolling session (devices) | server: an admin creates a link… 400-day rolling cookie; rolls the 400-day expiry forward at most once an hour, and refuses an expired screen |
+| MC-005 Log out | server: Log out on the screen ends its login for good; browser: in-app states… (Switch account) |
+| MC-006 Current user | server: the header shows Ben’s ProTech OS name; browser: the inbox… ("Mission Control / Ada"); a TV gets a device link… ("Mission Control / <screen>") |
+| MC-007 Secret link (replaced: device links) | server: device links for a TV or wall screen (10 tests); browser: a TV gets a device link… |
+| MC-008 Everything gated | server: GET tasks: 401 without a login…; only Admin has Mission Control…; cannot reach any other module… |
+| MC-009 Same-origin JSON | server: requires Mission Control edit and rejects cross-origin or non-JSON requests; rejects extra payload fields, unknown ids, and cross-origin or non-JSON requests |
+| MC-010 Headers and private logging | server: answers are private: no-store, no-referrer…; rolls back a replacement when a database insert fails, and does not log the details |
+| MC-011 503 not configured | server: fails safe for missing or invalid webhook configuration…; returns 503 when GROK_WEBHOOK_URL / GROK_WEBHOOK_KEY is unset |
+| MC-012 Push the list | server: replaces the full list atomically and groups open questions |
+| MC-013 Push auth (changed: bot token) | server: requires a valid bearer token, and refuses the old push-key style and a person’s session; takes GrokBot’s token… |
+| MC-014 Strict validation | server: rejects invalid/unknown/blank/oversized content…; refuses more than 1,000 questions in total |
+| MC-015 Question ids | server: rejects collisions…; derives stable slugs |
+| MC-016 Answered never return | server: is idempotent, stays hidden after full-list re-push…; sends the exact server-built payload… hides answered ids after repush; browser: the inbox… (re-push keeps them hidden) |
+| MC-017 Answered in Grok chat | server: machine chat acknowledgements (6 tests) |
+| MC-018 Last update from Grok | server: reports last_push_at after pushes…; uses the database maximum creation time…; browser: the inbox… |
+| MC-019 Push tasks | server: tasks feed (6 tests) |
+| MC-020 Read tasks | server: GET tasks: 401 without a login, 403 without access, 200 for Ben, a screen, and a read token; orders by priority… |
+| MC-021 Example tasks (replaced: test fixtures) | browser: every test pushes its own fixtures |
+| MC-022 One-tap answer | browser: the inbox… (one tap sends the original option text); card and header states… (Sent) |
+| MC-023 I have a question | server: sends arbitrary answers and clarification text unchanged; browser: the inbox… |
+| MC-024 Type my own answer | browser: the inbox… (Send disabled until there is text, Cancel, 16 px) |
+| MC-025 Delivery payload | server: sends the exact server-built payload and authorization…; holds an answer…; the outbox job sends both once sending is on |
+| MC-026 Retry rules | server: retries HTTP 500/429 up to three attempts…; retries network errors…; does not retry other 4xx; browser: card and header states… (Not sent, tap to retry) |
+| MC-027 Attempt history | server: retries HTTP 500/429… (one row per attempt, numbers continue); retries network errors without saving exception details |
+| MC-028 One send at a time | server: exposes pending attempts and blocks concurrent duplicate delivery |
+| MC-029 Stuck pending | server: MC-029 / A-MC-07: a pending attempt left by a stopped process… |
+| MC-030 Raw text sent | server: sends arbitrary answers… (codes kept in the payload); browser: the inbox… ("Approve" shown, "Approve (P-12)" sent) |
+| MC-031 Sync request | server: sends exactly the sync payload…; holds a sync request…; browser: card and header states… (sync sent, saved, failed) |
+| MC-032 Sync rate limit | server: rate limits a second request app-wide…; blocks concurrent requests…; returns 502 after three HTTP 500 attempts and rate limits even a failed send; browser: card and header states… (countdown) |
+| MC-033 Auto refresh | browser: the inbox… (a push shows up on its own within the 10-second refresh) |
+| MC-034 Grouped by client | server: keeps push order inside and across client groups; browser: the inbox… |
+| MC-035 Older questions | browser: the inbox… (phone: collapsible block; TV: grid switch, Back to open, returns when empty) |
+| MC-036 Plain language | unit: display-only plain language (6 tests); browser: the inbox… (task title, note, client heading, option) |
+| MC-037 Card layout | browser: the inbox…, card and header states…; screenshots checked by hand |
+| MC-038 Top tasks (max 7) | browser: the inbox… (7 of 8 listed, 5 visible at 720 px high, all 7 on a phone, P1 badge) |
+| MC-039 Due labels | unit: computes due-date labels by the America/New_York calendar day; browser: the inbox… (Overdue, Due Wednesday (1/16)) |
+| MC-040 Live clock | unit: formats… 4:50 PM in America/New_York; browser: the inbox… (clock shown) |
+| MC-041 Phone layout | unit: picks 3 columns at 1920, 2 at 1280, and 1 on narrow phones; browser (phone): the inbox… |
+| MC-042 TV pages | unit: packs only whole rows…; fits every visible card…; browser (desktop): TV layout: whole-card pages, page buttons… |
+| MC-043 Auto-advance | browser (desktop): TV layout… the 20-second auto-advance that pauses on hover (and on focus) |
+| MC-044 Full screen | browser: the inbox… (button on desktop, hidden on phone) |
+| MC-045 In-app states | browser: in-app states: loading errors, signed out, not allowed… |
+| MC-046 Brand look | screenshots at 412 px, 1280×720 and 1920×1080 checked by hand |
+| MC-047 Crash safety | browser: in-app states… and a crash fallback |
+| MC-048 Dev TV preview (replaced: fixtures) | browser: TV layout… and a TV gets a device link… (1920×1080) |
+| MC-049 OpenAPI contract (replaced: shared contract) | server: the push, answered-in-chat, task and answer tests check the app's exact request rules and response bodies |

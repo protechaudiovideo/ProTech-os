@@ -138,6 +138,12 @@ Auto SMS runs inside ProTech OS at **Auto SMS**, starting in Dry Run with sendin
 - **d. Defaults:** one text per appointment, as today (the 2-hour consultation reminder could never fire, so it's no longer added). Send Now approves a queued text in Manual Approval mode. Texts more than an hour late are still dropped, and the help text now says so.
 - **e. Bugs also in the Replit app, kept unless you say:** Send Now says "sent" even when ClickSend refuses; deleting a template that's in use fails without a message.
 
+### 20. Mission Control is in: GrokBot needs a new token (Phase 4)
+Mission Control runs inside ProTech OS at **Mission Control**, with the sign-in you picked (D-30): your normal ProTech OS login, a revocable device link for the TV, and GrokBot pushing questions and tasks with a ProTech OS bot token. The old `/k/<token>` link is gone. Answers you give while sending is off are saved as **held** and go to Grok once it is on.
+- **a. GrokBot token (you only, it is a secret):** in ProTech OS, Admin > Bot tokens, make a token for GrokBot with the `missioncontrol:write` scope, and give it to GrokBot in place of the old `MC_PUSH_KEY`. The push addresses are the same paths under `/api/missioncontrol/`.
+- **b. Grok webhook (you only, secrets):** add `GROK_WEBHOOK_URL` and `GROK_WEBHOOK_KEY` in Vercel (the same values as the Replit app), then set `OUTBOUND_ENABLED=true` when answers should reach Grok.
+- **c. The TV (GrokBot can do this once you're signed in):** on the TV, open Mission Control > Settings > Screens from your account, make a device link, and open it on the TV. You can revoke it there any time; it can only see Mission Control.
+
 ## Done
 - Item 14 (Dec 9): Mission Control sign-in, yes to all (D-30): ProTech OS login, a revocable device link for a TV, GrokBot pushes the same way with a bot token.
 - Item 12 (Dec 9): option B. The Replit snapshots run locally on scratch databases for the side-by-side screenshots (`docs/parity/`).

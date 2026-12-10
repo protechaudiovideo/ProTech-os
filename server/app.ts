@@ -26,6 +26,8 @@ import { kgearRoutes } from './kgear/routes';
 import { originRoutes, publicOriginRoutes } from './origin/routes';
 import { rackbuilderRoutes } from './rackbuilder';
 import { autosmsRoutes, autosmsWebhookRoutes } from './autosms/routes';
+import { missionControlRoutes, publicMissionControlRoutes } from './missioncontrol/routes';
+import { deviceGuard } from './missioncontrol/devices';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -35,6 +37,7 @@ import './inventory/tools';
 import './inventory/projects-link';
 import './kgear/tools';
 import './autosms/jobs';
+import './missioncontrol/jobs';
 
 export function createApp(db: Db) {
   const app = express();
@@ -61,7 +64,10 @@ export function createApp(db: Db) {
   api.use(express.json({ limit: '4mb' }));
   api.use(authenticate(db));
   api.use(sameOrigin);
+  // A Mission Control screen (D-30b) may only reach Mission Control.
+  api.use(deviceGuard);
   api.use('/public/sign', publicSignRoutes(db));
+  api.use('/public/missioncontrol', publicMissionControlRoutes(db));
   api.use('/public/origin', publicOriginRoutes(db));
   api.use('/public', publicCustomerRoutes(db), publicIntakeRoutes(db));
   api.use('/auth/google', googleRoutes(db));
@@ -80,6 +86,7 @@ export function createApp(db: Db) {
   api.use('/origin', requireUser, originRoutes(db));
   api.use('/rackbuilder', requireUser, rackbuilderRoutes());
   api.use('/autosms', requireUser, autosmsRoutes(db));
+  api.use('/missioncontrol', requireUser, missionControlRoutes(db));
   // Images uploaded in Proposals are stored as /api/assets/<id> inside proposals (Fieldline's paths, kept so
   // its data moves over unchanged): serve those through the Proposals module too.
   api.get('/assets/:id', requireUser, (req, _res, next) => { req.url = `/assets/${encodeURIComponent(req.params.id as string)}`; next(); }, proposalsRoutes());
@@ -91,6 +98,7 @@ export function createApp(db: Db) {
   const mcp = Router();
   mcp.use(express.json({ limit: '1mb' }));
   mcp.use(authenticate(db));
+  mcp.use(deviceGuard);
   mcp.use(mcpRoutes(db));
   app.use('/mcp', mcp);
 
