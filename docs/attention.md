@@ -2,9 +2,9 @@
 
 A running list, newest last. Each item says whether GrokBot can do it. Items that need your own login or a secret are marked **you only**.
 
-## Status (Dec 10)
+## Status (Dec 10, morning)
 
-**Phase 4 approved** (D-32). **Phase 5: Account Balances is built** on branch `claude/phase-5` (D-33) and passes its tests against practice copies of the three sites; it now needs the real sites (item 22). Banks (Plaid) and Rocket Money are left out for now. **Phase 6 (data move)** tooling is being built meanwhile (`docs/phase-6-plan.md`, item 23).
+**Phase 4 approved** (D-32). **Phase 5: Account Balances is built** on branch `claude/phase-5` (D-33) and passes its tests against practice copies of the three sites; it now needs the real sites (item 22). Banks (Plaid) and Rocket Money are left out for now. **Phase 6 (data move) tooling is built** (Admin → Data move: all ten apps with data, plus their files; `docs/phase-6-plan.md`, item 23). The rehearsal waits for the database addresses. The production steps are written up in `docs/go-live.md`.
 
 **To make the balances work I need your logins in Vercel (item 22).** Everything else below is open but not blocking.
 
