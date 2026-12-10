@@ -159,6 +159,8 @@ The rebuilt Account Balances logs in to Snap AV, Snap One and Origin the way the
 - `ORIGIN_USERNAME`, `ORIGIN_PASSWORD`
 - `DATA_ENCRYPTION_KEY`: any long random text (at least 32 characters). Keep a copy somewhere safe; it unlocks the saved sessions.
 
+**Then (you only, needs your login):** tell me they're in. I'll redeploy the preview, because settings only reach new deployments. Open **Account Balances** on the preview and press **Run now** on each of the three cards, one at a time. Vercel doesn't run scheduled jobs on previews, so nothing runs by itself there. I read each run's steps from the preview's logs and fix whatever the real sites do differently. You'll see each card's numbers, or the reason it failed, right away. Compare them with the portals if you like.
+
 Use the same logins the Replit app uses (they're in its Replit Secrets). The Replit app keeps running; both logging in to the same account should be fine, but if a site starts asking for a verification code, ProTech OS will show "verification needed" instead of retrying, so the account is never locked. **Paying invoices stays switched off** until you say so.
 
 ### 23. Phase 6 (data move): what I'll need from you (**you only**, no rush)
