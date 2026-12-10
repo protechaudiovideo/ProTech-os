@@ -191,7 +191,7 @@ describe('Projects copier', () => {
     ]);
 
     // People not matched: Sam (everything he touched) and the deleted account; clients not in the customer list.
-    const unmatched = await db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, runId)).orderBy(asc(datamoveUnmatched.kind), asc(datamoveUnmatched.key));
+    const unmatched = await db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, runId)).orderBy(sql`${datamoveUnmatched.kind} collate "C"`, sql`${datamoveUnmatched.key} collate "C"`);
     expect(unmatched.map((u) => [u.kind, u.key, u.label, u.rows])).toEqual([
       ['customer', 'projects client: office@hillcrest.example', 'Hillcrest Dental', 1],
       ['person', '(no email) projects user a0000000-0000-4000-8000-0000000000ff', 'Projects user a0000000-0000-4000-8000-0000000000ff', 1],

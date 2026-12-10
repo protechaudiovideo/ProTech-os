@@ -158,7 +158,7 @@ describe('Timeclock copier', () => {
     expect(checks['users.columns']!.details).toMatchObject({ ignored: { password: expect.any(String) } });
 
     // Unmatched: employees with no ProTech OS user (never the subcontractor), and clients with no D-Tools customer.
-    const unmatched = await db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, run.id)).orderBy(asc(datamoveUnmatched.kind), asc(datamoveUnmatched.key));
+    const unmatched = await db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, run.id)).orderBy(sql`${datamoveUnmatched.kind} collate "C"`, sql`${datamoveUnmatched.key} collate "C"`);
     expect(unmatched.map((u) => [u.kind, u.key, u.label])).toEqual([
       ['customer', 'projects tc-prj-hilltop', 'Hilltop Cafe'],
       ['person', '(no email) shop kiosk', 'Shop Kiosk'],

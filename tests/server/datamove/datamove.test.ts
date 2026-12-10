@@ -167,7 +167,7 @@ describe('KGEAR copier', () => {
     expect(checks['run.unmatched']!.status).toBe('warn');
     expect(checks['projects.extra']).toBeUndefined();
 
-    const unmatched = await db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, run!.id)).orderBy(asc(datamoveUnmatched.key));
+    const unmatched = await db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, run!.id)).orderBy(sql`${datamoveUnmatched.key} collate "C"`);
     expect(unmatched.map((u) => [u.kind, u.key, u.label, u.rows])).toEqual([
       ['person', '(no email) kgear user #4', 'KGEAR user #4', 1],
       ['person', 'admin@kgear.local', 'Admin User', 1],
@@ -380,7 +380,7 @@ describe('matching helpers', () => {
     expect(m.person('Someone@Example.com', { name: 'Someone', what: 'things' })).toBeNull();
     const [run] = await db.insert(datamoveRuns).values({ app: 'test', kind: 'rehearsal', environment: 'local' }).returning();
     await db.transaction((tx) => m.flush(tx, run!.id));
-    const rows = await db.select().from(datamoveUnmatched).orderBy(asc(datamoveUnmatched.kind));
+    const rows = await db.select().from(datamoveUnmatched).orderBy(sql`${datamoveUnmatched.kind} collate "C"`);
     expect(rows.map((r) => [r.kind, r.key, r.rows])).toEqual([
       ['customer', 'clients #2', 1],
       ['person', 'someone@example.com', 1],

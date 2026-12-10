@@ -110,7 +110,7 @@ describe('ProTrack copier', () => {
     for (const k of ['users', 'packages', 'tracking_events', 'labels', 'package_labels', 'unassigned_photos', 'audit_logs', 'app_settings']) {
       expect(checks[`${k}.sample`]!.status, k).toBe('pass');
     }
-    const unmatched = await db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, run.id)).orderBy(asc(datamoveUnmatched.key));
+    const unmatched = await db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, run.id)).orderBy(sql`${datamoveUnmatched.key} collate "C"`);
     expect(unmatched.map((u) => [u.kind, u.key, u.label])).toEqual([
       ['person', '(no email) warehouse tablet', 'Warehouse Tablet'],
       ['person', 'former.tech@protech.example', 'Former Tech'],

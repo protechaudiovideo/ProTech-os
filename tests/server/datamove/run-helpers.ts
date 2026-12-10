@@ -1,5 +1,5 @@
 // Shared bits for the per-app copier tests: run a copy to the end, read its checks, steps and unmatched lists.
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { datamoveChecks, datamoveSteps, datamoveUnmatched } from '@shared/schema';
 import { db } from '../helpers';
 import { startRun, tick } from '../../../server/datamove/runner';
@@ -40,6 +40,6 @@ export async function stepsOf(runId: number) {
 }
 
 export async function unmatchedOf(runId: number, kind: 'person' | 'customer') {
-  const rows = await db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, runId)).orderBy(asc(datamoveUnmatched.key));
+  const rows = await db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, runId)).orderBy(sql`${datamoveUnmatched.key} collate "C"`);
   return rows.filter((r) => r.kind === kind);
 }
