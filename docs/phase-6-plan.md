@@ -123,3 +123,20 @@ Projects manuals still on the old app's own disk (`/uploads/manuals/…` rows) a
   in Inventory settings.
 - **Pending Projects → Inventory stock events older than 48 hours** are marked failed on delivery, as the app does.
   Run the copy so pending events are delivered promptly, or check the failed list afterwards.
+- **Rehearse into a database nobody has used these modules in.** ProTech OS makes its own rows for a person the
+  first time they open Timeclock or ProTrack. If that happened before the copy, that person's Replit rows are refused
+  as conflicts (reported, never overwritten). The preview database has been used for testing, so the cleanest
+  rehearsal is a fresh Neon branch for the preview (Ben's Neon/Vercel login), or accept and review those conflicts.
+- **Timeclock company settings** (reminder times, switches, drive allowance) come from the app's first active admin
+  row, the one the app's own jobs read. With more than one active admin in production, check these after the copy.
+- **Timeclock demo data:** if the app's first-start demo rows (users `admin` and `tech1`, sample projects such as
+  "Downtown Office Building") still exist in production, they are copied and show up as unmatched people/customers.
+- **Auto SMS:** the defaults ProTech OS seeds are switched off once production's templates are copied (kept, not
+  deleted). The demo-event filter uses the five demo names; check the planned-exclusion count.
+- **Sign's schema was rebuilt from its code** (its SQL migrations aren't in the snapshot); the first rehearsal's
+  column check will show any difference. Its audit chains are verified after the copy.
+- **Not copied by design:** logins, sessions, bot credentials, Gmail/Google/QuickBooks tokens, Amazon and UniFi
+  cookies, ClickSend and Slack secrets (except Inventory's ClickSend row, above).
+- **Preview protection:** if the preview has Vercel Authentication on, the file export in the Replit Shell gets a
+  401. For the rehearsal, either switch protection off for that time or make a "Protection Bypass for Automation"
+  secret and enter it in the Shell (Ben only).
