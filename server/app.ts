@@ -22,6 +22,7 @@ import { proposalsRoutes } from './proposals';
 import { projectsRoutes } from './projects';
 import { inventoryRoutes } from './inventory';
 import { timeclockRoutes } from './timeclock';
+import { protrackRoutes } from './protrack';
 import { kgearRoutes } from './kgear/routes';
 import { originRoutes, publicOriginRoutes } from './origin/routes';
 import { rackbuilderRoutes } from './rackbuilder';
@@ -33,6 +34,7 @@ import './sign/jobs';
 import './proposals/tools';
 import './inventory/tools';
 import './inventory/projects-link';
+import './protrack/projects-link';
 import './kgear/tools';
 import './autosms/jobs';
 
@@ -76,6 +78,7 @@ export function createApp(db: Db) {
   api.use('/projects', requireUser, projectsRoutes());
   api.use('/inventory', requireUser, inventoryRoutes());
   api.use('/timeclock', requireUser, timeclockRoutes());
+  api.use('/protrack', requireUser, protrackRoutes());
   api.use('/kgear', requireUser, kgearRoutes(db));
   api.use('/origin', requireUser, originRoutes(db));
   api.use('/rackbuilder', requireUser, rackbuilderRoutes());

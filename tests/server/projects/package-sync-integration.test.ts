@@ -285,7 +285,9 @@ describe("Deterministic package sync: test database and mocked tracker", () => {
       const sync = await callTool(client, "sync_project_packages", { id: project.id, body: {} });
       assert.notEqual(sync.isError, true, sync.text);
       assert.equal(sync.json.synced, 1);
-      assert.deepEqual([...new Set(trackerHosts)], ["protechtracker.replit.app"]); // intercepted, never sent
+      // ProTech OS: the tracker is the ProTrack module's private 127.0.0.1 address, never the Replit app
+      // (server/protrack/projects-link.ts); intercepted here, never sent.
+      assert.equal(trackerHosts.length > 0 && trackerHosts.every(h => /^127\.0\.0\.1:\d+$/.test(h)), true, trackerHosts.join(","));
       const listing = await callTool(client, "list_package_item_links", { projectId: project.id, limit: 1 });
       assert.equal(listing.json.data[0].packageId, pkg.id);
       const log = await callTool(client, "list_package_sync_log", { projectId: project.id, decision: "applied", limit: 100 });

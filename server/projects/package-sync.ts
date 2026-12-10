@@ -19,11 +19,21 @@ export async function packageSyncEnabled(database: Database | Tx, lock = false) 
   return option?.isActive === true && parent?.enabled === true;
 }
 
-export function createTrackerFetcher(apiKey: string | undefined, request: typeof fetch = fetch): Tracker {
+// ProTech OS: where Projects reaches ProTrack. In ProTech OS both are modules of one codebase, so instead of the
+// Replit app's address (protechtracker.replit.app with PACKAGE_TRACKER_API_KEY) the ProTrack module registers its
+// private 127.0.0.1 server and a per-process key here (server/protrack/projects-link.ts). Nothing leaves the
+// server. Unset (as in the app's own tests), the app's original address and key apply unchanged.
+export type TrackerEndpoint = { baseUrl: string; apiKey: string };
+let trackerEndpoint: (() => Promise<TrackerEndpoint>) | undefined;
+export function setTrackerEndpoint(fn: (() => Promise<TrackerEndpoint>) | undefined) {
+  trackerEndpoint = fn;
+}
+
+export function createTrackerFetcher(apiKey: string | undefined, request: typeof fetch = fetch, baseUrl = "https://protechtracker.replit.app"): Tracker {
   return async (name, includeExplicitLinks) => {
   if (!apiKey) throw new Error("Package tracker credential is not configured");
   // Explicit links can override the PO; include the full result set in that case.
-  const url = new URL("https://protechtracker.replit.app/api/external/packages");
+  const url = new URL("/api/external/packages", baseUrl);
   if (!includeExplicitLinks) url.searchParams.set("po", name);
   const response = await request(url, {
     headers: { "X-API-Key": apiKey, Accept: "application/json" },
@@ -43,7 +53,11 @@ export function createTrackerFetcher(apiKey: string | undefined, request: typeof
   });
   };
 }
-export const fetchTrackerPackages: Tracker = (name, links) => {
+export const fetchTrackerPackages: Tracker = async (name, links) => {
+  if (trackerEndpoint) {
+    const linked = await trackerEndpoint();
+    return createTrackerFetcher(linked.apiKey, fetch, linked.baseUrl)(name, links);
+  }
   return createTrackerFetcher(process.env.PACKAGE_TRACKER_API_KEY)(name, links);
 };
 

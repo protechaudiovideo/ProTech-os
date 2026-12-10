@@ -7,6 +7,7 @@ export const MODULE_HOME: Record<string, { href: string; paths: string[] }> = {
   projects: { href: '/jobs', paths: ['/jobs'] },
   inventory: { href: '/inventory', paths: ['/inventory'] },
   timeclock: { href: '/timeclock', paths: ['/timeclock'] },
+  protrack: { href: '/protrack', paths: ['/protrack'] },
   kgear: { href: '/kgear', paths: ['/kgear'] },
   origin: { href: '/origin', paths: ['/origin'] },
   rackbuilder: { href: '/rack-builder', paths: ['/rack-builder'] },
