@@ -135,3 +135,179 @@ use tabs. On phones, Inventory's own header (menu, theme toggle, account icon) s
 | Low stock (phone) | [low-stock-phone-replit.png](inventory/low-stock-phone-replit.png) | [low-stock-phone-protech-os.png](inventory/low-stock-phone-protech-os.png) | Matches; two stacked headers. |
 | Logs | [logs-desktop-replit.png](inventory/logs-desktop-replit.png) | [logs-desktop-protech-os.png](inventory/logs-desktop-protech-os.png) | Matches. |
 | Settings | [settings-desktop-replit.png](inventory/settings-desktop-replit.png) | [settings-desktop-protech-os.png](inventory/settings-desktop-protech-os.png) | The MCP Access card is gone (intended: MCP moved to ProTech OS). The inbound SMS webhook URL shown (`/api/sms/inbound`) sits behind ProTech OS sign-in, so ClickSend can't reach it yet (already noted in `docs/features/inventory.md`). Rest matches. |
+
+## Phase 4 modules (Dec 10, 2026)
+
+Same method as above, for KGEAR, Origin, Rack Builder, Timeclock, Auto SMS and Mission Control. ProTrack is still
+being ported and is not in this set. Each original ran on this machine from a copy of its Replit snapshot, with its
+own scratch Postgres database (all dropped afterwards). Packages came from the public npm registry (D-28). ProTech OS
+ran from the current working tree (`claude/phase-4`) on its own scratch database. Nothing on Replit, Vercel, Notion,
+D-Tools or any production database was touched.
+
+The same fictional sample data went into both sides, through each app's own API. Desktop is 1440×900 (2× pixels),
+phone is a Pixel 7, and Mission Control's TV layout is 1920×1080. Timeclock, Auto SMS and Mission Control were viewed
+in Eastern time. Times differ by a minute or two between the sides because the data was entered a minute apart.
+
+### Needs fixing (found Dec 10)
+
+| Module | What differs | Screenshots |
+| --- | --- | --- |
+| Mission Control | The priority badges lost their colours. P2 should have a bright blue border and P3–P7 a blue border; in ProTech OS they all get the dim card border. Cause: `client/src/pages/missioncontrol/missioncontrol.css` line 27 (`.mc-root * { border-color: … }`) sits outside any CSS layer, so it beats every Tailwind border colour inside Mission Control. The app had this rule in `@layer base`. | `mission-control/inbox-desktop-*`, `inbox-phone-*`, `tv-1920x1080-*` |
+| Timeclock | The "Service Call" badge is grey, so it looks like "Warehouse". In the app it is purple. Cause: the badge uses the theme's chart colour 5, which is purple in the app and grey in ProTech OS. Remote, Consultation and Drive badges also change shade (chart colours 1–3). | `timeclock/timesheet-tech-*`, `reports-*` |
+| Timeclock | Reports on desktop is squeezed: the eight total cards cut their labels off ("TOTAL HO…", "WAREHOU…", "SERVICE C…") and wrap the numbers, and the day tables wrap "Clock In" and names. The ProTech sidebar does not fold here. | `timeclock/reports-desktop-*` |
+| Origin | In the Project Builder the System Rack panel is narrower, so the channel table cuts speaker names ("2x CIW…" instead of "2x CIW63") and "8Ω ea → 4Ω load" wraps. The Database table's Series column also wraps. The ProTech sidebar does not fold here. | `origin/builder-result-desktop-*`, `database-speakers-desktop-*` |
+| Auto SMS | The four confirmation templates are listed in a different order (Consultation, Service Call, Meeting, Project instead of Consultation, Meeting, Project, Service Call). Both apps sort by priority only and all four have priority 10; the original then keeps creation order, ProTech OS uses random ids. | `auto-sms/templates-*` |
+| Auto SMS | Settings → Rules: the group headings are in capitals ("CONSULTATION") instead of "Consultation". | `auto-sms/settings-rules-desktop-*` |
+
+Intended changes are not listed as problems: the ProTech OS shell, ProTech colours and fonts (including light theme
+where KGEAR and Origin were dark-only), no login or user-admin pages, section tabs instead of the apps' own menus, and
+the decisions in `docs/decisions.md` and the feature files.
+
+### How the Phase 4 originals were run
+
+- **All originals:** every outgoing connection from their server processes was refused (a small preload that only
+  allows this machine, plus a dead proxy address), so no text, email, webhook, AI or D-Tools call could leave. No
+  ClickSend, Slack, Grok, Wise, OpenAI or D-Tools keys were given. Replit's path router was replaced by a small local
+  router (`/api` to the API server, the rest to the page server).
+- **KGEAR:** an account made through its own sign-up. It ran without `ADMIN_SEED_PASSWORD`, so no default admin.
+- **Origin:** the first Super Admin made through its own `/setup`.
+- **Rack Builder:** ran in its own "development-open" mode (the Replit dev workspace mode), so there is no Clerk
+  sign-in and it shows "Local workspace". Its D-Tools Cloud client file was **not copied**; a stand-in that always
+  answers "D-Tools Cloud API key is not configured on the server" took its place. It needed a dummy AI address to
+  start (never used). Uploads and artwork (Replit storage) were not used.
+- **Timeclock:** the first admin was written straight into its users table before the first start, so its demo seed
+  (sample users, projects and entries) did not run. The server ran in Eastern time.
+- **Auto SMS:** no login in the app. Dry Run mode, sending off (its defaults), no calendar connection.
+- **Mission Control:** Replit sign-in was replaced by a session row written straight into its sessions table for one
+  allowed user ("Ada"). The TV used the app's own `/k/` link with a local dummy value. Grok's pushes used a local dummy
+  push key; on ProTech OS they used a ProTech OS bot token, and the TV used a device link ("Office TV").
+
+Not captured: login, sign-up, password and user-admin pages (replaced by ProTech OS); KGEAR and Origin Settings (user
+admin); Rack Builder Team page and anything needing file uploads, AI or a live D-Tools connection; Timeclock's Slack
+button pages; Mission Control's signed-out access page and ProTech OS's new Screens page (no counterpart);
+Mission Control's `/dev-preview/tv` (development only, not ported).
+
+### KGEAR
+
+Original: KGEAR Calculator (Replit). ProTech OS: `/kgear`. Sample: saved project "Riverside Grill" (3 zones), loaded and calculated.
+
+| Page | Original | ProTech OS | Result |
+| --- | --- | --- | --- |
+| Builder, empty (desktop) | [builder-empty-desktop-replit.png](kgear/builder-empty-desktop-replit.png) | [builder-empty-desktop-protech-os.png](kgear/builder-empty-desktop-protech-os.png) | Matches. The original is dark-only; ProTech OS uses the light theme. |
+| Builder, empty (phone) | [builder-empty-phone-replit.png](kgear/builder-empty-phone-replit.png) | [builder-empty-phone-protech-os.png](kgear/builder-empty-phone-protech-os.png) | Matches. |
+| Load Projects (desktop) | [load-projects-desktop-replit.png](kgear/load-projects-desktop-replit.png) | [load-projects-desktop-protech-os.png](kgear/load-projects-desktop-protech-os.png) | Matches. |
+| Load Projects (phone) | [load-projects-phone-replit.png](kgear/load-projects-phone-replit.png) | [load-projects-phone-protech-os.png](kgear/load-projects-phone-protech-os.png) | Matches. |
+| Zones loaded (desktop) | [builder-zones-desktop-replit.png](kgear/builder-zones-desktop-replit.png) | [builder-zones-desktop-protech-os.png](kgear/builder-zones-desktop-protech-os.png) | Matches. |
+| Zones loaded (phone) | [builder-zones-phone-replit.png](kgear/builder-zones-phone-replit.png) | [builder-zones-phone-protech-os.png](kgear/builder-zones-phone-protech-os.png) | Matches. |
+| Results (desktop) | [results-desktop-replit.png](kgear/results-desktop-replit.png) | [results-desktop-protech-os.png](kgear/results-desktop-protech-os.png) | Same answer: 3 amps (GA41, GA43, GA46), 25 speakers, 9.6 kW, 100%. |
+| Results (phone) | [results-phone-replit.png](kgear/results-phone-replit.png) | [results-phone-protech-os.png](kgear/results-phone-protech-os.png) | Matches. |
+| Rack and shopping list (desktop) | [results-shopping-desktop-replit.png](kgear/results-shopping-desktop-replit.png) | [results-shopping-desktop-protech-os.png](kgear/results-shopping-desktop-protech-os.png) | Matches. Legend markers are round instead of square. |
+| Rack and shopping list (phone) | [results-shopping-phone-replit.png](kgear/results-shopping-phone-replit.png) | [results-shopping-phone-protech-os.png](kgear/results-shopping-phone-protech-os.png) | Matches. |
+
+### Origin
+
+Original: Origin / ProA Amplifinder (Replit). ProTech OS: `/origin`. Sample: "Harbor House" (3 zones, Lo-Z and Hi-Z) and "Lakeside Cottage"; Harbor House shared.
+
+| Page | Original | ProTech OS | Result |
+| --- | --- | --- | --- |
+| Dashboard (desktop) | [dashboard-desktop-replit.png](origin/dashboard-desktop-replit.png) | [dashboard-desktop-protech-os.png](origin/dashboard-desktop-protech-os.png) | Matches. Origin's sidebar is now section tabs. |
+| Dashboard (phone) | [dashboard-phone-replit.png](origin/dashboard-phone-replit.png) | [dashboard-phone-protech-os.png](origin/dashboard-phone-protech-os.png) | Matches. |
+| Project Builder, empty (desktop) | [builder-empty-desktop-replit.png](origin/builder-empty-desktop-replit.png) | [builder-empty-desktop-protech-os.png](origin/builder-empty-desktop-protech-os.png) | Matches. |
+| Project Builder, empty (phone) | [builder-empty-phone-replit.png](origin/builder-empty-phone-replit.png) | [builder-empty-phone-protech-os.png](origin/builder-empty-phone-protech-os.png) | Matches. |
+| Project Builder with rack (desktop) | [builder-result-desktop-replit.png](origin/builder-result-desktop-replit.png) | [builder-result-desktop-protech-os.png](origin/builder-result-desktop-protech-os.png) | Same rack: ProA250.4 + ProA1000.2, $6,021. The rack panel is narrower: speaker names cut off, impedance wraps (see "Needs fixing"). |
+| Project Builder with rack (phone) | [builder-result-phone-replit.png](origin/builder-result-phone-replit.png) | [builder-result-phone-protech-os.png](origin/builder-result-phone-protech-os.png) | Matches. |
+| System Rack (phone) | [builder-rack-phone-replit.png](origin/builder-rack-phone-replit.png) | [builder-rack-phone-protech-os.png](origin/builder-rack-phone-protech-os.png) | Matches. Utilisation colours follow the D-13 scale (intended). |
+| Database, speakers (desktop) | [database-speakers-desktop-replit.png](origin/database-speakers-desktop-replit.png) | [database-speakers-desktop-protech-os.png](origin/database-speakers-desktop-protech-os.png) | Matches; the Series column wraps, so rows are taller. |
+| Database, speakers (phone) | [database-speakers-phone-replit.png](origin/database-speakers-phone-replit.png) | [database-speakers-phone-protech-os.png](origin/database-speakers-phone-protech-os.png) | Matches. |
+| Database, amplifiers | [database-amplifiers-desktop-replit.png](origin/database-amplifiers-desktop-replit.png) | [database-amplifiers-desktop-protech-os.png](origin/database-amplifiers-desktop-protech-os.png) | Matches. |
+| Analytics | [analytics-desktop-replit.png](origin/analytics-desktop-replit.png) | [analytics-desktop-protech-os.png](origin/analytics-desktop-protech-os.png) | Matches. Total users is 4 (ProTech OS users) instead of 1 (intended). |
+| Shared project, public (desktop) | [shared-desktop-replit.png](origin/shared-desktop-replit.png) | [shared-desktop-protech-os.png](origin/shared-desktop-protech-os.png) | Matches. 40% shows green, not yellow (D-13 scale, intended). No Origin sidebar or Sign In / Sign Up. |
+| Shared project, public (phone) | [shared-phone-replit.png](origin/shared-phone-replit.png) | [shared-phone-protech-os.png](origin/shared-phone-protech-os.png) | Matches. |
+
+### Rack Builder
+
+Original: Rack Builder (Replit, development-open mode). ProTech OS: `/rack-builder`. Sample: 5 verified devices, projects "Maple Street Residence" (a 12U rack with 5 devices) and "Harbor Office", one device request. Both apps add their 10 starter devices themselves.
+
+| Page | Original | ProTech OS | Result |
+| --- | --- | --- | --- |
+| Editor, new draft (desktop) | [editor-desktop-replit.png](rack-builder/editor-desktop-replit.png) | [editor-desktop-protech-os.png](rack-builder/editor-desktop-protech-os.png) | Matches. The ProTech sidebar folds to icons; "Local workspace" becomes the "ADMIN" badge. |
+| Editor, new draft (phone) | [editor-phone-replit.png](rack-builder/editor-phone-replit.png) | [editor-phone-protech-os.png](rack-builder/editor-phone-protech-os.png) | Matches. The app's ProTech/Menu row sits under the ProTech top bar. |
+| Saved rack (desktop) | [saved-rack-desktop-replit.png](rack-builder/saved-rack-desktop-replit.png) | [saved-rack-desktop-protech-os.png](rack-builder/saved-rack-desktop-protech-os.png) | Matches (405 W, 1,381.9 BTU/h, 53 lb, one vent warning). |
+| Saved rack (phone) | [saved-rack-phone-replit.png](rack-builder/saved-rack-phone-replit.png) | [saved-rack-phone-protech-os.png](rack-builder/saved-rack-phone-protech-os.png) | Matches. |
+| Projects (desktop) | [projects-desktop-replit.png](rack-builder/projects-desktop-replit.png) | [projects-desktop-protech-os.png](rack-builder/projects-desktop-protech-os.png) | Matches. |
+| Projects (phone) | [projects-phone-replit.png](rack-builder/projects-phone-replit.png) | [projects-phone-protech-os.png](rack-builder/projects-phone-protech-os.png) | Matches. |
+| Project (desktop) | [project-detail-desktop-replit.png](rack-builder/project-detail-desktop-replit.png) | [project-detail-desktop-protech-os.png](rack-builder/project-detail-desktop-protech-os.png) | Matches. |
+| Project (phone) | [project-detail-phone-replit.png](rack-builder/project-detail-phone-replit.png) | [project-detail-phone-protech-os.png](rack-builder/project-detail-phone-protech-os.png) | Matches. |
+| Library (desktop) | [library-desktop-replit.png](rack-builder/library-desktop-replit.png) | [library-desktop-protech-os.png](rack-builder/library-desktop-protech-os.png) | Matches. |
+| Library (phone) | [library-phone-replit.png](rack-builder/library-phone-replit.png) | [library-phone-protech-os.png](rack-builder/library-phone-protech-os.png) | Matches. |
+| Device requests | [requests-desktop-replit.png](rack-builder/requests-desktop-replit.png) | [requests-desktop-protech-os.png](rack-builder/requests-desktop-protech-os.png) | Matches. |
+| Import proposal | [import-desktop-replit.png](rack-builder/import-desktop-replit.png) | [import-desktop-protech-os.png](rack-builder/import-desktop-protech-os.png) | Matches. |
+| D-Tools Cloud import | [dtools-cloud-desktop-replit.png](rack-builder/dtools-cloud-desktop-replit.png) | [dtools-cloud-desktop-protech-os.png](rack-builder/dtools-cloud-desktop-protech-os.png) | Matches: both "D-Tools Cloud API key is not configured on the server" (no keys locally). |
+| Standards | [standards-desktop-replit.png](rack-builder/standards-desktop-replit.png) | [standards-desktop-protech-os.png](rack-builder/standards-desktop-protech-os.png) | Matches. |
+| Arrange | [arrange-desktop-replit.png](rack-builder/arrange-desktop-replit.png) | [arrange-desktop-protech-os.png](rack-builder/arrange-desktop-protech-os.png) | Matches. |
+| Alerts | [alerts-desktop-replit.png](rack-builder/alerts-desktop-replit.png) | [alerts-desktop-protech-os.png](rack-builder/alerts-desktop-protech-os.png) | Matches. |
+
+### Timeclock
+
+Original: TimeTrack Pro (Replit). ProTech OS: `/timeclock`. Sample: Ada Admin and Pat Manager (admins), Terry Tech and Val Assistant (technicians), 3 projects, 5 entries on Dec 7–9, and Terry clocked in at the warehouse. Pages are seen as Ada unless the name says "tech".
+
+| Page | Original | ProTech OS | Result |
+| --- | --- | --- | --- |
+| Clock-In (desktop) | [home-desktop-replit.png](timeclock/home-desktop-replit.png) | [home-desktop-protech-os.png](timeclock/home-desktop-protech-os.png) | Matches. |
+| Clock-In (phone) | [home-phone-replit.png](timeclock/home-phone-replit.png) | [home-phone-protech-os.png](timeclock/home-phone-protech-os.png) | Matches. |
+| Current shift, technician (desktop) | [home-clocked-in-tech-desktop-replit.png](timeclock/home-clocked-in-tech-desktop-replit.png) | [home-clocked-in-tech-desktop-protech-os.png](timeclock/home-clocked-in-tech-desktop-protech-os.png) | Matches. |
+| Current shift, technician (phone) | [home-clocked-in-tech-phone-replit.png](timeclock/home-clocked-in-tech-phone-replit.png) | [home-clocked-in-tech-phone-protech-os.png](timeclock/home-clocked-in-tech-phone-protech-os.png) | Matches. |
+| Timesheet, technician (desktop) | [timesheet-tech-desktop-replit.png](timeclock/timesheet-tech-desktop-replit.png) | [timesheet-tech-desktop-protech-os.png](timeclock/timesheet-tech-desktop-protech-os.png) | Week is Sun–Sat instead of Mon–Sun (D-06/D-12, intended). Same hours. Service Call badge is grey (see "Needs fixing"). |
+| Timesheet, technician (phone) | [timesheet-tech-phone-replit.png](timeclock/timesheet-tech-phone-replit.png) | [timesheet-tech-phone-protech-os.png](timeclock/timesheet-tech-phone-protech-os.png) | Same as desktop. |
+| Timesheet, admin (desktop) | [timesheet-desktop-replit.png](timeclock/timesheet-desktop-replit.png) | [timesheet-desktop-protech-os.png](timeclock/timesheet-desktop-protech-os.png) | Same as above. |
+| Timesheet, admin (phone) | [timesheet-phone-replit.png](timeclock/timesheet-phone-replit.png) | [timesheet-phone-protech-os.png](timeclock/timesheet-phone-protech-os.png) | Same as above. |
+| Calendar | [calendar-desktop-replit.png](timeclock/calendar-desktop-replit.png) | [calendar-desktop-protech-os.png](timeclock/calendar-desktop-protech-os.png) | Adds "Google Calendar is not connected in ProTech OS yet." (intended). Week Sun–Sat. |
+| Reports (desktop) | [reports-desktop-replit.png](timeclock/reports-desktop-replit.png) | [reports-desktop-protech-os.png](timeclock/reports-desktop-protech-os.png) | Period Sun Dec 6–Sat Dec 19 instead of Mon Dec 7–Sun Dec 20 (intended). Same totals. Squeezed cards and tables (see "Needs fixing"). |
+| Reports (phone) | [reports-phone-replit.png](timeclock/reports-phone-replit.png) | [reports-phone-protech-os.png](timeclock/reports-phone-protech-os.png) | Matches apart from the period and the Service Call badge colour. |
+| Users (desktop) | [users-desktop-replit.png](timeclock/users-desktop-replit.png) | [users-desktop-protech-os.png](timeclock/users-desktop-protech-os.png) | Matches. |
+| Users (phone) | [users-phone-replit.png](timeclock/users-phone-replit.png) | [users-phone-protech-os.png](timeclock/users-phone-protech-os.png) | Matches. |
+| Projects (desktop) | [projects-desktop-replit.png](timeclock/projects-desktop-replit.png) | [projects-desktop-protech-os.png](timeclock/projects-desktop-protech-os.png) | Matches. |
+| Projects (phone) | [projects-phone-replit.png](timeclock/projects-phone-replit.png) | [projects-phone-protech-os.png](timeclock/projects-phone-protech-os.png) | Matches. |
+| Time requests | [requests-desktop-replit.png](timeclock/requests-desktop-replit.png) | [requests-desktop-protech-os.png](timeclock/requests-desktop-protech-os.png) | Matches. |
+| My requests | [my-requests-desktop-replit.png](timeclock/my-requests-desktop-replit.png) | [my-requests-desktop-protech-os.png](timeclock/my-requests-desktop-protech-os.png) | Matches. |
+| Paychecks (desktop) | [paychecks-desktop-replit.png](timeclock/paychecks-desktop-replit.png) | [paychecks-desktop-protech-os.png](timeclock/paychecks-desktop-protech-os.png) | Matches. |
+| Paychecks (phone) | [paychecks-phone-replit.png](timeclock/paychecks-phone-replit.png) | [paychecks-phone-protech-os.png](timeclock/paychecks-phone-protech-os.png) | Matches (the end-date box runs off the right edge in both). |
+| Settings (desktop) | [settings-desktop-replit.png](timeclock/settings-desktop-replit.png) | [settings-desktop-protech-os.png](timeclock/settings-desktop-protech-os.png) | GrokBot MCP credentials now point to ProTech OS bot tokens, Slack Notifications became Notifications, and Google Calendar Connect is off with "not connected in ProTech OS yet" (all intended). Rest matches. |
+| Settings (phone) | [settings-phone-replit.png](timeclock/settings-phone-replit.png) | [settings-phone-protech-os.png](timeclock/settings-phone-protech-os.png) | Same as desktop. |
+
+### Auto SMS
+
+Original: ProTech SMS (Replit). ProTech OS: `/auto-sms`. Sample: 5 events (service call, consultation, project, a meeting with no phone, a skipped service call), Send Now on two of them in Dry Run (logged, nothing sent), one opt-out. Templates and rules are each app's own starting set.
+
+| Page | Original | ProTech OS | Result |
+| --- | --- | --- | --- |
+| Dashboard (desktop) | [dashboard-desktop-replit.png](auto-sms/dashboard-desktop-replit.png) | [dashboard-desktop-protech-os.png](auto-sms/dashboard-desktop-protech-os.png) | Matches. The app's sidebar is now section tabs with the Dry Run / Paused state at the end; a "Texting is switched off" banner shows on every page (intended). |
+| Dashboard (phone) | [dashboard-phone-replit.png](auto-sms/dashboard-phone-replit.png) | [dashboard-phone-protech-os.png](auto-sms/dashboard-phone-protech-os.png) | Matches. |
+| Event detail (desktop) | [event-detail-desktop-replit.png](auto-sms/event-detail-desktop-replit.png) | [event-detail-desktop-protech-os.png](auto-sms/event-detail-desktop-protech-os.png) | Matches. |
+| Event detail (phone) | [event-detail-phone-replit.png](auto-sms/event-detail-phone-replit.png) | [event-detail-phone-protech-os.png](auto-sms/event-detail-phone-protech-os.png) | Matches. |
+| Templates (desktop) | [templates-desktop-replit.png](auto-sms/templates-desktop-replit.png) | [templates-desktop-protech-os.png](auto-sms/templates-desktop-protech-os.png) | Same templates, different order (see "Needs fixing"). |
+| Templates (phone) | [templates-phone-replit.png](auto-sms/templates-phone-replit.png) | [templates-phone-protech-os.png](auto-sms/templates-phone-protech-os.png) | Same as desktop. |
+| Message logs (desktop) | [messages-desktop-replit.png](auto-sms/messages-desktop-replit.png) | [messages-desktop-protech-os.png](auto-sms/messages-desktop-protech-os.png) | Matches. |
+| Message logs (phone) | [messages-phone-replit.png](auto-sms/messages-phone-replit.png) | [messages-phone-protech-os.png](auto-sms/messages-phone-protech-os.png) | Matches. |
+| Conversations (desktop) | [conversations-desktop-replit.png](auto-sms/conversations-desktop-replit.png) | [conversations-desktop-protech-os.png](auto-sms/conversations-desktop-protech-os.png) | Matches. |
+| Conversations (phone) | [conversations-phone-replit.png](auto-sms/conversations-phone-replit.png) | [conversations-phone-protech-os.png](auto-sms/conversations-phone-protech-os.png) | Matches. |
+| Settings, General (desktop) | [settings-general-desktop-replit.png](auto-sms/settings-general-desktop-replit.png) | [settings-general-desktop-protech-os.png](auto-sms/settings-general-desktop-protech-os.png) | The Slack card is now a Notifications card (intended). |
+| Settings, General (phone) | [settings-general-phone-replit.png](auto-sms/settings-general-phone-replit.png) | [settings-general-phone-protech-os.png](auto-sms/settings-general-phone-protech-os.png) | Same as desktop. |
+| Settings, SMS (desktop) | [settings-clicksend-desktop-replit.png](auto-sms/settings-clicksend-desktop-replit.png) | [settings-clicksend-desktop-protech-os.png](auto-sms/settings-clicksend-desktop-protech-os.png) | ClickSend fields show "Not set" and two status lines; keys live in Vercel (intended). |
+| Settings, SMS (phone) | [settings-clicksend-phone-replit.png](auto-sms/settings-clicksend-phone-replit.png) | [settings-clicksend-phone-protech-os.png](auto-sms/settings-clicksend-phone-protech-os.png) | Same as desktop. |
+| Settings, Schedule | [settings-scheduling-desktop-replit.png](auto-sms/settings-scheduling-desktop-replit.png) | [settings-scheduling-desktop-protech-os.png](auto-sms/settings-scheduling-desktop-protech-os.png) | "Background Job Interval" is now "Early-Send Window" with new help text (A-SMS-13/16, intended). |
+| Settings, Rules | [settings-rules-desktop-replit.png](auto-sms/settings-rules-desktop-replit.png) | [settings-rules-desktop-protech-os.png](auto-sms/settings-rules-desktop-protech-os.png) | The unused 2-hour consultation rule is gone (A-SMS-15, intended). Headings in capitals (see "Needs fixing"). |
+| Settings, Calendar | [settings-calendar-desktop-replit.png](auto-sms/settings-calendar-desktop-replit.png) | [settings-calendar-desktop-protech-os.png](auto-sms/settings-calendar-desktop-protech-os.png) | Adds "Google Calendar is not connected in ProTech OS yet." (intended). |
+| Settings, Opt-Outs | [settings-optouts-desktop-replit.png](auto-sms/settings-optouts-desktop-replit.png) | [settings-optouts-desktop-protech-os.png](auto-sms/settings-optouts-desktop-protech-os.png) | Matches. |
+
+### Mission Control
+
+Original: Mission Control (Replit). ProTech OS: `/mission-control`. Sample: 7 tasks, 5 open questions for 3 clients and 1 older question, pushed the way Grok pushes them. Nothing was answered.
+
+| Page | Original | ProTech OS | Result |
+| --- | --- | --- | --- |
+| Inbox (desktop) | [inbox-desktop-replit.png](mission-control/inbox-desktop-replit.png) | [inbox-desktop-protech-os.png](mission-control/inbox-desktop-protech-os.png) | Matches apart from the priority badge borders (see "Needs fixing"). ProTech shell with Inbox / Settings tabs; "Sending to Grok is off in ProTech OS" in the header (intended). ProTech fonts make text wrap a little more. |
+| Inbox (phone) | [inbox-phone-replit.png](mission-control/inbox-phone-replit.png) | [inbox-phone-protech-os.png](mission-control/inbox-phone-protech-os.png) | Same. The two answer buttons of the first card stack because of the wider font. |
+| TV, 1920×1080 | [tv-1920x1080-replit.png](mission-control/tv-1920x1080-replit.png) | [tv-1920x1080-protech-os.png](mission-control/tv-1920x1080-protech-os.png) | Original through its private link ("Private access"), ProTech OS through a device link ("Office TV"). Both full window, 3 cards per row, Page 1 of 2. Matches apart from the badge borders and fonts. |
+
+Also: [tv-signed-in-1920x1080-protech-os.png](mission-control/tv-signed-in-1920x1080-protech-os.png), the inbox at 1920×1080 for a signed-in person (sidebar folded to icons).
