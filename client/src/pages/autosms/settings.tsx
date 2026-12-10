@@ -942,7 +942,7 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
         <div className="space-y-6">
           {Object.entries(groupedRules).map(([type, typeRules]) => (
             <div key={type}>
-              <h3 className="text-sm font-semibold uppercase text-muted-foreground mb-3 capitalize">{type === "unknown" ? "All Types" : type}</h3>
+              <h3 className="text-sm font-semibold text-muted-foreground mb-3 capitalize">{type === "unknown" ? "All Types" : type}</h3>
               <div className="space-y-2">
                 {typeRules
                   .sort((a, b) => (b.offsetHours * 60 + b.offsetMinutes) - (a.offsetHours * 60 + a.offsetMinutes))

@@ -252,8 +252,9 @@ function UserMenu() {
  * Proposals (Fieldline) keeps its own left menu, so on desktop the ProTech sidebar folds to its icon rail there
  * and opens again on leaving, unless the person changed it meanwhile (side-by-side check, Dec 9).
  */
-// Wide modules fold the sidebar on desktop: Proposals, and Rack Builder, whose editor was full-screen.
-const WIDE_MODULES = ['/proposals', '/rack-builder', '/mission-control'];
+// Wide modules fold the sidebar on desktop: Proposals, Rack Builder (its editor was full-screen), Mission Control,
+// Origin (its rack tables and catalog need the width) and Timeclock's Reports (side-by-side check, Dec 10).
+const WIDE_MODULES = ['/proposals', '/rack-builder', '/mission-control', '/origin', '/timeclock/admin/reports'];
 function WideModules({ location }: { location: string }) {
   const { open, setOpen, isMobile } = useSidebar();
   const folded = useRef(false);

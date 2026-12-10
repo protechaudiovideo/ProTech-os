@@ -83,7 +83,10 @@ export async function seedData(db: Db) {
       companyName: 'ProTech Audio & Video', senderName: 'Ben', defaultTimezone: 'America/New_York', globalSendEnabled: false, sendMode: 'dry_run',
       quietHoursStart: 21, quietHoursEnd: 8, syncWindowDays: 14, jobIntervalMinutes: 10,
     });
-    const template = async (v: typeof smsTemplates.$inferInsert) => (await tx.insert(smsTemplates).values(v).returning())[0]!;
+    // clock_timestamp(), not the transaction's now(): templates with the same priority list in the order they were
+    // made, as in the app (side-by-side check, Dec 10).
+    const template = async (v: typeof smsTemplates.$inferInsert) =>
+      (await tx.insert(smsTemplates).values({ ...v, createdAt: sql`clock_timestamp()` }).returning())[0]!;
     const consult = await template({
       name: 'Consultation Confirmation', eventType: 'consultation', isActive: true, isReplyTemplate: false, priority: 10,
       body: 'Hi {first_name}, this is {sender_name} from {company_name}. Just confirming your consultation on {date} at {time}. Please reply YES to confirm or NO if you need to reschedule. Thanks!',
@@ -128,6 +131,7 @@ async function ensureServiceCallDefaults(db: Conn) {
   let serviceTemplate = templates.find((t) => t.eventType === 'service_call' && !t.isReplyTemplate);
   if (!serviceTemplate) {
     [serviceTemplate] = await db.insert(smsTemplates).values({
+      createdAt: sql`clock_timestamp()`,
       name: 'Service Call Confirmation', eventType: 'service_call', isActive: true, isReplyTemplate: false, priority: 10,
       body: "Hi {first_name}, this is {sender_name} from {company_name}. We're scheduled for your service call tomorrow, {date}, between {time_window}. Please reply YES to confirm or NO if you need to reschedule.",
     }).returning();

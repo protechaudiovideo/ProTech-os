@@ -143,6 +143,11 @@ describe('seed data (SMS-039..042, SMS-061, A-SMS-15, A-SMS-28)', () => {
     expect(byName['Reschedule Follow-Up']).toMatchObject({ isReplyTemplate: true, replyType: 'no', priority: 5, body: "Hi {first_name}, thanks for letting us know. We'll reach out shortly to reschedule your appointment. - {sender_name}, {company_name}" });
     expect(t).toHaveLength(6);
     expect(t[0]!.priority).toBe(10);
+    // Same priority: in the order they were made, as in the app (side-by-side check, Dec 10).
+    expect(t.map((x) => x.name)).toEqual([
+      'Consultation Confirmation', 'Meeting Confirmation', 'Project Confirmation', 'Service Call Confirmation',
+      'Reschedule Follow-Up', 'Confirmation Received',
+    ]);
     const rules = (await a.get('/api/autosms/rules')).body as Array<typeof smsRules.$inferSelect>;
     expect(rules.map((r) => `${r.eventType} ${r.offsetHours}h${r.offsetMinutes}m`)).toEqual(['consultation 24h0m', 'meeting 24h0m', 'project 24h0m', 'service_call 24h0m']);
     expect(await db.select().from(smsEvents)).toHaveLength(0);

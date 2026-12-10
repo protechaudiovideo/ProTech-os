@@ -24,7 +24,8 @@
   position: relative;
   isolation: isolate;
 }
-.mc-root * { border-color: hsl(var(--border)); }
+/* In the base layer, as in the app, so border colour utilities (the P1–P7 badges) still win. */
+@layer base { .mc-root * { border-color: hsl(var(--border)); } }
 .mc-root:fullscreen { overflow-y: auto; }
 
 .mc-root .font-display { font-family: var(--mc-font-display); letter-spacing: -0.02em; }

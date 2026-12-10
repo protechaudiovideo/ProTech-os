@@ -1,5 +1,9 @@
 /* Timeclock module: the app's own classes from its index.css (the rest of its theme is ProTech OS's; the app
    loaded ~25 Google Font families although it only used Open Sans, audit A-TCK-26: ProTech OS fonts only). */
+/* The app's chart colours: its location badges use them (Service Call purple, not ProTech's grey chart-5). */
+.timeclock-app { --chart-1: 209 92% 35%; --chart-2: 195 75% 38%; --chart-3: 155 65% 35%; --chart-4: 32 88% 45%; --chart-5: 285 70% 42%; }
+.dark .timeclock-app { --chart-1: 209 92% 65%; --chart-2: 195 75% 62%; --chart-3: 155 65% 65%; --chart-4: 32 88% 65%; --chart-5: 285 70% 68%; }
+
 .timeclock-app input[type="date"],
 .timeclock-app input[type="time"] {
   max-width: 100%;

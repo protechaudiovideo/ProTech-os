@@ -82,9 +82,14 @@ test('add an event, preview its text, send it in Dry Run, and find it in the log
   await page.locator('[data-testid^="menu-skip-"]').click();
   await toast(page, 'Event skipped');
   await expect(r2.getByTestId('badge-status-skipped')).toBeVisible();
-  await r2.locator('[data-testid^="button-menu-"]').click();
-  await page.locator('[data-testid^="menu-delete-"]').click();
-  await expect(r2).toHaveCount(0);
+  // The list refreshes once more after "Event skipped", which can close a menu opened in that moment: retry.
+  await expect(async () => {
+    if (await r2.count()) {
+      if (!(await page.locator('[data-testid^="menu-delete-"]').isVisible())) await r2.locator('[data-testid^="button-menu-"]').click();
+      await page.locator('[data-testid^="menu-delete-"]').click({ timeout: 2000 });
+    }
+    await expect(r2).toHaveCount(0, { timeout: 3000 });
+  }).toPass({ timeout: 20000 });
 
   // SMS-019: search by formatted phone; SMS-018: the Sent tile filters to sent texts.
   await page.getByTestId('input-search-events').fill(`${phone.slice(4)}`);
