@@ -508,11 +508,11 @@ test('FLD-072: global search (Ctrl/Cmd+K) finds a client and opens it', async ({
   await page.keyboard.press('Control+k');
   await expect(palette).toBeVisible();
   await expect(palette.getByRole('combobox', { name: 'Search' })).toBeFocused(); // focus moves in just after opening
-  // Escape can land while the dialog is still opening (CI, Dec 10): press again until it closes.
-  await expect(async () => {
-    if (await palette.count()) await page.keyboard.press('Escape');
-    await expect(palette).toHaveCount(0, { timeout: 1000 });
-  }).toPass({ timeout: 10_000 });
+  // Escape closes it even when focus has left it (CI, Dec 10: the Clients page focused its ?focus= row after the
+  // palette opened, and Escape never reached the palette).
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('Escape');
+  await expect(palette).toHaveCount(0);
 });
 
 test('FLD-074 (changed): Proposals follows the ProTech OS light/dark menu', async ({ page }) => {

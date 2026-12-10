@@ -60,6 +60,20 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   useEffect(() => setActive(0), [dq, search.data]);
 
+  // Escape closes the palette wherever focus is: a page behind it can take focus after it opens (e.g. the Clients
+  // page focusing a ?focus= row once its data loads), and the dialog's own key handler would then never see it.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
   const go = (href: string) => {
     onClose();
@@ -75,10 +89,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         aria-modal="true"
         aria-label="Search Fieldline"
         onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            onClose();
-          } else if (e.key === 'ArrowDown') {
+          if (e.key === 'ArrowDown') {
             e.preventDefault();
             setActive((a) => Math.min(a + 1, flat.length - 1));
           } else if (e.key === 'ArrowUp') {
