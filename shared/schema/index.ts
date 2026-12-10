@@ -6,3 +6,4 @@ export * from './origin';
 export * from './autosms';
 export * from './missioncontrol';
 export * from './datamove';
+export * from './datamove-files';
