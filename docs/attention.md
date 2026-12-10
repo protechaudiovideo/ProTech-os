@@ -4,7 +4,7 @@ A running list, newest last. Each item says whether GrokBot can do it. Items tha
 
 ## Status (Dec 10, early morning)
 
-**Phase 3 approved** (D-29). Phase 4 on branch `claude/phase-4`: KGEAR, Origin, Rack Builder, Timeclock, Auto SMS and Mission Control are in (items 15–20); ProTrack is still being built. Side-by-side screenshots for Phase 4 are being taken, then the Phase 4 exit check comes to you.
+**Phase 3 approved** (D-29). Phase 4 on branch `claude/phase-4`: KGEAR, Origin, Rack Builder, Timeclock, Auto SMS and Mission Control and ProTrack are in (items 15–21). Side-by-side screenshots are done and the differences they found are fixed; the Phase 4 exit check comes to you next.
 
 **The Phase 4 preview was down from the Rack Builder merge until 00:30 UTC Dec 10** (it showed a Vercel "server error" page). Cause: a PDF reader that Vercel left out of the upload. Fixed, and CI now starts the server from exactly the files Vercel uploads, so this kind of break gets caught before it reaches the preview.
 
@@ -145,6 +145,14 @@ Mission Control runs inside ProTech OS at **Mission Control**, with the sign-in 
 - **a. GrokBot token (you only, it is a secret):** in ProTech OS, Admin > Bot tokens, make a token for GrokBot with the `missioncontrol:write` scope, and give it to GrokBot in place of the old `MC_PUSH_KEY`. The push addresses are the same paths under `/api/missioncontrol/`.
 - **b. Grok webhook (you only, secrets):** add `GROK_WEBHOOK_URL` and `GROK_WEBHOOK_KEY` in Vercel (the same values as the Replit app), then set `OUTBOUND_ENABLED=true` when answers should reach Grok.
 - **c. The TV (you only, needs your login):** on your phone or computer, open Mission Control > Settings > Screens, make a device link, and open that link on the TV. The link works like a password for that screen, so don't paste it anywhere else. You can revoke it there any time, and it can only see Mission Control.
+
+### 21. ProTrack is in: Gmail and carriers need your keys (Phase 4)
+ProTrack runs inside ProTech OS at **ProTrack**. Slack alerts are now ProTech OS notifications, photos are private (sign-in needed to see them), and the background email check is a ProTech OS job. Roles: Admin manages, Project Managers and Technicians edit, Virtual Assistants view. The audit fixes you picked are in.
+- **a. Gmail (you only, needs your Google login):** in Google Cloud, on ProTech's sign-in client, add the redirect `https://<your ProTech OS address>/api/protrack/gmail/callback`, turn on the Gmail API and add the `gmail.readonly` scope. Then connect the mailbox in ProTrack → Settings. ProTrack only reads mail; it can't change anything in Gmail. Connecting needs `DATA_ENCRYPTION_KEY` (item 6). The old Replit connection is not copied.
+- **b. Carrier tracking (you only, secrets):** `UPS_CLIENT_ID` / `UPS_CLIENT_SECRET`, `FEDEX_CLIENT_ID` / `FEDEX_CLIENT_SECRET` / `FEDEX_ACCOUNT_NUMBER`, `USPS_CLIENT_ID` / `USPS_CLIENT_SECRET` in Vercel. Without them nothing calls the carriers.
+- **c. Defaults (fine unless you say):** one photo is required everywhere (some texts said two); all email scans use one process; the mailbox is whichever admin connects; Amazon cookie sync and bulk "mark picked up" are gone; technicians can still delete packages, as today.
+- **d. Bugs also in the Replit app, kept unless you say:** after connecting Gmail the "connected" message never shows; the Projects "Track" link's search isn't used; renaming from the label picker vs the label manager behaves differently; the bot's package list always offers another page when a page is full.
+- **e. Projects package sync** stays off until you switch it on (item 10d).
 
 ## Done
 - Item 14 (Dec 9): Mission Control sign-in, yes to all (D-30): ProTech OS login, a revocable device link for a TV, GrokBot pushes the same way with a bot token.
