@@ -12,9 +12,14 @@
 // normalized on copy; two source rows for the same number become one.
 //
 // ProTech OS seeds default settings, templates and rules the first time Auto SMS is used. The settings table
-// has one row, so production's row takes over the seeded one (`seeded`). Seeded templates and rules stay
-// (they are not the same rows as production's) and are listed by the "extra" check for Ben to remove.
+// has one row, so production's row takes over the seeded one (`seeded`). Seeded templates and rules are not the
+// same rows as production's: once production's are copied, the unused defaults are switched off (never deleted),
+// so the scheduler can't pick a default instead of production's wording (retireSeededDefaults). The "extra" check
+// still lists them.
+import { and, eq, inArray, notInArray, or, sql } from 'drizzle-orm';
 import { smsEvents, smsInboundMessages, smsMessages, smsOptOuts, smsRules, smsSettings, smsTemplates } from '@shared/schema';
+import { getDb } from '../../db';
+import type { SourceDb } from '../source';
 import { normalizePhone } from '../../autosms/parser';
 import { pick, skip, type Copier, type CopyStep, type Row } from '../types';
 import { asUtc, utcColumns } from './common';
@@ -48,6 +53,42 @@ const MESSAGE_COLUMNS = [
   'scheduled_at', 'sent_at', 'created_at',
 ];
 const INBOUND_COLUMNS = ['id', 'phone', 'body', 'reply_type', 'matched_event_id', 'matched_message_id', 'processed', 'created_at'];
+
+/** The names of the templates ProTech OS seeds on first use (server/autosms/core.ts seedData, ensureServiceCallDefaults). */
+const SEEDED_TEMPLATE_NAMES = [
+  'Consultation Confirmation', 'Meeting Confirmation', 'Project Confirmation', 'Reschedule Follow-Up', 'Confirmation Received',
+  'Service Call Confirmation',
+];
+
+/**
+ * Production's templates and rules are the real configuration. Once they are copied (this runs before the rules
+ * step, after the templates step), every default ProTech OS seeded that production doesn't have is switched off:
+ * a seeded-name template that isn't one of production's rows and that no appointment or text uses, and every rule
+ * that isn't production's and points at such a template or at nothing. Switched off, never deleted; idempotent.
+ */
+async function retireSeededDefaults(source: SourceDb) {
+  const db = getDb();
+  const srcTemplates = (await source.query<{ id: string }>('select id::text as id from templates')).map((r) => r.id);
+  if (!srcTemplates.length) return; // nothing from production to replace the defaults with
+  const srcRules = (await source.query<{ id: string }>('select id::text as id from scheduling_rules')).map((r) => r.id);
+  const used = sql`(select template_id from autosms.messages where template_id is not null
+                    union select template_override_id from autosms.events where template_override_id is not null)`;
+  const retired = await db.update(smsTemplates).set({ isActive: false }).where(and(
+    eq(smsTemplates.isActive, true),
+    inArray(smsTemplates.name, SEEDED_TEMPLATE_NAMES),
+    notInArray(smsTemplates.id, srcTemplates),
+    sql`${smsTemplates.id} not in ${used}`,
+  )).returning({ id: smsTemplates.id });
+  const seededIds = (await db.select({ id: smsTemplates.id }).from(smsTemplates).where(and(
+    eq(smsTemplates.isActive, false), inArray(smsTemplates.name, SEEDED_TEMPLATE_NAMES), notInArray(smsTemplates.id, srcTemplates),
+  ))).map((r) => r.id);
+  const ruleFilter = [eq(smsRules.isActive, true), or(sql`${smsRules.templateId} is null`, seededIds.length ? inArray(smsRules.templateId, seededIds) : sql`false`)];
+  if (srcRules.length) ruleFilter.push(notInArray(smsRules.id, srcRules));
+  const rules = await db.update(smsRules).set({ isActive: false }).where(and(...ruleFilter)).returning({ id: smsRules.id });
+  if (retired.length || rules.length) {
+    console.log(`[datamove] autosms: switched off ${retired.length} seeded template(s) and ${rules.length} seeded rule(s); production's replace them`);
+  }
+}
 
 /** A step that copies its columns unchanged, times marked as UTC. */
 function plain(step: Omit<CopyStep, 'transform' | 'prepare'>): CopyStep {
@@ -85,7 +126,13 @@ export const autosmsCopier: Copier = {
       seeded: { match: [], where: 'true' },
     }),
     plain({ key: 'templates', label: 'Templates', source: { table: 'templates', key: 'id', columns: TEMPLATE_COLUMNS }, target: smsTemplates }),
-    plain({ key: 'scheduling_rules', label: 'Scheduling rules', source: { table: 'scheduling_rules', key: 'id', columns: RULE_COLUMNS }, target: smsRules }),
+    {
+      ...plain({ key: 'scheduling_rules', label: 'Scheduling rules', source: { table: 'scheduling_rules', key: 'id', columns: RULE_COLUMNS }, target: smsRules }),
+      async prepare(ctx) {
+        ctx.state.utc = await utcColumns(ctx, 'scheduling_rules');
+        await retireSeededDefaults(ctx.source);
+      },
+    },
     plain({
       key: 'events',
       label: 'Appointments',

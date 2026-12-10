@@ -1,6 +1,6 @@
 // Phase 6: the Auto SMS copier against the app's real schema (its drizzle-kit push) and fictional rows.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { asc, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { smsEvents, smsInboundMessages, smsMessages, smsOptOuts, smsRules, smsSettings, smsTemplates } from '@shared/schema';
 import { createUser, db, resetDb } from '../helpers';
 import { getSettings, resetAutosmsSeed, seedData } from '../../../server/autosms/core';
@@ -55,6 +55,12 @@ describe('Auto SMS copier', () => {
       ['rule-0001', 'tpl-0001', 0, true],
       ['rule-0002', 'tpl-0003', 30, false],
     ]);
+    // Production's configuration replaces the defaults: every seeded template and rule is switched off (kept, not
+    // deleted), so the scheduler can only use production's. Production's own inactive rule stays inactive.
+    const active = (await db.select().from(smsTemplates).where(eq(smsTemplates.isActive, true))).map((t) => t.id).sort();
+    expect(active).toEqual(['tpl-0001', 'tpl-0002', 'tpl-0003']);
+    const activeRules = (await db.select().from(smsRules).where(eq(smsRules.isActive, true))).map((r) => r.id);
+    expect(activeRules).toEqual(['rule-0001']);
     const checks = await checksOf(runId);
     expect(checks['templates.extra']).toMatchObject({ status: 'warn' });
     expect(checks['scheduling_rules.extra']).toMatchObject({ status: 'warn' });
