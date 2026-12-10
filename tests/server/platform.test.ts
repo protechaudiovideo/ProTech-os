@@ -173,3 +173,24 @@ describe('bot access (MCP and REST mirror)', () => {
     expect(JSON.stringify(rows)).not.toContain(token);
   });
 });
+
+describe('server start-up on Vercel', () => {
+  // pdf.js needs packages Vercel's bundler can't see; importing pdf-parse at the top of a module crashed the whole
+  // server on Vercel (while every local test passed). Only server/platform/pdf-parse.ts may load it, on first use.
+  it('no server file imports pdf-parse or pdfjs-dist directly', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.(ts|mts|js|mjs)$/.test(e.name) && p !== join('server', 'platform', 'pdf-parse.ts')) {
+          if (/(from|import\()\s*['"](pdf-parse|pdfjs-dist)/.test(readFileSync(p, 'utf8'))) offenders.push(p);
+        }
+      }
+    };
+    walk('server');
+    expect(offenders).toEqual([]);
+  });
+});

@@ -14,16 +14,18 @@ export interface Principal {
   isAdmin: boolean;
   /** module key -> level */
   access: Record<string, AccessLevel>;
-  /** how the request was authenticated */
-  via: 'session' | 'token';
+  /** how the request was authenticated; 'device' is a Mission Control screen (D-30b), see server/missioncontrol/devices.ts */
+  via: 'session' | 'token' | 'device';
   /** token scopes when via = 'token' */
   scopes?: string[];
   tokenName?: string;
   /** bot token id when via = 'token' */
   tokenId?: string;
+  /** device link id when via = 'device' */
+  deviceId?: string;
 }
 
-export async function loadPrincipal(db: Db, userId: string, via: Principal['via'] = 'session'): Promise<Principal | null> {
+export async function loadPrincipal(db: Db, userId: string, via: 'session' | 'token' = 'session'): Promise<Principal | null> {
   const [row] = await db
     .select({
       userId: users.id,

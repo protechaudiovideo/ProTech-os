@@ -15,6 +15,7 @@ import { dummyVerify, hashPassword, passwordProblem, verifyPassword } from './pa
 import { createSession, destroySession, destroyUserSessions } from './sessions';
 import { googleConfigured } from './google';
 import { clearFailures, isLocked, recordFailure } from './throttle';
+import { endDeviceSession } from '../missioncontrol/devices';
 
 const email = z.string().trim().toLowerCase().email().max(254);
 
@@ -51,6 +52,7 @@ export function authRoutes(db: Db) {
   });
 
   r.post('/logout', async (req, res) => {
+    if (req.principal?.via === 'device') await endDeviceSession(db, res, req.principal.deviceId);
     await destroySession(db, res, req.sessionId);
     res.json({ ok: true });
   });
@@ -138,5 +140,5 @@ async function findLink(db: Db, token: string | undefined) {
 }
 
 export function meJson(p: import('../access/permissions').Principal) {
-  return { id: p.userId, name: p.name, email: p.email, role: p.roleName, isAdmin: p.isAdmin, access: p.access };
+  return { id: p.userId, name: p.name, email: p.email, role: p.roleName, isAdmin: p.isAdmin, access: p.access, kind: p.via === 'device' ? 'device' : 'user' };
 }

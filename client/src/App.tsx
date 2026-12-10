@@ -39,6 +39,9 @@ const OriginApp = lazy(() => import('@/pages/origin/OriginApp'));
 const OriginSharedApp = lazy(() => import('@/pages/origin/OriginApp').then((m) => ({ default: m.OriginSharedApp })));
 const RackBuilderApp = lazy(() => import('@/pages/rackbuilder/RackBuilderApp'));
 const AutoSmsApp = lazy(() => import('@/pages/autosms/AutoSmsApp'));
+const MissionControlApp = lazy(() => import('@/pages/missioncontrol/MissionControlApp'));
+const MissionControlScreen = lazy(() => import('@/pages/missioncontrol/MissionControlApp').then((m) => ({ default: m.MissionControlScreen })));
+const MissionControlDeviceLink = lazy(() => import('@/pages/missioncontrol/device-link'));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
 const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
@@ -55,6 +58,8 @@ function Routes() {
   // A shared Origin project (ORG-067): public and read-only, no login.
   const originShared = /^\/origin\/shared\/([A-Za-z0-9]{10,})$/.exec(location);
   if (originShared) return <Suspense fallback={loadingProposals}><OriginSharedApp token={originShared[1]!} /></Suspense>;
+  // A TV or wall screen opening its Mission Control device link (D-30b); the token is in the URL fragment.
+  if (location === '/mission-control/device') return <Suspense fallback={loadingProposals}><MissionControlDeviceLink /></Suspense>;
   return <SignedInRoutes location={location} />;
 }
 
@@ -80,6 +85,12 @@ function SignedInRoutes({ location }: { location: string }) {
   if (!user) {
     if (data.needsSetup) return location === '/setup' ? <SetupPage /> : <Redirect to="/setup" />;
     return location === '/login' ? <LoginPage /> : <Redirect to="/login" />;
+  }
+
+  // A Mission Control screen (D-30b) shows Mission Control alone, with no ProTech OS shell.
+  if (user.kind === 'device') {
+    if (location !== '/mission-control') return <Redirect to="/mission-control" />;
+    return <Suspense fallback={loadingProposals}><MissionControlScreen /></Suspense>;
   }
 
   const crm = (user.access.crm ?? 'none') !== 'none';
@@ -122,6 +133,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.rackbuilder ?? 'none') !== 'none' && <Route path="/rack-builder/*?"><Suspense fallback={loadingProposals}><RackBuilderApp /></Suspense></Route>}
         <Route path="/m/autosms"><Redirect to="/auto-sms" /></Route>
         {(user.access.autosms ?? 'none') !== 'none' && <Route path="/auto-sms/*?"><Suspense fallback={loadingProposals}><AutoSmsApp /></Suspense></Route>}
+        <Route path="/m/missioncontrol"><Redirect to="/mission-control" /></Route>
+        {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/mission-control/*?"><Suspense fallback={loadingProposals}><MissionControlApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
         {crm && <Route path="/customers" component={CustomersPage} />}
         {crm && <Route path="/customers/:id">{(p) => <CustomerDetailPage key={p.id} id={p.id} />}</Route>}

@@ -1,7 +1,7 @@
 import { parse as csv } from "csv-parse/sync";
 import ExcelJS from "exceljs";
 import yauzl from "yauzl";
-import { PDFParse } from "pdf-parse";
+import { loadPdfParse } from "../../platform/pdf-parse";
 import { z } from "zod";
 import { openai } from "./openai";
 import type { ProposalRow } from "../api-zod";
@@ -89,6 +89,7 @@ export async function parseSpreadsheet(bytes: Buffer, mime: string, mapping?: Ma
   return (await parseSpreadsheetWithHeaders(bytes, mime, mapping)).rows;
 }
 export async function pdfText(bytes: Buffer) {
+  const { PDFParse } = await loadPdfParse();
   const parser = new PDFParse({ data: new Uint8Array(bytes), isEvalSupported: false });
   try {
     const info = await parser.getInfo();

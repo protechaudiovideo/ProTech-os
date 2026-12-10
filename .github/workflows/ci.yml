@@ -6,7 +6,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45 # the browser suite covers every module (about 14 minutes locally)
     services:
       postgres:
         image: postgres:16
@@ -32,6 +32,10 @@ jobs:
           PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'create database protech_os_e2e'
       - name: Typecheck
         run: npm run check
+      # Vercel ships only the files its tracer finds; a package loaded indirectly is left out and the server
+      # fails to start there while local tests pass. Start the Vercel build from exactly those files.
+      - name: Vercel bundle starts
+        run: npx vite build && node scripts/build-server.mjs --vercel && node scripts/vercel-trace-check.mjs
       # Before the server tests: Sign's Word → PDF tests convert real files with headless Chromium.
       - name: Install browser
         run: npx playwright install --with-deps chromium

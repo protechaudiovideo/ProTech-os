@@ -64,6 +64,10 @@
     {
       "path": "/api/jobs/autosms-scheduler",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/jobs/missioncontrol-outbox",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

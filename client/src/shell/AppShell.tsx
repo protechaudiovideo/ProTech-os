@@ -253,7 +253,7 @@ function UserMenu() {
  * and opens again on leaving, unless the person changed it meanwhile (side-by-side check, Dec 9).
  */
 // Wide modules fold the sidebar on desktop: Proposals, and Rack Builder, whose editor was full-screen.
-const WIDE_MODULES = ['/proposals', '/rack-builder'];
+const WIDE_MODULES = ['/proposals', '/rack-builder', '/mission-control'];
 function WideModules({ location }: { location: string }) {
   const { open, setOpen, isMobile } = useSidebar();
   const folded = useRef(false);

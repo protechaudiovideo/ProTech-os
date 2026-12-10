@@ -865,7 +865,7 @@ Lives at `/protrack`. Client: `client/src/pages/protrack-app/` (the app's own pa
 QueryClient that sends the app's `/api/...` paths to `/api/protrack/...`). Server: `server/protrack/`, where the app's
 Express 4 routes run in a sub-app behind ProTech OS sign-in and the ProTrack level (`server/protrack/index.ts`, the same
 bridge as Projects, Inventory and Timeclock). Tables: pg schema `protrack` (`shared/schema/protrack.ts`, with the app's
-table and column names; migration `0017_protrack.sql`). Eastern-time helpers: `shared/protrack/eastern.ts`.
+table and column names; migration `0018_protrack.sql`). Eastern-time helpers: `shared/protrack/eastern.ts`.
 
 Tests:
 - "app": the app's own server tests, ported to vitest (`tests/server/protrack/gmail.test.ts`, `home-depot-email.test.ts`,

@@ -111,12 +111,12 @@ function technicianChecklistResponse(
   };
 }
 import OpenAI from "openai";
+import { loadPdfParse } from "../platform/pdf-parse";
 import { objectStorageClient } from "./replit_integrations/object_storage";
 let PDFParse: any;
 async function getPDFParse() {
   if (!PDFParse) {
-    const mod = await import("pdf-parse");
-    PDFParse = (mod as any).PDFParse || (mod as any).default?.PDFParse;
+    PDFParse = (await loadPdfParse()).PDFParse;
   }
   return PDFParse;
 }

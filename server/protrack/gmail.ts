@@ -12,6 +12,7 @@
 import type { User } from '@shared/schema/protrack';
 import { env, outboundEnabled } from '../env';
 import { seal, unseal } from '../lib/seal';
+import { loadPdfParse } from '../platform/pdf-parse';
 import { validateTrackingNumber } from './tracking';
 import { googleRequest, mergeAmazonCandidateMessages } from './gmail-transport';
 import { privateConsole as console } from './log';
@@ -25,7 +26,8 @@ import {
 // PDF parsing for Origin Acoustics invoices
 // pdf-parse v2 uses a class-based API: new PDFParse({ data }) then getText()
 const pdfParse = async (buffer: Buffer): Promise<{ text: string }> => {
-  const pdfParseModule = await import('pdf-parse') as any;
+  // Loaded on first use through ProTech OS's loader (pdf.js needs packages Vercel's bundler cannot see).
+  const pdfParseModule = await loadPdfParse() as any;
   const PDFParseClass = pdfParseModule.PDFParse || pdfParseModule.default?.PDFParse;
   if (!PDFParseClass) throw new Error('pdf-parse module has no usable export');
   const parser = new PDFParseClass({ data: new Uint8Array(buffer), verbosity: 0 });
