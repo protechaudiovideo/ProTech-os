@@ -51,7 +51,7 @@ test('admins see each app, its last run, the checks and the unmatched people', a
   if (isMobile) await page.getByTestId('button-sidebar-toggle').click();
   await page.getByTestId('nav-admin-data-move').click();
   await expect(page).toHaveURL(/\/admin\/data-move$/);
-  if (isMobile) await page.keyboard.press('Escape'); // close the drawer
+  if (isMobile) await expect(page.getByTestId('nav-admin-data-move')).toBeHidden(); // the drawer closes on its own
   await expect(page.getByTestId('text-page-title')).toHaveText('Data move');
   await expect(page.getByTestId('text-datamove-environment')).toContainText('rehearsal');
 

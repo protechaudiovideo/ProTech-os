@@ -45,6 +45,16 @@ test('the sidebar lists the same modules, and admin links only for admins', asyn
   await expect(page.getByTestId('text-user-role')).toHaveText('Technician');
 });
 
+test('phone: the menu drawer closes after a link is tapped', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'On desktop the sidebar is not a drawer.');
+  await login(page, 'tech@e2e.test');
+  await page.getByTestId('button-sidebar-toggle').click();
+  const link = page.locator('[data-testid^="nav-module-"]').first();
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(link).toBeHidden();
+});
+
 test('a wrong password shows a plain message', async ({ page }) => {
   await login(page, 'tech@e2e.test', 'not the password');
   await expect(page.getByTestId('text-error')).toHaveText('Email or password is not right.');

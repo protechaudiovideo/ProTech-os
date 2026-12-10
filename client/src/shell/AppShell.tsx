@@ -102,6 +102,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </SidebarFooter>
       </Sidebar>
       <WideModules location={location} />
+      <CloseMenuOnNavigate location={location} />
       <SidebarInset className="min-w-0">
         <header data-shell-header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-4">
           <SidebarTrigger data-testid="button-sidebar-toggle" />
@@ -256,6 +257,15 @@ function UserMenu() {
 // Wide modules fold the sidebar on desktop: Proposals, Rack Builder (its editor was full-screen), Mission Control,
 // Origin (its rack tables and catalog need the width) and Timeclock's Reports (side-by-side check, Dec 10).
 const WIDE_MODULES = ['/proposals', '/rack-builder', '/mission-control', '/origin', '/timeclock/admin/reports'];
+/** On phones the sidebar is a drawer over the page: close it once a link has taken you somewhere (Dec 10). */
+function CloseMenuOnNavigate({ location }: { location: string }) {
+  const { isMobile, setOpenMobile } = useSidebar();
+  useEffect(() => {
+    if (isMobile) setOpenMobile(false);
+  }, [location, isMobile, setOpenMobile]);
+  return null;
+}
+
 function WideModules({ location }: { location: string }) {
   const { open, setOpen, isMobile } = useSidebar();
   const folded = useRef(false);
