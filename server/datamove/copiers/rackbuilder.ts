@@ -15,9 +15,10 @@
 // Production has the same starters under other ids, so a seeded starter takes the production device's id and is
 // replaced (`seeded`); the standards row has the same id (`replaceSeeded`).
 import {
-  aiUsage, artworkJobs, assets, changeNotifications, deviceEvidence, deviceRequests, devices, dtoolsCloudImports, projectRacks, projects,
+  aiUsage, artworkJobs, assets, changeNotifications, deviceEvidence, deviceRequests, devices, dtoolsCloudImports, favorites, projectRacks, projects,
   proposalImportComparisons, proposalImports, proposalMappingPresets, rackLayoutPlans, rackStandards, rackTemplates, rackVersions,
 } from '@shared/schema/rackbuilder';
+import { keyCols, keyText } from '../keys';
 import { loadSourceUsers, type SourceUser } from '../matching';
 import { ident } from '../source';
 import { pick, skip, type Copier, type CopyStep, type Row, type StepContext } from '../types';
@@ -69,7 +70,7 @@ function owned(step: Omit<CopyStep, 'transform' | 'prepare'>, col: string, what:
     transform(row, ctx) {
       const why = more?.check?.(row, ctx);
       if (why) return skip(why);
-      const person = personFor(ctx, usersOf(ctx), row[col], what, `${step.source.table} ${row[step.source.key]}`, 'Rack Builder');
+      const person = personFor(ctx, usersOf(ctx), row[col], what, `${step.source.table} ${keyText(row, keyCols(step.source.key))}`, 'Rack Builder');
       if (!person) return skip(NO_PERSON);
       const out = { ...pick(row, cols), [col]: person };
       return more?.map ? more.map(out) : out;
@@ -86,8 +87,6 @@ export const rackbuilderCopier: Copier = {
   envVar: 'SRC_RACKBUILDER_DATABASE_URL',
   ignoredTables: {
     users: 'Logins (Clerk): ProTech OS login and roles replace them (D-07). Read only to match people by email.',
-    favorites:
-      'Per-person starred devices: the table has no single key (user + device), which the copy cannot upsert on. People star their devices again in ProTech OS.',
   },
   steps: [
     {
@@ -253,6 +252,14 @@ export const rackbuilderCopier: Copier = {
         prepare: async (ctx) => void (ctx.state.versions = await copiedIds(ctx, 'rack_versions', 'actor_id')),
         check: inSet('versions', 'source_version_id', 'rack version'),
       },
+    ),
+    // Starred devices: no id column, one row per (user, device), so it is copied on that pair (a composite key).
+    // The user becomes the ProTech OS user with the same email; the copy finds each row by the pair it was
+    // copied under. Devices keep their ids (a seeded starter takes the production id first).
+    owned(
+      { key: 'favorites', label: 'Starred devices', target: favorites, source: { table: 'favorites', key: ['user_id', 'device_id'], columns: ['user_id', 'device_id'] } },
+      'user_id',
+      'Rack Builder favorites',
     ),
   ],
 };

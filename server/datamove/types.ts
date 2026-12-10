@@ -62,8 +62,12 @@ export interface CopyStep {
     /** Defaults to "public". */
     schema?: string;
     table: string;
-    /** Single-column primary key (or another unique, never-null column): batches are keyset-paginated on it. */
-    key: string;
+    /**
+     * The primary key (or another unique, never-null column): batches are keyset-paginated on it. For a table
+     * with no id column, the columns of its unique key, e.g. ['package_id', 'project_item_id']: batches are then
+     * paginated on the tuple, and the target needs a unique index on exactly the target key columns.
+     */
+    key: string | string[];
     /** Columns the copy reads. A missing one fails the step; a source column not listed here or in
      *  `ignore` is reported as a warning ("not copied"), never silently dropped. */
     columns: string[];
@@ -78,10 +82,10 @@ export interface CopyStep {
      */
     query?: string;
   };
-  /** Target table (Drizzle). Rows are upserted on `targetKey`, which keeps the source key's value. */
+  /** Target table (Drizzle). Rows are upserted on `targetKey`, which keeps the source key's value(s). */
   target: PgTable;
-  /** Target column holding the source key. Default "id". */
-  targetKey?: string;
+  /** Target column(s) holding the source key. Default "id", or the source key columns when there are several. */
+  targetKey?: string | string[];
   /**
    * The target table may already hold rows that ProTech OS seeded from the same app data (Origin's
    * catalog): the copy may replace those. Without this, a target row that the copy did not write is

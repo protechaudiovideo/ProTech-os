@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { datamoveChecks } from '@shared/schema';
 import {
-  aiUsage, artworkJobs, assets, changeNotifications, deviceRequests, devices, dtoolsCloudImports, proposalImportComparisons, proposalImports,
+  aiUsage, artworkJobs, assets, changeNotifications, deviceRequests, devices, dtoolsCloudImports, favorites, proposalImportComparisons, proposalImports,
   rackLayoutPlans, rackStandards, rackVersions,
 } from '@shared/schema/rackbuilder';
 import { createUser, db, resetDb } from '../helpers';
@@ -87,12 +87,22 @@ describe('Rack Builder copier', () => {
     expect(standard).toMatchObject({ revision: 3, ventilationGapU: 2, reservedU: [1, 12], groupOrder: ['power', 'amplification', 'networking'] });
     expect(steps.rack_standards).toMatchObject({ rowsReplaced: 1 });
 
+    // Starred devices: copied on their (user, device) pair, the user now the ProTech OS user; the former
+    // employee's star is skipped. The count, sample and extra checks find each row by the pair it was copied under.
+    const pairs = (await db.select().from(favorites)).map((f) => `${f.userId === ben ? 'ben' : f.userId === mike ? 'mike' : f.userId} ${f.deviceId}`).sort();
+    expect(pairs).toEqual([`ben ${id('b1')}`, `ben ${id('b3')}`, `mike ${id('b3')}`, `mike ${id('b4')}`]);
+    expect(steps.favorites).toMatchObject({ rowsRead: 5, rowsWritten: 4, skipped: { [NO_PERSON]: 1 } });
+    expect(checks['favorites.count']).toMatchObject({ status: 'warn', details: { eligible: 5, expected: 4, present: 4, targetTotal: 4 } });
+    expect(checks['favorites.extra']).toBeUndefined();
+    const copiedAs = (await db.execute<{ s: string; t: string }>(sql`select source_key as s, target_key as t from datamove.copied_rows where app = 'rackbuilder' and step = 'favorites'`)).rows;
+    expect(copiedAs).toContainEqual({ s: JSON.stringify([id('a1'), id('b1')]), t: JSON.stringify([ben, id('b1')]) });
+
     const unmatched = await unmatchedOf(runId, 'person');
-    expect(unmatched.map((u) => [u.key, u.rows])).toEqual([['gone@oldco.example', 6]]);
+    expect(unmatched.map((u) => [u.key, u.rows])).toEqual([['gone@oldco.example', 7]]);
     expect(unmatched[0]!.details).toMatchObject({
       what: {
         'Rack Builder rack versions': 1, 'Rack Builder approvals (left empty)': 1, 'Rack Builder alerts': 1, 'Rack Builder device requests': 1,
-        'Rack Builder files': 1, 'Rack Builder AI usage': 1,
+        'Rack Builder files': 1, 'Rack Builder AI usage': 1, 'Rack Builder favorites': 1,
       },
     });
     expect(checks['run.tables']).toMatchObject({ status: 'pass', message: 'All 19 source tables are known to the copy.' });
@@ -135,6 +145,13 @@ describe('Rack Builder copier', () => {
       expect(await db.$count(proposalImportComparisons)).toBe(1);
       expect(await db.$count(rackLayoutPlans)).toBe(2);
       expect(await db.$count(devices)).toBe(12);
+      // The rerun adds the former employee's star and leaves the four copied before as they were (no duplicates).
+      expect((await db.select().from(favorites)).filter((f) => f.userId === gone).map((f) => f.deviceId)).toEqual([id('b3')]);
+      expect(await db.$count(favorites)).toBe(5);
+      const checks = await checksOf(runId);
+      expect(checks['favorites.count']).toMatchObject({ status: 'pass', details: { present: 5, targetTotal: 5 } });
+      expect(checks['favorites.sample']!.status).toBe('pass');
+      expect(checks['favorites.extra']).toBeUndefined();
       expect(await unmatchedOf(runId, 'person')).toEqual([]);
     } finally {
       await onSource(url, (c) => c.query('alter table projects drop column if exists color'));

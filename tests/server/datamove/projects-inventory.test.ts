@@ -166,11 +166,24 @@ describe('Projects copier', () => {
       { id: 'e0000000-0000-4000-8000-000000000003', result: 'needs_match', delivered_at: '2025-06-03 10:00:02+00', event: 'e0000000-0000-4000-8000-000000000003' },
     ]);
     expect(await rows(sql`select project_item_id, decision from projects.package_sync_log`)).toEqual([{ project_item_id: I(2), decision: 'applied' }]);
-    // Planned exclusions: logins, sessions, MCP credentials, the legacy role table; and the two package-sync
-    // tables without an id column (listed, see the copier).
-    for (const t of ['user_roles', 'package_item_links', 'package_sync_state']) {
-      expect((await rows<{ n: number }>(sql`select count(*)::int as n from ${sql.raw(`projects.${t}`)}`))[0]!.n, t).toBe(0);
-    }
+    // The two package-sync tables have no id column: copied on their (package_id, project_item_id) pair.
+    expect(await rows(sql`select package_id, project_item_id, set_by, created_at::text from projects.package_item_links order by 1, 2`)).toEqual([
+      { package_id: 'pkg "quoted", 4', project_item_id: I(3), set_by: ben, created_at: '2025-04-12 08:00:00+00' },
+      { package_id: 'pkg-fixture-1', project_item_id: I(1), set_by: 'unknown', created_at: '2025-05-15 09:05:00+00' }, // Sam
+      { package_id: 'pkg-fixture-1', project_item_id: I(2), set_by: ben, created_at: '2025-05-15 09:00:00+00' },
+      { package_id: 'pkg-fixture-2', project_item_id: I(1), set_by: ben, created_at: '2025-05-18 10:00:00+00' },
+      { package_id: 'pkg-fixture-2', project_item_id: I(5), set_by: 'unknown', created_at: '2025-06-01 07:10:00+00' }, // deleted account
+      { package_id: 'pkg-fixture-3', project_item_id: I(2), set_by: mike, created_at: '2025-05-20 12:30:00+00' },
+    ]);
+    expect(await rows(sql`select package_id, project_item_id, last_package_status, last_target_status from projects.package_sync_state order by 1, 2`)).toEqual([
+      { package_id: 'pkg "quoted", 4', project_item_id: I(3), last_package_status: 'delivered', last_target_status: 'Delivered' },
+      { package_id: 'pkg-fixture-1', project_item_id: I(1), last_package_status: 'in_transit', last_target_status: 'In Transit' },
+      { package_id: 'pkg-fixture-1', project_item_id: I(2), last_package_status: 'delivered', last_target_status: 'Delivered' },
+      { package_id: 'pkg-fixture-2', project_item_id: I(1), last_package_status: 'delivered', last_target_status: 'Delivered' },
+      { package_id: 'pkg-fixture-2', project_item_id: I(5), last_package_status: 'label_created', last_target_status: null },
+    ]);
+    // Planned exclusions: logins, sessions, MCP credentials, the legacy role table.
+    expect((await rows<{ n: number }>(sql`select count(*)::int as n from projects.user_roles`))[0]!.n).toBe(0);
 
     const steps = await stepsOf(runId);
     expect(steps.feature_settings).toMatchObject({ rowsWritten: 5, rowsReplaced: 1 });
@@ -179,9 +192,11 @@ describe('Projects copier', () => {
     const checks = await checksOf(runId);
     expect(checks['run.tables']).toMatchObject({ status: 'pass', message: 'All 24 source tables are known to the copy.' });
     const notCopied = (checks['run.tables']!.details as { notCopied: Array<{ table: string }> }).notCopied.map((n) => n.table);
-    expect(notCopied).toEqual(expect.arrayContaining(['users', 'sessions', 'mcp_credentials', 'user_roles', 'package_item_links', 'package_sync_state']));
+    expect(notCopied).toEqual(expect.arrayContaining(['users', 'sessions', 'mcp_credentials', 'user_roles']));
+    expect(notCopied).not.toContain('package_item_links');
     expectCleanChecks(checks, ['dropdown_options', 'projects', 'project_documents', 'technician_checklists', 'items', 'item_activity_log', 'item_comments', 'product_manuals',
-      'item_manuals', 'dtools_import_settings', 'dtools_import_baseline', 'dtools_import_runs', 'admin_audit_logs', 'inventory_deduction_outbox', 'package_sync_log']);
+      'item_manuals', 'dtools_import_settings', 'dtools_import_baseline', 'dtools_import_runs', 'admin_audit_logs', 'inventory_deduction_outbox', 'package_sync_log',
+      'package_item_links', 'package_sync_state']);
     expect(checks['feature_settings.extra']).toMatchObject({ status: 'warn', details: { notFromCopy: ['reports'] } });
     const money = await db.select().from(datamoveChecks).where(sql`${datamoveChecks.runId} = ${runId} and ${datamoveChecks.kind} = 'money'`).orderBy(asc(datamoveChecks.id));
     expect(money.map((c) => [c.status, c.message])).toEqual([
@@ -194,12 +209,12 @@ describe('Projects copier', () => {
     const unmatched = await db.select().from(datamoveUnmatched).where(eq(datamoveUnmatched.runId, runId)).orderBy(sql`${datamoveUnmatched.kind} collate "C"`, sql`${datamoveUnmatched.key} collate "C"`);
     expect(unmatched.map((u) => [u.kind, u.key, u.label, u.rows])).toEqual([
       ['customer', 'projects client: office@hillcrest.example', 'Hillcrest Dental', 1],
-      ['person', '(no email) projects user a0000000-0000-4000-8000-0000000000ff', 'Projects user a0000000-0000-4000-8000-0000000000ff', 1],
-      ['person', 'sam@subcontractor.example', 'Sam Fielder', 4],
+      ['person', '(no email) projects user a0000000-0000-4000-8000-0000000000ff', 'Projects user a0000000-0000-4000-8000-0000000000ff', 2],
+      ['person', 'sam@subcontractor.example', 'Sam Fielder', 5],
     ]);
     expect(unmatched[0]!.details).toMatchObject({ reason: 'no customer matches', what: { 'Projects jobs': 1 }, examples: ['projects "Hillcrest Office"'] });
     expect(unmatched[2]!.details).toMatchObject({
-      what: { 'Projects jobs (created by)': 1, 'Projects items (last changed by)': 1, 'Projects item activity': 1, 'Projects admin audit log': 1 },
+      what: { 'Projects jobs (created by)': 1, 'Projects items (last changed by)': 1, 'Projects item activity': 1, 'Projects admin audit log': 1, 'Projects package links (set by)': 1 },
     });
   });
 
@@ -210,11 +225,13 @@ describe('Projects copier', () => {
       items: await rows(sql`select * from projects.items order by id`),
       outbox: await rows(sql`select * from projects.inventory_deduction_outbox order by id`),
       log: await rows(sql`select * from projects.item_activity_log order by id`),
+      links: await rows(sql`select * from projects.package_item_links order by package_id, project_item_id`),
+      state: await rows(sql`select * from projects.package_sync_state order by package_id, project_item_id`),
     });
     const before = await snapshot();
     const second = await copy('projects');
     expect(await snapshot()).toEqual(before);
-    expectCleanChecks(await checksOf(second), ['projects', 'items', 'item_activity_log', 'inventory_deduction_outbox']);
+    expectCleanChecks(await checksOf(second), ['projects', 'items', 'item_activity_log', 'inventory_deduction_outbox', 'package_item_links', 'package_sync_state']);
     expect(Object.values(await stepsOf(second)).map((s) => s.rowsWritten)).toEqual(Object.values(await stepsOf(first)).map((s) => s.rowsWritten));
 
     await onSource(projectsUrl, (c) => c.query(`update items set item_name = 'Sonos Amp (v2)' where id = '${I(1)}'`));
@@ -238,6 +255,70 @@ describe('Projects copier', () => {
     } finally {
       await onSource(projectsUrl, (c) => c.query('alter table items drop column color'));
     }
+  });
+});
+
+describe('composite keys (Projects package links and sync state)', () => {
+  const pair = (pkg: string, item: string) => JSON.stringify([pkg, item]);
+
+  it('pages over the pair, pauses and fails mid-step, and resumes from the pair cursor without losing or repeating a row', async () => {
+    const run = await startRun(db, 'projects', null);
+    // Tick in batches of 2; once the first package-link batch is in, the clock jumps so the tick pauses there.
+    let jump = false;
+    let clock = 0;
+    const msg = await tick(db, {
+      batchSize: 2, budgetMs: 1000, now: () => (jump ? (clock += 1e9) : clock),
+      log: (m) => { if (m.startsWith('projects.package_item_links:')) jump = true; },
+    });
+    expect(msg).toMatch(/paused in package_item_links/);
+    let step = (await stepsOf(run.id)).package_item_links!;
+    expect(step).toMatchObject({ status: 'running', rowsRead: 2, rowsWritten: 2, cursor: pair('pkg-fixture-1', I(1)) });
+    expect(await rows(sql`select package_id, project_item_id from projects.package_item_links order by 1, 2`)).toEqual([
+      { package_id: 'pkg "quoted", 4', project_item_id: I(3) },
+      { package_id: 'pkg-fixture-1', project_item_id: I(1) },
+    ]);
+
+    // The source changes under the copy: the next batch fails, the run stops with the error and keeps its cursor.
+    await onSource(projectsUrl, (c) => c.query('alter table package_item_links rename column set_by to set_by_old'));
+    try {
+      await tick(db, { batchSize: 2 });
+      const [failed] = await db.select().from(datamoveRuns).where(eq(datamoveRuns.id, run.id));
+      expect(failed!.status).toBe('failed');
+      expect(failed!.error).toMatch(/set_by/);
+      step = (await stepsOf(run.id)).package_item_links!;
+      expect(step).toMatchObject({ status: 'failed', rowsRead: 2, cursor: pair('pkg-fixture-1', I(1)) });
+    } finally {
+      await onSource(projectsUrl, (c) => c.query('alter table package_item_links rename column set_by_old to set_by'));
+    }
+
+    // Resume (the Data move page's button): carries on after the pair cursor, across a package id shared by two batches.
+    const a = await loggedIn('ben@protech.example');
+    expect((await a.post(`/api/admin/datamove/runs/${run.id}/resume`)).status).toBe(200);
+    for (let i = 0; i < 50 && (await tick(db, { batchSize: 2 })) !== 'No data move is running.'; i++);
+    const [done] = await db.select().from(datamoveRuns).where(eq(datamoveRuns.id, run.id));
+    expect(done!.status).toBe('done');
+    step = (await stepsOf(run.id)).package_item_links!;
+    expect(step).toMatchObject({ status: 'done', rowsRead: 6, rowsWritten: 6, rowsSkipped: 0, cursor: pair('pkg-fixture-3', I(2)) });
+    expect((await rows<{ n: number }>(sql`select count(*)::int as n from projects.package_item_links`))[0]!.n).toBe(6);
+    expect((await rows<{ n: number }>(sql`select count(*)::int as n from projects.package_sync_state`))[0]!.n).toBe(5);
+    const copied = await rows<{ target_key: string; source_key: string }>(sql`select target_key, source_key from datamove.copied_rows
+      where app = 'projects' and step = 'package_item_links' order by target_key`);
+    expect(copied.map((c) => c.target_key)).toEqual([
+      pair('pkg "quoted", 4', I(3)), pair('pkg-fixture-1', I(1)), pair('pkg-fixture-1', I(2)), pair('pkg-fixture-2', I(1)), pair('pkg-fixture-2', I(5)), pair('pkg-fixture-3', I(2)),
+    ]);
+    expect(copied.every((c) => c.source_key === c.target_key)).toBe(true);
+    expectCleanChecks(await checksOf(run.id), ['package_item_links', 'package_sync_state']);
+  });
+
+  it('never overwrites a pair made in ProTech OS; reports it as a conflict', async () => {
+    await db.execute(sql`insert into projects.package_item_links (package_id, project_item_id, set_by) values ('pkg-fixture-3', ${I(2)}, 'made-in-protech-os')`);
+    const runId = await copy('projects');
+    const checks = await checksOf(runId);
+    expect(checks['package_item_links.conflicts']).toMatchObject({ status: 'fail' });
+    expect(checks['package_item_links.conflicts']!.message).toContain(`id already used by a row made in ProTech OS (1; e.g. ${pair('pkg-fixture-3', I(2))})`);
+    expect(await rows(sql`select set_by from projects.package_item_links where package_id = 'pkg-fixture-3'`)).toEqual([{ set_by: 'made-in-protech-os' }]);
+    expect((await rows<{ n: number }>(sql`select count(*)::int as n from projects.package_item_links`))[0]!.n).toBe(6);
+    expect(checks['package_item_links.sample']!.status).toBe('pass');
   });
 });
 

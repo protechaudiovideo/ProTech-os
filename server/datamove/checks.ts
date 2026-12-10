@@ -3,7 +3,8 @@
 import { sql } from 'drizzle-orm';
 import type { Db } from '../db';
 import { ident, qualified, type SourceDb } from './source';
-import { keyArray, populated, type TargetInfo } from './target';
+import { keyCols, keyText, sourceAfter, sourceKeyIn, sourceOrder } from './keys';
+import { populated, targetKeyIn, targetKeyOrder, targetKeyText, targetKeyTextSql, type TargetInfo } from './target';
 import { isSkip, type Copier, type CopyStep, type Row, type StepContext } from './types';
 
 export type CheckStatus = 'pass' | 'warn' | 'fail';
@@ -56,7 +57,7 @@ export async function columnsCheck(source: SourceDb, step: CopyStep): Promise<Ch
   const have = await source.columns(step.source.table, step.source.schema);
   const table = `${step.source.schema ?? 'public'}.${step.source.table}`;
   if (!have.length) return { kind: 'columns', status: 'fail', message: `The source has no table ${table}.` };
-  const expected = [...new Set([step.source.key, ...step.source.columns])];
+  const expected = [...new Set([...keyCols(step.source.key), ...step.source.columns])];
   const missing = expected.filter((c) => !have.includes(c));
   const ignored = step.source.ignore ?? {};
   const unknown = have.filter((c) => !expected.includes(c) && !(c in ignored));
@@ -88,7 +89,7 @@ export interface StepTotals {
 /** Counts and money totals, in one pass over the source keys (pages of 5,000). */
 export async function countAndMoneyChecks(db: Db, source: SourceDb, app: string, step: CopyStep, t: TargetInfo, totals: StepTotals): Promise<CheckResult[]> {
   const src = sourceName(step);
-  const key = ident(step.source.key);
+  const keys = keyCols(step.source.key);
   const where = step.source.where ? `(${step.source.where.sql})` : 'true';
   const [{ total }] = (await source.query<{ total: string }>(`select count(*) as total from ${src}`)) as [{ total: string }];
   const sourceTotal = Number(total);
@@ -96,27 +97,37 @@ export async function countAndMoneyChecks(db: Db, source: SourceDb, app: string,
   const sums = money.map(() => ({ source: 0, target: 0, notCopied: 0 }));
   let eligible = 0;
   let present = 0;
-  let cursor: unknown = null;
+  let cursor: string | null = null;
   const moneyCols = money.map((m) => `, ${ident(m.source)}`).join('');
   for (;;) {
+    const after = cursor === null ? null : sourceAfter(keys, cursor);
     const page: Row[] = await source.query(
-      `select ${key}${moneyCols} from ${src} where ${where} ${cursor === null ? '' : `and ${key} > $1`} order by ${key} limit ${PAGE}`,
-      cursor === null ? [] : [cursor],
+      `select ${sourceOrder(keys)}${moneyCols} from ${src} where ${where} ${after ? `and ${after.sql}` : ''} order by ${sourceOrder(keys)} limit ${PAGE}`,
+      after ? after.params : [],
     );
     if (!page.length) break;
     eligible += page.length;
-    cursor = page[page.length - 1]![step.source.key];
-    const keys = page.map((r) => r[step.source.key]);
+    cursor = keyText(page[page.length - 1]!, keys);
+    const pageKeys = page.map((r) => keyText(r, keys));
+    // A composite key may change on the way (e.g. Rack Builder favorites: the user id becomes the ProTech OS
+    // user's), so its rows are found through the key each one was copied under; a single key never changes.
+    let targetKeyOf = (k: string) => k;
+    if (keys.length > 1) {
+      const copiedAs = await db.execute<{ s: string; t: string }>(sql`select source_key as s, target_key as t from datamove.copied_rows
+        where app = ${app} and step = ${step.key} and source_key = any(${sql.param(pageKeys)}::text[])`);
+      const byKey = new Map(copiedAs.rows.map((r) => [r.s, r.t]));
+      targetKeyOf = (k) => byKey.get(k) ?? k;
+    }
     const targetCols = money.map((m) => `, ${ident(m.target)}::text as ${ident(`m_${m.target}`)}`).join('');
     const found = await db.execute<Record<string, string>>(
-      sql`select ${sql.raw(ident(t.key))}::text as k${sql.raw(targetCols)} from ${sql.raw(t.name)} where ${sql.raw(ident(t.key))} = any(${keyArray(t, keys)})`,
+      sql`select ${targetKeyTextSql(t)} as k${sql.raw(targetCols)} from ${sql.raw(t.name)} where ${targetKeyIn(t, pageKeys.map(targetKeyOf))}`,
     );
     const inTarget = new Map(found.rows.map((r) => [r.k, r]));
     present += inTarget.size;
     money.forEach((m, i) => {
       for (const r of page) {
         const cents = toCents(r[m.source], m.scale ?? 1);
-        const tr = inTarget.get(String(r[step.source.key]));
+        const tr = inTarget.get(targetKeyOf(keyText(r, keys)));
         if (tr) {
           sums[i]!.source += cents;
           sums[i]!.target += toCents(tr[`m_${m.target}`], 1);
@@ -147,9 +158,9 @@ export async function countAndMoneyChecks(db: Db, source: SourceDb, app: string,
   ];
   const extra = targetTotal - present;
   if (extra > 0) {
-    const sample = await db.execute<{ k: string }>(sql`select ${sql.raw(ident(t.key))}::text as k from ${sql.raw(t.name)} x where not exists (
-        select 1 from datamove.copied_rows c where c.app = ${app} and c.step = ${step.key} and c.target_key = x.${sql.raw(ident(t.key))}::text)
-      order by ${sql.raw(ident(t.key))} limit 20`);
+    const sample = await db.execute<{ k: string }>(sql`select ${targetKeyTextSql(t, 'x')} as k from ${sql.raw(t.name)} x where not exists (
+        select 1 from datamove.copied_rows c where c.app = ${app} and c.step = ${step.key} and c.target_key = ${targetKeyTextSql(t, 'x')})
+      order by ${targetKeyOrder(t)} limit 20`);
     results.push({
       kind: 'extra',
       status: 'warn',
@@ -186,10 +197,10 @@ export async function sampleCheck(db: Db, runId: number, app: string, step: Copy
   const picked = await db.execute<{ k: string }>(
     sql`select source_key as k from datamove.copied_rows where app = ${app} and step = ${step.key} and last_run_id = ${runId} order by random() limit ${Math.max(0, n)}`,
   );
-  const cols = [...new Set([step.source.key, ...step.source.columns])].map(ident).join(', ');
-  const rows: Row[] = picked.rows.length
-    ? await ctx.source.query(`select ${cols} from ${sourceName(step)} where ${ident(step.source.key)}::text = any($1::text[])`, [picked.rows.map((r) => r.k)])
-    : [];
+  const sourceKeys = keyCols(step.source.key);
+  const cols = [...new Set([...sourceKeys, ...step.source.columns])].map(ident).join(', ');
+  const among = sourceKeyIn(sourceKeys, picked.rows.map((r) => r.k));
+  const rows: Row[] = picked.rows.length ? await ctx.source.query(`select ${cols} from ${sourceName(step)} where ${among.sql}`, among.params) : [];
   const expected: Row[] = [];
   let skipped = 0;
   for (const r of rows) {
@@ -202,12 +213,12 @@ export async function sampleCheck(db: Db, runId: number, app: string, step: Copy
     return { kind: 'sample', status: picked.rows.length ? 'warn' : 'pass', message: picked.rows.length ? `None of the ${picked.rows.length} sampled rows could be compared (changed in the source since the copy).` : 'No copied rows to sample.' };
   }
   const want = (await db.execute<{ j: Row }>(populated(t, expected))).rows.map((r) => r.j);
-  const keys = expected.map((r) => r[t.key]);
-  const have = (await db.execute<{ j: Row }>(sql`select to_jsonb(x) as j from ${sql.raw(t.name)} x where ${sql.raw(ident(t.key))} = any(${keyArray(t, keys)})`)).rows.map((r) => r.j);
-  const byKey = new Map(have.map((r) => [String(r[t.key]), r]));
+  const keys = expected.map((r) => targetKeyText(t, r));
+  const have = (await db.execute<{ j: Row }>(sql`select to_jsonb(x) as j from ${sql.raw(t.name)} x where ${targetKeyIn(t, keys)}`)).rows.map((r) => r.j);
+  const byKey = new Map(have.map((r) => [targetKeyText(t, r), r]));
   const problems: Array<{ key: string; field?: string; expected?: unknown; found?: unknown; missing?: boolean }> = [];
   want.forEach((w, i) => {
-    const k = String(w[t.key]);
+    const k = targetKeyText(t, w);
     const got = byKey.get(k);
     if (!got) {
       problems.push({ key: k, missing: true });

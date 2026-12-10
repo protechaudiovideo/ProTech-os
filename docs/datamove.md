@@ -43,6 +43,15 @@ const copier: Copier = {
   the target column types by Postgres (`jsonb_populate_recordset`). Returning a column the target lacks, or no key,
   fails the step as a copier bug.
 - Register the copier in `server/datamove/registry.ts`. Steps run in order (parents before children).
+- `source.key` is the primary key (or another unique, never-null column). A table with no id column, whose rows
+  are identified only by a unique pair, uses a **composite key**: `key: ['package_id', 'project_item_id']`
+  (Projects' `package_item_links` and `package_sync_state`, Rack Builder's `favorites`). Batches are then keyset-paginated on the tuple (`(a, b) > ($1, $2)`), the
+  cursor, `copied_rows` and skipped keys hold the pair as a JSON array of text (`["pkg-1","item-9"]`), rows are
+  upserted `on conflict (a, b)`, and the count, extra, conflict and sample checks look rows up by the pair.
+  `targetKey` defaults to the same columns; the target needs a unique index on exactly those columns, and the
+  key columns must never be null. A composite key's values may change on the way (Rack Builder `favorites`: the
+  user id becomes the ProTech OS user's); the count check then finds each row by the key it was copied under
+  (`copied_rows`). `seeded` needs a single-column key. Single-column keys work exactly as before.
 - `seeded: { match, where }` is for rows ProTech OS seeds from the same app data **under its own ids** (Rack Builder's
   starter devices, unique by manufacturer + model; Auto SMS's single settings row with `match: []`). Before a batch is
   written, a target row the copy did not write that satisfies `where` (SQL on the target columns: how a seeded row
@@ -51,7 +60,6 @@ const copier: Copier = {
   rejected (a conflicts failure). Same-id seeded rows use `replaceSeeded` instead.
 - `serialColumns` names serial columns other than the key whose sequences must stay ahead of the copied values
   (Sign's audit `sequence`, which orders each hash chain).
-- Composite keys are not supported: use a single unique, never-null column as `source.key`.
 
 ## Helpers
 
@@ -63,6 +71,7 @@ const copier: Copier = {
 | `ctx.customer({ email, phone, name, address1 }, { key, label, what, ref })` | step context | Customer id via `server/crm/matching.ts` (email, phone, name + address), or null; listed with the reason and candidates |
 | `ctx.lookupPerson(email)` | step context | The same lookup without listing a miss: to decide whether a parent row was copied |
 | `skip(reason)`, `pick(row, cols)` | `types.ts` | Leave a row out (counted per reason); copy columns unchanged |
+| `keyCols(key)`, `keyText(row, cols)` | `keys.ts` | A step's key column(s); a row's key in the text form the bookkeeping uses (e.g. for a `ref`) |
 | `utcColumns(ctx, table)`, `asUtc(row, cols)` | `copiers/common.ts` | Source `timestamp without time zone` columns (the apps wrote UTC), marked "+00" so the target's time zone can't shift them |
 | `storageKey(path, prefix)` | `copiers/common.ts` | Replit object path `/objects/<rest>` → ProTech OS storage key `<prefix>/<rest>` (the file import writes the same key) |
 | `personFor`, `hasPerson` | `copiers/common.ts` | ProTech OS user for an app user id (listed if missing), or a silent check |
@@ -72,7 +81,7 @@ const copier: Copier = {
 - **Start** (Admin → Data move, or `scripts/datamove.ts`) queues a run with one row per step. The `datamove-worker` job
   (every minute) takes the lease, continues the oldest active run and stops itself after ~240 s; the next tick resumes
   from each step's cursor. Each batch's rows, its bookkeeping and the cursor commit in one transaction.
-- Per step: columns check at the start; keyset batches on `source.key`; then the checks: **count** (source total,
+- Per step: columns check at the start; keyset batches on `source.key` (one column or a tuple); then the checks: **count** (source total,
   planned exclusions, skipped by reason, how many ProTech OS has), **extra** (target rows not from the source),
   **money** (sums of the copied rows, plus money in rows not copied), **conflicts** (ids or unique values already used
   in ProTech OS: always a failure), **sample** (N random copied rows read again, transformed again, and compared field
@@ -108,6 +117,7 @@ Try it locally:
       `clicksend_*`), planned exclusion (SMS-067 demo events), and data rule (ProTrack duplicate tracking numbers).
 - [ ] Every source table is either a step or in `ignoredTables` with the reason.
 - [ ] Every source column is in `columns` or `ignore` (password hashes, tokens, Replit-only fields).
+- [ ] A table without an id column is copied on its unique columns (`key: ['a', 'b']`), not left out.
 - [ ] People are mapped by email with `ctx.person`; customers with `ctx.customer`; nothing is guessed.
 - [ ] Parents before children; foreign keys to unmatched parents are skipped with a reason, not left dangling.
 - [ ] Money columns are listed in `money` (with `scale` if units change).
