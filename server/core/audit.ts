@@ -28,9 +28,9 @@ export function redact(value: unknown): unknown {
 export async function audit(db: Db, req: Request | null, entry: AuditEntry) {
   const p = req?.principal;
   await db.insert(auditLog).values({
-    actorUserId: p?.userId ?? null,
-    actorKind: p ? (p.via === 'token' ? 'bot' : 'user') : 'system',
-    actorLabel: p ? (p.via === 'token' ? `${p.name} (token: ${p.tokenName})` : p.name) : 'System',
+    actorUserId: p?.via === 'device' ? null : (p?.userId ?? null),
+    actorKind: p ? (p.via === 'token' ? 'bot' : p.via === 'device' ? 'device' : 'user') : 'system',
+    actorLabel: p ? (p.via === 'token' ? `${p.name} (token: ${p.tokenName})` : p.via === 'device' ? `${p.name} (screen)` : p.name) : 'System',
     module: entry.module,
     action: entry.action,
     entity: entry.entity,

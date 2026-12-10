@@ -84,7 +84,7 @@ export function proposalsRoutes(): Router {
         tenantId,
         displayName: p.name,
         email: p.email,
-        via: p.via,
+        via: p.via === 'token' ? 'token' : 'session', // a Mission Control screen never reaches Proposals (deviceGuard)
         // 'owner' opens Fieldline's browser endpoints, 'agent' its agent tools; the module level above decides
         // what this person may do.
         scopes: ['owner', 'agent'],

@@ -7,10 +7,11 @@ import { sha256 } from '../lib/crypto';
 import { forbidden, unauthorized } from '../lib/http';
 import { loadPrincipal } from '../access/permissions';
 import { readSession } from './sessions';
+import { readDeviceSession } from '../missioncontrol/devices';
 
 export const TOKEN_PREFIX = 'ptos_';
 
-/** Sets req.principal from a session cookie or a bot bearer token. Never rejects by itself. */
+/** Sets req.principal from a session cookie, a bot bearer token or a Mission Control device cookie. Never rejects by itself. */
 export function authenticate(db: Db): RequestHandler {
   return async (req, res, next) => {
     try {
@@ -46,6 +47,11 @@ export function authenticate(db: Db): RequestHandler {
         req.sessionId = s.id;
         const p = await loadPrincipal(db, s.userId, 'session');
         if (p) req.principal = p;
+      }
+      // A Mission Control screen (D-30b) signs in with its own device cookie; a person's session wins.
+      if (!req.principal) {
+        const d = await readDeviceSession(db, req, res);
+        if (d) req.principal = d;
       }
       next();
     } catch (err) {
