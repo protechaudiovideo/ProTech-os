@@ -161,6 +161,11 @@ The rebuilt Account Balances logs in to Snap AV, Snap One and Origin the way the
 
 Use the same logins the Replit app uses (they're in its Replit Secrets). The Replit app keeps running; both logging in to the same account should be fine, but if a site starts asking for a verification code, ProTech OS will show "verification needed" instead of retrying, so the account is never locked. **Paying invoices stays switched off** until you say so.
 
+### 23. Phase 6 (data move): what I'll need from you (**you only**, no rush)
+I'm building the copy tooling now (`docs/phase-6-plan.md`), tested on local copies. To rehearse it on real data:
+- **a.** In Vercel → protech-os → Environment Variables, **Preview only**, add each Replit app's production database address (from each app's Replit Secrets, `DATABASE_URL`): `SRC_PROJECTS_DATABASE_URL`, `SRC_PROTRACK_DATABASE_URL`, `SRC_INVENTORY_DATABASE_URL`, `SRC_TIMECLOCK_DATABASE_URL`, `SRC_AUTOSMS_DATABASE_URL`, `SRC_RACKBUILDER_DATABASE_URL`, `SRC_ORIGIN_DATABASE_URL`, `SRC_KGEAR_DATABASE_URL`, `SRC_SIGN_DATABASE_URL`, `SRC_MISSIONCONTROL_DATABASE_URL`. (Intake and Account Balances have no data to copy.) The copy only ever reads them.
+- **b. Files** (photos, signed PDFs, uploads): Replit's file storage can't be read from outside Replit. I'll write a small export step for this; the open question is who runs it in each Replit app's shell. It reads files only and changes nothing in the app.
+
 ## Done
 - Item 14 (Dec 9): Mission Control sign-in, yes to all (D-30): ProTech OS login, a revocable device link for a TV, GrokBot pushes the same way with a bot token.
 - Item 12 (Dec 9): option B. The Replit snapshots run locally on scratch databases for the side-by-side screenshots (`docs/parity/`).
