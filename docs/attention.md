@@ -8,7 +8,7 @@ A running list, newest last. Each item says whether GrokBot can do it. Items tha
 
 **To make the balances work I need your logins in Vercel (item 22).** Everything else below is open but not blocking.
 
-Item 18a is done (D-34). Secrets only you can add, whenever you're ready: `DATA_ENCRYPTION_KEY` (items 6 and 22), `RESEND_API_KEY` (item 7), `OPENAI_API_KEY` (items 8i, 11e).
+Item 18a is done (D-34). For the end: `docs/go-live.md` (every production setting and switch, and what starts running) and `docs/grokbot-switch.md` (how GrokBot and Gavin move to one ProTech OS address and token). Secrets only you can add, whenever you're ready: `DATA_ENCRYPTION_KEY` (items 6 and 22), `RESEND_API_KEY` (item 7), `OPENAI_API_KEY` (items 8i, 11e).
 
 ## Open
 
