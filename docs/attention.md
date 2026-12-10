@@ -8,7 +8,7 @@ A running list, newest last. Each item says whether GrokBot can do it. Items tha
 
 **To make the balances work I need your logins in Vercel (item 22).** Everything else below is open but not blocking.
 
-Secrets only you can add, whenever you're ready: `DATA_ENCRYPTION_KEY` (items 6 and 22), `RESEND_API_KEY` (item 7), `OPENAI_API_KEY` (items 8i, 11e).
+Item 18a is done (D-34). Secrets only you can add, whenever you're ready: `DATA_ENCRYPTION_KEY` (items 6 and 22), `RESEND_API_KEY` (item 7), `OPENAI_API_KEY` (items 8i, 11e).
 
 ## Open
 
@@ -123,9 +123,9 @@ Rack Builder runs inside ProTech OS at **Rack Builder**, ported exactly as it is
 - **Bugs also in the Replit app, kept for the rework:** adding a duplicate maker + model gives a confusing error; on the Standards page, the group order says "top to bottom" but the rule reads it bottom to top.
 - **Phase 6:** its files copy from Replit storage into ProTech OS file storage in the final data move.
 
-### 18. Timeclock is in: one decision on payroll access (Phase 4)
+### 18. Timeclock is in (Phase 4)
 Timeclock runs inside ProTech OS at **Timeclock**. Your rules are built: Reports use the QuickBooks Sunday–Saturday period, and there is one overtime rule everywhere (over 40 hours in a Sunday–Saturday week, after drive time). Slack alerts are now ProTech OS notifications. All 17 audit fixes you picked are in.
-- **a. Decision: Project Managers and payroll.** In ProTech OS, Project Managers have Timeclock **manage**, which acts as the app's admin, so they would see payroll, paychecks and Wise. In the Replit app, project managers could edit everyone's time but **not** payroll. My recommendation: set Project Manager to Timeclock **edit**, and mark those people "Project Manager" on the Timeclock Users page. That keeps the app's split, so only Admin sees payroll. Want that?
+- **a. Done (Dec 10, D-34):** Project Managers have Timeclock edit: Reports and everyone's time, but only Admin sees payroll, paychecks and Wise. Nothing to set on the Users page; it's automatic. **Note:** GrokBot's token must belong to an Admin for its Timeclock tools (payroll, users) to work.
 - **b. Defaults:** settings like reminder times and drive allowance are now company-wide, not stored on one admin's account. Only admins can delete time entries. Technicians see approved and rejected requests from the last 30 days, and are told when a request is rejected. Bot edits stay locked once a paycheck covers the period; web edits don't (as today).
 - **c. Off until you switch it on:** the automatic Wise send is disabled (it also had a bug that would have paid total minus the fee). Google Calendar's 7 AM digest says "not connected". Wise status and quotes need `WISE_API_TOKEN`, and address search needs `GOOGLE_PLACES_API_KEY` (both **you only**).
 - **d. Bug also in the Replit app:** "Record a Day" drops the address typed in the form. Fix it?

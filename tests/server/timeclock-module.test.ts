@@ -46,7 +46,11 @@ describe('Timeclock module', () => {
     expect(me.body.password).toBeUndefined();
     expect((await db.select().from(workers)).length).toBe(1);
 
-    expect((await (await loggedIn('pm@example.com')).get('/api/timeclock/auth/me')).body.role).toBe('admin'); // manage
+    // Project Managers have Timeclock edit (D-34): the app's project_manager role, everyone's time but no payroll.
+    const pm = await loggedIn('pm@example.com');
+    expect((await pm.get('/api/timeclock/auth/me')).body.role).toBe('project_manager');
+    expect((await pm.get('/api/timeclock/admin/time-entries')).status).toBe(200);
+    expect((await pm.get('/api/timeclock/admin/paychecks')).status).toBe(403);
     expect((await (await loggedIn('va@example.com')).get('/api/timeclock/auth/me')).body.role).toBe('technician'); // edit
     expect((await (await loggedIn('admin@example.com')).get('/api/timeclock/auth/me')).body.role).toBe('admin');
 
@@ -348,7 +352,7 @@ describe('Timeclock module', () => {
 
   it('offers the app’s tools as timeclock_* to bot tokens; dates are ISO, managers only (A-TCK-04, A-TCK-17)', async () => {
     await createUser({ email: 'admin@example.com', role: 'admin' });
-    const bot = await createUser({ email: 'grok@example.com', role: 'project_manager', name: 'GrokBot' }); // Timeclock manage
+    const bot = await createUser({ email: 'grok@example.com', role: 'admin', name: 'GrokBot' }); // Timeclock manage (Project Managers have edit since D-34)
     const techBot = await createUser({ email: 'gavin@example.com', role: 'technician', name: 'Gavin' });
     const admin = await loggedIn('admin@example.com');
     const mint = async (userId: string, scopes: string[]) => (await admin.post('/api/admin/tokens').send({ name: 'Bot', userId, scopes })).body.token as string;

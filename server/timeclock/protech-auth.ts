@@ -11,7 +11,7 @@
 //     (Reports and adjusting anyone's time, TCK-004). A stored "admin" without manage acts as a technician.
 //   - view only reads: the bridge (index.ts) lets only GET requests through for view.
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { users as coreUsers } from "@shared/schema";
+import { roles as coreRoles, users as coreUsers } from "@shared/schema";
 import { users, type User } from "@shared/schema/timeclock";
 import type { Principal } from "../access/permissions";
 import { loadPrincipal } from "../access/permissions";
@@ -38,8 +38,18 @@ async function uniqueUsername(base: string): Promise<string> {
   }
 }
 
+/**
+ * A new worker's Timeclock role: admin with manage; "project_manager" for the built-in Project Manager role (Timeclock
+ * edit since D-34: Reports and anyone's time, no payroll, as in the app); otherwise technician.
+ */
+async function newWorkerRole(p: Pick<Principal, "access" | "roleId">): Promise<TimeclockRole> {
+  if (p.access.timeclock === "manage") return "admin";
+  const [role] = await db.select({ key: coreRoles.key, builtIn: coreRoles.isBuiltIn }).from(coreRoles).where(eq(coreRoles.id, p.roleId));
+  return role?.key === "project_manager" && role.builtIn ? "project_manager" : "technician";
+}
+
 /** The worker row for a ProTech OS person: linked, then matched by email, then created. */
-export async function workerForPrincipal(p: Pick<Principal, "userId" | "name" | "email" | "access">): Promise<User> {
+export async function workerForPrincipal(p: Pick<Principal, "userId" | "name" | "email" | "access" | "roleId">): Promise<User> {
   const [linked] = await db.select().from(users).where(eq(users.coreUserId, p.userId));
   if (linked) return linked;
   const email = p.email.toLowerCase();
@@ -54,7 +64,7 @@ export async function workerForPrincipal(p: Pick<Principal, "userId" | "name" | 
   const [created] = await db.insert(users).values({
     username: await uniqueUsername(email.split("@")[0] ?? "worker"),
     email, firstName, lastName, displayName: p.name,
-    role: p.access.timeclock === "manage" ? "admin" : "technician",
+    role: await newWorkerRole(p),
     employmentType: "employee", loginEnabled: true, password: null, coreUserId: p.userId,
   }).onConflictDoNothing().returning();
   if (created) return created;

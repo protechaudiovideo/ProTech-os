@@ -791,15 +791,15 @@ Tests:
 
 | ProTech OS Timeclock level | Acts in the app as | Built-in roles at this level |
 | --- | --- | --- |
-| manage | admin: everyone's time, approvals, projects, workers, settings, payroll and Wise | Admin, **Project Manager** |
-| edit | the worker's own Timeclock role. By default that is technician (own time and requests). An admin can set it on the Timeclock Users page to `manager` (remote-only clock-in, TCK-012) or `project_manager` (Reports, and editing anyone's time, TCK-004) | Technician, Virtual Assistant |
+| manage | admin: everyone's time, approvals, projects, workers, settings, payroll and Wise | Admin |
+| edit | the worker's own Timeclock role. By default that is technician (own time and requests). An admin can set it on the Timeclock Users page to `manager` (remote-only clock-in, TCK-012) or `project_manager` (Reports, and editing anyone's time, TCK-004). A person with the built-in Project Manager role gets `project_manager` automatically | Project Manager (D-34), Technician, Virtual Assistant |
 | view | read only (GET requests) | none |
 
-**Flag for Ben:** the built-in ProTech OS Project Manager role has Timeclock **manage**. A ProTech OS Project Manager
-therefore gets the app's admin powers, including payroll, paychecks and Wise, which the app's `project_manager` role
-did not have. To keep the app's split, set Project Manager's Timeclock level to **edit** and choose "Project Manager"
-for those people on the Timeclock Users page. The Virtual Assistant (Timeclock edit) acts as a technician unless set to
-"Manager" (remote-only) on the Users page.
+**Ben, Dec 10 (D-34):** Project Managers have Timeclock **edit**, so only Admin sees payroll, paychecks and Wise, as in
+the app. They act as the app's `project_manager` (set automatically for the built-in Project Manager role; migration
+0019 moved existing rows). The Virtual Assistant (Timeclock edit) acts as a technician unless set to "Manager"
+(remote-only) on the Users page. Bot tokens that use the `timeclock_*` admin tools need a user with Timeclock manage
+(Admin).
 
 ### Changed to fit ProTech OS
 

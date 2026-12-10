@@ -134,6 +134,13 @@
       "when": 1796862663505,
       "tag": "0018_protrack",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796875163509,
+      "tag": "0019_project_manager_timeclock_edit",
+      "breakpoints": true
     }
   ]
 }

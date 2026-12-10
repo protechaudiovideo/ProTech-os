@@ -72,7 +72,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     isAdmin: false,
     permissions: {
       crm: 'edit', proposals: 'edit', sign: 'edit', intake: 'edit', projects: 'manage', inventory: 'edit',
-      protrack: 'edit', autosms: 'edit', timeclock: 'manage', missioncontrol: 'none', rackbuilder: 'edit',
+      protrack: 'edit', autosms: 'edit', timeclock: 'edit', missioncontrol: 'none', rackbuilder: 'edit',
       origin: 'edit', kgear: 'edit', balances: 'none',
     },
   },

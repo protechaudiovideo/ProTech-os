@@ -15,7 +15,7 @@ matches the Replit app side by side, and role access is tested.
 | KGEAR Calculator (33 features) | KGEAR | Admin manage; Project Manager and Technician edit (D-31) | **Done**: every feature mapped (`docs/features/kgear-calculator.md`); the calculator engine is the app's, byte for byte | **Done**: same result (3 amps, 25 speakers, 9.6 kW) |
 | Origin Calculator (82) | Origin | Admin manage; Project Manager edit; Technician view | **Done**: every feature mapped (`docs/features/origin-calculator.md`); the engine matches the app on 138 saved projects | **Done**: same rack and price |
 | Rack Builder (113) | Rack Builder | Admin manage; Project Manager edit; Technician view | **Done**: every feature mapped; the app's own six test files are ported (`docs/features/rack-builder.md`) | **Done**: matches |
-| Timeclock (110) | Timeclock | Admin manage; Project Manager manage (see item 18a); Technician and VA edit | **Done**: every feature mapped; the app's own server and browser tests are ported (`docs/features/timeclock.md`) | **Done**: same totals; Sunday–Saturday weeks (D-06/D-12) |
+| Timeclock (110) | Timeclock | Admin manage; Project Manager, Technician and VA edit (Project Manager changed from manage on Dec 10, D-34) | **Done**: every feature mapped; the app's own server and browser tests are ported (`docs/features/timeclock.md`) | **Done**: same totals; Sunday–Saturday weeks (D-06/D-12) |
 | Auto SMS (67) | Auto SMS | Admin manage; Project Manager and VA edit; Technician none | **Done**: every feature mapped (`docs/features/auto-sms.md`) | **Done** |
 | Mission Control (49) | Mission Control | Admin only (D-30) | **Done**: every feature mapped; the app's 82 tests are ported (`docs/features/mission-control.md`) | **Done**, including the TV layout at 1920×1080 |
 | ProTrack (117) | ProTrack | Admin manage; Project Manager and Technician edit; VA view | **Done**: every feature mapped (`docs/features/protrack.md`) | **Done** |
@@ -69,5 +69,4 @@ ring on the clicked tab (as Projects did in Phase 3).
 ## What needs you
 
 - **Sign-off on Phase 4.** Then Phase 5 starts (plan §6).
-- **Item 18a** (decision): Project Managers to Timeclock edit, so only Admin sees payroll. Recommended.
 - Items 15–21: defaults that are fine unless you want changes, and the keys only you can add.

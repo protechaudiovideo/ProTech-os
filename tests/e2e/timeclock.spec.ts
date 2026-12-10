@@ -108,7 +108,7 @@ test('a time-change request is approved by an admin; Reports use the QuickBooks 
   expect(label).toMatch(/^Sun, .* — Sat, /);
 });
 
-test('roles: the virtual assistant clocks their own time only; admin pages stay closed', async ({ page }) => {
+test('roles: the virtual assistant clocks their own time only; project managers get Reports but not payroll (D-34)', async ({ page }) => {
   await login(page, 'va@e2e.test'); // Timeclock edit → technician
   await page.goto('/timeclock');
   await expect(page.getByTestId('card-clock-in').or(page.getByTestId('card-clock-out'))).toBeVisible();
@@ -118,8 +118,18 @@ test('roles: the virtual assistant clocks their own time only; admin pages stay 
   await expect(page).toHaveURL(/\/timeclock\/?$/);
   expect((await api(page, 'GET', '/admin/users')).status).toBe(403);
 
+  // Project Managers (Timeclock edit, D-34): the app's project_manager role, Reports and everyone's time, no payroll.
   await page.context().clearCookies();
-  await login(page, 'pm@e2e.test'); // Timeclock manage → admin
+  await login(page, 'pm@e2e.test');
+  await page.goto('/timeclock');
+  await expect(page.getByTestId('nav-reports')).toBeVisible();
+  expect((await api(page, 'GET', '/admin/time-entries')).status).toBe(200);
+  expect((await api(page, 'GET', '/admin/paychecks')).status).toBe(403);
+  await page.goto('/timeclock/admin/paychecks');
+  await expect(page).toHaveURL(/\/timeclock\/?$/);
+
+  await page.context().clearCookies();
+  await login(page, 'admin@e2e.test'); // Timeclock manage → admin
   await page.goto('/timeclock/admin/users');
   await expect(page.getByText('Terry Tech').filter({ visible: true }).first()).toBeVisible();
   await page.goto('/timeclock/calendar');
