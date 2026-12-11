@@ -18,6 +18,18 @@ The first rehearsal copy ran on the preview build of 1c13a12 (Dec 11). It used t
 
 Every table's row count, money totals and sampled rows matched the source wherever a check ran.
 
+## After the fixes (build of 7ce710b, Dec 11)
+
+| App | Checks | Left to look at |
+|---|---|---|
+| Sign (run 12) | 29 pass, 0 warn | none |
+| ProTrack (run 13) | 25 pass, 1 warn | 5 people unmatched |
+| Projects (run 11) | 58 pass, 1 warn | 5 people; customers unmatched down from 27 to **2** |
+| Timeclock (run 10) | 41 pass, 1 warn | 5 people; 52 of 65 project client names for review (see note) |
+| Inventory, Rack Builder, Origin, Auto SMS, Mission Control | unchanged | as in the first table |
+
+Note on Timeclock: its projects have no customer link, so nothing is stored from this match. The client names are only listed for review on Admin → Data move. They match a customer only by name plus the same address (the matching rule, D-22). Many Timeclock projects have a job name or no address, so they stay on the list. No data is lost.
+
 ## What the warnings were, and what happened
 
 1. **Unmatched customers (Projects 27, Timeclock 65).** The rehearsal database had no CRM customers yet, because the D-Tools import had never run there. **Fixed (Dec 11):** the rehearsal build now runs the D-Tools import once (read only). It ran on the build of 40c985a: 437 customers, 53 projects and 924 products. Projects and Timeclock were then copied again (runs 11 and 10). Customers that still don't match go on the review list; the next build's report shows how many.
