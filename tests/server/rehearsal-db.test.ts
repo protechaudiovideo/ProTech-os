@@ -1,7 +1,7 @@
 // The Phase 6 rehearsal database switch (server/platform/rehearsal-db.ts).
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { pickDatabaseUrl, prepareRehearsalDatabase, usesRehearsalDatabase } from '../../server/platform/rehearsal-db';
+import { copyAccountsFromMain, pickDatabaseUrl, prepareRehearsalDatabase, usesRehearsalDatabase } from '../../server/platform/rehearsal-db';
 
 describe('which database a process uses', () => {
   it('a preview with REHEARSAL_DATABASE_URL uses it; production and everything else keep DATABASE_URL', () => {
@@ -67,4 +67,59 @@ describe('preparing a schema-only rehearsal branch', () => {
     expect(await prepareRehearsalDatabase(pool)).toMatchObject({ action: 'none', reason: 'migration history present (1)' });
     expect((await pool.query(`select count(*)::int as n from pg_tables where schemaname in ('core','kgear')`)).rows[0].n).toBe(2);
   });
+});
+
+describe('bringing the ProTech OS accounts across to the rehearsal database', () => {
+  it('copies roles, module levels, users and overrides from main (read-only); people keep their passwords', async () => {
+    const { migrate } = await import('drizzle-orm/node-postgres/migrator');
+    const { drizzle } = await import('drizzle-orm/node-postgres');
+    const { eq, sql } = await import('drizzle-orm');
+    const { db, createUser, resetDb } = await import('./helpers');
+    const { rolePermissions, roles, userPermissionOverrides } = await import('@shared/schema');
+    const { ensureBuiltInRoles } = await import('../../server/core/seed');
+    const { openSource } = await import('../../server/datamove/source');
+    const { verifyPassword } = await import('../../server/auth/password');
+
+    // "Main": the test database with an admin, a technician, a changed role level and a per-user override.
+    await resetDb();
+    const ben = await createUser({ email: 'ben@protech.example', role: 'admin', password: 'ben password 123' });
+    const tech = await createUser({ email: 'tess@protech.example', role: 'technician' });
+    const [techRole] = await db.select().from(roles).where(eq(roles.key, 'technician'));
+    await db.update(rolePermissions).set({ level: 'view' }).where(sql`${rolePermissions.roleId} = ${techRole!.id} and ${rolePermissions.module} = 'kgear'`);
+    await db.insert(userPermissionOverrides).values({ userId: tech.id, module: 'inventory', level: 'edit' });
+
+    // "Rehearsal": an empty database with the schema and built-in roles, as a fresh preview build leaves it.
+    const adminUrl = new URL(process.env.TEST_DATABASE_URL ?? 'postgres://postgres@127.0.0.1:54329/protech_os_test');
+    const name = 'rehearsal_accounts_test';
+    const admin = new pg.Client({ connectionString: adminUrl.toString() });
+    await admin.connect();
+    await admin.query(`drop database if exists ${name}`);
+    await admin.query(`create database ${name}`);
+    const url = new URL(adminUrl); url.pathname = `/${name}`;
+    const pool = new pg.Pool({ connectionString: url.toString() });
+    try {
+      const rdb = drizzle(pool);
+      await migrate(rdb, { migrationsFolder: 'migrations', migrationsSchema: 'drizzle' });
+      await ensureBuiltInRoles(drizzle(pool, { schema: await import('@shared/schema') }) as never);
+
+      const main = await openSource(adminUrl.toString());
+      try {
+        expect(await copyAccountsFromMain(main, pool)).toEqual({ users: 2, roles: 0 });
+        expect(await copyAccountsFromMain(main, pool)).toBeNull(); // only while the rehearsal database has no users
+      } finally {
+        await main.close();
+      }
+
+      const rows = (await pool.query(`select u.id::text, u.email, u.password_hash, r.key from core.users u join core.roles r on r.id = u.role_id order by u.email`)).rows;
+      expect(rows.map((r) => [r.id, r.email, r.key])).toEqual([[ben.id, 'ben@protech.example', 'admin'], [tech.id, 'tess@protech.example', 'technician']]);
+      expect(await verifyPassword(rows[0].password_hash, 'ben password 123')).toBe(true);
+      const level = (await pool.query(`select p.level::text from core.role_permissions p join core.roles r on r.id = p.role_id where r.key = 'technician' and p.module = 'kgear'`)).rows[0];
+      expect(level.level).toBe('view');
+      expect((await pool.query(`select module, level::text from core.user_permission_overrides`)).rows).toEqual([{ module: 'inventory', level: 'edit' }]);
+    } finally {
+      await pool.end();
+      await admin.query(`drop database if exists ${name}`);
+      await admin.end();
+    }
+  }, 120_000);
 });

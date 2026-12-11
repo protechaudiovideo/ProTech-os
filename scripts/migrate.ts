@@ -2,7 +2,8 @@
 // deployments; production migrations only run when ALLOW_PRODUCTION_MIGRATIONS=true.
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { closeDb, getDb, getPool } from '../server/db';
-import { prepareRehearsalDatabase, usesRehearsalDatabase } from '../server/platform/rehearsal-db';
+import { copyAccountsFromMain, prepareRehearsalDatabase, usesRehearsalDatabase } from '../server/platform/rehearsal-db';
+import { openSource } from '../server/datamove/source';
 import { ensureBuiltInRoles } from '../server/core/seed';
 
 if (usesRehearsalDatabase()) {
@@ -14,5 +15,17 @@ if (usesRehearsalDatabase()) {
 const db = getDb();
 await migrate(db, { migrationsFolder: 'migrations', migrationsSchema: 'drizzle' });
 await ensureBuiltInRoles(db);
+if (usesRehearsalDatabase() && process.env.DATABASE_URL) {
+  // Bring the ProTech OS accounts across from the main database (read-only), so nobody re-creates them.
+  const main = await openSource(process.env.DATABASE_URL);
+  try {
+    const copied = await copyAccountsFromMain(main, getPool());
+    console.log(copied ? `Rehearsal database: brought across ${copied.users} account(s) and ${copied.roles} custom role(s) from the main database.` : 'Rehearsal database: accounts already there.');
+  } catch (err) {
+    console.error(`Rehearsal database: could not bring accounts across (${err instanceof Error ? err.message : String(err)}); use /setup instead.`);
+  } finally {
+    await main.close();
+  }
+}
 await closeDb();
 console.log('Migrations applied.');

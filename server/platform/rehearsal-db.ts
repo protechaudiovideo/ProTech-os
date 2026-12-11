@@ -57,3 +57,66 @@ export async function prepareRehearsalDatabase(pool: Pick<pg.Pool, 'query'>): Pr
   await pool.query(drop);
   return { action: 'cleared', schemas: present, tables: tables.length };
 }
+
+export interface AccountSource {
+  query<R extends pg.QueryResultRow = Record<string, unknown>>(text: string, params?: unknown[]): Promise<R[]>;
+}
+
+/**
+ * The rehearsal database starts with no ProTech OS accounts. So nobody has to set up an admin and re-invite the team,
+ * a rehearsal preview build brings across the accounts that exist on the main database: roles (matched by key;
+ * custom roles copied), their module levels, users (same ids, emails, names, password hashes and Google links) and
+ * per-user overrides. Main is only read. Runs only while the rehearsal database has no users; never in production.
+ */
+export async function copyAccountsFromMain(main: AccountSource, pool: Pick<pg.Pool, 'connect'>): Promise<{ users: number; roles: number } | null> {
+  const rehearsal = await pool.connect(); // one connection: the copy is one transaction
+  try {
+    return await copyAccounts(main, rehearsal);
+  } finally {
+    rehearsal.release();
+  }
+}
+
+async function copyAccounts(main: AccountSource, rehearsal: pg.PoolClient): Promise<{ users: number; roles: number } | null> {
+  const [{ n }] = (await rehearsal.query<{ n: number }>('select count(*)::int as n from core.users')).rows;
+  if (n > 0) return null;
+  const mainRoles = await main.query<{ id: string; key: string; name: string; is_admin: boolean; is_built_in: boolean }>(
+    'select id::text, key, name, is_admin, is_built_in from core.roles');
+  const perms = await main.query<{ role_id: string; module: string; level: string }>('select role_id::text, module, level::text from core.role_permissions');
+  const users = await main.query<{ id: string; email: string; name: string; password_hash: string | null; google_sub: string | null; role_id: string; is_active: boolean; created_at: string }>(
+    'select id::text, email, name, password_hash, google_sub, role_id::text, is_active, created_at::text from core.users');
+  const overrides = await main.query<{ user_id: string; module: string; level: string }>('select user_id::text, module, level::text from core.user_permission_overrides');
+  if (!users.length) return { users: 0, roles: 0 };
+
+  const roleId = new Map<string, string>();
+  let rolesCopied = 0;
+  await rehearsal.query('begin');
+  try {
+    for (const r of mainRoles) {
+      const existing = (await rehearsal.query<{ id: string }>('select id::text from core.roles where key = $1', [r.key])).rows[0];
+      if (existing) { roleId.set(r.id, existing.id); continue; }
+      await rehearsal.query('insert into core.roles (id, key, name, is_admin, is_built_in) values ($1, $2, $3, $4, $5)', [r.id, r.key, r.name, r.is_admin, r.is_built_in]);
+      roleId.set(r.id, r.id);
+      rolesCopied++;
+    }
+    // Module levels as they are on main (an admin may have changed the built-in ones).
+    for (const p of perms) {
+      const target = roleId.get(p.role_id);
+      if (!target) continue;
+      await rehearsal.query(`insert into core.role_permissions (role_id, module, level) values ($1, $2, $3::core.access_level)
+        on conflict (role_id, module) do update set level = excluded.level`, [target, p.module, p.level]);
+    }
+    for (const u of users) {
+      await rehearsal.query(`insert into core.users (id, email, name, password_hash, google_sub, role_id, is_active, created_at)
+        values ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz)`, [u.id, u.email, u.name, u.password_hash, u.google_sub, roleId.get(u.role_id), u.is_active, u.created_at]);
+    }
+    for (const o of overrides) {
+      await rehearsal.query('insert into core.user_permission_overrides (user_id, module, level) values ($1, $2, $3::core.access_level)', [o.user_id, o.module, o.level]);
+    }
+    await rehearsal.query('commit');
+  } catch (err) {
+    await rehearsal.query('rollback');
+    throw err;
+  }
+  return { users: users.length, roles: rolesCopied };
+}
