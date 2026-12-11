@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { datamoveRuns, kgearProjects } from '@shared/schema';
 import { createUser, db, loggedIn, resetDb } from '../helpers';
-import { runFirstRehearsalCopy } from '../../../server/datamove/rehearsal-build';
+import { logRehearsalReport, runFirstRehearsalCopy } from '../../../server/datamove/rehearsal-build';
 import { startRun } from '../../../server/datamove/runner';
 import { createSourceDb, dropSourceDb } from './source-db';
 
@@ -37,6 +37,13 @@ describe('the first rehearsal copy at build time', () => {
     expect(lines[0]).toMatch(/^starting KGEAR/);
     expect(lines[0]).toContain('SRC_PROJECTS_DATABASE_URL'); // the ones not set are named, never their values
     expect(lines.at(-1)).toBe('kgear: done');
+    // The build-log report: counts and checks, never the unmatched people's names or emails.
+    const report: string[] = [];
+    await logRehearsalReport(db, (m) => report.push(m));
+    expect(report[0]).toBe('== kgear (run 1): done');
+    expect(report.some((l) => /^ {3}projects: done, read \d+, written \d+/.test(l))).toBe(true);
+    expect(report.some((l) => /^ {3}checks: \d+ pass, \d+ warn, \d+ fail$/.test(l))).toBe(true);
+    expect(report.join('\n')).not.toMatch(/@/);
     // Later builds leave it alone: Admin → Data move runs it again.
     expect(await runFirstRehearsalCopy(db, { log: () => undefined })).toBe('skipped');
     expect(await db.$count(datamoveRuns)).toBe(1);

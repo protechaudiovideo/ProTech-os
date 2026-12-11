@@ -33,8 +33,9 @@ if (usesRehearsalDatabase() && process.env.DATABASE_URL) {
 if (usesRehearsalDatabase()) {
   // The first rehearsal copy runs here, once (server/datamove/rehearsal-build.ts). It never fails the build.
   try {
-    const { runFirstRehearsalCopy } = await import('../server/datamove/rehearsal-build');
+    const { logRehearsalReport, runFirstRehearsalCopy } = await import('../server/datamove/rehearsal-build');
     await runFirstRehearsalCopy(db);
+    await logRehearsalReport(db);
   } catch (err) {
     console.error(`Rehearsal copy: stopped (${err instanceof Error ? err.message : String(err)}); Admin → Data move can carry on.`);
   }
