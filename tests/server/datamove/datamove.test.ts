@@ -75,6 +75,19 @@ describe('source databases are read-only', () => {
     expect(rows[0].name).toBe('Riverside Bar');
   });
 
+  it('without start-up options (a pooler that refuses them, like Neon\'s): still read-only, and the time limit applies', async () => {
+    const source = await openSource(kgearUrl, { startupOptions: false });
+    try {
+      expect((await source.client.query('show default_transaction_read_only')).rows[0].default_transaction_read_only).toBe('off');
+      await expect(source.query('delete from projects')).rejects.toThrow(/read-only transaction/);
+      await expect(source.read((q) => q("update projects set name = 'changed'"))).rejects.toThrow(/read-only transaction/);
+      expect((await source.query<{ statement_timeout: string }>('show statement_timeout'))[0]!.statement_timeout).toBe('2min');
+      expect((await source.query<{ n: string }>('select count(*) as n from projects'))[0]!.n).toBe('6');
+    } finally {
+      await source.close();
+    }
+  });
+
   it('keeps options already in the address and adds the read-only one', () => {
     expect(readOnlyOptions('postgres://u@h/db?options=-c%20search_path%3Dapp')).toBe('-c search_path=app -c default_transaction_read_only=on -c statement_timeout=120000');
     expect(readOnlyOptions('postgres://u@h/db')).toContain('-c default_transaction_read_only=on');

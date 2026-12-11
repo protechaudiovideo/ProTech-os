@@ -45,13 +45,29 @@ export function readOnlyOptions(url: string): string {
   return [existing, '-c default_transaction_read_only=on', '-c statement_timeout=120000'].filter(Boolean).join(' ');
 }
 
-export async function openSource(url: string): Promise<SourceDb> {
-  const client = new pg.Client({ connectionString: url, options: readOnlyOptions(url), types: rawTypes, application_name: 'protech-os-datamove' });
-  await client.connect();
-  const [{ default_transaction_read_only: ro } = {} as Record<string, string>] = (await client.query('show default_transaction_read_only')).rows;
-  if (ro !== 'on') {
-    // A pooler that ignores start-up options: ask again at session level. BEGIN READ ONLY below still applies.
-    await client.query('set default_transaction_read_only = on');
+/** Neon's pooler (and PgBouncer) refuse start-up options: "unsupported startup parameter". */
+function refusesStartupOptions(err: unknown): boolean {
+  const e = err as { code?: string; message?: string };
+  return e?.code === '08P01' && /startup parameter/i.test(e.message ?? '');
+}
+
+/**
+ * Opens a source database for reading. Where the server accepts start-up options, the session itself is read-only
+ * and time-limited too; a pooler that refuses them (Neon's pooled addresses, Dec 11) gets a plain connection. Either
+ * way every read runs in BEGIN ... READ ONLY with SET LOCAL statement_timeout, and checks it really is read-only, so
+ * no session-wide setting is needed (and none is left on a pooled server connection).
+ */
+export async function openSource(url: string, opts: { startupOptions?: boolean } = {}): Promise<SourceDb> {
+  const make = (withOptions: boolean) =>
+    new pg.Client({ connectionString: url, ...(withOptions ? { options: readOnlyOptions(url) } : {}), types: rawTypes, application_name: 'protech-os-datamove' });
+  let client = make(opts.startupOptions !== false);
+  try {
+    await client.connect();
+  } catch (err) {
+    if (opts.startupOptions === false || !refusesStartupOptions(err)) throw err;
+    await client.end().catch(() => undefined);
+    client = make(false);
+    await client.connect();
   }
 
   let busy: Promise<unknown> = Promise.resolve();
@@ -60,6 +76,7 @@ export async function openSource(url: string): Promise<SourceDb> {
     const run = busy.then(async () => {
       await client.query('begin transaction isolation level repeatable read read only');
       try {
+        await client.query('set local statement_timeout = 120000');
         const check = await client.query<{ transaction_read_only: string }>('show transaction_read_only');
         if (check.rows[0]?.transaction_read_only !== 'on') throw new Error('The source connection is not read-only; refusing to read.');
         const result = await fn(async (text, params) => (await client.query(text, params as unknown[])).rows);

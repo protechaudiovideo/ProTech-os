@@ -17,14 +17,17 @@ await migrate(db, { migrationsFolder: 'migrations', migrationsSchema: 'drizzle' 
 await ensureBuiltInRoles(db);
 if (usesRehearsalDatabase() && process.env.DATABASE_URL) {
   // Bring the ProTech OS accounts across from the main database (read-only), so nobody re-creates them.
-  const main = await openSource(process.env.DATABASE_URL);
+  // A failure here never fails the build: /setup still works.
   try {
-    const copied = await copyAccountsFromMain(main, getPool());
-    console.log(copied ? `Rehearsal database: brought across ${copied.users} account(s) and ${copied.roles} custom role(s) from the main database.` : 'Rehearsal database: accounts already there.');
+    const main = await openSource(process.env.DATABASE_URL);
+    try {
+      const copied = await copyAccountsFromMain(main, getPool());
+      console.log(copied ? `Rehearsal database: brought across ${copied.users} account(s) and ${copied.roles} custom role(s) from the main database.` : 'Rehearsal database: accounts already there.');
+    } finally {
+      await main.close();
+    }
   } catch (err) {
     console.error(`Rehearsal database: could not bring accounts across (${err instanceof Error ? err.message : String(err)}); use /setup instead.`);
-  } finally {
-    await main.close();
   }
 }
 await closeDb();
