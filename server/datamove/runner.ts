@@ -32,7 +32,7 @@ export const runKind = () => (process.env.VERCEL_ENV === 'production' ? 'final' 
 /** Whether the app's source address is set (never its value). */
 export const isConfigured = (copier: Copier) => !!process.env[copier.envVar]?.trim();
 
-const ACTIVE = ['queued', 'running'];
+export const ACTIVE = ['queued', 'running'];
 
 export async function startRun(db: Db, app: string, userId: string | null): Promise<DatamoveRun> {
   const blocked = datamoveBlocked();
@@ -221,7 +221,10 @@ async function processStep(
   };
   const size = opts.batchSize ?? step.batchSize ?? 500;
   const keys = keyCols(step.source.key);
-  const cols = [...new Set([...keys, ...step.source.columns])];
+  const optional = step.source.optionalColumns?.length
+    ? await source.columns(step.source.table, step.source.schema).then((have) => step.source.optionalColumns!.filter((c) => have.includes(c)))
+    : [];
+  const cols = [...new Set([...keys, ...step.source.columns, ...optional])];
   const src = sourceName(step);
   const where = step.source.where ? `(${step.source.where.sql})` : 'true';
 

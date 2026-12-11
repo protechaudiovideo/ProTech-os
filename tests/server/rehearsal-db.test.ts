@@ -97,6 +97,7 @@ describe('bringing the ProTech OS accounts across to the rehearsal database', ()
     await admin.query(`create database ${name}`);
     const url = new URL(adminUrl); url.pathname = `/${name}`;
     const pool = new pg.Pool({ connectionString: url.toString() });
+    let pat: { id: string } | undefined;
     try {
       const rdb = drizzle(pool);
       await migrate(rdb, { migrationsFolder: 'migrations', migrationsSchema: 'drizzle' });
@@ -105,12 +106,26 @@ describe('bringing the ProTech OS accounts across to the rehearsal database', ()
       const main = await openSource(adminUrl.toString());
       try {
         expect(await copyAccountsFromMain(main, pool)).toEqual({ users: 2, roles: 0 });
-        expect(await copyAccountsFromMain(main, pool)).toBeNull(); // only while the rehearsal database has no users
+        expect(await copyAccountsFromMain(main, pool)).toBeNull(); // nothing new on main
+
+        // Someone invited on main later is brought across; accounts and levels already here are left alone.
+        await pool.query(`update core.role_permissions set level = 'none' where module = 'kgear' and role_id = (select id from core.roles where key = 'technician')`);
+        pat = await createUser({ email: 'Pat@Protech.example', role: 'technician' });
+        await db.execute(sql`update core.users set name = 'Ben renamed on main' where id = ${ben.id}`);
+        const added = await copyAccountsFromMain(main, pool);
+        expect(added!.roles).toBe(0);
+        const emails = (await pool.query(`select email from core.users order by email`)).rows.map((r) => r.email);
+        expect(emails).toContain('Pat@Protech.example');
+        expect(added!.users).toBe(1);
+        expect(emails).toHaveLength(3);
+        expect((await pool.query(`select name from core.users where id = $1`, [ben.id])).rows[0].name).not.toBe('Ben renamed on main');
+        expect((await pool.query(`select level::text from core.role_permissions p join core.roles r on r.id = p.role_id where r.key = 'technician' and p.module = 'kgear'`)).rows[0].level).toBe('none');
+        await pool.query(`update core.role_permissions set level = 'view' where module = 'kgear' and role_id = (select id from core.roles where key = 'technician')`);
       } finally {
         await main.close();
       }
 
-      const rows = (await pool.query(`select u.id::text, u.email, u.password_hash, r.key from core.users u join core.roles r on r.id = u.role_id order by u.email`)).rows;
+      const rows = (await pool.query(`select u.id::text, u.email, u.password_hash, r.key from core.users u join core.roles r on r.id = u.role_id where u.id <> all($1::uuid[]) order by u.email`, [[pat!.id]])).rows;
       expect(rows.map((r) => [r.id, r.email, r.key])).toEqual([[ben.id, 'ben@protech.example', 'admin'], [tech.id, 'tess@protech.example', 'technician']]);
       expect(await verifyPassword(rows[0].password_hash, 'ben password 123')).toBe(true);
       const level = (await pool.query(`select p.level::text from core.role_permissions p join core.roles r on r.id = p.role_id where r.key = 'technician' and p.module = 'kgear'`)).rows[0];

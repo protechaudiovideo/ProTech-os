@@ -124,4 +124,20 @@ describe('Sign copier', () => {
       await onSource(url, (c) => c.query('alter table sign_recipients drop column if exists phone'));
     }
   });
+
+  it('copies email attempt times when production has them (a column the app code lacks)', async () => {
+    await onSource(url, (c) =>
+      c.query(`alter table sign_email_attempts add column created_at timestamp not null default now();
+               update sign_email_attempts set created_at = '2025-03-04 05:06:07'`),
+    );
+    try {
+      const runId = await copyApp('sign');
+      expect((await checksOf(runId))['email_attempts.columns']!.status).toBe('pass');
+      const rows = await db.select().from(signEmailAttempts);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const r of rows) expect(r.createdAt.toISOString()).toBe('2025-03-04T05:06:07.000Z');
+    } finally {
+      await onSource(url, (c) => c.query('alter table sign_email_attempts drop column if exists created_at'));
+    }
+  });
 });

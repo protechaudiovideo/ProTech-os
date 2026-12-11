@@ -1,6 +1,6 @@
-// The first rehearsal copy that the rehearsal preview's build runs by itself (D-35), and the page's tick.
+// The rehearsal copies that the rehearsal preview's build runs by itself (D-35), and the page's tick.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { datamoveRuns, kgearProjects } from '@shared/schema';
+import { datamoveRuns, datamoveUnmatched, kgearProjects } from '@shared/schema';
 import { createUser, db, loggedIn, resetDb } from '../helpers';
 import { logRehearsalReport, runFirstRehearsalCopy } from '../../../server/datamove/rehearsal-build';
 import { startRun } from '../../../server/datamove/runner';
@@ -27,15 +27,17 @@ afterEach(() => {
   for (const k of KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
 });
 
-describe('the first rehearsal copy at build time', () => {
-  it('starts every configured app, runs it to the end, and never again', async () => {
+const noImport = { importCustomers: async () => false };
+
+describe('the rehearsal copies at build time', () => {
+  it('copies every configured app once, then leaves them alone', async () => {
     const lines: string[] = [];
-    expect(await runFirstRehearsalCopy(db, { log: (m) => lines.push(m) })).toBe('done');
+    expect(await runFirstRehearsalCopy(db, { ...noImport, log: (m) => lines.push(m) })).toBe('done');
     const runs = await db.select().from(datamoveRuns);
     expect(runs.map((r) => [r.app, r.status, r.startedById])).toEqual([['kgear', 'done', null]]);
     expect((await db.select().from(kgearProjects)).length).toBeGreaterThan(0);
-    expect(lines[0]).toMatch(/^starting KGEAR/);
-    expect(lines[0]).toContain('SRC_PROJECTS_DATABASE_URL'); // the ones not set are named, never their values
+    expect(lines[0]).toMatch(/^not set: .*SRC_PROJECTS_DATABASE_URL/); // the ones not set are named, never their values
+    expect(lines).toContain('copying kgear: not copied yet.');
     expect(lines.at(-1)).toBe('kgear: done');
     // The build-log report: counts and checks, never the unmatched people's names or emails.
     const report: string[] = [];
@@ -44,14 +46,51 @@ describe('the first rehearsal copy at build time', () => {
     expect(report.some((l) => /^ {3}projects: done, read \d+, written \d+/.test(l))).toBe(true);
     expect(report.some((l) => /^ {3}checks: \d+ pass, \d+ warn, \d+ fail$/.test(l))).toBe(true);
     expect(report.join('\n')).not.toMatch(/@/);
-    // Later builds leave it alone: Admin → Data move runs it again.
-    expect(await runFirstRehearsalCopy(db, { log: () => undefined })).toBe('skipped');
+    // Nothing new: later builds leave it alone, Admin → Data move runs it again.
+    expect(await runFirstRehearsalCopy(db, { ...noImport, log: () => undefined })).toBe('skipped');
     expect(await db.$count(datamoveRuns)).toBe(1);
+  });
+
+  it('copies an app again once people it could not match have an account', async () => {
+    await runFirstRehearsalCopy(db, { ...noImport, log: () => undefined });
+    const [first] = await db.select().from(datamoveRuns);
+    const people = await db.select().from(datamoveUnmatched);
+    expect(people.length).toBeGreaterThan(0);
+    await createUser({ email: people[0]!.key, name: 'Now invited', role: 'technician' });
+    const lines: string[] = [];
+    expect(await runFirstRehearsalCopy(db, { ...noImport, log: (m) => lines.push(m) })).toBe('done');
+    expect(lines).toContain('copying kgear: 1 unmatched person(s) now have an account.');
+    const runs = await db.select().from(datamoveRuns).orderBy(datamoveRuns.id);
+    expect(runs.map((r) => r.status)).toEqual(['done', 'done']);
+    const left = await db.select().from(datamoveUnmatched);
+    expect(left.filter((u) => u.runId === runs[1]!.id).map((u) => u.key)).not.toContain(people[0]!.key);
+    expect(first!.id).toBe(runs[0]!.id);
+  });
+
+  it('after the D-Tools customer import, copies again the apps that had unmatched customers', async () => {
+    await runFirstRehearsalCopy(db, { ...noImport, log: () => undefined });
+    const [run] = await db.select().from(datamoveRuns);
+    await db.insert(datamoveUnmatched).values({ runId: run!.id, kind: 'customer', key: 'job 7', label: 'Lakeside', rows: 1 });
+    const lines: string[] = [];
+    let imported = 0;
+    const once = { importCustomers: async () => ++imported === 1 };
+    expect(await runFirstRehearsalCopy(db, { ...once, log: (m) => lines.push(m) })).toBe('done');
+    expect(lines).toContain('copying kgear: 1 customer(s) were unmatched before the D-Tools import.');
+    expect(await db.$count(datamoveRuns)).toBe(2);
+    // The import has happened: the next build has nothing new.
+    expect(await runFirstRehearsalCopy(db, { ...once, log: () => undefined })).toBe('skipped');
+  });
+
+  it('a D-Tools import that fails does not stop the copies', async () => {
+    const lines: string[] = [];
+    const failing = { importCustomers: async () => { throw new Error('D-Tools is down'); } };
+    expect(await runFirstRehearsalCopy(db, { ...failing, log: (m) => lines.push(m) })).toBe('done');
+    expect(lines).toContain('D-Tools customer import stopped (D-Tools is down).');
   });
 
   it('does nothing without any source address', async () => {
     delete process.env.SRC_KGEAR_DATABASE_URL;
-    expect(await runFirstRehearsalCopy(db, { log: () => undefined })).toBe('skipped');
+    expect(await runFirstRehearsalCopy(db, { ...noImport, log: () => undefined })).toBe('skipped');
     expect(await db.$count(datamoveRuns)).toBe(0);
   });
 });

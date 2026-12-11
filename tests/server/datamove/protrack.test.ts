@@ -198,4 +198,35 @@ describe('ProTrack copier', () => {
       await onSource(url, (c) => c.query('alter table packages drop column if exists carrier_code'));
     }
   });
+
+  it('workspaces (added to the app later) are known and not copied; any workspace row stops the copy', async () => {
+    await onSource(url, (c) =>
+      c.query(`create table workspaces (id varchar primary key, name text);
+               create table workspace_join_requests (id varchar primary key, workspace_id varchar);
+               alter table packages add column workspace_id varchar;
+               alter table users add column workspace_id varchar`),
+    );
+    try {
+      const run = await startRun(db, 'protrack', null);
+      await runToEnd();
+      const checks = await checksOf(run.id);
+      expect(checks['packages.columns']!.status).toBe('pass');
+      expect(checks['users.columns']!.status).toBe('pass');
+      expect(Object.values(checks).filter((c) => c.status !== 'pass' && /workspace/.test(c.message)).map((c) => c.message)).toEqual([]);
+
+      await onSource(url, (c) => c.query(`insert into workspaces (id, name) values ('w1', 'Second company')`));
+      const again = await startRun(db, 'protrack', null);
+      await runToEnd();
+      const steps = await db.select().from(datamoveSteps).where(eq(datamoveSteps.runId, again.id));
+      const users = steps.find((st) => st.key === 'users')!;
+      expect(users.status).toBe('failed');
+      expect(users.error).toContain('1 workspace(s)');
+      expect(await db.$count(ptPackages)).toBeGreaterThan(0); // the first run's rows are untouched
+    } finally {
+      await onSource(url, (c) =>
+        c.query(`drop table if exists workspace_join_requests; drop table if exists workspaces;
+                 alter table packages drop column if exists workspace_id; alter table users drop column if exists workspace_id`),
+      );
+    }
+  });
 });

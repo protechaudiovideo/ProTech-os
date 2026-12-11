@@ -60,7 +60,8 @@ export async function columnsCheck(source: SourceDb, step: CopyStep): Promise<Ch
   const expected = [...new Set([...keyCols(step.source.key), ...step.source.columns])];
   const missing = expected.filter((c) => !have.includes(c));
   const ignored = step.source.ignore ?? {};
-  const unknown = have.filter((c) => !expected.includes(c) && !(c in ignored));
+  const optional = step.source.optionalColumns ?? [];
+  const unknown = have.filter((c) => !expected.includes(c) && !optional.includes(c) && !(c in ignored));
   if (missing.length) {
     return {
       kind: 'columns',

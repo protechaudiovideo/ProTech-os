@@ -78,18 +78,25 @@ export async function copyAccountsFromMain(main: AccountSource, pool: Pick<pg.Po
 }
 
 async function copyAccounts(main: AccountSource, rehearsal: pg.PoolClient): Promise<{ users: number; roles: number } | null> {
-  const [{ n }] = (await rehearsal.query<{ n: number }>('select count(*)::int as n from core.users')).rows;
-  if (n > 0) return null;
+  // The first build brings every account across; later builds bring only accounts made on main since (an invite),
+  // so people the copies could not match can be matched. Accounts already here are never changed.
+  const here = (await rehearsal.query<{ id: string; email: string }>('select id::text, lower(email) as email from core.users')).rows;
+  const first = here.length === 0;
+  const ids = new Set(here.map((u) => u.id));
+  const emails = new Set(here.map((u) => u.email));
   const mainRoles = await main.query<{ id: string; key: string; name: string; is_admin: boolean; is_built_in: boolean }>(
     'select id::text, key, name, is_admin, is_built_in from core.roles');
   const perms = await main.query<{ role_id: string; module: string; level: string }>('select role_id::text, module, level::text from core.role_permissions');
-  const users = await main.query<{ id: string; email: string; name: string; password_hash: string | null; google_sub: string | null; role_id: string; is_active: boolean; created_at: string }>(
+  const all = await main.query<{ id: string; email: string; name: string; password_hash: string | null; google_sub: string | null; role_id: string; is_active: boolean; created_at: string }>(
     'select id::text, email, name, password_hash, google_sub, role_id::text, is_active, created_at::text from core.users');
-  const overrides = await main.query<{ user_id: string; module: string; level: string }>('select user_id::text, module, level::text from core.user_permission_overrides');
-  if (!users.length) return { users: 0, roles: 0 };
+  const users = all.filter((u) => !ids.has(u.id) && !emails.has(u.email.toLowerCase()));
+  if (!users.length) return first ? { users: 0, roles: 0 } : null;
+  const copiedIds = new Set(users.map((u) => u.id));
+  const overrides = (await main.query<{ user_id: string; module: string; level: string }>('select user_id::text, module, level::text from core.user_permission_overrides'))
+    .filter((o) => copiedIds.has(o.user_id));
 
   const roleId = new Map<string, string>();
-  let rolesCopied = 0;
+  const newRoles = new Set<string>();
   await rehearsal.query('begin');
   try {
     for (const r of mainRoles) {
@@ -97,12 +104,13 @@ async function copyAccounts(main: AccountSource, rehearsal: pg.PoolClient): Prom
       if (existing) { roleId.set(r.id, existing.id); continue; }
       await rehearsal.query('insert into core.roles (id, key, name, is_admin, is_built_in) values ($1, $2, $3, $4, $5)', [r.id, r.key, r.name, r.is_admin, r.is_built_in]);
       roleId.set(r.id, r.id);
-      rolesCopied++;
+      newRoles.add(r.id);
     }
-    // Module levels as they are on main (an admin may have changed the built-in ones).
+    // Module levels as they are on main (an admin may have changed the built-in ones): all of them the first
+    // time; later only for roles added now, so changes made on the rehearsal preview stay.
     for (const p of perms) {
       const target = roleId.get(p.role_id);
-      if (!target) continue;
+      if (!target || (!first && !newRoles.has(p.role_id))) continue;
       await rehearsal.query(`insert into core.role_permissions (role_id, module, level) values ($1, $2, $3::core.access_level)
         on conflict (role_id, module) do update set level = excluded.level`, [target, p.module, p.level]);
     }
@@ -118,5 +126,5 @@ async function copyAccounts(main: AccountSource, rehearsal: pg.PoolClient): Prom
     await rehearsal.query('rollback');
     throw err;
   }
-  return { users: users.length, roles: rolesCopied };
+  return { users: users.length, roles: newRoles.size };
 }

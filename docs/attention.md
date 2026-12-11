@@ -4,7 +4,7 @@ A running list, newest last. Each item says whether GrokBot can do it. Items tha
 
 ## Status (Dec 10, morning)
 
-**Phase 4 approved** (D-32). **Phase 5: Account Balances is built** on branch `claude/phase-5` (D-33) and passes its tests against practice copies of the three sites; it now needs the real sites (item 22). Banks (Plaid) and Rocket Money are left out for now. **Phase 6 (data move) tooling is built** (Admin → Data move: all ten apps with data, plus their files; `docs/phase-6-plan.md`, item 23). The rehearsal waits for the database addresses. The production steps are written up in `docs/go-live.md`.
+**Phase 4 approved** (D-32). **Phase 5: Account Balances is built** on branch `claude/phase-5` (D-33) and passes its tests against practice copies of the three sites; it now needs the real sites (item 22). Banks (Plaid) and Rocket Money are left out for now. **Phase 6 (data move) tooling is built** (Admin → Data move: all ten apps with data, plus their files; `docs/phase-6-plan.md`, item 23). The first rehearsal ran on real data Dec 11: 9 of 10 apps copied, 0 failed checks (`docs/phase-6-rehearsal.md`, item 23e). The production steps are written up in `docs/go-live.md`.
 
 **To make the balances work I need your logins in Vercel (item 22).** Everything else below is open but not blocking.
 
@@ -171,6 +171,7 @@ The copy tooling is built (Dec 10): Admin → Data move copies all ten apps that
   1. In Vercel, add `REHEARSAL_DATABASE_URL` for **Preview** only, set to the `rehearsal-preview` branch's pooled connection string (from Neon → the branch → Connect).
   2. ~~SETUP_TOKEN, /setup, re-inviting~~: not needed. The preview build brought across the 5 existing ProTech OS accounts from the main database (Dec 11), so everyone signs in to the rehearsal preview with their usual login. `SETUP_TOKEN` can stay or be removed.
   Production and the main branch are never touched. Removing `REHEARSAL_DATABASE_URL` puts previews back on main.
+- **e. Rehearsal results (Dec 11): `docs/phase-6-rehearsal.md`.** 9 of 10 apps copied, 0 failed checks. The column warnings are fixed. Customers now come from D-Tools on the preview build. Two things for you, no rush: (1) add `SRC_KGEAR_DATABASE_URL` (Preview only), the one address still missing; (2) invite the people listed under Admin → Data move → Unmatched (about 5 staff whose app email has no ProTech OS account). The next preview build copies those apps again by itself.
 - **d. Preview protection (you only):** the file export runs from each Replit app's Shell, which can't sign in to Vercel. For the rehearsal, either turn off Vercel Authentication on previews for that time, or create a "Protection Bypass for Automation" secret in Vercel and type it into the Shell.
 
 ## Done

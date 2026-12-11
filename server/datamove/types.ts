@@ -73,6 +73,9 @@ export interface CopyStep {
     columns: string[];
     /** Known columns that are deliberately not copied, with why (e.g. password hashes). */
     ignore?: Record<string, string>;
+    /** Columns copied when the source has them and not missed when it does not (a column the app's code
+     *  lacks but production has, e.g. Sign's email attempt times). */
+    optionalColumns?: string[];
     /** Planned exclusion (e.g. demo rows): SQL condition on the source table, and how it is shown. */
     where?: { sql: string; label: string };
     /**

@@ -30,6 +30,8 @@ const JOB_COLUMNS = ['id', 'document_id', 'kind', 'recipient', 'status', 'attemp
 
 type Client = { name: string; email: string };
 
+const ATTEMPT_COLUMNS = ['id', 'job_id', 'attempt', 'http_status', 'outcome'];
+
 export const signCopier: Copier = {
   key: 'sign',
   label: 'Sign',
@@ -170,9 +172,16 @@ export const signCopier: Copier = {
     {
       key: 'email_attempts',
       label: 'Email delivery attempts',
-      source: { table: 'sign_email_attempts', key: 'id', columns: ['id', 'job_id', 'attempt', 'http_status', 'outcome'] },
+      // created_at is in production but not in the app's code (rehearsal, Dec 11): copied when present.
+      source: { table: 'sign_email_attempts', key: 'id', columns: ATTEMPT_COLUMNS, optionalColumns: ['created_at'] },
       target: signEmailAttempts,
-      transform: (row) => pick(row, ['id', 'job_id', 'attempt', 'http_status', 'outcome']),
+      async prepare(ctx) {
+        ctx.state.utc = await utcColumns(ctx, 'sign_email_attempts');
+      },
+      transform(row, ctx) {
+        const a = pick(asUtc(row, ctx.state.utc as Set<string>), ATTEMPT_COLUMNS);
+        return row.created_at == null ? a : { ...a, created_at: asUtc(row, ctx.state.utc as Set<string>).created_at };
+      },
     },
   ],
 };

@@ -49,6 +49,9 @@ const NOT_LOGIN = 'ProTech OS login replaces the app’s own (D-07).';
 const GMAIL = 'Part of the Gmail connection: never copied; an admin reconnects Gmail in ProTrack Settings (Q4).';
 const AMAZON = 'Amazon cookie sync is not carried over (A-TRK-12, Q7); the cookies are never copied.';
 const UNIFI = 'UniFi automation is retired (TRK-066, A-TRK-20).';
+const WORKSPACE =
+  'Workspaces (added to the Replit app after this copy was written): ProTech OS is one company, so nothing is split by workspace. The copy stops if the source has any workspace.';
+
 
 /** Packages left out because an older package has the same tracking number (oldest first, then id). */
 async function duplicatePackages(ctx: StepContext): Promise<Set<string>> {
@@ -70,6 +73,8 @@ export const protrackCopier: Copier = {
     mcp_activity: 'The log of the app’s own bot credentials, which are not carried over.',
     push_subscriptions: 'Web push subscriptions: ProTech OS notifications push to phones instead (TRK-103, D-16).',
     unifi_automation: UNIFI,
+    workspaces: WORKSPACE,
+    workspace_join_requests: WORKSPACE,
   },
   steps: [
     {
@@ -93,9 +98,19 @@ export const protrackCopier: Copier = {
           amazon_sync_enabled: AMAZON,
           unifi_session_cookies: UNIFI,
           unifi_connected: UNIFI,
+          workspace_id: WORKSPACE,
         },
       },
       target: protrackUsers,
+      async prepare(ctx) {
+        // Workspaces are not copied (one company); stop rather than merge rows from several workspaces.
+        const [t] = await ctx.source.query<{ n: string }>(`select count(*) as n from information_schema.tables where table_schema = 'public' and table_name = 'workspaces'`);
+        if (Number(t?.n) === 0) return;
+        const [w] = await ctx.source.query<{ n: string }>('select count(*) as n from public.workspaces');
+        if (Number(w?.n) > 0) {
+          throw new Error(`The ProTrack source has ${w.n} workspace(s); the copy does not split rows by workspace, so it needs updating first.`);
+        }
+      },
       transform(row, ctx) {
         const name = [row.first_name, row.last_name].map((v) => String(v ?? '').trim()).filter(Boolean).join(' ');
         const coreUserId = ctx.person(row.email as string | null, {
@@ -109,7 +124,7 @@ export const protrackCopier: Copier = {
     {
       key: 'packages',
       label: 'Packages',
-      source: { table: 'packages', key: 'id', columns: PACKAGE_COLUMNS },
+      source: { table: 'packages', key: 'id', columns: PACKAGE_COLUMNS, ignore: { workspace_id: WORKSPACE } },
       target: protrackPackages,
       async prepare(ctx) {
         ctx.state.duplicates = await duplicatePackages(ctx);
@@ -135,7 +150,7 @@ export const protrackCopier: Copier = {
     {
       key: 'labels',
       label: 'Labels',
-      source: { table: 'labels', key: 'id', columns: LABEL_COLUMNS },
+      source: { table: 'labels', key: 'id', columns: LABEL_COLUMNS, ignore: { workspace_id: WORKSPACE } },
       target: protrackLabels,
       transform: (row) => pick(row, LABEL_COLUMNS),
     },
@@ -161,21 +176,21 @@ export const protrackCopier: Copier = {
     {
       key: 'unassigned_photos',
       label: 'Received photos',
-      source: { table: 'unassigned_photos', key: 'id', columns: PHOTO_COLUMNS },
+      source: { table: 'unassigned_photos', key: 'id', columns: PHOTO_COLUMNS, ignore: { workspace_id: WORKSPACE } },
       target: protrackUnassignedPhotos,
       transform: (row) => pick(row, PHOTO_COLUMNS),
     },
     {
       key: 'audit_logs',
       label: 'Activity log',
-      source: { table: 'audit_logs', key: 'id', columns: AUDIT_COLUMNS },
+      source: { table: 'audit_logs', key: 'id', columns: AUDIT_COLUMNS, ignore: { workspace_id: WORKSPACE } },
       target: protrackAuditLogs,
       transform: (row) => pick(row, AUDIT_COLUMNS),
     },
     {
       key: 'app_settings',
       label: 'Settings (notifications, photo rule)',
-      source: { table: 'app_settings', key: 'id', columns: SETTINGS_COLUMNS },
+      source: { table: 'app_settings', key: 'id', columns: SETTINGS_COLUMNS, ignore: { workspace_id: WORKSPACE } },
       target: protrackAppSettings,
       transform: (row) => pick(row, SETTINGS_COLUMNS),
     },

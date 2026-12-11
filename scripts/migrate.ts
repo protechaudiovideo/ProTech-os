@@ -22,7 +22,7 @@ if (usesRehearsalDatabase() && process.env.DATABASE_URL) {
     const main = await openSource(process.env.DATABASE_URL);
     try {
       const copied = await copyAccountsFromMain(main, getPool());
-      console.log(copied ? `Rehearsal database: brought across ${copied.users} account(s) and ${copied.roles} custom role(s) from the main database.` : 'Rehearsal database: accounts already there.');
+      console.log(copied ? `Rehearsal database: brought across ${copied.users} account(s) and ${copied.roles} custom role(s) from the main database.` : 'Rehearsal database: no new accounts on main.');
     } finally {
       await main.close();
     }
