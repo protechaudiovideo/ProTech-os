@@ -1,6 +1,7 @@
 // Admin → Data move (Phase 6, docs/phase-6-plan.md): copy each Replit app's production data into
 // ProTech OS. Sources are only read. The worker copies in the background (every minute, ~4 minutes at
 // a time) and this page shows progress, the checks and who or what could not be matched.
+import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert, CircleX, Download, Play, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -32,6 +33,28 @@ export function DataMovePage() {
     queryKey: ['/api/admin/datamove'],
     refetchInterval: (q) => (q.state.data?.apps.some((a) => a.latestRun && ACTIVE.includes(a.latestRun.status)) ? 5000 : false),
   });
+  const qc = useQueryClient();
+  const active = Boolean(data?.apps.some((a) => a.latestRun && ACTIVE.includes(a.latestRun.status)));
+  // Previews don't run scheduled jobs: while a copy is active and this page is open, keep it moving, one short step
+  // at a time (the server's lease means this never overlaps the every-minute job in production).
+  useEffect(() => {
+    if (!active) return;
+    let stopped = false;
+    void (async () => {
+      while (!stopped) {
+        try {
+          const { message } = await post<{ message: string }>('/api/admin/datamove/tick');
+          await qc.invalidateQueries({ queryKey: ['/api/admin/datamove'] });
+          if (message === 'No data move is running.' || message.startsWith('Refused')) break;
+        } catch {
+          await new Promise((r) => setTimeout(r, 10_000));
+        }
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [active, qc]);
   const what = data?.kind === 'final' ? 'final copy' : 'rehearsal';
   return (
     <div className="mx-auto max-w-6xl">

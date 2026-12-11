@@ -30,5 +30,14 @@ if (usesRehearsalDatabase() && process.env.DATABASE_URL) {
     console.error(`Rehearsal database: could not bring accounts across (${err instanceof Error ? err.message : String(err)}); use /setup instead.`);
   }
 }
+if (usesRehearsalDatabase()) {
+  // The first rehearsal copy runs here, once (server/datamove/rehearsal-build.ts). It never fails the build.
+  try {
+    const { runFirstRehearsalCopy } = await import('../server/datamove/rehearsal-build');
+    await runFirstRehearsalCopy(db);
+  } catch (err) {
+    console.error(`Rehearsal copy: stopped (${err instanceof Error ? err.message : String(err)}); Admin → Data move can carry on.`);
+  }
+}
 await closeDb();
 console.log('Migrations applied.');

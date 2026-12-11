@@ -10,7 +10,7 @@ import { notFound } from '../lib/http';
 import { currentPrincipal, requireAdmin } from '../access/middleware';
 import { audit } from '../core/audit';
 import { COPIERS, getCopier } from './registry';
-import { datamoveBlocked, environmentName, isConfigured, resumeRun, runKind, startRun } from './runner';
+import { datamoveBlocked, environmentName, isConfigured, resumeRun, runKind, startRun, tick } from './runner';
 
 const runIdParam = z.coerce.number().int().positive();
 
@@ -70,6 +70,12 @@ export function datamoveRoutes(db: Db) {
     const run = await startRun(db, String(req.params.app), currentPrincipal(req).userId);
     await audit(db, req, { module: 'core', action: 'datamove.started', entity: 'datamove_run', entityId: String(run.id), after: { app: run.app, kind: run.kind } });
     res.status(201).json(run);
+  });
+
+  // Previews don't run Vercel's scheduled jobs, so the page keeps an active copy moving while it is open: one short
+  // step of work per call (the same runner and lease as the every-minute job, so the two never overlap).
+  r.post('/tick', async (_req, res) => {
+    res.json({ message: await tick(db, { budgetMs: 45_000 }) });
   });
 
   r.post('/runs/:id/resume', async (req, res) => {
