@@ -5,6 +5,8 @@ import { z } from 'zod';
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  /** Preview-only: the Phase 6 rehearsal branch. Used instead of DATABASE_URL on previews (server/platform/rehearsal-db.ts). */
+  REHEARSAL_DATABASE_URL: z.string().optional(),
   /** Public origin, e.g. https://os.protechaudiovideo.com. Used for links and the same-origin check. */
   APP_URL: z.string().url().optional(),
   /** One-time token that unlocks /setup to create the first admin when no users exist. */

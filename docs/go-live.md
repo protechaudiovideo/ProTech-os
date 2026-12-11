@@ -12,7 +12,7 @@ secret.
    and the Neon settings, `BLOB_READ_WRITE_TOKEN`, `CRON_SECRET`, `VAPID_*`, `GOOGLE_CLIENT_ID`/`SECRET`,
    `DTOOLS_API_KEY`/`DTOOLS_BASIC_AUTH`. Still to add:
    - `APP_URL`: the address people will use (e.g. the custom domain).
-   - `DATA_ENCRYPTION_KEY`: the same value as on Preview if rehearsal data should stay readable, otherwise a new one.
+   - `DATA_ENCRYPTION_KEY` (32 random bytes, base64: `openssl rand -base64 32`): the same value as on Preview if rehearsal data should stay readable, otherwise a new one.
      It unlocks encrypted Intake fields, saved Account Balances logins and ProTrack's Gmail connection.
    - `ALLOW_PRODUCTION_MIGRATIONS=true` for the first deploy, so the database tables are created.
 4. Domain: point the ProTech OS domain at the Vercel project (**you only**).
@@ -21,7 +21,7 @@ secret.
 ## 2. The final data copy
 
 1. Add the `SRC_*_DATABASE_URL` settings to **Production** (the same values as for the rehearsal).
-2. Set `ALLOW_PRODUCTION_DATAMOVE=true`.
+2. Set `ALLOW_PRODUCTION_DATAMOVE=true`. (`REHEARSAL_DATABASE_URL` is Preview-only and never affects production.)
 3. Run each app's copy from Admin → Data move **before anyone uses that module in production** (see "Seeded defaults"
    in `docs/phase-6-plan.md`). Then run the file export per app.
 4. Review the checks and unmatched lists, then remove `ALLOW_PRODUCTION_DATAMOVE` and the `SRC_*` settings.

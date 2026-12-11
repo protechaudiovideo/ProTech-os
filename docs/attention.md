@@ -157,7 +157,7 @@ The rebuilt Account Balances logs in to Snap AV, Snap One and Origin the way the
 - `SNAPAV_USERNAME`, `SNAPAV_PASSWORD`
 - `SNAPONE_USERNAME`, `SNAPONE_PASSWORD`
 - `ORIGIN_USERNAME`, `ORIGIN_PASSWORD`
-- `DATA_ENCRYPTION_KEY`: any long random text (at least 32 characters). Keep a copy somewhere safe; it unlocks the saved sessions.
+- `DATA_ENCRYPTION_KEY`: exactly 32 random bytes written in base64 (44 characters ending in `=`). Make one with `openssl rand -base64 32` in Terminal. Plain random text won't work. Keep a copy somewhere safe; it unlocks the saved sessions.
 
 **Then (you only, needs your login):** tell me they're in. I'll redeploy the preview, because settings only reach new deployments. Open **Account Balances** on the preview and press **Run now** on each of the three cards, one at a time. Vercel doesn't run scheduled jobs on previews, so nothing runs by itself there. I read each run's steps from the preview's logs and fix whatever the real sites do differently. You'll see each card's numbers, or the reason it failed, right away. Compare them with the portals if you like.
 
@@ -167,7 +167,12 @@ Use the same logins the Replit app uses (they're in its Replit Secrets). The Rep
 The copy tooling is built (Dec 10): Admin → Data move copies all ten apps that have data, plus their files, and shows checks and unmatched lists. It's tested on local copies of each app's database. To rehearse it on real data:
 - **a.** In Vercel → protech-os → Environment Variables, **Preview only**, add each Replit app's production database address (from each app's Replit Secrets, `DATABASE_URL`): `SRC_PROJECTS_DATABASE_URL`, `SRC_PROTRACK_DATABASE_URL`, `SRC_INVENTORY_DATABASE_URL`, `SRC_TIMECLOCK_DATABASE_URL`, `SRC_AUTOSMS_DATABASE_URL`, `SRC_RACKBUILDER_DATABASE_URL`, `SRC_ORIGIN_DATABASE_URL`, `SRC_KGEAR_DATABASE_URL`, `SRC_SIGN_DATABASE_URL`, `SRC_MISSIONCONTROL_DATABASE_URL`. (Intake and Account Balances have no data to copy.) The copy only ever reads them.
 - **b. Files** (photos, signed PDFs, uploads): built (Dec 10). For each of Projects, ProTrack, Rack Builder, Sign and Inventory: make an import code in Admin → Data move → Files, paste the one line it shows into that app's Replit **Shell**, press Enter (steps: `docs/phase-6-plan.md` "Files"). It only reads and sends a copy; nothing on Replit changes. Needs your Replit login (you, or GrokBot if you give it access) and a ProTech OS admin login. Decide: (1) who runs it; (2) if the preview has Vercel Authentication on, switch it off for the rehearsal or make a "Protection Bypass for Automation" secret (**you only**); (3) Inventory photos uploaded through the published app are probably lost (Replit doesn't keep that disk), the check will list them.
-- **c. Decision: where the rehearsal goes.** The preview's database has been used for testing, so some people already have Timeclock/ProTrack rows there, and their Replit rows would show as conflicts. Cleanest: a fresh, empty database branch for the preview (in Neon/Vercel, **you only**). Or rehearse on the current preview database and accept those conflicts (they are reported; nothing is overwritten). My recommendation: a fresh branch.
+- **c. Rehearsal database (decided Dec 11):** the Neon branch `rehearsal-preview` (schema only). Previews use it through a new **Preview-only** setting, so the Neon integration's shared entries stay untouched. **You only:**
+  1. In Vercel, add `REHEARSAL_DATABASE_URL` for **Preview** only, set to the `rehearsal-preview` branch's pooled connection string (from Neon → the branch → Connect).
+  2. Add `SETUP_TOKEN` for **Preview** only (any random text, at least 24 characters). The rehearsal database starts empty, so this lets you create the first admin at `/setup` on the preview.
+  3. Tell me, and I'll redeploy. The build rebuilds the empty schema (it refuses if any table has data), and then the preview runs on the rehearsal branch.
+  4. Sign in at `/setup`, then invite the team in Admin → Users **before** the copy runs, so their Replit records match them by email. Anyone not invited shows up on the unmatched list.
+  Production and the main branch are never touched. Removing `REHEARSAL_DATABASE_URL` puts previews back on main.
 - **d. Preview protection (you only):** the file export runs from each Replit app's Shell, which can't sign in to Vercel. For the rehearsal, either turn off Vercel Authentication on previews for that time, or create a "Protection Bypass for Automation" secret in Vercel and type it into the Shell.
 
 ## Done
