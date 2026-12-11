@@ -20,7 +20,7 @@ Every table's row count, money totals and sampled rows matched the source wherev
 
 ## What the warnings were, and what happened
 
-1. **Unmatched customers (Projects 27, Timeclock 65).** The rehearsal database had no CRM customers yet, because the D-Tools import had never run there. **Fixed (Dec 11):** the rehearsal build now runs the D-Tools import once (read only), then copies Projects and Timeclock again. Customers that still don't match after that go on the review list.
+1. **Unmatched customers (Projects 27, Timeclock 65).** The rehearsal database had no CRM customers yet, because the D-Tools import had never run there. **Fixed (Dec 11):** the rehearsal build now runs the D-Tools import once (read only). It ran on the build of 40c985a: 437 customers, 53 projects and 924 products. Projects and Timeclock were then copied again (runs 11 and 10). Customers that still don't match go on the review list; the next build's report shows how many.
 2. **Unmatched people (Timeclock 5, Projects 5, ProTrack 5, Inventory 4, Rack Builder 1).** These are app users whose email has no ProTech OS account. Most are probably the same few staff. Their names are on Admin → Data move → each app → Unmatched. Their rows are still copied, except Rack Builder's 52, which need an owner. **Ben:** invite them in ProTech OS (production or the preview). The next preview build brings new accounts across and copies those apps again by itself.
 3. **ProTrack "workspace" columns and two workspace tables.** The Replit app gained workspaces after this copy was written. Production has none (0 rows), so ProTech OS (one company) leaves them out. **Fixed:** they are now listed as not copied, with the reason. The copy stops if any workspace ever appears.
 4. **Sign `sign_email_attempts.created_at`.** Production has the column, but the app's code doesn't. **Fixed:** it is copied when present.
@@ -32,6 +32,7 @@ Each preview build:
 - copies any app with an address and no copy yet (KGEAR, once `SRC_KGEAR_DATABASE_URL` is added);
 - runs the D-Tools customer import once, then copies again the apps that had unmatched customers;
 - copies an app again when people it couldn't match have an account;
+- copies an app again once the copy handles the column or table warnings of its last run (ProTrack and Sign, after the fixes above);
 - carries on a copy an earlier build left running;
 - prints the report.
 

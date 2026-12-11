@@ -4,7 +4,7 @@ import { datamoveRuns, datamoveUnmatched, kgearProjects } from '@shared/schema';
 import { createUser, db, loggedIn, resetDb } from '../helpers';
 import { logRehearsalReport, runFirstRehearsalCopy } from '../../../server/datamove/rehearsal-build';
 import { startRun } from '../../../server/datamove/runner';
-import { createSourceDb, dropSourceDb } from './source-db';
+import { createSourceDb, dropSourceDb, onSource } from './source-db';
 
 let kgearUrl = '';
 const saved: Record<string, string | undefined> = {};
@@ -79,6 +79,24 @@ describe('the rehearsal copies at build time', () => {
     expect(await db.$count(datamoveRuns)).toBe(2);
     // The import has happened: the next build has nothing new.
     expect(await runFirstRehearsalCopy(db, { ...once, log: () => undefined })).toBe('skipped');
+  });
+
+  it('copies again once the copy handles the columns its last run warned about; the report shows the newest run', async () => {
+    await onSource(kgearUrl, (c) => c.query('alter table projects add column colour text'));
+    try {
+      await runFirstRehearsalCopy(db, { ...noImport, log: () => undefined });
+    } finally {
+      // Stands in for the copier learning the column: the source and the copy agree again.
+      await onSource(kgearUrl, (c) => c.query('alter table projects drop column if exists colour'));
+    }
+    const lines: string[] = [];
+    expect(await runFirstRehearsalCopy(db, { ...noImport, log: (m) => lines.push(m) })).toBe('done');
+    expect(lines).toContain('copying kgear: the copy now handles the 1 column/table warning(s) of its last run.');
+    const report: string[] = [];
+    await logRehearsalReport(db, (m) => report.push(m));
+    expect(report[0]).toBe('== kgear (run 2): done');
+    expect(report.join('\n')).not.toContain('colour');
+    expect(await runFirstRehearsalCopy(db, { ...noImport, log: () => undefined })).toBe('skipped');
   });
 
   it('a D-Tools import that fails does not stop the copies', async () => {

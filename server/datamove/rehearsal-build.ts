@@ -3,9 +3,11 @@
 // runner and lease as the every-minute job. What a build copies is decided by runFirstRehearsalCopy below. It never
 // runs in production (the caller only calls it on a rehearsal preview, and the runner refuses production on its own).
 import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
-import { datamoveRuns, datamoveUnmatched, syncRuns, users } from '@shared/schema';
+import { datamoveChecks, datamoveRuns, datamoveUnmatched, syncRuns, users } from '@shared/schema';
 import type { Db } from '../db';
+import { columnsCheck, tablesCheck } from './checks';
 import { COPIERS } from './registry';
+import { openSource } from './source';
 import { ACTIVE, isConfigured, startRun, tick } from './runner';
 
 /**
@@ -14,7 +16,8 @@ import { ACTIVE, isConfigured, startRun, tick } from './runner';
  *    added later, as KGEAR's, is copied by the next build);
  *  - once, the CRM customers are imported from D-Tools (read only) so copied rows can link to them, and every
  *    app whose copy had unmatched customers before that import is copied again;
- *  - an app is copied again when people it could not match now have a ProTech OS account.
+ *  - an app is copied again when people it could not match now have a ProTech OS account, or when the copy
+ *    has been updated for the columns or tables its last run warned about.
  * A copy run again updates rows; it never duplicates them. Anything else is run from Admin → Data move.
  */
 export async function runFirstRehearsalCopy(db: Db, opts: { budgetMs?: number; log?: (msg: string) => void; importCustomers?: (db: Db) => Promise<boolean> } = {}): Promise<'skipped' | 'done' | 'partial'> {
@@ -58,6 +61,30 @@ export async function runFirstRehearsalCopy(db: Db, opts: { budgetMs?: number; l
       .innerJoin(users, sql`lower(${users.email}) = ${datamoveUnmatched.key}`)
       .where(and(eq(datamoveUnmatched.runId, r.id), eq(datamoveUnmatched.kind, 'person')));
     if (n > 0) reasons.set(app, `${n} unmatched person(s) now have an account`);
+  }
+
+  // Column or table warnings the copy has since learned about (an update to the copier).
+  for (const [app, r] of latest) {
+    if (reasons.has(app)) continue;
+    const copier = apps.find((c) => c.key === app);
+    if (!copier) continue;
+    const warned = await db
+      .select({ step: datamoveChecks.step, kind: datamoveChecks.kind })
+      .from(datamoveChecks)
+      .where(and(eq(datamoveChecks.runId, r.id), eq(datamoveChecks.status, 'warn'), inArray(datamoveChecks.kind, ['columns', 'tables'])));
+    if (!warned.length) continue;
+    const source = await openSource(process.env[copier.envVar]!.trim());
+    try {
+      let resolved = true;
+      for (const w of warned) {
+        const step = copier.steps.find((st) => st.key === w.step);
+        const now = w.kind === 'tables' ? await tablesCheck(source, copier) : step ? await columnsCheck(source, step) : null;
+        if (now?.status !== 'pass') resolved = false;
+      }
+      if (resolved) reasons.set(app, `the copy now handles the ${warned.length} column/table warning(s) of its last run`);
+    } finally {
+      await source.close();
+    }
   }
 
   if (!reasons.size && !running.length) {
@@ -110,9 +137,9 @@ async function importCustomersOnce(db: Db): Promise<boolean> {
  * and emails on the unmatched lists (those stay on the Admin → Data move page).
  */
 export async function logRehearsalReport(db: Db, log: (msg: string) => void = (m) => console.log(`Rehearsal report: ${m}`)) {
-  const { datamoveChecks, datamoveSteps } = await import('@shared/schema');
-  const runs = await db.select().from(datamoveRuns).orderBy(desc(datamoveRuns.id));
-  const latest = [...new Map(runs.map((r) => [r.app, r] as const)).values()].reverse();
+  const { datamoveSteps } = await import('@shared/schema');
+  const runs = await db.select().from(datamoveRuns).orderBy(datamoveRuns.id);
+  const latest = [...new Map(runs.map((r) => [r.app, r] as const)).values()]; // the newest run of each app
   if (!latest.length) return;
   for (const run of latest.sort((a, b) => a.id - b.id)) {
     log(`== ${run.app} (run ${run.id}): ${run.status}${run.error ? ` (${run.error.slice(0, 200)})` : ''}`);
