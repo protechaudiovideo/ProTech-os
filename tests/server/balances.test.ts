@@ -398,6 +398,7 @@ describe('one money parser (A-BAL-10, A-BAL-11) and the readers\' text parsing',
   it('errors become a reason with a short redacted message', () => {
     expect(classify(Object.assign(new Error('Navigation timeout of 3000 ms exceeded'), { name: 'TimeoutError' })).reason).toBe('site_unavailable');
     expect(classify(new Error('net::ERR_CONNECTION_REFUSED at https://x')).message).toContain('ERR_CONNECTION_REFUSED');
+    expect(classify(new Error('spawn ETXTBSY'))).toMatchObject({ reason: 'site_unavailable', message: 'The browser could not start on the server.' });
     expect(redact('card 4111 1111 1111 1111 for ben@protech.test at https://a.example/p?krypto=abc')).toBe('card [number] for [email] at https://a.example/p?…');
   });
 });

@@ -153,6 +153,15 @@ describe('a clear reason per site, and the last good numbers kept', () => {
     expect((await site('origin')).lastReason).toBe('verification_needed');
   });
 
+  it("Snap AV's ADI header: the Log In menu does not open, so the header form is sent as the menu would send it", async () => {
+    state.scenario.snapav = 'adi_header';
+    await db.update(balanceSites).set({ sessionSealed: null }).where(eq(balanceSites.id, 'snapav'));
+    const out = await runSite(db, 'snapav', { trigger: 'manual' });
+    expect(out.status).toBe('ok');
+    expect(state.logins.snapav).toBe(1); // the header form (fromHeader=1), never LogonForm
+    expect((await site('snapav')).lastReason).toBe('ok');
+  });
+
   it('page changed: names the missing element and the step; retried later in the slot', async () => {
     state.scenario.snapav = 'changed';
     await runSite(db, 'snapav', { trigger: 'schedule' });

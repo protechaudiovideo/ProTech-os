@@ -11,6 +11,8 @@ import { randomBytes } from 'node:crypto';
 export type SiteKey = 'snapav' | 'snapone' | 'origin';
 export type Scenario =
   | 'ok' | 'wrong_password' | 'verification' | 'changed' | 'slow' | 'down' | 'expire_midrun'
+  /** Snap AV's ADI header (Dec 2026): "Log In" is a span whose dropdown never shows in a headless browser. */
+  | 'adi_header'
   | 'pay_blocked' | 'pay_unclear' | 'card_ignored' | 'big';
 
 export const FAKE_LOGIN = { username: 'dealer@protech.test', password: 'fake-portal-pass-1' };
@@ -130,7 +132,7 @@ const SAV_CARDS = [{ value: 'w-111', text: 'VISA4242' }, { value: 'w-222', text:
 
 function savHeader(base: string, opts: { loggedIn: boolean; error?: string; open?: boolean }) {
   return `<header id="header"><a href="${base}/">Snap AV</a>
-    ${opts.loggedIn ? `<a href="${base}/shop/AjaxTermsBalance?catalogId=10010">My Account</a>` : `<a href="#" id="loginToggle" onclick="document.getElementById('headerLoginDropdown').classList.toggle('hidden');return false;">Log In</a>`}
+    ${opts.loggedIn ? `<a href="${base}/shop/AjaxTermsBalance?catalogId=10010">My Account</a>` : state.scenario.snapav === 'adi_header' ? `<div class="login-holder"><span class="dropdown-text" id="login-drop" style="cursor:pointer">Log In</span></div>` : `<a href="#" id="loginToggle" onclick="document.getElementById('headerLoginDropdown').classList.toggle('hidden');return false;">Log In</a>`}
     <div id="headerLoginDropdown" class="${opts.open ? '' : 'hidden'}">
       ${opts.error ? `<div class="errorMsg">${opts.error}</div>` : ''}
       <form name="HeaderLogon" id="HeaderLogon" method="post" action="${base}/shop/Logon">

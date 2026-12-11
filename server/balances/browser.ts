@@ -20,7 +20,19 @@ export interface SavedSession {
   storage: Record<string, Record<string, string>>;
 }
 
-async function browserPath(): Promise<{ executablePath: string; args: string[] }> {
+// Chromium is unpacked once per server instance. Two runs started together (Refresh all) used to unpack it at the
+// same time, and the second launch failed with "spawn ETXTBSY" (the file was still being written). One shared
+// promise means it is unpacked once, and every run waits for it.
+let resolved: Promise<{ executablePath: string; args: string[] }> | null = null;
+function browserPath(): Promise<{ executablePath: string; args: string[] }> {
+  resolved ??= findBrowser().catch((err: unknown) => {
+    resolved = null;
+    throw err;
+  });
+  return resolved;
+}
+
+async function findBrowser(): Promise<{ executablePath: string; args: string[] }> {
   const local = process.env.CHROMIUM_PATH ?? process.env.PW_CHROMIUM_PATH;
   if (local) return { executablePath: local, args: ['--no-sandbox'] };
   if (process.env.VERCEL) {
@@ -35,12 +47,22 @@ async function browserPath(): Promise<{ executablePath: string; args: string[] }
 export async function launchBrowser(): Promise<Browser> {
   const puppeteer = (await import('puppeteer-core')).default;
   const { executablePath, args } = await browserPath();
-  return puppeteer.launch({
-    executablePath,
-    headless: true,
-    args: [...args, '--disable-blink-features=AutomationControlled', '--lang=en-US', '--window-size=1366,900'],
-    defaultViewport: { width: 1366, height: 900 },
-  });
+  const launch = () =>
+    puppeteer.launch({
+      executablePath,
+      headless: true,
+      args: [...args, '--disable-blink-features=AutomationControlled', '--lang=en-US', '--window-size=1366,900'],
+      defaultViewport: { width: 1366, height: 900 },
+    });
+  // A binary another process is still closing can refuse to start for a moment ("text file busy"): try again.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await launch();
+    } catch (err) {
+      if (attempt >= 3 || !/ETXTBSY/.test(err instanceof Error ? err.message : String(err))) throw err;
+      await new Promise((r) => setTimeout(r, 1_000 * attempt));
+    }
+  }
 }
 
 /** Hides the usual headless tells (what puppeteer-extra-plugin-stealth did for the Replit app). */

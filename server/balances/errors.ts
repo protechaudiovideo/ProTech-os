@@ -36,7 +36,7 @@ export function classify(err: unknown): { reason: Exclude<SiteReason, 'ok'>; mes
   if (/Target closed|Session closed|Protocol error|browser has disconnected|Connection closed/i.test(msg)) {
     return { reason: 'site_unavailable', message: 'The browser stopped before the run finished (time limit or crash).', selector: null };
   }
-  if (/Failed to launch|Could not find (Chrome|Chromium|expected browser)|executable/i.test(msg)) {
+  if (/Failed to launch|Could not find (Chrome|Chromium|expected browser)|executable|spawn |ETXTBSY|EACCES|ENOEXEC/i.test(msg)) {
     return { reason: 'site_unavailable', message: 'The browser could not start on the server.', selector: null };
   }
   return { reason: 'page_changed', message: `Unexpected page state: ${redact(msg).slice(0, 160)}`, selector: null };

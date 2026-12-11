@@ -5,7 +5,8 @@
 // The Replit app filled /shop/LogonForm after the redirect, a likely cause of its Snap AV failures. Now:
 //  1. with a saved login, open the balance page; if it shows, there is nothing to log in;
 //  2. otherwise open the home page, open the header "Log In" menu, fill ITS logonId / logonPassword fields and
-//     submit, then open the balance page. LogonForm is never filled.
+//     submit, then open the balance page. LogonForm is never filled. If the menu does not open (the ADI header in a
+//     headless browser, Dec 2026), the same header form is filled and sent as the menu would send it.
 // Reading: the "Account Balance" grid (labels in one column, values in the next, BAL-016), the "Account Activity"
 // table (BAL-017) and the saved-card dropdown (BAL-018), all on AjaxTermsBalance.
 import type { ElementHandle } from 'puppeteer-core';
@@ -30,30 +31,64 @@ async function headerLogin(ctx: ReaderContext) {
   p.step('login: open the header Log In menu');
   let user = await p.firstVisible('input[name="logonId"]', 300);
   if (!user) {
-    const toggle = await p.byText('header a, header button, nav a, nav button, [class*="header" i] a, [class*="header" i] button, a, button', /^(log ?in|sign ?in)(\s*(\/|or)\s*register)?$/i, 15_000);
-    if (!toggle) throw new ReaderError('page_changed', 'The "Log In" link in the Snap AV header was not found.', 'header "Log In" link');
-    await toggle.click();
-    await p.pause(400, 900);
-    user = await p.firstVisible('input[name="logonId"]', 10_000);
+    // The ADI header (Dec 2026): "Log In" is span#login-drop, not a link or button.
+    const toggle =
+      (await p.firstVisible('#login-drop', 5_000)) ??
+      (await p.byText('header a, header button, header span, nav a, nav button, [class*="header" i] a, [class*="header" i] button, a, button', /^(log ?in|sign ?in)(\s*(\/|or)\s*register)?$/i, 10_000));
+    if (toggle) {
+      await toggle.click().catch(() => undefined);
+      await p.pause(400, 900);
+      user = await p.firstVisible('input[name="logonId"]', 5_000);
+    }
   }
-  if (!user) throw new ReaderError('page_changed', 'The header login form did not open.', 'input[name="logonId"] (header)');
-  const pass = (await user.evaluateHandle((el) => {
-    const scope = el.closest('form') ?? document;
-    return scope.querySelector('input[name="logonPassword"], input[type="password"]');
-  })).asElement() as ElementHandle<Element> | null;
-  if (!pass) throw new ReaderError('page_changed', 'The header login form has no password field.', 'input[name="logonPassword"] (header)');
 
-  p.step('login: fill the header form');
-  await p.typeInto(user, ctx.credentials.username);
-  await p.pause(300, 700);
-  await p.typeInto(pass, ctx.credentials.password);
-  await p.pause(300, 700);
-  await ctx.beforeLogin();
-  p.step('login: submit');
-  await Promise.all([
-    p.page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30_000 * p.scale }).catch(() => undefined),
-    pass.press('Enter'),
-  ]);
+  if (user) {
+    const pass = (await user.evaluateHandle((el) => {
+      const scope = el.closest('form') ?? document;
+      return scope.querySelector('input[name="logonPassword"], input[type="password"]');
+    })).asElement() as ElementHandle<Element> | null;
+    if (!pass) throw new ReaderError('page_changed', 'The header login form has no password field.', 'input[name="logonPassword"] (header)');
+    p.step('login: fill the header form');
+    await p.typeInto(user, ctx.credentials.username);
+    await p.pause(300, 700);
+    await p.typeInto(pass, ctx.credentials.password);
+    await p.pause(300, 700);
+    await ctx.beforeLogin();
+    p.step('login: submit');
+    await Promise.all([
+      p.page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30_000 * p.scale }).catch(() => undefined),
+      pass.press('Enter'),
+    ]);
+  } else {
+    // In a headless browser the ADI header's "Log In" no longer shows its dropdown, but the dropdown's form
+    // (form HeaderLogon, posting to Logon) is still on the page. It is filled and sent as the dropdown would
+    // send it; /shop/LogonForm is still never used (A-BAL-23).
+    const hasForm = await p.page.$('form[name="HeaderLogon"] input[name="logonId"]');
+    if (!hasForm) throw new ReaderError('page_changed', 'The "Log In" link in the Snap AV header was not found.', 'header "Log In" link');
+    p.step('login: fill the header form (dropdown hidden)');
+    await ctx.beforeLogin();
+    p.step('login: submit');
+    await Promise.all([
+      p.page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30_000 * p.scale }).catch(() => undefined),
+      p.page.evaluate(
+        (username: string, password: string) => {
+          const form = document.querySelector('form[name="HeaderLogon"]') as HTMLFormElement;
+          const set = (name: string, value: string) => {
+            const el = form.querySelector(`input[name="${name}"]`) as HTMLInputElement;
+            el.value = value;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+          };
+          set('logonId', username);
+          set('logonPassword', password);
+          if (typeof form.requestSubmit === 'function') form.requestSubmit();
+          else form.submit();
+        },
+        ctx.credentials.username,
+        ctx.credentials.password,
+      ),
+    ]);
+  }
   await p.settle();
   await p.dismissCookieBanner();
   await p.checkVerification();
