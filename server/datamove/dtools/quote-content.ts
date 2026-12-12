@@ -242,9 +242,10 @@ function buildLines(q: DtQuote, perHour: number, reading: QuoteReading): BuiltLi
 }
 
 /** Builds the read-only proposal content for one D-Tools quote. */
-export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; laborTimePerHour?: number }): BuiltQuote {
+export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; laborTimePerHour?: number; reading?: QuoteReading }): BuiltQuote {
   const detected = detectLaborUnit(q, opts.laborTimePerHour ?? 3600);
   const perHour = detected.perHour;
+  if (opts.reading) return buildWith(q, opts, perHour, detected.evidence, opts.reading);
   const dtoolsTotalCents = q.price != null ? cents(q.price) : null;
   const close = (x: number) => dtoolsTotalCents != null && Math.abs(x - dtoolsTotalCents) <= Math.max(500, Math.round(dtoolsTotalCents * 0.01));
   let first: { built: BuiltQuote; reading: QuoteReading } | null = null;

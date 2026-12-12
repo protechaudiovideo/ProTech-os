@@ -447,4 +447,23 @@ describe('DTM-060 bots read the status', () => {
     // A bot token cannot use the admin page's routes.
     expect((await request(app).get('/api/admin/datamove/dtools').set('Authorization', `Bearer ${token}`)).status).toBe(403);
   });
+  it('dtools_move_quote_check (admins only) shows D-Tools\' numbers next to each rebuild, without descriptions', async () => {
+    await importAll();
+    const token = `ptos_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
+    await db.insert(apiTokens).values({ name: 'Lead', tokenHash: sha256(token), tokenPrefix: token.slice(0, 12), userId: benId, scopes: ['crm:read'] });
+    const res = await request(app).post('/api/agent/tools/dtools_move_quote_check').set('Authorization', `Bearer ${token}`).send({ dtoolsQuoteIds: ['q-open'] });
+    expect(res.status).toBe(200);
+    const body = res.body.result ?? res.body;
+    const q = body.quotes[0];
+    expect(q.dtools).toMatchObject({ id: 'q-open', price: 2648 });
+    expect(q.dtools.items.find((i: any) => i.id === 201)).toMatchObject({ unitPrice: 899, quantity: 2 });
+    expect(JSON.stringify(q.dtools)).not.toMatch(/scopeOfWork|Kitchen speakers/);
+    expect(q.rebuilt).toHaveLength(12);
+    expect(q.rebuilt.some((r: any) => r.totalCents === F.Q_OPEN_TOTAL_CENTS)).toBe(true);
+    // Not for someone who is not an admin.
+    const mgr = await createUser({ email: 'mgr@example.com', name: 'Morgan', role: 'project_manager' });
+    const other = `ptos_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
+    await db.insert(apiTokens).values({ name: 'Mgr', tokenHash: sha256(other), tokenPrefix: other.slice(0, 12), userId: mgr.id, scopes: ['crm:read'] });
+    expect((await request(app).post('/api/agent/tools/dtools_move_quote_check').set('Authorization', `Bearer ${other}`).send({})).status).toBe(403);
+  });
 });
