@@ -27,6 +27,8 @@ export interface BuiltQuote {
   laborTimePerHour: number;
   laborEvidence: string;
   notes: string[];
+  /** The reading that matched D-Tools' total (null when none did, or D-Tools sent no total). */
+  reading: string | null;
 }
 
 const cents = (n: number | null | undefined) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 100) : 0);
@@ -115,15 +117,52 @@ function scheduleFrom(q: DtQuote, notes: string[]): Milestone[] {
   return terms.map((t, i) => ({ id: `dt${i + 1}`, label: clip(t.paymentTerm, LIMITS.name) || `Payment ${i + 1}`, basisPoints: Math.max(1, bps[i]!), due: clip(t.dueDate ? `Due ${t.dueDate.slice(0, 10)}` : '', 300) }));
 }
 
-/** Builds the read-only proposal content for one D-Tools quote. */
-export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; laborTimePerHour?: number }): BuiltQuote {
-  const notes: string[] = [];
-  const detected = detectLaborUnit(q, opts.laborTimePerHour ?? 3600);
-  const perHour = detected.perHour;
+/**
+ * How a quote's numbers are read. D-Tools' document leaves a few things open, so each quote is rebuilt under the
+ * readings below and the one that lands on D-Tools' own total is kept (the same idea as the labor-time unit):
+ * - `options`: "selected" counts recommended optional items and alternates; "excluded" leaves every optional item
+ *   out of the total, as a D-Tools price that lists options separately does.
+ * - `itemLabor`: "kept" adds each item's labor; "ignoredWhenSet" drops it on quotes marked isIgnoreItemLaborItems
+ *   (labor then comes only from the labor lines).
+ * - `discount`: how a line's `discount` number is read: dollars for the whole line, dollars per unit, or percent.
+ * Always: non-billable items carry no price or labor, client-supplied items carry labor but no price, a line's
+ * discountId points at the quote's discount list, and items inside a package that ignores its items' labor carry none.
+ */
+/** Bumped when the rebuild changes, so the next import reads every quote built by an older version again. */
+export const QUOTE_BUILDER_VERSION = 2;
+
+export interface QuoteReading {
+  options: 'selected' | 'excluded';
+  itemLabor: 'kept' | 'ignoredWhenSet';
+  discount: 'line' | 'perUnit' | 'percent';
+}
+
+export const QUOTE_READINGS: QuoteReading[] = (['ignoredWhenSet', 'kept'] as const).flatMap((itemLabor) =>
+  (['selected', 'excluded'] as const).flatMap((options) =>
+    (['line', 'percent', 'perUnit'] as const).map((discount) => ({ options, itemLabor, discount }))));
+
+export function describeReading(r: QuoteReading): string {
+  return [
+    r.options === 'excluded' ? 'optional items left out of the total' : 'recommended options counted',
+    r.itemLabor === 'ignoredWhenSet' ? 'item labor skipped where the quote ignores it' : 'item labor counted',
+    r.discount === 'percent' ? 'line discounts read as percent' : r.discount === 'perUnit' ? 'line discounts read as dollars per unit' : 'line discounts read as dollars per line',
+  ].join('; ');
+}
+
+interface BuiltLines {
+  lines: ImportedLine[];
+  noProductLines: BuiltQuote['noProductLines'];
+  skippedLines: BuiltQuote['skippedLines'];
+  lineDiscounts: number;
+}
+
+function buildLines(q: DtQuote, perHour: number, reading: QuoteReading): BuiltLines {
   const locations = new Map(q.locations.map((l) => [l.id, clip(l.fullName || l.name, LIMITS.group)]));
   const systems = new Map(q.systems.map((s) => [s.id, clip(s.name, LIMITS.group)]));
   const phases = new Map(q.phases.map((s) => [s.id, clip(s.name, LIMITS.group)]));
   const laborTypes = new Map(q.laborTypes.map((t) => [t.id, t]));
+  const discounts = new Map(q.discounts.map((d) => [d.id, d]));
+  const packagesIgnoringLabor = new Set(q.items.filter((i) => i.isIgnorePackageItemLaborItems).map((i) => (typeof i.id === 'number' ? i.id : Number(i.id))));
   const lines: ImportedLine[] = [];
   const noProductLines: BuiltQuote['noProductLines'] = [];
   const skippedLines: BuiltQuote['skippedLines'] = [];
@@ -137,10 +176,17 @@ export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; 
     }
     const type = (i.type ?? '').toLowerCase();
     const kind: QuoteLine['kind'] = type === 'labor' ? 'labor' : type.includes('allowance') || (i.allowanceType ?? '').trim() !== '' && (i.allowanceType ?? '').toLowerCase() !== 'none' ? 'allowance' : 'equipment';
-    const time = itemLaborTime(i);
+    const billable = i.isBillable !== false;
+    const ignoreLabor = kind !== 'labor' && (
+      (reading.itemLabor === 'ignoredWhenSet' && !!q.isIgnoreItemLaborItems)
+      || (i.packageId != null && packagesIgnoringLabor.has(i.packageId))
+    );
+    const time = billable && !ignoreLabor ? itemLaborTime(i) : 0;
     const laborPrice = itemLaborPrice(i);
     const hours = kind === 'labor' ? 0 : Math.round((time / perHour) * 100) / 100;
     const laborType = laborTypes.get(i.laborTypeId ?? i.laborItems[0]?.laborTypeId ?? null);
+    const unitPrice = !billable || i.isClientSupplied ? 0 : cents(i.unitPrice ?? i.msrp);
+    const isOption = !!i.isOptional || i.alternateSetId != null;
     const raw: Record<string, unknown> = {
       id: `ln_dt${String(i.id).replace(/[^A-Za-z0-9_-]/g, '')}`.slice(0, LIMITS.idMax),
       productId: null,
@@ -148,7 +194,7 @@ export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; 
       sku: clip(i.partNumber || i.model, LIMITS.sku),
       quantity: clamp(Math.round(qty * 100) / 100, LIMITS.quantityMin, LIMITS.quantityMax),
       costCents: clamp(cents(i.unitCost), 0, LIMITS.unitCentsMax),
-      priceCents: clamp(cents(i.unitPrice ?? i.msrp), 0, LIMITS.unitCentsMax),
+      priceCents: clamp(unitPrice, 0, LIMITS.unitCentsMax),
       laborHours: clamp(hours, 0, LIMITS.hoursMax),
       location: locations.get(i.locationId ?? null) || clip(i.location, LIMITS.group),
       system: systems.get(i.systemId ?? null) || clip(i.system, LIMITS.group),
@@ -158,7 +204,7 @@ export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; 
       kind,
       description: plain(i.description || i.shortDescription, LIMITS.description),
       optional: !!i.isOptional || (i.alternateSetId != null && !i.isRecommended),
-      selected: i.isOptional || i.alternateSetId != null ? !!(i.isOptionalRecommended || i.isRecommended) : true,
+      selected: isOption ? reading.options === 'selected' && !!(i.isOptionalRecommended || i.isRecommended) : true,
       optionGroup: '',
       laborType: clip(laborType?.name, LIMITS.group),
       laborRateCents: hours > 0 ? clamp(Math.round((laborPrice * 100) / hours), 0, LIMITS.unitCentsMax) : null,
@@ -169,7 +215,9 @@ export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; 
       ruleKey: '',
       msrpCents: i.msrp != null ? clamp(cents(i.msrp), 0, LIMITS.unitCentsMax) : null,
     };
-    if (kind === 'labor' && !raw.priceCents && laborType?.hourlyPrice) raw.priceCents = clamp(cents(laborType.hourlyPrice), 0, LIMITS.unitCentsMax);
+    // An excluded option stays on the proposal as an unselected option, so it is still visible.
+    if (isOption && reading.options === 'excluded') raw.optional = true;
+    if (kind === 'labor' && billable && !raw.priceCents && laborType?.hourlyPrice) raw.priceCents = clamp(cents(laborType.hourlyPrice), 0, LIMITS.unitCentsMax);
     const parsed = quoteLineSchema.safeParse(raw);
     if (!parsed.success) {
       skippedLines.push({ name, reason: parsed.error.issues[0]?.message ?? 'not readable' });
@@ -177,8 +225,47 @@ export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; 
     }
     lines.push({ ...parsed.data, dtoolsCatalogId: i.catalogId || null });
     if (kind === 'equipment' && !i.catalogId) noProductLines.push({ name, quantity: parsed.data.quantity });
-    if ((i.discount ?? 0) > 0) lineDiscounts += cents(i.discount);
+    const counted = !parsed.data.optional || parsed.data.selected === true;
+    if (counted && billable) {
+      const extended = Math.round(parsed.data.quantity * parsed.data.priceCents);
+      const d = i.discount ?? 0;
+      if (d > 0) {
+        lineDiscounts += reading.discount === 'percent' ? Math.round((extended * Math.min(d, 100)) / 100) : reading.discount === 'perUnit' ? cents(d * qty) : cents(d);
+      } else if (i.discountId != null) {
+        const ref = discounts.get(i.discountId);
+        if (ref?.isPercent && (ref.percent ?? 0) > 0) lineDiscounts += Math.round((extended * Math.min(ref.percent ?? 0, 100)) / 100);
+        else if (!ref?.isPercent && (ref?.amount ?? 0) > 0) lineDiscounts += cents(ref?.amount);
+      }
+    }
   }
+  return { lines, noProductLines, skippedLines, lineDiscounts };
+}
+
+/** Builds the read-only proposal content for one D-Tools quote. */
+export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; laborTimePerHour?: number }): BuiltQuote {
+  const detected = detectLaborUnit(q, opts.laborTimePerHour ?? 3600);
+  const perHour = detected.perHour;
+  const dtoolsTotalCents = q.price != null ? cents(q.price) : null;
+  const close = (x: number) => dtoolsTotalCents != null && Math.abs(x - dtoolsTotalCents) <= Math.max(500, Math.round(dtoolsTotalCents * 0.01));
+  let first: { built: BuiltQuote; reading: QuoteReading } | null = null;
+  for (const reading of QUOTE_READINGS) {
+    const built = buildWith(q, opts, perHour, detected.evidence, reading);
+    first ??= { built, reading };
+    if (dtoolsTotalCents == null) return built;
+    if (close(built.totals.totalCents) || close(built.totals.netCents)) {
+      built.reading = describeReading(reading);
+      return built;
+    }
+  }
+  const { built } = first!;
+  const t = built.totals;
+  built.notes.unshift(`D-Tools total ${money(dtoolsTotalCents!)}, rebuilt here ${money(t.totalCents)} (equipment ${money(t.equipmentCents)}, labor ${money(t.laborCents)} for ${t.hours} h, adjustments ${money(t.adjustmentCents)}, tax ${money(t.totalCents - t.netCents)}).`);
+  return built;
+}
+
+function buildWith(q: DtQuote, opts: { opportunityName: string }, perHour: number, laborEvidence: string, reading: QuoteReading): BuiltQuote {
+  const notes: string[] = [];
+  const { lines, noProductLines, skippedLines, lineDiscounts } = buildLines(q, perHour, reading);
   const adjustments: Adjustment[] = [];
   if (lineDiscounts > 0) adjustments.push({ id: 'adj_dt_discounts', label: 'Discounts (from D-Tools)', amountCents: -Math.min(lineDiscounts, LIMITS.adjustmentAbsMax), taxable: false });
   q.adjustments.forEach((a, n) => {
@@ -215,10 +302,6 @@ export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; 
   const content = { ...base, lines };
   const totals = calculateQuote(content);
   const dtoolsTotalCents = q.price != null ? cents(q.price) : null;
-  if (dtoolsTotalCents != null) {
-    const close = (x: number) => Math.abs(x - dtoolsTotalCents) <= Math.max(500, Math.round(dtoolsTotalCents * 0.01));
-    if (!close(totals.totalCents) && !close(totals.netCents)) notes.push(`D-Tools total ${money(dtoolsTotalCents)}, rebuilt here ${money(totals.totalCents)}.`);
-  }
   if (lines.length > LIMITS.quoteLines) notes.push(`${lines.length} lines: a ProTech OS proposal holds up to ${LIMITS.quoteLines}, so Revise needs the list shortened.`);
-  return { content, totals, status, dtoolsTotalCents, noProductLines, skippedLines, laborTimePerHour: perHour, laborEvidence: detected.evidence, notes };
+  return { content, totals, status, dtoolsTotalCents, noProductLines, skippedLines, laborTimePerHour: perHour, laborEvidence, notes, reading: null };
 }

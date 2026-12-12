@@ -321,6 +321,42 @@ describe('DTM-020 quote content (pure)', () => {
     expect(importedQuoteStatus({ state: 'Draft', systemState: null, acceptedDate: null })).toBe('presented');
     const off = buildImportedQuote(quoteDetail.parse({ ...(F.quoteDetails['q-won'] as object), price: 9999 }), { opportunityName: 'x' });
     expect(off.notes.join(' ')).toMatch(/D-Tools total \$9,999.00, rebuilt here \$2,424.00/);
+    expect(off.notes.join(' ')).toMatch(/equipment \$2,299.00, labor \$125.00 for 1 h/);
+    expect(off.reading).toBeNull();
+  });
+  it('reads D-Tools totals the way D-Tools adds them up (options, ignored item labor, discounts, non-billable)', () => {
+    const won = F.quoteDetails['q-won'] as { items: object[] };
+    const tv = won.items[0]!;
+    const q = (price: number, extra: object = {}, items: object[] = []) => quoteDetail.parse({ ...won, price, ...extra, items: [tv, ...items] });
+    const total = (b: ReturnType<typeof buildImportedQuote>) => b.totals.totalCents / 100;
+    // A recommended option D-Tools leaves out of its price: TV 2299 + labor 125 = 2424.
+    const opt = { id: 102, catalogId: 'p-tv', type: 'Product', name: 'Second TV', quantity: 1, unitPrice: 1000, isOptional: true, isOptionalRecommended: true };
+    const optOut = buildImportedQuote(q(2424, {}, [opt]), { opportunityName: 'x' });
+    expect(total(optOut)).toBe(2424);
+    expect(optOut.reading).toMatch(/optional items left out/);
+    expect(optOut.content.lines.find((l) => l.name === 'Second TV')).toMatchObject({ optional: true, selected: false });
+    // ...and one it counts.
+    expect(total(buildImportedQuote(q(3424, {}, [opt]), { opportunityName: 'x' }))).toBe(3424);
+    // A quote set to ignore item labor uses only its labor lines: 2299 + 3 h × 250 = 3049.
+    const labor = { id: 103, type: 'Labor', name: 'Install', quantity: 3, unitPrice: 250 };
+    const ignored = buildImportedQuote(q(3049, { isIgnoreItemLaborItems: true }, [labor]), { opportunityName: 'x' });
+    expect(total(ignored)).toBe(3049);
+    expect(ignored.content.lines[0]!.laborHours).toBe(0);
+    // A 10 (percent) discount on the TV: 2299 − 229.90 + 125 = 2194.10.
+    const pct = buildImportedQuote(quoteDetail.parse({ ...won, price: 2194.1, items: [{ ...tv, discount: 10 }] }), { opportunityName: 'x' });
+    expect(total(pct)).toBeCloseTo(2194.1, 2);
+    expect(pct.reading).toMatch(/percent/);
+    // A discount from the quote's discount list (5%): 2299 − 114.95 + 125 = 2309.05.
+    const listed = buildImportedQuote(quoteDetail.parse({ ...won, price: 2309.05, discounts: [{ id: 7, name: 'Loyalty', isPercent: true, percent: 5 }], items: [{ ...tv, discountId: 7 }] }), { opportunityName: 'x' });
+    expect(total(listed)).toBeCloseTo(2309.05, 2);
+    // Non-billable and client-supplied items add no price (client-supplied keeps its labor): 2424 + 125 = 2549.
+    const free = [
+      { id: 104, catalogId: 'p-tv', type: 'Product', name: 'Loaner', quantity: 1, unitPrice: 500, unitLaborTime: 3600, unitLaborPrice: 125, laborTypeId: 1, isBillable: false },
+      { id: 105, catalogId: 'p-tv', type: 'Product', name: 'Client TV', quantity: 1, unitPrice: 900, unitLaborTime: 3600, unitLaborPrice: 125, laborTypeId: 1, isClientSupplied: true },
+    ];
+    const nb = buildImportedQuote(q(2549, {}, free), { opportunityName: 'x' });
+    expect(total(nb)).toBe(2549);
+    expect(nb.reading).not.toBeNull();
   });
   it('maps opportunity stages', () => {
     const s = (stage: string, extra: object = {}) => opportunityStage({ stage, stageGroup: null, systemState: null, isArchived: false, actualCloseDate: null, ...extra });

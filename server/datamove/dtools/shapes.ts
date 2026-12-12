@@ -34,6 +34,7 @@ export const lineItem = z.looseObject({
   unitLaborTime: num, unitLaborPrice: num, isBillable: bool, isTaxable: bool, taxId: num, supplier: str, locationId: num, location: str,
   systemId: num, system: str, phaseId: num, phase: str, isClientSupplied: bool, isRecommended: bool, isOptional: bool, isOptionalRecommended: bool,
   alternateSetId: num, parentId: num, packageId: num, orderStatus: str, installStatus: str, upcBarcode: str,
+  discountId: num, isIgnorePackageItemLaborItems: bool,
   laborItems: list(laborItem),
 });
 export type DtLineItem = z.infer<typeof lineItem>;
@@ -44,10 +45,12 @@ const laborType = z.looseObject({ id: num, catalogId: str, name: str, hourlyCost
 const adjustment = z.looseObject({ name: str, isPercent: bool, percent: num, amount: num, isTaxable: bool, applyTo: str });
 const tax = z.looseObject({ id: num, name: str, rate: num, applyOn: str });
 const paymentTerm = z.looseObject({ paymentTerm: str, isPercent: bool, percent: num, amount: num, billingDate: str, dueDate: str });
+const discount = z.looseObject({ id: num, name: str, isRange: bool, isPercent: bool, percent: num, maximumPercent: num, amount: num, maximumAmount: num });
 const servicePlan = z.looseObject({ name: str, description: str, pricePerMonth: num, fixedPrice: num, isRecommended: bool, isClientSelected: bool, isDeclined: bool, termsAndConditionsText: str });
 
 export const quoteDetail = quoteLite.extend({
-  opportunityId: str, scopeOfWork: str, serviceContractDescription: str, isExemptFromTax: bool,
+  opportunityId: str, scopeOfWork: str, serviceContractDescription: str, isExemptFromTax: bool, isIgnoreItemLaborItems: bool,
+  discounts: list(discount),
   locations: list(location), systems: list(named), phases: list(named), laborTypes: list(laborType), items: list(lineItem),
   adjustments: list(adjustment), taxes: list(tax), taxSettings: z.looseObject({ isItemLevelTax: bool, taxId: num, laborTaxId: num }).nullish().catch(null),
   paymentTerms: list(paymentTerm), servicePlans: list(servicePlan),

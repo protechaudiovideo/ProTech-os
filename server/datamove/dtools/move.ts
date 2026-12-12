@@ -37,7 +37,7 @@ import { os, systemPrincipal } from '../../proposals/os/context';
 import { runMutation } from '../../proposals/services/env';
 import { newId } from '../../proposals/ids';
 import { CUT_OVER_MESSAGE, getCutover, isDToolsCutOver } from './cutover';
-import { buildImportedQuote } from './quote-content';
+import { buildImportedQuote, QUOTE_BUILDER_VERSION } from './quote-content';
 import { changeOrderDetail, fieldNames, KNOWN, opportunityLite, projectDetail, quoteDetail, quoteLite, unknownFields, type DtLineItem, type DtOpportunity, type DtProjectDetail } from './shapes';
 
 export const STEP_LABELS: Record<DToolsMoveStep, string> = {
@@ -617,7 +617,9 @@ async function quotesStep(ctx: StepCtx): Promise<StepResult> {
       const record = await getRecord(ctx.db, 'quote', lite.id);
       const modified = when(lite.modifiedDate);
       const label = `${lite.name || opp.name}${lite.number ? ` (quote ${lite.number}${lite.version != null ? ` v${lite.version}` : ''})` : ''}`;
-      if (record?.localId && record.dtoolsModifiedAt && modified && record.dtoolsModifiedAt >= modified) {
+      // A quote built by an older version of the rebuild is read again, so an improved rebuild lands on the next run.
+      const builtBy = (record?.raw as { builder?: number } | null | undefined)?.builder ?? 1;
+      if (record?.localId && builtBy === QUOTE_BUILDER_VERSION && record.dtoolsModifiedAt && modified && record.dtoolsModifiedAt >= modified) {
         ctx.bump('skipped');
         continue;
       }
@@ -685,7 +687,7 @@ async function quotesStep(ctx: StepCtx): Promise<StepResult> {
       await putRecord(ctx, 'quote', q.id, {
         label, status, localId: existing?.id ?? quoteId, modifiedAt: modified, review,
         note: review ? [built.noProductLines.length ? `${built.noProductLines.length} line${built.noProductLines.length === 1 ? ' is' : 's are'} not a catalog product in D-Tools (custom lines).` : '', ...built.notes].filter(Boolean).join(' ') : null,
-        raw: { ...q, items: undefined, itemCount: q.items.length, laborTimePerHour: built.laborTimePerHour, laborEvidence: built.laborEvidence },
+        raw: { ...q, items: undefined, itemCount: q.items.length, laborTimePerHour: built.laborTimePerHour, laborEvidence: built.laborEvidence, totalsReading: built.reading, builder: QUOTE_BUILDER_VERSION },
       });
     }
   });
