@@ -71,4 +71,4 @@ Status: built. `S` = server test (`tests/server/spine.test.ts`, `tests/server/pr
 - Merge rules: the merge only changes lines nobody has acted on. Lines D-Tools adds are added by themselves and do not need review; anything in progress or added by hand is listed "to review".
 - "Promised" stock = job lines in the "Inventory" status. "Locker" lines are treated as already moved into the job's folder (reserved there).
 - Business rules defaults use NextFab's ZIP 19122. Change-order labor is $125/hr per technician (D-41), not $150.
-- `counts.racks` stays `null` until Rack Builder registers its count.
+- `counts.racks` is registered by the job lifecycle (`server/lifecycle/index.ts`): racks linked to the job in Rack Builder. The lifecycle also adds `changeOrderLines`, `dailyReports` and `logins`.

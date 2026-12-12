@@ -37,6 +37,7 @@ import { spineRoutes } from './spine/routes';
 import { catalogRoutes } from './spine/catalog';
 import { businessRulesRoutes } from './rules/routes';
 import { calendarRoutes, integrationAdminRoutes, integrationWebhookRoutes } from './integrations/routes';
+import { lifecycleRoutes } from './lifecycle';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -120,6 +121,8 @@ export function createApp(db: Db) {
   // The job spine (plan 5.1): /api/jobs/<id>/... (one-segment /api/jobs/<name> is the cron runner above).
   api.use('/jobs', requireUser, spineRoutes(db));
   api.use('/catalog', requireUser, catalogRoutes(db));
+  // Job lifecycle (plan 5.3, 5.5, 5.6): stages, readiness, logins, change orders, daily reports, My day.
+  api.use('/lifecycle', requireUser, lifecycleRoutes(db));
   api.use('/business-rules', requireUser, businessRulesRoutes(db));
   api.use('/crm', requireUser, crmRoutes(db), pipelineRoutes(db), crmAdminRoutes(db), customerLinkRoutes(db));
   api.use('/', requireUser, coreRoutes(db));

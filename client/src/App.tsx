@@ -12,6 +12,8 @@ import { RolesPage } from '@/pages/admin/roles';
 import { TokensPage } from '@/pages/admin/tokens';
 import { DataMovePage } from '@/pages/admin/datamove';
 import { IntegrationsPage } from '@/pages/admin/integrations';
+import { MyDayPage } from '@/pages/my-day';
+import { JobSettingsPage } from '@/pages/job-settings';
 import { CustomerLinkPage } from '@/pages/customer-link';
 import { CustomerDetailPage, CustomersPage } from '@/pages/crm/customers';
 import { FollowUpsPage, PipelinePage } from '@/pages/crm/pipeline';
@@ -161,6 +163,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {user.isAdmin && <Route path="/admin/data-move" component={DataMovePage} />}
         {user.isAdmin && <Route path="/admin/business-rules" component={BusinessRulesPage} />}
         {user.isAdmin && <Route path="/admin/integrations" component={IntegrationsPage} />}
+        {crm && (user.isAdmin || ['edit', 'manage'].includes(user.access.projects ?? 'none')) && <Route path="/my-day" component={MyDayPage} />}
+        {crm && (user.isAdmin || user.access.projects === 'manage') && <Route path="/job-settings" component={JobSettingsPage} />}
         <Route component={NotFoundPage} />
       </Switch>
     </AppShell>

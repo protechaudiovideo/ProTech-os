@@ -9,3 +9,4 @@ export * from './datamove';
 export * from './balances';
 export * from './datamove-files';
 export * from './integrations';
+export * from './lifecycle';

@@ -1,10 +1,15 @@
 // The job hub (plan 5.1, SPN-012): the CRM project from D-Tools is the job, and this page shows everything
 // attached to it: Overview, Equipment (the Projects materials list), Time (Timeclock), Packages (ProTrack)
 // and Documents (Sign and intakes), with links into each module. The URL stays /projects/:id.
+// The job lifecycle (plan 5.3, 5.5, 5.6; LIF-xxx) adds the stage bar, schedule, client messages and the
+// Readiness, Change orders, Daily reports and Logins tabs (job-lifecycle.tsx).
 import { useState } from 'react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, CircleAlert, ExternalLink } from 'lucide-react';
+import { CheckCircle2, CircleAlert, ClipboardList, ExternalLink, Server } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
+import { post } from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -15,6 +20,7 @@ import { JOB_LINK_LABELS, type JobLinkModule } from '@shared/job-links';
 import { NotFoundPage, PageHeader } from '../main';
 import { CrmNav, day, DToolsTag, money, type Project } from './common';
 import { ProjectStatus } from './customers';
+import { ChangeOrdersTab, CommsCard, DailyReportsTab, errorText, LoginsTab, ReadinessTab, ScheduleCard, StageBar, useLifecycle, type LifecycleView } from './job-lifecycle';
 
 interface Summary {
   id: string; name: string; number: string | null; status: string; projectManager: string | null;
@@ -33,7 +39,8 @@ interface TimeEntry { id: string; worker: string | null; clockIn: string; clockO
 interface PackageRow { id: string; trackingNumber: string; carrier: string; name: string | null; status: string; estimatedDelivery: string | null; actualDelivery: string | null; deliveryLocation: string | null; items: string[] }
 interface Documents { sign: Array<{ id: string; title: string; status: string; updatedAt: string }> | null; intakes: Array<{ id: string; name: string; updatedAt: string }> | null }
 
-type Tab = 'overview' | 'equipment' | 'time' | 'packages' | 'documents';
+type Tab = 'overview' | 'readiness' | 'equipment' | 'change-orders' | 'reports' | 'logins' | 'time' | 'packages' | 'documents';
+const TABS: Tab[] = ['overview', 'readiness', 'equipment', 'change-orders', 'reports', 'logins', 'time', 'packages', 'documents'];
 
 /** Where each module's record opens. */
 export function moduleHref(m: JobLinkModule, id: string) {
@@ -53,21 +60,50 @@ export function JobHubPage({ id }: { id: string }) {
   const access = user?.access as Record<string, string> | undefined;
   const { data: p, error, isLoading } = useQuery<Project>({ queryKey: [`/api/crm/projects/${id}`] });
   const { data: s } = useQuery<Summary>({ queryKey: [`/api/jobs/${id}/summary`] });
-  const [tab, setTab] = useState<Tab>('overview');
+  const { data: life } = useLifecycle(id);
+  // ?tab=change-orders etc. (notifications link straight to a tab).
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = new URLSearchParams(window.location.search).get('tab') as Tab | null;
+    return t && TABS.includes(t) ? t : 'overview';
+  });
+  const [, navigate] = useLocation();
+  const { toast } = useToast();
   if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
   if (isLoading || !p) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
   const tabs: Array<{ key: Tab; label: string; count?: number | null; show: boolean }> = [
     { key: 'overview', label: 'Overview', show: true },
+    { key: 'readiness', label: 'Readiness', show: !!life && (life.permissions.field || life.permissions.runsJobs) },
     { key: 'equipment', label: 'Equipment', count: s?.counts.equipmentLines, show: has(access, 'projects') },
+    { key: 'change-orders', label: 'Change orders', count: s?.counts.changeOrderLines, show: !!life && (life.permissions.field || life.permissions.runsJobs || life.permissions.money) },
+    { key: 'reports', label: 'Daily reports', count: s?.counts.dailyReports, show: !!life && (life.permissions.field || life.permissions.runsJobs) },
+    { key: 'logins', label: 'Logins', count: s?.counts.logins, show: !!life && (life.permissions.field || life.permissions.runsJobs) },
     { key: 'time', label: 'Time', count: s?.counts.timeEntries, show: has(access, 'timeclock') },
     { key: 'packages', label: 'Packages', count: s?.counts.packages, show: has(access, 'protrack') },
     { key: 'documents', label: 'Documents', count: s ? (s.counts.signDocuments ?? 0) + (s.counts.intakes ?? 0) : undefined, show: has(access, 'sign') || has(access, 'intake') },
   ];
   const seesMoney = !!user?.isAdmin || has(access, 'proposals');
+  const startIntake = async () => {
+    try {
+      const r = await post<{ url: string }>(`/api/lifecycle/jobs/${id}/intake`);
+      navigate(r.url);
+    } catch (err) { toast({ title: 'Could not start the intake', description: errorText(err), variant: 'destructive' }); }
+  };
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title={p.name} description={[p.customerName, [p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).join(' · ')].filter(Boolean).join(' · ') || 'Job'} />
+      <PageHeader
+        title={p.name}
+        description={[p.customerName, [p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).join(' · ')].filter(Boolean).join(' · ') || 'Job'}
+        actions={
+          <>
+            {has(access, 'rackbuilder') && (
+              <Button variant="outline" asChild><Link href={`/rack-builder/jobs/${id}`} data-testid="link-design-racks"><Server /> Design racks{s?.counts.racks ? ` (${s.counts.racks})` : ''}</Link></Button>
+            )}
+            {life?.permissions.intake && <Button variant="outline" onClick={startIntake} data-testid="button-start-intake"><ClipboardList /> Start site intake</Button>}
+          </>
+        }
+      />
       <CrmNav />
+      {life && <StageBar jobId={id} view={life} />}
       <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Job sections">
         {tabs.filter((t) => t.show).map((t) => (
           <button
@@ -81,8 +117,12 @@ export function JobHubPage({ id }: { id: string }) {
           </button>
         ))}
       </nav>
-      {tab === 'overview' && <Overview p={p} s={s} seesMoney={seesMoney} access={access} />}
+      {tab === 'overview' && <Overview p={p} s={s} seesMoney={seesMoney} access={access} life={life} />}
+      {tab === 'readiness' && life && <ReadinessTab jobId={id} view={life} />}
       {tab === 'equipment' && <EquipmentTab id={id} reconciled={s?.equipment} />}
+      {tab === 'change-orders' && <ChangeOrdersTab jobId={id} />}
+      {tab === 'reports' && life && <DailyReportsTab jobId={id} view={life} />}
+      {tab === 'logins' && <LoginsTab jobId={id} />}
       {tab === 'time' && <TimeTab id={id} />}
       {tab === 'packages' && <PackagesTab id={id} />}
       {tab === 'documents' && <DocumentsTab id={id} />}
@@ -90,7 +130,7 @@ export function JobHubPage({ id }: { id: string }) {
   );
 }
 
-function Overview({ p, s, seesMoney, access }: { p: Project; s?: Summary; seesMoney: boolean; access?: Record<string, string> }) {
+function Overview({ p, s, seesMoney, access, life }: { p: Project; s?: Summary; seesMoney: boolean; access?: Record<string, string>; life?: LifecycleView }) {
   const rows: Array<[string, React.ReactNode]> = [
     ['Customer', p.customerId ? <Link href={`/customers/${p.customerId}`} className="hover:underline" data-testid="link-job-customer">{p.customerName}</Link> : '—'],
     ['Address', s?.address ?? '—'],
@@ -115,6 +155,8 @@ function Overview({ p, s, seesMoney, access }: { p: Project; s?: Summary; seesMo
         </CardContent>
       </Card>
       <div className="space-y-4">
+        {life && <ScheduleCard jobId={p.id} view={life} />}
+        {life?.permissions.runsJobs && <CommsCard jobId={p.id} />}
         <Card>
           <CardHeader className="pb-3"><CardTitle className="text-base">Attached to this job</CardTitle></CardHeader>
           <CardContent className="space-y-3 text-sm" data-testid="list-job-links">

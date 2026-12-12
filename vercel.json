@@ -88,6 +88,14 @@
     {
       "path": "/api/jobs/spine-auto-link",
       "schedule": "53 9 * * *"
+    },
+    {
+      "path": "/api/jobs/lifecycle-comms",
+      "schedule": "19 * * * *"
+    },
+    {
+      "path": "/api/jobs/lifecycle-weekly",
+      "schedule": "37 13 * * 1"
     }
   ]
 }
