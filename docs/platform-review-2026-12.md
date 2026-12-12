@@ -11,6 +11,21 @@ Nothing in Notion, on Replit or at any vendor was changed. Everything here is a 
 
 ---
 
+## Decisions so far (Ben, Dec 12)
+
+- **D-Tools gets replaced completely.** Once the app is fully built, proposals are made and sent from ProTech OS. Until then ProTech OS mirrors D-Tools (decision D-36).
+- **Ordering: ProTech OS prepares orders and GrokBot places them** through a connector (ProTech OS tools GrokBot calls). GrokBot reports back the order number, total, ship method and proof, and the app checks them against what was approved (D-37).
+- **Bots are GrokBot only;** OpenBot is not used. **Linear stays** for issues and outstanding topics. The ProTech OS inbox covers decisions and purchase approvals inside the app (D-38).
+- **Technicians have no purchasing.** Mike can see prices for sundries, but not the business's finances (D-39).
+- **Labor:**
+  - $250/hr when it's Mike and Jules.
+  - $295/hr when Alman is on the project, which will be most projects.
+  - The 40% invoice is due on the first install day, which is equipment delivery day (D-40).
+
+Still to confirm: Mike's purchase limit (the SOP says $100), the change-order labor rate (the SOP says $150/hr), and the rest of the questions in section 8.
+
+---
+
 ## 1. The short version
 
 **What the business needs.** ProTech's problems are not a missing app. They are things falling between apps. The same pain points come up week after week in the logs, the audits and the meetings:
@@ -31,8 +46,8 @@ Nothing in Notion, on Replit or at any vendor was changed. Everything here is a 
 **The five moves that matter most:**
 
 1. **Make the job the spine.** Each job hangs off its customer and has one list of equipment lines. Every module reads and writes that same record. Each equipment line can answer: *is it ordered, where is it, is it staged, is it installed?*
-2. **One "Today" page and one approvals inbox for Ben.** This replaces Grok's decision cards, the Open Questions database, pay cards and Mission Control lines. Every decision is written in plain language, grouped by client, stays on screen until it's answered, and never comes back once settled.
-3. **Purchasing built into the job.** The job's shortages become purchase requests. These go to the right vendor following your existing routing rules, are approved by your existing rules, and are recorded with proof. The order then flows into ProTrack and back into the equipment line's status automatically. Bots can build carts; the app checks them and records the result.
+2. **One "Today" page and one approvals inbox for Ben.** This brings Grok's decision cards, pay cards and Mission Control questions into the app (Linear stays for issues and topics). Every decision is written in plain language, grouped by client, stays on screen until it's answered, and never comes back once settled.
+3. **Purchasing built into the job.** The job's shortages become purchase requests. These go to the right vendor following your existing routing rules, are approved by your existing rules, and are recorded with proof. The order then flows into ProTrack and back into the equipment line's status automatically. ProTech OS prepares each order; GrokBot places it through a connector, and the app checks what was placed against what was approved.
 4. **Close the money loops.** Field change-order capture with a rolling draft, milestone invoicing (50/40/10) with reminders, and a service desk ready before ProVision ends on Feb 1, 2027.
 5. **One design, and a much simpler Rack Builder.** Remove the per-app chrome, give everything one look, and make the customer page the hub. Rack Builder becomes about 6–10 taps instead of about 40.
 
@@ -159,7 +174,7 @@ From Notion, in brief:
   - **Ben:** decisions waiting, purchases to approve, change orders not yet sent, invoices due or overdue, jobs at risk this week, and vendor balances.
   - **Mike:** today's job and its readiness, packages arriving, items to stage, open punch items, the daily report, and clock status.
   - **Techs:** today's job and address, the checklist, equipment for the job (no prices), and clock in/out.
-- **Approvals inbox.** One list replaces Grok cards, pay cards, the Open Questions database and Mission Control's question lines.
+- **Approvals inbox.** One list brings together Grok's decision cards, pay cards and Mission Control's question lines. Linear stays for issues and outstanding topics (D-38). The "Open Questions for Ben" Notion database is the register Grok keeps behind Mission Control and the cards, and it would be fed from here.
   - Each item has a status: open, answered, approved, declined, paid or expired.
   - Items are deduplicated, written in plain language and grouped by client, with no internal codes.
   - The evidence sits behind a "why" link.
@@ -205,7 +220,7 @@ Every job page shows where it is and what's blocking the next step:
 
 What it should do, step by step:
 
-1. **Shortages become purchase requests automatically.** Shortages are job lines minus stock minus orders already placed. Techs can also add requests from the phone or the daily report, with Mike's $100 limit built in.
+1. **Shortages become purchase requests automatically.** Shortages are job lines minus stock minus orders already placed. Mike can add requests from the phone or the daily report, within his limit. Technicians have no purchasing (D-39); they can flag "needed" items, and Mike or Ben turns them into requests.
 2. **Vendor routing follows your rules,** set up as a table you can edit:
    - Snap One/ADI items: Partner Store first, then SnapAV.com.
    - UniFi: Tri-State (in-stock only), then B&H, then the UniFi Store.
@@ -219,10 +234,10 @@ What it should do, step by step:
    - Under $500 for named items, with notice to you.
    - Everything else goes to your inbox.
    - Never a substitution, a backordered item or an item showing "Call" without you.
-5. **Placing the order, by vendor, without risky robot logins:**
+5. **Placing the order: GrokBot does it** (D-37). GrokBot reads the prepared orders through the connector, places them, and reports the order number, total, ship method and proof. The app checks them against the approved order and flags any difference (extra lines, a different ship method, a substitution) on Today. The options for each vendor:
    - **ADI / Snap One:** ADI has an official dealer API (pricing, stock, orders, order status), but access goes through your ADI rep. Until then, there are two options. D-Tools Cloud's built-in ADI integration sends POs electronically. Or ProTech OS emails ADI a clean PDF PO, which ADI's system reads automatically. Note that ADI is merging Snap One onto its own systems through 2027, and the storefronts combine in early 2028, so account numbers and SKUs will change.
    - **Amazon Business:** has a real ordering and tracking API. It needs Amazon's approval, which takes 4–6 weeks. A quicker win is the free Amazon Business → QuickBooks connection.
-   - **B&H, Home Depot, Origin, Tri-State, Sonos:** no ordering APIs for a company our size (B&H and Home Depot only offer enterprise punchout). The app prepares the exact order. A person, or a bot through the app, places it, then pastes or forwards the confirmation. The app checks that the confirmation matches what was approved.
+   - **B&H, Home Depot, Origin, Tri-State, Sonos:** no ordering APIs for a company our size (B&H and Home Depot only offer enterprise punchout). GrokBot places these the way its buyers do today, from the prepared order, and the confirmation email is checked against it.
 6. **Confirmation and shipping emails go to one ProTech OS inbox address,** forwarded from contact@. The app reads order numbers, totals and tracking numbers and attaches them to the order. This replaces Remy's daily Gmail-plus-Trash scan.
 7. **One tracking service** (EasyPost or Shippo, about a cent or two per package) follows every package from UPS, FedEx, USPS and others. It updates ProTrack and the equipment line, and posts to Slack. USPS retired its old tracking system in January 2026, so this also future-proofs ProTrack.
 8. **If an install date moves, every open order for that job is flagged** (this was missed on Emil's job).
@@ -250,7 +265,7 @@ What it should do, step by step:
 
 ### 5.7 Money
 
-- **Milestone invoicing tracker for each job** (50/40/10 or 30/30/30/10). The 40% is due on the first install day (Ben, which milestone counts: first install day or equipment delivered?). The 10% is due at substantial completion.
+- **Milestone invoicing tracker for each job** (50/40/10 or 30/30/30/10). The 40% is due on the first install day, which is equipment delivery day (D-40). The 10% is due at substantial completion.
   - Today shows "invoice due," with a pre-send check covering customer, greeting and amount. This would have caught "Hi {Name}," and the duplicate invoice.
   - Reminders at 7, 14 and 30 days past due.
 - **QuickBooks connection:** read invoices and payments so the D-Tools Client Ledger no longer needs a bot's 2-hour Notion sweep, and later create invoices and bills. D-Tools stays the invoice author until the proposals decision below.
@@ -264,12 +279,12 @@ What it should do, step by step:
 - **Each client site's equipment** comes from the job's installed lines: serials, MACs, warranty, logins and the rack printout. Device health comes from the UniFi Site Manager API, which is read-only and official. OvrC has no API, so the app links out to it.
 - **Service billing:** hours plus rate, approval in the inbox, then the invoice. Friday service slots.
 
-### 5.9 Proposals: the big decision
+### 5.9 Proposals: replacing D-Tools
 
-Ben's stated goal is his own proposal software that replaces D-Tools Cloud. ProTech OS already contains Fieldline's proposal engine: catalog, options, versions, previews, offline approval and payments. To become *the* proposal tool it needs:
+**Decided (D-36): ProTech OS replaces D-Tools completely.** Once the app is fully built, proposals are sent from ProTech OS. Ben's stated goal is his own proposal software that replaces D-Tools Cloud. ProTech OS already contains Fieldline's proposal engine: catalog, options, versions, previews, offline approval and payments. To become *the* proposal tool it needs:
 
 - to use the CRM customer, not its own client list;
-- your pricing rules built in: PM 4%, mobilization 13%, invisible labor, UniFi at MSRP+40%, a discount line only, at least 30 days' validity;
+- your pricing rules built in: labor at $250/hr (Mike and Jules) or $295/hr (with Alman), PM 4%, mobilization 13%, invisible labor, UniFi at MSRP+40%, a discount line only, at least 30 days' validity;
 - the service-plan line (one recommended plan) and the trash-removal line;
 - a rack step that opens the simple Rack Builder;
 - payment schedules (50/40/10, 30/30/30/10);
@@ -277,7 +292,7 @@ Ben's stated goal is his own proposal software that replaces D-Tools Cloud. ProT
 - **on acceptance: create the job and its equipment lines automatically,** which ends the CSV import entirely;
 - change orders as small proposals on the same job.
 
-**My recommendation:** don't switch off D-Tools until ProTech OS proposals have been used for real on a few jobs.
+**How to switch over safely:** don't switch off D-Tools until ProTech OS proposals have been used for real on a few jobs.
 
 1. First, mirror D-Tools perfectly with its read API and webhooks, so jobs and lines flow in cleanly.
 2. Next, use ProTech OS proposals for change orders, service quotes and small jobs.
@@ -351,10 +366,10 @@ Note that D-Tools gives you ADI's electronic POs and live pricing. If you leave 
 | Move into ProTech OS (deterministic work) | Keep with bots, working through ProTech OS | Retire |
 |---|---|---|
 | Project setup and the D-Tools import (Gavin) | Call and meeting transcription and summaries (Misty, Flynn), saved as records | Rule-copying and knowledge checks (Parker's nightly rules sync) |
-| Purchase gates, routing and cart checks (Grant and buyers) | Drafting in Ben's voice (Reese), approved in the inbox | Lead bots relaying to each other (Nora, Iris, Marcus, Grant) |
+| Purchase gates, routing and preparing the order (Grant) | Drafting in Ben's voice (Reese), approved in the inbox | Lead bots relaying to each other (Nora, Iris, Marcus, Grant) |
 | Orders ledger, ProTrack linking, email parsing (Remy) | Text and email triage (Ellis, Sloane), creating tasks and questions | Closeout and labor-variance scans (Lane, Hayes), replaced by live views |
 | Change-order drafts (Brandon's rolling draft) | Tech Q&A (Dale), with a field-role token so costs stay hidden | The Gmail-plus-Trash order scan (Remy) |
-| Closeout checks, readiness checks, invoice reminders | Building carts on vendor sites, checked by the app before payment | Most of the 8 vendor-buyer bots, consolidated |
+| Closeout checks, readiness checks, invoice reminders | **Placing orders** on vendor sites from the prepared order (the buyer bots), reporting proof back (D-37) | Buyer bots' own rule copies (the rules live in the app) |
 | Calendar rule checks (Skyler's validation) | The morning brief, built from the inbox | The D-Tools Client Ledger sweep in Notion (Brandon) |
 
 The result: fewer bot routines, lower bot cost (the weekly allowance ran out in 2 days), and nothing that can quietly go wrong.
@@ -431,19 +446,19 @@ There's no rush. Each step ships something useful on its own, and the Replit app
 
 ## 8. Questions only you can answer
 
-**Big decisions**
+**Big decisions** (1–4 answered on Dec 12; see "Decisions so far" at the top)
 
-1. **D-Tools:** replace it with ProTech OS proposals (gradually, as in 5.9), or keep D-Tools for proposals for the foreseeable future and mirror it?
-2. **Ordering autonomy:** should ProTech OS (with bots) place orders automatically when every check passes, under the accepted-project rule? Or should it only prepare orders for a person or bot to place, with you approving each one? Four SOPs still say "Ben's yes for every cart".
-3. **Bots:** is OpenBot the target, and when do the GrokBot routines get switched off? Should ProTech OS's inbox replace Linear and the Open Questions database as the one place for questions and approvals?
-4. **Who uses what:** confirm the per-person module list. Example: Mike gets Jobs, Inventory, Timeclock, ProTrack, Rack Builder and the daily report, but not proposals, costs or payroll. Who places orders day to day after launch: buyer bots through the app, you, or Mike?
+1. ~~**D-Tools:** replace it with ProTech OS proposals (gradually, as in 5.9), or keep D-Tools for proposals for the foreseeable future and mirror it?~~ Replace it once the app is built.
+2. ~~**Ordering autonomy:** should ProTech OS (with bots) place orders automatically when every check passes, under the accepted-project rule? Or should it only prepare orders for a person or bot to place, with you approving each one? Four SOPs still say "Ben's yes for every cart".~~ The app prepares; GrokBot places. Still open: which orders GrokBot may place without your yes (the accepted-project rule, or every cart?).
+3. ~~**Bots:** is OpenBot the target? Should ProTech OS's inbox replace Linear?~~ GrokBot only; Linear stays.
+4. **Who uses what** (partly answered: technicians have no purchasing, and Mike sees sundry prices only): confirm the per-person module list. Example: Mike gets Jobs, Inventory, Timeclock, ProTrack, Rack Builder and the daily report, but not proposals, costs or payroll. Who places orders day to day after launch: buyer bots through the app, you, or Mike?
 
 **Money and rules**
 
-5. **Rates:** $295/hr project and $150/hr change orders for all new work? What are the service-call rate and truck-roll fee, or should it always be "the client's previous rate"?
-6. **The 40% invoice:** due on the first install day, or when equipment is delivered or staged? Should the app send it automatically when it matches the proposal?
+5. **Rates** (partly answered: $250/hr with Mike and Jules, $295/hr with Alman): is change-order labor still $150/hr? What are the service-call rate and truck-roll fee, or should it always be "the client's previous rate"?
+6. **The 40% invoice** (answered: first install day = equipment delivery day): should the app send it automatically when it matches the proposal?
 7. **Unforeseen labor on change orders:** a threshold, an allowance in each proposal, or always bill?
-8. **Purchase limits by person:** Mike $100 without asking plus urgent on-site buys. Jules? Alman? The future inventory manager?
+8. **Purchase limits** (technicians: none): is Mike still $100 without asking, plus urgent on-site buys? What about the future inventory manager?
 
 **Operations**
 
