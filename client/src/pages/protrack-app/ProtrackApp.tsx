@@ -6,7 +6,6 @@ import { Switch, Route, Router as WouterRouter } from "wouter";
 import { Suspense, lazy } from "react";
 import { queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "@/pages/protrack-app/components/ui/toaster";
 import { TooltipProvider } from "@/pages/protrack-app/components/ui/tooltip";
 import { ThemeProvider } from "@/pages/protrack-app/components/theme-provider";
 import { PhotoDialogProvider } from "@/pages/protrack-app/contexts/photo-dialog-context";
@@ -106,7 +105,6 @@ export default function ProtrackApp() {
                 <Router />
               </div>
             </WouterRouter>
-            <Toaster />
           </PhotoDialogProvider>
         </TooltipProvider>
       </QueryClientProvider>

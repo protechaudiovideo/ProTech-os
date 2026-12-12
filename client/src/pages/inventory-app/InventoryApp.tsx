@@ -4,7 +4,6 @@
 import { Switch, Route, Redirect, Router as WouterRouter, useLocation } from "wouter";
 import { queryClient } from "@/pages/inventory-app/lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "@/pages/inventory-app/components/ui/toaster";
 import { TooltipProvider } from "@/pages/inventory-app/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/pages/inventory-app/lib/auth";
 import { ThemeProvider } from "@/pages/inventory-app/lib/theme";
@@ -235,7 +234,6 @@ export default function InventoryApp() {
                     <SelectionProvider>
                       <AddActionProvider>
                         <AddItemProvider>
-                          <Toaster />
                           <WouterRouter base={INVENTORY_BASE}>
                             <div className="inventory-app -m-4 sm:-m-6" data-testid="page-inventory">
                               <Router />

@@ -8,7 +8,6 @@ import { BarChart3, Calendar as CalendarIcon, ClipboardCheck, ClipboardList, Clo
 import { ModuleTabs } from "@/components/page-chrome";
 import { queryClient } from "@/pages/timeclock-app/lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "@/pages/timeclock-app/components/ui/toaster";
 import { TooltipProvider } from "@/pages/timeclock-app/components/ui/tooltip";
 import { ThemeProvider } from "@/pages/timeclock-app/components/theme-provider";
 import { useQuery } from "@tanstack/react-query";
@@ -162,7 +161,6 @@ export default function TimeclockApp() {
     <ThemeProvider defaultTheme="light" storageKey="timetrack-theme">
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <Toaster />
           <WouterRouter base={TIMECLOCK_BASE}>
             <div className="timeclock-app -m-4 sm:-m-6" data-testid="page-timeclock">
               <AppContent />

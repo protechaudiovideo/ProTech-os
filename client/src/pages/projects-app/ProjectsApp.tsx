@@ -1,7 +1,7 @@
 // Projects module (the Replit "ProTech Projects" materials checklist) inside ProTech OS. The pages and
 // components are the app's own. This wrapper gives them:
 //  - the /jobs base path (ProTech OS already uses /projects for the D-Tools project list under Customers);
-//  - their own query client and toasts, as the app's App.tsx did;
+//  - their own query client, as the app's App.tsx did (toasts use the shell's one toast system, plan 5.11);
 //  - the app's sidebar items as section tabs, like Sign, because the ProTech OS shell has the main sidebar.
 // ProTech OS sign-in, theme and user admin replace the app's landing, login, sign-up, theme toggle and
 // User Management pages (D-07).
@@ -11,7 +11,6 @@ import { Route, Router, Switch, useLocation } from "wouter";
 import { ModuleTabs } from "@/components/page-chrome";
 import { BarChart3, BookOpen, FolderKanban, History, RefreshCw, Settings } from "lucide-react";
 import { queryClient } from "@/pages/projects-app/lib/queryClient";
-import { Toaster } from "@/pages/projects-app/components/ui/toaster";
 import { TooltipProvider } from "@/pages/projects-app/components/ui/tooltip";
 import { Skeleton } from "@/pages/projects-app/components/ui/skeleton";
 import { FeatureRoute } from "@/pages/projects-app/components/feature-gate";
@@ -95,7 +94,6 @@ export default function ProjectsApp() {
     <div className="projects-app" data-testid="page-projects">
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <Toaster />
           <Router base={PROJECTS_BASE}>
             <Routes />
           </Router>
