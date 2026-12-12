@@ -1,0 +1,106 @@
+# Today, approvals inbox, notifications and search — feature list
+
+New in ProTech OS (platform review `docs/platform-review-2026-12.md` §5.2 "Today home and the approvals inbox", principles 3 and 4; decisions D-38, D-42). ID prefix **TOD**.
+
+Home is now **Today**: the cards that matter to the person signed in (Ben, Mike or a technician), then a compact **All apps** grid. Ben's decisions, approvals and the bots' questions land in one **Inbox**, written in plain language, grouped by client, answered in one tap, and never asked twice. Mission Control's TV shows the same questions. Module alerts go to the one notification feed, with choices per person. The search box in the header searches every module the person may open.
+
+Status: built. `S` = server test (`tests/server/today-inbox.test.ts`; Fireflies hand-off also `tests/server/integrations.test.ts`), `B` = browser test (`tests/e2e/today.spec.ts`, desktop and phone). Mission Control's own tests (`tests/server/missioncontrol*.test.ts`, `tests/e2e/missioncontrol.spec.ts`) still pass unchanged.
+
+## For other modules (Purchasing, change orders, payment runs, invoices)
+
+| What | Where | Use it for |
+| --- | --- | --- |
+| `postInboxItem(db, { type, dedupeKey, customerId?, coreProjectId?, clientLabel?, title, body?, options?, evidenceUrl?, createdBy, onAnswer?, data? })` | `server/inbox/store.ts` | Ask Ben something. Returns `{ item, created }`; the same `dedupeKey` returns the existing item (`created: false`) whatever its status, so nothing is asked twice and a settled item never re-opens. `createdBy` is a label ("Purchasing") or an actor. `evidenceUrl` is a ProTech OS path or an https link (the "Why?" link). Types: `decision`, `purchase_approval`, `change_order_send`, `client_message_send`, `payment_run`, `action_item`. Approval types get Approve / Decline (payment runs also Paid) by default. New items notify everyone who answers the inbox. |
+| `registerInboxHandler(key, async ({ db, item, answer, outcome, actor }) => …)` | same | What happens when Ben answers an item posted with `onAnswer: key` (e.g. purchase approval → approve the order). `outcome` is `answered`, `approved`, `declined` or `paid`; `item.data` carries what you posted. Return `{ ok: false, error }` or throw to refuse: the item stays open and nothing is saved. Posting with an unknown handler key is refused, so an answer is never lost. Register at module load. |
+| `settleInboxByKey(db, dedupeKey, answer, actor, status)` | same | The decision was made elsewhere (e.g. on the job page): settle the item without running its handler. |
+| `registerTodayProvider({ id, roles, module?, level?, order?, load })` | `server/today/registry.ts` | Add a Today card. `roles`: `admin`, `project_manager`, `technician`, `office` (every other role). `module`/`level` hide the card from people without that access (checked on the server). `load({ db, principal, role, today, week })` returns a card (`title`, `count?`, `summary?`, `tone?`, `items`, `href?`, `linkLabel?`, `action?`, `empty`, `wide?`) or `null` to hide it. A provider that throws shows "This card could not load" instead of breaking the page. Field roles must get field-safe data (no costs, prices or pay). |
+| `notify(db, { …, category, push? })` | `server/platform/notifications.ts` | Notifications now take a preference `category` (`inbox`, `package_exception`, `low_stock`, `balances`, `rack_lock`, `other`; `shared/notifications.ts`). Without one it is `other` (pushed, as before). |
+| `usersWithAccess(db, module, level)` | `server/access/recipients.ts` | The active people whose access to a module is at least a level (who should hear about something). |
+
+Wired already: Mission Control questions (TOD-020), Fireflies action items (TOD-024) and change-order approvals from the job lifecycle (TOD-025). Purchasing (`requestPurchaseApproval`) and the vendor payment run post with `postInboxItem` and register their handler when they merge.
+
+## Screens
+
+| Route | File | What it shows |
+| --- | --- | --- |
+| `/` (Today) | `client/src/pages/today.tsx`, `client/src/pages/main.tsx` (`HomePage`, `AllApps`) | Title "Today", "Good morning, Ada · Saturday, December 12". Cards per role (below), two or three columns on desktop, one on phones. Each card: title, headline number, one-line summary, up to 6–8 rows that open the right screen, a shortcut button (Clock in/out, Open My day) and a link to the module. Friendly empty lines. Then **All apps**: a compact grid of every module the person can open. |
+| `/inbox` (Inbox → Waiting) | `client/src/pages/inbox.tsx` | Open items grouped by client (customer, else the bot's client label, else "General"), oldest first, approvals marked with an amber edge. Each: type, job link, who asked and when, title, text (More/Less), **Why?** link, then the one-tap answers (options, or Approve / Decline / Mark paid) and "Or type your own answer". `?item=<id>` scrolls to and outlines that item. |
+| `/inbox/answered` (Inbox → Answered) | same | Settled items, newest answer first: the answer, who answered and when, status (Answered, Approved, Declined, Paid, No longer needed). |
+| Sidebar | `client/src/shell/AppShell.tsx` | "Today" (was "Home"); "Inbox" with the waiting count for people with Mission Control access. |
+| Header search | same (`GlobalSearch`) | Results grouped by kind (Customers, Jobs, Proposals, Packages, Inventory, Racks, Sign documents, Intakes). Arrow keys move, Enter opens, Escape closes, "/" focuses the box. |
+| `/notifications` | `client/src/pages/main.tsx` (`PreferencesCard`) | New "What to tell me" card: per kind of notice, "In the app" and "Phone" switches. Only kinds for modules the person can open. |
+| Mission Control TV | `client/src/pages/missioncontrol/*` (unchanged) | Shows Grok's questions plus the other open inbox questions and action items; answering on the TV answers the inbox item. |
+
+## Today cards (who sees what)
+
+| Card (provider id) | Ben (admin) | Mike (project manager) | Technician | Source |
+| --- | --- | --- | --- | --- |
+| Clocked in / Not clocked in (`clock`) | if he has a Timeclock employee | yes | yes | Timeclock open entry; shortcut to `/timeclock` |
+| Today's job (`jobs-today`) | – | yes (all jobs today) | yes (their crew's jobs and unassigned ones) | Job schedule: install window (job lifecycle), calendar bookings (project, service call) and the materials list's job date. Rows: the job (hub), Directions (Google Maps), Checklist and materials list, Equipment for this job (lines not staged yet; no prices). Shortcut "Open My day". |
+| Decisions waiting (`inbox`) | yes | – (no Mission Control access) | – | Open inbox items, approvals first; summary by type ("1 purchase approval · 3 decisions") |
+| Change orders not sent (`change-orders`) | yes (with totals) | – | – | Job lifecycle `unsentChangeOrders` |
+| Jobs at risk this week (`readiness`) | yes | yes | – | Job lifecycle `computeReadiness` for jobs from today to Sunday that are not ready (first blocker, lines short) |
+| Jobs this week (`jobs-week`) | yes | yes | – | Same schedule; items still to stage per job |
+| Daily reports (`daily-reports`) | yes | yes | – | Job lifecycle `missingDailyReports` for today |
+| Packages today (`packages`) | yes | yes | yes | ProTrack: due today, delivered today or out for delivery, plus carrier problems (exceptions) first |
+| Low stock (`low-stock`) | yes | yes | – | Inventory's own low-stock rule (project folders excluded); ordered vs not ordered |
+| Racks to lock this week (`racks`) | yes | yes | – | Rack Builder racks of this week's jobs that are not locked for install |
+| Vendor balances (`balances`) | yes | – (no business finances, D-39) | – | Account Balances: amount due, past due, sites that could not be read |
+| Records waiting for a job (`job-links`) | yes, only when there are some | – | – | Spine link review list |
+
+Still to come from other modules (they add their own providers): purchases to approve beyond the inbox count (Purchasing), invoices due or overdue (Money), open punch items.
+
+## Features
+
+| ID | Feature | Why | Code | Test |
+| --- | --- | --- | --- | --- |
+| TOD-001 | Home is Today: `GET /api/today` returns the person's role (admin, project_manager, technician, office), the Eastern date, a greeting and the cards from the providers they may see. | §5.2 "Home becomes Today, tailored to the person"; the launcher said nothing about today | `server/today/registry.ts` `loadToday`, `routes.ts`, `client/src/pages/today.tsx` | S "Ben sees…", "a technician sees…", "Mike sees…"; B "a technician's Today…" |
+| TOD-002 | Cards come from a provider registry (`registerTodayProvider`), filtered by role and module access on the server, ordered by `order`. | Purchasing, change orders, money plug in without touching Today | `registry.ts` | S "other modules add cards…" |
+| TOD-003 | A provider that fails shows "This card could not load"; the rest of the page still loads. | One broken module never blanks Ben's morning | `loadToday` | S "other modules add cards…" |
+| TOD-004 | Technician's Today: today's job with address, Directions, checklist, equipment (lines not staged; never prices), clock in/out, My day. Server test checks the JSON has no money. | §5.2 Techs; principle 6 enforced on the server | `providers.ts` `jobs-today`, `clock` | S "a technician sees…"; B "a technician's Today…" |
+| TOD-005 | Mike's Today: today's job, jobs this week with items to stage, jobs at risk, daily reports missing, packages, low stock, racks to lock, clock status. No vendor balances or inbox. | §5.2 Mike; D-39 (no business finances) | `providers.ts` | S "Mike sees…"; B "a technician's Today…" (Mike part) |
+| TOD-006 | Ben's Today: decisions waiting, change orders not sent, jobs at risk, jobs this week, packages, low stock, racks, vendor balances, records waiting for a job. | §5.2 Ben | `providers.ts` | S "Ben sees…" |
+| TOD-007 | "Jobs this week/today" read every schedule source: the job's install window, calendar bookings and the materials list's job date. | One job, many places a date was kept | `server/today/sources.ts` `jobsBetween` | S "a technician sees…" |
+| TOD-008 | Compact "All apps" grid under Today (every module the person may open). | Keep the launcher one tap away | `main.tsx` `AllApps` | B (all specs log in through it) |
+| TOD-009 | Phone layout: one column, no sideways scroll; outside links (maps) open in a new tab. | Field users are on phones | `today.tsx` | B "…without prices or the inbox" (390 px) |
+| TOD-010 | Inbox items (`core.inbox_items`): type, client (customer or label) and job, plain-language title and text, options, status (open, answered, approved, declined, paid, expired), dedupe key, reminder schedule, evidence link, who asked (person, bot or system), who answered and when. | §5.2 approvals inbox | `shared/schema/inbox.ts`, migration `0028_inbox_today.sql` | S |
+| TOD-011 | Same dedupe key = same item: a repeat returns the existing item, whatever its status. Settled items never re-open. | "Questions get re-asked… the same item arrives twice" | `postInboxItem` (unique key, insert-or-return) | S "posts once per dedupe key…"; B "…settled items never come back" |
+| TOD-012 | Grouped by client, oldest first; settled list newest answer first. | "grouped by client" | `listInbox` | S "groups by client…"; B |
+| TOD-013 | One-tap answers: an option, Approve / Decline (/ Paid), or a typed answer. Answering a settled item changes nothing (`already: true`). | "Ben answers in one tap" | `answerInboxItem`, `POST /api/inbox/:id/answer`, `inbox.tsx` | S, B |
+| TOD-014 | Who: the inbox follows the Mission Control permission (view = see, edit = answer or post). Admins have it; Project Managers and Technicians do not by default. Approvals (purchase, change order, client message, payment run) can only be settled by a signed-in person: never a bot token or a TV screen. | Ben's decisions; principle 4 (no money or client contact without a human) | `server/inbox/routes.ts`, `answerInboxItem` | S "…only Mission Control access…", "approvals need a person…" |
+| TOD-015 | Answer handlers: the item's handler runs before the answer is saved; if it fails the item stays open and Ben sees the reason. Unknown handler keys are refused when posting. | Nothing half-happens | `registerInboxHandler` | S "approvals need a person and run their handler…" |
+| TOD-016 | One reminder schedule: a single "N decisions are waiting" notification when items are a day old, three days old, then weekly (job `inbox-reminders`, daily 12:31 UTC). | "Ben gets one reminder schedule, not repeated bot pings" | `sendInboxReminders`, `server/inbox/jobs.ts`, `vercel.json` | S "one reminder schedule…" |
+| TOD-017 | MCP tools `inbox_post`, `inbox_list`, `inbox_get`, `inbox_answer` (Mission Control scopes `missioncontrol:read` / `missioncontrol:write`). A bot can record a plain answer (e.g. answered in Grok chat), never an approval. | Bots post through MCP; the app removes duplicates | `server/inbox/tools.ts` | S "MCP tools…" |
+| TOD-020 | Mission Control's pushed questions are mirrored as inbox items (`decision`, key `missioncontrol:<question id>`, Grok's client text as the group; the customer when one matches exactly). One notification per push, not one per question. | §5.2 "Mission Control's question lines" in the one list | `server/inbox/missioncontrol.ts` `syncQuestionsToInbox`, `server/missioncontrol/routes.ts` | S "mirrors pushed questions…" |
+| TOD-021 | A question Grok stops pushing expires in the inbox ("Grok no longer asks this"); a question whose inbox item is settled is hidden from later pushes like an answered one (counted in `hidden_answered`). | Never re-asked | `settledQuestionIds`, `replaceQuestions(…, settled)` | S "…a dropped question expires and is never re-asked" |
+| TOD-022 | The TV shows the same inbox: Grok's questions plus the other open decisions and action items (question id `inbox:<id>`); answering on the TV answers the inbox item. Approvals stay off the TV. | "Mission Control's TV view shows the same inbox" | `inboxQuestionsForTv`, `/api/missioncontrol/answer` | S "the TV shows the other open inbox items…", "sending for approval…" |
+| TOD-023 | Answering a Grok question in the inbox sends it to Grok exactly as the TV does (held while `OUTBOUND_ENABLED` is off); answering on the TV, or Grok marking it answered in chat, settles the inbox item. | One answer, everywhere | handler `missioncontrol.answer`, `settleQuestion` | S "mirrors pushed questions…", "answering on the TV settles…" |
+| TOD-024 | Fireflies action items become inbox action items (one per item, key = meeting + item text, on the meeting's customer, transcript as the "Why?" link); `meeting_notes.action_items_handed_at` is set. A failed hand-off never loses the meeting note. | §5.12 "action items go to the inbox" (INTG-023) | `server/integrations/fireflies.ts` `onMeetingActionItems` | S (integrations) "files the meeting note…" |
+| TOD-025 | Change orders: "Send for approval" posts a `change_order_send` item for Ben; Approve/Decline there approves it or sends it back (same as the job page); deciding on the job page settles the inbox item. Nothing reaches the client. | §5.5 "Send goes to the inbox for Ben's approval" | `server/inbox/lifecycle.ts`, `server/lifecycle/routes.ts` | S "sending for approval posts an inbox item…" |
+| TOD-030 | One notification feed with categories: decisions and approvals, package problems, low stock, vendor balance problems, rack locked/unlocked, everything else. | §5.2 "one notification feed collects alerts from every module" | `shared/notifications.ts`, `notify()` | S "module alerts reach people…" |
+| TOD-031 | Per-person choices per category: in the app on/off, phone push on/off (default: push for decisions, package problems and everything else; not for low stock, balances or racks). Only for modules the person can open; a bot token cannot change them. | "phone push for urgent ones" | `GET/PUT /api/notifications/preferences`, `PreferencesCard` | S "module alerts…"; B "notification choices…" |
+| TOD-032 | Low stock (inventory's rule, not yet ordered) notifies Inventory editors; again only if the count changes while it stays low. | Alerts without spam | `server/today/alerts.ts` `scanModuleAlerts`, job `module-alerts` (:11 and :41) | S |
+| TOD-033 | Package problems (carrier exception) notify ProTrack users once per package. | Exceptions need a person | same | S |
+| TOD-034 | Rack locked for install or unlocked notifies the other Rack Builder editors. | "rack changes" | `notifyRackLock`, `server/rackbuilder/routes/racks.ts` | S "rack lock changes…" |
+| TOD-035 | Vendor balance read problems notify Account Balances users once per failed run. | "balances" alerts | `scanModuleAlerts` | – (same code path as TOD-032) |
+| TOD-040 | Federated search `GET /api/search?q=`: customers, jobs, proposals, packages (tracking number or PO), inventory items, racks, Sign documents and intakes; up to 6 per group; at least 2 characters. | §5.2 "Search everything" | `server/core/search.ts` | S "groups results by kind…" |
+| TOD-041 | Each result opens the right screen (customer, job hub, proposal, ProTrack filtered to the tracking number, the inventory folder with the item highlighted, the rack, the Sign document, the intake). | One box to find anything | same; ProTrack reads `?q=` | S, B |
+| TOD-042 | Permission-filtered on the server: a group is searched only with view access to its module (and the token scope for bots); results never carry prices or costs. | Principle 6 | `canView` | S "filters by permission…"; B (technician check) |
+| TOD-043 | Keyboard: arrows, Enter, Escape, "/" to focus; grouped list with headings. | Fast for Ben at a desk | `AppShell.tsx` `GlobalSearch` | B "search finds customers and jobs…" |
+
+## Data
+
+Migration `migrations/0028_inbox_today.sql` adds `core.inbox_items` and `core.notification_preferences`. Nothing existing changed. Two scheduled jobs: `inbox-reminders` (daily) and `module-alerts` (twice an hour).
+
+## Decisions made for Ben
+
+- The inbox uses the **Mission Control permission** instead of a new module: whoever answers Mission Control answers the inbox (Admins by default). Give a role Mission Control "edit" to let it answer.
+- **Approvals need a signed-in person**: bots and the TV screen can't approve purchases, change orders, client messages or payment runs; those stay off the TV.
+- A question Grok stops pushing is treated as **no longer needed**; if Grok pushes the same question id again it stays hidden (never re-asked). Grok should use a new id for a genuinely new question.
+- Fireflies action items all go to Ben's inbox (not split per person yet).
+- Low stock, vendor balances and rack lock notices don't push to phones by default; decisions, package problems and everything else do. Each person can change this on the Notifications page.
+
+## Open questions for Ben
+
+1. Should Mike (Project Manager) see the inbox, e.g. for action items assigned to him?
+2. Reminder schedule: after 1 day, 3 days, then weekly — is that right, and should approvals remind sooner?

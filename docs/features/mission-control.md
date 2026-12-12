@@ -480,3 +480,8 @@ Server tests: `tests/server/missioncontrol.test.ts` ("server": the app's 82 test
 | MC-047 Crash safety | browser: in-app states… and a crash fallback |
 | MC-048 Dev TV preview (replaced: fixtures) | browser: TV layout… and a TV gets a device link… (1920×1080) |
 | MC-049 OpenAPI contract (replaced: shared contract) | server: the push, answered-in-chat, task and answer tests check the app's exact request rules and response bodies |
+
+## ProTech OS: the approvals inbox (plan 5.2)
+
+Mission Control's questions are now also the approvals inbox's (see [today-inbox.md](today-inbox.md), TOD-020..TOD-023). Grok's push routes, payloads and answers are unchanged. Every pushed question becomes an inbox item; answering in the inbox sends the answer to Grok exactly as the TV does; answering on the TV (or Grok marking it answered in chat) settles the inbox item; a question Grok stops pushing expires, and a settled question is never shown again even if pushed again. The TV also shows the inbox's other open decisions and action items (question id `inbox:<id>`, answered through the inbox); approvals stay off the TV because they need a signed-in person.
+
