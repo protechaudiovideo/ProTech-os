@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Bell, CalendarCheck, ChevronsUpDown, DatabaseZap, KeyRound, ListChecks, Plug, LayoutGrid, LogOut, Moon, Scale, Search, Shield, Sun, UserCog, Users,
+  Bell, CalendarCheck, Receipt, ChevronsUpDown, DatabaseZap, KeyRound, ListChecks, Plug, LayoutGrid, LogOut, Moon, Scale, Search, Shield, Sun, UserCog, Users,
 } from 'lucide-react';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -31,6 +31,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   // Technicians and project managers (Projects "edit" or more) get "My day"; admins can still open /my-day.
   const fieldUser = !!user && !user.isAdmin && ['edit', 'manage'].includes((user.access as Record<string, string>).projects ?? 'none');
+  const finances = !!user && (user.isAdmin || ((user.access as Record<string, string>).balances ?? 'none') !== 'none');
   const [location] = useLocation();
   const { data: modules = [] } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
 
@@ -65,7 +66,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </SidebarGroup>
           {GROUP_ORDER.map((group) => {
             const items = modules.filter((m) => m.group === group);
-            if (!items.length) return null;
+            // Invoices (plan 5.7) sits under Finance for admins and Account Balances users only (business finances, D-39).
+            const invoices = group === 'Finance' && finances;
+            if (!items.length && !invoices) return null;
             return (
               <SidebarGroup key={group}>
                 <SidebarGroupLabel>{group}</SidebarGroupLabel>
@@ -81,6 +84,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                     ))}
+                    {invoices && (
+                      <SidebarMenuItem>
+                        <SidebarMenuButton asChild isActive={location === '/invoices'} tooltip="Invoices">
+                          <Link href="/invoices" data-testid="nav-invoices"><Receipt /><span>Invoices</span></Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    )}
                   </SidebarMenu>
                 </SidebarGroupContent>
               </SidebarGroup>

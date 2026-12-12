@@ -57,6 +57,13 @@ export function serviceRoutes(db: Db) {
     res.json({ ...counts, freeWork: await freeWorkSummary(db, 30), stripe: stripeStatus(), permissions: servicePermissions(p) });
   });
 
+  /** People a ticket can be assigned to (names only). */
+  r.get('/people', async (req, res) => {
+    need(worksTickets(currentPrincipal(req)));
+    const rows = (await db.execute(sql`select id, name from core.users where is_active order by name`)).rows as Array<{ id: string; name: string }>;
+    res.json(rows.map((u) => ({ id: String(u.id), name: String(u.name) })));
+  });
+
   // ---------- Tickets ----------
 
   r.get('/tickets', async (req, res) => {
