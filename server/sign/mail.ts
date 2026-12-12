@@ -6,7 +6,7 @@ import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { ACTIVE_STATUSES, signDocuments, signEmailAttempts, signEmailJobs, signRecipients } from '@shared/schema';
 import type { Db } from '../db';
 import { env } from '../env';
-import { seal, unseal } from '../lib/seal';
+import { seal, sealingConfigured, unseal } from '../lib/seal';
 import { emailSender, type EmailMessage } from '../platform/email';
 import { audit, cancelQueued, hash, linkBase, newToken, settings, type Conn, type Doc, type Recipient } from './core';
 import { fileBytes } from './files';
@@ -47,6 +47,13 @@ export async function issueLink(c: Conn, d: Doc, r: Recipient, opts: { sendEmail
 }
 
 export async function notifyAll(c: Conn, d: Doc, kind: string, message: string) {
+  // Documents made from a ProTech OS proposal can be signed before Sign's email is set up: with no sender
+  // address or no encryption key nothing could be sent anyway, so the notices are not queued (the audit says so).
+  const s = await settings(c);
+  if (!s.senderEmail || !sealingConfigured()) {
+    await audit(c, d, 'Notices not queued', 'System', undefined, `Sign email is not set up, so the "${kind}" notice was not queued.`);
+    return;
+  }
   const recipients = await c.select({ email: signRecipients.email }).from(signRecipients).where(eq(signRecipients.documentId, d.id));
   const emails = new Set([...recipients.map((r) => r.email), env().SIGN_NOTIFY_EMAIL].filter((e): e is string => !!e && !e.endsWith('@invalid.local')));
   for (const email of emails) await queueEmail(c, d, email, kind, `${d.title} — ${kind}`, message);

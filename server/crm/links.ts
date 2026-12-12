@@ -12,6 +12,39 @@ import { currentPrincipal, requireModule } from '../access/middleware';
 import { audit } from '../core/audit';
 import { addTimeline } from './timeline';
 
+/** Creates a link for the customer (any earlier one stops working). Returns the token, shown once. */
+export async function issueCustomerLink(db: Db, customerId: string, userId: string): Promise<string> {
+  const token = randomToken();
+  await db.transaction(async (tx) => {
+    await tx.update(customerLinks).set({ revokedAt: new Date() }).where(and(eq(customerLinks.customerId, customerId), isNull(customerLinks.revokedAt)));
+    await tx.insert(customerLinks).values({ customerId, tokenHash: sha256(token), createdById: userId });
+  });
+  await addTimeline(db, { customerId, kind: 'link', title: 'Customer link created (any earlier link stopped working)', actorUserId: userId });
+  return token;
+}
+
+export async function hasActiveCustomerLink(db: Db, customerId: string): Promise<boolean> {
+  const [link] = await db.select({ id: customerLinks.id }).from(customerLinks).where(and(eq(customerLinks.customerId, customerId), isNull(customerLinks.revokedAt))).limit(1);
+  return Boolean(link);
+}
+
+/** The customer a link token opens (404 when the link is unknown or turned off). */
+export async function customerForLinkToken(db: Db, token: string): Promise<{ customerId: string; name: string }> {
+  if (token.length < 20) throw notFound('This link is not valid.');
+  const [link] = await db.select().from(customerLinks).where(and(eq(customerLinks.tokenHash, sha256(token)), isNull(customerLinks.revokedAt)));
+  if (!link) throw notFound('This link is not valid. Ask ProTech for a new one.');
+  const [c] = await db.select({ name: customers.displayName }).from(customers).where(eq(customers.id, link.customerId));
+  if (!c) throw notFound('This link is not valid.');
+  return { customerId: link.customerId, name: c.name };
+}
+
+/** Other modules add a section to the customer's page (e.g. Proposals: the proposals shared with them). */
+type LinkSection = (db: Db, customerId: string) => Promise<unknown>;
+const linkSections = new Map<string, LinkSection>();
+export function registerCustomerLinkSection(name: string, fn: LinkSection) {
+  linkSections.set(name, fn);
+}
+
 export function customerLinkRoutes(db: Db) {
   const r = Router();
 
@@ -27,12 +60,7 @@ export function customerLinkRoutes(db: Db) {
     const [c] = await db.select({ id: customers.id }).from(customers).where(eq(customers.id, customerId));
     if (!c) throw notFound();
     const p = currentPrincipal(req);
-    const token = randomToken();
-    await db.transaction(async (tx) => {
-      await tx.update(customerLinks).set({ revokedAt: new Date() }).where(and(eq(customerLinks.customerId, customerId), isNull(customerLinks.revokedAt)));
-      await tx.insert(customerLinks).values({ customerId, tokenHash: sha256(token), createdById: p.userId });
-    });
-    await addTimeline(db, { customerId, kind: 'link', title: 'Customer link created (any earlier link stopped working)', actorUserId: p.userId });
+    const token = await issueCustomerLink(db, customerId, p.userId);
     await audit(db, req, { module: 'crm', action: 'customer_link.created', entity: 'customer', entityId: customerId });
     const base = env().APP_URL ?? `${req.protocol}://${req.headers['x-forwarded-host'] ?? req.headers.host}`;
     res.status(201).json({ url: `${base}/c/${token}` });
@@ -57,11 +85,9 @@ export function publicCustomerRoutes(db: Db) {
   const r = Router();
   r.get('/customer-link/:token', async (req, res) => {
     const token = String(req.params.token ?? '');
-    if (token.length < 20) throw notFound('This link is not valid.');
-    const [link] = await db.select().from(customerLinks).where(and(eq(customerLinks.tokenHash, sha256(token)), isNull(customerLinks.revokedAt)));
-    if (!link) throw notFound('This link is not valid. Ask ProTech for a new one.');
-    const [c] = await db.select({ name: customers.displayName }).from(customers).where(eq(customers.id, link.customerId));
-    if (!c) throw notFound('This link is not valid.');
+    const found = await customerForLinkToken(db, token);
+    const link = { customerId: found.customerId };
+    const c = { name: found.name };
     // Proposals and signatures arrive with the Proposals and Sign modules (Phase 3); their events show here.
     const docs = await db
       .select({ kind: timelineEvents.kind, title: timelineEvents.title, occurredAt: timelineEvents.occurredAt })
@@ -70,7 +96,17 @@ export function publicCustomerRoutes(db: Db) {
       .orderBy(desc(timelineEvents.occurredAt));
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Robots-Tag', 'noindex');
-    res.json({ customerName: c.name, proposals: docs.filter((d) => d.kind === 'proposal'), signatures: docs.filter((d) => d.kind === 'signature') });
+    const sections: Record<string, unknown> = {};
+    for (const [name, fn] of linkSections) {
+      try {
+        const value = await fn(db, link.customerId);
+        // Empty sections are left out, so a page with nothing from a module looks as it always did.
+        if (value != null && !(Array.isArray(value) && value.length === 0)) sections[name] = value;
+      } catch (err) {
+        console.error(`[customer-link] section ${name} failed`, err instanceof Error ? err.message : err);
+      }
+    }
+    res.json({ customerName: c.name, proposals: docs.filter((d) => d.kind === 'proposal'), signatures: docs.filter((d) => d.kind === 'signature'), ...sections });
   });
   return r;
 }

@@ -83,6 +83,48 @@ export const visibilitySchema = z.object({
   notes: optText(1000),
 });
 
+const pct = z.number().min(0).max(100);
+const planTier = z.object({
+  name: text(100),
+  monthlyCents: money,
+  /** Recommended when the proposal's one-time total is at most this (cents); 0 = any size. */
+  recommendUpToCents: money,
+  /** Never recommended by default (Signature): only offered as a higher tier. */
+  neverDefault: z.boolean().default(false),
+});
+/**
+ * Proposal pricing (plan 5.9, D-36/D-40): what "Apply ProTech pricing rules" does to a proposal. A new section,
+ * so saved business rules from before stay valid (a missing section uses these defaults).
+ */
+export const proposalPricingSchema = z.object({
+  /** Project management: a percentage of equipment + labor (D-Tools "PM adj."). */
+  pmPercent: pct,
+  pmLabel: text(100),
+  /** Mobilization, which includes trash removal: a percentage of labor. */
+  mobilizationPercent: pct,
+  mobilizationLabel: text(100),
+  /** Labor nobody sees on a line (travel, setup, cleanup): extra install hours as a percentage, 0 = off. */
+  invisibleLaborPercent: pct,
+  invisibleLaborLabel: text(100),
+  /** UniFi / Ubiquiti equipment sells at MSRP plus this percentage. */
+  unifiMarkupPercent: pct,
+  unifiBrands: z.array(text(60)).min(1).max(10),
+  /** A proposal is valid for at least this many days. */
+  minValidityDays: z.number().int().min(1).max(365),
+  /** Discounts only as a line (never a percentage off the whole proposal). */
+  discountLineLabel: text(100),
+  /** At most one catch-all parts line. */
+  extraPartsLabel: text(100),
+  servicePlans: z.array(planTier).min(1).max(8),
+  /** Annual plans cost this much less than 12 months. */
+  annualDiscountPercent: pct,
+  /** What the client link says about paying the deposit. */
+  depositInstructions: text(1000),
+  /** Card/ACH deposit through Stripe on the client link: only when Stripe is set up AND this is on. */
+  clientOnlinePayments: z.boolean(),
+  notes: optText(1000),
+});
+
 export const BUSINESS_RULE_SCHEMAS = {
   laborRates: laborRatesSchema,
   paymentTerms: paymentTermsSchema,
@@ -93,6 +135,7 @@ export const BUSINESS_RULE_SCHEMAS = {
   orderTiming: orderTimingSchema,
   cardSplit: cardSplitSchema,
   visibility: visibilitySchema,
+  proposalPricing: proposalPricingSchema,
 } as const;
 
 export type BusinessRuleKey = keyof typeof BUSINESS_RULE_SCHEMAS;
@@ -114,10 +157,11 @@ export const BUSINESS_RULE_TITLES: Record<BusinessRuleKey, { title: string; desc
   orderTiming: { title: 'Order timing', description: 'When orders are placed before the install date.' },
   cardSplit: { title: 'Card split', description: 'When a large order is split across cards.' },
   visibility: { title: 'Who sees what', description: 'What each role may see. The server enforces these rules.' },
+  proposalPricing: { title: 'Proposal pricing', description: 'PM, mobilization, UniFi markup, validity, service plans and the deposit on new proposals.' },
 };
 
 /** Sections that contain money or purchasing rules: only people with Proposals or Account Balances access (or admins) see them. */
-export const MONEY_SECTIONS: readonly BusinessRuleKey[] = ['laborRates', 'paymentTerms', 'purchaseApproval', 'cardSplit', 'vendorRouting', 'poNaming'];
+export const MONEY_SECTIONS: readonly BusinessRuleKey[] = ['laborRates', 'paymentTerms', 'purchaseApproval', 'cardSplit', 'vendorRouting', 'poNaming', 'proposalPricing'];
 
 /** Defaults from Ben's decisions (Dec 12, D-36..D-42) and the Notion buy-out rules. */
 export const DEFAULT_BUSINESS_RULES: BusinessRules = {
@@ -193,6 +237,29 @@ export const DEFAULT_BUSINESS_RULES: BusinessRules = {
     field: ['Scope of work', 'MSRP only (never cost, margin, totals, payroll or payments)'],
     projectManager: ['Sundry prices', 'Not business finances, project equipment cost or margin, payroll or payments'],
     notes: 'Enforced on the server, not just hidden in the app.',
+  },
+  proposalPricing: {
+    pmPercent: 4,
+    pmLabel: 'Project management',
+    mobilizationPercent: 13,
+    mobilizationLabel: 'Mobilization and trash removal',
+    invisibleLaborPercent: 0,
+    invisibleLaborLabel: 'Site setup and cleanup labor',
+    unifiMarkupPercent: 40,
+    unifiBrands: ['Ubiquiti', 'UniFi'],
+    minValidityDays: 30,
+    discountLineLabel: 'Discount',
+    extraPartsLabel: 'Extra parts & materials',
+    servicePlans: [
+      { name: 'Essentials+', monthlyCents: 6_900, recommendUpToCents: 1_500_000, neverDefault: false },
+      { name: 'Priority', monthlyCents: 16_900, recommendUpToCents: 5_000_000, neverDefault: false },
+      { name: 'Proactive', monthlyCents: 24_900, recommendUpToCents: 0, neverDefault: false },
+      { name: 'Signature', monthlyCents: 48_900, recommendUpToCents: 0, neverDefault: true },
+    ],
+    annualDiscountPercent: 10,
+    depositInstructions: 'The deposit is due when you accept. ProTech will send the deposit invoice with payment options; equipment is ordered once it clears.',
+    clientOnlinePayments: false,
+    notes: 'Mobilization (13%) is the invisible labor on most jobs, so the separate invisible-labor percentage starts at 0. Every proposal carries one recommended service plan (never Signature by default) and higher tiers as options.',
   },
 };
 

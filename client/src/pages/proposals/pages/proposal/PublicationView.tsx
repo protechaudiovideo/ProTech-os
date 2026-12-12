@@ -17,17 +17,26 @@ export default function PublicationView() {
   const [downloading, setDownloading] = useState(false);
   const q = useQuery({ queryKey: publicationKey(publicationId), queryFn: ({ signal }) => fetchPublication(publicationId, signal) });
   const p = q.data;
-  const acceptance = p?.events.find((e) => e.kind === 'offline_acceptance');
+  const acceptance = p?.events.find((e) => e.kind === 'offline_acceptance' || e.kind === 'signed_acceptance');
 
   const notice = p ? (
     acceptance ? (
       <div className="pdoc-approval" role="note">
         <BadgeCheck aria-hidden />
         <div>
-          <strong>Approval reported by {acceptance.approverName}</strong>
-          <div>
-            Recorded by {acceptance.recordedBy} on {formatInstant(acceptance.createdAt)}. This records approval received outside ProTech OS; it is not an electronic signature.
-          </div>
+          {acceptance.kind === 'signed_acceptance' ? (
+            <>
+              <strong>Accepted and signed by {acceptance.approverName}</strong>
+              <div>Signed electronically with ProTech Sign on {formatInstant(acceptance.createdAt)} from the client's private page.</div>
+            </>
+          ) : (
+            <>
+              <strong>Approval reported by {acceptance.approverName}</strong>
+              <div>
+                Recorded by {acceptance.recordedBy} on {formatInstant(acceptance.createdAt)}. This records approval received outside ProTech OS; it is not an electronic signature.
+              </div>
+            </>
+          )}
           {acceptance.note && <div className="prewrap">Note: {acceptance.note}</div>}
         </div>
       </div>

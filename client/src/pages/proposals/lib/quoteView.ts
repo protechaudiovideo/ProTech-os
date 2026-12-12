@@ -201,6 +201,8 @@ export function baseLine(overrides: Partial<QuoteLine> & Pick<QuoteLine, 'name'>
     imageUrl: '',
     manufacturer: '',
     model: '',
+    ruleKey: '',
+    msrpCents: null,
     ...overrides,
   };
 }

@@ -46,6 +46,8 @@ export interface JobContext {
   clientName: string | null;
   siteAddress: ShipToAddress | null;
   fromDTools: boolean;
+  /** The equipment list was made from an accepted ProTech OS proposal (plan 5.9): reconciled by its source. */
+  fromProposal: boolean;
   accepted: boolean;
   depositCleared: boolean;
   depositClearedByName: string | null;
@@ -84,7 +86,9 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
       if (a) siteAddress = { name: String(r.display_name ?? ''), line1: String(a.address1), line2: (a.address2 as string) || undefined, city: String(a.city ?? ''), state: String(a.state ?? ''), postalCode: String(a.postal_code ?? '') };
     }
     if (!siteAddress && r.site_address) siteAddress = { name: String(r.client_name ?? r.name), line1: String(r.site_address), city: '', state: '', postalCode: '' };
-    const hasReport = fromDTools || (await db.execute(sql`select 1 from projects.dtools_diff_reports where project_id = ${projectId} limit 1`)).rows.length > 0;
+    const [latest] = (await db.execute(sql`select trigger from projects.dtools_diff_reports where project_id = ${projectId} order by created_at desc limit 1`)).rows as Row[];
+    const hasReport = fromDTools || !!latest;
+    const fromProposal = latest?.trigger === 'proposal';
     out.push({
       projectId,
       name: String(r.name),
@@ -96,6 +100,7 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
       clientName: (r.client_name as string | null) ?? null,
       siteAddress,
       fromDTools,
+      fromProposal,
       accepted: fromDTools || !!f?.acceptedAt,
       depositCleared: !!f?.depositClearedAt,
       depositClearedByName: f?.depositClearedByName ?? null,
@@ -122,7 +127,7 @@ export function jobGates(job: JobContext): Array<{ key: 'accepted' | 'deposit' |
     { key: 'deposit', ok: job.depositCleared, label: job.depositCleared ? 'Deposit cleared' : 'Deposit not cleared yet' },
     {
       key: 'reconciled', ok: job.reconciled !== false,
-      label: job.reconciled === null ? 'Not from D-Tools (nothing to reconcile)' : job.reconciled ? 'Equipment list reconciled with D-Tools' : 'Equipment list not reconciled with D-Tools',
+      label: job.reconciled === null ? 'Not from D-Tools (nothing to reconcile)' : job.fromProposal && job.reconciled ? 'Equipment list from the accepted proposal (reconciled)' : job.reconciled ? 'Equipment list reconciled with D-Tools' : 'Equipment list not reconciled with D-Tools',
     },
   ];
 }

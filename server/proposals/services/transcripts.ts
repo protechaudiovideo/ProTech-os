@@ -301,6 +301,8 @@ export async function linesFromCatalog(env: WriteEnv, items: DraftItemInput[], p
       imageUrl: p.imageUrl,
       manufacturer: p.manufacturer,
       model: p.model,
+      ruleKey: '',
+      msrpCents: null,
     });
   });
   if (issues.length) throw invalid(issues[0].message, issues);

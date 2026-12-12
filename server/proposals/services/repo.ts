@@ -193,6 +193,8 @@ export function contentOf(q: Quote | QuoteContent): QuoteContent {
     presentation: q.presentation,
     supportPlans: q.supportPlans,
     coverImageUrl: q.coverImageUrl,
+    crew: q.crew ?? '',
+    paymentTermsKey: q.paymentTermsKey ?? '',
   };
 }
 

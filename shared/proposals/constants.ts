@@ -84,6 +84,16 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
 };
 
 export const LINE_KINDS = ['equipment', 'labor', 'allowance'] as const;
+
+/** ProTech pricing rules (plan 5.9): lines a rule made or priced ('' = typed by a person). */
+export const PRICING_RULE_KEYS = ['', 'pm', 'mobilization', 'invisible_labor', 'unifi_markup', 'extra_parts'] as const;
+export type PricingRuleKey = (typeof PRICING_RULE_KEYS)[number];
+/** D-40: the crew sets the labor rate. */
+export const CREW_KEYS = ['', 'standard', 'with_alman'] as const;
+export type CrewKey = (typeof CREW_KEYS)[number];
+/** Business-rules payment schedules: standard 50/40/10 or whole-home 30/30/30/10. */
+export const PAYMENT_TERMS_KEYS = ['', 'standard', 'wholeHome'] as const;
+export type PaymentTermsKey = (typeof PAYMENT_TERMS_KEYS)[number];
 export type LineKind = (typeof LINE_KINDS)[number];
 
 export const PRICING_STATUSES = ['verified', 'needs_price', 'sample'] as const;

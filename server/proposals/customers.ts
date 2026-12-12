@@ -101,8 +101,8 @@ async function addProposalTimeline(ctx: AppContext, tenantId: string, db: Db): P
       module: SOURCE,
       sourceRef: e.id,
       occurredAt: new Date(e.created_at),
-      title: e.kind === 'offline_acceptance' ? `${label} approved` : `${label}: fixed copy saved`,
-      body: e.kind === 'offline_acceptance' ? `Approval reported by ${e.approver_name}, recorded by ${e.actor_name}.` : `Saved by ${e.actor_name}.`,
+      title: e.kind === 'offline_acceptance' ? `${label} approved` : e.kind === 'signed_acceptance' ? `${label} accepted and signed` : `${label}: fixed copy saved`,
+      body: e.kind === 'offline_acceptance' ? `Approval reported by ${e.approver_name}, recorded by ${e.actor_name}.` : e.kind === 'signed_acceptance' ? `Signed by ${e.approver_name} with ProTech Sign.` : `Saved by ${e.actor_name}.`,
     });
   }
 }

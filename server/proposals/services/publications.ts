@@ -79,7 +79,7 @@ interface PublicationRow {
 interface EventRow {
   id: string;
   publication_id: string;
-  kind: 'created' | 'offline_acceptance';
+  kind: 'created' | 'offline_acceptance' | 'signed_acceptance';
   actor_name: string;
   approver_name: string;
   note: string;
@@ -88,7 +88,7 @@ interface EventRow {
 
 export interface PublicationEvent {
   id: string;
-  kind: 'created' | 'offline_acceptance';
+  kind: 'created' | 'offline_acceptance' | 'signed_acceptance';
   recordedBy: string;
   approverName: string;
   note: string;
@@ -161,7 +161,7 @@ function summarize(row: PublicationRow, events: PublicationEvent[]): Publication
     createdAt: row.created_at,
     totalCents: doc.totals.totalCents,
     events,
-    accepted: events.some((e) => e.kind === 'offline_acceptance'),
+    accepted: events.some((e) => e.kind === 'offline_acceptance' || e.kind === 'signed_acceptance'),
   };
 }
 
@@ -386,6 +386,51 @@ export function acceptOffline(ctx: AppContext, principal: Principal, publication
   });
 }
 
+/**
+ * ProTech OS (plan 5.9): the client accepted a shared snapshot by signing it with ProTech Sign. Same checks as
+ * recording offline approval (the snapshot must be the presented one and still match the saved proposal), and the
+ * acceptance names the Sign document, so the signed PDF and its audit certificate prove it.
+ */
+export function acceptBySignature(ctx: AppContext, principal: Principal, publicationId: string, input: { signerName: string; signDocumentId: string; signedAt: string }) {
+  return withEnv(ctx, principal, async (env, tenantRevision) => {
+    const row = await ctx.db.prepare('SELECT * FROM publications WHERE tenant_id = ? AND id = ?').get(env.tenantId, publicationId) as PublicationRow | undefined;
+    if (!row) throw notFound('Proposal snapshot');
+    const quote = await getQuote(ctx.db, env.tenantId, row.quote_id);
+    if (!quote) throw notFound('Proposal');
+    if (quote.status === 'accepted' && quote.acceptedPublicationId === row.id) {
+      return { publicationId: row.id, quoteId: quote.id, replayed: true, revision: tenantRevision, acceptance: quote.acceptanceSnapshot };
+    }
+    if (quote.status === 'accepted') throw conflict('This proposal is already Accepted from a different snapshot.', 'quote_accepted');
+    if (quote.status !== 'presented') throw conflict('Only a Presented proposal can be accepted.', 'quote_not_presented');
+    const opp = await getOpportunity(ctx.db, env.tenantId, quote.opportunityId);
+    if (!opp) throw notFound('Opportunity');
+    if (opp.stage === 'won' || opp.stage === 'lost') throw conflict('The opportunity is closed.', 'opportunity_closed');
+    const live = await liveDocument(ctx, env.tenantId, quote);
+    if (live.fingerprint !== row.fingerprint) throw conflict('This copy no longer matches the saved proposal.', 'snapshot_stale', { currentFingerprint: live.fingerprint });
+    const note = `Signed electronically with ProTech Sign (document ${input.signDocumentId}).`;
+    await ctx.db
+      .prepare("INSERT INTO publication_events (id, tenant_id, publication_id, kind, actor_name, approver_name, note, created_at) VALUES (?,?,?,'signed_acceptance',?,?,?,?)")
+      .run(newId('pev'), env.tenantId, row.id, 'Client e-signature', input.signerName, note, input.signedAt);
+    const acceptance: AcceptanceSnapshot = {
+      acceptedAt: input.signedAt,
+      publicationId: row.id,
+      fingerprint: row.fingerprint,
+      approverName: input.signerName,
+      recordedBy: 'ProTech Sign',
+      note,
+      method: 'e_signature',
+      signDocumentId: input.signDocumentId,
+      client: { ...live.document.preparedFor },
+      company: { ...live.document.preparedBy },
+    };
+    const { totals } = validateContentOrThrow(contentOf(quote));
+    await writeQuote(env, { ...quote, status: 'accepted', acceptedPublicationId: row.id, acceptanceSnapshot: acceptance }, totals);
+    await env.activity('quote.accepted', `${quote.number} v${quote.version} accepted: signed by ${input.signerName} with ProTech Sign`, 'quote', quote.id);
+    await bumpRevision(env);
+    return { publicationId: row.id, quoteId: quote.id, replayed: false, revision: env.newRevision, acceptance };
+  });
+}
+
 /** Downloadable JSON audit receipt for a fixed snapshot. */
 export async function auditReceipt(ctx: AppContext, tenantId: string, publicationId: string) {
   const detail = await getPublicationDetail(ctx, tenantId, publicationId);
@@ -402,6 +447,7 @@ export async function auditReceipt(ctx: AppContext, tenantId: string, publicatio
       at: e.createdAt,
       recordedBy: e.recordedBy,
       ...(e.kind === 'offline_acceptance' ? { reportedApprover: e.approverName, note: e.note } : {}),
+      ...(e.kind === 'signed_acceptance' ? { signedBy: e.approverName, note: e.note } : {}),
     })),
     statement:
       'This receipt records a fixed proposal snapshot held privately in Fieldline. No online signature was collected and no delivery to the customer was recorded by Fieldline. Any approval listed was reported by the workspace owner as received outside the application.',

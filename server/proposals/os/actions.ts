@@ -1,0 +1,244 @@
+// ProTech OS actions on proposals (plan 5.9): the CRM customer as the client, the pricing rules, a draft job
+// for "Design racks", and change-order proposals from the job's lifecycle change orders.
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { calculateQuote } from '@shared/proposals/calc';
+import { todayIn, compareDateOnly } from '@shared/proposals/dates';
+import { applyPricingRules, checkPricingRules, CREW_LABELS, minimumExpiry, type RuleIssue } from '@shared/proposals/pricing-rules';
+import { clientInputSchema, type QuoteContentPatch, type QuoteLine, type Adjustment } from '@shared/proposals/schemas';
+import type { CrewKey, PaymentTermsKey } from '@shared/proposals/constants';
+import { changeOrderItems, changeOrders, contacts, customers, properties } from '@shared/schema';
+import type { Principal as CorePrincipal } from '../../access/permissions';
+import type { Db } from '../../db';
+import { badRequest, conflict, notFound } from '../../lib/http';
+import { getBusinessRules } from '../../rules/store';
+import { addTimeline } from '../../crm/timeline';
+import { changeOrderRateCents } from '../../lifecycle/change-orders';
+import type { AppContext, Principal } from '../context';
+import { linkClientsToCustomers } from '../customers';
+import { newId } from '../ids';
+import { contentOf, getOpportunity, getProducts, getQuote, getTenant } from '../services/repo';
+import { executeMutation } from '../services/workspace';
+import { fieldlinePrincipal, os } from './context';
+
+type Row = Record<string, unknown>;
+
+async function revision(ctx: AppContext, tenantId: string): Promise<number> {
+  return Number((await getTenant(ctx.db, tenantId)).revision);
+}
+
+async function run(ctx: AppContext, principal: Principal, command: Record<string, unknown>): Promise<string | null> {
+  const out = await executeMutation(ctx, principal, { command, revision: await revision(ctx, principal.tenantId) });
+  return out.selectedId;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The CRM customer is the client (no duplicates: one Proposals client per customer)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** CRM customers to pick from when starting a proposal (only what the picker needs). */
+export async function searchCustomers(db: Db, q: string) {
+  const term = `%${q.trim().replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
+  const rows = (await db.execute(sql`select c.id, c.display_name, c.email, c.phone, c.mobile,
+      (select concat_ws(', ', p.address1, p.city) from core.properties p where p.customer_id = c.id order by p.is_billing asc, p.created_at asc limit 1) as address
+    from core.customers c where c.merged_into_id is null and (${q.trim() === ''} or c.display_name ilike ${term} or c.email ilike ${term} or c.phone ilike ${term})
+    order by c.display_name asc limit 20`)).rows as Row[];
+  return rows.map((r) => ({ id: String(r.id), name: String(r.display_name), email: (r.email as string | null) ?? null, phone: ((r.mobile ?? r.phone) as string | null) ?? null, address: (r.address as string | null) || null }));
+}
+
+/** The Proposals client for a CRM customer: the linked one, else a new one copied from the customer and linked. */
+export async function clientForCustomer(db: Db, p: CorePrincipal, customerId: string): Promise<string> {
+  const { ctx, tenantId } = await os();
+  const existing = await ctx.db.prepare('SELECT id FROM clients WHERE tenant_id = ? AND customer_id = ? ORDER BY created_at ASC LIMIT 1').get(tenantId, customerId) as Row | undefined;
+  if (existing) return String(existing.id);
+  const [c] = await db.select().from(customers).where(eq(customers.id, customerId));
+  if (!c) throw notFound('Customer not found.');
+  const [contact] = await db.select().from(contacts).where(eq(contacts.customerId, customerId)).orderBy(asc(contacts.createdAt)).limit(1);
+  const [addr] = await db.select().from(properties).where(eq(properties.customerId, customerId)).orderBy(asc(properties.isBilling), asc(properties.createdAt)).limit(1);
+  const address = addr ? [addr.address1, addr.address2, [addr.city, [addr.state, addr.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(', ') : '';
+  const full = { name: c.displayName.slice(0, 120), contact: (contact?.name ?? '').slice(0, 120), email: c.email ?? '', phone: c.mobile ?? c.phone ?? '', address: address.slice(0, 500) };
+  // A customer's email or phone that Fieldline's stricter rules refuse is left off the client copy (the CRM keeps it).
+  const client = clientInputSchema.safeParse(full).success ? full : { ...full, email: clientInputSchema.safeParse({ ...full, phone: '' }).success ? full.email : '', phone: '' };
+  const id = await run(ctx, fieldlinePrincipal(p, tenantId), { type: 'client.save', client });
+  if (!id) throw new Error('Client was not created');
+  await ctx.db.prepare('UPDATE clients SET customer_id = ? WHERE tenant_id = ? AND id = ?').run(customerId, tenantId, id);
+  return id;
+}
+
+/** "New proposal" for a CRM customer: client (linked, not duplicated), opportunity and an Open proposal. */
+export async function newProposalForCustomer(db: Db, p: CorePrincipal, input: { customerId: string; name: string; crew?: CrewKey; paymentTermsKey?: PaymentTermsKey }) {
+  const { ctx, tenantId } = await os();
+  const principal = fieldlinePrincipal(p, tenantId);
+  const clientId = await clientForCustomer(db, p, input.customerId);
+  const opportunityId = await run(ctx, principal, { type: 'opportunity.create', clientId, name: input.name, stage: 'discovery' });
+  const quoteId = await run(ctx, principal, { type: 'quote.create', opportunityId });
+  if (!quoteId || !opportunityId) throw new Error('Proposal was not created');
+  const applied = await applyRules(db, p, quoteId, { crew: input.crew ?? 'with_alman', paymentTermsKey: input.paymentTermsKey ?? 'standard' });
+  return { clientId, opportunityId, quoteId, changes: applied.changes };
+}
+
+/** Links every Proposals client to its CRM customer with the CRM's matcher (several matches go to Review). */
+export async function linkAllClients(db: Db) {
+  const { ctx, tenantId } = await os();
+  await linkClientsToCustomers(ctx, tenantId, db);
+  const r = await ctx.db.prepare('SELECT COUNT(*) AS total, COUNT(customer_id) AS linked FROM clients WHERE tenant_id = ?').get(tenantId) as Row;
+  return { total: Number(r.total), linked: Number(r.linked), waiting: Number(r.total) - Number(r.linked) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Pricing rules
+// ---------------------------------------------------------------------------------------------------------------
+
+/** What the editor needs to show the rules: crews with rates, payment terms, plans, and the check for a proposal. */
+export async function rulesFor(db: Db, quoteId?: string) {
+  const rules = await getBusinessRules(db);
+  const base = {
+    crews: (['standard', 'with_alman'] as const).map((k) => ({ key: k, label: CREW_LABELS[k], rateCents: k === 'standard' ? rules.laborRates.standardCents : rules.laborRates.withAlmanCents })),
+    paymentTerms: (['standard', 'wholeHome'] as const).map((k) => ({ key: k, name: rules.paymentTerms[k].name, milestones: rules.paymentTerms[k].milestones })),
+    proposalPricing: rules.proposalPricing,
+    changeOrderRateCents: rules.laborRates.changeOrderPerTechCents,
+  };
+  if (!quoteId) return { ...base, issues: [] as RuleIssue[], minimumExpiry: null };
+  const { ctx, tenantId } = await os();
+  const quote = await getQuote(ctx.db, tenantId, quoteId);
+  if (!quote) throw notFound('Proposal not found.');
+  const today = todayIn(ctx.config.timeZone, ctx.clock.now());
+  const content = contentOf(quote);
+  const issues = quote.status === 'open' ? checkPricingRules(content, rules, { today, expiresOn: quote.expiresOn, totals: calculateQuote(content) }) : [];
+  return { ...base, issues, minimumExpiry: minimumExpiry(rules, today) };
+}
+
+/** Applies the pricing rules to an Open proposal and saves it (through Fieldline's own save, so every check holds). */
+export async function applyRules(db: Db, p: CorePrincipal, quoteId: string, opts: { crew?: CrewKey; paymentTermsKey?: PaymentTermsKey; revision?: number }) {
+  const { ctx, tenantId } = await os();
+  const quote = await getQuote(ctx.db, tenantId, quoteId);
+  if (!quote) throw notFound('Proposal not found.');
+  if (quote.status !== 'open') throw conflict('Only an Open proposal can change. Reopen it or make a new version first.', 'quote_locked');
+  const rules = await getBusinessRules(db);
+  const products = await getProducts(ctx.db, tenantId, quote.lines.map((l) => l.productId).filter((id): id is string => !!id));
+  const msrpByProduct = new Map([...products.values()].map((pr) => [pr.id, pr.priceCents]));
+  const { content, changes } = applyPricingRules(contentOf(quote), rules, { crew: opts.crew, paymentTermsKey: opts.paymentTermsKey, msrpByProduct, newId: (prefix) => newId(prefix, 8) });
+  const today = todayIn(ctx.config.timeZone, ctx.clock.now());
+  const minExpiry = minimumExpiry(rules, today);
+  const patch: QuoteContentPatch & { expiresOn?: string } = {
+    lines: content.lines, discountBps: content.discountBps, adjustments: content.adjustments, laborRateCents: content.laborRateCents,
+    laborRateName: content.laborRateName, paymentSchedule: content.paymentSchedule, supportPlans: content.supportPlans, crew: content.crew, paymentTermsKey: content.paymentTermsKey,
+  };
+  if (!quote.expiresOn || compareDateOnly(quote.expiresOn, minExpiry) < 0) {
+    patch.expiresOn = minExpiry;
+    changes.push(`Valid through ${minExpiry} (at least ${rules.proposalPricing.minValidityDays} days).`);
+  }
+  const principal = fieldlinePrincipal(p, tenantId);
+  const out = await executeMutation(ctx, principal, { command: { type: 'quote.save', quoteId, patch }, revision: opts.revision ?? (await revision(ctx, tenantId)) });
+  const saved = await getQuote(ctx.db, tenantId, quoteId);
+  return { changes, revision: out.revision, issues: saved ? checkPricingRules(contentOf(saved), rules, { today, expiresOn: saved.expiresOn }) : [] };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The job before acceptance ("Design racks")
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The proposal's CRM job, made as a draft job (stage Proposal) when there is none yet. */
+export async function ensureJobForQuote(db: Db, p: CorePrincipal, quoteId: string): Promise<{ coreProjectId: string; created: boolean }> {
+  const { ctx, tenantId } = await os();
+  const quote = await getQuote(ctx.db, tenantId, quoteId);
+  if (!quote) throw notFound('Proposal not found.');
+  const opp = await getOpportunity(ctx.db, tenantId, quote.opportunityId);
+  if (!opp) throw notFound('Opportunity not found.');
+  const ref = await ctx.db
+    .prepare(`SELECT o.core_project_id AS opp_job, (SELECT core_project_id FROM projects WHERE tenant_id = o.tenant_id AND opportunity_id = o.id LIMIT 1) AS project_job, c.customer_id
+                FROM opportunities o JOIN clients c ON c.id = o.client_id WHERE o.tenant_id = ? AND o.id = ?`)
+    .get(tenantId, opp.id) as Row;
+  const known = (ref.opp_job as string | null) ?? (ref.project_job as string | null);
+  if (known) {
+    if (!ref.opp_job) await ctx.db.prepare('UPDATE opportunities SET core_project_id = ? WHERE tenant_id = ? AND id = ?').run(known, tenantId, opp.id);
+    return { coreProjectId: known, created: false };
+  }
+  await linkClientsToCustomers(ctx, tenantId, db).catch(() => undefined);
+  const customer = await ctx.db.prepare('SELECT customer_id FROM clients WHERE tenant_id = ? AND id = ?').get(tenantId, opp.clientId) as Row | undefined;
+  const customerId = (customer?.customer_id as string | null) ?? null;
+  if (!customerId) throw conflict('This client is not linked to a CRM customer yet (it is waiting in Customers → Review). Link it first.', 'no_customer');
+  const [job] = (await db.execute(sql`insert into core.projects (customer_id, name, status, created_by_id) values (${customerId}, ${opp.name}, 'active', ${p.via === 'session' ? p.userId : null}) returning id`)).rows as Row[];
+  const jobId = String(job!.id);
+  await ctx.db.prepare('UPDATE opportunities SET core_project_id = ? WHERE tenant_id = ? AND id = ? AND core_project_id IS NULL').run(jobId, tenantId, opp.id);
+  await addTimeline(db, { customerId, kind: 'project', module: 'proposals', sourceRef: `draft-job:${opp.id}`, projectId: jobId, title: `Job started for proposal ${quote.number}: ${opp.name}`, body: 'Made in ProTech OS for the rack design; it stays at the Proposal stage until the client accepts.', actorUserId: p.via === 'session' ? p.userId : null });
+  return { coreProjectId: jobId, created: true };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Change orders as small proposals on the same job
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Turns a job's lifecycle change order (the rolling draft, or one waiting for or approved by Ben) into a
+ * change-order proposal on the same job: on the job's ProTech OS project (Fieldline change order, priced against
+ * the contract) when the job came from a ProTech OS proposal, else a small proposal of its own for the job. Lines
+ * keep their prices; labor is technicians × hours at the change-order rate ($125/hr per technician, D-41). Once.
+ */
+export async function changeOrderProposal(db: Db, p: CorePrincipal, lifecycleChangeOrderId: string) {
+  const { ctx, tenantId } = await os();
+  const done = await ctx.db.prepare('SELECT * FROM change_order_links WHERE lifecycle_change_order_id = ?').get(lifecycleChangeOrderId) as Row | undefined;
+  if (done) return { kind: String(done.kind) as 'change_order' | 'quote', refId: String(done.ref_id), created: false };
+  const [co] = await db.select().from(changeOrders).where(eq(changeOrders.id, lifecycleChangeOrderId));
+  if (!co) throw notFound('No such change order.');
+  if (co.status === 'declined') throw conflict('This change order was declined.', 'declined');
+  const items = await db.select().from(changeOrderItems).where(and(eq(changeOrderItems.changeOrderId, co.id), isNull(changeOrderItems.removedAt))).orderBy(asc(changeOrderItems.createdAt));
+  const priced = items.filter((i) => i.kind !== 'note');
+  if (!priced.length) throw badRequest('This change order has no lines yet.');
+  const rate = co.laborRateCents ?? (await changeOrderRateCents(db));
+  const [job] = (await db.execute(sql`select id, name, customer_id from core.projects where id = ${co.jobId}`)).rows as Row[];
+  if (!job) throw notFound('Job not found.');
+  const title = `${String(job.name)}: change order ${co.seq}`.slice(0, 120);
+
+  const lines: QuoteLine[] = [];
+  const adjustments: Adjustment[] = [];
+  for (const i of priced) {
+    const base = { id: newId('ln', 8), productId: null, sku: '', costCents: 0, laborHours: 0, location: '', system: 'Change order', phase: '', category: '', taxable: false, description: i.note ?? '', optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null, imageUrl: '', manufacturer: '', model: '', ruleKey: '' as const, msrpCents: null };
+    if (i.kind === 'equipment') lines.push({ ...base, kind: 'equipment', name: i.description.slice(0, 120), quantity: Number(i.quantity) || 1, priceCents: i.unitPriceCents ?? 0, taxable: true });
+    else if (i.kind === 'labor') {
+      const hours = Math.round((i.technicians ?? 1) * Number(i.hours ?? 0) * 100) / 100;
+      lines.push({ ...base, kind: 'labor', laborType: 'Change order', name: `Labor: ${i.description}`.slice(0, 120), quantity: hours || 1, priceCents: rate, description: `${i.technicians ?? 1} technician${(i.technicians ?? 1) === 1 ? '' : 's'} × ${Number(i.hours ?? 0)} hr at $${(rate / 100).toFixed(2)}/hr per technician` });
+    } else if (i.kind === 'credit' && i.creditCents) adjustments.push({ id: newId('adj', 8), label: `Credit: ${i.description}`.slice(0, 120), amountCents: -i.creditCents, taxable: false });
+    else lines.push({ ...base, kind: 'allowance', name: i.description.slice(0, 120), quantity: Number(i.quantity) || 1, priceCents: i.unitPriceCents ?? 0 });
+  }
+  const principal = fieldlinePrincipal(p, tenantId);
+  const project = await ctx.db.prepare('SELECT id FROM projects WHERE tenant_id = ? AND core_project_id = ? ORDER BY created_at DESC LIMIT 1').get(tenantId, co.jobId) as Row | undefined;
+  let kind: 'change_order' | 'quote';
+  let refId: string;
+  if (project) {
+    kind = 'change_order';
+    refId = (await run(ctx, principal, { type: 'changeOrder.create', projectId: String(project.id), title, reason: `From the job's change order ${co.seq} in ProTech OS.` }))!;
+    const fresh = await ctx.db.prepare('SELECT proposed FROM change_orders WHERE tenant_id = ? AND id = ?').get(tenantId, refId) as Row;
+    const proposed = JSON.parse(String(fresh.proposed)) as { lines: QuoteLine[]; adjustments: Adjustment[] };
+    await run(ctx, principal, { type: 'changeOrder.save', changeOrderId: refId, patch: { lines: [...proposed.lines, ...lines], adjustments: [...proposed.adjustments, ...adjustments] } });
+  } else {
+    if (!job.customer_id) throw conflict('This job has no customer yet; link it to a customer first.', 'no_customer');
+    const clientId = await clientForCustomer(db, p, String(job.customer_id));
+    const opportunityId = (await run(ctx, principal, { type: 'opportunity.create', clientId, name: title, stage: 'discovery' }))!;
+    await ctx.db.prepare('UPDATE opportunities SET core_project_id = ? WHERE tenant_id = ? AND id = ?').run(co.jobId, tenantId, opportunityId);
+    kind = 'quote';
+    refId = (await run(ctx, principal, { type: 'quote.create', opportunityId, title }))!;
+    const rules = await getBusinessRules(db);
+    await run(ctx, principal, {
+      type: 'quote.save', quoteId: refId,
+      patch: {
+        lines, adjustments, laborRateCents: rate, laborRateName: 'Change-order labor (per technician)',
+        summary: `Change order ${co.seq} for ${String(job.name)}.`,
+        paymentSchedule: [{ id: 'change_order', label: 'Change order', basisPoints: 10_000, due: 'On approval' }],
+        expiresOn: minimumExpiry(rules, todayIn(ctx.config.timeZone, ctx.clock.now())),
+      },
+    });
+  }
+  await ctx.db.prepare('INSERT INTO change_order_links (lifecycle_change_order_id, tenant_id, core_project_id, kind, ref_id, created_at) VALUES (?,?,?,?,?,?)')
+    .run(co.id, tenantId, co.jobId, kind, refId, new Date().toISOString());
+  if (job.customer_id) {
+    await addTimeline(db, { customerId: String(job.customer_id), kind: 'proposal', module: 'proposals', sourceRef: `co-proposal:${co.id}`, projectId: co.jobId, title: `Change order ${co.seq} turned into a change-order proposal`, actorUserId: p.via === 'session' ? p.userId : null });
+  }
+  return { kind, refId, created: true };
+}
+
+/** Which lifecycle change orders of a job already have a proposal. */
+export async function changeOrderProposalLinks(jobId: string) {
+  const { ctx } = await os();
+  const rows = await ctx.db.prepare('SELECT lifecycle_change_order_id, kind, ref_id FROM change_order_links WHERE core_project_id = ?').all<Row>(jobId);
+  return rows.map((r) => ({ changeOrderId: String(r.lifecycle_change_order_id), kind: String(r.kind) as 'change_order' | 'quote', refId: String(r.ref_id) }));
+}

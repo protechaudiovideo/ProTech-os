@@ -67,6 +67,7 @@ function auto(key: StageKey, f: Facts): { done: boolean; detail?: string; blocke
       return f.intakes ? { done: true, detail: `${f.intakes} site intake${f.intakes === 1 ? '' : 's'}` } : { done: false, blockers: ['No site intake yet. Use “Start site intake”.'] };
     case 'proposal':
       if (summary.links.proposals.length) return { done: true, detail: 'Proposal linked' };
+      if (summary.proposalDrafts) return { done: true, detail: 'Proposal in progress in ProTech OS' };
       if (job.dtoolsId) return { done: true, detail: 'D-Tools project' };
       return { done: false, blockers: ['No proposal linked to this job.'] };
     case 'accepted':

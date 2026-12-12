@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import {
+  CREW_KEYS,
   GROUP_BY,
   LIMITS,
+  PAYMENT_TERMS_KEYS,
+  PRICING_RULE_KEYS,
   LINE_KINDS,
   OPPORTUNITY_STAGES,
   PRICING_STATUSES,
@@ -229,6 +232,10 @@ export const quoteLineSchema = z.object({
   imageUrl: imageUrlSchema.default(''),
   manufacturer: text(LIMITS.name).default(''),
   model: text(LIMITS.sku).default(''),
+  /** ProTech pricing rules (plan 5.9): which rule made or priced this line ('' = typed by a person). */
+  ruleKey: z.enum(PRICING_RULE_KEYS).default(''),
+  /** The manufacturer's price a rule marked up (UniFi MSRP + 40%), so applying the rules again never compounds. */
+  msrpCents: centsSchema.nullable().default(null),
 });
 export type QuoteLine = z.infer<typeof quoteLineSchema>;
 
@@ -289,6 +296,10 @@ export const quoteContentSchema = z.object({
   presentation: presentationSchema.default({ groupBy: 'location', showItemPrices: true, showLaborHours: true }),
   supportPlans: z.array(supportPlanSchema).max(LIMITS.supportPlans).default([]),
   coverImageUrl: imageUrlSchema.default(''),
+  /** D-40: who is on the crew, which sets the labor rate ('' = not chosen yet). */
+  crew: z.enum(CREW_KEYS).default(''),
+  /** Which business-rules payment schedule the proposal uses ('' = typed or from the library). */
+  paymentTermsKey: z.enum(PAYMENT_TERMS_KEYS).default(''),
 });
 export type QuoteContent = z.infer<typeof quoteContentSchema>;
 
@@ -314,6 +325,8 @@ export const quoteContentPatchSchema = z.object({
   presentation: presentationSchema.partial().optional(),
   supportPlans: z.array(supportPlanSchema).max(LIMITS.supportPlans).optional(),
   coverImageUrl: imageUrlSchema.optional(),
+  crew: z.enum(CREW_KEYS).optional(),
+  paymentTermsKey: z.enum(PAYMENT_TERMS_KEYS).optional(),
 });
 export type QuoteContentPatch = z.infer<typeof quoteContentPatchSchema>;
 
@@ -324,7 +337,10 @@ export interface AcceptanceSnapshot {
   approverName: string;
   recordedBy: string;
   note: string;
-  method: 'offline_acceptance';
+  /** offline_acceptance: approval reported to ProTech; e_signature: the client signed with ProTech Sign. */
+  method: 'offline_acceptance' | 'e_signature';
+  /** The Sign document the client signed (e_signature only). */
+  signDocumentId?: string;
   client: ClientIdentity;
   company: CompanyIdentity;
 }

@@ -225,7 +225,7 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
               onClick={() =>
                 setLines((ls) => [
                   ...ls,
-                  { id: newLineId(), productId: null, name: 'Additional labor', sku: '', quantity: 1, costCents: co.proposed.laborCostCents, priceCents: co.proposed.laborRateCents, laborHours: 0, location: '', system: '', phase: '', category: '', taxable: true, kind: 'labor', description: '', optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null, imageUrl: '', manufacturer: '', model: '' },
+                  { id: newLineId(), productId: null, name: 'Additional labor', sku: '', quantity: 1, costCents: co.proposed.laborCostCents, priceCents: co.proposed.laborRateCents, laborHours: 0, location: '', system: '', phase: '', category: '', taxable: true, kind: 'labor', description: '', optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null, imageUrl: '', manufacturer: '', model: '', ruleKey: '', msrpCents: null },
                 ])
               }
             >
@@ -263,6 +263,8 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
                   imageUrl: p.imageUrl,
                   manufacturer: p.manufacturer,
                   model: p.model,
+                  ruleKey: '',
+                  msrpCents: null,
                 },
               ])
             }
