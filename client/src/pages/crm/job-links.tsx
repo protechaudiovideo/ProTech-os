@@ -1,0 +1,96 @@
+// Link review (SPN-004): module records the job spine could not attach to a job by itself (no D-Tools id or
+// number, and no exact customer + name match, or several matches). Pick the job, or dismiss a record that is
+// not for a job. Customers "manage".
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { useToast } from '@/hooks/use-toast';
+import { ApiError, post } from '@/lib/api';
+import { JobPicker, jobLabel } from '@/components/job-link';
+import { JOB_LINK_LABELS, type JobLinkModule } from '@shared/job-links';
+import { PageHeader } from '../main';
+import { CrmNav } from './common';
+
+interface Item {
+  id: string; module: JobLinkModule; sourceRef: string; label: string; reason: string; status: string; createdAt: string;
+  details: { candidateIds?: string[]; client?: string | null } | null;
+}
+interface Response { items: Item[]; jobs: Array<{ id: string; name: string; number: string | null; customerName: string | null }>; counts: { pending: number; resolved: number; dismissed: number } }
+
+const REASONS: Record<string, string> = { no_match: 'No matching job', several_matches: 'More than one possible job', manual: 'Set by hand' };
+
+export function JobLinksPage() {
+  const { data, isLoading } = useQuery<Response>({ queryKey: ['/api/jobs/link-review/items'] });
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [picking, setPicking] = useState<Item | null>(null);
+  const [running, setRunning] = useState(false);
+  const refresh = () => qc.invalidateQueries({ queryKey: ['/api/jobs/link-review/items'] });
+  const fail = (err: unknown) => toast({ title: 'Not saved', description: err instanceof ApiError ? err.message : 'Something went wrong.', variant: 'destructive' });
+  async function act(fn: () => Promise<unknown>, title: string) {
+    try { await fn(); toast({ title }); await refresh(); } catch (err) { fail(err); }
+  }
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHeader
+        title="Job links"
+        description="Materials lists, Timeclock projects, proposals and calculator designs that could not be matched to a job automatically."
+        actions={
+          <Button variant="outline" disabled={running} data-testid="button-run-auto-link" onClick={async () => {
+            setRunning(true);
+            await act(() => post('/api/jobs/link-review/run'), 'Matched what could be matched');
+            setRunning(false);
+          }}><RefreshCw /> Match again</Button>
+        }
+      />
+      <CrmNav />
+      {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+        <div className="space-y-2">
+          <p className="text-sm text-muted-foreground" data-testid="text-link-review-count">{data.counts.pending} to review · {data.counts.resolved} linked · {data.counts.dismissed} dismissed</p>
+          {data.items.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">Nothing to review. Every record is linked or dismissed.</CardContent></Card>}
+          {data.items.map((it) => {
+            const candidates = (it.details?.candidateIds ?? []).map((id) => data.jobs.find((j) => j.id === id)).filter(Boolean) as Response['jobs'];
+            return (
+              <Card key={it.id} data-testid={`card-link-review-${it.id}`}>
+                <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="min-w-0">
+                    <div className="font-medium">{it.label}</div>
+                    <div className="text-xs text-muted-foreground">{JOB_LINK_LABELS[it.module]?.module ?? it.module} · {REASONS[it.reason] ?? it.reason}</div>
+                    {candidates.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {candidates.map((j) => (
+                          <Button key={j.id} size="sm" variant="outline" onClick={() => act(() => post(`/api/jobs/link-review/${it.id}/resolve`, { coreProjectId: j.id }), 'Linked')} data-testid={`button-link-candidate-${j.id}`}>
+                            {jobLabel(j)}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={() => setPicking(it)} data-testid={`button-pick-job-${it.id}`}>Pick job</Button>
+                    <Button size="sm" variant="ghost" onClick={() => act(() => post(`/api/jobs/link-review/${it.id}/dismiss`), 'Dismissed')} data-testid={`button-dismiss-link-${it.id}`}>Not for a job</Button>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+      {picking && (
+        <JobPicker
+          current={null}
+          onClose={() => setPicking(null)}
+          onPick={async (coreProjectId) => {
+            if (!coreProjectId) return;
+            await post(`/api/jobs/link-review/${picking.id}/resolve`, { coreProjectId });
+            toast({ title: 'Linked' });
+            setPicking(null);
+            await refresh();
+          }}
+        />
+      )}
+    </div>
+  );
+}

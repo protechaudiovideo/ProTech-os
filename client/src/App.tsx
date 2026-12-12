@@ -16,6 +16,8 @@ import { CustomerDetailPage, CustomersPage } from '@/pages/crm/customers';
 import { FollowUpsPage, PipelinePage } from '@/pages/crm/pipeline';
 import { ProductsPage, ProjectDetailPage, ProjectsPage } from '@/pages/crm/catalog';
 import { DToolsPage } from '@/pages/crm/dtools';
+import { JobLinksPage } from '@/pages/crm/job-links';
+import { BusinessRulesPage } from '@/pages/admin/business-rules';
 import { IntakePage } from '@/pages/intake/IntakePage';
 import { IntakeClientPage } from '@/pages/intake/IntakeClientPage';
 import { SignLayout } from '@/pages/sign/layout';
@@ -148,12 +150,14 @@ function SignedInRoutes({ location }: { location: string }) {
         {crm && <Route path="/projects/:id">{(p) => <ProjectDetailPage key={p.id} id={p.id} />}</Route>}
         {crm && <Route path="/products" component={ProductsPage} />}
         {crm && <Route path="/crm/d-tools" component={DToolsPage} />}
+        {(user.access.crm ?? 'none') === 'manage' && <Route path="/crm/job-links" component={JobLinksPage} />}
         <Route path="/notifications" component={NotificationsPage} />
         <Route path="/account" component={AccountPage} />
         {user.isAdmin && <Route path="/admin/users" component={UsersPage} />}
         {user.isAdmin && <Route path="/admin/roles" component={RolesPage} />}
         {user.isAdmin && <Route path="/admin/tokens" component={TokensPage} />}
         {user.isAdmin && <Route path="/admin/data-move" component={DataMovePage} />}
+        {user.isAdmin && <Route path="/admin/business-rules" component={BusinessRulesPage} />}
         <Route component={NotFoundPage} />
       </Switch>
     </AppShell>

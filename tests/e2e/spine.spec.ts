@@ -1,0 +1,89 @@
+// The job spine in the browser (docs/features/platform-spine.md): the CRM job hub with its tabs and the
+// "Job: <name> · <customer>" link on a module's project page, and Admin → Business rules.
+import { expect, test, type Page } from '@playwright/test';
+import { PASSWORD } from './users';
+
+async function login(page: Page, email: string) {
+  await page.goto('/login');
+  await page.getByTestId('input-email').fill(email);
+  await page.getByTestId('input-password').fill(PASSWORD);
+  await page.getByTestId('button-sign-in').click();
+  await expect(page.getByTestId('grid-modules')).toBeVisible();
+}
+
+async function theaterJobId(page: Page) {
+  const res = await page.request.get('/api/crm/projects?q=Theater&status=all');
+  expect(res.ok()).toBe(true);
+  return ((await res.json()).items as Array<{ id: string; name: string }>).find((p) => p.name === 'Theater')!.id;
+}
+
+test('the job hub shows a linked materials list, and the list links back to its job', async ({ page }, info) => {
+  await login(page, 'admin@e2e.test');
+  const jobId = await theaterJobId(page);
+  const name = `Theater materials ${info.project.name}`;
+  const created = await page.request.post('/api/projects/projects', { data: { name } });
+  expect(created.status()).toBe(201);
+  const list = await created.json();
+  expect((await page.request.post(`/api/projects/projects/${list.id}/items`, { data: { itemName: `Sonos Amp ${info.project.name}`, qtyRequired: 2, lastUpdatedStatus1: 'NextFab' } })).status()).toBe(201);
+  expect((await page.request.put(`/api/jobs/links/projects/${list.id}`, { data: { coreProjectId: jobId } })).ok()).toBe(true);
+
+  await page.goto(`/projects/${jobId}`);
+  await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
+  await expect(page.getByTestId(`link-module-projects-${list.id}`)).toBeVisible();
+  await expect(page.getByText('$25,499.99')).toBeVisible(); // admins see the price
+  await page.getByTestId('tab-job-equipment').click();
+  const row = page.locator('tr', { hasText: `Sonos Amp ${info.project.name}` });
+  await expect(row).toBeVisible();
+  await expect(row.getByText('NextFab')).toBeVisible();
+  for (const tab of ['time', 'packages', 'documents']) await expect(page.getByTestId(`tab-job-${tab}`)).toBeVisible();
+  await page.getByTestId('tab-job-documents').click();
+  await expect(page.getByText('Sign documents')).toBeVisible();
+
+  // Into the module and back: the materials list shows its job.
+  await page.getByTestId(`link-open-materials-${list.id}`).click();
+  await expect(page.getByTestId('link-job')).toHaveText('Job: Theater · Smith Residence');
+  await expect(page.getByTestId('button-change-job')).toBeVisible();
+  await page.getByTestId('link-job').click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${jobId}$`));
+  await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
+
+  // No horizontal scroll on the hub (phone-first).
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test('a technician sees the job hub without prices and cannot change job links', async ({ page }) => {
+  await login(page, 'tech@e2e.test');
+  const jobId = await theaterJobId(page);
+  await page.goto(`/projects/${jobId}`);
+  await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
+  await expect(page.getByText('$25,499.99')).toHaveCount(0);
+  await expect(page.getByTestId('tab-job-equipment')).toBeVisible();
+  await expect(page.getByTestId('tab-crm-job-links')).toHaveCount(0);
+});
+
+test('an admin edits a business rule and puts it back to the default', async ({ page }, info) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/admin/business-rules');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Business rules');
+  const labor = page.getByTestId('card-rule-laborRates');
+  await expect(labor.getByText('$295')).toBeVisible();
+  await expect(labor.getByText('$125')).toBeVisible();
+  await expect(page.getByTestId('card-rule-shipTo').getByText('1800 N American St')).toBeVisible();
+
+  const card = page.getByTestId('card-rule-cardSplit');
+  await card.getByTestId('button-edit-rule-cardSplit').click();
+  await card.getByTestId('input-thresholdCents').fill(info.project.name === 'phone' ? '6500' : '6000');
+  await card.getByTestId('button-save-rule-cardSplit').click();
+  await expect(card.getByText(info.project.name === 'phone' ? '$6,500' : '$6,000')).toBeVisible();
+  await card.getByTestId('button-edit-rule-cardSplit').click();
+  await card.getByRole('button', { name: 'Use default' }).click();
+  await expect(card.getByText('$5,000')).toBeVisible();
+});
+
+test('business rules are admin only', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  await page.goto('/admin/business-rules');
+  await expect(page.getByTestId('button-sidebar-toggle')).toBeVisible();
+  await expect(page.getByTestId('card-rule-laborRates')).toHaveCount(0);
+});
