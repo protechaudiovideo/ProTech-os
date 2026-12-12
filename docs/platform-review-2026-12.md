@@ -22,7 +22,10 @@ Nothing in Notion, on Replit or at any vendor was changed. Everything here is a 
   - $295/hr when Alman is on the project, which will be most projects.
   - The 40% invoice is due on the first install day, which is equipment delivery day (D-40).
 
-Still to confirm: Mike's purchase limit (the SOP says $100), the change-order labor rate (the SOP says $150/hr), and the rest of the questions in section 8.
+- **Mike has no set purchase limit. Change-order labor is $125/hr per technician.** When orders are placed follows the existing Notion buy-out rules (D-41).
+- **Quick fixes: go ahead** (D-41).
+
+The rest of the questions in section 8 are still open.
 
 ---
 
@@ -220,7 +223,7 @@ Every job page shows where it is and what's blocking the next step:
 
 What it should do, step by step:
 
-1. **Shortages become purchase requests automatically.** Shortages are job lines minus stock minus orders already placed. Mike can add requests from the phone or the daily report, within his limit. Technicians have no purchasing (D-39); they can flag "needed" items, and Mike or Ben turns them into requests.
+1. **Shortages become purchase requests automatically.** Shortages are job lines minus stock minus orders already placed. Mike can add requests from the phone or the daily report (no set limit, D-41). Technicians have no purchasing (D-39); they can flag "needed" items, and Mike or Ben turns them into requests.
 2. **Vendor routing follows your rules,** set up as a table you can edit:
    - Snap One/ADI items: Partner Store first, then SnapAV.com.
    - UniFi: Tri-State (in-stock only), then B&H, then the UniFi Store.
@@ -251,7 +254,7 @@ What it should do, step by step:
 - **Capture in the field.** A tech taps "Add-on / scope change" on the job, adds a photo and a note, and it lands on the job's **one rolling change-order draft**. Mike's daily report "scope changes" section feeds the same draft, as do bot call and text summaries.
 - **Orders for items not in the accepted scope are added to the draft automatically,** with duplicates removed and no catch-all "extra parts" line.
 - **A weekly nudge on Today:** "3 jobs have unsent change orders ($X)". One tap reviews and sends. Sending locks that draft and opens the next one.
-- **Credits require a recorded promise.** Labor is billed at the change-order rate.
+- **Credits require a recorded promise.** Labor is billed at the change-order rate, $125/hr per technician (D-41).
 - **Decision for you:** how to handle unforeseen labor. Options are a threshold, an allowance in each proposal, or always billing it.
 
 ### 5.6 Daily report and field app
