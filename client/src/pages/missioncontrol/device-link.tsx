@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { McError, mcFetch } from './lib/api';
+import { BrandLogo } from '@/components/brand-logo';
 
 type State = { kind: 'checking' } | { kind: 'ready'; name: string } | { kind: 'working' } | { kind: 'error'; message: string };
 
@@ -35,7 +36,7 @@ export default function DeviceLinkPage() {
   return (
     <div className="flex min-h-svh items-center justify-center p-6">
       <div className="w-full max-w-md space-y-4 text-center">
-        <img src="/brand/protech-logo-trim.png" alt="ProTech Audio & Video" className="mx-auto mb-2 h-12 w-auto dark:rounded-md dark:bg-white dark:px-2 dark:py-1" />
+        <BrandLogo className="mx-auto mb-2 h-12" />
         <h1 className="text-2xl font-semibold" data-testid="text-device-title">Mission Control screen</h1>
         {state.kind === 'checking' && <p className="text-sm text-muted-foreground">Checking the link…</p>}
         {state.kind === 'error' && <p className="text-sm text-destructive" data-testid="text-device-error">{state.message}</p>}

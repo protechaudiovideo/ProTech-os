@@ -25,9 +25,10 @@ export function ProjectsPage() {
   const { data, isLoading } = useQuery<Paged<ProjectRow>>({ queryKey: [`/api/crm/projects?${params}`] });
   const items = data?.items ?? [];
   return (
+    <>
+    <CrmNav top />
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Projects" description="Projects from D-Tools, linked to their customers." />
-      <CrmNav />
       <div className="mb-4 flex flex-wrap gap-2">
         <div className="relative min-w-56 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -70,6 +71,7 @@ export function ProjectsPage() {
         </CardContent>
       </Card>
     </div>
+    </>
   );
 }
 
@@ -121,9 +123,10 @@ export function ProductsPage() {
   const items = data?.items ?? [];
   const showCost = canManage(level);
   return (
+    <>
+    <CrmNav top />
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Products" description="The D-Tools product catalog, read-only." />
-      <CrmNav />
       <div className="relative mb-4">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Brand, model, part number or category" className="pl-8" aria-label="Search products" data-testid="input-product-search" />
@@ -163,5 +166,6 @@ export function ProductsPage() {
         </CardContent>
       </Card>
     </div>
+    </>
   );
 }

@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Bell, ChevronsUpDown, DatabaseZap, KeyRound, LayoutGrid, LogOut, Monitor, Moon, Search, Shield, Sun, UserCog, Users,
+  Bell, ChevronsUpDown, DatabaseZap, KeyRound, LayoutGrid, LogOut, Moon, Search, Shield, Sun, UserCog, Users,
 } from 'lucide-react';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -22,6 +22,7 @@ import { post } from '@/lib/api';
 import type { ModuleWithLevel } from '@/lib/types';
 import { ModuleIcon } from './ModuleIcon';
 import { MODULE_HOME } from '@/lib/module-home';
+import { BrandLogo } from '@/components/brand-logo';
 
 
 const GROUP_ORDER = ['Customers', 'Sales', 'Delivery', 'Operations', 'Design tools', 'Finance'] as const;
@@ -36,7 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Sidebar collapsible="icon" data-testid="sidebar">
         <SidebarHeader>
           <Link href="/" className="flex items-center gap-2 px-1 py-1.5" data-testid="link-home">
-            <img src="/brand/protech-logo-trim.png" alt="ProTech Audio & Video" className="h-8 w-auto group-data-[collapsible=icon]:hidden dark:rounded-md dark:bg-white dark:px-1.5 dark:py-0.5" />
+            <BrandLogo className="h-8 group-data-[collapsible=icon]:hidden dark:group-data-[collapsible=icon]:hidden" />
             <img src="/favicon.png" alt="" className="hidden size-7 rounded group-data-[collapsible=icon]:block" />
           </Link>
         </SidebarHeader>
@@ -125,6 +126,7 @@ function isModuleActive(key: string, location: string) {
 }
 
 function GlobalSearch() {
+  const { isMobile } = useSidebar();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [, navigate] = useLocation();
@@ -147,7 +149,7 @@ function GlobalSearch() {
         value={q}
         onChange={(e) => { setQ(e.target.value); setOpen(true); }}
         onFocus={() => setOpen(true)}
-        placeholder="Search customers and projects"
+        placeholder={isMobile ? 'Search…' : 'Search customers and projects'}
         className="h-9 pl-8"
         aria-label="Search"
         data-testid="input-search"
@@ -193,7 +195,9 @@ function NotificationBell() {
 
 function ThemeMenu() {
   const { choice, setChoice } = useTheme();
-  const Icon = choice === 'dark' ? Moon : choice === 'light' ? Sun : Monitor;
+  // Sun in light mode, moon in dark mode (also when following the device), never a monitor (plan 5.11).
+  const dark = useIsDark();
+  const Icon = dark ? Moon : Sun;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -208,6 +212,18 @@ function ThemeMenu() {
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** Whether the page is showing dark mode right now (follows the html.dark class the theme sets). */
+function useIsDark() {
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
+  useEffect(() => {
+    const el = document.documentElement;
+    const obs = new MutationObserver(() => setDark(el.classList.contains('dark')));
+    obs.observe(el, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
+  return dark;
 }
 
 function UserMenu() {

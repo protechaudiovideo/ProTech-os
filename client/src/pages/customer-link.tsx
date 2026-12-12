@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { FileSignature, FileText } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ApiError } from '@/lib/api';
+import { BrandLogo } from '@/components/brand-logo';
 
 interface Doc { kind: string; title: string; occurredAt: string }
 interface LinkData { customerName: string; proposals: Doc[]; signatures: Doc[] }
@@ -12,7 +13,7 @@ export function CustomerLinkPage({ token }: { token: string }) {
   return (
     <div className="min-h-svh bg-background px-4 py-8">
       <div className="mx-auto max-w-2xl space-y-6">
-        <img src="/brand/protech-logo-trim.png" alt="ProTech Audio & Video" className="h-10 w-auto dark:rounded-md dark:bg-white dark:px-2 dark:py-1" />
+        <BrandLogo className="h-10" />
         {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
         {error && (
           <Card><CardContent className="py-8 text-center text-sm" data-testid="text-link-invalid">

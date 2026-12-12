@@ -41,13 +41,14 @@ export function CustomersPage() {
   const items = data?.items ?? [];
 
   return (
+    <>
+    <CrmNav top />
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Customers"
         description="Everyone ProTech works for, with their addresses, contacts, projects and history."
         actions={canEdit(level) ? <Button onClick={() => setAdding(true)} data-testid="button-new-customer"><Plus /> New customer</Button> : null}
       />
-      <CrmNav />
       <div className="mb-4 flex flex-wrap gap-2">
         <div className="relative min-w-56 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -112,6 +113,7 @@ export function CustomersPage() {
       </Card>
       <CustomerDialog open={adding} onOpenChange={setAdding} onSaved={(id) => navigate(`/customers/${id}`)} />
     </div>
+    </>
   );
 }
 
@@ -220,6 +222,8 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const stageLabel = (k: string) => stages.find((s) => s.key === k)?.label ?? k;
 
   return (
+    <>
+    <CrmNav top />
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title={c.displayName}
@@ -233,7 +237,6 @@ export function CustomerDetailPage({ id }: { id: string }) {
           ) : null
         }
       />
-      <CrmNav />
       <HiddenNotice customer={c} onRestored={refresh} />
       {fromDtools && (
         <p className="mb-4 flex items-center gap-2 text-xs text-muted-foreground"><DToolsTag show /> Name, contact details, addresses and projects come from D-Tools{c.dtoolsSyncedAt ? ` (last checked ${dateTime(c.dtoolsSyncedAt)})` : ''}. Change them in D-Tools; notes can be added here.</p>
@@ -355,6 +358,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
       <NewLeadDialog open={newLead} onOpenChange={setNewLead} customer={{ id: c.id, displayName: c.displayName }} onSaved={refresh} />
       {lead && <LeadDialog lead={lead} onClose={() => { setLead(null); refresh(); }} />}
     </div>
+    </>
   );
 }
 

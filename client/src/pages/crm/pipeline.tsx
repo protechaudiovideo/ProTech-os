@@ -41,13 +41,14 @@ export function PipelinePage() {
   const due = today();
 
   return (
+    <>
+    <CrmNav top />
     <div className="mx-auto max-w-[96rem]">
       <PageHeader
         title="Pipeline"
         description="Every lead at its stage, from first call to closeout."
         actions={canEdit(level) ? <Button onClick={() => setAdding(true)} data-testid="button-new-lead"><Plus /> New lead</Button> : null}
       />
-      <CrmNav />
       <div className="mb-4 flex flex-wrap gap-2">
         <Select value={owner} onValueChange={(v) => setOwner(v as typeof owner)}>
           <SelectTrigger className="w-40" aria-label="Owner"><SelectValue /></SelectTrigger>
@@ -110,6 +111,7 @@ export function PipelinePage() {
       <NewLeadDialog open={adding} onOpenChange={setAdding} onSaved={() => refreshCrm(qc)} />
       {open && <LeadDialog lead={open} onClose={() => { setOpen(null); refreshCrm(qc); }} />}
     </div>
+    </>
   );
 }
 
@@ -356,9 +358,10 @@ export function FollowUpsPage() {
       ];
 
   return (
+    <>
+    <CrmNav top />
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Follow-ups" description="Reminders on leads. You get one notification a day for anything due." />
-      <CrmNav />
       <div className="mb-4 flex flex-wrap gap-2">
         <Select value={scope} onValueChange={(v) => setScope(v as typeof scope)}>
           <SelectTrigger className="w-36" aria-label="Whose"><SelectValue /></SelectTrigger>
@@ -399,5 +402,6 @@ export function FollowUpsPage() {
         ))}
       </div>
     </div>
+    </>
   );
 }

@@ -1,11 +1,10 @@
 // Shared bits for the Customers (CRM) screens: types, sub-navigation, formatting and paging.
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'wouter';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { atLeast, type AccessLevel } from '@shared/modules';
-import { cn } from '@/lib/utils';
+import { ModuleTabs, type ModuleTab } from '@/components/page-chrome';
 
 export interface CustomerRow {
   id: string; kind: 'residential' | 'commercial'; displayName: string; email: string | null; phone: string | null; mobile: string | null;
@@ -60,36 +59,22 @@ export const today = () => {
 export const fullAddress = (p: Pick<Property, 'address1' | 'address2' | 'city' | 'state' | 'postalCode'>) =>
   [p.address1, p.address2, [p.city, [p.state, p.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(', ');
 
-/** Sub-navigation shared by every CRM screen. */
-export function CrmNav() {
-  const [location] = useLocation();
+/**
+ * Sub-navigation shared by every CRM screen: the shared module tabs. `top` puts them edge to edge above the page
+ * title, like every other module; without it they sit inline under the title (the project page).
+ */
+export function CrmNav({ top = false }: { top?: boolean }) {
   const level = useCrmLevel();
-  const tabs = [
-    { href: '/customers', label: 'Customers', id: 'customers' },
-    { href: '/pipeline', label: 'Pipeline', id: 'pipeline' },
-    { href: '/follow-ups', label: 'Follow-ups', id: 'follow-ups' },
+  const tabs: ModuleTab[] = [
+    { href: '/customers', label: 'Customers', testId: 'tab-crm-customers' },
+    { href: '/pipeline', label: 'Pipeline', testId: 'tab-crm-pipeline' },
+    { href: '/follow-ups', label: 'Follow-ups', testId: 'tab-crm-follow-ups' },
     // Renamed from "Projects" (D-41): these are D-Tools projects; the sidebar's Projects module is separate.
-    { href: '/projects', label: 'D-Tools projects', id: 'projects' },
-    { href: '/products', label: 'Products', id: 'products' },
-    ...(canManage(level) ? [{ href: '/crm/d-tools', label: 'D-Tools and review', id: 'd-tools' }] : []),
+    { href: '/projects', label: 'D-Tools projects', testId: 'tab-crm-projects' },
+    { href: '/products', label: 'Products', testId: 'tab-crm-products' },
+    { href: '/crm/d-tools', label: 'D-Tools and review', testId: 'tab-crm-d-tools', hidden: !canManage(level) },
   ];
-  return (
-    <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Customers sections">
-      {tabs.map((t) => {
-        const active = location === t.href || location.startsWith(`${t.href}/`);
-        return (
-          <Link
-            key={t.href}
-            href={t.href}
-            className={cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
-            data-testid={`tab-crm-${t.id}`}
-          >
-            {t.label}
-          </Link>
-        );
-      })}
-    </nav>
-  );
+  return <ModuleTabs tabs={tabs} label="Customers sections" bleed={top} />;
 }
 
 export function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {

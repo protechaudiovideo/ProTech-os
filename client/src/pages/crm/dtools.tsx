@@ -48,9 +48,10 @@ export function DToolsPage() {
   if (!canManage(level)) return <NotFoundPage />;
   const last = s?.lastRun;
   return (
+    <>
+    <CrmNav top />
     <div className="mx-auto max-w-6xl">
       <PageHeader title="D-Tools and review" description="ProTech OS only reads from D-Tools. Nothing is ever changed there." />
-      <CrmNav />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-1">
           <CardHeader className="pb-3">
@@ -108,6 +109,7 @@ export function DToolsPage() {
       </div>
       <ReviewSection />
     </div>
+    </>
   );
 }
 
