@@ -80,7 +80,12 @@ test('the inbox: tasks, questions by client, one-tap, "I have a question" and ty
 
   // MC-034: grouped by client in push order; codes hidden from the display.
   await expect(page.getByTestId('text-group-Smith Residence (P-12)').first()).toHaveText('Smith Residence');
-  await expect(page.getByTestId('text-open-count')).toHaveText('3');
+  // Grok's three open questions are counted; open inbox items other tests left (TOD-022, e.g. "Draft proposal
+  // ready") are shown and counted after them, so the count is Grok's three plus whatever the inbox has open.
+  const listed = await (await page.request.get('/api/missioncontrol/questions')).json() as { open: Array<{ qs: Array<{ question_id: string }> }> };
+  const openIds = listed.open.flatMap((g) => g.qs.map((x) => x.question_id));
+  expect(openIds.slice(0, 3)).toEqual([`${p}-mount`, `${p}-ask`, `${p}-typed`]);
+  await expect(page.getByTestId('text-open-count')).toHaveText(String(openIds.length));
   await expect(page.getByTestId(`button-option-${p}-mount-0`)).toHaveText('Approve');
 
   // MC-022, MC-030: one tap sends the original option text; held while sending is off, then the card goes.

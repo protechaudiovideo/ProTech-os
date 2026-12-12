@@ -54,6 +54,12 @@ const plan = (title: string) => ({
   openQuestions: ['Confirm two access points upstairs.'], finished: true, runId: '11111111-1111-4111-8111-111111111111', materializedQuoteId: null, stoppedReason: null,
 });
 
+// The drafts these tests make post "Draft proposal ready" to the shared inbox, which the Today page and the
+// Mission Control TV also show. Other files count those, so the items made here are removed afterwards.
+test.afterAll(async () => {
+  await sql(`delete from core.inbox_items where dedupe_key like 'consultation:%'`);
+});
+
 test('consultations: list, transcript and draft, the proposal banner, picking the customer, a pasted transcript', async ({ page }, info) => {
   test.setTimeout(240_000);
   const run = `${info.project.name}-${Date.now().toString(36)}`;

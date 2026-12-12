@@ -76,8 +76,9 @@ test('a technician opens a service ticket for a client and logs a free remote fi
   await page.goto('/service');
   await expect(page.getByTestId('text-page-title')).toHaveText('Service');
   await page.getByTestId('button-new-ticket').click();
-  await page.getByTestId('input-customer-search').fill('Smith');
-  await page.locator('[data-testid^="option-customer-"]').first().click();
+  // Other tests add customers whose names start with Smith too; pick the seeded one by its full name.
+  await page.getByTestId('input-customer-search').fill('Smith Residence');
+  await page.locator('[data-testid^="option-customer-"]', { hasText: 'Smith Residence' }).first().click();
   await expect(page.getByTestId('text-picked-customer')).toHaveText('Smith Residence');
   const title = `Doorbell offline (${info.project.name})`;
   await page.getByTestId('input-ticket-title').fill(title);
