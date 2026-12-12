@@ -104,6 +104,18 @@
     {
       "path": "/api/jobs/purchasing-payment-run",
       "schedule": "13 12 16 * *"
+    },
+    {
+      "path": "/api/jobs/money-daily",
+      "schedule": "43 13 * * *"
+    },
+    {
+      "path": "/api/jobs/money-qbo-sync",
+      "schedule": "27 * * * *"
+    },
+    {
+      "path": "/api/jobs/timeclock-open-clocks",
+      "schedule": "51 * * * *"
     }
   ]
 }

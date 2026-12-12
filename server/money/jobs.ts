@@ -1,0 +1,41 @@
+// Scheduled work for money and service (MNY-030, MNY-042, SVC-044, MNY-060):
+//  - money-daily (daily, about 9 AM Eastern): overdue invoice reminders at 7/14/30 days; service-plan renewal
+//    reminders 30 days out and renewals on the day.
+//  - money-qbo-sync (hourly): read QuickBooks invoices and payments (only when keys are set and connected).
+//  - timeclock-open-clocks (hourly): anyone clocked in for more than 12 hours gets a notification, and so do the
+//    admins (one per open entry).
+import { registerJob } from '../platform/jobs';
+import { runPlanRenewals } from '../service/plans';
+import { alertOpenClocks } from './today';
+import { syncQbo } from './qbo';
+import { runInvoiceReminders } from './reminders';
+
+registerJob({
+  name: 'money-daily',
+  schedule: '43 13 * * *',
+  leaseSeconds: 240,
+  async run({ db }) {
+    const reminders = await runInvoiceReminders(db);
+    const renewals = await runPlanRenewals(db);
+    return JSON.stringify({ reminders, renewals });
+  },
+});
+
+registerJob({
+  name: 'money-qbo-sync',
+  schedule: '27 * * * *',
+  leaseSeconds: 240,
+  async run({ db }) {
+    return JSON.stringify(await syncQbo(db));
+  },
+});
+
+registerJob({
+  name: 'timeclock-open-clocks',
+  schedule: '51 * * * *',
+  leaseSeconds: 120,
+  async run({ db }) {
+    const n = await alertOpenClocks(db);
+    return `${n} open clock alert(s).`;
+  },
+});

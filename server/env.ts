@@ -62,6 +62,17 @@ const schema = z.object({
   EASYPOST_API_KEY: z.string().optional(),
   /** EasyPost webhook secret: in the URL (/api/purchasing/tracking-webhook/<secret>) or as the X-Hmac-Signature key. */
   EASYPOST_WEBHOOK_SECRET: z.string().min(16).optional(),
+  // Money and service (plan 5.7, 5.8; docs/features/money-service.md). Each is off without its keys.
+  /** QuickBooks Online app (read-only: invoices and payments). An admin connects the company on the Invoices page. */
+  QBO_CLIENT_ID: z.string().optional(),
+  QBO_CLIENT_SECRET: z.string().optional(),
+  /** Where Intuit sends the admin back after connecting; defaults to APP_URL + /api/money/qbo/callback. */
+  QBO_REDIRECT_URI: z.string().url().optional(),
+  QBO_ENVIRONMENT: z.enum(['production', 'sandbox']).default('production'),
+  /** Stripe: service-plan billing is prepared only; nothing is charged even with a key (plan 5.7). */
+  STRIPE_SECRET_KEY: z.string().optional(),
+  /** UniFi Site Manager API key (read-only device health on client sites). */
+  UNIFI_SITE_MANAGER_API_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),
   /** Turns on sends to outside services (push). Off unless Ben switches it on (plan §1). */
   OUTBOUND_ENABLED: z.enum(['true', 'false']).default('false'),

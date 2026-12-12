@@ -15,5 +15,6 @@ export const MODULE_HOME: Record<string, { href: string; paths: string[] }> = {
   missioncontrol: { href: '/mission-control', paths: ['/mission-control'] },
   balances: { href: '/balances', paths: ['/balances'] },
   purchasing: { href: '/purchasing', paths: ['/purchasing'] },
+  service: { href: '/service', paths: ['/service'] },
   crm: { href: '/customers', paths: ['/customers', '/pipeline', '/follow-ups', '/projects', '/products', '/crm'] },
 };

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Building2, Laptop, HardHat, Wrench, Car, Users, MapPin, Loader2, CalendarPlus } from "lucide-react";
 import { Button } from "@/pages/timeclock-app/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/pages/timeclock-app/components/ui/card";
@@ -110,7 +110,10 @@ export function ClockInForm({ projects, onClockIn, isLoading, headerAction, user
   }, [remoteOnly, form]);
 
   const selectedType = form.watch("locationType");
-  const requiresProject = !remoteOnly && (selectedType === "on-site" || selectedType === "service-call" || selectedType === "consultation");
+  const isJobType = !remoteOnly && (selectedType === "on-site" || selectedType === "service-call" || selectedType === "consultation");
+  // Company setting (default on, MNY-054): job clock-ins need a project so hours count toward the job's labor.
+  const { data: projectSetting } = useQuery<{ requireProject: boolean }>({ queryKey: ["/api/settings/require-project"] });
+  const requiresProject = isJobType && (projectSetting?.requireProject ?? true);
   const selectedProjectId = form.watch("projectId");
 
   const requestGpsLocation = () => requestGpsFix({
@@ -276,14 +279,14 @@ export function ClockInForm({ projects, onClockIn, isLoading, headerAction, user
               )}
             />
 
-            {requiresProject && (
+            {isJobType && (
               <FormField
                 control={form.control}
                 name="projectId"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel className="text-base font-semibold">
-                      Select Project/Job <span className="text-destructive">*</span>
+                      Select Project/Job {requiresProject && <span className="text-destructive">*</span>}
                     </FormLabel>
                     <ProjectSelector
                       projects={projects}
