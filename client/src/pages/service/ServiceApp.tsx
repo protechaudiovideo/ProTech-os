@@ -51,7 +51,13 @@ interface Summary { open: number; urgent: number; plans: number; sites: number; 
 function TicketsPage() {
   const [status, setStatus] = useState('open');
   const [q, setQ] = useState('');
-  const [adding, setAdding] = useState(false);
+  // ?new=1&customerId=…&customerName=… (the customer page's "New service ticket") opens the form for that client.
+  const [preset] = useState(() => {
+    const q = new URLSearchParams(window.location.search);
+    const id = q.get('customerId');
+    return { open: q.get('new') === '1', customer: id ? { id, name: q.get('customerName') ?? '' } : null };
+  });
+  const [adding, setAdding] = useState(preset.open);
   const { data: summary } = useQuery<Summary>({ queryKey: ['/api/service/summary'] });
   const { data, isLoading } = useQuery<{ tickets: TicketRow[]; permissions: ServicePermissions }>({ queryKey: [`/api/service/tickets?status=${status}${q ? `&q=${encodeURIComponent(q)}` : ''}`] });
   return (
@@ -115,15 +121,15 @@ function TicketsPage() {
           </div>
         </>
       )}
-      {adding && <NewTicketDialog onClose={() => setAdding(false)} />}
+      {adding && data?.permissions.works && <NewTicketDialog initialCustomer={preset.customer} onClose={() => setAdding(false)} />}
     </div>
   );
 }
 
-function NewTicketDialog({ onClose }: { onClose: () => void }) {
+function NewTicketDialog({ onClose, initialCustomer = null }: { onClose: () => void; initialCustomer?: { id: string; name: string } | null }) {
   const act = useAct();
   const [, navigate] = useLocation();
-  const [customer, setCustomer] = useState<{ id: string; name: string } | null>(null);
+  const [customer, setCustomer] = useState<{ id: string; name: string } | null>(initialCustomer);
   const [form, setForm] = useState({ title: '', description: '', channel: 'phone', priority: 'normal', contactName: '', contactPhone: '' });
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   return (

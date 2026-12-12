@@ -103,10 +103,10 @@ export default function AnalyticsPage() {
 
   return (
     <div className="max-w-[1000px] mx-auto space-y-6">
-      <h1 className="font-heading text-2xl font-semibold tracking-tight flex items-center gap-2">
+      <h2 className="font-heading text-lg font-semibold flex items-center gap-2" data-testid="text-origin-section">
         <BarChart3 className="w-5 h-5" style={{ color: "hsl(var(--primary))" }} strokeWidth={1.5} />
         Analytics
-      </h1>
+      </h2>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard icon={Users} label="Total Users" value={data.totalUsers} color="hsl(var(--primary))" />

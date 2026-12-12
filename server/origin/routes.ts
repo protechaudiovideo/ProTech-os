@@ -18,6 +18,7 @@ import { currentPrincipal, requireModule } from '../access/middleware';
 import { getStorage } from '../platform/files';
 import { checkMatching, calculateProject, findAmplifier, lookupSpeaker, type ProjectZone } from './engine';
 import { datasheetEntries, datasheetFiles, findDatasheetForSpeaker, loadCatalog } from './catalog';
+import { jobRefs } from '../spine/links';
 
 /** The app answered errors as `{ error }` with its own status codes; HttpError keeps that shape. */
 const fail = (status: number, message: string) => new HttpError(status, message);
@@ -311,12 +312,14 @@ export function originRoutes(db: Db) {
     const rows = await db
       .select({
         id: originSavedConfigs.id, name: originSavedConfigs.name, config: originSavedConfigs.config, shareToken: originSavedConfigs.shareToken,
-        createdAt: originSavedConfigs.createdAt, updatedAt: originSavedConfigs.updatedAt,
+        createdAt: originSavedConfigs.createdAt, updatedAt: originSavedConfigs.updatedAt, coreProjectId: originSavedConfigs.coreProjectId,
       })
       .from(originSavedConfigs)
       .where(eq(originSavedConfigs.userId, me(req)))
       .orderBy(desc(originSavedConfigs.updatedAt));
-    res.json(rows.map((c) => ({ ...c, ...computeSummary(c.config as Record<string, unknown>) })));
+    // The job each design is for (DES-003), shown on the Dashboard cards.
+    const jobs = await jobRefs(db, rows.map((c) => c.coreProjectId));
+    res.json(rows.map((c) => ({ ...c, job: c.coreProjectId ? jobs.get(c.coreProjectId) ?? null : null, ...computeSummary(c.config as Record<string, unknown>) })));
   });
 
   r.post('/configs', edit, async (req, res) => {

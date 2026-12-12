@@ -272,7 +272,7 @@ None.
 Built as a native module (like Sign and Intake). Where it lives:
 - Server: `server/kgear/engine.ts` (the app's `kgear-engine.ts`, **byte for byte**: same SHA-256), `server/kgear/routes.ts` (`/api/kgear/...`), `server/kgear/tools.ts` (agent tools).
 - Data: `shared/schema/kgear.ts`, Postgres schema `kgear`, table `projects` with the app's column names (`id`, `user_id`, `name`, `data`, `created_at`, `updated_at`); migration `migrations/0011_kgear.sql`.
-- Page: `client/src/pages/kgear/calculator.tsx` at `/kgear` (one page, so no section tabs), with `kgear-data.ts`, `api.ts` and `csv.ts` beside it. The page is the app's own file with the changes below; it can be diffed against `artifacts/speaker-calc/src/pages/calculator.tsx`.
+- Page: `client/src/pages/kgear/calculator.tsx` at `/calculator/kgear` (the KGEAR side of the one "Speaker & amp calculator"; `/kgear` redirects there; one page, so no section tabs), with `kgear-data.ts`, `api.ts` and `csv.ts` beside it. The page is the app's own file with the changes below; it can be diffed against `artifacts/speaker-calc/src/pages/calculator.tsx`.
 - Same-data comparison: `scripts/kgear-golden.ts` ran the Replit app's own engine (repo @ be66bd4) on 1,312 cases and saved the answers in `tests/server/fixtures/kgear-golden.json`: every amplifier × speaker × application type (504), every speaker × 6 counts × application type (756, full answers checked by digest), and 52 projects (12 hand-made, including two above 500,000 combinations that take the greedy fallback, plus 40 seeded random ones). ProTech OS gives the same answers, through the engine and through the API.
 
 Access (ProTech OS roles): admin manage, project manager edit, technician view, virtual assistant none. "View" can use the calculator; saving, renaming and deleting saved projects need "edit".
@@ -338,3 +338,14 @@ Server tests: `tests/server/kgear.test.ts` ("server"). Browser tests: `tests/e2e
 | KGR-031 Welcome and reset emails (not ported: their flows are replaced) | — |
 | KGR-032 Health check (replaced: `/api/health`) | server: health check |
 | KGR-033 CORS and start-up tables (replaced) | server: cross-site writes are refused; the migration runs in every test run |
+
+## One speaker & amp calculator (plan 5.11)
+
+KGEAR is now the KGEAR side of the one **Speaker & amp calculator** page (`/calculator/kgear`, Origin | KGEAR switch in the page title; the sidebar and home grid have one entry under Design tools). The engine, endpoints and saved-project rules are unchanged (KGR-001..033 still pass). New here, with the IDs shared with Origin (full table in [origin-calculator.md](origin-calculator.md#one-speaker--amp-calculator-plan-511)):
+
+- DES-001/002: the switch shows only the engines the person can open; KGEAR keeps its own module key and levels (technicians: edit, virtual assistants: none). `/kgear` and `/m/kgear` redirect.
+- DES-003/004: before the first save the builder shows "No job yet · Pick job" (or the job from `?job=<id>`), and the new design is attached to it right after saving; a saved design shows "Job: name · customer" with Change for its owner; the Load list shows each project's job (`job` and `core_project_id` on `GET /api/kgear/projects`); "Save As" keeps the job. A technician (KGEAR edit) can attach their own design; bot tokens cannot.
+- DES-005: the page's own "Project Builder" title is now a section heading under "Speaker & amp calculator".
+- DES-006: `?design=<id>` opens a saved project (from the job hub's "Attached to this job").
+
+Tests: `tests/server/design-links.test.ts`, `tests/e2e/calculator.spec.ts`; `tests/e2e/kgear.spec.ts` now opens KGEAR through the calculator card and the switch (navigation change, intended).

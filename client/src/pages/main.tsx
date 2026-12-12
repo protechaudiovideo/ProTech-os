@@ -18,6 +18,7 @@ import type { Notification } from '@shared/schema';
 import { getModule } from '@shared/modules';
 import { ModuleIcon } from '@/shell/ModuleIcon';
 import { MODULE_HOME } from '@/lib/module-home';
+import { navModules } from '@/lib/module-nav';
 import { PageHeader } from '@/components/page-chrome';
 import { TodaySection } from './today';
 
@@ -37,7 +38,8 @@ export function HomePage() {
 }
 
 function AllApps() {
-  const { data: modules = [], isLoading } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
+  const { data: allModules = [], isLoading } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
+  const modules = navModules(allModules); // Origin and KGEAR: one "Speaker & amp calculator" card
   return (
     <section className="mt-8" aria-labelledby="all-apps">
       <h2 id="all-apps" className="mb-3 font-heading text-sm font-semibold uppercase tracking-wide text-muted-foreground">All apps</h2>

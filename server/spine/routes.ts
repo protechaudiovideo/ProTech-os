@@ -3,11 +3,12 @@
 //   GET  /api/jobs/:id/summary                 customer, address, stage, per-module counts   (Customers view)
 //   GET  /api/jobs/:id/equipment|time|packages|documents   the job hub tabs (each also needs its module)
 //   GET  /api/jobs/links/:module/:recordId     the job a module record belongs to            (that module's view)
-//   PUT  /api/jobs/links/:module/:recordId     pick or change it                              (admins, Customers manage)
+//   PUT  /api/jobs/links/:module/:recordId     pick or change it                              (admins, Customers manage;
+//                                                                                              a calculator design's owner with edit)
 //   GET  /api/jobs/link-review/items           records not linked automatically               (Customers manage)
 //   POST /api/jobs/link-review/:id/resolve|dismiss, POST /api/jobs/link-review/run
 import { Router, type Request } from 'express';
-import { and, desc, eq, like, sql } from 'drizzle-orm';
+import { and, desc, eq, like, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { atLeast } from '@shared/modules';
 import { matchReviews } from '@shared/schema';
@@ -26,6 +27,24 @@ type Row = Record<string, unknown>;
 /** Who may pick or change a record's job: admins and Customers managers, in a signed-in session. */
 export function canSetJobLinks(p: Principal) {
   return p.via === 'session' && (p.isAdmin || p.access.crm === 'manage');
+}
+
+/** Saved calculator designs (Origin, KGEAR): the person who saved one may attach it to a job (DES-004). */
+const DESIGN_OWNERS: Partial<Record<JobLinkModule, SQL>> = {
+  origin: sql`select user_id from origin.saved_configs where id::text = `,
+  kgear: sql`select user_id from kgear.projects where id::text = `,
+};
+
+/**
+ * Who may pick or change this record's job: admins and Customers managers for every module; for a calculator
+ * design also its owner, signed in with that calculator's "edit" (the designer attaches the design when saving).
+ */
+export async function canEditRecordLink(db: Db, p: Principal, module: JobLinkModule, recordId: string) {
+  if (canSetJobLinks(p)) return true;
+  const owner = DESIGN_OWNERS[module];
+  if (!owner || p.via !== 'session' || !atLeast(p.access[module] ?? 'none', 'edit')) return false;
+  const [row] = (await db.execute(sql`${owner}${recordId}`)).rows as Row[];
+  return !!row && String(row.user_id) === p.userId;
 }
 
 function moduleParam(req: Request): JobLinkModule {
@@ -109,17 +128,18 @@ export function spineRoutes(db: Db) {
     const p = currentPrincipal(req);
     const module = moduleParam(req);
     needModule(p, module);
-    const link = await getJobLink(db, module, String(req.params.recordId));
-    res.json({ ...link, canEdit: canSetJobLinks(p) });
+    const recordId = String(req.params.recordId);
+    const link = await getJobLink(db, module, recordId);
+    res.json({ ...link, canEdit: await canEditRecordLink(db, p, module, recordId) });
   });
 
   r.put('/links/:module/:recordId', async (req, res) => {
     const p = currentPrincipal(req);
     const module = moduleParam(req);
     needModule(p, module);
-    if (!canSetJobLinks(p)) throw forbidden('Only an admin or a Customers manager can link records to jobs.');
-    const { coreProjectId } = parseBody(z.object({ coreProjectId: z.string().uuid().nullable() }), req);
     const recordId = String(req.params.recordId);
+    if (!(await canEditRecordLink(db, p, module, recordId))) throw forbidden('Only an admin or a Customers manager can link records to jobs.');
+    const { coreProjectId } = parseBody(z.object({ coreProjectId: z.string().uuid().nullable() }), req);
     const change = await setJobLink(db, module, recordId, coreProjectId, p.userId);
     await audit(db, req, { module: 'crm', action: 'job_links.set', entity: `${module}_record`, entityId: recordId, before: change.before, after: change.after });
     res.json(await getJobLink(db, module, recordId));

@@ -73,3 +73,4 @@ Status: built. `S` = server test (`tests/server/spine.test.ts`, `tests/server/pr
 - "Promised" stock = job lines in the "Inventory" status. "Locker" lines are treated as already moved into the job's folder (reserved there).
 - Business rules defaults use NextFab's ZIP 19122. Change-order labor is $125/hr per technician (D-41), not $150.
 - `counts.racks` is registered by the job lifecycle (`server/lifecycle/index.ts`): racks linked to the job in Rack Builder. The lifecycle also adds `changeOrderLines`, `dailyReports` and `logins`.
+- Calculator designs (plan 5.11): besides admins and Customers managers, the owner of an Origin or KGEAR design, signed in with that calculator's "edit", may set or change its job (`canEditRecordLink`, DES-004 in [origin-calculator.md](origin-calculator.md#one-speaker--amp-calculator-plan-511)); the calculator asks for the job when saving.

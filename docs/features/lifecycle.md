@@ -24,7 +24,7 @@ Nothing here sends, orders or pays anything. Client messages are prepared only; 
 | `/projects/:id` (job hub) | `client/src/pages/crm/job.tsx`, `job-lifecycle.tsx` | Header actions **Design racks** (→ `/rack-builder/jobs/:id`, with the rack count) and **Start site intake**. The **stage bar** (14 stages, the current one highlighted, "What's blocking", **Mark … done** / **Mark ready**, **All stages** with details and Undo). Overview adds **Install** (dates, crew, Edit) and **Client messages** (project managers). New tabs: **Readiness** (readiness check per line, pull list, kickoff checklist, van sundries), **Change orders**, **Daily reports** (with "To order (from reports)"), **Logins**. `?tab=change-orders` (or `readiness`, `reports`, `logins`) opens a tab directly. |
 | `/my-day` (sidebar "My day" for technicians and project managers) | `client/src/pages/my-day.tsx` | Phone-first: today's job(s), address with directions, Clock in/out, Daily report, Add-on / change (camera), Call client, Equipment (where it is, no prices), Logins, Pull list, Van sundries; "Coming up". |
 | `/job-settings` (Admin → Job settings; project managers through "Edit list") | `client/src/pages/job-settings.tsx` | Client messages (send-from address, each kind's switch, subject and text; admins edit, others read only) and the van sundries checklist template. |
-| Customer page | `client/src/pages/crm/customers.tsx` | **Start site intake** (Intake "edit"). |
+| Customer page | `client/src/pages/crm/customers.tsx` | **Start intake** (Intake "edit"), one of the customer hub's quick actions (CRM-HUB-009 in crm.md). |
 
 ## Data (migration `0026_lifecycle.sql`, all in the `core` schema)
 

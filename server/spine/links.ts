@@ -91,6 +91,15 @@ export async function getJobRef(db: Db, coreProjectId: string): Promise<JobRef |
   return r ? { id: String(r.id), name: String(r.name), number: str(r.number), customerId: str(r.customer_id), customerName: str(r.customer_name) } : null;
 }
 
+/** Several jobs at once, by id (for lists that show "Job: name · customer" on each row). */
+export async function jobRefs(db: Db, ids: Array<string | null | undefined>): Promise<Map<string, JobRef>> {
+  const list = [...new Set(ids.filter((x): x is string => !!x))];
+  if (!list.length) return new Map();
+  const rows = (await db.execute(sql`select p.id, p.name, p.number, p.customer_id, c.display_name as customer_name
+    from core.projects p left join core.customers c on c.id = p.customer_id where p.id in (${sql.join(list.map((v) => sql`${v}`), sql`, `)})`)).rows as Row[];
+  return new Map(rows.map((r) => [String(r.id), { id: String(r.id), name: String(r.name), number: str(r.number), customerId: str(r.customer_id), customerName: str(r.customer_name) }]));
+}
+
 export type MatchRule = 'dtools_id' | 'dtools_number' | 'customer_name';
 
 /**

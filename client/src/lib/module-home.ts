@@ -8,8 +8,11 @@ export const MODULE_HOME: Record<string, { href: string; paths: string[] }> = {
   inventory: { href: '/inventory', paths: ['/inventory'] },
   timeclock: { href: '/timeclock', paths: ['/timeclock'] },
   protrack: { href: '/protrack', paths: ['/protrack'] },
-  kgear: { href: '/kgear', paths: ['/kgear'] },
-  origin: { href: '/origin', paths: ['/origin'] },
+  // One "Speaker & amp calculator" page with an Origin | KGEAR switch (plan 5.11); the old /origin and /kgear
+  // addresses redirect into it.
+  calculator: { href: '/calculator', paths: ['/calculator', '/origin', '/kgear'] },
+  kgear: { href: '/calculator/kgear', paths: ['/calculator/kgear', '/kgear'] },
+  origin: { href: '/calculator/origin', paths: ['/calculator/origin', '/origin'] },
   rackbuilder: { href: '/rack-builder', paths: ['/rack-builder'] },
   autosms: { href: '/auto-sms', paths: ['/auto-sms'] },
   missioncontrol: { href: '/mission-control', paths: ['/mission-control'] },

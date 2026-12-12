@@ -2,8 +2,12 @@
 // shell. Same layout and behaviour. Changed: the app's header, sign-in and Settings page are replaced by the
 // ProTech OS shell and login (D-07); saving needs KGEAR "edit" (people with "view" calculate only); the CSV
 // builder lives in ./csv; status colours have a light-mode version; test ids added.
-import { JobLink } from '@/components/job-link';
-import { useState, useEffect } from "react";
+// Plan 5.11 (DES-xxx): it is the KGEAR engine of the "Speaker & amp calculator" page (/calculator/kgear), whose title
+// and Origin | KGEAR switch come in as `header`. A design is saved to a job: pick it before the first save (or open
+// the calculator from a job with ?job=<id>); ?design=<id> opens a saved design.
+import { JobLink, jobLabel } from '@/components/job-link';
+import { attachDesignToJob, PendingJobField, usePresetJob } from '@/components/design-job';
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import {
   statusLabels,
   statusColors,
@@ -243,10 +247,22 @@ function ProjectBuilderTab({
   const [projectName, setProjectName] = useState("Untitled Project");
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const [showProjects, setShowProjects] = useState(false);
+  // The job a new design will be saved to (DES-003): from ?job=<id>, or picked before saving.
+  const [pendingJob, setPendingJob] = usePresetJob();
+  const openedFromLink = useRef(false);
 
   useEffect(() => {
     if (canSave) {
-      fetchProjects().then(setSavedProjects).catch(() => {});
+      fetchProjects().then((list) => {
+        setSavedProjects(list);
+        // ?design=<id> (from the job or customer page) opens that saved design once.
+        const wanted = Number(new URLSearchParams(window.location.search).get("design"));
+        const hit = !openedFromLink.current && wanted ? list.find((p) => p.id === wanted) : undefined;
+        if (hit) {
+          openedFromLink.current = true;
+          loadProject(hit);
+        }
+      }).catch(() => {});
     } else {
       setSavedProjects([]);
       setCurrentProjectId(null);
@@ -288,16 +304,30 @@ function ProjectBuilderTab({
     };
   }
 
+  /** A new design goes to the chosen job; "Save As" of a linked design keeps its job. */
+  async function attachNew(id: number, jobId: string | null | undefined): Promise<boolean> {
+    if (!jobId) return true;
+    try {
+      await attachDesignToJob("kgear", id, jobId);
+      setPendingJob(null);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function handleSave() {
     const data = getProjectData();
+    let linked = true;
     try {
       if (currentProjectId) {
         await updateSavedProject(currentProjectId, projectName, data);
       } else {
         const saved = await saveProject(projectName, data);
+        linked = await attachNew(saved.id, pendingJob?.id);
         setCurrentProjectId(saved.id);
       }
-      setSaveStatus("Saved");
+      setSaveStatus(linked ? "Saved" : "Saved, job not linked");
       setTimeout(() => setSaveStatus(null), 2000);
       fetchProjects().then(setSavedProjects).catch(() => {});
     } catch {
@@ -310,11 +340,13 @@ function ProjectBuilderTab({
     const name = prompt("Project name:", projectName);
     if (!name) return;
     const data = getProjectData();
+    const keepJob = currentProjectId ? savedProjects.find((p) => p.id === currentProjectId)?.core_project_id : pendingJob?.id;
     try {
       const saved = await saveProject(name, data);
+      const linked = await attachNew(saved.id, keepJob);
       setCurrentProjectId(saved.id);
       setProjectName(name);
-      setSaveStatus("Saved");
+      setSaveStatus(linked ? "Saved" : "Saved, job not linked");
       setTimeout(() => setSaveStatus(null), 2000);
       fetchProjects().then(setSavedProjects).catch(() => {});
     } catch {
@@ -450,8 +482,8 @@ function ProjectBuilderTab({
                 Save As
               </Button>
             </div>
-            {/* SPN-005: the job a saved design belongs to. */}
-            {currentProjectId && <JobLink module="kgear" recordId={currentProjectId} />}
+            {/* SPN-005 / DES-003: the job a saved design belongs to; for a new design, the job it will be saved to. */}
+            {currentProjectId ? <JobLink module="kgear" recordId={currentProjectId} /> : <PendingJobField value={pendingJob} onChange={setPendingJob} />}
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={handleNewProject} className="text-xs" data-testid="button-new-project">
                 New Project
@@ -476,11 +508,12 @@ function ProjectBuilderTab({
                       currentProjectId === p.id ? "bg-muted/70" : ""
                     }`}
                   >
-                    <div className="flex-1" onClick={() => loadProject(p)}>
+                    <div className="flex-1 min-w-0" onClick={() => loadProject(p)}>
                       <span className="font-medium text-foreground">{p.name}</span>
                       <span className="text-xs text-muted-foreground ml-2">
                         {new Date(p.updated_at).toLocaleDateString()}
                       </span>
+                      {p.job && <span className="block truncate text-xs text-muted-foreground" data-testid={`text-project-job-${p.id}`}>Job: {jobLabel(p.job)}</span>}
                     </div>
                     <Button
                       variant="ghost"
@@ -780,7 +813,7 @@ function Legend() {
   );
 }
 
-export default function KgearCalculator() {
+export default function KgearCalculator({ header }: { header?: ReactNode }) {
   const { speakers, applicationTypes, applicationTypeOrder, loading } = useKgearData();
 
   if (loading) {
@@ -793,10 +826,11 @@ export default function KgearCalculator() {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader title="Project Builder" description="Plan your speaker system and find the minimum KGEAR amplifier configuration." />
+      {header ?? <PageHeader title="Speaker & amp calculator" description="Plan your speaker system and find the minimum KGEAR amplifier configuration." />}
 
       <Card className="border-border/50">
         <CardContent className="pt-6">
+          <h2 className="mb-4 font-heading text-lg font-semibold" data-testid="text-kgear-section">Project builder</h2>
           <ProjectBuilderTab
             speakers={speakers}
             applicationTypes={applicationTypes}

@@ -33,7 +33,7 @@ import SignTemplates from '@/pages/sign/templates';
 import SignContacts from '@/pages/sign/contacts';
 import SignSettings from '@/pages/sign/settings';
 import SignPage from '@/pages/sign/sign';
-import KgearCalculator from '@/pages/kgear/calculator';
+import CalculatorApp, { calculatorRedirect } from '@/pages/calculator/CalculatorApp';
 import { lazy, Suspense } from 'react';
 import { BrandLogo } from '@/components/brand-logo';
 
@@ -43,7 +43,6 @@ const ProjectsApp = lazy(() => import('@/pages/projects-app/ProjectsApp'));
 const InventoryApp = lazy(() => import('@/pages/inventory-app/InventoryApp'));
 const TimeclockApp = lazy(() => import('@/pages/timeclock-app/TimeclockApp'));
 const ProtrackApp = lazy(() => import('@/pages/protrack-app/ProtrackApp'));
-const OriginApp = lazy(() => import('@/pages/origin/OriginApp'));
 const OriginSharedApp = lazy(() => import('@/pages/origin/OriginApp').then((m) => ({ default: m.OriginSharedApp })));
 const RackBuilderApp = lazy(() => import('@/pages/rackbuilder/RackBuilderApp'));
 const AutoSmsApp = lazy(() => import('@/pages/autosms/AutoSmsApp'));
@@ -108,6 +107,9 @@ function SignedInRoutes({ location }: { location: string }) {
   const crm = (user.access.crm ?? 'none') !== 'none';
   const sign = (user.access.sign ?? 'none') !== 'none';
   const proposals = (user.access.proposals ?? 'none') !== 'none';
+  const origin = (user.access.origin ?? 'none') !== 'none';
+  const kgear = (user.access.kgear ?? 'none') !== 'none';
+  const calculator = origin || kgear;
   // Fieldline's print-friendly proposal pages: no ProTech OS shell.
   if (proposals && PROPOSALS_STANDALONE.test(location)) return <Suspense fallback={loadingProposals}><ProposalsApp standalone /></Suspense>;
   return (
@@ -135,12 +137,14 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.timeclock ?? 'none') !== 'none' && <Route path="/timeclock/*?"><Suspense fallback={loadingProposals}><TimeclockApp /></Suspense></Route>}
         <Route path="/m/protrack"><Redirect to="/protrack" /></Route>
         {(user.access.protrack ?? 'none') !== 'none' && <Route path="/protrack/*?"><Suspense fallback={loadingProposals}><ProtrackApp /></Suspense></Route>}
-        <Route path="/m/origin"><Redirect to="/origin" /></Route>
-        {(user.access.origin ?? 'none') !== 'none' && <Route path="/origin/*?"><Suspense fallback={loadingProposals}><OriginApp /></Suspense></Route>}
+        {/* One "Speaker & amp calculator" (plan 5.11): Origin and KGEAR behind one switch; old addresses redirect. */}
+        {calculator && <Route path="/calculator/*?"><CalculatorApp /></Route>}
+        {origin && <Route path="/m/origin"><Redirect to={calculatorRedirect(location)} replace /></Route>}
+        {origin && <Route path="/origin/*?"><Redirect to={calculatorRedirect(location)} replace /></Route>}
         {(user.access.projects ?? 'none') !== 'none' && <Route path="/jobs/*?"><Suspense fallback={loadingProposals}><ProjectsApp /></Suspense></Route>}
         {proposals && <Route path="/proposals/*?"><Suspense fallback={loadingProposals}><ProposalsApp /></Suspense></Route>}
-        <Route path="/m/kgear"><Redirect to="/kgear" /></Route>
-        {(user.access.kgear ?? 'none') !== 'none' && <Route path="/kgear" component={KgearCalculator} />}
+        {kgear && <Route path="/m/kgear"><Redirect to={calculatorRedirect(location)} replace /></Route>}
+        {kgear && <Route path="/kgear"><Redirect to={calculatorRedirect(location)} replace /></Route>}
         <Route path="/m/rackbuilder"><Redirect to="/rack-builder" /></Route>
         {(user.access.rackbuilder ?? 'none') !== 'none' && <Route path="/rack-builder/*?"><Suspense fallback={loadingProposals}><RackBuilderApp /></Suspense></Route>}
         <Route path="/m/autosms"><Redirect to="/auto-sms" /></Route>

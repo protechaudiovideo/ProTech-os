@@ -1128,7 +1128,7 @@ export default function DatabasePage() {
   return (
     <div className="max-w-[1400px] mx-auto">
       <div className="mb-4 sm:mb-6">
-        <h1 className="font-heading text-2xl font-semibold tracking-tight mb-1">Speaker & Amplifier Database</h1>
+        <h2 className="font-heading text-lg font-semibold mb-1" data-testid="text-origin-section">Speaker and amplifier database</h2>
         <p className="text-[12px] sm:text-[13px]" style={{ color: "hsl(var(--muted-foreground))" }}>
           Browse and manage the complete product database.
         </p>

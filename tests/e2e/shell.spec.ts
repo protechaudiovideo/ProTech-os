@@ -10,10 +10,19 @@ async function login(page: Page, email: string, password = PASSWORD) {
   if (password === PASSWORD) await expect(page.getByTestId('grid-modules')).toBeVisible();
 }
 
-function expectedModules(roleKey: string): string[] {
+/** The module keys a role can open (Origin and KGEAR are separate permissions). */
+function roleModules(roleKey: string): string[] {
   const role = DEFAULT_ROLES.find((r) => r.key === roleKey)!;
   if (role.isAdmin) return MODULES.map((m) => m.key).sort();
   return MODULES.filter((m) => (role.permissions[m.key as keyof typeof role.permissions] ?? 'none') !== 'none').map((m) => m.key).sort();
+}
+
+/** What the home grid and the sidebar list: Origin and KGEAR are one "calculator" entry (plan 5.11). */
+function expectedModules(roleKey: string): string[] {
+  const keys = roleModules(roleKey);
+  const merged = keys.filter((k) => k !== 'origin' && k !== 'kgear');
+  if (keys.length !== merged.length) merged.push('calculator');
+  return merged.sort();
 }
 
 // Phase 1 exit check: users with different roles log in and see only their modules.
@@ -25,7 +34,7 @@ for (const u of E2E_USERS) {
     expect(cards.sort()).toEqual(expectedModules(u.role));
 
     // Server check, not just a hidden menu: a module outside the role is refused when typed in.
-    const forbidden = MODULES.find((m) => !expectedModules(u.role).includes(m.key));
+    const forbidden = MODULES.find((m) => !roleModules(u.role).includes(m.key));
     if (forbidden) {
       await page.goto(`/m/${forbidden.key}`);
       await expect(page.getByTestId('text-not-found')).toBeVisible();

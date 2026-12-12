@@ -67,7 +67,7 @@ export function JobLink({ module, recordId, className }: { module: JobLinkModule
   );
 }
 
-export function JobPicker({ current, onClose, onPick }: { current: JobRef | null; onClose: () => void; onPick: (coreProjectId: string | null) => Promise<void> }) {
+export function JobPicker({ current, onClose, onPick }: { current: JobRef | null; onClose: () => void; onPick: (coreProjectId: string | null, job: JobRef | null) => Promise<void> }) {
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<JobRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -84,7 +84,9 @@ export function JobPicker({ current, onClose, onPick }: { current: JobRef | null
   const pick = async (id: string | null) => {
     setBusy(true);
     setError(null);
-    try { await onPick(id); } catch (err) { setError(err instanceof ApiError ? err.message : 'Not saved.'); } finally { setBusy(false); }
+    const row = id ? rows.find((r) => r.id === id) : null;
+    const job: JobRef | null = row ? { id: row.id, name: row.name, number: row.number, customerId: null, customerName: row.customerName } : null;
+    try { await onPick(id, job); } catch (err) { setError(err instanceof ApiError ? err.message : 'Not saved.'); } finally { setBusy(false); }
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
