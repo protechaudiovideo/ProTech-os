@@ -1,0 +1,299 @@
+// The job hub (plan 5.1, SPN-012): the CRM project from D-Tools is the job, and this page shows everything
+// attached to it: Overview, Equipment (the Projects materials list), Time (Timeclock), Packages (ProTrack)
+// and Documents (Sign and intakes), with links into each module. The URL stays /projects/:id.
+import { useState } from 'react';
+import { Link } from 'wouter';
+import { useQuery } from '@tanstack/react-query';
+import { CheckCircle2, CircleAlert, ExternalLink } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useAuth } from '@/hooks/use-auth';
+import { ApiError } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import { JOB_LINK_LABELS, type JobLinkModule } from '@shared/job-links';
+import { NotFoundPage, PageHeader } from '../main';
+import { CrmNav, day, DToolsTag, money, type Project } from './common';
+import { ProjectStatus } from './customers';
+
+interface Summary {
+  id: string; name: string; number: string | null; status: string; projectManager: string | null;
+  stage: { label: string | null };
+  customer: { id: string; name: string; email: string | null; phone: string | null } | null;
+  address: string | null;
+  equipment: { reconciled: boolean | null; needsReview: number };
+  links: Record<JobLinkModule, Array<{ id: string; name: string }>>;
+  counts: Record<string, number | null>;
+}
+interface EquipmentLine {
+  id: string; projectId: string; system: string | null; location: string | null; itemName: string | null; brand: string | null; modelPartSku: string | null;
+  qtyRequired: number | null; qtyOrdered: number | null; qtyStaged: number | null; qtyInstalled: number | null; statusLabel: string; staged: string | null; installed: string | null;
+}
+interface TimeEntry { id: string; worker: string | null; clockIn: string; clockOut: string | null; hours: number | null; locationType: string }
+interface PackageRow { id: string; trackingNumber: string; carrier: string; name: string | null; status: string; estimatedDelivery: string | null; actualDelivery: string | null; deliveryLocation: string | null; items: string[] }
+interface Documents { sign: Array<{ id: string; title: string; status: string; updatedAt: string }> | null; intakes: Array<{ id: string; name: string; updatedAt: string }> | null }
+
+type Tab = 'overview' | 'equipment' | 'time' | 'packages' | 'documents';
+
+/** Where each module's record opens. */
+export function moduleHref(m: JobLinkModule, id: string) {
+  switch (m) {
+    case 'projects': return `/jobs/projects/${id}`;
+    case 'timeclock': return '/timeclock/admin/projects';
+    case 'proposals': return `/proposals/projects/${id}`;
+    case 'origin': return '/origin/project-builder';
+    case 'kgear': return '/kgear';
+  }
+}
+
+const has = (access: Record<string, string> | undefined, m: string) => (access?.[m] ?? 'none') !== 'none';
+
+export function JobHubPage({ id }: { id: string }) {
+  const { user } = useAuth();
+  const access = user?.access as Record<string, string> | undefined;
+  const { data: p, error, isLoading } = useQuery<Project>({ queryKey: [`/api/crm/projects/${id}`] });
+  const { data: s } = useQuery<Summary>({ queryKey: [`/api/jobs/${id}/summary`] });
+  const [tab, setTab] = useState<Tab>('overview');
+  if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
+  if (isLoading || !p) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
+  const tabs: Array<{ key: Tab; label: string; count?: number | null; show: boolean }> = [
+    { key: 'overview', label: 'Overview', show: true },
+    { key: 'equipment', label: 'Equipment', count: s?.counts.equipmentLines, show: has(access, 'projects') },
+    { key: 'time', label: 'Time', count: s?.counts.timeEntries, show: has(access, 'timeclock') },
+    { key: 'packages', label: 'Packages', count: s?.counts.packages, show: has(access, 'protrack') },
+    { key: 'documents', label: 'Documents', count: s ? (s.counts.signDocuments ?? 0) + (s.counts.intakes ?? 0) : undefined, show: has(access, 'sign') || has(access, 'intake') },
+  ];
+  const seesMoney = !!user?.isAdmin || has(access, 'proposals');
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHeader title={p.name} description={[p.customerName, [p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).join(' · ')].filter(Boolean).join(' · ') || 'Job'} />
+      <CrmNav />
+      <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Job sections">
+        {tabs.filter((t) => t.show).map((t) => (
+          <button
+            key={t.key}
+            onClick={() => setTab(t.key)}
+            className={cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', tab === t.key ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
+            aria-current={tab === t.key ? 'page' : undefined}
+            data-testid={`tab-job-${t.key}`}
+          >
+            {t.label}{t.count != null && t.key !== 'overview' ? <span className="ml-1.5 text-xs text-muted-foreground">{t.count}</span> : null}
+          </button>
+        ))}
+      </nav>
+      {tab === 'overview' && <Overview p={p} s={s} seesMoney={seesMoney} access={access} />}
+      {tab === 'equipment' && <EquipmentTab id={id} reconciled={s?.equipment} />}
+      {tab === 'time' && <TimeTab id={id} />}
+      {tab === 'packages' && <PackagesTab id={id} />}
+      {tab === 'documents' && <DocumentsTab id={id} />}
+    </div>
+  );
+}
+
+function Overview({ p, s, seesMoney, access }: { p: Project; s?: Summary; seesMoney: boolean; access?: Record<string, string> }) {
+  const rows: Array<[string, React.ReactNode]> = [
+    ['Customer', p.customerId ? <Link href={`/customers/${p.customerId}`} className="hover:underline" data-testid="link-job-customer">{p.customerName}</Link> : '—'],
+    ['Address', s?.address ?? '—'],
+    ['Status', <ProjectStatus status={p.status} />],
+    ['D-Tools stage', [p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).join(' · ') || '—'],
+    ...(seesMoney ? [['Price', money(p.priceCents)] as [string, React.ReactNode]] : []),
+    ['Project manager', p.projectManager ?? '—'],
+    ['Created', day(p.dtoolsCreatedAt ?? p.createdAt)],
+    ['Completed', day(p.completedAt)],
+  ];
+  const linked = s ? (Object.keys(s.links) as JobLinkModule[]).filter((m) => s.links[m].length && has(access, m)) : [];
+  return (
+    <div className="grid gap-4 lg:grid-cols-3">
+      <Card className="lg:col-span-2">
+        <CardHeader className="flex flex-row items-center gap-2 space-y-0 pb-3"><CardTitle className="text-base">Job</CardTitle><DToolsTag show={!!p.dtoolsId} /></CardHeader>
+        <CardContent>
+          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+            {rows.map(([k, v]) => (
+              <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="mt-0.5 break-words">{v}</dd></div>
+            ))}
+          </dl>
+        </CardContent>
+      </Card>
+      <div className="space-y-4">
+        <Card>
+          <CardHeader className="pb-3"><CardTitle className="text-base">Attached to this job</CardTitle></CardHeader>
+          <CardContent className="space-y-3 text-sm" data-testid="list-job-links">
+            {linked.length === 0 && <p className="text-muted-foreground">Nothing yet. Link a materials list, Timeclock project, proposal or design from its page.</p>}
+            {linked.map((m) => (
+              <div key={m}>
+                <div className="text-xs text-muted-foreground">{JOB_LINK_LABELS[m].module}</div>
+                {s!.links[m].map((r) => (
+                  <Link key={r.id} href={moduleHref(m, r.id)} className="flex items-center gap-1 font-medium hover:underline" data-testid={`link-module-${m}-${r.id}`}>
+                    <span className="truncate">{r.name}</span><ExternalLink className="size-3 shrink-0 text-muted-foreground" />
+                  </Link>
+                ))}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+        {s && (
+          <Card>
+            <CardHeader className="pb-3"><CardTitle className="text-base">At a glance</CardTitle></CardHeader>
+            <CardContent className="grid grid-cols-2 gap-3 text-sm">
+              {[
+                ['Equipment lines', s.counts.equipmentLines], ['Racks', s.counts.racks], ['Time entries', s.counts.timeEntries], ['Packages', s.counts.packages],
+                ['Sign documents', s.counts.signDocuments], ['Intakes', s.counts.intakes], ['Proposals', s.counts.proposals], ['Designs', s.counts.designs],
+              ].map(([k, v]) => (
+                <div key={k as string}><div className="text-xs text-muted-foreground">{k}</div><div className="font-semibold tabular-nums" data-testid={`count-${String(k).toLowerCase().replace(/\s+/g, '-')}`}>{v ?? '—'}</div></div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Reconciled({ r }: { r?: Summary['equipment'] }) {
+  if (!r || r.reconciled === null) return <span className="text-xs text-muted-foreground">Not compared with D-Tools yet</span>;
+  return r.reconciled
+    ? <span className="flex items-center gap-1 text-xs text-green-700 dark:text-green-400" data-testid="text-equipment-reconciled"><CheckCircle2 className="size-3.5" /> Matches D-Tools (reconciled)</span>
+    : <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400" data-testid="text-equipment-not-reconciled"><CircleAlert className="size-3.5" /> {r.needsReview} D-Tools difference(s) to review</span>;
+}
+
+const qty = (v: number | null | undefined) => (v == null ? '—' : String(v));
+
+function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['equipment'] }) {
+  const { data, isLoading } = useQuery<{ projects: Array<{ id: string; name: string }>; items: EquipmentLine[] }>({ queryKey: [`/api/jobs/${id}/equipment`] });
+  if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!data.projects.length) return <EmptyCard text="No materials list is linked to this job yet. Open the list in Projects and link it to this job." />;
+  return (
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
+        <CardTitle className="text-base">Equipment</CardTitle>
+        <div className="flex flex-wrap items-center gap-3">
+          <Reconciled r={reconciled} />
+          {data.projects.map((pr) => <Link key={pr.id} href={`/jobs/projects/${pr.id}`} className="text-sm text-primary hover:underline" data-testid={`link-open-materials-${pr.id}`}>Open in Projects</Link>)}
+        </div>
+      </CardHeader>
+      <CardContent className="p-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Item</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Need</TableHead>
+              <TableHead className="hidden text-right sm:table-cell">Ordered</TableHead>
+              <TableHead className="hidden text-right md:table-cell">Staged</TableHead>
+              <TableHead className="hidden text-right md:table-cell">Installed</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.items.map((i) => (
+              <TableRow key={i.id} data-testid={`row-equipment-${i.id}`}>
+                <TableCell>
+                  <div className="font-medium">{i.itemName || i.modelPartSku || '—'}</div>
+                  <div className="text-xs text-muted-foreground">{[i.location, i.system].filter(Boolean).join(' · ')}</div>
+                </TableCell>
+                <TableCell className="text-sm">{i.statusLabel || '—'}</TableCell>
+                <TableCell className="text-right tabular-nums">{qty(i.qtyRequired)}</TableCell>
+                <TableCell className="hidden text-right tabular-nums sm:table-cell">{qty(i.qtyOrdered)}</TableCell>
+                <TableCell className="hidden text-right tabular-nums md:table-cell">{i.qtyStaged ?? (i.staged === 'Yes' ? 'Yes' : '—')}</TableCell>
+                <TableCell className="hidden text-right tabular-nums md:table-cell">{i.qtyInstalled ?? (i.installed === 'Yes' ? 'Yes' : '—')}</TableCell>
+              </TableRow>
+            ))}
+            {data.items.length === 0 && <TableRow><TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">No equipment lines.</TableCell></TableRow>}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
+function TimeTab({ id }: { id: string }) {
+  const { data, isLoading } = useQuery<{ projects: Array<{ id: string; name: string }>; entries: TimeEntry[]; everyone: boolean; totalHours: number }>({ queryKey: [`/api/jobs/${id}/time`] });
+  if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!data.projects.length) return <EmptyCard text="No Timeclock project is linked to this job yet." />;
+  return (
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
+        <CardTitle className="text-base">Time {data.everyone ? '' : '(yours)'}</CardTitle>
+        <span className="text-sm text-muted-foreground" data-testid="text-total-hours">{data.totalHours} hours</span>
+      </CardHeader>
+      <CardContent className="p-0">
+        <Table>
+          <TableHeader><TableRow><TableHead>Who</TableHead><TableHead>Day</TableHead><TableHead className="text-right">Hours</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {data.entries.map((e) => (
+              <TableRow key={e.id}>
+                <TableCell>{e.worker ?? '—'}</TableCell>
+                <TableCell>{day(e.clockIn)}</TableCell>
+                <TableCell className="text-right tabular-nums">{e.hours ?? 'Open'}</TableCell>
+              </TableRow>
+            ))}
+            {data.entries.length === 0 && <TableRow><TableCell colSpan={3} className="py-8 text-center text-sm text-muted-foreground">No time logged yet.</TableCell></TableRow>}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
+function PackagesTab({ id }: { id: string }) {
+  const { data, isLoading } = useQuery<{ packages: PackageRow[] }>({ queryKey: [`/api/jobs/${id}/packages`] });
+  if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!data.packages.length) return <EmptyCard text="No ProTrack packages are matched to this job’s equipment yet." />;
+  return (
+    <div className="space-y-2">
+      {data.packages.map((pk) => (
+        <Card key={pk.id} data-testid={`card-package-${pk.id}`}>
+          <CardContent className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm">
+            <div className="min-w-0">
+              <div className="font-medium">{pk.name || pk.items.join(', ') || 'Package'}</div>
+              <div className="break-all text-xs text-muted-foreground">{pk.carrier.toUpperCase()} {pk.trackingNumber}{pk.deliveryLocation ? ` · to ${pk.deliveryLocation}` : ''}</div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary">{pk.status.replace(/_/g, ' ')}</Badge>
+              <span className="text-xs text-muted-foreground">{pk.actualDelivery ? `Delivered ${day(pk.actualDelivery)}` : pk.estimatedDelivery ? `Due ${day(pk.estimatedDelivery)}` : ''}</span>
+            </div>
+          </CardContent>
+        </Card>
+      ))}
+      <Link href="/protrack" className="text-sm text-primary hover:underline">Open ProTrack</Link>
+    </div>
+  );
+}
+
+function DocumentsTab({ id }: { id: string }) {
+  const { data, isLoading } = useQuery<Documents>({ queryKey: [`/api/jobs/${id}/documents`] });
+  if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  return (
+    <div className="grid gap-4 md:grid-cols-2">
+      {data.sign && (
+        <Card>
+          <CardHeader className="pb-3"><CardTitle className="text-base">Sign documents</CardTitle></CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            {data.sign.length === 0 && <p className="text-muted-foreground">None for this customer.</p>}
+            {data.sign.map((d) => (
+              <Link key={d.id} href={`/sign/documents/${d.id}`} className="flex items-center justify-between gap-2 hover:underline">
+                <span className="truncate">{d.title}</span><Badge variant="outline">{d.status}</Badge>
+              </Link>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+      {data.intakes && (
+        <Card>
+          <CardHeader className="pb-3"><CardTitle className="text-base">Intakes</CardTitle></CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            {data.intakes.length === 0 && <p className="text-muted-foreground">None for this customer.</p>}
+            {data.intakes.map((i) => (
+              <Link key={i.id} href="/intake" className="flex items-center justify-between gap-2 hover:underline">
+                <span className="truncate">{i.name}</span><span className="text-xs text-muted-foreground">{day(i.updatedAt)}</span>
+              </Link>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function EmptyCard({ text }: { text: string }) {
+  return <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">{text}</CardContent></Card>;
+}

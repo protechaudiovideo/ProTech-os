@@ -27,6 +27,7 @@ import {
 import { ensureTechnicianChecklistForProject } from "./technician-checklist";
 import { ensureFeatureSettingsSchema, isFeatureEnabled } from "./feature-settings";
 import { formatDToolsScope } from "@shared/projects/dtools-scope-format";
+import { mergeDToolsIntoProject, recordDToolsDiff, spineLinkedProjectFor } from "./dtools-merge";
 
 export const DTOOLS_IMPORT_SETTINGS_ID = "dtools-auto-import";
 export const DTOOLS_IMPORT_INTERVAL_MS = 12 * 60 * 60 * 1000;
@@ -39,6 +40,8 @@ export interface DToolsImportResult {
   runId: string | null;
   imported: Project[];
   count: number;
+  /** SPN-050: already-imported projects merged again (manual import), with their difference reports. */
+  merged?: Array<{ projectId: string; reportId: string; needsReview: number }>;
   projectsSeen: number;
   candidates: number;
   skipped: number;
@@ -261,11 +264,8 @@ async function insertDToolsProject(
   createdById?: string | null,
   changeOrders: DToolsChangeOrder[] = [],
 ): Promise<Project> {
-  const SYSTEM_MAP: Record<string, string> = {
-    entertainment: "Audio & Video",
-    "extra parts & materials": "Sundries",
-  };
-
+  // SPN-001: attach the new materials list to its job (the CRM project with the same D-Tools id), if known.
+  const coreJob = await tx.execute(sql`SELECT id FROM core.projects WHERE dtools_id = ${dtoolsProject.id} LIMIT 1`);
   const [project] = await tx.insert(projects).values({
     name: String(dtoolsProject.name || dtoolsProject.number || dtoolsProject.id),
     clientName: dtoolsProject.clientName ? String(dtoolsProject.clientName) : null,
@@ -282,8 +282,35 @@ async function insertDToolsProject(
       ? dtoolsProject.number
       : null,
     dtoolsLastSyncAt: new Date(),
+    coreProjectId: (coreJob.rows[0] as { id?: string } | undefined)?.id ?? null,
   }).returning();
 
+  // An empty but successfully retrieved detail is valid. It simply creates a
+  // project with no materials; placeholder rows would be incomplete data.
+  const selected = selectImportableDToolsItems(detail.items || [], changeOrders);
+  await insertDToolsItems(tx, project.id, detail, selected);
+
+  // Ben 12/7: never add parts or materials that are not D-Tools proposal or change-order lines. An empty D-Tools item list imports with no items.
+
+  // SPN-050: the first import is its own difference report (nothing missing; reconciled by itself).
+  await recordDToolsDiff(tx, project, selected, { trigger: "import", createdById: createdById ?? null });
+  return project;
+}
+
+/**
+ * Inserts D-Tools lines as Projects items (the import's mapping), adding any new system to the dropdown.
+ * Used by the first import and by a merge for lines that are missing locally (SPN-050).
+ */
+export async function insertDToolsItems(
+  tx: Transaction,
+  projectId: string,
+  detail: Pick<DToolsProjectDetail, "systems" | "locations">,
+  lines: DToolsItem[],
+): Promise<void> {
+  const SYSTEM_MAP: Record<string, string> = {
+    entertainment: "Audio & Video",
+    "extra parts & materials": "Sundries",
+  };
   const systemLookup = new Map<number, string>();
   for (const system of detail.systems || []) systemLookup.set(system.id, system.name);
   const locationLookup = new Map<number, string>();
@@ -298,9 +325,7 @@ async function insertDToolsProject(
   const existingSystemValues = new Set(existingSystems.map((system: any) => String(system.value).toLowerCase()));
   let nextSortOrder = existingSystems.length + 1;
 
-  // An empty but successfully retrieved detail is valid. It simply creates a
-  // project with no materials; placeholder rows would be incomplete data.
-  for (const dtoolsItem of selectImportableDToolsItems(detail.items || [], changeOrders)) {
+  for (const dtoolsItem of lines) {
 
     let systemName = dtoolsItem.systemId
       ? (systemLookup.get(dtoolsItem.systemId) || null)
@@ -324,7 +349,7 @@ async function insertDToolsProject(
     const statusValue = dtoolsItem.isClientSupplied ? "Client Supplied" : null;
 
     const [createdItem] = await tx.insert(items).values({
-      projectId: project.id,
+      projectId,
       system: systemName,
       location: dtoolsItem.locationId ? (locationLookup.get(dtoolsItem.locationId) || null) : null,
       itemType: "Equipment",
@@ -342,15 +367,12 @@ async function insertDToolsProject(
       lastUpdatedStatus1: statusValue,
       inBinReady: dtoolsItem.isClientSupplied ? "N/A" : "- -",
       comments: stripHtml(dtoolsItem.description) || null,
+      dtoolsItemId: dtoolsItem.id === undefined || dtoolsItem.id === null ? null : String(dtoolsItem.id),
     }).returning();
     // Keep the value referenced so type-checking catches a future schema
     // change that removes the returning clause.
     if (!createdItem) throw new Error("D-Tools item insert did not return a row");
   }
-
-  // Ben 12/7: never add parts or materials that are not D-Tools proposal or change-order lines. An empty D-Tools item list imports with no items.
-
-  return project;
 }
 
 function snapshotValues(project: DToolsProject, baselineAt: Date) {
@@ -620,20 +642,50 @@ export async function runDToolsImport(options: {
       });
 
       const imported: Project[] = [];
+      const merged: NonNullable<DToolsImportResult["merged"]> = [];
       const errors: string[] = [];
       let skipped = 0;
       const skippedProjectIds = new Set<string>();
+      // SPN-050: a manual import of a project that is already here merges into it (never a duplicate).
+      const mergeTargets = trigger === "manual" && selectedIds
+        ? dtoolsProjects.filter((dtoolsProject) => selectedIds.has(dtoolsProject.id) && linkedDToolsIds.has(dtoolsProject.id))
+        : [];
+      const fetchDetail = async (dtoolsProject: DToolsProject) => {
+        const detail = await fetchDToolsProjectDetail(dtoolsProject.id);
+        if (!detail) {
+          throw new Error(`D-Tools detail was not found for project ${dtoolsProject.id}`);
+        }
+        let changeOrders: DToolsChangeOrder[] = [];
+        try {
+          changeOrders = await fetchDToolsChangeOrders(dtoolsProject.id);
+        } catch {
+          console.warn(`D-Tools import: change orders unavailable for project ${dtoolsProject.id}; importing without change-order adjustments`);
+        }
+        return { detail, changeOrders };
+      };
+      for (const dtoolsProject of mergeTargets) {
+        try {
+          const { detail, changeOrders } = await fetchDetail(dtoolsProject);
+          const [local] = await tx.select().from(projects).where(eq(projects.dtoolsProjectId, dtoolsProject.id));
+          if (!local) continue;
+          const report = await tx.transaction((projectTx: Transaction) =>
+            mergeDToolsIntoProject(projectTx, local, dtoolsProject, detail, changeOrders, options.createdById ?? null));
+          merged.push({ projectId: local.id, reportId: report.id, needsReview: report.needsReview });
+        } catch (error: any) {
+          errors.push(`${String(dtoolsProject.name || dtoolsProject.id)}: ${errorMessage(error)}`);
+        }
+      }
       for (const dtoolsProject of candidates) {
         try {
-          const detail = await fetchDToolsProjectDetail(dtoolsProject.id);
-          if (!detail) {
-            throw new Error(`D-Tools detail was not found for project ${dtoolsProject.id}`);
-          }
-          let changeOrders: DToolsChangeOrder[] = [];
-          try {
-            changeOrders = await fetchDToolsChangeOrders(dtoolsProject.id);
-          } catch {
-            console.warn(`D-Tools import: change orders unavailable for project ${dtoolsProject.id}; importing without change-order adjustments`);
+          const { detail, changeOrders } = await fetchDetail(dtoolsProject);
+          // SPN-051: a materials list already attached to this job (by the job spine) takes the D-Tools lines.
+          const spineTarget = await spineLinkedProjectFor(tx, dtoolsProject.id);
+          if (spineTarget) {
+            const report = await tx.transaction((projectTx: Transaction) =>
+              mergeDToolsIntoProject(projectTx, spineTarget, dtoolsProject, detail, changeOrders, options.createdById ?? null));
+            merged.push({ projectId: spineTarget.id, reportId: report.id, needsReview: report.needsReview });
+            skippedProjectIds.add(dtoolsProject.id);
+            continue;
           }
           const importedProject = await tx.transaction((projectTx: Transaction) =>
             insertDToolsProject(projectTx, dtoolsProject, detail, options.createdById, changeOrders),
@@ -691,7 +743,7 @@ export async function runDToolsImport(options: {
           imported: imported.length,
           skipped,
           error: failed ? errors.join("\n").slice(0, 4000) : null,
-          details: { errors: errors.slice(0, 50) },
+          details: { errors: errors.slice(0, 50), merged },
         })
         .where(eq(dtoolsImportRuns.id, run.id));
 
@@ -725,6 +777,7 @@ export async function runDToolsImport(options: {
         runId: run.id,
         imported,
         count: imported.length,
+        merged,
         projectsSeen,
         candidates: candidates.length,
         skipped,

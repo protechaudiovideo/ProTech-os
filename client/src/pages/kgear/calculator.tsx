@@ -2,6 +2,7 @@
 // shell. Same layout and behaviour. Changed: the app's header, sign-in and Settings page are replaced by the
 // ProTech OS shell and login (D-07); saving needs KGEAR "edit" (people with "view" calculate only); the CSV
 // builder lives in ./csv; status colours have a light-mode version; test ids added.
+import { JobLink } from '@/components/job-link';
 import { useState, useEffect } from "react";
 import {
   statusLabels,
@@ -448,6 +449,8 @@ function ProjectBuilderTab({
                 Save As
               </Button>
             </div>
+            {/* SPN-005: the job a saved design belongs to. */}
+            {currentProjectId && <JobLink module="kgear" recordId={currentProjectId} />}
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={handleNewProject} className="text-xs" data-testid="button-new-project">
                 New Project

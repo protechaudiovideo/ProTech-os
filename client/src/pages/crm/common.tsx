@@ -71,7 +71,7 @@ export function CrmNav() {
     // Renamed from "Projects" (D-41): these are D-Tools projects; the sidebar's Projects module is separate.
     { href: '/projects', label: 'D-Tools projects', id: 'projects' },
     { href: '/products', label: 'Products', id: 'products' },
-    ...(canManage(level) ? [{ href: '/crm/d-tools', label: 'D-Tools and review', id: 'd-tools' }] : []),
+    ...(canManage(level) ? [{ href: '/crm/d-tools', label: 'D-Tools and review', id: 'd-tools' }, { href: '/crm/job-links', label: 'Job links', id: 'job-links' }] : []),
   ];
   return (
     <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Customers sections">

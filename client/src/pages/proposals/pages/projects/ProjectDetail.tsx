@@ -1,3 +1,4 @@
+import { JobLink } from '@/components/job-link';
 import { ArrowLeft, CalendarPlus, CheckSquare, ExternalLink, FileText, FilePlus2, Square } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
@@ -46,6 +47,8 @@ export default function ProjectDetail() {
         }
         actions={<StatusControl project={project} />}
       />
+      {/* SPN-005: the job (CRM project) this proposal project belongs to. */}
+      <JobLink module="proposals" recordId={project.id} />
       <section className="grid-4" aria-label="Contract summary">
         <div className="card stat">
           <span className="stat-label">Current contract</span>

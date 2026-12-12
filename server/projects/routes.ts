@@ -49,8 +49,12 @@ import {
   type InsertProject,
 } from "@shared/schema/projects";
 import { z } from "zod";
-import { fetchDToolsProjects, fetchDToolsProjectDetail, isDToolsConfigured, fetchDToolsProductLibrary, type DToolsProductEntry } from "./dtools";
+import { EQUIPMENT_STATUSES, HUMAN_REQUIRED_CODE, marksStagedOrInstalled, normalizeEquipmentStatus } from "@shared/projects/equipment-status";
+import { fetchDToolsChangeOrders, fetchDToolsProjects, fetchDToolsProjectDetail, isDToolsConfigured, fetchDToolsProductLibrary, type DToolsProductEntry } from "./dtools";
 import { ensureDToolsImportSchema, getDToolsImportStatus, runDToolsImport, setDToolsImportEnabled } from "./dtools-import";
+import { latestDToolsDiff, mergeDToolsIntoProject, reconcileDToolsDiff } from "./dtools-merge";
+import { db } from "./db";
+import { sql } from "drizzle-orm";
 import { getDToolsSchedulerContract, isDToolsSchedulerEnabled, isDToolsSchedulerRunning } from "./dtools-scheduler";
 import { autoMatchManualsForItems } from "./manual-matching";
 import { findClientInfoInCalendar, calendarConnected } from "./googleCalendar";
@@ -71,6 +75,14 @@ import {
 } from "./technician-checklist";
 
 // Look up a client's contact info in Google Calendar and save it on the project.
+// SPN-041: Staged and Installed need a person. A bot token (or a Mission Control screen) may change status,
+// quantities and notes, but never marks a line staged or installed, and never sets partial staged/installed counts.
+function humanRequired(req: any, change: Record<string, unknown>, before?: Record<string, unknown> | null) {
+  const via = req?.principal?.via;
+  if (via === "session" || !marksStagedOrInstalled(change, before)) return null;
+  return { message: "Only a person can mark equipment staged or installed. Ask Mike or a technician to confirm it in the app.", code: HUMAN_REQUIRED_CODE };
+}
+
 // Used during CSV/Excel imports (fire-and-forget) and by the manual sync endpoint.
 async function syncProjectClientInfoFromCalendar(projectId: string, fallbackName: string): Promise<void> {
   if (!(await isFeatureEnabled("calendar_sync"))) return;
@@ -1096,6 +1108,8 @@ export async function registerRoutes(
         qtyRequired: z.coerce.number().int().min(0).optional(),
         qtyOrdered: z.coerce.number().int().min(0).optional(),
         qtyFromLocker: z.coerce.number().int().min(0).optional(),
+        qtyStaged: z.coerce.number().int().min(0).nullable().optional(),
+        qtyInstalled: z.coerce.number().int().min(0).nullable().optional(),
         costPerUnit: moneyField,
         vendor: z.string().optional(),
         brand: z.string().optional(),
@@ -1115,6 +1129,9 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Invalid item data", errors: parsed.error.flatten() });
       }
       
+      const blocked = humanRequired(req, parsed.data);
+      if (blocked) return res.status(403).json(blocked);
+      if (parsed.data.lastUpdatedStatus1 !== undefined) parsed.data.lastUpdatedStatus1 = normalizeEquipmentStatus(parsed.data.lastUpdatedStatus1);
       const itemData = {
         ...parsed.data,
         projectId: req.params.projectId,
@@ -1171,6 +1188,8 @@ export async function registerRoutes(
         qtyRequired: z.coerce.number().int().min(0).optional(),
         qtyOrdered: z.coerce.number().int().min(0).optional(),
         qtyFromLocker: z.coerce.number().int().min(0).optional(),
+        qtyStaged: z.coerce.number().int().min(0).nullable().optional(),
+        qtyInstalled: z.coerce.number().int().min(0).nullable().optional(),
         costPerUnit: moneyField,
         discount: moneyField,
         vendor: z.string().optional(),
@@ -1195,6 +1214,9 @@ export async function registerRoutes(
       }
       
       const oldItem = await storage.getItem(req.params.id);
+      const blocked = humanRequired(req, parsed.data, oldItem as Record<string, unknown> | undefined);
+      if (blocked) return res.status(403).json(blocked);
+      if (parsed.data.lastUpdatedStatus1 !== undefined) parsed.data.lastUpdatedStatus1 = normalizeEquipmentStatus(parsed.data.lastUpdatedStatus1);
       
       const updateData: Record<string, any> = {
         ...parsed.data,
@@ -1488,6 +1510,26 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error reordering dropdown options:", error);
       res.status(500).json({ message: "Failed to reorder options" });
+    }
+  });
+
+  // SPN-040: adds the SOP statuses an install is missing, at the end of the list (existing options, their
+  // order and colors are never changed, so package sync keeps its ranks). Admins only; safe to run again.
+  app.post("/api/dropdown-options/sop-statuses", isAuthenticated, requireRole(["Admin"]), async (_req, res) => {
+    try {
+      const existing = await storage.getDropdownOptionsByType("status");
+      const have = new Set(existing.map(o => normalizeEquipmentStatus(o.value.trim()).toLowerCase()));
+      let next = existing.reduce((max, o) => Math.max(max, o.sortOrder || 0), 0) + 1;
+      const added: string[] = [];
+      for (const status of EQUIPMENT_STATUSES) {
+        if (have.has(status.value.toLowerCase())) continue;
+        await storage.createDropdownOption({ type: "status", value: status.value, color: status.color, sortOrder: next++, isActive: true });
+        added.push(status.label);
+      }
+      res.json({ added });
+    } catch (error) {
+      console.error("Error adding SOP statuses:", error);
+      res.status(500).json({ message: "Failed to add statuses" });
     }
   });
 
@@ -2753,6 +2795,52 @@ Respond with ONLY a JSON object: {"name": "Brand Model", "dtoolsIndex": <number 
     }
   });
 
+  // ---------- SPN-050..053: merge from D-Tools and the difference report ----------
+
+  // Re-reads the job's D-Tools project and merges its lines into this list (never a second copy).
+  app.post("/api/projects/:id/dtools-merge", isAuthenticated, requireRole(["Admin", "Manager"]), requireFeature("dtools"), async (req, res) => {
+    try {
+      if (!isDToolsConfigured()) return res.status(400).json({ message: "D-Tools API key is not configured" });
+      const project = await storage.getProject(req.params.id);
+      if (!project) return res.status(404).json({ message: "Project not found" });
+      let dtoolsId = project.dtoolsProjectId;
+      if (!dtoolsId && project.coreProjectId) {
+        const job = await db.execute(sql`SELECT dtools_id FROM core.projects WHERE id = ${project.coreProjectId}`);
+        dtoolsId = ((job.rows[0] as { dtools_id?: string | null } | undefined)?.dtools_id) ?? null;
+      }
+      if (!dtoolsId) return res.status(400).json({ message: "This project is not linked to a D-Tools project. Link it to its job first." });
+      const detail = await fetchDToolsProjectDetail(dtoolsId);
+      if (!detail) return res.status(404).json({ message: "D-Tools did not return that project" });
+      let changeOrders: Awaited<ReturnType<typeof fetchDToolsChangeOrders>> = [];
+      try { changeOrders = await fetchDToolsChangeOrders(dtoolsId); } catch { /* merge without change orders, as the import does */ }
+      const user = (req as any).user;
+      const report = await db.transaction((tx) => mergeDToolsIntoProject(tx, project, detail, detail, changeOrders, user?.id ?? null));
+      res.json(report);
+    } catch (error: any) {
+      console.error("Error merging from D-Tools:", error?.message ?? error);
+      res.status(500).json({ message: "Failed to merge from D-Tools" });
+    }
+  });
+
+  app.get("/api/projects/:id/dtools-diff", isAuthenticated, async (req, res) => {
+    const project = await storage.getProject(req.params.id);
+    if (!project) return res.status(404).json({ message: "Project not found" });
+    const report = await latestDToolsDiff(project.id);
+    res.json({ report, reconciled: !!report?.reconciledAt });
+  });
+
+  // Only a person, in the app, marks the differences reconciled (purchasing will require it).
+  app.post("/api/projects/:id/dtools-diff/reconcile", isAuthenticated, requireRole(["Admin", "Manager"]), async (req, res) => {
+    if ((req as any).principal?.via !== "session") {
+      return res.status(403).json({ message: "Only a person can mark the equipment list reconciled.", code: HUMAN_REQUIRED_CODE });
+    }
+    const user = (req as any).user;
+    const report = await reconcileDToolsDiff(req.params.id, { id: user.id, name: [user.firstName, user.lastName].filter(Boolean).join(" ") });
+    if (!report) return res.status(404).json({ message: "There is no D-Tools difference report for this project yet." });
+    await authStorage.createAuditLog({ actorId: user.id, actorName: [user.firstName, user.lastName].filter(Boolean).join(" "), action: "dtools_reconciled", details: `Project ${req.params.id}, report ${report.id}` });
+    res.json(report);
+  });
+
   app.post("/api/dtools/import", isAuthenticated, requireAdmin, requireFeature("dtools"), async (req, res) => {
     try {
       const importSchema = z.object({
@@ -2782,13 +2870,14 @@ Respond with ONLY a JSON object: {"name": "Brand Model", "dtoolsIndex": <number 
         createdById: user?.claims?.sub || null,
       });
 
-      if (result.candidates === 0 && result.imported.length === 0 && result.errors.length === 0) {
+      if (result.candidates === 0 && result.imported.length === 0 && result.errors.length === 0 && !result.merged?.length) {
         return res.status(400).json({ message: "All selected projects have already been imported" });
       }
 
-      res.status(result.status === "failed" && result.imported.length === 0 ? 500 : 201).json({
+      res.status(result.status === "failed" && result.imported.length === 0 && !result.merged?.length ? 500 : 201).json({
         imported: result.imported,
         count: result.count,
+        merged: result.merged,
         errors: result.errors.length > 0 ? result.errors : undefined,
         message: result.errors.length > 0 ? "One or more D-Tools projects could not be imported" : undefined,
         runId: result.runId,

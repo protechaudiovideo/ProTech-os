@@ -1,13 +1,15 @@
 // Projects and products as imported from D-Tools (read views; the Projects module owns delivery later).
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ApiError } from '@/lib/api';
+import { ApiError, patch } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { NotFoundPage, PageHeader } from '../main';
 import { canManage, CrmNav, day, DToolsTag, money, Pager, useCrmLevel, useDebounced, type Paged, type Project } from './common';
 import { ProjectStatus } from './customers';
@@ -26,7 +28,7 @@ export function ProjectsPage() {
   const items = data?.items ?? [];
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Projects" description="Projects from D-Tools, linked to their customers." />
+      <PageHeader title="D-Tools projects" description="Each D-Tools project is a job: open it to see its equipment, time, packages and documents." />
       <CrmNav />
       <div className="mb-4 flex flex-wrap gap-2">
         <div className="relative min-w-56 flex-1">
@@ -73,41 +75,25 @@ export function ProjectsPage() {
   );
 }
 
-export function ProjectDetailPage({ id }: { id: string }) {
-  const { data: p, error, isLoading } = useQuery<Project>({ queryKey: [`/api/crm/projects/${id}`] });
-  if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
-  if (isLoading || !p) return <div className="mx-auto max-w-4xl text-sm text-muted-foreground">Loading…</div>;
-  const rows: Array<[string, React.ReactNode]> = [
-    ['Customer', p.customerId ? <Link href={`/customers/${p.customerId}`} className="hover:underline">{p.customerName}</Link> : '—'],
-    ['Status', <ProjectStatus status={p.status} />],
-    ['D-Tools stage', [p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).join(' · ') || '—'],
-    ['Price', money(p.priceCents)],
-    ['Project manager', p.projectManager ?? '—'],
-    ['Created', day(p.dtoolsCreatedAt ?? p.createdAt)],
-    ['Completed', day(p.completedAt)],
-  ];
-  return (
-    <div className="mx-auto max-w-4xl">
-      <PageHeader title={`${p.number ? `${p.number} · ` : ''}${p.name}`} />
-      <CrmNav />
-      <Card>
-        <CardHeader className="flex flex-row items-center gap-2 space-y-0 pb-3"><CardTitle className="text-base">Project</CardTitle><DToolsTag show={!!p.dtoolsId} /></CardHeader>
-        <CardContent>
-          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-            {rows.map(([k, v]) => (
-              <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="mt-0.5">{v}</dd></div>
-            ))}
-          </dl>
-          <p className="mt-4 text-xs text-muted-foreground">Equipment, scheduling and delivery arrive with the Projects module in Phase 3.</p>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
+/** The D-Tools project page is the job hub (SPN-012). */
+export { JobHubPage as ProjectDetailPage } from './job';
 
 interface Product {
   id: string; name: string; brand: string | null; model: string | null; partNumber: string | null; category: string | null; shortDescription: string | null;
   msrpCents: number | null; unitCostCents: number | null; unitPriceCents: number | null; isDiscontinued: boolean; isActive: boolean; imageUrl: string | null;
+  rackUnits: number | null; depthIn: number | null; rackWidth: 'full' | 'half' | null; watts: number | null; weightLb: number | null; poeBudgetW: number | null;
+  poeDrawW: number | null; networkPorts: number | null; outletCount: number | null; btuOverride: number | null; rackMountable: boolean | null; rackFieldsSource: string | null;
+}
+
+/** "1U · 14.5 in · 300 W" for the catalog list (SPN-020). */
+function rackSummary(p: Product) {
+  const parts = [
+    p.rackUnits != null ? `${p.rackUnits}U${p.rackWidth === 'half' ? ' half' : ''}` : null,
+    p.depthIn != null ? `${p.depthIn} in deep` : null,
+    p.watts != null ? `${p.watts} W` : null,
+    p.weightLb != null ? `${p.weightLb} lb` : null,
+  ].filter(Boolean);
+  return parts.join(' · ');
 }
 
 export function ProductsPage() {
@@ -120,9 +106,11 @@ export function ProductsPage() {
   const { data, isLoading } = useQuery<Paged<Product>>({ queryKey: [`/api/crm/products?${params}`] });
   const items = data?.items ?? [];
   const showCost = canManage(level);
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState<Product | null>(null);
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Products" description="The D-Tools product catalog, read-only." />
+      <PageHeader title="Products" description="The D-Tools product catalog, shared by Rack Builder, Inventory and Proposals. Rack sizes are kept here." />
       <CrmNav />
       <div className="relative mb-4">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -148,6 +136,12 @@ export function ProductsPage() {
                       <div className="min-w-0">
                         <div className="font-medium">{[p.brand, p.model].filter(Boolean).join(' ') || p.name}</div>
                         <div className="truncate text-xs text-muted-foreground">{[p.partNumber, p.shortDescription].filter(Boolean).join(' · ')}{p.isDiscontinued ? ' · Discontinued' : ''}</div>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          {rackSummary(p) && <span data-testid={`text-rack-${p.id}`}>Rack: {rackSummary(p)}</span>}
+                          {showCost && (
+                            <button className="text-primary hover:underline" onClick={() => setEditing(p)} data-testid={`button-edit-rack-${p.id}`}>{rackSummary(p) ? 'Edit rack size' : 'Add rack size'}</button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </TableCell>
@@ -162,6 +156,73 @@ export function ProductsPage() {
           {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
         </CardContent>
       </Card>
+      {editing && <RackFieldsDialog product={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void qc.invalidateQueries({ predicate: (x) => String(x.queryKey[0]).startsWith('/api/crm/products') }); }} />}
     </div>
+  );
+}
+
+const RACK_INPUTS: Array<{ key: keyof Product; label: string; step?: string; int?: boolean }> = [
+  { key: 'rackUnits', label: 'Rack units (U)', step: '0.5' },
+  { key: 'depthIn', label: 'Depth (in)', step: '0.1' },
+  { key: 'watts', label: 'Power (W)' },
+  { key: 'weightLb', label: 'Weight (lb)', step: '0.1' },
+  { key: 'networkPorts', label: 'Network ports', int: true },
+  { key: 'poeBudgetW', label: 'PoE budget (W)' },
+  { key: 'poeDrawW', label: 'PoE draw (W)', step: '0.1' },
+  { key: 'outletCount', label: 'Outlets', int: true },
+  { key: 'btuOverride', label: 'Heat (BTU/h, if known)' },
+];
+
+function RackFieldsDialog({ product, onClose, onSaved }: { product: Product; onClose: () => void; onSaved: () => void }) {
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(RACK_INPUTS.map((f) => [f.key, product[f.key] == null ? '' : String(product[f.key])])));
+  const [width, setWidth] = useState<string>(product.rackWidth ?? 'none');
+  const [mountable, setMountable] = useState<string>(product.rackMountable == null ? 'unknown' : product.rackMountable ? 'yes' : 'no');
+  const [error, setError] = useState<string | null>(null);
+  async function save() {
+    const body: Record<string, unknown> = { rackWidth: width === 'none' ? null : width, rackMountable: mountable === 'unknown' ? null : mountable === 'yes' };
+    for (const f of RACK_INPUTS) body[f.key] = values[f.key] === '' ? null : Number(values[f.key]);
+    try {
+      await patch(`/api/catalog/products/${product.id}/rack`, body);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Not saved.');
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Rack size</DialogTitle>
+          <DialogDescription>{[product.brand, product.model].filter(Boolean).join(' ') || product.name}. Rack Builder uses these.</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-3">
+          {RACK_INPUTS.map((f) => (
+            <label key={f.key} className="space-y-1 text-sm">
+              <span className="text-xs text-muted-foreground">{f.label}</span>
+              <Input type="number" min={0} step={f.int ? '1' : (f.step ?? '1')} value={values[f.key]} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} data-testid={`input-rack-${f.key}`} />
+            </label>
+          ))}
+          <label className="space-y-1 text-sm">
+            <span className="text-xs text-muted-foreground">Width</span>
+            <Select value={width} onValueChange={setWidth}>
+              <SelectTrigger aria-label="Width"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="none">Not set</SelectItem><SelectItem value="full">Full width</SelectItem><SelectItem value="half">Half width</SelectItem></SelectContent>
+            </Select>
+          </label>
+          <label className="space-y-1 text-sm">
+            <span className="text-xs text-muted-foreground">Rack-mountable</span>
+            <Select value={mountable} onValueChange={setMountable}>
+              <SelectTrigger aria-label="Rack-mountable"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="unknown">Not set</SelectItem><SelectItem value="yes">Yes</SelectItem><SelectItem value="no">No</SelectItem></SelectContent>
+            </Select>
+          </label>
+        </div>
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button onClick={save} data-testid="button-save-rack">Save</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

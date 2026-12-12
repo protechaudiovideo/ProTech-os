@@ -1,3 +1,4 @@
+import { JobLink } from "@/components/job-link";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -578,6 +579,8 @@ function ProjectHoursDialog({ project, onClose }: { project: Project | null; onC
           <DialogTitle className="break-words [overflow-wrap:anywhere]" data-testid="text-hours-project-name">
             Hours for {project?.clientName || project?.name}
           </DialogTitle>
+          {/* SPN-005: the job this Timeclock project tracks time for. */}
+          {project && <JobLink module="timeclock" recordId={project.id} />}
         </DialogHeader>
         {isLoading ? (
           <div className="space-y-3">

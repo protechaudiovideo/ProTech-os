@@ -2,8 +2,8 @@
 // Table and column names are the app's own so Phase 6 can copy production data across unchanged.
 // The app's users, role_permissions, password_reset_tokens and session tables are replaced by
 // ProTech OS login and roles (D-07, D-14); saved projects point at ProTech OS users.
-import { boolean, integer, jsonb, pgSchema, real, serial, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import { users } from './core';
+import { boolean, index, integer, jsonb, pgSchema, real, serial, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { projects as coreProjects, users } from './core';
 
 export const origin = pgSchema('origin');
 
@@ -83,9 +83,11 @@ export const originSavedConfigs = origin.table('saved_configs', {
   config: jsonb('config').notNull(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   shareToken: text('share_token').unique(),
+  /** The job (CRM project) this design is for (plan 5.1, SPN-001). */
+  coreProjectId: uuid('core_project_id').references(() => coreProjects.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-});
+}, (t) => [index('saved_configs_core_project_idx').on(t.coreProjectId)]);
 
 /** Datasheet upload records (ORG-054): metadata only, as in the app (no file bytes are kept). */
 export const originDatasheets = origin.table('datasheets', {

@@ -1,0 +1,224 @@
+// REST for the job spine (SPN-001..015), mounted at /api/jobs. Every path here has two or more segments:
+// /api/jobs/<name> (one segment) is the Vercel Cron runner (server/platform/jobs.ts).
+//   GET  /api/jobs/:id/summary                 customer, address, stage, per-module counts   (Customers view)
+//   GET  /api/jobs/:id/equipment|time|packages|documents   the job hub tabs (each also needs its module)
+//   GET  /api/jobs/links/:module/:recordId     the job a module record belongs to            (that module's view)
+//   PUT  /api/jobs/links/:module/:recordId     pick or change it                              (admins, Customers manage)
+//   GET  /api/jobs/link-review/items           records not linked automatically               (Customers manage)
+//   POST /api/jobs/link-review/:id/resolve|dismiss, POST /api/jobs/link-review/run
+import { Router, type Request } from 'express';
+import { and, desc, eq, like, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { atLeast } from '@shared/modules';
+import { matchReviews } from '@shared/schema';
+import { isJobLinkModule, JOB_LINK_REVIEW_PREFIX, type JobLinkModule } from '@shared/job-links';
+import { equipmentStatusLabel } from '@shared/projects/equipment-status';
+import type { Db } from '../db';
+import { badRequest, conflict, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
+import { currentPrincipal, requireModule } from '../access/middleware';
+import type { Principal } from '../access/permissions';
+import { audit } from '../core/audit';
+import { autoLinkJobs, getJobLink, getJobRef, linkedRecords, setJobLink } from './links';
+import { getJobSummary } from './summary';
+
+type Row = Record<string, unknown>;
+
+/** Who may pick or change a record's job: admins and Customers managers, in a signed-in session. */
+export function canSetJobLinks(p: Principal) {
+  return p.via === 'session' && (p.isAdmin || p.access.crm === 'manage');
+}
+
+function moduleParam(req: Request): JobLinkModule {
+  const m = String(req.params.module);
+  if (!isJobLinkModule(m)) throw notFound('Unknown module.');
+  return m;
+}
+
+function needModule(p: Principal, module: string) {
+  if (!atLeast(p.access[module] ?? 'none', 'view')) throw forbidden();
+}
+
+async function jobOr404(db: Db, req: Request) {
+  const id = uuidParam.parse(req.params.id);
+  const job = await getJobRef(db, id);
+  if (!job) throw notFound('No such job.');
+  return job;
+}
+
+const inList = (list: string[]) => sql.join(list.map((v) => sql`${v}`), sql`, `);
+
+export function spineRoutes(db: Db) {
+  const r = Router();
+  const crmView = requireModule('crm', 'view');
+  const crmManage = requireModule('crm', 'manage');
+
+  // ---------- Link review (before /links/:module/:recordId) ----------
+
+  r.get('/link-review/items', crmManage, async (req, res) => {
+    const status = z.enum(['pending', 'resolved', 'dismissed', 'all']).default('pending').parse(req.query.status || undefined);
+    const rows = await db.select().from(matchReviews)
+      .where(and(like(matchReviews.source, `${JOB_LINK_REVIEW_PREFIX}%`), status === 'all' ? undefined : eq(matchReviews.status, status)))
+      .orderBy(desc(matchReviews.createdAt)).limit(500);
+    const candidateIds = [...new Set(rows.flatMap((r) => ((r.details as { candidateIds?: string[] } | null)?.candidateIds ?? [])))];
+    const jobs = candidateIds.length
+      ? ((await db.execute(sql`select p.id, p.name, p.number, c.display_name as customer_name from core.projects p left join core.customers c on c.id = p.customer_id where p.id in (${inList(candidateIds)})`)).rows as Row[])
+      : [];
+    const [counts] = (await db.execute(sql`select count(*) filter (where status = 'pending')::int as pending, count(*) filter (where status = 'resolved')::int as resolved,
+      count(*) filter (where status = 'dismissed')::int as dismissed from core.match_reviews where source like ${`${JOB_LINK_REVIEW_PREFIX}%`}`)).rows as Row[];
+    res.json({
+      items: rows.map((r) => ({ ...r, module: r.source.slice(JOB_LINK_REVIEW_PREFIX.length) })),
+      jobs: jobs.map((j) => ({ id: j.id, name: j.name, number: j.number, customerName: j.customer_name })),
+      counts,
+    });
+  });
+
+  r.post('/link-review/run', crmManage, async (req, res) => {
+    const counts = await autoLinkJobs(db);
+    await audit(db, req, { module: 'crm', action: 'job_links.auto_link', after: counts });
+    res.json(counts);
+  });
+
+  r.post('/link-review/:id/resolve', crmManage, async (req, res) => {
+    const p = currentPrincipal(req);
+    if (!canSetJobLinks(p)) throw forbidden('Only an admin or a Customers manager can link records to jobs.');
+    const id = uuidParam.parse(req.params.id);
+    const { coreProjectId } = parseBody(z.object({ coreProjectId: z.string().uuid() }), req);
+    const [row] = await db.select().from(matchReviews).where(and(eq(matchReviews.id, id), like(matchReviews.source, `${JOB_LINK_REVIEW_PREFIX}%`)));
+    if (!row) throw notFound();
+    if (row.status !== 'pending') throw conflict('Already handled.');
+    const module = row.source.slice(JOB_LINK_REVIEW_PREFIX.length);
+    if (!isJobLinkModule(module)) throw badRequest('Unknown module.');
+    const change = await setJobLink(db, module, row.sourceRef, coreProjectId, p.userId);
+    await audit(db, req, { module: 'crm', action: 'job_links.set', entity: `${module}_record`, entityId: row.sourceRef, before: change.before, after: change.after });
+    res.json({ ok: true });
+  });
+
+  r.post('/link-review/:id/dismiss', crmManage, async (req, res) => {
+    const p = currentPrincipal(req);
+    const id = uuidParam.parse(req.params.id);
+    const [row] = await db.update(matchReviews).set({ status: 'dismissed', outcome: 'not_a_job', resolvedById: p.userId, resolvedAt: new Date() })
+      .where(and(eq(matchReviews.id, id), eq(matchReviews.status, 'pending'), like(matchReviews.source, `${JOB_LINK_REVIEW_PREFIX}%`))).returning();
+    if (!row) throw notFound();
+    await audit(db, req, { module: 'crm', action: 'job_links.dismissed', entity: 'match_review', entityId: id });
+    res.json({ ok: true });
+  });
+
+  // ---------- One record's job ----------
+
+  r.get('/links/:module/:recordId', async (req, res) => {
+    const p = currentPrincipal(req);
+    const module = moduleParam(req);
+    needModule(p, module);
+    const link = await getJobLink(db, module, String(req.params.recordId));
+    res.json({ ...link, canEdit: canSetJobLinks(p) });
+  });
+
+  r.put('/links/:module/:recordId', async (req, res) => {
+    const p = currentPrincipal(req);
+    const module = moduleParam(req);
+    needModule(p, module);
+    if (!canSetJobLinks(p)) throw forbidden('Only an admin or a Customers manager can link records to jobs.');
+    const { coreProjectId } = parseBody(z.object({ coreProjectId: z.string().uuid().nullable() }), req);
+    const recordId = String(req.params.recordId);
+    const change = await setJobLink(db, module, recordId, coreProjectId, p.userId);
+    await audit(db, req, { module: 'crm', action: 'job_links.set', entity: `${module}_record`, entityId: recordId, before: change.before, after: change.after });
+    res.json(await getJobLink(db, module, recordId));
+  });
+
+  // ---------- The job hub ----------
+
+  r.get('/:id/summary', crmView, async (req, res) => {
+    const id = uuidParam.parse(req.params.id);
+    const summary = await getJobSummary(db, id);
+    if (!summary) throw notFound('No such job.');
+    res.json(summary);
+  });
+
+  r.get('/:id/equipment', crmView, async (req, res) => {
+    needModule(currentPrincipal(req), 'projects');
+    const job = await jobOr404(db, req);
+    const links = await linkedRecords(db, job.id);
+    const ids = links.projects.map((x) => x.id);
+    // Field-safe columns only: no cost, discount or extended cost (plan principle 6).
+    const items = ids.length
+      ? ((await db.execute(sql`select i.id, i.project_id, i.system, i.location, i.item_name, i.brand, i.model_part_sku, i.qty_required, i.qty_ordered,
+          i.qty_from_locker, i.qty_staged, i.qty_installed, i.last_updated_status_1 as status, i.in_bin_ready, i.installed, i.pickup_location_1,
+          i.estimated_arrival_date from projects.items i where i.project_id in (${inList(ids)})
+          and coalesce(i.item_name, '') not like '[Add %' order by i.system nulls last, i.location nulls last, i.item_name`)).rows as Row[])
+      : [];
+    res.json({
+      projects: links.projects,
+      items: items.map((i) => ({
+        id: i.id, projectId: i.project_id, system: i.system, location: i.location, itemName: i.item_name, brand: i.brand, modelPartSku: i.model_part_sku,
+        qtyRequired: i.qty_required, qtyOrdered: i.qty_ordered, qtyFromLocker: i.qty_from_locker, qtyStaged: i.qty_staged, qtyInstalled: i.qty_installed,
+        status: i.status, statusLabel: equipmentStatusLabel(i.status as string | null), staged: i.in_bin_ready, installed: i.installed,
+        pickupLocation: i.pickup_location_1, estimatedArrival: i.estimated_arrival_date,
+      })),
+    });
+  });
+
+  r.get('/:id/time', crmView, async (req, res) => {
+    const p = currentPrincipal(req);
+    needModule(p, 'timeclock');
+    const job = await jobOr404(db, req);
+    const links = await linkedRecords(db, job.id);
+    const ids = links.timeclock.map((x) => x.id);
+    // Admins and Timeclock managers see everyone's entries; others only their own (hours only, never pay).
+    const everyone = p.isAdmin || p.access.timeclock === 'manage';
+    const mine = everyone ? sql`true` : sql`u.core_user_id = ${p.userId}`;
+    const rows = ids.length
+      ? ((await db.execute(sql`select e.id, e.project_id, e.clock_in_time, e.clock_out_time, e.break_minutes, e.location_type, e.notes,
+          coalesce(nullif(u.display_name, ''), trim(u.first_name || ' ' || u.last_name)) as worker
+          from timeclock.time_entries e left join timeclock.users u on u.id = e.user_id
+          where e.project_id in (${inList(ids)}) and ${mine} order by e.clock_in_time desc limit 500`)).rows as Row[])
+      : [];
+    const entries = rows.map((e) => {
+      const start = new Date(String(e.clock_in_time));
+      const end = e.clock_out_time ? new Date(String(e.clock_out_time)) : null;
+      const minutes = end ? Math.max(0, (end.getTime() - start.getTime()) / 60000 - Number(e.break_minutes ?? 0)) : null;
+      return { id: e.id, projectId: e.project_id, worker: e.worker, clockIn: start.toISOString(), clockOut: end?.toISOString() ?? null, hours: minutes === null ? null : Math.round(minutes / 6) / 10, locationType: e.location_type, notes: e.notes };
+    });
+    res.json({ projects: links.timeclock, entries, everyone, totalHours: Math.round(entries.reduce((t, e) => t + (e.hours ?? 0), 0) * 10) / 10 });
+  });
+
+  r.get('/:id/packages', crmView, async (req, res) => {
+    needModule(currentPrincipal(req), 'protrack');
+    const job = await jobOr404(db, req);
+    const links = await linkedRecords(db, job.id);
+    const ids = links.projects.map((x) => x.id);
+    const rows = ids.length
+      ? ((await db.execute(sql`select p.id, p.tracking_number, p.carrier, p.name, p.status, p.estimated_delivery, p.actual_delivery, p.delivery_location,
+          p.processed_location, p.po_number, array_agg(distinct coalesce(i.item_name, '')) as items
+          from projects.package_item_links l join projects.items i on i.id = l.project_item_id join protrack.packages p on p.id = l.package_id
+          where i.project_id in (${inList(ids)}) group by p.id order by p.created_at desc`)).rows as Row[])
+      : [];
+    res.json({
+      packages: rows.map((p) => ({
+        id: p.id, trackingNumber: p.tracking_number, carrier: p.carrier, name: p.name, status: p.status, estimatedDelivery: p.estimated_delivery,
+        actualDelivery: p.actual_delivery, deliveryLocation: p.delivery_location, processedLocation: p.processed_location, poNumber: p.po_number,
+        items: (p.items as string[]).filter(Boolean),
+      })),
+    });
+  });
+
+  r.get('/:id/documents', crmView, async (req, res) => {
+    const p = currentPrincipal(req);
+    const job = await jobOr404(db, req);
+    const sign = atLeast(p.access.sign ?? 'none', 'view');
+    const intake = atLeast(p.access.intake ?? 'none', 'view');
+    const [docs, intakes] = await Promise.all([
+      sign && job.customerId
+        ? db.execute(sql`select id, title, status, sent_at, completed_at, updated_at from sign.documents where customer_id = ${job.customerId} and deleted_at is null order by updated_at desc limit 100`)
+        : null,
+      intake && job.customerId
+        ? db.execute(sql`select id, name, updated_at from intake.intakes where customer_id = ${job.customerId} order by updated_at desc limit 100`)
+        : null,
+    ]);
+    res.json({
+      sign: sign ? ((docs?.rows ?? []) as Row[]).map((d) => ({ id: d.id, title: d.title, status: d.status, sentAt: d.sent_at, completedAt: d.completed_at, updatedAt: d.updated_at })) : null,
+      intakes: intake ? ((intakes?.rows ?? []) as Row[]).map((i) => ({ id: i.id, name: i.name, updatedAt: i.updated_at })) : null,
+    });
+  });
+
+  return r;
+}

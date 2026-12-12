@@ -15,7 +15,9 @@ import {
   index,
   uniqueIndex,
   jsonb,
+  uuid,
 } from "drizzle-orm/pg-core";
+import { projects as coreProjects } from "./core";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -83,9 +85,12 @@ export const projects = pgTable("projects", {
   dtoolsProjectId: varchar("dtools_project_id", { length: 255 }),
   dtoolsProjectNumber: varchar("dtools_project_number", { length: 50 }),
   dtoolsLastSyncAt: timestamp("dtools_last_sync_at"),
+  // The job this materials list belongs to (plan 5.1, SPN-001): the CRM project from D-Tools.
+  coreProjectId: uuid("core_project_id").references(() => coreProjects.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 }, (table) => [
+  index("projects_core_project_idx").on(table.coreProjectId),
   // A D-Tools project may only be imported once.  Keeping this constraint in
   // the database (rather than relying on a read-before-write check) also
   // protects imports when more than one application process is running.
@@ -202,6 +207,12 @@ export const items = pgTable(
     qtyRequired: integer("qty_required").default(0),
     qtyOrdered: integer("qty_ordered").default(0),
     qtyFromLocker: integer("qty_from_locker").default(0),
+    // Partial staging and installation (plan 5.1, SPN-041). Null = not counted yet (the Yes/No flags
+    // in_bin_ready / installed still apply). Only a person (not a bot token) may change them.
+    qtyStaged: integer("qty_staged"),
+    qtyInstalled: integer("qty_installed"),
+    // The D-Tools line this row came from, so a re-import merges instead of duplicating (SPN-050).
+    dtoolsItemId: varchar("dtools_item_id", { length: 100 }),
     
     // Pickup locations
     pickupLocation1: varchar("pickup_location_1", { length: 255 }),
@@ -467,6 +478,32 @@ export const insertDToolsImportSettingSchema = createInsertSchema(dtoolsImportSe
 export type DToolsImportSetting = typeof dtoolsImportSettings.$inferSelect;
 export type DToolsImportBaseline = typeof dtoolsImportBaseline.$inferSelect;
 export type DToolsImportRun = typeof dtoolsImportRuns.$inferSelect;
+
+// ============= D-TOOLS DIFFERENCE REPORTS (plan 5.1, SPN-050) =============
+// One row per D-Tools merge of a job's equipment lines: what was missing, extra or changed, units vs rows,
+// what the merge changed by itself, and whether a person has reconciled the rest. Purchasing (plan 5.4)
+// requires the latest report to be reconciled.
+export const dtoolsDiffReports = pgTable(
+  "dtools_diff_reports",
+  {
+    id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+    projectId: varchar("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    dtoolsProjectId: varchar("dtools_project_id", { length: 255 }),
+    trigger: varchar("trigger", { length: 30 }).notNull(), // import | merge
+    summary: jsonb("summary").notNull(),
+    lines: jsonb("lines").notNull(),
+    /** Hash of the differences a person must look at; an unchanged signature keeps an earlier reconcile. */
+    signature: varchar("signature", { length: 64 }).notNull(),
+    needsReview: integer("needs_review").notNull().default(0),
+    reconciledAt: timestamp("reconciled_at", { withTimezone: true }),
+    reconciledById: varchar("reconciled_by_id"),
+    reconciledByName: varchar("reconciled_by_name", { length: 255 }),
+    createdById: varchar("created_by_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("dtools_diff_reports_project_idx").on(table.projectId, table.createdAt)],
+);
+export type DToolsDiffReport = typeof dtoolsDiffReports.$inferSelect;
 
 // ============= EXTENDED TYPES FOR FRONTEND =============
 export type ProjectWithStats = Project & {

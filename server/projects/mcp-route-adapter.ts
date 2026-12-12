@@ -3,8 +3,9 @@ import { randomUUID } from "node:crypto";
 import { Readable, Writable } from "node:stream";
 import { INVALID_PICKUP_LOCATION_CODE } from "@shared/projects/pickup-locations";
 import { DTOOLS_NOT_LINKED_CODE, DTOOLS_SCOPE_LOCKED_CODE } from "@shared/projects/dtools-scope-rules";
+import { HUMAN_REQUIRED_CODE } from "@shared/projects/equipment-status";
 
-const PASSTHROUGH_CODES = new Set<unknown>([INVALID_PICKUP_LOCATION_CODE, DTOOLS_SCOPE_LOCKED_CODE, DTOOLS_NOT_LINKED_CODE]);
+const PASSTHROUGH_CODES = new Set<unknown>([INVALID_PICKUP_LOCATION_CODE, DTOOLS_SCOPE_LOCKED_CODE, DTOOLS_NOT_LINKED_CODE, HUMAN_REQUIRED_CODE]);
 
 export const MCP_FILE_LIMIT = 5 * 1024 * 1024;
 export type McpUpload = { fileName: string; mimeType: string; buffer: Buffer };
@@ -103,7 +104,7 @@ export function routeOperation(app: Express, method: string, path: string) {
             // Pickup-location and D-Tools scope rule messages are safe,
             // caller-actionable text, so they are passed through; all other
             // failures stay generic.
-            const passMessage = status === 400 && PASSTHROUGH_CODES.has((value as any)?.code) &&
+            const passMessage = (status === 400 || status === 403) && PASSTHROUGH_CODES.has((value as any)?.code) &&
               typeof (value as any).message === "string" ? `: ${(value as any).message}` : "";
             fail(`Application operation rejected (HTTP ${status})${passMessage}`); res.destroy();
           }

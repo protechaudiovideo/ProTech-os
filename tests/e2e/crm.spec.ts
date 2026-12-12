@@ -27,8 +27,10 @@ test('view-only staff can browse imported customers and projects but not change 
   await expect(page.getByText('Jane Smith')).toBeVisible();
   await expect(page.getByTestId('button-edit-customer')).toHaveCount(0);
   await page.getByText('P-2001 · Theater').click();
-  await expect(page.getByTestId('text-page-title')).toHaveText('P-2001 · Theater');
-  await expect(page.getByText('$25,499.99')).toBeVisible();
+  // The D-Tools project page is the job hub (SPN-012): plain title, and no price for field roles.
+  await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
+  await expect(page.getByTestId('link-job-customer')).toHaveText('Smith Residence');
+  await expect(page.getByText('$25,499.99')).toHaveCount(0);
   // Costs are for Customers "manage" only.
   await page.getByTestId('tab-crm-products').click();
   await expect(page.getByText('Sonos AMP')).toBeVisible();

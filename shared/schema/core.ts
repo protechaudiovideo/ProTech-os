@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   index,
   date,
+  doublePrecision,
 } from 'drizzle-orm/pg-core';
 
 export const core = pgSchema('core');
@@ -329,6 +330,23 @@ export const products = core.table(
     isActive: boolean('is_active').notNull().default(true),
     upc: text('upc'),
     imageUrl: text('image_url'),
+    // Rack fields (plan 5.1 "one product catalog", SPN-020). Kept in ProTech OS: the D-Tools sync never writes
+    // them. Prefilled from Rack Builder's device list where manufacturer + model match.
+    rackUnits: doublePrecision('rack_units'),
+    depthIn: doublePrecision('depth_in'),
+    /** 'full' | 'half' rack width */
+    rackWidth: text('rack_width'),
+    watts: doublePrecision('watts'),
+    weightLb: doublePrecision('weight_lb'),
+    poeBudgetW: doublePrecision('poe_budget_w'),
+    poeDrawW: doublePrecision('poe_draw_w'),
+    networkPorts: integer('network_ports'),
+    outletCount: integer('outlet_count'),
+    btuOverride: doublePrecision('btu_override'),
+    rackMountable: boolean('rack_mountable'),
+    /** Where the rack fields came from: 'rackbuilder' (prefill) or 'manual' (edited in ProTech OS). */
+    rackFieldsSource: text('rack_fields_source'),
+    rackFieldsUpdatedAt: timestamp('rack_fields_updated_at', { withTimezone: true }),
     dtoolsModifiedAt: timestamp('dtools_modified_at', { withTimezone: true }),
     dtoolsSyncedAt: timestamp('dtools_synced_at', { withTimezone: true }),
     createdAt: createdAt(),
@@ -407,6 +425,19 @@ export const customerLinks = core.table('customer_links', {
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
   createdById: uuid('created_by_id'),
   createdAt: createdAt(),
+});
+
+// ---------- Business rules (plan 4.2, SPN-030) ----------
+
+/**
+ * One row per section of the business rules (labor rates, payment terms, ship-to, ...). The value is
+ * typed and validated by shared/business-rules.ts; a missing row means the section uses its default.
+ */
+export const businessRules = core.table('business_rules', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedById: uuid('updated_by_id'),
+  updatedAt: updatedAt(),
 });
 
 // ---------- Audit ----------
@@ -513,3 +544,4 @@ export type MatchReview = typeof matchReviews.$inferSelect;
 export type FileRecord = typeof files.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
 export type ApiToken = typeof apiTokens.$inferSelect;
+export type BusinessRuleRow = typeof businessRules.$inferSelect;

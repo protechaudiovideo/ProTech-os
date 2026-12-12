@@ -1,3 +1,4 @@
+import { JobLink } from "@/components/job-link";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useForm, useFieldArray, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -796,6 +797,9 @@ export default function ProjectBuilder() {
           </a>
         </div>
       )}
+
+      {/* SPN-005: the job a saved design belongs to. */}
+      {currentConfigId && <JobLink module="origin" recordId={currentConfigId} />}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start">
         <div className="xl:col-span-7 space-y-2.5 min-w-0">

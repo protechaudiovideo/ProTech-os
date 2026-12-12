@@ -1,3 +1,4 @@
+import { availabilityFor } from "./availability";
 import express, { type Express, type Request, type Response, type NextFunction } from "express4";
 import { createServer, type Server } from "http";
 import { randomBytes } from "crypto";
@@ -945,6 +946,13 @@ export async function registerRoutes(
     }
     
     res.json(items);
+  });
+
+  // SPN-060: availability by product, counting stock in project folders and stock promised to jobs.
+  app.get("/api/availability", requireAuth, async (req, res) => {
+    const query = String(req.query.q ?? "").trim();
+    if (query.length < 2) return res.status(400).json({ message: "Type at least 2 characters" });
+    res.json(await availabilityFor(query.slice(0, 100)));
   });
 
   app.get("/api/items/search", requireAuth, async (req, res) => {
