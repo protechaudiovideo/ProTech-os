@@ -211,7 +211,7 @@ export function purchasingRoutes(db: Db) {
     const b = parseBody(z.object({ requestIds: z.array(z.string().uuid()).min(1).max(200), shipTo: z.enum(['primary', 'site']).optional() }), req);
     const orders = await prepareOrders(db, b, actorOf(p));
     await audit(db, req, { module: 'purchasing', action: 'orders.prepared', after: { requestIds: b.requestIds, orders: orders.map((o) => o.id) } });
-    res.status(201).json({ orders: orders.map((o) => orderView(p, o)) });
+    res.status(201).json({ orders: await Promise.all(orders.map(async (o) => orderView(p, o, await orderLines(db, o.id)))) });
   });
 
   r.get('/orders', view, async (req, res) => {
@@ -272,14 +272,14 @@ export function purchasingRoutes(db: Db) {
     const b = parseBody(z.object({ note: z.string().trim().max(1000).optional() }), req);
     const row = await cancelOrder(db, uuidParam.parse(req.params.id), actorOf(p), b.note ?? null);
     await audit(db, req, { module: 'purchasing', action: 'order.cancelled', entity: 'purchase_order', entityId: row.id });
-    res.json(orderView(p, row));
+    res.json(orderView(p, row, await orderLines(db, row.id)));
   });
 
   r.post('/orders/:id/retry', edit, async (req, res) => {
     const p = currentPrincipal(req);
     const row = await retryOrder(db, uuidParam.parse(req.params.id), actorOf(p));
     await audit(db, req, { module: 'purchasing', action: 'order.retried', entity: 'purchase_order', entityId: row.id });
-    res.json(orderView(p, row));
+    res.json(orderView(p, row, await orderLines(db, row.id)));
   });
 
   r.post('/orders/:id/ship-to', edit, async (req, res) => {
@@ -287,7 +287,7 @@ export function purchasingRoutes(db: Db) {
     const b = parseBody(z.object({ kind: z.enum(['primary', 'site']) }), req);
     const row = await changeShipTo(db, uuidParam.parse(req.params.id), b.kind, actorOf(p));
     await audit(db, req, { module: 'purchasing', action: 'order.ship_to', entity: 'purchase_order', entityId: row.id, after: b });
-    res.json(orderView(p, row));
+    res.json(orderView(p, row, await orderLines(db, row.id)));
   });
 
   r.post('/orders/:id/receive', edit, async (req, res) => {
@@ -305,14 +305,14 @@ export function purchasingRoutes(db: Db) {
     const b = parseBody(z.object({ note: z.string().trim().max(1000).optional() }), req);
     const row = await resolveMismatches(db, uuidParam.parse(req.params.id), actorOf(p), b.note ?? null);
     await audit(db, req, { module: 'purchasing', action: 'order.differences_accepted', entity: 'purchase_order', entityId: row.id, after: b });
-    res.json(orderView(p, row));
+    res.json(orderView(p, row, await orderLines(db, row.id)));
   });
 
   r.post('/orders/:id/date-checked', edit, async (req, res) => {
     const p = currentPrincipal(req);
     const row = await clearDateMoved(db, uuidParam.parse(req.params.id), p.name);
     if (!row) throw notFound();
-    res.json(orderView(p, row));
+    res.json(orderView(p, row, await orderLines(db, row.id)));
   });
 
   r.post('/orders/:id/tracking', edit, async (req, res) => {

@@ -1,0 +1,9 @@
+{
+  "note": "Made-up example in the style of an Origin Acoustics dealer portal confirmation.",
+  "email": {
+    "from": "Origin Acoustics <sales@originacoustics.com>",
+    "subject": "Origin Acoustics Sales Order SO376660",
+    "text": "Thank you for your purchase.\nSales Order #SO376660\nCustomer Reference: Park Residence\nD65 Director Series 6.5\" In-Ceiling x 4\nTotal: $1,316.00\n"
+  },
+  "expect": { "vendor": "Origin Acoustics", "kind": "confirmation", "orderNumbers": ["SO376660"], "totalCents": 131600, "poName": "Park Residence" }
+}

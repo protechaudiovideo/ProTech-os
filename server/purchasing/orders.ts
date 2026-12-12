@@ -19,7 +19,9 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/http';
 import { notify } from '../platform/notifications';
 import { getBusinessRules } from '../rules/store';
 import { blockingGates, firstNameOf, getPurchasingSettings, loadJob, todayLocal, type JobContext } from './context';
-import { freeStock, timingFor } from './shortage';
+import { freeStock, pendingByLine, timingFor, UNPLACED_ORDER_STATUSES } from './shortage';
+
+const UNPLACED: readonly string[] = UNPLACED_ORDER_STATUSES;
 import { paymentNoteFor, poNameFor, shipToFor, vendorDef } from './vendors';
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -185,11 +187,23 @@ export async function evaluateApproval(db: Db, order: PurchaseOrder, lines: Purc
     const job = await loadJob(db, order.projectId);
     if (!job) reasons.push('The job no longer exists.');
     else reasons.push(...blockingGates(job));
-    // Inventory check: nothing quoted should be bought while free stock covers it.
+    // Inventory check, now: buy only what free stock and other open orders don't already cover.
     const stock = await freeStock(db, quoted.flatMap((l) => [l.itemName, l.partNumber ?? '']));
+    const itemIds = quoted.map((l) => l.projectItemId).filter((x): x is string => !!x);
+    const pending = await pendingByLine(db, itemIds);
+    const rows = itemIds.length ? await db.select().from(projectItems).where(inArray(projectItems.id, itemIds)) : [];
     for (const l of quoted) {
+      const item = rows.find((r) => r.id === l.projectItemId);
+      if (!item) { reasons.push(`${l.itemName} is no longer on the job's equipment list.`); continue; }
       const free = Math.max(stock.get(norm(l.itemName)) ?? 0, stock.get(norm(l.partNumber)) ?? 0);
-      if (free >= l.quantity) reasons.push(`${l.itemName} is in stock (${free} free): pull it from inventory instead.`);
+      const need = Math.max(0, Number(item.qtyRequired ?? 0) - Number(item.qtyOrdered ?? 0) - Number(item.qtyFromLocker ?? 0));
+      const others = Math.max(0, (pending.get(item.id) ?? 0) - (UNPLACED.includes(order.status) ? l.quantity : 0));
+      const allowed = Math.max(0, need - others - free);
+      if (l.quantity > allowed) {
+        reasons.push(free > 0 && l.quantity <= need - others
+          ? `${l.itemName}: ${free} free in stock now. Order at most ${allowed}, and pull the rest from inventory.`
+          : `${l.itemName}: ${l.quantity} on this order but the job needs ${Math.max(0, need - others)} more.`);
+      }
     }
   }
   const unquoted = lines.filter((l) => !l.quoted);

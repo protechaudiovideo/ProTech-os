@@ -1,0 +1,9 @@
+{
+  "note": "Made-up example in the style of a Tri-State LVS order acknowledgement.",
+  "email": {
+    "from": "Tri-State LVS <sales@tristatelvs.com>",
+    "subject": "Order Acknowledgement W126208",
+    "text": "Thank you for your order.\nOrder # W126208\nPO: Smith Residence\nUBIQUITI U7-PRO Access Point  Qty 2  In stock\nOrder Total: $378.00\n"
+  },
+  "expect": { "vendor": "Tri-State", "kind": "confirmation", "orderNumbers": ["W126208"], "totalCents": 37800 }
+}
