@@ -27,6 +27,7 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Purchasing and the GrokBot connector (plan 5.4) | [purchasing.md](purchasing.md) | PUR | 51 | 7 | 0 |
 | Today, approvals inbox, notifications, search (plan 5.2) | [today-inbox.md](today-inbox.md) | TOD | 37 | 4 | 2 |
 | Money, service desk and closeout (plan 5.7, 5.8, closeout in 5.3) | [money-service.md](money-service.md) | MNY, SVC | 51 | 4 | 0 |
-| **Total** | | | **1,280** | | **122** |
+| Proposals toward replacing D-Tools (plan 5.9, D-36) | [proposals-dtools-replacement.md](proposals-dtools-replacement.md) | FLD (100+) | 25 | 2 | 0 |
+| **Total** | | | **1,305** | | **122** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.

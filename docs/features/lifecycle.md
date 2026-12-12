@@ -98,4 +98,4 @@ Nothing here sends, orders or pays anything. Client messages are prepared only; 
 - The 24-hour confirmation is skipped when Auto SMS already sent a confirmation to the same phone in the 48 hours before, so clients never get two. Leave that kind off if Auto SMS already confirms project calendar events.
 - Install start is taken as 9:00 Eastern for the 24-hour text. Times are Eastern.
 - "Start site intake" from a lead: open the lead's customer and use the button there.
-- ProTech OS change orders are separate from Fieldline's (Proposals) change orders, which stay as they are.
+- ProTech OS change orders are separate from Fieldline's (Proposals) change orders, which stay as they are. Since plan 5.9 (FLD-123), a change order can be turned into a change-order proposal on the same job (**Make a change-order proposal** on its card, for people who edit proposals). The "Proposal" stage is also done while a ProTech OS proposal is in progress for the job (FLD-115).
