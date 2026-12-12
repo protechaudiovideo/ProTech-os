@@ -38,6 +38,7 @@ import { catalogRoutes } from './spine/catalog';
 import { businessRulesRoutes } from './rules/routes';
 import { calendarRoutes, integrationAdminRoutes, integrationWebhookRoutes } from './integrations/routes';
 import { lifecycleRoutes } from './lifecycle';
+import { neededRoutes, purchasingRoutes, purchasingWebhookRoutes } from './purchasing';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -77,6 +78,8 @@ export function createApp(db: Db) {
   app.use('/api/webhooks/autosms', autosmsWebhookRoutes(db));
   // JustCall and Fireflies post here (plan 5.12): no login, a shared secret or signature, rate-limited.
   app.use('/api/webhooks', integrationWebhookRoutes(db));
+  // Purchasing (plan 5.4): forwarded vendor emails and tracking updates. No login: a secret setting (off when unset).
+  app.use('/api/purchasing', purchasingWebhookRoutes(db));
   // Phase 6 file move: the export script run in a Replit app's Shell sends that app's files here with a
   // one-time import code (no session, no cookies; docs/datamove.md "Files").
   app.use('/api/import-files', importRoutes(db));
@@ -115,6 +118,8 @@ export function createApp(db: Db) {
   api.use('/missioncontrol', requireUser, missionControlRoutes(db));
   api.use('/balances', requireUser, balancesRoutes(db));
   api.use('/integrations/calendar', requireUser, calendarRoutes(db));
+  // A technician's "flag needed" (Projects edit) sits beside the Purchasing module's own routes.
+  api.use('/purchasing', requireUser, neededRoutes(db), purchasingRoutes(db));
   // Images uploaded in Proposals are stored as /api/assets/<id> inside proposals (Fieldline's paths, kept so
   // its data moves over unchanged): serve those through the Proposals module too.
   api.get('/assets/:id', requireUser, (req, _res, next) => { req.url = `/assets/${encodeURIComponent(req.params.id as string)}`; next(); }, proposalsRoutes());

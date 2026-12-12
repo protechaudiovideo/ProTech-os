@@ -36,6 +36,8 @@ export const MODULES: readonly ModuleDef[] = [
   { key: 'intake', name: 'Intake', description: 'Client and site intake form', icon: 'ClipboardList', phase: 3, source: 'protech-intake-form', group: 'Sales' },
   { key: 'projects', name: 'Projects', description: 'Project materials checklist', icon: 'FolderKanban', phase: 3, source: 'protech-projects', group: 'Delivery' },
   { key: 'inventory', name: 'Inventory', description: 'ProTech stock, locations and audit log', icon: 'Boxes', phase: 3, source: 'protech-inventory', group: 'Delivery' },
+  // Plan 5.4 (D-37): ProTech OS prepares orders, GrokBot places them. Technicians have none (D-39).
+  { key: 'purchasing', name: 'Purchasing', description: 'What to order, prepared orders, GrokBot placing them, tracking and returns', icon: 'ShoppingCart', phase: 8, source: null, group: 'Delivery' },
   { key: 'protrack', name: 'ProTrack', description: 'Incoming packages from vendor and carrier emails', icon: 'Package', phase: 4, source: 'protech-protrack', group: 'Operations' },
   { key: 'autosms', name: 'Auto SMS', description: 'Appointment confirmation texts', icon: 'MessageSquare', phase: 4, source: 'protech-auto-sms', group: 'Operations' },
   { key: 'timeclock', name: 'Timeclock', description: 'Clock in and out, timesheets and payroll', icon: 'Clock', phase: 4, source: 'protech-timeclock', group: 'Operations' },
@@ -73,7 +75,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     permissions: {
       crm: 'edit', proposals: 'edit', sign: 'edit', intake: 'edit', projects: 'manage', inventory: 'edit',
       protrack: 'edit', autosms: 'edit', timeclock: 'edit', missioncontrol: 'none', rackbuilder: 'edit',
-      origin: 'edit', kgear: 'edit', balances: 'none',
+      origin: 'edit', kgear: 'edit', balances: 'none', purchasing: 'edit',
     },
   },
   {
@@ -83,7 +85,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     permissions: {
       crm: 'view', proposals: 'none', sign: 'none', intake: 'edit', projects: 'edit', inventory: 'edit',
       protrack: 'edit', autosms: 'none', timeclock: 'edit', missioncontrol: 'none', rackbuilder: 'view',
-      origin: 'view', kgear: 'edit', balances: 'none',
+      origin: 'view', kgear: 'edit', balances: 'none', purchasing: 'none',
     },
   },
   {
@@ -93,7 +95,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     permissions: {
       crm: 'edit', proposals: 'view', sign: 'edit', intake: 'edit', projects: 'view', inventory: 'view',
       protrack: 'view', autosms: 'edit', timeclock: 'edit', missioncontrol: 'none', rackbuilder: 'none',
-      origin: 'none', kgear: 'none', balances: 'none',
+      origin: 'none', kgear: 'none', balances: 'none', purchasing: 'none',
     },
   },
 ];

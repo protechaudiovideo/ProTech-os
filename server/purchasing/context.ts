@@ -1,0 +1,132 @@
+// What purchasing needs to know about a job (PUR-001..PUR-004): the job is a Projects materials list
+// (projects.projects, where the equipment lines and the install date live), joined to its CRM job and customer
+// when the spine linked it. Also the purchasing settings and dates in ProTech's time zone.
+import { eq, inArray, sql } from 'drizzle-orm';
+import { DEFAULT_PURCHASING_SETTINGS, jobFlags, purchasingSettings, type PurchasingSettingsValue, type ShipToAddress } from '@shared/schema';
+import type { Db } from '../db';
+import { isProjectReconciled } from '../projects/dtools-merge';
+
+export const TIME_ZONE = 'America/New_York';
+
+/** Today as yyyy-mm-dd in ProTech's time zone. */
+export function todayLocal(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/** yyyy-mm-dd ± days. */
+export function addDays(ymd: string, days: number): string {
+  const d = new Date(`${ymd}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+export function daysBetween(from: string, to: string): number {
+  return Math.round((new Date(`${to}T12:00:00Z`).getTime() - new Date(`${from}T12:00:00Z`).getTime()) / 86_400_000);
+}
+
+export function niceDate(ymd: string | null | undefined): string {
+  if (!ymd) return 'no date';
+  return new Date(`${ymd}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+export async function getPurchasingSettings(db: Db): Promise<PurchasingSettingsValue> {
+  const [row] = await db.select().from(purchasingSettings).where(eq(purchasingSettings.id, 'default'));
+  return { ...DEFAULT_PURCHASING_SETTINGS, ...(row?.value ?? {}) };
+}
+
+export interface JobContext {
+  projectId: string;
+  name: string;
+  status: string;
+  /** Install date (the materials list's project date), yyyy-mm-dd. */
+  installDate: string | null;
+  coreProjectId: string | null;
+  jobName: string;
+  customer: { id: string; kind: string; displayName: string; companyName: string | null; firstName: string | null } | null;
+  clientName: string | null;
+  siteAddress: ShipToAddress | null;
+  fromDTools: boolean;
+  accepted: boolean;
+  depositCleared: boolean;
+  depositClearedByName: string | null;
+  /** null when the list did not come from D-Tools (nothing to reconcile). */
+  reconciled: boolean | null;
+  flags: typeof jobFlags.$inferSelect | null;
+}
+
+type Row = Record<string, unknown>;
+
+/** Purchasing's view of one or more materials lists (all active lists when ids is omitted). */
+export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
+  if (ids && !ids.length) return [];
+  const where = ids ? sql`p.id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : sql`coalesce(p.status, 'Active') not in ('Archived', 'Completed', 'Complete')`;
+  const rows = (await db.execute(sql`
+    select p.id, p.name, p.status, to_char(p.project_date, 'YYYY-MM-DD') as project_date, p.client_name, p.site_address, p.dtools_project_id, p.core_project_id,
+      cp.name as core_name, cp.dtools_id as core_dtools_id, cp.property_id,
+      c.id as customer_id, c.kind, c.display_name, c.company_name, c.first_name
+    from projects.projects p
+    left join core.projects cp on cp.id = p.core_project_id
+    left join core.customers c on c.id = cp.customer_id
+    where ${where}
+    order by p.project_date asc nulls last, p.name asc`)).rows as Row[];
+  if (!rows.length) return [];
+  const flags = await db.select().from(jobFlags).where(inArray(jobFlags.projectId, rows.map((r) => String(r.id))));
+  const out: JobContext[] = [];
+  for (const r of rows) {
+    const projectId = String(r.id);
+    const f = flags.find((x) => x.projectId === projectId) ?? null;
+    const fromDTools = !!r.dtools_project_id || !!r.core_dtools_id;
+    const customerId = r.customer_id ? String(r.customer_id) : null;
+    let siteAddress: ShipToAddress | null = null;
+    if (customerId) {
+      const where2 = r.property_id ? sql`id = ${String(r.property_id)}` : sql`customer_id = ${customerId}`;
+      const [a] = (await db.execute(sql`select * from core.properties where ${where2} order by is_billing asc, created_at asc limit 1`)).rows as Row[];
+      if (a) siteAddress = { name: String(r.display_name ?? ''), line1: String(a.address1), line2: (a.address2 as string) || undefined, city: String(a.city ?? ''), state: String(a.state ?? ''), postalCode: String(a.postal_code ?? '') };
+    }
+    if (!siteAddress && r.site_address) siteAddress = { name: String(r.client_name ?? r.name), line1: String(r.site_address), city: '', state: '', postalCode: '' };
+    const hasReport = fromDTools || (await db.execute(sql`select 1 from projects.dtools_diff_reports where project_id = ${projectId} limit 1`)).rows.length > 0;
+    out.push({
+      projectId,
+      name: String(r.name),
+      status: String(r.status ?? 'Active'),
+      installDate: r.project_date ? String(r.project_date) : null,
+      coreProjectId: r.core_project_id ? String(r.core_project_id) : null,
+      jobName: String(r.core_name ?? r.name),
+      customer: customerId ? { id: customerId, kind: String(r.kind ?? 'residential'), displayName: String(r.display_name ?? ''), companyName: (r.company_name as string | null) ?? null, firstName: (r.first_name as string | null) ?? null } : null,
+      clientName: (r.client_name as string | null) ?? null,
+      siteAddress,
+      fromDTools,
+      accepted: fromDTools || !!f?.acceptedAt,
+      depositCleared: !!f?.depositClearedAt,
+      depositClearedByName: f?.depositClearedByName ?? null,
+      reconciled: hasReport ? await isProjectReconciled(projectId, db as never) : null,
+      flags: f,
+    });
+  }
+  return out;
+}
+
+export async function loadJob(db: Db, projectId: string): Promise<JobContext | null> {
+  return (await loadJobs(db, [projectId]))[0] ?? null;
+}
+
+/** First name for "{FirstName}'s House": the customer's, else the first word of the client name. */
+export function firstNameOf(job: JobContext): string | null {
+  return job.customer?.firstName || (job.customer?.displayName ?? job.clientName ?? '').trim().split(/\s+/)[0] || null;
+}
+
+/** The job gates for purchasing its quoted lines (plan 5.4 step 4; D-41 buy-out rules). */
+export function jobGates(job: JobContext): Array<{ key: 'accepted' | 'deposit' | 'reconciled'; ok: boolean; label: string }> {
+  return [
+    { key: 'accepted', ok: job.accepted, label: job.accepted ? 'Project accepted' : 'Project not marked accepted' },
+    { key: 'deposit', ok: job.depositCleared, label: job.depositCleared ? 'Deposit cleared' : 'Deposit not cleared yet' },
+    {
+      key: 'reconciled', ok: job.reconciled !== false,
+      label: job.reconciled === null ? 'Not from D-Tools (nothing to reconcile)' : job.reconciled ? 'Equipment list reconciled with D-Tools' : 'Equipment list not reconciled with D-Tools',
+    },
+  ];
+}
+
+export function blockingGates(job: JobContext): string[] {
+  return jobGates(job).filter((g) => !g.ok).map((g) => g.label);
+}

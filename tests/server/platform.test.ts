@@ -151,7 +151,7 @@ describe('bot access (MCP and REST mirror)', () => {
     const { token } = await makeToken(['core:read']);
     const res = await request(app).post('/api/agent/tools/core_list_modules').set('Authorization', `Bearer ${token}`).send({});
     expect(res.status).toBe(200);
-    expect(res.body.result.length).toBe(14);
+    expect(res.body.result.length).toBe(15);
   });
 
   it('tokens cannot reach admin routes, and revoked tokens stop working', async () => {

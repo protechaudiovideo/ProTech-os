@@ -8,13 +8,12 @@ import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert, ClipboardList, ExternalLink, Server } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useToast } from '@/hooks/use-toast';
-import { post } from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/hooks/use-auth';
-import { ApiError } from '@/lib/api';
+import { ApiError, post } from '@/lib/api';
+import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { JOB_LINK_LABELS, type JobLinkModule } from '@shared/job-links';
 import { NotFoundPage, PageHeader } from '../main';
@@ -200,7 +199,37 @@ function Reconciled({ r }: { r?: Summary['equipment'] }) {
 
 const qty = (v: number | null | undefined) => (v == null ? '—' : String(v));
 
+/**
+ * "Needed" on a job line (PUR-006): anyone with Projects edit, technicians included, flags an item to buy. It waits on
+ * Purchasing → To order for Mike or Ben (technicians have no purchasing, D-39). No prices are shown or sent.
+ */
+function FlagNeeded({ itemId, name }: { itemId: string; name: string }) {
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button" disabled={busy} className="mt-1 text-xs font-medium text-primary hover:underline disabled:opacity-50" data-testid={`button-flag-needed-${itemId}`}
+      aria-label={`Flag ${name} as needed`}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const out = await post<{ message: string }>('/api/purchasing/needed', { projectItemId: itemId });
+          toast({ title: out.message });
+        } catch (err) {
+          toast({ title: 'Not flagged', description: err instanceof ApiError ? err.message : 'Something went wrong.', variant: 'destructive' });
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      Flag as needed
+    </button>
+  );
+}
+
 function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['equipment'] }) {
+  const { user } = useAuth();
+  const canFlag = ['edit', 'manage'].includes(String(user?.access.projects ?? 'none'));
   const { data, isLoading } = useQuery<{ projects: Array<{ id: string; name: string }>; items: EquipmentLine[] }>({ queryKey: [`/api/jobs/${id}/equipment`] });
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!data.projects.length) return <EmptyCard text="No materials list is linked to this job yet. Open the list in Projects and link it to this job." />;
@@ -231,6 +260,7 @@ function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['eq
                 <TableCell>
                   <div className="font-medium">{i.itemName || i.modelPartSku || '—'}</div>
                   <div className="text-xs text-muted-foreground">{[i.location, i.system].filter(Boolean).join(' · ')}</div>
+                  {canFlag && <FlagNeeded itemId={i.id} name={i.itemName || i.modelPartSku || 'this item'} />}
                 </TableCell>
                 <TableCell className="text-sm">{i.statusLabel || '—'}</TableCell>
                 <TableCell className="text-right tabular-nums">{qty(i.qtyRequired)}</TableCell>

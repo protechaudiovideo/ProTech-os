@@ -1,0 +1,9 @@
+{
+  "note": "Made-up example in the style of a B&H shipping notice.",
+  "email": {
+    "from": "B&H Photo <orders@bhphotovideo.com>",
+    "subject": "Your B&H Order # 1234567890 Has Shipped",
+    "text": "Good news! Your order has shipped.\nOrder Number: 1234567890\nUPS Tracking Number: 1Z999AA10123456784\nGrand Total: $612.18\n"
+  },
+  "expect": { "vendor": "B&H", "kind": "shipping", "orderNumbers": ["1234567890"], "totalCents": 61218, "tracking": [{ "number": "1Z999AA10123456784", "carrier": "ups" }] }
+}

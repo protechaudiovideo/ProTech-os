@@ -96,6 +96,14 @@
     {
       "path": "/api/jobs/lifecycle-weekly",
       "schedule": "37 13 * * 1"
+    },
+    {
+      "path": "/api/jobs/purchasing-daily",
+      "schedule": "37 10 * * *"
+    },
+    {
+      "path": "/api/jobs/purchasing-payment-run",
+      "schedule": "13 12 16 * *"
     }
   ]
 }

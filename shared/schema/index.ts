@@ -10,3 +10,4 @@ export * from './balances';
 export * from './datamove-files';
 export * from './integrations';
 export * from './lifecycle';
+export * from './purchasing';

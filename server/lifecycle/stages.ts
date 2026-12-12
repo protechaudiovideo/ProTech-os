@@ -52,6 +52,8 @@ export function kickoffState(life: JobLifecycle, racks: Racks): KickoffState[] {
 interface Facts {
   job: JobRef; life: JobLifecycle; summary: JobSummary; readiness: Readiness; racks: Racks; kickoff: KickoffState[];
   intakes: number; bookings: Array<{ id: string; title: string; startsAt: string; status: string }>; dailyReports: number; today: string;
+  /** Purchasing's "deposit cleared" toggle on the job's materials list (one flag for both modules). */
+  depositCleared: boolean;
 }
 
 /** Auto answer for each stage: done + detail, or not done + blockers. null = no data, a person confirms it. */
@@ -71,7 +73,7 @@ function auto(key: StageKey, f: Facts): { done: boolean; detail?: string; blocke
       if (summary.links.proposals.length) return { done: true, detail: 'Proposal accepted (project in Proposals)' };
       if (pastSales) return { done: true, detail: `D-Tools stage: ${[job.dtoolsStageGroup, job.dtoolsStage].filter(Boolean).join(' · ') || job.status}` };
       return null;
-    case 'deposit_cleared': return null;
+    case 'deposit_cleared': return f.depositCleared ? { done: true, detail: 'Deposit marked cleared in Purchasing' } : null;
     case 'reconciled':
       if (summary.equipment.reconciled === true) return { done: true, detail: 'Equipment list matches D-Tools' };
       if (summary.equipment.reconciled === false) return { done: false, blockers: [`${summary.equipment.needsReview} D-Tools difference(s) to review in Projects.`] };
@@ -111,7 +113,9 @@ export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promis
     and event_type = 'project' order by starts_at`)).rows as Row[]).map((b) => ({ id: String(b.id), title: String(b.title), startsAt: new Date(String(b.starts_at)).toISOString(), status: String(b.status) }));
   const [reports] = (await db.execute(sql`select count(*)::int as n from core.daily_reports where job_id = ${jobId}`)).rows as Row[];
   const kickoff = kickoffState(life, racks);
-  const facts: Facts = { job, life, summary: summary!, readiness, racks, kickoff, intakes: Number(intakeRow?.n ?? 0), bookings, dailyReports: Number(reports?.n ?? 0), today: localDate() };
+  const [dep] = (await db.execute(sql`select 1 from purchasing.job_flags jf join projects.projects p on p.id = jf.project_id
+    where p.core_project_id = ${jobId} and jf.deposit_cleared_at is not null limit 1`)).rows as Row[];
+  const facts: Facts = { job, life, summary: summary!, readiness, racks, kickoff, intakes: Number(intakeRow?.n ?? 0), bookings, dailyReports: Number(reports?.n ?? 0), today: localDate(), depositCleared: !!dep };
 
   const kickoffDone = kickoff.every((k) => k.done);
   const readyBlockers = [

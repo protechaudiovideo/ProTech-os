@@ -1,0 +1,9 @@
+{
+  "note": "Made-up example in the style of a SnapAV / ADI web order confirmation.",
+  "email": {
+    "from": "SnapAV Orders <orders@snapav.com>",
+    "subject": "SnapAV Order Confirmation - Web Order 81234567",
+    "text": "Thank you for your order!\nWeb Order Number: 81234567\nPO Name: Smith Residence\nShip To: NextFab, 1800 N American St, Philadelphia PA 19122\n\n1 x WB-800-IPVM-6 WattBox 800 Series  $389.00\n\nSubtotal: $389.00\nShipping: $0.00\nOrder Total: $389.00\n"
+  },
+  "expect": { "vendor": "SnapAV.com", "kind": "confirmation", "orderNumbers": ["81234567"], "totalCents": 38900, "tracking": [], "poName": "Smith Residence" }
+}
