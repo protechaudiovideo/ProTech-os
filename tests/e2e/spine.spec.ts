@@ -40,6 +40,7 @@ test('the job hub shows a linked materials list, and the list links back to its 
   await expect(page.getByText('Sign documents')).toBeVisible();
 
   // Into the module and back: the materials list shows its job.
+  await page.getByTestId('tab-job-equipment').click();
   await page.getByTestId(`link-open-materials-${list.id}`).click();
   await expect(page.getByTestId('link-job')).toHaveText('Job: Theater · Smith Residence');
   await expect(page.getByTestId('button-change-job')).toBeVisible();
@@ -67,18 +68,18 @@ test('an admin edits a business rule and puts it back to the default', async ({ 
   await page.goto('/admin/business-rules');
   await expect(page.getByTestId('text-page-title')).toHaveText('Business rules');
   const labor = page.getByTestId('card-rule-laborRates');
-  await expect(labor.getByText('$295')).toBeVisible();
-  await expect(labor.getByText('$125')).toBeVisible();
+  await expect(labor.getByTestId('rule-value-withAlmanCents')).toHaveText('$295');
+  await expect(labor.getByTestId('rule-value-changeOrderPerTechCents')).toHaveText('$125');
   await expect(page.getByTestId('card-rule-shipTo').getByText('1800 N American St')).toBeVisible();
 
   const card = page.getByTestId('card-rule-cardSplit');
   await card.getByTestId('button-edit-rule-cardSplit').click();
   await card.getByTestId('input-thresholdCents').fill(info.project.name === 'phone' ? '6500' : '6000');
   await card.getByTestId('button-save-rule-cardSplit').click();
-  await expect(card.getByText(info.project.name === 'phone' ? '$6,500' : '$6,000')).toBeVisible();
+  await expect(card.getByTestId('rule-value-thresholdCents')).toHaveText(info.project.name === 'phone' ? '$6,500' : '$6,000');
   await card.getByTestId('button-edit-rule-cardSplit').click();
   await card.getByRole('button', { name: 'Use default' }).click();
-  await expect(card.getByText('$5,000')).toBeVisible();
+  await expect(card.getByTestId('rule-value-thresholdCents')).toHaveText('$5,000');
 });
 
 test('business rules are admin only', async ({ page }) => {
