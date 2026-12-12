@@ -1,0 +1,81 @@
+# Integrations (communications) — feature list
+
+Status: **new** (platform review plan section 5.12, decision D-42). ID prefix **INTG** (the Intake form already uses INT-).
+
+ProTech OS connects to JustCall (calls and texts), Fireflies (meeting transcripts), Google Calendar (jobs, service calls, consultations) and Slack (team notifications). Every connection is **off until its keys are added** in the environment settings (Vercel) **and** its switch is turned on in **Admin → Integrations**. Anything that reaches the outside world (a Slack message, a Google Calendar write) also needs `OUTBOUND_ENABLED=true`; until then it is saved as **held**. Tests use fakes only; nothing in a test calls JustCall, Fireflies, Google or Slack.
+
+## Settings (environment)
+
+| Setting | Used for |
+| --- | --- |
+| `JUSTCALL_WEBHOOK_SECRET` (16+ characters) | The secret part of the JustCall webhook address. |
+| `FIREFLIES_WEBHOOK_SECRET` (16+ characters) | The secret in the Fireflies webhook address, or the key Fireflies signs the body with (`x-hub-signature`). |
+| `FIREFLIES_API_KEY` | Reads a finished meeting's summary and action items (Fireflies GraphQL, read-only). |
+| `GOOGLE_CALENDAR_CREDENTIALS` | A Google service-account key file (the whole JSON). Share each calendar with its `client_email` ("Make changes to events"). |
+| `GOOGLE_CALENDAR_IDS` | Comma-separated calendar ids. The first gets new events; all are checked for conflicts. |
+| `SLACK_BOT_TOKEN` | Slack bot token (`xoxb-…`, scope `chat:write`; invite the bot to each channel). |
+
+Values are never shown, returned by an API, written to the audit log or logged.
+
+## Screens
+
+| Route | File | What it shows |
+| --- | --- | --- |
+| `/admin/integrations` (Admin → Integrations, admins only) | `client/src/pages/admin/integrations.tsx` | One card per connection: name, **Connected** / **Off** badge, the status line ("Off — add `JUSTCALL_WEBHOOK_SECRET` in settings to turn on", "Off — switch it on to start", "Connected"), the on/off switch, a note when sending is held, the webhook address to paste (with the secret shown as a placeholder), the last event and the recent ones. Slack: a channel per notification kind, **Save channels**, **Send a test**. Google Calendar: the calendars checked and **Check an event against the rules**. |
+| `/crm/d-tools` (existing review list) | `client/src/pages/crm/dtools.tsx` (unchanged) | Calls, texts and meetings that matched no customer wait here as "From justcall" / "From fireflies" items; **Add to this customer** files them. |
+
+## Features
+
+| ID | What | Why | Where | Test |
+| --- | --- | --- | --- | --- |
+| INTG-001 | Integrations page lists JustCall, Fireflies, Google Calendar and Slack with status "Off — add <SETTING> in settings to turn on" / "Off — switch it on to start" / "Connected". | Plan 5.12: each connection says plainly why it is off. | `server/integrations/settings.ts` (`INTEGRATIONS`, `statusFor`), `routes.ts` `GET /api/admin/integrations` | server "lists each connection…", e2e `integrations.spec.ts` |
+| INTG-002 | Per-connection on/off switch, stored in `core.integration_settings`, default **off**; changes are audited. | Hard rule: every outside connection defaults off. | `PATCH /api/admin/integrations/:key` | server "lists each connection…", e2e |
+| INTG-003 | A Google key that is not a service-account JSON counts as missing. Admins only (session, not bot tokens). | No half-configured "connected" state. | `missingEnv`, `requireAdmin` | server "a bad Google key…" |
+| INTG-004 | "Sending is held" note when a sending connection is on but `OUTBOUND_ENABLED` is off. | Ben sees why nothing went out. | `statusFor().sendingHeld`, page | server, e2e |
+| INTG-005 | Last event and recent events per connection (`core.integration_events`): one plain line each, no message bodies, no secrets. | "Is it working?" at a glance. | `recordEvent`, `recentEvents` | server (JustCall text summary has no body), e2e |
+| INTG-006 | Webhooks are authenticated (shared secret compared in constant time, or Fireflies' HMAC signature), rate-limited per address (300 a minute), and 404 when their secret is not set. A webhook that arrives while switched off is answered `ignored` and logged, nothing filed. | Same pattern as the Auto SMS ClickSend webhook (A-SMS-02), plus a rate limit. | `integrationWebhookRoutes` | server JustCall "needs the secret…", Fireflies signature test |
+| INTG-010 | JustCall webhook `POST /api/webhooks/justcall/<JUSTCALL_WEBHOOK_SECRET>` for finished calls and texts. Reads API v2 (`{ type, data: { call_info, call_duration, sms_info } }`) and the older flat shape; ignores ringing / in-progress events. | JustCall posts one event per call or text (Team plan or above). | `server/integrations/justcall.ts` `normalizeJustCall` | server "reads the older flat payload…" |
+| INTG-011 | The phone number is matched with the CRM matcher (`normPhone`, last 10 digits; customers' and contacts' phone and mobile). A clear match adds a timeline entry: "Incoming call from (267) 555-0100 (4 min 5 s)", "Outgoing call to …", "Missed call from …" with the agent and the recording link (https only); texts: "Text from …" / "Text sent to …" with the text. | Plan 5.12: calls and texts on the customer timeline. | `handleJustCall`, `timelineEntry`; `server/crm/matching.ts` | server "adds a call…" |
+| INTG-012 | Each call or text id is filed once (`integration_events` unique per provider id, and the timeline's own source key). | Webhooks can repeat. | `claimExternal` | server "adds a call… once" |
+| INTG-013 | Unknown or shared numbers go to the CRM review list, one item per number ("Calls and texts with (610) 555-0199"); once Ben picks the customer, those and later calls go to that customer; "Not a customer, skip it" stops them. | Plan §3 matching: one clear match links, otherwise Ben decides. | `importTimeline` (source `justcall`) | server "sends unknown numbers…" |
+| INTG-014 | Business texts are **not** sent from here: they go out only through Auto SMS (ClickSend, `OUTBOUND_ENABLED`). | No second sending path. | — | — |
+| INTG-020 | Fireflies webhook `POST /api/webhooks/fireflies/<FIREFLIES_WEBHOOK_SECRET>` (or `POST /api/webhooks/fireflies` with `x-hub-signature`) for "Transcription completed". | Replaces the Zapier hop that fired late or twice. | `server/integrations/fireflies.ts` `handleFireflies` | server Fireflies tests |
+| INTG-021 | Reads the meeting from the Fireflies GraphQL API (title, date, duration, attendees, overview, action items, transcript link) with `FIREFLIES_API_KEY`. | The webhook carries only the meeting id. | `fetchTranscript` | server (fake fetch checks the request) |
+| INTG-022 | Files a meeting note on the customer whose email (customer, secondary or contact email) matches an outside attendee; ProTech people (users, `@protechaudiovideo.com`) are never the match. Timeline entry "Meeting notes: <title>" with overview, action items, attendees and transcript link; stored in `core.meeting_notes`. Several or no matching customers → review list. | Plan 5.12. | `handleFireflies`, `meeting_notes` | server "files the meeting note…" |
+| INTG-023 | Action items are parsed per person ("Ben: Send the revised proposal") and kept on the note. `onMeetingActionItems(db, note)` is the hand-off for the approvals inbox (plan 5.2): no inbox API exists yet, so it returns `handed: false`; the inbox work creates one inbox item per action item there and sets `meeting_notes.action_items_handed_at`. | Plan: action items go to the inbox. | `parseActionItems`, `onMeetingActionItems` | server |
+| INTG-024 | Each meeting id is filed once, however often the webhook fires. | Zapier used to re-fire and duplicate notes. | `meeting_notes.meeting_id` unique + `claimExternal` | server "…once per meeting" |
+| INTG-025 | A failed Fireflies read answers 500 and is retried by the next webhook. | Fireflies retries failed deliveries. | `claimExternal` (error rows can be re-claimed) | server "a failed Fireflies read…" |
+| INTG-030 | Calendar rules, without Google: title "Purpose (Topic In Title Case) - Name" (never a generic "Project - Name"); description exactly 3 lines: type / contact name / phone, no email; on-site events use the full address with ZIP; no Google Meet on on-site events. | Skyler's scheduling SOP (Notion "SOP: Scheduling", Ben 2026-10/11). | `shared/integrations/calendar-rules.ts` `validateCalendarEvent()` | server "calendar rules…" |
+| INTG-031 | Projects (installs) Monday–Thursday only (an error if any day is Fri–Sun), 10-hour days (a warning otherwise). | Ben 11/18: "book projects during the Monday through Thursday, make them four ten-hour days". | same | server |
+| INTG-032 | Service calls on Fridays (a warning on Mon–Thu, an error on weekends). | Fridays are Mike's service day. | same | server |
+| INTG-033 | Consultations are 1 hour and preferably 10 AM or later (warnings). | SOP Rule 36 and consultation pattern. | same | server |
+| INTG-034 | Overlap with any event on any listed calendar is an error, listing the clashing events. | "Check all calendars" (S169). | same | server |
+| INTG-035 | Google colour per type: Project 5, Service Call/Setup 10, Meeting/Review 1, Consultation default. | SOP colours. | `colorId` | server |
+| INTG-036 | Slot check `POST /api/integrations/calendar/check` (Customers view): reads every listed Google calendar when connected; otherwise ProTech OS's own data (Auto SMS's stored calendar events and bookings held here), saying so. | Works before Google is connected. | `server/integrations/google-calendar.ts` `checkSlot` | server "checks a slot…", e2e calendar check |
+| INTG-037 | MCP tool `calendar_check_slot` (read-only; token needs `crm:read`, user Customers view): slot free/conflicts plus the rule check when title/description/location are given. Never books. | Plan 5.13: Skyler's validation moves into ProTech OS. | `server/integrations/tools.ts` | server (REST mirror) |
+| INTG-038 | Bookings `POST/PATCH /api/integrations/calendar/bookings` (Customers edit) for jobs, service and consultations, linked to a customer and job. Rule errors and overlaps are refused (400 with every problem); warnings are allowed. Saved as **held** in `core.calendar_bookings` unless writing to Google is allowed. | Booking always passes the rules. | `saveBooking` | server "holds bookings…" |
+| INTG-039 | Writes to Google (create/update, on the first listed calendar) only when the Google Calendar switch is on **and** `OUTBOUND_ENABLED=true`: no guests, no Meet, `sendUpdates=none`, time zone America/New_York, so Google emails nobody (the client is invited by a person after Ben says yes). | Hard rule + SOP Rules 53/56. | `pushToGoogle` | server "writes to Google only…" |
+| INTG-040 | `notifySlack(db, kind, payload)` for `order_shipped`, `payment_received`, `change_order_waiting`, `package_exception`; other modules call it. Never throws. | Plan 5.12 Slack notifications. | `server/integrations/slack.ts` | server Slack tests |
+| INTG-041 | Each kind goes to the channel set on the Integrations page; no channel = not sent. | Ben picks where each goes. | `integration_settings.config.channels` | server, e2e |
+| INTG-042 | Posted only with the token, the switch on, a channel and `OUTBOUND_ENABLED=true`; otherwise "held" (logged, not sent). | Hard rule. | `notifySlack` | server, e2e (test message held) |
+| INTG-043 | Optional `dedupeKey`: the same notification is posted once. | Events can repeat. | `notifySlack` | server |
+| INTG-044 | Slack errors (e.g. `channel_not_found`) are logged on the Integrations page; the token never appears in events or logs. | Visible failures, no leaks. | `notifySlack` | server "records Slack errors…" |
+
+## Data
+
+Migration `migrations/0025_integrations.sql` adds four tables in the `core` schema (`shared/schema/integrations.ts`): `integration_settings`, `integration_events`, `meeting_notes`, `calendar_bookings`. Nothing existing changed.
+
+## Not built yet (next)
+
+- Calling `notifySlack` from Purchasing / ProTrack / invoicing (those modules are being built in parallel; each adds one call).
+- Wiring `onMeetingActionItems` into the approvals inbox once it exists (plan 5.2).
+- Re-sending held bookings to Google once sending is switched on (today: save the booking again), and showing bookings on the job page.
+- Using the Google Calendar service account for Auto SMS's calendar sync (Auto SMS still waits for its own Google connection).
+- Linking a meeting note to a job (today: customer only); updating `meeting_notes.customer_id` when a review-list item is resolved (the timeline entry is filed correctly either way).
+- JustCall's own signature header: the address carries a shared secret instead (works with any JustCall plan).
+
+## Open questions for Ben
+
+1. Should service calls on Monday–Thursday be blocked instead of warned?
+2. Which Slack channel for each kind (e.g. `#orders`, `#payments`, `#project-<client>`)?
+3. Which Google calendars should be listed (work calendar, Mike's, Jules's)?

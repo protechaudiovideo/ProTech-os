@@ -41,6 +41,20 @@ const schema = z.object({
    *  OUTBOUND_ENABLED=true as well; until then answers are held and sent once it is switched on. */
   GROK_WEBHOOK_URL: z.string().optional(),
   GROK_WEBHOOK_KEY: z.string().optional(),
+  // Communications integrations (plan 5.12, docs/features/integrations.md). Each also needs its switch on
+  // the Integrations admin page (default off); anything that reaches the outside world also needs OUTBOUND_ENABLED.
+  /** Shared secret in the JustCall webhook URL (/api/webhooks/justcall/<secret>). */
+  JUSTCALL_WEBHOOK_SECRET: z.string().min(16).optional(),
+  /** Fireflies webhook secret: in the URL (/api/webhooks/fireflies/<secret>) or as the x-hub-signature HMAC key. */
+  FIREFLIES_WEBHOOK_SECRET: z.string().min(16).optional(),
+  /** Fireflies API key, used to read a finished meeting's summary and action items (GraphQL, read-only). */
+  FIREFLIES_API_KEY: z.string().optional(),
+  /** Google service-account key file contents (JSON). The listed calendars must be shared with its client_email. */
+  GOOGLE_CALENDAR_CREDENTIALS: z.string().optional(),
+  /** Comma-separated Google calendar ids: the first gets new events; all are checked for conflicts. */
+  GOOGLE_CALENDAR_IDS: z.string().optional(),
+  /** Slack bot token (xoxb-…) for team notifications; channels are chosen on the Integrations page. */
+  SLACK_BOT_TOKEN: z.string().optional(),
   VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),
   /** Turns on sends to outside services (push). Off unless Ben switches it on (plan §1). */
   OUTBOUND_ENABLED: z.enum(['true', 'false']).default('false'),

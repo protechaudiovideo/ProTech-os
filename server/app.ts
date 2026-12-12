@@ -36,6 +36,7 @@ import { importRoutes } from './datamove/files/import';
 import { spineRoutes } from './spine/routes';
 import { catalogRoutes } from './spine/catalog';
 import { businessRulesRoutes } from './rules/routes';
+import { calendarRoutes, integrationAdminRoutes, integrationWebhookRoutes } from './integrations/routes';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -52,6 +53,7 @@ import './balances/jobs';
 import './spine/jobs';
 import './spine/tools';
 import './rules/tools';
+import './integrations/tools';
 
 export function createApp(db: Db) {
   const app = express();
@@ -72,6 +74,8 @@ export function createApp(db: Db) {
   app.use('/api/jobs', jobRoutes(db));
   // ClickSend posts Auto SMS replies here: no login and no Origin header, so a shared secret in the URL (A-SMS-02).
   app.use('/api/webhooks/autosms', autosmsWebhookRoutes(db));
+  // JustCall and Fireflies post here (plan 5.12): no login, a shared secret or signature, rate-limited.
+  app.use('/api/webhooks', integrationWebhookRoutes(db));
   // Phase 6 file move: the export script run in a Replit app's Shell sends that app's files here with a
   // one-time import code (no session, no cookies; docs/datamove.md "Files").
   app.use('/api/import-files', importRoutes(db));
@@ -91,6 +95,7 @@ export function createApp(db: Db) {
   api.use('/auth', authRoutes(db));
   api.use('/admin/datamove/files', datamoveFileRoutes(db));
   api.use('/admin/datamove', datamoveRoutes(db));
+  api.use('/admin/integrations', integrationAdminRoutes(db));
   api.use('/admin', adminRoutes(db));
   api.use('/notifications', requireUser, notificationRoutes(db));
   api.use('/files', requireUser, fileRoutes(db));
@@ -108,6 +113,7 @@ export function createApp(db: Db) {
   api.use('/autosms', requireUser, autosmsRoutes(db));
   api.use('/missioncontrol', requireUser, missionControlRoutes(db));
   api.use('/balances', requireUser, balancesRoutes(db));
+  api.use('/integrations/calendar', requireUser, calendarRoutes(db));
   // Images uploaded in Proposals are stored as /api/assets/<id> inside proposals (Fieldline's paths, kept so
   // its data moves over unchanged): serve those through the Proposals module too.
   api.get('/assets/:id', requireUser, (req, _res, next) => { req.url = `/assets/${encodeURIComponent(req.params.id as string)}`; next(); }, proposalsRoutes());

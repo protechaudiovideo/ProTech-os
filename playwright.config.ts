@@ -42,6 +42,9 @@ export default defineConfig({
       SNAPAV_USERNAME: 'dealer@protech.test', SNAPAV_PASSWORD: 'fake-portal-pass-1',
       SNAPONE_USERNAME: 'dealer@protech.test', SNAPONE_PASSWORD: 'fake-portal-pass-1',
       ORIGIN_USERNAME: 'dealer@protech.test', ORIGIN_PASSWORD: 'fake-portal-pass-1',
+      // Integrations page: a placeholder Slack token so Slack can show "Connected". OUTBOUND_ENABLED is off, so a
+      // test message is held and Slack is never called.
+      SLACK_BOT_TOKEN: 'xoxb-e2e-placeholder-not-a-token',
     },
   },
 });

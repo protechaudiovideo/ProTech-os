@@ -176,6 +176,13 @@
       "when": 1797049432640,
       "tag": "0024_platform_spine",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797049765786,
+      "tag": "0025_integrations",
+      "breakpoints": true
     }
   ]
 }

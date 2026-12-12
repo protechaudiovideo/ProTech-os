@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Bell, ChevronsUpDown, DatabaseZap, KeyRound, LayoutGrid, LogOut, Monitor, Moon, Scale, Search, Shield, Sun, UserCog, Users,
+  Bell, ChevronsUpDown, DatabaseZap, KeyRound, Plug, LayoutGrid, LogOut, Monitor, Moon, Scale, Search, Shield, Sun, UserCog, Users,
 } from 'lucide-react';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -86,6 +86,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     { href: '/admin/tokens', label: 'Bot tokens', icon: KeyRound },
                     { href: '/admin/data-move', label: 'Data move', icon: DatabaseZap },
                     { href: '/admin/business-rules', label: 'Business rules', icon: Scale },
+                    { href: '/admin/integrations', label: 'Integrations', icon: Plug },
                   ].map((i) => (
                     <SidebarMenuItem key={i.href}>
                       <SidebarMenuButton asChild isActive={location.startsWith(i.href)} tooltip={i.label}>

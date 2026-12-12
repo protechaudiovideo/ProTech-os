@@ -24,7 +24,7 @@ export interface ToolContext {
 export interface ToolDef<S extends ZodRawShape = ZodRawShape> {
   name: string;
   module: string;
-  /** Name prefix when it is not the module key (e.g. `business_rules_get` is a core tool). */
+  /** Name prefix when it is not the module key (e.g. `business_rules_get` is a core tool; `calendar_` tools sit under the Customers permission). */
   prefix?: string;
   access: 'read' | 'write';
   description: string;
