@@ -142,6 +142,8 @@ describe('Timeclock copier', () => {
     expect(await getCompanySettings()).toEqual({
       notifyClockEvents: false, notifyReminders: true, notifyApprovals: true, notifyCalendarDigest: false, notifyDriveAlerts: false,
       clockInReminderTime: '08:30', clockOutReminderTime: '16:45', driveTimeAllowance: 30,
+      // Not in the Replit app: ProTech OS's own setting, on by default (MNY / D-42).
+      requireProjectForJobs: true,
     });
     // Each worker keeps their own drive allowance (payroll reads it); the company value does not overwrite them.
     expect(workers.find((w) => w.username === 'oldadmin')!.driveTimeAllowance).toBe(60);
@@ -200,6 +202,7 @@ describe('Timeclock copier', () => {
       expect(await getCompanySettings()).toEqual({
         notifyClockEvents: true, notifyReminders: true, notifyApprovals: true, notifyCalendarDigest: true, notifyDriveAlerts: true,
         clockInReminderTime: '10:00', clockOutReminderTime: '18:00', driveTimeAllowance: 45,
+        requireProjectForJobs: true,
       });
       const [office] = await db.select().from(tcUsers).where(eq(tcUsers.id, 'tc-office'));
       expect(office!.isActive).toBe(false);
