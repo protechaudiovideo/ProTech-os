@@ -170,7 +170,7 @@ describe('SPN-010..015 job summary and hub tabs', () => {
     expect(s).toMatchObject({
       name: 'Kitchen and theater', number: 'P-68', stage: { label: 'In Progress · Ordering' },
       customer: { id: customer.id, name: 'Emil Smith' }, address: '12 Elm St, Philadelphia, PA 19103',
-      counts: { equipmentLines: 1, timeEntries: 2, packages: 0, signDocuments: 0, intakes: 0, proposals: 0, designs: 0, racks: null },
+      counts: { equipmentLines: 1, timeEntries: 2, packages: 0, signDocuments: 0, intakes: 0, proposals: 0, designs: 0, racks: 0 },
     });
     expect(s!.links.projects).toEqual([{ id: pp!.id, name: 'Materials' }]);
 

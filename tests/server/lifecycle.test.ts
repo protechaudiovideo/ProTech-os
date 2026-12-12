@@ -1,0 +1,513 @@
+// The job lifecycle (docs/features/lifecycle.md, LIF-xxx): stage gates, kickoff and readiness, change orders,
+// daily reports, logins, client messages (off by default, never sent with OUTBOUND_ENABLED off), My day and
+// the bot tools.
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { randomBytes } from 'node:crypto';
+import { and, eq, sql } from 'drizzle-orm';
+import {
+  auditLog, changeOrderItems, clientComms, customers, intakes, jobLogins, lifecyclePurchaseRequests, notifications, projects as coreProjects, properties,
+  smsMessages, timelineEvents,
+} from '@shared/schema';
+import * as P from '@shared/schema/projects';
+import { changeOrderTotals, isCatchAll, lineAmountCents } from '@shared/lifecycle';
+import { resetEnvCache } from '../../server/env';
+import { resetProjectsApp } from '../../server/projects';
+import { getJobSummary } from '../../server/spine/summary';
+import { lineReadiness } from '../../server/lifecycle/readiness';
+import { onOrderOutsideScope, setPurchasingHooks } from '../../server/lifecycle/purchasing-hooks';
+import { setChangeOrderApprovalHandler } from '../../server/lifecycle/approvals';
+import { dispatchComms, prepareComms } from '../../server/lifecycle/comms';
+import { missingDailyReports } from '../../server/lifecycle/daily-reports';
+import { weeklyUnsentChangeOrders } from '../../server/lifecycle/jobs';
+import { addDays, localDate, localTime } from '../../server/lifecycle/store';
+import { resetAutosmsSeed, ensureSeeded, updateSettings } from '../../server/autosms/core';
+import { setClickSendFetch } from '../../server/autosms/clicksend';
+import { setEmailSender } from '../../server/platform/email';
+import { app, createUser, db, loggedIn, resetDb } from './helpers';
+
+const KEY = randomBytes(32).toString('base64');
+beforeAll(() => {
+  process.env.DATA_ENCRYPTION_KEY = KEY;
+  resetEnvCache();
+});
+afterAll(() => {
+  delete process.env.DATA_ENCRYPTION_KEY;
+  resetEnvCache();
+});
+
+let clicksendCalls = 0;
+beforeEach(async () => {
+  await resetDb();
+  resetProjectsApp();
+  resetAutosmsSeed();
+  setPurchasingHooks(null);
+  setChangeOrderApprovalHandler(null);
+  clicksendCalls = 0;
+  setClickSendFetch(async () => { clicksendCalls++; return new Response('{}', { status: 500 }); });
+});
+afterEach(() => {
+  setClickSendFetch(null);
+  setEmailSender(undefined);
+  delete process.env.OUTBOUND_ENABLED;
+  resetEnvCache();
+});
+
+async function people() {
+  const admin = await createUser({ email: 'ben@example.com', role: 'admin', name: 'Ben Admin' });
+  const pm = await createUser({ email: 'mike@example.com', role: 'project_manager', name: 'Mike Manager' });
+  const tech = await createUser({ email: 'jules@example.com', role: 'technician', name: 'Jules Tech' });
+  const tech2 = await createUser({ email: 'alman@example.com', role: 'technician', name: 'Alman Tech' });
+  await createUser({ email: 'val@example.com', role: 'virtual_assistant', name: 'Val Assistant' });
+  return {
+    admin, pm, tech, tech2,
+    ben: await loggedIn('ben@example.com'), mike: await loggedIn('mike@example.com'), jules: await loggedIn('jules@example.com'),
+    alman: await loggedIn('alman@example.com'), val: await loggedIn('val@example.com'),
+  };
+}
+
+/** A customer, a job, and a materials list linked to it. */
+async function job(lines: Array<{ name: string; qty: number; status?: string; staged?: boolean; ordered?: number }> = []) {
+  const [c] = await db.insert(customers).values({ displayName: 'Emil Smith', firstName: 'Emil', email: 'emil@example.com', mobile: '(215) 555-0101' }).returning();
+  await db.insert(properties).values({ customerId: c!.id, address1: '12 Elm St', city: 'Philadelphia', state: 'PA', postalCode: '19103' });
+  const [j] = await db.insert(coreProjects).values({ customerId: c!.id, name: 'Kitchen and theater', number: 'P-68', dtoolsId: 'dt-68', dtoolsStageGroup: 'In Progress', dtoolsStage: 'Ordering' }).returning();
+  const [list] = await db.insert(P.projects).values({ name: 'Kitchen list', coreProjectId: j!.id }).returning();
+  const items = [];
+  for (const l of lines) {
+    const [i] = await db.insert(P.items).values({ projectId: list!.id, itemName: l.name, qtyRequired: l.qty, qtyOrdered: l.ordered ?? null, lastUpdatedStatus1: l.status ?? 'Not Ordered', inBinReady: l.staged ? 'Yes' : 'No' }).returning();
+    items.push(i!);
+  }
+  return { customer: c!, job: j!, list: list!, items };
+}
+
+async function token(ben: Awaited<ReturnType<typeof loggedIn>>, userId: string, scopes: string[]) {
+  const res = await ben.post('/api/admin/tokens').send({ name: 'GrokBot', userId, scopes });
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return res.body.token as string;
+}
+
+async function mcpCall(t: string, name: string, args: Record<string, unknown> = {}) {
+  const res = await request(app).post('/mcp').set('Authorization', `Bearer ${t}`).set('Accept', 'application/json, text/event-stream')
+    .send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const text = String(res.body.result?.content?.[0]?.text ?? res.body.error?.message ?? '');
+  return { isError: res.body.result?.isError === true || !!res.body.error, text, json: (() => { try { return JSON.parse(text); } catch { return undefined; } })() };
+}
+
+const stage = (body: { stages: Array<{ key: string; done: boolean; how: string | null; blockers: string[]; canConfirm: boolean }> }, key: string) => body.stages.find((s) => s.key === key)!;
+
+describe('LIF-001..006 stage gates', () => {
+  it('works stages out from module data, lists what is blocking, and only lets a project manager confirm the manual ones', async () => {
+    const { mike, jules, ben } = await people();
+    const { job: j } = await job([{ name: 'Sonos Amp', qty: 2, status: 'Not Ordered' }]);
+    let res = await mike.get(`/api/lifecycle/jobs/${j.id}`);
+    expect(res.status).toBe(200);
+    expect(stage(res.body, 'lead')).toMatchObject({ done: true, how: 'auto' });
+    expect(stage(res.body, 'proposal')).toMatchObject({ done: true }); // a D-Tools project
+    expect(stage(res.body, 'accepted')).toMatchObject({ done: true }); // D-Tools "In Progress"
+    expect(res.body.current.key).toBe('intake');
+    expect(res.body.blocking.join(' ')).toContain('No site intake yet');
+    expect(res.body.permissions).toMatchObject({ runsJobs: true, field: true });
+
+    // Start site intake from the job (LIF-010): the intake gets the customer and the job.
+    res = await mike.post(`/api/lifecycle/jobs/${j.id}/intake`).send({});
+    expect(res.status).toBe(201);
+    const [intake] = await db.select().from(intakes).where(eq(intakes.id, res.body.id));
+    expect(intake).toMatchObject({ coreProjectId: j.id, customerId: j.customerId });
+    res = await mike.get(`/api/lifecycle/jobs/${j.id}`);
+    expect(stage(res.body, 'intake').done).toBe(true);
+    expect(res.body.current.key).toBe('deposit_cleared');
+
+    // A technician cannot confirm; reconciled cannot be confirmed by hand.
+    expect((await jules.post(`/api/lifecycle/jobs/${j.id}/stages/deposit_cleared/confirm`).send({})).status).toBe(403);
+    expect((await mike.post(`/api/lifecycle/jobs/${j.id}/stages/reconciled/confirm`).send({})).status).toBe(400);
+    res = await mike.post(`/api/lifecycle/jobs/${j.id}/stages/deposit_cleared/confirm`).send({ note: 'Check cleared' });
+    expect(res.status).toBe(200);
+    expect(stage(res.body, 'deposit_cleared')).toMatchObject({ done: true, how: 'manual' });
+    expect(res.body.current.key).toBe('reconciled');
+    expect(res.body.blocking.join(' ')).toContain('not been compared with D-Tools');
+    const [a] = await db.select().from(auditLog).where(eq(auditLog.action, 'job.stage_confirmed'));
+    expect(a).toBeTruthy();
+
+    // Undo puts it back.
+    res = await ben.delete(`/api/lifecycle/jobs/${j.id}/stages/deposit_cleared`);
+    expect(stage(res.body, 'deposit_cleared').done).toBe(false);
+  });
+
+  it('Ready needs the kickoff checklist and the readiness check, and only then can a project manager mark it', async () => {
+    const { mike, jules } = await people();
+    const { job: j, items } = await job([
+      { name: 'Sonos Amp', qty: 2, status: 'Staples' },
+      { name: 'Gate sensor', qty: 1, status: 'Not Ordered' },
+      { name: 'UniFi switch', qty: 1, status: 'In Transit', ordered: 1 },
+    ]);
+    let res = await mike.get(`/api/lifecycle/jobs/${j.id}`);
+    const ready = stage(res.body, 'ready');
+    expect(ready.done).toBe(false);
+    expect(ready.canConfirm).toBe(false);
+    expect(ready.blockers.join(' ')).toContain('Kickoff');
+    expect(ready.blockers.join(' ')).toContain('Gate sensor');
+    expect(ready.blockers.join(' ')).toContain('still in transit: UniFi switch');
+    expect((await mike.post(`/api/lifecycle/jobs/${j.id}/stages/ready/confirm`).send({})).status).toBe(409);
+
+    // Kickoff: a technician cannot tick it; the project manager does.
+    expect((await jules.post(`/api/lifecycle/jobs/${j.id}/kickoff/pm_ack`).send({ done: true })).status).toBe(403);
+    for (const k of ['kickoff_meeting', 'plan_markups', 'rack_design', 'pm_ack']) {
+      res = await mike.post(`/api/lifecycle/jobs/${j.id}/kickoff/${k}`).send({ done: true });
+      expect(res.status).toBe(200);
+    }
+    expect(res.body.kickoffDone).toBe(true);
+
+    // Readiness: the lines arrive, the field team ticks the van sundries.
+    await db.update(P.items).set({ lastUpdatedStatus1: 'Staples' }).where(eq(P.items.id, items[1]!.id));
+    await db.update(P.items).set({ lastUpdatedStatus1: 'Locker' }).where(eq(P.items.id, items[2]!.id));
+    let r = await jules.get(`/api/lifecycle/jobs/${j.id}/readiness`);
+    expect(r.body.totals).toMatchObject({ lines: 3, ready: 3, short: 0 });
+    expect(r.body.pullList.map((p: { from: string }) => p.from)).toEqual(['NextFab', 'Locker']);
+    expect(r.body.ready).toBe(false); // sundries
+    expect((await jules.post(`/api/lifecycle/jobs/${j.id}/sundries`).send({ item: 'Not on the list', checked: true })).status).toBe(400);
+    for (const s of r.body.sundries) r = await jules.post(`/api/lifecycle/jobs/${j.id}/sundries`).send({ item: s.item, checked: true });
+    expect(r.body.ready).toBe(true);
+    expect(JSON.stringify(r.body)).not.toMatch(/cost|price/i);
+
+    res = await mike.get(`/api/lifecycle/jobs/${j.id}`);
+    expect(stage(res.body, 'ready').canConfirm).toBe(true);
+    res = await mike.post(`/api/lifecycle/jobs/${j.id}/stages/ready/confirm`).send({});
+    expect(res.status).toBe(200);
+    expect(stage(res.body, 'ready')).toMatchObject({ done: true, how: 'manual' });
+  });
+
+  it('readiness counts each line: on hand, in transit, short', () => {
+    expect(lineReadiness({ id: '1', item_name: 'A', qty_required: 2, status: 'Staples' })).toMatchObject({ onHand: 2, inTransit: 0, short: 0, ready: true, status: 'NextFab' });
+    expect(lineReadiness({ id: '2', item_name: 'B', qty_required: 3, qty_ordered: 2, status: 'Ordered' })).toMatchObject({ onHand: 0, inTransit: 2, short: 1, ready: false });
+    expect(lineReadiness({ id: '3', item_name: 'C', qty_required: 1, status: 'Not Ordered', in_bin_ready: 'Yes' })).toMatchObject({ onHand: 1, ready: true, staged: true });
+    expect(lineReadiness({ id: '4', item_name: 'D', qty_required: 4, status: 'Not Ordered', qty_staged: 1 })).toMatchObject({ onHand: 1, short: 3 });
+    expect(lineReadiness({ id: '5', item_name: 'E', qty_required: 1, status: 'Client Supplied' })).toMatchObject({ ready: true });
+  });
+
+  it('a project manager schedules the job and picks the crew; the job summary counts racks, change orders, reports and logins', async () => {
+    const { mike, jules, tech } = await people();
+    const { job: j } = await job();
+    expect((await jules.put(`/api/lifecycle/jobs/${j.id}/schedule`).send({ installStart: '2027-01-05' })).status).toBe(403);
+    const res = await mike.put(`/api/lifecycle/jobs/${j.id}/schedule`).send({ installStart: '2027-01-05', installEnd: '2027-01-04' });
+    expect(res.status).toBe(400);
+    const ok = await mike.put(`/api/lifecycle/jobs/${j.id}/schedule`).send({ installStart: '2027-01-05', installEnd: '2027-01-07', crewUserIds: [tech.id] });
+    expect(ok.status).toBe(200);
+    expect(ok.body.schedule).toMatchObject({ installStart: '2027-01-05', installEnd: '2027-01-07', crew: [{ name: 'Jules Tech' }] });
+    expect(stage(ok.body, 'scheduled').done).toBe(true);
+    const s = await getJobSummary(db, j.id);
+    expect(s!.counts).toMatchObject({ racks: 0, changeOrderLines: 0, dailyReports: 0, logins: 0 });
+  });
+});
+
+describe('LIF-040..049 change orders', () => {
+  it('field capture, office pricing at the change-order rate, credits need a promise, send for approval, Ben approves', async () => {
+    const { mike, jules, ben, val, admin } = await people();
+    const { job: j } = await job();
+    const routed: string[] = [];
+
+    // A technician captures a change (photo + note): no prices.
+    const photo = await jules.raw.post('/api/files?module=projects&entity=change_order_item').set('Origin', 'http://127.0.0.1').set('Host', '127.0.0.1')
+      .set('Content-Type', 'image/png').set('X-Filename', 'wall.png').send(Buffer.from('89504e470d0a1a0a', 'hex'));
+    expect(photo.status).toBe(201);
+    let res = await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ description: 'Client wants a TV on the patio wall', note: 'Needs a weatherproof mount', photoFileId: photo.body.id });
+    expect(res.status).toBe(201);
+    const first = res.body;
+    expect(first.seq).toBe(1);
+    expect((await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ description: 'Mount', unitPriceCents: 1000 })).status).toBe(403);
+    expect((await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ description: 'extra parts' })).status).toBe(400);
+    expect((await val.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ description: 'Anything' })).status).toBe(403);
+
+    // The office adds labor (2 technicians × 3 h at $125) and a credit (needs a promise).
+    res = await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ kind: 'labor', description: 'Patio TV install', technicians: 2, hours: 3 });
+    expect(res.status).toBe(201);
+    expect((await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ kind: 'credit', description: 'Goodwill credit', creditCents: 5000 })).status).toBe(400);
+    res = await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ kind: 'credit', description: 'Goodwill credit', creditCents: 5000, promiseNote: 'Ben promised $50 off for the delay', promisedBy: 'Ben', promisedOn: '2026-12-01' });
+    expect(res.status).toBe(201);
+    expect(res.body.seq).toBe(1); // one rolling draft
+
+    // The technician sees the lines without prices; the office sees totals.
+    const techView = await jules.get(`/api/lifecycle/jobs/${j.id}/change-orders`);
+    expect(techView.body.changeOrders[0].lines).toHaveLength(3);
+    expect(JSON.stringify(techView.body.changeOrders)).not.toMatch(/Cents/);
+    let office = await mike.get(`/api/lifecycle/jobs/${j.id}/change-orders`);
+    const co = office.body.changeOrders[0];
+    expect(co).toMatchObject({ status: 'draft', laborRateCents: 12_500, unpriced: 1, totalCents: 75_000 - 5_000 });
+
+    // Send needs every line priced.
+    expect((await mike.post(`/api/lifecycle/change-orders/${co.id}/send`).send({})).status).toBe(400);
+    expect((await jules.patch(`/api/lifecycle/change-order-items/${first.id}`).send({ unitPriceCents: 45_000 })).status).toBe(403);
+    expect((await mike.patch(`/api/lifecycle/change-order-items/${first.id}`).send({ unitPriceCents: 45_000 })).status).toBe(200);
+    setChangeOrderApprovalHandler(async (_db, r) => { routed.push(`${r.jobName}:${r.totalCents}`); return { channel: 'test-inbox' }; });
+    res = await mike.post(`/api/lifecycle/change-orders/${co.id}/send`).send({});
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: 'ready', routedTo: 'test-inbox' });
+    expect(routed).toEqual(['Kitchen and theater:115000']);
+
+    // The draft is locked: a new capture opens change order 2.
+    res = await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ description: 'Add a second keypad by the door' });
+    expect(res.body.seq).toBe(2);
+
+    // Only Ben approves.
+    expect((await mike.post(`/api/lifecycle/change-orders/${co.id}/approve`).send({})).status).toBe(403);
+    res = await ben.post(`/api/lifecycle/change-orders/${co.id}/approve`).send({});
+    expect(res.body.status).toBe('approved');
+    const pdf = await mike.get(`/api/lifecycle/change-orders/${co.id}/pdf`);
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect((await jules.get(`/api/lifecycle/change-orders/${co.id}/pdf`)).status).toBe(403);
+    res = await mike.post(`/api/lifecycle/change-orders/${co.id}/mark-sent`).send({});
+    expect(res.body.status).toBe('sent');
+    const timeline = await db.select().from(timelineEvents).where(eq(timelineEvents.sourceRef, `change-order:${co.id}:sent`));
+    expect(timeline).toHaveLength(1);
+    void admin;
+  });
+
+  it('the default approval route notifies admins; sending back returns the lines to the draft', async () => {
+    const { mike, ben, admin } = await people();
+    const { job: j } = await job();
+    await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ kind: 'equipment', description: 'Sonos Era 100', quantity: 2, unitPriceCents: 24_900 });
+    const co = (await mike.get(`/api/lifecycle/jobs/${j.id}/change-orders`)).body.changeOrders[0];
+    await mike.post(`/api/lifecycle/change-orders/${co.id}/send`).send({});
+    const [n] = await db.select().from(notifications).where(and(eq(notifications.userId, admin.id), eq(notifications.kind, 'change_order_ready')));
+    expect(n!.title).toContain('Change order 1 ready for you');
+    expect(n!.url).toBe(`/projects/${j.id}?tab=change-orders`);
+    const res = await ben.post(`/api/lifecycle/change-orders/${co.id}/decline`).send({ note: 'Price it with the new mount' });
+    expect(res.body.status).toBe('declined');
+    const list = (await mike.get(`/api/lifecycle/jobs/${j.id}/change-orders`)).body.changeOrders;
+    const draft = list.find((c: { status: string }) => c.status === 'draft');
+    expect(draft.seq).toBe(2);
+    expect(draft.lines.map((l: { description: string }) => l.description)).toEqual(['Sonos Era 100']);
+
+    // Weekly nudge for unsent change orders.
+    expect(await weeklyUnsentChangeOrders(db, '2026-12-14')).toBe(1);
+    const [w] = await db.select().from(notifications).where(eq(notifications.kind, 'change_orders_unsent'));
+    expect(w!.title).toBe('1 job has unsent change orders ($498)');
+  });
+
+  it('purchasing and bots add to the draft once (dedupe), never as a catch-all line', async () => {
+    const { ben, admin } = await people();
+    const { job: j } = await job();
+    const a = await onOrderOutsideScope(db, { jobId: j.id, description: 'Leon Horizon soundbar', quantity: 1, unitPriceCents: 120_000, orderLineRef: 'po-line-1' });
+    const b = await onOrderOutsideScope(db, { jobId: j.id, description: 'Leon Horizon soundbar', quantity: 1, orderLineRef: 'po-line-1' });
+    expect(a.deduped).toBe(false);
+    expect(b.deduped).toBe(true);
+    expect(b.item.id).toBe(a.item.id);
+    await expect(onOrderOutsideScope(db, { jobId: j.id, description: 'Extra parts', quantity: 1, orderLineRef: 'po-line-2' })).rejects.toThrow(/catch-all/);
+
+    const t = await token(ben, admin.id, ['crm:write']);
+    const one = await mcpCall(t, 'change_order_add_item', { jobId: j.id, description: 'Add 2 in-ceiling speakers in the den', sourceRef: 'call-77' });
+    expect(one.isError, one.text).toBe(false);
+    expect(one.json).toMatchObject({ changeOrder: { number: 1, status: 'draft' }, alreadyThere: false });
+    const two = await mcpCall(t, 'change_order_add_item', { jobId: j.id, description: 'Add two in ceiling speakers in the den', sourceRef: 'call-77' });
+    expect(two.json.alreadyThere).toBe(true);
+    const lines = await db.select().from(changeOrderItems).where(eq(changeOrderItems.jobId, j.id));
+    expect(lines.map((l) => l.source).sort()).toEqual(['bot', 'purchasing']);
+
+    const readOnly = await token(ben, admin.id, ['crm:read']);
+    expect((await mcpCall(readOnly, 'change_order_add_item', { jobId: j.id, description: 'x' })).isError).toBe(true);
+    const lc = await mcpCall(readOnly, 'job_lifecycle_get', { jobId: j.id });
+    expect(lc.isError, lc.text).toBe(false);
+    expect(lc.json.current.key).toBe('intake');
+  });
+
+  it('change-order math', () => {
+    expect(isCatchAll('Extra parts')).toBe(true);
+    expect(isCatchAll('misc')).toBe(true);
+    expect(isCatchAll('Extra HDMI cable for the den')).toBe(false);
+    expect(lineAmountCents({ kind: 'labor', quantity: 1, unitPriceCents: null, technicians: 3, hours: 2.5, creditCents: null }, 12_500)).toBe(93_750);
+    expect(changeOrderTotals([
+      { kind: 'equipment', quantity: 2, unitPriceCents: 100, technicians: null, hours: null, creditCents: null },
+      { kind: 'credit', quantity: 1, unitPriceCents: null, technicians: null, hours: null, creditCents: 50 },
+      { kind: 'scope', quantity: 1, unitPriceCents: null, technicians: null, hours: null, creditCents: null },
+    ], 12_500)).toEqual({ totalCents: 150, unpriced: 1 });
+  });
+});
+
+describe('LIF-060..065 daily report', () => {
+  it('files the report on the timeline, turns "to order" into requests and scope changes into change-order lines, once', async () => {
+    const { mike, jules, admin } = await people();
+    const { job: j, customer } = await job();
+    const body = {
+      done: 'Pulled wire to the den', left: 'Trim out', wentWell: 'Client happy', didntGoWell: 'Gate sensor missing', notes: '', changeOrders: '',
+      toOrder: [{ item: 'Gate sensor', quantity: 1 }], scopeChanges: [{ description: 'Client wants a keypad in the garage' }],
+    };
+    let res = await jules.post(`/api/lifecycle/jobs/${j.id}/daily-reports`).send(body);
+    expect(res.status).toBe(201);
+    expect(res.body.purchaseRequests[0]).toMatchObject({ status: 'needed', system: 'lifecycle', deduped: false }); // technicians only flag
+    res = await jules.post(`/api/lifecycle/jobs/${j.id}/daily-reports`).send({ ...body, notes: 'Updated' });
+    expect(res.body.purchaseRequests[0].deduped).toBe(true);
+    expect(res.body.changeOrderLines[0].deduped).toBe(true);
+    expect(await db.select().from(lifecyclePurchaseRequests)).toHaveLength(1);
+    expect(await db.select().from(changeOrderItems)).toHaveLength(1);
+
+    const [t] = await db.select().from(timelineEvents).where(eq(timelineEvents.customerId, customer.id));
+    expect(t!.title).toContain('Daily report: Kitchen and theater');
+    expect(t!.projectId).toBe(j.id);
+    expect(t!.body).toContain('Gate sensor missing');
+    const [n] = await db.select().from(notifications).where(and(eq(notifications.userId, admin.id), eq(notifications.kind, 'daily_report')));
+    expect(n).toBeTruthy();
+
+    // A project manager's "to order" is a request; Purchasing gets it through the hook when wired.
+    const seen: string[] = [];
+    setPurchasingHooks({ async createPurchaseRequest(_db, input) { seen.push(`${input.description}:${input.requestedBy.fieldOnly}`); return { id: 'pr-1', status: 'requested', deduped: false, system: 'purchasing' }; } });
+    res = await mike.post(`/api/lifecycle/jobs/${j.id}/daily-reports`).send({ ...body, toOrder: [{ item: 'Keypad', quantity: 1 }], scopeChanges: [] });
+    expect(res.body.purchaseRequests[0].system).toBe('purchasing');
+    expect(seen).toEqual(['Keypad:false']);
+
+    const list = await mike.get(`/api/lifecycle/jobs/${j.id}/daily-reports`);
+    expect(list.body.reports).toHaveLength(2);
+    const daily = await mcpCall(await token(await loggedIn('ben@example.com'), admin.id, ['crm:read']), 'daily_report_list', { jobId: j.id });
+    expect(daily.json[0]).toHaveProperty('didntGoWell');
+  });
+
+  it('lists jobs being installed today without a report', async () => {
+    const { mike, jules } = await people();
+    const { job: j } = await job();
+    const today = localDate();
+    await mike.put(`/api/lifecycle/jobs/${j.id}/schedule`).send({ installStart: addDays(today, -1), installEnd: addDays(today, 1) });
+    expect((await missingDailyReports(db, today)).map((m) => m.jobId)).toEqual([j.id]);
+    expect((await jules.get('/api/lifecycle/daily-reports/missing')).status).toBe(403);
+    await jules.post(`/api/lifecycle/jobs/${j.id}/daily-reports`).send({ done: 'Racked', date: today });
+    expect(await missingDailyReports(db, today)).toEqual([]);
+  });
+});
+
+describe('LIF-080..083 logins', () => {
+  it('encrypted; project managers add, technicians view and reveal (audited), others and bots cannot', async () => {
+    const { mike, jules, val, ben, admin } = await people();
+    const { job: j } = await job();
+    expect((await jules.post(`/api/lifecycle/jobs/${j.id}/logins`).send({ label: 'Wi-Fi', password: 'x' })).status).toBe(403);
+    let res = await mike.post(`/api/lifecycle/jobs/${j.id}/logins`).send({ label: 'Wi-Fi (main)', kind: 'wifi', username: 'SmithHome', password: 'correct-horse-77' });
+    expect(res.status).toBe(201);
+    const id = res.body.id;
+    const [row] = await db.select().from(jobLogins).where(eq(jobLogins.id, id));
+    expect(row!.sealed).not.toContain('correct-horse-77');
+
+    res = await jules.get(`/api/lifecycle/jobs/${j.id}/logins`);
+    expect(res.body.logins).toEqual([expect.objectContaining({ label: 'Wi-Fi (main)', kind: 'wifi' })]);
+    expect(JSON.stringify(res.body)).not.toContain('correct-horse-77');
+    res = await jules.post(`/api/lifecycle/jobs/${j.id}/logins/${id}/reveal`).send({});
+    expect(res.body).toMatchObject({ username: 'SmithHome', password: 'correct-horse-77' });
+    const audits = await db.select().from(auditLog).where(eq(auditLog.action, 'job_login.revealed'));
+    expect(audits).toHaveLength(1);
+    expect(JSON.stringify(audits[0])).not.toContain('correct-horse-77');
+
+    expect((await val.get(`/api/lifecycle/jobs/${j.id}/logins`)).status).toBe(403);
+    const t = await token(ben, admin.id, ['crm:read', 'crm:write']);
+    expect((await request(app).post(`/api/lifecycle/jobs/${j.id}/logins/${id}/reveal`).set('Authorization', `Bearer ${t}`).send({})).status).toBe(403);
+
+    res = await mike.patch(`/api/lifecycle/jobs/${j.id}/logins/${id}`).send({ password: 'new-pass-88' });
+    expect(res.status).toBe(200);
+    res = await ben.post(`/api/lifecycle/jobs/${j.id}/logins/${id}/reveal`).send({});
+    expect(res.body).toMatchObject({ username: 'SmithHome', password: 'new-pass-88' });
+    expect((await mike.delete(`/api/lifecycle/jobs/${j.id}/logins/${id}`)).status).toBe(200);
+    expect((await jules.get(`/api/lifecycle/jobs/${j.id}/logins`)).body.logins).toEqual([]);
+    expect(await db.select().from(jobLogins)).toHaveLength(1); // hidden, not deleted
+  });
+});
+
+describe('LIF-050..055 client messages', () => {
+  it('prepares messages from the install date; every kind is off by default and nothing is sent with sending off', async () => {
+    const { mike, ben, jules } = await people();
+    const { job: j } = await job();
+    await ensureSeeded(db);
+    const start = addDays(localDate(), 6);
+    await mike.put(`/api/lifecycle/jobs/${j.id}/schedule`).send({ installStart: start });
+    expect(await prepareComms(db)).toMatchObject({ prepared: 3 });
+    expect(await prepareComms(db)).toMatchObject({ prepared: 0, moved: 0 });
+    let rows = await db.select().from(clientComms).where(eq(clientComms.jobId, j.id));
+    expect(rows.map((r) => r.kind).sort()).toEqual(['accounts_wifi_email', 'confirm_24h', 'morning_eta']);
+    const confirm = rows.find((r) => r.kind === 'confirm_24h')!;
+    expect(confirm.recipient).toBe('+12155550101');
+    expect(confirm.body).toContain("We're scheduled to begin your project"); // the Auto SMS project template
+    expect(confirm.dueAt.toISOString()).toBe(new Date(localTime(start, 9).getTime() - 86400_000).toISOString());
+
+    // Everything due, all kinds off: nothing happens.
+    const later = new Date(localTime(start, 8).getTime());
+    expect(await dispatchComms(db, later)).toMatchObject({ handled: 0, off: 3 });
+
+    // A moved install date moves the prepared messages.
+    await mike.put(`/api/lifecycle/jobs/${j.id}/schedule`).send({ installStart: addDays(start, 2) });
+    expect(await prepareComms(db)).toMatchObject({ moved: 3 });
+
+    // Only admins switch kinds on.
+    const settings = (await mike.get('/api/lifecycle/settings')).body;
+    expect(Object.values(settings.comms.kinds).every((k) => !(k as { enabled: boolean }).enabled)).toBe(true);
+    expect((await jules.get('/api/lifecycle/settings')).status).toBe(403);
+    const on = { ...settings.comms, kinds: { ...settings.comms.kinds, confirm_24h: { ...settings.comms.kinds.confirm_24h, enabled: true }, accounts_wifi_email: { ...settings.comms.kinds.accounts_wifi_email, enabled: true } } };
+    expect((await mike.put('/api/lifecycle/settings/comms').send(on)).status).toBe(403);
+    expect((await ben.put('/api/lifecycle/settings/comms').send(on)).status).toBe(200);
+
+    // Auto SMS in dry run: the text goes to Auto SMS history as dry run, never to ClickSend.
+    const moved = addDays(start, 2);
+    expect(await dispatchComms(db, localTime(addDays(moved, -4), 11))).toMatchObject({ handled: 1 }); // the T-4 email
+    expect(await dispatchComms(db, localTime(moved, 8))).toMatchObject({ handled: 2, off: 1 }); // the confirmation, and the held email tried again; morning ETA is off
+    rows = await db.select().from(clientComms).where(eq(clientComms.jobId, j.id));
+    expect(rows.find((r) => r.kind === 'confirm_24h')).toMatchObject({ status: 'held' });
+    expect(rows.find((r) => r.kind === 'accounts_wifi_email')!.detail).toContain('OUTBOUND_ENABLED');
+    const [sms] = await db.select().from(smsMessages).where(eq(smsMessages.dedupeKey, `lifecycle:${rows.find((r) => r.kind === 'confirm_24h')!.id}`));
+    expect(sms!.status).toBe('dry_run');
+    expect(clicksendCalls).toBe(0);
+  });
+
+  it('with Auto SMS live but OUTBOUND_ENABLED off, the text is held; the confirmation is skipped when Auto SMS already sent one', async () => {
+    const { mike } = await people();
+    const { job: j } = await job();
+    await ensureSeeded(db);
+    await updateSettings(db, { globalSendEnabled: true, sendMode: 'auto' });
+    const start = addDays(localDate(), 2);
+    await mike.put(`/api/lifecycle/jobs/${j.id}/schedule`).send({ installStart: start });
+    await prepareComms(db);
+    const on = (await mike.get('/api/lifecycle/settings')).body.comms;
+    on.kinds.confirm_24h.enabled = true;
+    on.kinds.morning_eta.enabled = true;
+    const { saveSetting } = await import('../../server/lifecycle/store');
+    await saveSetting(db, 'comms', on, null);
+    // Auto SMS already confirmed this appointment.
+    await db.insert(smsMessages).values({ phone: '+12155550101', direction: 'outbound', body: 'Confirming…', status: 'held', dedupeKey: 'cal-1:x:24h' });
+    await dispatchComms(db, localTime(start, 8));
+    const rows = await db.select().from(clientComms).where(eq(clientComms.jobId, j.id));
+    expect(rows.find((r) => r.kind === 'confirm_24h')).toMatchObject({ status: 'skipped' });
+    const eta = rows.find((r) => r.kind === 'morning_eta')!;
+    expect(eta.status).toBe('held');
+    expect(eta.detail).toContain('OUTBOUND_ENABLED');
+    expect(clicksendCalls).toBe(0);
+  });
+
+  it('a project manager can skip a prepared message', async () => {
+    const { mike, jules } = await people();
+    const { job: j } = await job();
+    await mike.put(`/api/lifecycle/jobs/${j.id}/schedule`).send({ installStart: addDays(localDate(), 10) });
+    await prepareComms(db);
+    const list = (await mike.get(`/api/lifecycle/jobs/${j.id}/comms`)).body.comms;
+    expect(list).toHaveLength(3);
+    expect(list.every((c: { kindOn: boolean }) => !c.kindOn)).toBe(true);
+    expect((await jules.get(`/api/lifecycle/jobs/${j.id}/comms`)).status).toBe(403);
+    const res = await mike.post(`/api/lifecycle/jobs/${j.id}/comms/${list[0].id}/skip`).send({});
+    expect(res.body.comms.find((c: { id: string }) => c.id === list[0].id).status).toBe('skipped');
+  });
+});
+
+describe('LIF-090..093 My day', () => {
+  it('shows a technician the jobs scheduled today that are theirs or unassigned, with address and no prices', async () => {
+    const { mike, jules, alman, tech } = await people();
+    const { job: j } = await job([{ name: 'Sonos Amp', qty: 1, status: 'Van' }]);
+    const today = localDate();
+    await mike.put(`/api/lifecycle/jobs/${j.id}/schedule`).send({ installStart: today, crewUserIds: [tech.id] });
+    await mike.post(`/api/lifecycle/jobs/${j.id}/logins`).send({ label: 'Wi-Fi', kind: 'wifi', password: 'pw-1' });
+    let res = await jules.get('/api/lifecycle/my-day');
+    expect(res.status).toBe(200);
+    expect(res.body.jobs).toHaveLength(1);
+    const day = res.body.jobs[0];
+    expect(day).toMatchObject({ name: 'Kitchen and theater', assignedToMe: true, address: '12 Elm St, Philadelphia, PA 19103', reportSubmitted: false });
+    expect(day.mapsUrl).toContain('google.com/maps');
+    expect(day.logins).toEqual([expect.objectContaining({ label: 'Wi-Fi' })]);
+    expect(day.readiness.lines[0]).toMatchObject({ name: 'Sonos Amp', status: 'Van', ready: true });
+    expect(JSON.stringify(res.body)).not.toMatch(/pw-1|cost|price/i);
+    // Another technician does not get someone else's job; the project manager sees every job today.
+    expect((await alman.get('/api/lifecycle/my-day')).body.jobs).toHaveLength(0);
+    expect((await mike.get('/api/lifecycle/my-day')).body.jobs).toHaveLength(1);
+    expect((await (await loggedIn('val@example.com')).get('/api/lifecycle/my-day')).status).toBe(403);
+    void sql;
+  });
+});

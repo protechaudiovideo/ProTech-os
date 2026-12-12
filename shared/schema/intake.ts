@@ -3,7 +3,7 @@
 // private link (D-15). Credential-type answers are encrypted at rest (audit A-INT-01).
 import { sql } from 'drizzle-orm';
 import { index, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
-import { customers } from './core';
+import { customers, projects } from './core';
 
 export const intake = pgSchema('intake');
 
@@ -13,6 +13,8 @@ export const intakes = intake.table(
     id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
     name: text('name').notNull(),
     customerId: uuid('customer_id').references(() => customers.id, { onDelete: 'set null' }),
+    /** The job this intake is for, when started from a job ("Start site intake", LIF-010). */
+    coreProjectId: uuid('core_project_id').references(() => projects.id, { onDelete: 'set null' }),
     /** Question id → { value?, values?, other?, notes? } for every non-sensitive question. */
     answers: jsonb('answers').notNull().default({}),
     /** The sensitive questions' answers as one AES-256-GCM encrypted JSON blob (iv.tag.data, base64url). */
