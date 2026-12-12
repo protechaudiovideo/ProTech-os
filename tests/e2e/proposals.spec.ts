@@ -509,7 +509,7 @@ test('FLD-072: global search (Ctrl/Cmd+K) finds a client and opens it', async ({
   await command(page, { type: 'client.save', client: { name } });
   await page.goto('/proposals/overview');
   await page.getByRole('button', { name: 'Search (Command K)' }).click();
-  const palette = page.getByRole('dialog', { name: 'Search Fieldline' });
+  const palette = page.getByRole('dialog', { name: 'Search proposals' });
   await expect(palette.getByRole('option', { name: /New opportunity/ })).toBeVisible(); // quick actions before typing
   await palette.getByRole('combobox', { name: 'Search' }).fill(name);
   await expect(palette.getByRole('option', { name: new RegExp(name) })).toBeVisible();

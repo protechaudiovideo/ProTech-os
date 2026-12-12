@@ -67,8 +67,11 @@ const tabClass = (active: boolean) =>
  * omitted); the menu shows as active while one of its pages is open. `bleed` stretches the row edge to edge
  * under the shell header (the shell's main area has p-4 / sm:p-6). `end` sits at the right end (status chips).
  */
+/** A link component other than wouter's (Proposals runs its own react-router inside the shell). */
+export type TabLinkComponent = ComponentType<{ href: string; className?: string; children?: ReactNode; 'aria-current'?: 'page'; 'data-testid'?: string }>;
+
 export function ModuleTabs({
-  tabs, more = [], moreLabel, label, end, bleed = false, className,
+  tabs, more = [], moreLabel, label, end, bleed = false, className, location: locationOverride, linkComponent,
 }: {
   tabs: ModuleTab[];
   more?: ModuleTab[];
@@ -77,8 +80,13 @@ export function ModuleTabs({
   end?: ReactNode;
   bleed?: boolean;
   className?: string;
+  /** The current path, when the module has its own router; defaults to wouter's location. */
+  location?: string;
+  linkComponent?: TabLinkComponent;
 }) {
-  const [location] = useLocation();
+  const [wouterLocation] = useLocation();
+  const location = locationOverride ?? wouterLocation;
+  const TabLink: TabLinkComponent = linkComponent ?? Link;
   const shown = tabs.filter((t) => !t.hidden);
   const extra = more.filter((t) => !t.hidden);
   const activeExtra = extra.find((t) => isTabActive(t, location));
@@ -101,10 +109,10 @@ export function ModuleTabs({
         {shown.map((t) => {
           const active = isTabActive(t, location);
           return (
-            <Link key={t.href} href={t.href} className={tabClass(active)} aria-current={active ? 'page' : undefined} data-testid={t.testId ?? `tab-${slug(t.label)}`}>
+            <TabLink key={t.href} href={t.href} className={cn('module-tab', tabClass(active))} aria-current={active ? 'page' : undefined} data-testid={t.testId ?? `tab-${slug(t.label)}`}>
               {t.icon && <t.icon className="size-4" />}
               {t.label}
-            </Link>
+            </TabLink>
           );
         })}
         {extra.length > 0 && (
@@ -130,10 +138,10 @@ export function ModuleTabs({
                   {g.group && <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{g.group}</DropdownMenuLabel>}
                   {g.items.map((t) => (
                     <DropdownMenuItem key={t.href} asChild className={cn(isTabActive(t, location) && 'bg-accent text-accent-foreground')}>
-                      <Link href={t.href} data-testid={t.testId ?? `tab-${slug(t.label)}`}>
+                      <TabLink href={t.href} data-testid={t.testId ?? `tab-${slug(t.label)}`}>
                         {t.icon && <t.icon className="size-4" />}
                         {t.label}
-                      </Link>
+                      </TabLink>
                     </DropdownMenuItem>
                   ))}
                 </div>

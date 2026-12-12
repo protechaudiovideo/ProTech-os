@@ -312,7 +312,7 @@ export function includedCount(lines: QuoteLine[]): number {
  */
 export function buildAgentHandoff(input: { quoteId: string; number: string; version: number; sourceTranscriptId: string | null; request: string }): string {
   const lines = [
-    `Fieldline proposal change request`,
+    `ProTech OS proposal change request`,
     ``,
     `Proposal: ${input.number} v${input.version} (quoteId: ${input.quoteId})`,
     input.sourceTranscriptId ? `Source transcript: ${input.sourceTranscriptId} — use fieldline_transcript to re-check evidence.` : `Source transcript: none linked.`,
@@ -325,7 +325,7 @@ export function buildAgentHandoff(input: { quoteId: string; number: string; vers
     `2. Use fieldline_catalog to find exact catalog productIds for any added equipment. Never invent products, prices or quantities; ask if unclear.`,
     `3. Apply only the requested change with fieldline_edit_proposal (pass the current revision and a new unique requestId). Preserve all unrelated content, lines and prices.`,
     `4. Save a draft only. Do not present, approve, send, charge, order or delete anything.`,
-    `5. Report what changed, the new total and anything you could not do so the owner can review it in Fieldline.`,
+    `5. Report what changed, the new total and anything you could not do so the owner can review it in ProTech OS.`,
   ];
   return lines.join('\n');
 }

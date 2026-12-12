@@ -325,7 +325,7 @@ function LibraryPanel() {
   return (
     <div className="stack-l">
       <Banner kind="info" title="Curated manufacturer records">
-        Names, model numbers, descriptions and photos come from each manufacturer’s official product page (linked on every card, checked {entries[0]?.verifiedAt ?? 'recently'}). Library items arrive without prices and are marked <strong>Needs price</strong> until you enter an approved selling price. Fieldline does not sync distributor pricing.
+        Names, model numbers, descriptions and photos come from each manufacturer’s official product page (linked on every card, checked {entries[0]?.verifiedAt ?? 'recently'}). Library items arrive without prices and are marked <strong>Needs price</strong> until you enter an approved selling price. ProTech OS does not sync distributor pricing.
       </Banner>
       <div className="row-between">
         <span className="small muted">

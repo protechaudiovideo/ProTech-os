@@ -51,7 +51,7 @@ export default function Contacts() {
 
   return (
     <div>
-      <PageHeader eyebrow="Contacts" title="People you send to" description="Clients, employees and subcontractors — pick them when adding recipients."
+      <PageHeader title="Contacts" description="Clients, employees and subcontractors — pick them when adding recipients."
         actions={<Button onClick={() => { setErr(null); setForm(blank); }} data-testid="button-add-contact"><Plus className="mr-2 h-4 w-4" />Add contact</Button>} />
       {(q.data?.length ?? 0) > 0 && (
         <div className="relative mb-6 max-w-md">

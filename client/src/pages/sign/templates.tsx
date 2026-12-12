@@ -106,7 +106,7 @@ export default function Templates() {
 
   return (
     <div>
-      <PageHeader eyebrow="Templates" title="Reusable agreements" description="Start a new document with fields already in place."
+      <PageHeader title="Templates" description="Start a new document with fields already in place."
         actions={<Button onClick={() => setCreateOpen(true)} data-testid="button-new-template"><Plus className="mr-2 h-4 w-4" />Template from document</Button>} />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? (
         <div className="grid gap-3 md:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}</div>
@@ -117,7 +117,7 @@ export default function Templates() {
         <div className="space-y-10">
           {Object.entries(groups).map(([cat, list]) => (
             <section key={cat}>
-              <h2 className="mb-3 font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">{cat}</h2>
+              <h2 className="mb-3 text-sm font-semibold text-muted-foreground">{cat}</h2>
               <div className="grid gap-3 md:grid-cols-2">
                 {list!.map((t) => (
                   <div key={t.id} className="flex items-center gap-4 rounded-xl border bg-card p-5" data-testid={`card-template-${t.id}`}>

@@ -16,7 +16,7 @@ function exampleDocument() {
   const content = quoteContentSchema.parse({
     title: 'Example — whole-home music, Wi-Fi and lighting',
     summary:
-      'This is a fictional example that shows how a Fieldline proposal reads: grouped by room, with device photos, a clear investment summary, milestone payments, and optional support plans. No real client, price or approval is involved.',
+      'This is a fictional example that shows how a ProTech proposal reads: grouped by room, with device photos, a clear investment summary, milestone payments, and optional support plans. No real client, price or approval is involved.',
     scope:
       'Supply, install, configure and commission:\n• Kitchen: streaming amplifier with a pair of in-ceiling speakers.\n• Primary bedroom: two compact smart speakers.\n• Whole home: managed PoE switch and two Wi-Fi 7 access points.\n• Living room: smart dimmer with a handheld remote.\n\nIncludes programming, testing and a walkthrough of every system.',
     assumptions: 'Attic access is available above the kitchen.\nExisting electrical boxes are suitable for the dimmer.',

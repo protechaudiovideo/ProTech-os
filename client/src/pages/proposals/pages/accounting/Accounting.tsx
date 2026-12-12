@@ -73,7 +73,7 @@ const ATTENTION_TEXT: Record<Attention, string> = {
   refresh_failed: 'QuickBooks did not confirm the last credential refresh. The connection was kept and the next preview will try again.',
   authorization_failed: 'QuickBooks refused the saved authorization for this company. Reconnect to restore previews.',
   token_decrypt_failed:
-    'The stored credentials cannot be decrypted with the current QBO_TOKEN_ENCRYPTION_KEY (was the key changed?). Reconnect, or remove the connection from Fieldline and revoke access in your Intuit account.',
+    'The stored credentials cannot be decrypted with the current QBO_TOKEN_ENCRYPTION_KEY (was the key changed?). Reconnect, or remove the connection from ProTech OS and revoke access in your Intuit account.',
   company_lookup_failed: 'Connected, but the company name could not be read. Previews may still work; reconnect if they fail.',
   revoke_failed: 'The last disconnect was not confirmed by QuickBooks, so the connection is still stored.',
   config_invalid: 'The server’s QuickBooks settings are missing or invalid, so this stored connection cannot be used until they are fixed.',
@@ -86,14 +86,14 @@ const CALLBACK_ERRORS: Record<string, string> = {
   state_expired: 'The authorization took longer than 10 minutes and expired. Start the connection again.',
   state_replayed: 'This authorization response was already used. Start the connection again if needed.',
   state_cancelled: 'That authorization was superseded or cancelled (for example by a newer attempt or a disconnect).',
-  owner_mismatch: 'This authorization was started by a different Fieldline account and cannot be completed here.',
+  owner_mismatch: 'This authorization was started by a different ProTech OS account and cannot be completed here.',
   browser_mismatch: 'Finish the authorization in the same browser where you started it.',
-  realm_mismatch: 'QuickBooks returned a different company than the one already connected. Fieldline never switches companies silently — disconnect first to connect another company.',
+  realm_mismatch: 'QuickBooks returned a different company than the one already connected. ProTech OS never switches companies silently — disconnect first to connect another company.',
   invalid_realm: 'QuickBooks returned an invalid company identifier. Nothing was connected.',
   not_configured: 'QuickBooks is not configured on this server.',
   token_exchange_failed: 'QuickBooks did not complete the authorization exchange. Nothing was connected; start again.',
   connection_cancelled: 'The connection was cancelled because QuickBooks was disconnected while the authorization was finishing.',
-  session_required: 'Sign in to Fieldline, then start the QuickBooks connection again.',
+  session_required: 'Sign in to ProTech OS, then start the QuickBooks connection again.',
   provider_error: 'QuickBooks reported an error during authorization. Nothing was connected.',
 };
 
@@ -139,8 +139,8 @@ function SetupGuide({ status }: { status: QboStatus }) {
   return (
     <div className="stack">
       <p className="small">
-        Fieldline connects to a QuickBooks Online <strong>sandbox</strong> company through its own Intuit developer app. Add these settings to the server environment
-        (never in the browser), then restart Fieldline:
+        ProTech OS connects to a QuickBooks Online <strong>sandbox</strong> company through its own Intuit developer app. Add these settings to the server environment
+        (never in the browser), then restart ProTech OS:
       </p>
       <div className="qbo-env">
         {['QBO_CLIENT_ID', 'QBO_CLIENT_SECRET', 'QBO_REDIRECT_URI', 'QBO_TOKEN_ENCRYPTION_KEY'].map((k) => {
@@ -171,7 +171,7 @@ function SetupGuide({ status }: { status: QboStatus }) {
         <li>
           Generate an independent token-encryption key with <code>openssl rand -base64 32</code> and set it as <code>QBO_TOKEN_ENCRYPTION_KEY</code>.
         </li>
-        <li>Restart Fieldline, return here and choose Connect.</li>
+        <li>Restart ProTech OS, return here and choose Connect.</li>
       </ol>
     </div>
   );
@@ -308,7 +308,7 @@ function Previews({ enabled }: { enabled: boolean }) {
       <div className="card-head">
         <div>
           <h2 id="qbo-previews">Sandbox previews</h2>
-          <div className="xs muted">Read-only. These records are not imported into Fieldline clients or catalog.</div>
+          <div className="xs muted">Read-only. These records are not imported into ProTech OS clients or catalog.</div>
         </div>
         <Badge tone="test">Sandbox</Badge>
       </div>
@@ -405,7 +405,7 @@ export default function Accounting() {
   const doDisconnect = async (removeLocalOnly: boolean) => {
     try {
       await apiFetch('/api/quickbooks/disconnect', { method: 'POST', body: { removeLocalOnly } });
-      toast.show({ kind: 'success', message: removeLocalOnly ? 'Removed from Fieldline. Revoke access in your Intuit account if it is still listed.' : 'QuickBooks disconnected and access revoked.' });
+      toast.show({ kind: 'success', message: removeLocalOnly ? 'Removed from ProTech OS. Revoke access in your Intuit account if it is still listed.' : 'QuickBooks disconnected and access revoked.' });
       qc.removeQueries({ queryKey: ['qbo-data'] });
     } catch (e) {
       if (e instanceof ApiError && e.code === 'qbo_revoke_failed') setOfferLocalRemoval(true);
@@ -490,7 +490,7 @@ export default function Accounting() {
                 </Button>
               )}
             </div>
-            {conn && <p className="xs muted">To connect a different company, disconnect first. Fieldline never replaces a connected company automatically.</p>}
+            {conn && <p className="xs muted">To connect a different company, disconnect first. ProTech OS never replaces a connected company automatically.</p>}
           </div>
         </section>
 
@@ -532,7 +532,7 @@ export default function Accounting() {
         danger
         body={
           <p className="small">
-            Fieldline will ask Intuit to revoke its access to <strong>{conn?.companyName || `company ${conn?.realmId ?? ''}`}</strong> and remove the stored connection only after Intuit confirms. Nothing in QuickBooks is changed.
+            ProTech OS will ask Intuit to revoke its access to <strong>{conn?.companyName || `company ${conn?.realmId ?? ''}`}</strong> and remove the stored connection only after Intuit confirms. Nothing in QuickBooks is changed.
           </p>
         }
         onConfirm={() => doDisconnect(false)}
@@ -541,13 +541,13 @@ export default function Accounting() {
         open={offerLocalRemoval}
         onOpenChange={setOfferLocalRemoval}
         title="Revocation was not confirmed"
-        confirmLabel="Remove from Fieldline anyway"
+        confirmLabel="Remove from ProTech OS anyway"
         danger
         body={
           <div className="stack small">
-            <p>QuickBooks did not confirm the revocation, so the connection is still stored and Fieldline still holds its credentials.</p>
+            <p>QuickBooks did not confirm the revocation, so the connection is still stored and ProTech OS still holds its credentials.</p>
             <p>
-              You can try again later, or remove the stored connection from Fieldline now. If you remove it, open your Intuit account’s connected apps and revoke Fieldline’s access yourself — Fieldline will not report it as revoked.
+              You can try again later, or remove the stored connection from ProTech OS now. If you remove it, open your Intuit account’s connected apps and revoke ProTech OS’s access yourself — ProTech OS will not report it as revoked.
             </p>
           </div>
         }

@@ -42,14 +42,55 @@
   }
 }
 .fl-root.fl-in-shell .shell {
-  min-height: calc(100dvh - 3.5rem);
+  min-height: calc(100dvh - 3.5rem - 2.75rem);
+  grid-template-columns: minmax(0, 1fr);
 }
-.fl-root.fl-in-shell .sidebar {
-  top: 3.5rem;
-  height: calc(100dvh - 3.5rem);
+.fl-root.fl-in-shell .main {
+  padding: 24px 24px 64px;
 }
-.fl-root.fl-in-shell .topbar {
-  top: 3.5rem;
+@media (max-width: 1000px) {
+  .fl-root.fl-in-shell .main {
+    padding: 16px 16px 72px;
+  }
+}
+
+/* The module tabs (shared ProTech OS component) inside Fieldline's scope: Fieldline colours every link, so the
+   tabs get their colours back here. */
+.fl-root a.module-tab {
+  color: hsl(var(--muted-foreground));
+  text-decoration: none;
+}
+.fl-root a.module-tab:hover,
+.fl-root a.module-tab[aria-current='page'] {
+  color: hsl(var(--foreground));
+}
+.fl-root .fl-tab-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* One type style (plan 5.11): headings and labels as in the rest of ProTech OS, sentence case, no shouting
+   uppercase labels. */
+.fl-root h1,
+.fl-root h2,
+.fl-root h3,
+.fl-root h4 {
+  font-family: var(--app-font-heading);
+  font-weight: 600;
+}
+.fl-root .page-head h1 {
+  font-size: 1.5rem;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+.fl-root .eyebrow,
+.fl-root .stat-label,
+.fl-root .table th,
+.fl-root .palette-group {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
 }
 .fl-root.fl-standalone {
   min-height: 100dvh;

@@ -327,9 +327,10 @@ export function PageHeader({ title, sub, actions, eyebrow }: { title: ReactNode;
   return (
     <header className="page-head">
       <div className="grow">
-        {eyebrow && <div className="eyebrow" style={{ marginBottom: 6 }}>{eyebrow}</div>}
+        {/* One title per page (plan 5.11): what used to be an eyebrow above the title now follows the description. */}
         <h1>{title}</h1>
         {sub && <div className="page-sub">{sub}</div>}
+        {eyebrow && <div className="page-sub">{eyebrow}</div>}
       </div>
       {actions && <div className="row">{actions}</div>}
     </header>
