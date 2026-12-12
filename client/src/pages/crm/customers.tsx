@@ -3,7 +3,7 @@ import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Copy, Home, Link2, Mail, MapPin, Phone, Plus, Search, Trash2, UserRound } from 'lucide-react';
+import { Building2, ClipboardList, Copy, Home, Link2, Mail, MapPin, Phone, Plus, Search, Trash2, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/hooks/use-auth';
 import { ApiError, del, get, patch, post } from '@/lib/api';
 import { NotFoundPage, PageHeader } from '../main';
 import {
@@ -216,6 +217,13 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const [addingContact, setAddingContact] = useState(false);
   const refresh = () => qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(`/api/crm/customers/${id}`) || String(q.queryKey[0]).startsWith('/api/crm/leads') });
   const fail = (err: unknown) => toast({ title: 'Not saved', description: errorText(err), variant: 'destructive' });
+  const { user } = useAuth();
+  const [, navigate] = useLocation();
+  const intakeEdit = ['edit', 'manage'].includes((user?.access as Record<string, string> | undefined)?.intake ?? 'none');
+  // "Start site intake" from the customer (plan 5.3, LIF-010): the intake is linked to this customer.
+  const startIntake = async () => {
+    try { navigate((await post<{ url: string }>(`/api/lifecycle/customers/${id}/intake`)).url); } catch (err) { fail(err); }
+  };
 
   if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
   if (isLoading || !data) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
@@ -231,10 +239,11 @@ export function CustomerDetailPage({ id }: { id: string }) {
         title={c.displayName}
         description={[c.kind === 'commercial' ? 'Commercial' : 'Residential', c.number, c.isActive ? null : 'Inactive in D-Tools'].filter(Boolean).join(' · ')}
         actions={
-          canEdit(level) ? (
+          canEdit(level) || intakeEdit ? (
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setNewLead(true)} data-testid="button-customer-new-lead"><Plus /> Lead</Button>
-              <Button variant="outline" onClick={() => (fromDtools ? setNotesOpen(true) : setEditing(true))} data-testid="button-edit-customer">{fromDtools ? 'Edit notes' : 'Edit'}</Button>
+              {intakeEdit && <Button variant="outline" onClick={startIntake} data-testid="button-customer-start-intake"><ClipboardList /> Start site intake</Button>}
+              {canEdit(level) && <Button variant="outline" onClick={() => setNewLead(true)} data-testid="button-customer-new-lead"><Plus /> Lead</Button>}
+              {canEdit(level) && <Button variant="outline" onClick={() => (fromDtools ? setNotesOpen(true) : setEditing(true))} data-testid="button-edit-customer">{fromDtools ? 'Edit notes' : 'Edit'}</Button>}
             </div>
           ) : null
         }

@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Bell, ChevronsUpDown, DatabaseZap, KeyRound, Plug, LayoutGrid, LogOut, Moon, Scale, Search, Shield, Sun, UserCog, Users,
+  Bell, CalendarCheck, ChevronsUpDown, DatabaseZap, KeyRound, ListChecks, Plug, LayoutGrid, LogOut, Moon, Scale, Search, Shield, Sun, UserCog, Users,
 } from 'lucide-react';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -29,6 +29,8 @@ const GROUP_ORDER = ['Customers', 'Sales', 'Delivery', 'Operations', 'Design too
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  // Technicians and project managers (Projects "edit" or more) get "My day"; admins can still open /my-day.
+  const fieldUser = !!user && !user.isAdmin && ['edit', 'manage'].includes((user.access as Record<string, string>).projects ?? 'none');
   const [location] = useLocation();
   const { data: modules = [] } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
 
@@ -50,6 +52,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <Link href="/" data-testid="nav-home"><LayoutGrid /><span>Home</span></Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
+                {fieldUser && (
+                  // The phone "My day" view for technicians and project managers (plan 5.6, LIF-090).
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild isActive={location === '/my-day'} tooltip="My day">
+                      <Link href="/my-day" data-testid="nav-my-day"><CalendarCheck /><span>My day</span></Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -88,6 +98,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     { href: '/admin/data-move', label: 'Data move', icon: DatabaseZap },
                     { href: '/admin/business-rules', label: 'Business rules', icon: Scale },
                     { href: '/admin/integrations', label: 'Integrations', icon: Plug },
+                    { href: '/job-settings', label: 'Job settings', icon: ListChecks },
                   ].map((i) => (
                     <SidebarMenuItem key={i.href}>
                       <SidebarMenuButton asChild isActive={location.startsWith(i.href)} tooltip={i.label}>

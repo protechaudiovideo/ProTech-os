@@ -141,7 +141,10 @@ export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promis
   const blocking = currentIdx === -1 ? [] : [...stages[currentIdx]!.blockers];
   const readyIdx = STAGES.findIndex((s) => s.key === 'ready');
   if (currentIdx !== -1 && currentIdx < readyIdx && stages[readyIdx]!.key === 'ready' && !stages[readyIdx]!.done) {
-    for (const b of readyBlockers) if (!blocking.includes(b)) blocking.push(`Before Ready: ${b}`);
+    // Shortened: the kickoff checklist as one line (the Ready stage itself lists every item).
+    const openKickoff = kickoff.filter((k) => !k.done).length;
+    if (openKickoff) blocking.push(`Before Ready: kickoff checklist, ${openKickoff} of ${kickoff.length} open.`);
+    for (const b of readiness.blockers) if (!blocking.includes(b)) blocking.push(`Before Ready: ${b}`);
   }
 
   const crewIds = life.crewUserIds ?? [];
