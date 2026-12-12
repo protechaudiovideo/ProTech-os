@@ -2,6 +2,10 @@
 
 A running list, newest last. Each item says whether GrokBot can do it. Items that need your own login or a secret are marked **you only**.
 
+## Status (Dec 13, morning)
+
+**Everything in the platform plan was built overnight** (D-42). The list of what was built, what to check and what to switch on is in `docs/overnight-build-2026-12-12.md`. Its items are the newest on this list.
+
 ## Status (Dec 10, morning)
 
 **Phase 4 approved** (D-32). **Phase 5: Account Balances is built** on branch `claude/phase-5` (D-33) and passes its tests against practice copies of the three sites; it now needs the real sites (item 22). Banks (Plaid) and Rocket Money are left out for now. **Phase 6 (data move) tooling is built** (Admin → Data move: all ten apps with data, plus their files; `docs/phase-6-plan.md`, item 23). The first rehearsal ran on real data Dec 11: 9 of 10 apps copied, 0 failed checks (`docs/phase-6-rehearsal.md`, item 23e). The production steps are written up in `docs/go-live.md`.

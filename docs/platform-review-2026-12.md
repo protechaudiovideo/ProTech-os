@@ -27,6 +27,8 @@ Nothing in Notion, on Replit or at any vendor was changed. Everything here is a 
 
 The rest of the questions in section 8 are still open.
 
+- **Build everything in this plan** (D-42, Dec 12 night). Done overnight on `claude/phase-5`; what was built and what needs Ben is in `docs/overnight-build-2026-12-12.md`.
+
 ---
 
 ## 1. The short version
