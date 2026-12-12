@@ -24,6 +24,8 @@ export interface ToolContext {
 export interface ToolDef<S extends ZodRawShape = ZodRawShape> {
   name: string;
   module: string;
+  /** Name prefix when it is not the module key (e.g. `business_rules_get` is a core tool). */
+  prefix?: string;
   access: 'read' | 'write';
   description: string;
   input: S;
@@ -33,8 +35,9 @@ export interface ToolDef<S extends ZodRawShape = ZodRawShape> {
 const tools = new Map<string, ToolDef>();
 
 export function registerTool<S extends ZodRawShape>(def: ToolDef<S>) {
-  if (!/^[a-z0-9]+_[a-z0-9_]+$/.test(def.name) || !def.name.startsWith(`${def.module}_`)) {
-    throw new Error(`Tool name ${def.name} must start with "${def.module}_"`);
+  const prefix = def.prefix ?? def.module;
+  if (!/^[a-z0-9]+_[a-z0-9_]+$/.test(def.name) || !def.name.startsWith(`${prefix}_`)) {
+    throw new Error(`Tool name ${def.name} must start with "${prefix}_"`);
   }
   tools.set(def.name, def as unknown as ToolDef);
 }

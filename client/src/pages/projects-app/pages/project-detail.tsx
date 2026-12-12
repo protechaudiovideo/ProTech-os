@@ -1,3 +1,4 @@
+import { equipmentStatusLabel } from "@shared/projects/equipment-status";
 import { useParams, Link, useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -869,7 +870,7 @@ function ProjectDetailContent({ id }: { id: string }) {
                     data-testid={`menu-status-${option.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
                   >
                     <Check className={`h-4 w-4 mr-2 ${statusFilter === option.value ? "opacity-100" : "opacity-0"}`} />
-                    {option.value}
+                    {equipmentStatusLabel(option.value)}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
@@ -1464,7 +1465,7 @@ function ProjectDetailContent({ id }: { id: string }) {
                     })}
                     data-testid={`menu-bulk-status-${opt.value}-mobile`}
                   >
-                    {opt.value}
+                    {equipmentStatusLabel(opt.value)}
                   </DropdownMenuItem>
                 ))}
                 <DropdownMenuSeparator />

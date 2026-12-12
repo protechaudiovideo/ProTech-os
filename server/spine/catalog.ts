@@ -1,0 +1,133 @@
+// One product catalog (plan 5.1, SPN-020..023): the D-Tools product list (core.products) carries the rack
+// fields Rack Builder needs (rack units, depth, width, watts, weight, PoE, ports, outlets, heat), so Rack
+// Builder, Inventory and Proposals share one list. The D-Tools sync never writes these fields.
+//   GET   /api/catalog/products?q=&rack=1&page=   search (any of Customers, Rack Builder, Inventory, Proposals view)
+//   GET   /api/catalog/products/:id
+//   PATCH /api/catalog/products/:id/rack           edit the rack fields (Customers or Rack Builder manage)
+//   POST  /api/catalog/rack-prefill                fill empty rack fields from Rack Builder's devices
+import { Router } from 'express';
+import { and, asc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { z } from 'zod';
+import { atLeast } from '@shared/modules';
+import { products, type Product } from '@shared/schema';
+import type { Db } from '../db';
+import { forbidden, notFound, parseBody, uuidParam } from '../lib/http';
+import { currentPrincipal } from '../access/middleware';
+import type { Principal } from '../access/permissions';
+import { audit } from '../core/audit';
+
+export const RACK_FIELDS = ['rackUnits', 'depthIn', 'rackWidth', 'watts', 'weightLb', 'poeBudgetW', 'poeDrawW', 'networkPorts', 'outletCount', 'btuOverride', 'rackMountable'] as const;
+export type RackFieldKey = (typeof RACK_FIELDS)[number];
+
+const num = (max: number) => z.number().min(0).max(max).nullable().optional();
+const int = (max: number) => z.number().int().min(0).max(max).nullable().optional();
+export const rackFieldsInput = z.object({
+  rackUnits: num(60),
+  depthIn: num(100),
+  rackWidth: z.enum(['full', 'half']).nullable().optional(),
+  watts: num(100_000),
+  weightLb: num(2_000),
+  poeBudgetW: num(10_000),
+  poeDrawW: num(1_000),
+  networkPorts: int(1_000),
+  outletCount: int(200),
+  btuOverride: num(1_000_000),
+  rackMountable: z.boolean().nullable().optional(),
+}).strict();
+
+const CATALOG_MODULES = ['crm', 'rackbuilder', 'inventory', 'proposals'] as const;
+function canReadCatalog(p: Principal) {
+  return CATALOG_MODULES.some((m) => atLeast(p.access[m] ?? 'none', 'view'));
+}
+export function canEditRackFields(p: Principal) {
+  return p.access.crm === 'manage' || p.access.rackbuilder === 'manage';
+}
+
+/** A catalog product for any role: no dealer cost (field users see MSRP only). */
+export function catalogProduct(p: Product) {
+  return {
+    id: p.id, name: p.name, brand: p.brand, model: p.model, partNumber: p.partNumber, category: p.category, shortDescription: p.shortDescription,
+    supplier: p.supplier, msrpCents: p.msrpCents, imageUrl: p.imageUrl, isActive: p.isActive, isDiscontinued: p.isDiscontinued, dtoolsId: p.dtoolsId,
+    rack: {
+      rackUnits: p.rackUnits, depthIn: p.depthIn, rackWidth: p.rackWidth as 'full' | 'half' | null, watts: p.watts, weightLb: p.weightLb,
+      poeBudgetW: p.poeBudgetW, poeDrawW: p.poeDrawW, networkPorts: p.networkPorts, outletCount: p.outletCount, btuOverride: p.btuOverride,
+      rackMountable: p.rackMountable, source: p.rackFieldsSource, updatedAt: p.rackFieldsUpdatedAt,
+    },
+  };
+}
+
+const like = (q: string) => `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+
+export async function searchCatalog(db: Db, opts: { q?: string; rackOnly?: boolean; page?: number; pageSize?: number }) {
+  const conds: SQL[] = [eq(products.isActive, true)];
+  if (opts.q) conds.push(or(ilike(products.name, like(opts.q)), ilike(products.brand, like(opts.q)), ilike(products.model, like(opts.q)), ilike(products.partNumber, like(opts.q)), ilike(products.category, like(opts.q)))!);
+  if (opts.rackOnly) conds.push(or(eq(products.rackMountable, true), sql`${products.rackUnits} > 0`)!);
+  const pageSize = opts.pageSize ?? 50;
+  const page = opts.page ?? 1;
+  const where = and(...conds);
+  const rows = await db.select().from(products).where(where)
+    .orderBy(asc(sql`lower(coalesce(${products.brand}, '') || ' ' || coalesce(${products.model}, '') || ' ' || ${products.name})`))
+    .limit(pageSize).offset((page - 1) * pageSize);
+  const [{ total }] = (await db.select({ total: sql<number>`count(*)::int` }).from(products).where(where)) as [{ total: number }];
+  return { items: rows.map(catalogProduct), total, page, pageSize };
+}
+
+/**
+ * Fills empty rack fields from Rack Builder's device list where manufacturer + model match the product's
+ * brand + model (case and spacing ignored). Reads rackbuilder.devices only; never overwrites a product
+ * whose rack fields were already set. Safe to run again.
+ */
+export async function prefillRackFieldsFromRackBuilder(db: Db): Promise<{ filled: number }> {
+  const res = await db.execute(sql`
+    update core.products p set
+      rack_units = d.ru, depth_in = d.depth_in, rack_width = d.width, watts = d.watts, weight_lb = d.weight_lb,
+      poe_budget_w = d.poe_budget_w, poe_draw_w = d.poe_draw_w, network_ports = d.network_ports, outlet_count = d.outlet_count,
+      btu_override = d.btu_override, rack_mountable = d.rack_mountable, rack_fields_source = 'rackbuilder', rack_fields_updated_at = now()
+    from rackbuilder.devices d
+    where p.rack_fields_source is null and d.archived = false
+      and p.brand is not null and p.model is not null
+      and lower(btrim(regexp_replace(d.manufacturer, '\\s+', ' ', 'g'))) = lower(btrim(regexp_replace(p.brand, '\\s+', ' ', 'g')))
+      and lower(btrim(regexp_replace(d.model, '\\s+', ' ', 'g'))) = lower(btrim(regexp_replace(p.model, '\\s+', ' ', 'g')))`);
+  return { filled: res.rowCount ?? 0 };
+}
+
+export function catalogRoutes(db: Db) {
+  const r = Router();
+
+  r.get('/products', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (!canReadCatalog(p)) throw forbidden();
+    const q = z.object({ q: z.string().trim().max(100).optional(), rack: z.enum(['0', '1']).optional(), page: z.coerce.number().int().min(1).default(1) }).parse(req.query);
+    res.json({ ...(await searchCatalog(db, { q: q.q, rackOnly: q.rack === '1', page: q.page })), canEditRack: canEditRackFields(p) });
+  });
+
+  r.get('/products/:id', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (!canReadCatalog(p)) throw forbidden();
+    const [row] = await db.select().from(products).where(eq(products.id, uuidParam.parse(req.params.id)));
+    if (!row) throw notFound();
+    res.json(catalogProduct(row));
+  });
+
+  r.patch('/products/:id/rack', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (!canEditRackFields(p)) throw forbidden('Changing rack sizes needs Customers or Rack Builder manage.');
+    const id = uuidParam.parse(req.params.id);
+    const body = parseBody(rackFieldsInput, req);
+    const [before] = await db.select().from(products).where(eq(products.id, id));
+    if (!before) throw notFound();
+    const [row] = await db.update(products).set({ ...body, rackFieldsSource: 'manual', rackFieldsUpdatedAt: new Date() }).where(eq(products.id, id)).returning();
+    await audit(db, req, { module: 'crm', action: 'product.rack_fields', entity: 'product', entityId: id, before: catalogProduct(before).rack, after: catalogProduct(row!).rack });
+    res.json(catalogProduct(row!));
+  });
+
+  r.post('/rack-prefill', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (!canEditRackFields(p)) throw forbidden();
+    const result = await prefillRackFieldsFromRackBuilder(db);
+    await audit(db, req, { module: 'crm', action: 'product.rack_prefill', after: result });
+    res.json(result);
+  });
+
+  return r;
+}

@@ -52,6 +52,9 @@ const itemWrite = z.object({
   qtyRequired: z.number().int().min(0).max(1000000).optional(),
   qtyOrdered: z.number().int().min(0).max(1000000).optional(),
   qtyFromLocker: z.number().int().min(0).max(1000000).optional(),
+  // Accepted so the bot gets the plain "needs a person" answer; a bot token can never set them (SPN-041).
+  qtyStaged: z.number().int().min(0).max(1000000).optional(),
+  qtyInstalled: z.number().int().min(0).max(1000000).optional(),
   costPerUnit: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/).optional(),
   discount: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/).optional(),
   vendor: z.string().max(255).optional(), brand: z.string().max(255).optional(),

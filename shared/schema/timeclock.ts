@@ -8,7 +8,8 @@
 //    it (audit A-TCK-19); Phase 6 must not copy its contents (bank details, Q11).
 //  - quickbooks_* are kept as read-only history (the app's QuickBooks sync was removed before the port, TCK-179).
 import { sql } from "drizzle-orm";
-import { pgSchema, text, varchar, timestamp, integer, boolean, doublePrecision, jsonb, uniqueIndex, check, uuid } from "drizzle-orm/pg-core";
+import { pgSchema, text, varchar, timestamp, integer, boolean, doublePrecision, jsonb, uniqueIndex, check, uuid, index } from "drizzle-orm/pg-core";
+import { projects as coreProjects } from "./core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -69,7 +70,9 @@ export const projects = pgTable("projects", {
   clientName: text("client_name"),
   address: text("address"),
   status: text("status").notNull().default("active"), // "active" or "archived"
-});
+  // The job (CRM project) this Timeclock project tracks time for (plan 5.1, SPN-001).
+  coreProjectId: uuid("core_project_id").references(() => coreProjects.id, { onDelete: "set null" }),
+}, (t) => [index("timeclock_projects_core_project_idx").on(t.coreProjectId)]);
 
 export const insertProjectSchema = createInsertSchema(projects).omit({
   id: true,

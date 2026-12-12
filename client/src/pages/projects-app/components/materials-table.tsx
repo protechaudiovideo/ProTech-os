@@ -1,3 +1,4 @@
+import { equipmentStatusLabel } from "@shared/projects/equipment-status";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { DropdownOption } from "@shared/schema/projects";
@@ -195,7 +196,8 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
 
   const getStatusBadge = (status: string | null, trackingIcon?: React.ReactNode) => {
     const baseClass = "w-[120px] justify-center truncate gap-1";
-    const label = (text: string) => <>{trackingIcon}{text}</>;
+    // SPN-040: stored "Staples" shows as "NextFab".
+    const label = (text: string) => <>{trackingIcon}{equipmentStatusLabel(text)}</>;
     if (!status || status === "-" || status === "- -") {
       return <Badge variant="secondary" className={`bg-gray-500/10 text-gray-500 ${baseClass}`}>{label("-")}</Badge>;
     }
@@ -675,7 +677,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                             onClick={() => updateStatus(item.id, opt.value)}
                             data-testid={`menu-status-${item.id}-${opt.value}`}
                           >
-                            {opt.value}
+                            {equipmentStatusLabel(opt.value)}
                           </DropdownMenuItem>
                         ))}
                         <DropdownMenuItem 
@@ -779,7 +781,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
           value={mobilePicker.currentValue}
           options={[
             ...statusOptions.map((opt) => ({
-              label: opt.value,
+              label: equipmentStatusLabel(opt.value),
               value: opt.value,
             })),
             { label: "Clear", value: "", className: "text-muted-foreground" },

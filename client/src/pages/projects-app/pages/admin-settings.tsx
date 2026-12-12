@@ -442,9 +442,24 @@ export default function AdminSettings() {
               ) : (
                 <>
                 {activeDropdownTab === "status" && (
-                  <p className="text-sm text-muted-foreground mb-4">
-                    Statuses are ordered from lowest to highest. Automated updates and package syncs will only move items up this list, never down.
-                  </p>
+                  <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                    <p className="text-sm text-muted-foreground">
+                      Statuses are ordered from lowest to highest. Automated updates and package syncs will only move items up this list, never down. "Staples" is shown as NextFab.
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-testid="button-add-sop-statuses"
+                      onClick={async () => {
+                        const res = await apiRequest("POST", "/api/dropdown-options/sop-statuses", {});
+                        const { added } = (await res.json()) as { added: string[] };
+                        queryClient.invalidateQueries({ queryKey: ["/api/dropdown-options"] });
+                        toast({ title: added.length ? `Added ${added.join(", ")}` : "Every SOP status is already on the list" });
+                      }}
+                    >
+                      Add missing SOP statuses
+                    </Button>
+                  </div>
                 )}
                 <Table>
                   <TableHeader>

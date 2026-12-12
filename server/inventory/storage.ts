@@ -1,3 +1,4 @@
+import { withPromises } from "./availability";
 import { db } from "./db";
 import { protechUser, protechUserByEmail, protechUsers } from "./protech-auth";
 import { eq, and, like, or, desc, asc, isNull, sql } from "drizzle-orm";
@@ -417,7 +418,8 @@ export class DatabaseStorage implements IStorage {
       result = await baseQuery.orderBy(asc(locations.name), asc(folders.name), asc(items.name));
     }
     const origins = await originLocationsForItems(result.map(row => row.item));
-    return result.map((r) => ({
+    // SPN-060: stock promised to a job ("Inventory" status on its line) is not available to anyone else.
+    return withPromises(result.map((r) => ({
       ...r.item,
       folderName: r.folder.name,
       folderSlug: r.folder.slug,
@@ -425,7 +427,7 @@ export class DatabaseStorage implements IStorage {
       locationName: r.location.name,
       locationSlug: r.location.slug,
       ...reservationFields(r.item, r.folder, r.location, origins.get(r.item.originFolderId ?? "")),
-    }));
+    })));
   }
 
   async createItem(insertItem: InsertItem): Promise<Item> {

@@ -33,6 +33,9 @@ import { datamoveRoutes } from './datamove/routes';
 import { balancesRoutes } from './balances/routes';
 import { datamoveFileRoutes } from './datamove/files/admin';
 import { importRoutes } from './datamove/files/import';
+import { spineRoutes } from './spine/routes';
+import { catalogRoutes } from './spine/catalog';
+import { businessRulesRoutes } from './rules/routes';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -46,6 +49,9 @@ import './autosms/jobs';
 import './missioncontrol/jobs';
 import './datamove/jobs';
 import './balances/jobs';
+import './spine/jobs';
+import './spine/tools';
+import './rules/tools';
 
 export function createApp(db: Db) {
   const app = express();
@@ -105,6 +111,10 @@ export function createApp(db: Db) {
   // Images uploaded in Proposals are stored as /api/assets/<id> inside proposals (Fieldline's paths, kept so
   // its data moves over unchanged): serve those through the Proposals module too.
   api.get('/assets/:id', requireUser, (req, _res, next) => { req.url = `/assets/${encodeURIComponent(req.params.id as string)}`; next(); }, proposalsRoutes());
+  // The job spine (plan 5.1): /api/jobs/<id>/... (one-segment /api/jobs/<name> is the cron runner above).
+  api.use('/jobs', requireUser, spineRoutes(db));
+  api.use('/catalog', requireUser, catalogRoutes(db));
+  api.use('/business-rules', requireUser, businessRulesRoutes(db));
   api.use('/crm', requireUser, crmRoutes(db), pipelineRoutes(db), crmAdminRoutes(db), customerLinkRoutes(db));
   api.use('/', requireUser, coreRoutes(db));
   api.use((_req, _res, next) => next(notFound()));

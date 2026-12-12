@@ -1,7 +1,7 @@
 // D-Tools connection, sync and the matching review list (Customers "manage"), plus the timeline
 // import that history from Notion and other sources comes in through (Customers "edit").
 import { Router } from 'express';
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, notLike, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { customerLinks, customers, leads, matchReviews, products, projects, syncRuns, timelineEvents } from '@shared/schema';
 import type { Db } from '../db';
@@ -14,6 +14,7 @@ import { lastDToolsRun, runDToolsSync } from './dtools-sync';
 import { matchCustomer, sameAddressCustomers, sameNameCustomers, type MatchResult } from './matching';
 import { visibleCustomer } from './visible';
 import { addTimeline, TIMELINE_KINDS } from './timeline';
+import { JOB_LINK_REVIEW_PREFIX } from '@shared/job-links';
 
 export const importEvent = z.object({
   sourceRef: z.string().trim().min(1).max(200),
@@ -159,7 +160,9 @@ export function crmAdminRoutes(db: Db) {
 
   r.get('/reviews', manage, async (req, res) => {
     const status = z.enum(['pending', 'resolved', 'dismissed', 'all']).default('pending').parse(req.query.status || undefined);
-    const rows = await db.select().from(matchReviews).where(status === 'all' ? undefined : eq(matchReviews.status, status)).orderBy(desc(matchReviews.createdAt)).limit(500);
+    // Job-link items (records not yet attached to a job) have their own Link review page (SPN-004).
+    const notJobLink = notLike(matchReviews.source, `${JOB_LINK_REVIEW_PREFIX}%`);
+    const rows = await db.select().from(matchReviews).where(status === 'all' ? notJobLink : and(eq(matchReviews.status, status), notJobLink)).orderBy(desc(matchReviews.createdAt)).limit(500);
     const ids = [...new Set(rows.flatMap((r) => [...((r.details as { customerIds?: string[]; candidateIds?: string[] } | null)?.customerIds ?? []), ...((r.details as { candidateIds?: string[] } | null)?.candidateIds ?? [])]))];
     const resolvedIds = rows.map((r) => r.resolvedCustomerId).filter((x): x is string => Boolean(x));
     const allIds = [...new Set([...ids, ...resolvedIds])];
@@ -172,7 +175,7 @@ export function crmAdminRoutes(db: Db) {
       : [];
     const [counts] = await db.select({
       pending: sql<number>`count(*) filter (where status = 'pending')::int`, resolved: sql<number>`count(*) filter (where status = 'resolved')::int`, dismissed: sql<number>`count(*) filter (where status = 'dismissed')::int`,
-    }).from(matchReviews);
+    }).from(matchReviews).where(notJobLink);
     res.json({ items: rows, customers: people, counts });
   });
 
@@ -193,7 +196,7 @@ export function crmAdminRoutes(db: Db) {
       req,
     );
     const [row] = await db.select().from(matchReviews).where(eq(matchReviews.id, id));
-    if (!row) throw notFound();
+    if (!row || row.source.startsWith(JOB_LINK_REVIEW_PREFIX)) throw notFound();
     if (row.status !== 'pending') throw conflict('Already handled.');
     const p = currentPrincipal(req);
     let outcome: string;
