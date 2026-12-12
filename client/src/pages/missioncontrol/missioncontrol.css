@@ -38,6 +38,8 @@
 .dark .mc-root.mc-in-app { --tv-warn: #F5B94A; --tv-danger: #ff6b5e; }
 .mc-root.mc-in-app .tv-label { text-transform: none; letter-spacing: 0; font-family: var(--app-font-sans); font-weight: 600; }
 .mc-root.mc-in-app .font-extrabold { font-weight: 600; }
+/* The page's one title ("Mission Control / name") reads as a title in the shell, not a TV label. */
+.mc-root.mc-in-app header h1.tv-label { font-family: var(--app-font-heading); font-size: 20px; color: hsl(var(--foreground)); letter-spacing: -0.01em; }
 .mc-root.mc-in-app .tv-title { font-size: 18px; }
 .mc-root.mc-in-app .tv-qtext { font-size: 16px; }
 .mc-root.mc-in-app .tv-clock { font-size: 18px; }

@@ -57,13 +57,13 @@ function Sections({ children }: { children: ReactNode }) {
         tabs={[
           { href: "/", label: "Projects", icon: FolderKanban, testId: "nav-projects", active: onProjects },
           { href: "/reports", label: "Reports", icon: BarChart3, testId: "nav-reports", hidden: !(isReady && isEnabled("reports")) },
-          { href: "/manuals", label: "Product Manuals", icon: BookOpen, testId: "nav-product-manuals", hidden: !(isReady && isEnabled("manuals")) },
+          { href: "/manuals", label: "Product manuals", icon: BookOpen, testId: "nav-product-manuals", hidden: !(isReady && isEnabled("manuals")) },
         ]}
         moreLabel="Settings"
         more={[
           { href: "/settings", label: "Settings", icon: Settings, testId: "nav-settings" },
-          { href: "/dtools", label: "D-Tools Sync", icon: RefreshCw, testId: "nav-d-tools-sync", hidden: !(isReady && isEnabled("dtools")) },
-          { href: "/admin/audit", label: "Audit Log", icon: History, testId: "nav-audit-log", hidden: !isAdmin },
+          { href: "/dtools", label: "D-Tools sync", icon: RefreshCw, testId: "nav-d-tools-sync", hidden: !(isReady && isEnabled("dtools")) },
+          { href: "/admin/audit", label: "Audit log", icon: History, testId: "nav-audit-log", hidden: !isAdmin },
         ]}
       />
       <div className="overflow-x-hidden">
