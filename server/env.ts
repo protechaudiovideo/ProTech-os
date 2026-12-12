@@ -55,6 +55,13 @@ const schema = z.object({
   GOOGLE_CALENDAR_IDS: z.string().optional(),
   /** Slack bot token (xoxb-…) for team notifications; channels are chosen on the Integrations page. */
   SLACK_BOT_TOKEN: z.string().optional(),
+  // Purchasing (plan 5.4, docs/features/purchasing.md). Each is off until set.
+  /** Shared secret for the vendor email inbox (POST /api/purchasing/inbound-email, Authorization: Bearer <secret>). */
+  PURCHASING_INBOUND_EMAIL_SECRET: z.string().min(16).optional(),
+  /** EasyPost key for package tracking. Trackers are created only with OUTBOUND_ENABLED=true as well. */
+  EASYPOST_API_KEY: z.string().optional(),
+  /** EasyPost webhook secret: in the URL (/api/purchasing/tracking-webhook/<secret>) or as the X-Hmac-Signature key. */
+  EASYPOST_WEBHOOK_SECRET: z.string().min(16).optional(),
   VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),
   /** Turns on sends to outside services (push). Off unless Ben switches it on (plan §1). */
   OUTBOUND_ENABLED: z.enum(['true', 'false']).default('false'),

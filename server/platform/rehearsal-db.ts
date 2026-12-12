@@ -11,7 +11,7 @@ import type pg from 'pg';
 /** The app's own Postgres schemas (the same list the test setup resets). */
 export const APP_SCHEMAS = [
   'core', 'intake', 'sign', 'proposals', 'projects', 'inventory', 'kgear', 'origin', 'rackbuilder', 'timeclock',
-  'autosms', 'missioncontrol', 'protrack', 'datamove', 'balances',
+  'autosms', 'missioncontrol', 'protrack', 'datamove', 'balances', 'purchasing',
 ];
 
 type Env = Record<string, string | undefined>;

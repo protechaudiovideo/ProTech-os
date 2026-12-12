@@ -88,6 +88,14 @@
     {
       "path": "/api/jobs/spine-auto-link",
       "schedule": "53 9 * * *"
+    },
+    {
+      "path": "/api/jobs/purchasing-daily",
+      "schedule": "37 10 * * *"
+    },
+    {
+      "path": "/api/jobs/purchasing-payment-run",
+      "schedule": "13 12 16 * *"
     }
   ]
 }
