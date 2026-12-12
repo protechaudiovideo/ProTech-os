@@ -21,6 +21,14 @@ const output = (d: typeof devices.$inferSelect, favorite: boolean, admin: boolea
     btu: d.btuOverride ?? (d.watts === null ? null : d.watts * 3.412141633),
   };
 };
+// ProTech OS (D-41): manufacturer + model is unique in the library (devices_manufacturer_model_unique). A repeat
+// was a 500 with the generic reply; it is a 409 with a clear message now. Drizzle wraps the Postgres error, so the
+// unique-violation code (23505) may be on the error or on its cause.
+const DUPLICATE_DEVICE = "A device with this manufacturer and model is already in the library.";
+const isDuplicateDevice = (err: unknown) => [err, (err as { cause?: unknown } | null)?.cause].some((e) => {
+  const pg = e as { code?: unknown; constraint?: unknown } | null;
+  return pg?.code === "23505" && pg.constraint === "devices_manufacturer_model_unique";
+});
 const fail = (res: any, parsed: z.ZodSafeParseResult<any>) => res.status(400).json({ error: "Invalid input", details: parsed.success ? undefined : parsed.error.flatten() });
 
 router.get("/me", requireRole("view"), (req, res) => res.json(publicUser(user(req))));
@@ -50,8 +58,13 @@ router.get("/devices", requireRole("view"), async (req, res) => {
 router.post("/devices", requireRole("manage"), async (req, res) => {
   const parsed = deviceInput.safeParse(req.body);
   if (!parsed.success) return fail(res, parsed);
-  const [d] = await db.insert(devices).values(parsed.data).returning();
-  res.status(201).json(output(d, false, true));
+  try {
+    const [d] = await db.insert(devices).values(parsed.data).returning();
+    return res.status(201).json(output(d, false, true));
+  } catch (err) {
+    if (isDuplicateDevice(err)) return res.status(409).json({ error: DUPLICATE_DEVICE });
+    throw err;
+  }
 });
 router.get("/devices/:id", requireRole("view"), async (req, res) => {
   if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid id" });
@@ -64,7 +77,13 @@ router.patch("/devices/:id", requireRole("manage"), async (req, res) => {
   if (!validId(req.params.id)) return res.status(400).json({ error: "Invalid id" });
   const parsed = patchInput.safeParse(req.body);
   if (!parsed.success || !Object.keys(parsed.data).length) return res.status(400).json({ error: "Invalid or empty patch" });
-  const [d] = await db.update(devices).set({ ...parsed.data, updatedAt: new Date() }).where(eq(devices.id, req.params.id as string)).returning();
+  let d: typeof devices.$inferSelect | undefined;
+  try {
+    [d] = await db.update(devices).set({ ...parsed.data, updatedAt: new Date() }).where(eq(devices.id, req.params.id as string)).returning();
+  } catch (err) {
+    if (isDuplicateDevice(err)) return res.status(409).json({ error: DUPLICATE_DEVICE });
+    throw err;
+  }
   if (!d) return res.status(404).json({ error: "Device not found" });
   return res.json(output(d, false, true));
 });

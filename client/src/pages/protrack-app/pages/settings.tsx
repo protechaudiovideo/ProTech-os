@@ -1,14 +1,13 @@
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/pages/protrack-app/components/ui/button";
-import { ThemeToggle } from "@/pages/protrack-app/components/theme-toggle";
 import { EmailScanCard } from "@/pages/protrack-app/components/email-scan-card";
 import { AmazonConnectionCard } from "@/pages/protrack-app/components/amazon-connection-card";
 import { NotificationSettings } from "@/pages/protrack-app/components/notification-settings";
 import { PhotoRequirementsSettings } from "@/pages/protrack-app/components/photo-requirements-settings";
 import { LabelManager } from "@/pages/protrack-app/components/label-manager";
 import { LabelBadge } from "@/pages/protrack-app/components/label-badge";
-import { Package, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Link } from "wouter";
 import type { Label } from "@shared/schema/protrack";
 
@@ -23,15 +22,10 @@ export default function Settings() {
     <div className="min-h-screen bg-background">
       <header className="sticky top-14 z-10 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="container mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <div className="h-9 w-9 rounded-md flex items-center justify-center" style={{ backgroundColor: '#63C9FF' }}>
-              <Package className="h-5 w-5 text-white" />
-            </div>
-            <span className="font-heading font-bold text-xl hidden sm:inline">ProTrack</span>
-          </div>
+          {/* ProTech OS (D-41): a plain title instead of the app's logo mark. */}
+          <span className="font-semibold text-lg">ProTrack</span>
 
           <div className="flex items-center gap-2">
-            <ThemeToggle />
             <Link href="/">
               <Button variant="outline" className="gap-2" data-testid="button-back-home">
                 <ArrowLeft className="h-4 w-4" />

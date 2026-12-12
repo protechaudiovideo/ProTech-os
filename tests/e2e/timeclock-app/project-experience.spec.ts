@@ -70,7 +70,7 @@ test("compact clock-in fits a phone viewport with optional notes", async ({ page
   await page.goto(`/timeclock/`);
   const previewBannerClose = page.getByRole("button", { name: "Close banner", exact: true });
   if (await previewBannerClose.isVisible()) await previewBannerClose.click();
-  // The app's own test predates its "PTO / Sick" button (button-location-leave), shown next to the six types.
+  // The app's own test predates its "PTO / Sick" link (button-location-leave), shown below the six types.
   const locations = page.locator('[data-testid^="button-location-"]:not([data-testid="button-location-leave"])');
   await expect(locations).toHaveText(["Drive Time", "Warehouse", "On-Site", "Service Call", "Remote", "Consultation"]);
   const first = await locations.nth(0).boundingBox();

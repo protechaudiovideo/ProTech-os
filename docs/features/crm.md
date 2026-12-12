@@ -11,7 +11,7 @@ Status: built in Phase 2. Every ID below has a passing test. `S` = server test i
 | `/customers/:id` | same | Overview (leads, projects, details, addresses, contacts, customer link) and Timeline (filter by kind, add a note/call/email/text). |
 | `/pipeline` | `client/src/pages/crm/pipeline.tsx` | One column per stage with count and value; move a lead with the stage picker; open a lead to edit it and its follow-ups. |
 | `/follow-ups` | same | Mine or everyone's; Overdue, Today, Coming up; mark done. |
-| `/projects`, `/projects/:id` | `client/src/pages/crm/catalog.tsx` | D-Tools projects with customer, stage, price, project manager. |
+| `/projects`, `/projects/:id` | `client/src/pages/crm/catalog.tsx` | D-Tools projects with customer, stage, price, project manager. The tab is labelled "D-Tools projects" (renamed from "Projects", D-41); the sidebar's Projects module is separate. |
 | `/products` | same | D-Tools catalog; cost only for Customers "manage". |
 | `/crm/d-tools` | `client/src/pages/crm/dtools.tsx` | Connection test, Import now, recent imports, review list. Customers "manage" only. |
 | `/c/:token` | `client/src/pages/customer-link.tsx` | The customer's private page (no login): proposals and signed documents. |

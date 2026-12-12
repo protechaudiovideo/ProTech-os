@@ -835,7 +835,11 @@ Where it lives:
 | --- | --- |
 | RCK-001–003, 005–009 (Clerk sign-in, domain check, auto team role, bootstrap admin, team page, last-admin rule, dev open mode, account menu, landing) | Replaced by ProTech OS login (D-07), user admin and roles. Ben's Q7 mapping: Rack Builder **manage** = the app's `admin`, **edit** = `team`, **view** = look only (reads, validation and PDF export; no writes). Defaults unchanged in `shared/modules.ts`: Admin manage, Project Manager edit, Technician view, VA none. `/me` reports `admin`/`team`/`view`. Signed-in users still go straight to the editor; the Team page link is gone (it redirects to the editor). The section tabs keep the role badge and the phone section menu. |
 | RCK-004 role checks | Every route checks the module level on the server (`server/rackbuilder/lib/auth.ts`): the app's team GETs need view, team writes need edit, admin routes need manage (403 "Admin access required" as before). `POST /racks/validate` and `POST /projects/:id/export.pdf` change nothing, so view may use them. In the UI, view users don't see New project, Add rack, Duplicate, Edit details, Import proposal, Save to project or New request, and saved racks open locked ("View-only access…"). |
-| RCK-027 light/dark | The editor's moon/sun button now switches the ProTech OS theme. |
+| RCK-027 light/dark | The editor's moon/sun button was removed (D-41); the ProTech OS shell's theme applies. |
+| Editor top bar (D-41) | Reads "Rack Builder" instead of the "ProTech RACK BUILDER" brand; the section tabs stay. |
+| RCK-017 unknown RU (D-41) | The library row says "Set this device's rack units to place it" (for those who can edit devices) instead of "Set rack height to enable dragging", which read like the rack's height. |
+| RCK-066 duplicate device (D-41) | Adding (or renaming a device to) a manufacturer and model already in the library answers 409 "A device with this manufacturer and model is already in the library." instead of the generic 500; the form shows that message. |
+| RCK-107/108 PDF notice and notes (D-41) | The rack's caution line names the real reason, e.g. "UNVERIFIED DRAFT: contains 2 unverified devices; 1 warning. Verify before installation.", and never "0 errors; 0 warnings". The starter seed's provenance note ("Unverified starter reference…") is a library note and is not printed on either copy (CHECK SPEC already flags the device); other device notes still print on the technician copy. |
 | RCK-063 alerts | Same admin Alerts page and table (`change_notifications`). Not also sent as ProTech OS notifications (not requested). |
 | RCK-069 starter seed (Q8) | Kept: the 10 unverified starter devices are inserted, if missing, before the first Rack Builder request on each server instance (serverless has no start hook). |
 | RCK-072–078 artwork | Same rules. OpenAI uses ProTech's own `OPENAI_API_KEY`; without it every AI feature answers 503 "AI features are off: OPENAI_API_KEY is not set on the server" before anything is counted against a person's limits. The worker keeps its Postgres session lock; it runs from a Vercel Schedule every minute (`rackbuilder-artwork`) instead of only in-process, because a Vercel function may freeze after replying (off Vercel it is still woken after job creation and on each poll). |
@@ -886,7 +890,7 @@ Server tests: `tests/server/rackbuilder.test.ts` ("server"; its first half is th
 | RCK-024 Undo/redo | browser: delete then undo |
 | RCK-025 Zoom and pan | browser (desktop): zoom in |
 | RCK-026 Responsive layout | browser: editor test on desktop and phone (phone sheets and bottom bar) |
-| RCK-027 Light/dark (changed: ProTech OS theme) | browser: editor top bar renders with the theme button (editor test) |
+| RCK-027 Light/dark (changed: ProTech OS theme; module switch removed, D-41) | browser: shell light and dark mode (shell test) |
 | RCK-028 Rack canvas drawing | client rules: face styles; browser: placed device faces |
 | RCK-029 Category buckets | client rules: RCK-029 |
 | RCK-030 Details panel | client rules: RCK-030 rack usage |
@@ -966,10 +970,10 @@ Server tests: `tests/server/rackbuilder.test.ts` ("server"; its first half is th
 | RCK-104 Layout tray | server: accepted layout tray conserves quantities; RCK-102/104/112 (tray place) |
 | RCK-105 Stale preview protection | server: RCK-102/104/112 (stale rack 409, which the page turns into "This preview is stale") |
 | RCK-106 Client/technician PDF export | server: RCK-106 PDF export API; browser: client PDF download |
-| RCK-107 PDF content rules | server: four PDF tests |
+| RCK-107 PDF content rules | server: five PDF tests (D-41: the caution line names the real reason) |
 | RCK-108 Notes hidden/redacted | server: client PDF…; technician PDF… |
 | RCK-109 Only accepted artwork embedded | server: RCK-106 export (asset URL match for old and new paths); artwork job… (accept) |
 | RCK-110 Health check | server: RCK-110 |
-| RCK-111 Uniform errors | server: RCK-111; RCK-066/067 (duplicate gets the app's 500 reply) |
+| RCK-111 Uniform errors | server: RCK-111; RCK-066/067 (duplicate gets a 409 with a clear message, D-41) |
 | RCK-112 AI limits | server: PDF extraction (30 s between calls); RCK-102/104/112 (429) |
 | RCK-113 Error boundary | client rules: RCK-113 (catches, shows the fallback, clears on route change); browser: every page renders inside it |

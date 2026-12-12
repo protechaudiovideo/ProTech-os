@@ -25,7 +25,7 @@ import { verifyBytes, canReadAsset } from '../../server/rackbuilder/lib/private-
 import { withArtworkWorkerLock } from '../../server/rackbuilder/lib/artwork-lock';
 import { trimArtwork, wakeArtworkWorker } from '../../server/rackbuilder/lib/artwork-worker';
 import { templateInput, standardsInput, diffDocs, reviewLayout, eligibleReason, consumeLayoutTray, acceptedRackVersion } from '../../server/rackbuilder/lib/rack-layout';
-import { renderExportPdf } from '../../server/rackbuilder/lib/export-pdf';
+import { rackNotice, renderExportPdf } from '../../server/rackbuilder/lib/export-pdf';
 import { setOpenAIClient, type OpenAIClient } from '../../server/rackbuilder/lib/openai';
 import { seedStarterDevices } from '../../server/rackbuilder/lib/seed';
 import { roleFor } from '../../server/rackbuilder/lib/auth';
@@ -630,6 +630,27 @@ describe('RCK-106..109 PDF export (app tests export-pdf.test.mjs)', () => {
     assert.ok(!body.includes('private'));
     assert.ok(!body.includes('hidden'));
   });
+  it('D-41: the caution line names the real reason, and the starter seed note never prints', async () => {
+    const verified = { ...old.snapshots[0], verified: true };
+    // A draft of starter devices with no findings used to read "UNVERIFIED DRAFT. 0 errors; 0 warnings".
+    expect(rackNotice({ ...old, findings: [] })).toBe('UNVERIFIED DRAFT: contains 1 unverified device. Verify before installation.');
+    expect(rackNotice(old)).toBe('UNVERIFIED DRAFT: contains 1 unverified device; 1 warning. Verify before installation.');
+    expect(rackNotice({ ...old, findings: [], snapshots: [verified] })).toBe('UNVERIFIED DRAFT: saved as a draft, not checked for approval. Verify before installation.');
+    expect(rackNotice({ ...old, snapshots: [{ ...verified, missing: true }], findings: [{ severity: 'error', message: 'x' }, { severity: 'error', message: 'y' }] }))
+      .toBe('UNVERIFIED DRAFT: contains 1 unresolved device; 2 errors. Verify before installation.');
+    expect(rackNotice({ ...old, unverifiedDraft: false, snapshots: [verified] })).toBe('1 warning. Verify before installation.');
+    expect(rackNotice({ ...old, unverifiedDraft: false, findings: [], snapshots: [verified] })).toBeNull();
+
+    const seedNote = 'Unverified starter reference; RU unknown; rack width/mount compatibility must be checked. Source: https://example.com/wattbox';
+    const seeded = { ...old, findings: [], snapshots: [{ ...old.snapshots[0], notes: `${seedNote}\nUse the rear rails` }] };
+    const { body } = await pdfBody(await renderExportPdf({ ...exportProject, racks: [seeded] }, 'technician'));
+    assert.ok(body.includes('UNVERIFIED DRAFT: contains 1 unverified device'));
+    assert.ok(!body.includes('0 errors'));
+    assert.ok(!body.includes('Unverified starter reference'));
+    assert.ok(!body.includes('example.com'));
+    assert.ok(body.includes('Device note: Use the rear rails'));
+    assert.ok(body.includes('CHECK SPEC'));
+  });
   it('a 100U elevation spans legible, numbered pages', async () => {
     const { body, info } = await pdfBody(await renderExportPdf({ ...exportProject, racks: [{ ...old, doc: {
       ...old.doc, rack: { ...old.doc.rack, heightU: 100 },
@@ -799,9 +820,16 @@ describe('Rack Builder API', () => {
     });
     it('RCK-066/067 add, edit, archive; duplicate maker+model blocked; archived hidden from team', async () => {
       const d = await newDevice();
+      // D-41: a repeat manufacturer + model is a 409 with a clear message (it was a 500 with the generic reply).
       const dup = await admin.post(`${API}/devices`).send(deviceBody());
-      expect(dup.status).toBe(500);
-      expect(dup.body.error).toBe('Request failed. Please retry or use a local product image upload.');
+      expect(dup.status).toBe(409);
+      expect(dup.body.error).toBe('A device with this manufacturer and model is already in the library.');
+      // Renaming another device onto an existing manufacturer + model is refused the same way.
+      const other = await newDevice({ model: 'AMP-2' });
+      const clash = await admin.patch(`${API}/devices/${other.id}`).send({ model: 'AMP-1' });
+      expect(clash.status).toBe(409);
+      expect(clash.body.error).toBe('A device with this manufacturer and model is already in the library.');
+      expect((await admin.delete(`${API}/devices/${other.id}`)).status).toBe(204);
       const patched = await admin.patch(`${API}/devices/${d.id}`).send({ notes: 'Rear rails', ru: null });
       expect(patched.body).toMatchObject({ notes: 'Rear rails', ru: null });
       expect((await admin.patch(`${API}/devices/${d.id}`).send({})).status).toBe(400);
@@ -809,7 +837,7 @@ describe('Rack Builder API', () => {
       expect((await admin.delete(`${API}/devices/${d.id}`)).status).toBe(204);
       expect((await pm.get(`${API}/devices`)).body).toEqual([]);
       expect((await pm.get(`${API}/devices/${d.id}`)).status).toBe(404);
-      expect((await admin.get(`${API}/devices?archived=true`)).body.map((x: any) => x.id)).toEqual([d.id]);
+      expect((await admin.get(`${API}/devices?archived=true`)).body.map((x: any) => x.id).sort()).toEqual([d.id, other.id].sort());
     });
     it('RCK-069 starter seed adds the 10 unverified devices once', async () => {
       await seedStarterDevices();

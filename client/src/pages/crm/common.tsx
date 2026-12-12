@@ -65,12 +65,13 @@ export function CrmNav() {
   const [location] = useLocation();
   const level = useCrmLevel();
   const tabs = [
-    { href: '/customers', label: 'Customers' },
-    { href: '/pipeline', label: 'Pipeline' },
-    { href: '/follow-ups', label: 'Follow-ups' },
-    { href: '/projects', label: 'Projects' },
-    { href: '/products', label: 'Products' },
-    ...(canManage(level) ? [{ href: '/crm/d-tools', label: 'D-Tools and review' }] : []),
+    { href: '/customers', label: 'Customers', id: 'customers' },
+    { href: '/pipeline', label: 'Pipeline', id: 'pipeline' },
+    { href: '/follow-ups', label: 'Follow-ups', id: 'follow-ups' },
+    // Renamed from "Projects" (D-41): these are D-Tools projects; the sidebar's Projects module is separate.
+    { href: '/projects', label: 'D-Tools projects', id: 'projects' },
+    { href: '/products', label: 'Products', id: 'products' },
+    ...(canManage(level) ? [{ href: '/crm/d-tools', label: 'D-Tools and review', id: 'd-tools' }] : []),
   ];
   return (
     <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Customers sections">
@@ -81,7 +82,7 @@ export function CrmNav() {
             key={t.href}
             href={t.href}
             className={cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
-            data-testid={`tab-crm-${t.label.split(' ')[0]!.toLowerCase()}`}
+            data-testid={`tab-crm-${t.id}`}
           >
             {t.label}
           </Link>

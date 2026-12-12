@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { AlertCircle, Check, Copy, Minus, Moon, PanelLeft, PanelRight, Plus, Redo2, RotateCcw, Sun, Trash2, Undo2 } from 'lucide-react';
+import { AlertCircle, Check, Copy, Minus, PanelLeft, PanelRight, Plus, Redo2, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export type SaveState = { status: 'saved'; at: Date } | { status: 'error'; message: string };
@@ -11,7 +11,6 @@ interface Props {
   canRedo: boolean;
   selectionCount: number;
   zoom: number;
-  dark: boolean;
   leftOpen: boolean;
   rightOpen: boolean;
   save: SaveState;
@@ -21,7 +20,6 @@ interface Props {
   onDuplicate: () => void;
   onDelete: () => void;
   onZoom: (z: number) => void;
-  onToggleDark: () => void;
   onToggleLeft: () => void;
   onToggleRight: () => void;
   onRetrySave: () => void;
@@ -36,13 +34,13 @@ export function TopBar(p: Props) {
   return (
     <header className="shrink-0 surface-glass topbar-shadow relative z-30 pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <div className="h-11 max-md:h-12 flex items-center gap-2 px-3 border-b border-[var(--hairline)] min-w-0">
+        {/* ProTech OS (D-41): a plain title instead of the "ProTech RACK BUILDER" brand, and no theme switch (the
+            shell owns the theme). */}
         <div className="flex shrink-0 items-center gap-2 pr-2">
-          <span className="font-semibold tracking-tight text-[15px]">ProTech</span>
-          <span className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground hidden xl:inline">Rack Builder</span>
+          <span className="font-semibold tracking-tight text-[15px]">Rack Builder</span>
         </div>
         {p.nav && <div className="hidden md:flex min-w-0 items-center">{p.nav}</div>}
         <div className="ml-auto shrink-0 flex items-center gap-1">
-          <Btn label={p.dark ? 'Light mode' : 'Dark mode'} onClick={p.onToggleDark} testId="theme">{p.dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Btn>
           {p.account}
         </div>
       </div>

@@ -42,7 +42,7 @@ test('dashboard: Refresh All reads the three sites; total, cards, credit memos (
   await login(page, 'admin@e2e.test');
   await page.getByTestId('card-module-balances').click();
   await expect(page).toHaveURL(/\/balances$/);
-  await expect(page.getByRole('heading', { name: 'ProTech Account Dashboard' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Account Balances' })).toBeVisible(); // renamed (D-41)
   await refreshAll(page);
   await expect(page.getByTestId('balance-snapav')).toHaveText('$12,345.67');
   await expect(page.getByTestId('available-snapav')).toHaveText('$37,654.33');
@@ -60,6 +60,30 @@ test('dashboard: Refresh All reads the three sites; total, cards, credit memos (
   await expect(page.getByTestId('memos-origin')).toContainText('Applied before your card is charged.');
   await expect(page.getByTestId('link-invoices-snapav')).toHaveText(/View invoices \(4 open\)/);
   await expect(page.getByTestId('link-invoices-snapone')).toHaveText(/View invoices \(4 open\)/);
+});
+
+test('a site that was never checked says so instead of loading bars that never finish (D-41)', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  // The e2e database may already hold runs from other tests, so the dashboard is shown as it is before any run.
+  await page.route('**/api/balances', async (route) => {
+    const response = await route.fetch();
+    const view = await response.json();
+    view.lastUpdated = null;
+    view.sites = view.sites.map((site: object) => ({
+      ...site, status: 'pending', data: null, fetchedAt: null, lastAttemptAt: null, running: false, paying: false, queued: false,
+      reason: null, reasonLabel: null, reasonHelp: null, message: null, hold: null, lastRun: null,
+    }));
+    await route.fulfill({ status: response.status(), json: view });
+  });
+  await page.goto('/balances');
+  for (const site of ['snapav', 'snapone', 'origin']) {
+    await expect(page.getByTestId(`not-checked-${site}`)).toContainText('Not checked yet');
+    await expect(page.getByTestId(`not-checked-${site}`)).toContainText('Press Run now to check this account.');
+    await expect(page.getByTestId(`fetched-${site}`)).toHaveText('Not checked yet');
+  }
+  await expect(page.getByTestId('text-total')).toHaveText('No accounts checked yet');
+  await expect(page.getByTestId('text-total-label')).toHaveText('Total balance due');
+  await expect(page.getByText(/see card errors/i)).toHaveCount(0);
 });
 
 test('a failing site keeps its last good numbers, shows its reason and the diagnostic; Run now (manage)', async ({ page }) => {

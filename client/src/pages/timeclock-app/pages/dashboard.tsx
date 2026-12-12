@@ -105,13 +105,7 @@ export default function Dashboard({ user }: DashboardProps) {
 
   return (
     <div className="p-3 md:p-6 flex flex-col items-center md:justify-center md:min-h-[60vh]">
-      <div className={`${activeShift ? "mb-2" : "mb-3 md:mb-6"} w-full max-w-md`}>
-        <h1 className={`${activeShift ? "text-base" : "text-xl md:text-2xl"} font-bold text-primary`}>
-          Welcome back, {(user.displayName || user.username || "Team member").split(' ')[0]}
-        </h1>
-        {!activeShift && <p className="text-sm text-muted-foreground mt-1">Track your time, anywhere you work</p>}
-      </div>
-
+      {/* ProTech OS (D-41): the app's "Welcome back" greeting was removed; the shell shows who is signed in. */}
       {activeShift && <ClockStatusBanner activeShift={activeShift} />}
 
       <div className="w-full max-w-md space-y-3">

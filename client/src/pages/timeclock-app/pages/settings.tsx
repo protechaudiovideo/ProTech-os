@@ -152,7 +152,7 @@ function GrokbotMcpAccessCard() {
           Grokbot MCP Access
         </CardTitle>
         <CardDescription>
-          Connect your private Grokbot to TimeTrack Pro with administrator-level business tools.
+          Connect your private Grokbot to Timeclock with administrator-level business tools.
           Credentials are separate from your browser login and can be revoked at any time.
         </CardDescription>
       </CardHeader>

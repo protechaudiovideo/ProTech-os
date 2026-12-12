@@ -5,33 +5,20 @@ import { useQuery } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { useLock, useLockTimer } from "@/pages/inventory-app/lib/edit-mode";
-import { useTheme } from "@/pages/inventory-app/lib/theme";
 import { useSelection } from "@/pages/inventory-app/lib/selection-context";
 import { useAddAction } from "@/pages/inventory-app/lib/add-action-context";
 import { useAddItem } from "@/pages/inventory-app/lib/add-item-context";
 import { useEditModal, useEditModalReporter } from "@/pages/inventory-app/lib/edit-modal-context";
 import { Button } from "@/pages/inventory-app/components/ui/button";
-import { Badge } from "@/pages/inventory-app/components/ui/badge";
 import { Input } from "@/pages/inventory-app/components/ui/input";
 import type { Location, Item } from "@shared/schema/inventory";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/pages/inventory-app/components/ui/dropdown-menu";
 import {
   Package,
   Search,
   FileText,
   Settings,
-  User,
-  LogOut,
   Pencil,
   PencilOff,
-  Moon,
-  Sun,
   ChevronRight,
   Menu,
   TrendingDown,
@@ -67,9 +54,8 @@ const sidebarNavItems = [
 ];
 
 export function MainLayout({ children }: MainLayoutProps) {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { isLocked, toggleLock } = useLock();
-  const { theme, toggleTheme } = useTheme();
   const { selectedIds, clearSelection, selectedCount } = useSelection();
   const { handler: addActionHandler } = useAddAction();
   const { isAddItemOpen, closeAddItem } = useAddItem();
@@ -195,38 +181,8 @@ export function MainLayout({ children }: MainLayoutProps) {
           className="flex flex-1 items-center gap-2"
           data-testid="link-search-home-mobile"
         >
-          <Search className="w-5 h-5 text-primary" />
-          <h1 className="font-semibold text-base truncate">Inventory Pro</h1>
+          <h1 className="font-semibold text-base truncate">Inventory</h1>
         </Link>
-
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={toggleTheme}
-            data-testid="button-theme-toggle-mobile"
-          >
-            {theme === "dark" ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" data-testid="button-user-menu-mobile">
-                <User className="w-5 h-5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <div className="px-2 py-1.5">
-                <p className="text-sm font-medium">{user?.name}</p>
-                <p className="text-xs text-muted-foreground">{user?.email}</p>
-              </div>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => logout()} data-testid="button-logout-mobile">
-                <LogOut className="w-4 h-4 mr-2" />
-                Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
       </header>
 
       {/* Mobile Sidebar Overlay */}
@@ -250,13 +206,8 @@ export function MainLayout({ children }: MainLayoutProps) {
           className="p-4 border-b flex items-center gap-3"
           data-testid="link-search-home-sidebar"
         >
-          <div className="w-10 h-10 rounded-md bg-white dark:bg-white flex items-center justify-center border">
-            <Search className="w-5 h-5 text-primary" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h1 className="font-semibold text-sm truncate">Inventory Pro</h1>
-            <p className="text-xs text-muted-foreground truncate">Inventory Manager</p>
-          </div>
+          {/* ProTech OS (D-41): a plain title; the app's logo tile and "Inventory Manager" subtitle were removed. */}
+          <h1 className="font-semibold text-base truncate">Inventory</h1>
         </Link>
 
         <nav className="flex-1 overflow-y-auto p-4 space-y-6">
@@ -330,38 +281,8 @@ export function MainLayout({ children }: MainLayoutProps) {
           </div>
         </nav>
 
-        {/* User Profile */}
-        <div className="p-4 border-t bg-sidebar">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center">
-              <User className="w-4 h-4 text-primary" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate">{user?.name}</p>
-              <Badge variant="secondary" className="text-xs capitalize">
-                {user?.role}
-              </Badge>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={toggleTheme}
-              className="hidden lg:flex"
-              data-testid="button-theme-toggle"
-            >
-              {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => logout()}
-              className="hidden lg:flex"
-              data-testid="button-logout"
-            >
-              <LogOut className="w-4 h-4" />
-            </Button>
-          </div>
-        </div>
+        {/* ProTech OS (D-41): the app's profile block (name, role, theme switch, sign-out) was removed; the shell owns
+            identity, theme and sign-out. */}
       </aside>
 
       {/* Main Content */}

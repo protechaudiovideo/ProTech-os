@@ -30,6 +30,30 @@ const spec = (n: number | null | undefined, unit = "") => n == null ? "Unknown" 
 const date = (value: Date) => value.toISOString().slice(0, 10);
 const sensitive = /(?:password|passwd|passphrase|secret|api[\s_-]*key|private[\s_-]*key|token|credential|bearer|authorization|access[\s_-]*key|pin\s*[:=]|login\s*[:=]|username\s*[:=]|ssid\s*[:=]|wifi\s*[:=]|https?:\/\/\S+:\S+@)/i;
 const noteLines = (value: string) => sensitive.test(value) ? ["[Sensitive note redacted]"] : value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+// ProTech OS (D-41): the starter seed (seed.ts) files its provenance ("Unverified starter reference; ... Source: <url>")
+// in the device notes. That is a library note, not an installer note, so it is never printed (the CHECK SPEC line
+// already says the device is unverified). Other device notes stay on the technician copy (RCK-108).
+const isLibraryNote = (line: string) => /^Unverified starter reference\b/i.test(line);
+/** The rack's caution line: what is actually wrong, never "0 errors; 0 warnings" (D-41). */
+export function rackNotice(rack: Pick<ExportRack, "doc" | "snapshots" | "findings" | "unverifiedDraft">): string | null {
+  const errors = rack.findings.filter(f => f.severity === "error").length;
+  const warnings = rack.findings.length - errors;
+  const byId = new Map(rack.snapshots.map(s => [s.id, s]));
+  const placed = rack.doc.devices.map(d => byId.get(d.modelId));
+  const unresolved = placed.filter(s => !s || s.missing).length;
+  const unverified = placed.filter(s => s && !s.missing && !s.verified).length;
+  const counts = [errors ? plural(errors, "error") : "", warnings ? plural(warnings, "warning") : ""].filter(Boolean);
+  if (rack.unverifiedDraft) {
+    const reasons = [
+      unverified ? `contains ${plural(unverified, "unverified device")}` : "",
+      unresolved ? `contains ${plural(unresolved, "unresolved device")}` : "",
+      ...counts,
+    ].filter(Boolean);
+    return `UNVERIFIED DRAFT: ${reasons.length ? reasons.join("; ") : "saved as a draft, not checked for approval"}. Verify before installation.`;
+  }
+  return counts.length ? `${counts.join("; ")}. Verify before installation.` : null;
+}
 const selectedStatus = (rack: ExportRack) =>
   rack.unverifiedDraft ? "Unverified draft - not approved"
     : rack.approvedAt ? "Approved version"
@@ -119,9 +143,8 @@ export async function renderExportPdf(project: ExportProject, audience: Audience
       const low = Math.max(1, high - 49);
       addPage(`${doc.rack.name} - front elevation${low === 1 && high === doc.rack.heightU ? "" : ` (U${low}-${high})`}`, rack);
       write(`${doc.rack.heightU}U  |  ${doc.rack.depthIn}" deep  |  ${doc.rack.type} mount`, 10);
-      if (rack.unverifiedDraft || rack.findings.length) {
-        write(`${rack.unverifiedDraft ? "UNVERIFIED DRAFT. " : ""}${rack.findings.filter(f => f.severity === "error").length} errors; ${rack.findings.filter(f => f.severity !== "error").length} warnings. Verify before installation.`, 9, true, rgb(0.60, 0.25, 0.08));
-      }
+      const notice = rackNotice(rack);
+      if (notice) write(notice, 9, true, rgb(0.60, 0.25, 0.08));
       y -= 7;
       const unitH = Math.min(11, (y - 100) / (high - low + 1));
       const left = margin + 34, width = 360, bottom = y - unitH * (high - low + 1);
@@ -173,7 +196,7 @@ export async function renderExportPdf(project: ExportProject, audience: Audience
       write(`RU ${spec(s?.ru)}  |  Depth ${spec(s?.depthIn, " in")}  |  Power ${spec(s?.watts, " W")}  |  Weight ${spec(s?.weightLb, " lb")}  |  PoE draw ${spec(s?.poeDrawW, " W")}`, 8);
       if (!s || s.missing || !s.verified || s.archived || s.ru == null || s.watts == null || s.depthIn == null)
         write(`CHECK SPEC: ${!s || s.missing ? "missing snapshot; " : ""}${s?.archived ? "archived; " : ""}${s && !s.verified ? "unverified; " : ""}unknown fields must be checked.`, 8, true, rgb(0.6, 0.25, 0.08));
-      if (audience === "technician" && s?.notes) paragraphs(noteLines(s.notes).map(n => `Device note: ${n}`), `${doc.rack.name} - equipment (continued)`, rack);
+      if (audience === "technician" && s?.notes) paragraphs(noteLines(s.notes).filter(n => !isLibraryNote(n)).map(n => `Device note: ${n}`), `${doc.rack.name} - equipment (continued)`, rack);
       y -= 6;
     }
     if (rack.findings.length) {

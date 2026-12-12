@@ -783,7 +783,8 @@ All 80 tools from `server/mcp/tools.ts` (identical on Replit and GitHub). "Admin
 | Item photos on local disk (`uploads/`) | ProTech OS private storage under `inventory/uploads/`; photo URLs keep the `/uploads/<file>` form. Old photos need exporting (open question 4). |
 | ffmpeg audio conversion | Vercel has no ffmpeg, so the original recording goes to Whisper unconverted (the app's own fallback). |
 | OpenAI client created at start-up | Created on first use, so the app runs without a key; voice and SMS parsing need `OPENAI_API_KEY`. |
-| Light/dark toggle | Follows the ProTech OS theme. |
+| Light/dark toggle | Removed (D-41): the ProTech OS shell's theme applies. |
+| Brand and account corner (D-41) | The sidebar and phone header read "Inventory" (renamed from "Inventory Pro", D-41) with no logo tile or "Inventory Manager" subtitle. The profile block (name, role, theme, sign out) and the phone account menu were removed; the shell shows who is signed in and signs out. |
 
 **Open questions, as built.** 1: all 80 tools kept except the four user-admin ones (76 tools); bots need new names and a ProTech OS token. 3, 5, 6, 8: code behaviour kept. 7: `api_keys` and chat tables not carried over. 9: `flag` mode by default, `restore` available through `PROJECT_DEDUCTION_REVERT_MODE`.
 

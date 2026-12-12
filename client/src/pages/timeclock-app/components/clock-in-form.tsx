@@ -257,18 +257,20 @@ export function ClockInForm({ projects, onClockIn, isLoading, headerAction, user
                         </button>
                       );
                     })}
-                    {onOpenLeave && (
-                      <button
-                        type="button"
-                        onClick={onOpenLeave}
-                        className="flex min-h-11 items-center justify-center gap-2 rounded-md border-2 border-sky-300 bg-sky-100 text-sky-900 px-2 py-1 text-center hover:bg-sky-200 hover:border-sky-400 dark:border-sky-500 dark:bg-sky-900 dark:text-sky-100 dark:hover:bg-sky-800 hover-elevate active-elevate-2"
-                        data-testid="button-location-leave"
-                      >
-                        <CalendarPlus className="h-4 w-4" />
-                        <span className="text-xs font-medium">PTO / Sick</span>
-                      </button>
-                    )}
                   </div>
+                  {/* ProTech OS (D-41): a leave request, not a location, so it is a secondary link below the
+                      location choices rather than a filled tile among them. */}
+                  {onOpenLeave && (
+                    <button
+                      type="button"
+                      onClick={onOpenLeave}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      data-testid="button-location-leave"
+                    >
+                      <CalendarPlus className="h-4 w-4" />
+                      PTO / Sick
+                    </button>
+                  )}
                   <FormMessage />
                 </FormItem>
               )}

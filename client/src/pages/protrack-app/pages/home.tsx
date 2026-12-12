@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { usePhotoDialog } from "@/pages/protrack-app/contexts/photo-dialog-context";
 import { Button } from "@/pages/protrack-app/components/ui/button";
-import { Avatar, AvatarFallback, AvatarImage } from "@/pages/protrack-app/components/ui/avatar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,7 +22,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/pages/protrack-app/components/ui/dropdown-menu";
-import { ThemeToggle } from "@/pages/protrack-app/components/theme-toggle";
 import { PackageCard } from "@/pages/protrack-app/components/package-card";
 import { PackageListRow } from "@/pages/protrack-app/components/package-list-row";
 import { StatsCards } from "@/pages/protrack-app/components/stats-cards";
@@ -38,7 +36,7 @@ import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
 import { 
   Package, 
   Plus, 
-  LogOut, 
+  MoreHorizontal,
   Settings,
   RefreshCw,
   Clock,
@@ -121,13 +119,14 @@ export default function Home() {
   const [processCustomLocation, setProcessCustomLocation] = useState('');
   const [packageToProcess, setPackageToProcess] = useState<string | null>(null);
   
-  // View mode state with localStorage persistence (grid = cards, list = table rows)
+  // View mode state with localStorage persistence (grid = cards, list = table rows). ProTech OS (D-41): the compact
+  // list is the default; a remembered choice of the card grid is still respected.
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('protrack-view-mode');
-      return saved === 'list' ? 'list' : 'grid';
+      return saved === 'grid' ? 'grid' : 'list';
     }
-    return 'grid';
+    return 'list';
   });
   
   // Detect if mobile screen (< 640px, matches sm: breakpoint)
@@ -636,24 +635,15 @@ export default function Home() {
     return activePackages.length > 0 && activePackages.every((p) => p.status === "delivered");
   }, [packages]);
 
-  const userInitials = user?.firstName && user?.lastName
-    ? `${user.firstName[0]}${user.lastName[0]}`
-    : user?.email?.[0]?.toUpperCase() || "U";
-
   return (
     <div className="min-h-screen bg-background">
       <header className="sticky top-14 z-10 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        {/* ProTech OS (D-41): a plain title instead of the app's logo mark; no theme switch or avatar here, since the
+            shell owns identity, theme and sign-out. The menu keeps the module's own links. */}
         <div className="container mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <div className="h-9 w-9 rounded-md flex items-center justify-center" style={{ backgroundColor: '#63C9FF' }}>
-              <Package className="h-5 w-5 text-white" />
-            </div>
-            <span className="font-heading font-bold text-xl hidden sm:inline">ProTrack</span>
-          </div>
+          <span className="font-semibold text-lg">ProTrack</span>
 
           <div className="flex items-center gap-2">
-            <ThemeToggle />
-            
             <Button 
               onClick={() => setShowAddPackage(true)}
               className="gap-2"
@@ -665,37 +655,11 @@ export default function Home() {
 
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="relative h-9 w-9 rounded-full" data-testid="button-protrack-user-menu">
-                  <Avatar className="h-9 w-9">
-                    <AvatarImage 
-                      src={undefined} 
-                      alt={user?.firstName || "User"} 
-                      className="object-cover"
-                    />
-                    <AvatarFallback>{userInitials}</AvatarFallback>
-                  </Avatar>
+                <Button variant="ghost" size="icon" aria-label="ProTrack menu" title="ProTrack menu" data-testid="button-protrack-user-menu">
+                  <MoreHorizontal className="h-5 w-5" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
-                <div className="flex items-center gap-2 p-2">
-                  <Avatar className="h-8 w-8">
-                    <AvatarImage 
-                      src={undefined} 
-                      alt={user?.firstName || "User"}
-                      className="object-cover"
-                    />
-                    <AvatarFallback>{userInitials}</AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">
-                      {user?.firstName} {user?.lastName}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {user?.email}
-                    </p>
-                  </div>
-                </div>
-                <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
                   <Link href="/settings" className="cursor-pointer" data-testid="link-settings">
                     <Settings className="h-4 w-4 mr-2" />
@@ -710,18 +674,6 @@ export default function Home() {
                     </Link>
                   </DropdownMenuItem>
                 )}
-                {/* ProTech OS: signs out of ProTech OS (D-07). */}
-                <DropdownMenuItem
-                  className="cursor-pointer"
-                  data-testid="button-logout"
-                  onSelect={async () => {
-                    await fetch('/api/auth/logout', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' } }).catch(() => {});
-                    window.location.href = '/login';
-                  }}
-                >
-                  <LogOut className="h-4 w-4 mr-2" />
-                  Sign Out
-                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -730,11 +682,11 @@ export default function Home() {
 
         <main className="container mx-auto px-4 py-6 space-y-6 pb-20">
           <div>
-            <h1 className="font-heading text-2xl sm:text-3xl font-bold mb-1" data-testid="text-welcome">
-              Welcome back{user?.firstName ? `, ${user.firstName}` : ""}
+            <h1 className="font-heading text-2xl sm:text-3xl font-bold mb-1" data-testid="text-page-title">
+              Packages
             </h1>
             <p className="text-muted-foreground">
-              Track all your packages in one place
+              Incoming packages from vendor and carrier emails
             </p>
           </div>
 
@@ -833,7 +785,7 @@ export default function Home() {
               </div>
               <div className="flex items-center justify-between">
                 <h2 className="font-heading text-lg font-semibold flex items-center gap-2">
-                  {statusFilter === "processed" ? "Processed" : statusFilter === "canceled" ? "Canceled" : "Deployed"}
+                  {statusFilter === "processed" ? "Processed" : statusFilter === "canceled" ? "Canceled" : "Active"}
                   <Badge variant="secondary" className="text-xs font-normal" data-testid="badge-section-count">
                     {statusFilter === "processed" ? processedCount : statusFilter === "canceled" ? canceledCount : deployedCount}
                   </Badge>
@@ -1087,7 +1039,7 @@ export default function Home() {
                   <div className="ml-auto flex items-center gap-2">
                     {statusFilter === "processed" ? (
                       <Button size="sm" variant="outline" onClick={handleBulkUnarchive} disabled={isProcessing}>
-                        <RotateCcw className="h-4 w-4 mr-1" /> Deployed
+                        <RotateCcw className="h-4 w-4 mr-1" /> Active
                       </Button>
                     ) : statusFilter !== "canceled" ? (
                       <Button size="sm" variant="outline" onClick={handleBulkProcess} disabled={isProcessing} data-testid="button-desktop-process">
@@ -1393,7 +1345,7 @@ export default function Home() {
                   className="rounded-full px-5 h-10 gap-2 text-sm"
                 >
                   <RotateCcw className="h-5 w-5" />
-                  Deployed
+                  Active
                 </Button>
               ) : (
                 <Button
@@ -1451,7 +1403,7 @@ export default function Home() {
                   className="rounded-full px-5 h-10 gap-2 text-sm"
                 >
                   <RotateCcw className="h-5 w-5" />
-                  Deployed
+                  Active
                 </Button>
               ) : (
                 <Button
@@ -1495,7 +1447,7 @@ export default function Home() {
                   }`}
                 >
                   <Package className="h-4 w-4 flex-shrink-0" />
-                  Deployed
+                  Active
                 </button>
               </div>
               <div className="relative flex items-center">

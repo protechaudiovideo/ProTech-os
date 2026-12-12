@@ -21,6 +21,11 @@ async function login(page: Page, email: string) {
   await expect(page.getByTestId('grid-modules')).toBeVisible();
 }
 
+/** ProTrack opens in the compact list on desktop (D-41); tests that work on the cards pick the card grid first. */
+async function pickCardGrid(page: Page) {
+  await page.evaluate(() => localStorage.setItem('protrack-view-mode', 'grid'));
+}
+
 async function api(page: Page, method: string, path: string, body?: unknown) {
   return page.evaluate(async ({ method, path, body }) => {
     const r = await fetch(`/api/protrack${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -41,9 +46,12 @@ test('a technician adds a package by hand, finds it by P.O. and opens its detail
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await login(page, 'tech@e2e.test');
+  await pickCardGrid(page);
   await page.goto('/protrack');
   await expect(app(page)).toBeVisible();
-  await expect(page.getByTestId('text-welcome')).toContainText('Welcome back, Terry');
+  // D-41: a plain page heading replaced the app's "Welcome back" greeting.
+  await expect(page.getByTestId('text-page-title')).toHaveText('Packages');
+  await expect(app(page).getByText('Welcome back')).toHaveCount(0);
 
   const number = tracking(info);
   const po = `Smith ${info.project.name}`;
@@ -87,18 +95,20 @@ test('dashboard: deployed order, stats, list view, sync, select and bulk delete 
   await expect(page.getByTestId('stat-total-packages')).toHaveText(String(counts.deployed));
   // TRK-013: delivered sorts before pending.
   await app(page).getByTestId('input-search').first().fill(po);
+  if (info.project.name === 'desktop') {
+    // TRK-015: on desktop the compact list is the default (D-41), and the chosen view is remembered in the browser.
+    const rows = app(page).locator('[data-testid^="list-row-package-"]');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toHaveAttribute('data-testid', `list-row-package-${delivered.id}`);
+    await expect(rows.nth(1)).toHaveAttribute('data-testid', `list-row-package-${pending.id}`);
+    expect(await page.evaluate(() => localStorage.getItem('protrack-view-mode'))).toBe('list');
+    await page.getByTitle('Grid view').click();
+    expect(await page.evaluate(() => localStorage.getItem('protrack-view-mode'))).toBe('grid');
+  }
   const cards = app(page).locator('[data-testid^="card-package-"]');
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0)).toHaveAttribute('data-testid', `card-package-${delivered.id}`);
   await expect(cards.nth(1)).toHaveAttribute('data-testid', `card-package-${pending.id}`);
-
-  if (info.project.name === 'desktop') {
-    // TRK-015: list view on desktop, remembered in the browser.
-    await page.getByTitle('List view').click();
-    await expect(page.getByTestId(`list-row-package-${pending.id}`)).toBeVisible();
-    expect(await page.evaluate(() => localStorage.getItem('protrack-view-mode'))).toBe('list');
-    await page.getByTitle('Grid view').click();
-  }
 
   // TRK-016: Sync runs the email scan, then the carrier refresh.
   const order: string[] = [];
@@ -126,6 +136,7 @@ test('dashboard: deployed order, stats, list view, sync, select and bulk delete 
 
 test('photos are private ProTech OS files: upload on a card, then process the package into the Locker (TRK-034/043/044)', async ({ page }, info) => {
   await login(page, 'tech@e2e.test');
+  await pickCardGrid(page);
   await page.goto('/protrack');
   const made = await api(page, 'POST', '/packages', { trackingNumber: tracking(info), carrier: 'ups', name: `Speaker ${info.project.name}`, poNumber: 'Jones' });
   expect(made.status).toBe(201);
@@ -204,6 +215,7 @@ test('the received-photos page: upload without a package, then link it to one (T
 
 test('labels: add one from a card; an unnamed package takes the label name (TRK-032/050/051)', async ({ page }, info) => {
   await login(page, 'tech@e2e.test');
+  await pickCardGrid(page);
   await page.goto('/protrack');
   const made = await api(page, 'POST', '/packages', { trackingNumber: tracking(info), carrier: 'ups', poNumber: 'Label test' });
   const id = made.body.id as string;
@@ -253,11 +265,14 @@ test('settings and the activity log by role; Gmail is not connected (TRK-061/102
   await expect(page.getByText('Updated settings: slackNotificationsEnabled').first()).toBeVisible();
 
   // A technician sees Labels only, and the activity log is closed.
-  // TRK-004: Sign Out in ProTrack's menu signs out of ProTech OS.
+  // TRK-004 changed (D-41): ProTrack's menu keeps its own links but no Sign Out; the ProTech OS shell signs out.
   await page.goto('/protrack');
-  await page.getByTestId('button-protrack-user-menu').click();
-  await page.getByTestId('button-logout').click();
-  await expect(page).toHaveURL(/\/login/);
+  await page.getByRole('button', { name: 'ProTrack menu' }).click();
+  await expect(page.getByTestId('link-settings')).toBeVisible();
+  await expect(page.getByTestId('link-audit-logs')).toBeVisible();
+  await expect(page.getByTestId('button-logout')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST' }));
   await login(page, 'tech@e2e.test');
   await page.goto('/protrack/settings');
   await expect(page.getByTestId('text-settings-title')).toBeVisible();
@@ -271,7 +286,7 @@ test('settings and the activity log by role; Gmail is not connected (TRK-061/102
 test('a virtual assistant can look but not change anything (view level)', async ({ page }, info) => {
   await login(page, 'va@e2e.test');
   await page.goto('/protrack');
-  await expect(page.getByTestId('text-welcome')).toBeVisible();
+  await expect(page.getByTestId('text-page-title')).toBeVisible();
   expect((await api(page, 'GET', '/packages/active')).status).toBe(200);
   expect((await api(page, 'POST', '/packages', { trackingNumber: tracking(info), carrier: 'ups' })).status).toBe(403);
 });

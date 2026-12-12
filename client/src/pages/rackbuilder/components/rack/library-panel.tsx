@@ -172,7 +172,7 @@ function LibraryItem({ device, armed, onArm, onEdit }: { device: Device; armed: 
           <div className="text-[10.5px] text-muted-foreground font-mono tnum truncate">
             {device.manufacturer} · {device.depthIn != null ? `${device.depthIn}"` : 'depth ?'} · {device.watts != null ? `${device.watts}W` : 'W ?'}
           </div>
-          {!placeable && <div className="text-[10.5px] text-primary">{device.ru === 0 ? '0U device — not a rack-slot item' : onEdit ? 'Set rack height to enable dragging' : 'Rack height needed before dragging'}</div>}
+          {!placeable && <div className="text-[10.5px] text-primary">{device.ru === 0 ? '0U device — not a rack-slot item' : onEdit ? "Set this device's rack units to place it" : "Rack units unknown; an admin must set them before it can be placed"}</div>}
         </div>
         <span className={cn('font-mono text-[10.5px] tnum px-1.5 py-[1px] rounded', placeable ? 'bg-muted text-foreground/80' : 'bg-[hsl(var(--warn)/.2)] text-foreground')}>{placeable ? `${device.ru}U` : 'RU ?'}</span>
         <button

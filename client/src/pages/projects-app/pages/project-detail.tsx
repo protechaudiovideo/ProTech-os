@@ -706,7 +706,8 @@ function ProjectDetailContent({ id }: { id: string }) {
 
   return (
       <div className="flex-1 overflow-auto overflow-x-hidden">
-        <div className="p-6 max-w-7xl mx-auto space-y-6 min-w-0">
+        {/* Phones: room below the last section for the floating search and edit buttons (D-41). */}
+        <div className="p-6 pb-32 md:pb-12 max-w-7xl mx-auto space-y-6 min-w-0">
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="min-w-0 w-full space-y-1">
             <div className="flex items-center gap-2">
@@ -791,150 +792,8 @@ function ProjectDetailContent({ id }: { id: string }) {
                 </div>
               </div>
             )}
-            <ProjectContactDetails key={project.id} project={project} />
-            <div className="ml-11 pt-2" data-testid="section-company-cam">
-              {project.companyCamUrl ? (
-                <Button asChild size="sm" variant="outline" className="gap-2">
-                  <a
-                    href={project.companyCamUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="link-company-cam"
-                  >
-                    <Camera className="h-4 w-4" />
-                    CompanyCam Photos
-                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
-                  </a>
-                </Button>
-              ) : (
-                <span className="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="text-company-cam-missing">
-                  <Camera className="h-3.5 w-3.5" />
-                  CompanyCam link not added yet
-                </span>
-              )}
-            </div>
           </div>
         </div>
-
-        <ProjectWifiDetails key={`wifi-${project.id}`} project={project} />
-
-        <Collapsible open={scopeOpen} onOpenChange={setScopeOpen}>
-          <div className="flex items-center gap-2">
-            <CollapsibleTrigger asChild>
-              <Button variant="ghost" size="sm" className="gap-1 px-2 h-8 text-muted-foreground" data-testid="button-toggle-scope">
-                {scopeOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                <FileText className="h-3.5 w-3.5" />
-                <span className="text-xs font-medium">Scope of Work</span>
-              </Button>
-            </CollapsibleTrigger>
-          </div>
-          <CollapsibleContent>
-            <Card className="mt-2">
-              <CardContent className="pt-4 pb-3">
-                {project.dtoolsProjectId ? (
-                  <div className="space-y-2" data-testid="text-scope-of-work">
-                    {project.scopeOfWork ? (
-                      <FormattedScope value={project.scopeOfWork} />
-                    ) : (
-                      <p className="text-sm text-muted-foreground italic">No scope of work from D-Tools yet.</p>
-                    )}
-                    <div className="flex flex-wrap items-center gap-2 justify-end">
-                      <span className="text-xs text-muted-foreground">Scope of work comes from D-Tools.</span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => refreshScopeMutation.mutate()}
-                        disabled={refreshScopeMutation.isPending}
-                        data-testid="button-refresh-scope-dtools"
-                      >
-                        {refreshScopeMutation.isPending ? (
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        ) : (
-                          <RefreshCw className="mr-2 h-4 w-4" />
-                        )}
-                        {refreshScopeMutation.isPending ? "Refreshing…" : "Refresh scope from D-Tools"}
-                      </Button>
-                    </div>
-                  </div>
-                ) : editingScope ? (
-                  <div className="space-y-2">
-                    <Textarea
-                      value={scopeText}
-                      onChange={(e) => setScopeText(e.target.value)}
-                      placeholder="Enter scope of work details..."
-                      className="min-h-[120px] text-sm"
-                      data-testid="input-scope-of-work"
-                    />
-                    <div className="flex flex-wrap gap-2 justify-end">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => formatScopeMutation.mutate(scopeText)}
-                        disabled={featureSettingsLoading || !aiScopeFormattingEnabled || !scopeText.trim() || formatScopeMutation.isPending}
-                        title={aiScopeFormattingEnabled ? "Clean up spacing, headings and bullets without changing wording" : "AI scope formatting is disabled in Settings"}
-                        data-testid="button-format-scope"
-                      >
-                        {formatScopeMutation.isPending ? (
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        ) : (
-                          <Sparkles className="mr-2 h-4 w-4" />
-                        )}
-                        {formatScopeMutation.isPending ? "Formatting…" : "Auto Format"}
-                      </Button>
-                      {!aiScopeFormattingEnabled && !featureSettingsLoading && (
-                        <span className="self-center text-xs text-muted-foreground">
-                          AI scope formatting is disabled in Settings.
-                        </span>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setEditingScope(false);
-                          setScopeText(project?.scopeOfWork || "");
-                        }}
-                        data-testid="button-cancel-scope"
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          updateProjectMutation.mutate({ scopeOfWork: scopeText || null } as Partial<Project>);
-                          setEditingScope(false);
-                        }}
-                        disabled={updateProjectMutation.isPending}
-                        data-testid="button-save-scope"
-                      >
-                        Save
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div
-                    className="cursor-pointer group min-h-[40px] rounded-md p-2 -m-2"
-                    onClick={() => {
-                      setScopeText(project?.scopeOfWork || "");
-                      setEditingScope(true);
-                    }}
-                    data-testid="text-scope-of-work"
-                  >
-                    {project?.scopeOfWork ? (
-                      <FormattedScope value={project.scopeOfWork} />
-                    ) : (
-                      <p className="text-sm text-muted-foreground italic">Click to add scope of work...</p>
-                    )}
-                    <Pencil className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 float-right mt-1" />
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </CollapsibleContent>
-        </Collapsible>
-
-        <TechnicianChecklist projectId={id} scopeOfWork={project.scopeOfWork} />
-
-        <ProjectDocuments projectId={id || ""} />
 
         <div className="grid gap-2 grid-cols-4 w-full min-w-0">
           {stats.map((stat) => (
@@ -1155,7 +1014,7 @@ function ProjectDetailContent({ id }: { id: string }) {
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-6 pb-32 md:pb-12">
+            <div className="space-y-6">
               {isEditMode && itemView === "system" && (() => {
                 const selectedInView = filteredItems.filter(item => selectedItems.has(item.id)).length;
                 const allInViewSelected = filteredItems.length > 0 && selectedInView === filteredItems.length;
@@ -1361,6 +1220,156 @@ function ProjectDetailContent({ id }: { id: string }) {
             </div>
           )}
         </div>
+
+        {/* ProTech OS (D-41): the equipment table comes first; contact, CompanyCam, Wi-Fi, scope, checklist and
+            documents follow it here, unchanged. */}
+        <section className="space-y-6" aria-labelledby="job-details-heading" data-testid="section-job-details">
+          <h2 id="job-details-heading" className="text-lg font-semibold tracking-tight">Job details</h2>
+          <div>
+            <ProjectContactDetails key={project.id} project={project} />
+            <div className="pt-2" data-testid="section-company-cam">
+              {project.companyCamUrl ? (
+                <Button asChild size="sm" variant="outline" className="gap-2">
+                  <a
+                    href={project.companyCamUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="link-company-cam"
+                  >
+                    <Camera className="h-4 w-4" />
+                    CompanyCam Photos
+                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
+                  </a>
+                </Button>
+              ) : (
+                <span className="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="text-company-cam-missing">
+                  <Camera className="h-3.5 w-3.5" />
+                  CompanyCam link not added yet
+                </span>
+              )}
+            </div>
+          </div>
+
+          <ProjectWifiDetails key={`wifi-${project.id}`} project={project} />
+
+          <Collapsible open={scopeOpen} onOpenChange={setScopeOpen}>
+            <div className="flex items-center gap-2">
+              <CollapsibleTrigger asChild>
+                <Button variant="ghost" size="sm" className="gap-1 px-2 h-8 text-muted-foreground" data-testid="button-toggle-scope">
+                  {scopeOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                  <FileText className="h-3.5 w-3.5" />
+                  <span className="text-xs font-medium">Scope of Work</span>
+                </Button>
+              </CollapsibleTrigger>
+            </div>
+            <CollapsibleContent>
+              <Card className="mt-2">
+                <CardContent className="pt-4 pb-3">
+                  {project.dtoolsProjectId ? (
+                    <div className="space-y-2" data-testid="text-scope-of-work">
+                      {project.scopeOfWork ? (
+                        <FormattedScope value={project.scopeOfWork} />
+                      ) : (
+                        <p className="text-sm text-muted-foreground italic">No scope of work from D-Tools yet.</p>
+                      )}
+                      <div className="flex flex-wrap items-center gap-2 justify-end">
+                        <span className="text-xs text-muted-foreground">Scope of work comes from D-Tools.</span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => refreshScopeMutation.mutate()}
+                          disabled={refreshScopeMutation.isPending}
+                          data-testid="button-refresh-scope-dtools"
+                        >
+                          {refreshScopeMutation.isPending ? (
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          ) : (
+                            <RefreshCw className="mr-2 h-4 w-4" />
+                          )}
+                          {refreshScopeMutation.isPending ? "Refreshing…" : "Refresh scope from D-Tools"}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : editingScope ? (
+                    <div className="space-y-2">
+                      <Textarea
+                        value={scopeText}
+                        onChange={(e) => setScopeText(e.target.value)}
+                        placeholder="Enter scope of work details..."
+                        className="min-h-[120px] text-sm"
+                        data-testid="input-scope-of-work"
+                      />
+                      <div className="flex flex-wrap gap-2 justify-end">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => formatScopeMutation.mutate(scopeText)}
+                          disabled={featureSettingsLoading || !aiScopeFormattingEnabled || !scopeText.trim() || formatScopeMutation.isPending}
+                          title={aiScopeFormattingEnabled ? "Clean up spacing, headings and bullets without changing wording" : "AI scope formatting is disabled in Settings"}
+                          data-testid="button-format-scope"
+                        >
+                          {formatScopeMutation.isPending ? (
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          ) : (
+                            <Sparkles className="mr-2 h-4 w-4" />
+                          )}
+                          {formatScopeMutation.isPending ? "Formatting…" : "Auto Format"}
+                        </Button>
+                        {!aiScopeFormattingEnabled && !featureSettingsLoading && (
+                          <span className="self-center text-xs text-muted-foreground">
+                            AI scope formatting is disabled in Settings.
+                          </span>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setEditingScope(false);
+                            setScopeText(project?.scopeOfWork || "");
+                          }}
+                          data-testid="button-cancel-scope"
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            updateProjectMutation.mutate({ scopeOfWork: scopeText || null } as Partial<Project>);
+                            setEditingScope(false);
+                          }}
+                          disabled={updateProjectMutation.isPending}
+                          data-testid="button-save-scope"
+                        >
+                          Save
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      className="cursor-pointer group min-h-[40px] rounded-md p-2 -m-2"
+                      onClick={() => {
+                        setScopeText(project?.scopeOfWork || "");
+                        setEditingScope(true);
+                      }}
+                      data-testid="text-scope-of-work"
+                    >
+                      {project?.scopeOfWork ? (
+                        <FormattedScope value={project.scopeOfWork} />
+                      ) : (
+                        <p className="text-sm text-muted-foreground italic">Click to add scope of work...</p>
+                      )}
+                      <Pencil className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 float-right mt-1" />
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </CollapsibleContent>
+          </Collapsible>
+
+          <TechnicianChecklist projectId={id} scopeOfWork={project.scopeOfWork} />
+
+          <ProjectDocuments projectId={id || ""} />
+        </section>
       </div>
 
       <ItemDrawer 

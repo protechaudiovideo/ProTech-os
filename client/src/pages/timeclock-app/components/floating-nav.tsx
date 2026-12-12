@@ -1,7 +1,25 @@
 import { Clock, Calendar, FileText, BarChart3 } from "lucide-react";
 import { Button } from "@/pages/timeclock-app/components/ui/button";
 import { useLocation } from "wouter";
-import { useRef, useLayoutEffect, useState, useCallback, useMemo } from "react";
+import { useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo } from "react";
+import { createPortal } from "react-dom";
+
+/** The element in the Timeclock header where this bar docks on desktop (TimeclockApp.tsx). */
+export const TIMECLOCK_NAV_SLOT = "timeclock-nav-slot";
+
+const DESKTOP_QUERY = "(min-width: 768px)";
+
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia(DESKTOP_QUERY).matches);
+  useEffect(() => {
+    const mql = window.matchMedia(DESKTOP_QUERY);
+    const onChange = () => setIsDesktop(mql.matches);
+    mql.addEventListener("change", onChange);
+    onChange();
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return isDesktop;
+}
 
 type TabType = "clock-in" | "timesheets" | "calendar" | "reports";
 
@@ -17,6 +35,15 @@ export function FloatingNav({ activeTab = "clock-in", onTabChange, isAdmin = fal
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
   
+  // ProTech OS (D-41): the floating pill covered the timesheet table on desktop. From 768 px it docks in the
+  // header instead (in normal flow); phones keep the floating pill, and the app's main area leaves room for it.
+  const isDesktop = useIsDesktop();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    setSlot(isDesktop ? document.getElementById(TIMECLOCK_NAV_SLOT) : null);
+  }, [isDesktop]);
+  const docked = isDesktop && slot !== null;
+
   const [indicatorStyle, setIndicatorStyle] = useState({ transform: 'translateX(0)', width: 0 });
   const [hasInitialized, setHasInitialized] = useState(false);
 
@@ -54,7 +81,7 @@ export function FloatingNav({ activeTab = "clock-in", onTabChange, isAdmin = fal
 
   useLayoutEffect(() => {
     updateIndicator();
-  }, [activeTab, updateIndicator]);
+  }, [activeTab, updateIndicator, docked]);
 
   useLayoutEffect(() => {
     const timer = requestAnimationFrame(updateIndicator);
@@ -83,11 +110,15 @@ export function FloatingNav({ activeTab = "clock-in", onTabChange, isAdmin = fal
     }
   };
 
-  return (
-    <div className="fixed left-1/2 -translate-x-1/2 z-[200]" style={{ bottom: '46px' }}>
+  const bar = (
+    <div
+      className={docked ? "flex justify-center" : "fixed left-1/2 -translate-x-1/2 z-[200]"}
+      style={docked ? undefined : { bottom: '46px' }}
+      data-testid="timeclock-nav"
+    >
       <div 
         ref={containerRef}
-        className="glass-panel rounded-full px-1 py-1 flex items-center gap-1 relative"
+        className={`${docked ? "bg-muted/60 border" : "glass-panel"} rounded-full px-1 py-1 flex items-center gap-1 relative`}
       >
         <div 
           className={`absolute h-[36px] bg-blue-500/10 dark:bg-blue-400/15 rounded-full border border-blue-500/10 dark:border-blue-400/15 pointer-events-none ${
@@ -157,4 +188,6 @@ export function FloatingNav({ activeTab = "clock-in", onTabChange, isAdmin = fal
       </div>
     </div>
   );
+
+  return docked && slot ? createPortal(bar, slot) : bar;
 }

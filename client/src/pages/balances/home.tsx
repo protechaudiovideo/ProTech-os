@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, FileText, Loader2, PauseCircle, Play, RefreshCcw } from 'lucide-react';
+import { AlertCircle, CircleDashed, FileText, Loader2, PauseCircle, Play, RefreshCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -137,7 +137,19 @@ function Numbers({ site, dim }: { site: SiteView; dim: boolean }) {
   );
 }
 
-function SiteCard({ site, refreshing, canManage, onRunNow, flash }: { site: SiteView; refreshing: boolean; canManage: boolean; onRunNow: () => void; flash: boolean }) {
+/** D-41: a site that has never been read says so, instead of loading bars that never finish. */
+function NotChecked({ site, canManage, canRefresh }: { site: SiteView; canManage: boolean; canRefresh: boolean }) {
+  const hint = canManage ? 'Press Run now to check this account.' : canRefresh ? 'Press Refresh All to check this account.' : 'It will be checked on the next scheduled refresh.';
+  return (
+    <div className="flex flex-col items-center justify-center gap-1.5 rounded-md border border-dashed p-6 text-center" data-testid={`not-checked-${site.id}`}>
+      <CircleDashed className="h-6 w-6 text-muted-foreground" />
+      <p className="text-sm font-medium text-foreground">Not checked yet</p>
+      <p className="text-xs text-muted-foreground">{hint}</p>
+    </div>
+  );
+}
+
+function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: { site: SiteView; refreshing: boolean; canManage: boolean; canRefresh: boolean; onRunNow: () => void; flash: boolean }) {
   const busy = site.running || site.queued || refreshing;
   const failed = site.status === 'error';
   const invoices = site.data?.invoices.length ?? 0;
@@ -157,7 +169,7 @@ function SiteCard({ site, refreshing, canManage, onRunNow, flash }: { site: Site
           )}
         </div>
         <CardDescription className="font-mono text-xs uppercase opacity-70" data-testid={`fetched-${site.id}`}>
-          {site.fetchedAt ? <TimeAgo date={site.fetchedAt} /> : site.status === 'pending' ? 'Pending' : 'Never loaded'}
+          {site.fetchedAt ? <TimeAgo date={site.fetchedAt} /> : site.status === 'pending' ? (busy ? 'Pending' : 'Not checked yet') : 'Never loaded'}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -169,6 +181,8 @@ function SiteCard({ site, refreshing, canManage, onRunNow, flash }: { site: Site
         )}
         {site.data ? (
           <Numbers site={site} dim={failed} />
+        ) : site.status === 'pending' && !busy ? (
+          <NotChecked site={site} canManage={canManage} canRefresh={canRefresh} />
         ) : site.status === 'pending' ? (
           <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-1"><span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Balance Due</span><Skeleton className="h-10 w-32" /></div>
@@ -235,8 +249,14 @@ export default function Home() {
   const withData = sites.filter((s) => s.data && s.data.balanceDueCents !== null);
   const okSites = sites.filter((s) => s.status === 'ok');
   const totalCents = withData.reduce((sum, s) => sum + (s.data!.balanceDueCents ?? 0), 0);
-  const label = okSites.length === sites.length ? '(all accounts)' : withData.length === sites.length ? '(includes last good numbers — see card errors)' : '(partial — see card errors)';
+  // D-41: "see card errors" only when a card has one; sites never checked are named as such.
+  const hasErrors = sites.some((s) => s.status === 'error');
+  const label = sites.length > 0 && okSites.length === sites.length ? '(all accounts)'
+    : withData.length === 0 ? (hasErrors ? '(none loaded — see card errors)' : '')
+      : hasErrors ? (withData.length === sites.length ? '(includes last good numbers — see card errors)' : '(partial — see card errors)')
+        : '(partial — some accounts not checked yet)';
   const showSkeletons = isLoading && sites.length === 0;
+  const nothingChecked = !showSkeletons && withData.length === 0 && !hasErrors;
 
   return (
     <>
@@ -245,7 +265,7 @@ export default function Home() {
         <div className="flex w-full max-w-7xl flex-col gap-8">
           <header className="flex flex-col justify-between gap-4 border-b border-border/50 pb-6 md:flex-row md:items-end">
             <div>
-              <h1 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">ProTech Account Dashboard</h1>
+              <h1 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">Account Balances</h1>
               <p className="mt-2 font-mono text-sm uppercase tracking-wider text-muted-foreground" data-testid="text-last-updated">
                 Last updated: {view?.lastUpdated ? <TimeAgo date={view.lastUpdated} /> : 'Never'}
               </p>
@@ -265,9 +285,9 @@ export default function Home() {
 
           <div className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-md md:flex-row md:items-center md:justify-between md:p-8" data-testid="card-total">
             <div>
-              <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground md:text-sm" data-testid="text-total-label">Total balance due {label}</p>
-              <div className={cn('mt-2 text-4xl font-bold tabular-nums tracking-tight md:text-5xl', refreshing && 'opacity-60')} data-testid="text-total">
-                {showSkeletons ? <Skeleton className="h-12 w-48" /> : withData.length ? formatCents(totalCents) : '—'}
+              <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground md:text-sm" data-testid="text-total-label">{label ? `Total balance due ${label}` : 'Total balance due'}</p>
+              <div className={cn('mt-2 font-bold tracking-tight', nothingChecked ? 'text-xl text-muted-foreground md:text-2xl' : 'text-4xl tabular-nums md:text-5xl', refreshing && 'opacity-60')} data-testid="text-total">
+                {showSkeletons ? <Skeleton className="h-12 w-48" /> : withData.length ? formatCents(totalCents) : nothingChecked ? 'No accounts checked yet' : '—'}
               </div>
             </div>
             <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground md:text-right" data-testid="text-loaded-count">
@@ -277,7 +297,7 @@ export default function Home() {
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             {sites.map((s) => (
-              <SiteCard key={s.id} site={{ ...s, running: s.running || Boolean(running[s.id]) }} refreshing={refreshing && s.queued} canManage={canManage} onRunNow={() => void handleRunNow(s.id)} flash={refreshed} />
+              <SiteCard key={s.id} site={{ ...s, running: s.running || Boolean(running[s.id]) }} refreshing={refreshing && s.queued} canManage={canManage} canRefresh={canRefresh} onRunNow={() => void handleRunNow(s.id)} flash={refreshed} />
             ))}
             {showSkeletons && Array.from({ length: 3 }).map((_, i) => (
               <Card key={`skel-${i}`}>

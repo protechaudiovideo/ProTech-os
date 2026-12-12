@@ -617,7 +617,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
             className="gap-1.5"
           >
             <RotateCcw className="h-4 w-4" />
-            Mark Deployed
+            Mark Active
           </Button>
         ) : (
           <Button
@@ -1468,7 +1468,7 @@ function DesktopPackageModal({
                   className="gap-1.5"
                 >
                   <RotateCcw className="h-4 w-4" />
-                  Mark Deployed
+                  Mark Active
                 </Button>
               ) : (
                 <Button

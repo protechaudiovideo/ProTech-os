@@ -13,7 +13,6 @@ import { useCanEdit, useMe } from '@/pages/rackbuilder/lib/auth';
 import { SaveToProjectDialog } from '@/pages/rackbuilder/components/projects/save-to-project-dialog';
 import { ValidationDock, type ValidationState } from '@/pages/rackbuilder/components/rack/validation-dock';
 import { useToast } from '@/hooks/use-toast';
-import { useTheme } from '@/hooks/use-theme';
 import { DetailsPanel } from '@/pages/rackbuilder/components/rack/details-panel';
 import { DeviceFace } from '@/pages/rackbuilder/components/rack/device-face';
 import { LibraryPanel } from '@/pages/rackbuilder/components/rack/library-panel';
@@ -103,9 +102,7 @@ export default function Editor(props: EditorProps = {}) {
     if (phone) { setLeftOpen(false); setRightOpen(false); setZoomRaw(1); }
     else { setLeftOpen(true); setRightOpen(!narrow); }
   }, [phone, narrow]);
-  // RCK-027: the app's own light/dark switch now drives the ProTech OS theme.
-  const theme = useTheme();
-  const dark = theme.choice === 'dark' || (theme.choice === 'system' && typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  // RCK-027: the app's own light/dark switch was removed (D-41); the ProTech OS shell owns the theme.
   const [newOpen, setNewOpen] = useState(false);
   const [save, setSave] = useState<SaveState>({ status: 'saved', at: new Date() });
   const [drag, setDrag] = useState<DragInfo | null>(null);
@@ -355,7 +352,6 @@ export default function Editor(props: EditorProps = {}) {
           canRedo={hist.future.length > 0}
           selectionCount={selection.length}
           zoom={zoom}
-          dark={dark}
           leftOpen={leftOpen}
           rightOpen={rightOpen}
           save={save}
@@ -365,7 +361,6 @@ export default function Editor(props: EditorProps = {}) {
           onDuplicate={duplicateSelected}
           onDelete={deleteSelected}
           onZoom={setZoom}
-          onToggleDark={() => theme.setChoice(dark ? 'light' : 'dark')}
           onToggleLeft={() => { setLeftOpen((x) => !x); if (phone) setRightOpen(false); }}
           onToggleRight={() => { setRightOpen((x) => !x); if (phone) setLeftOpen(false); }}
           onRetrySave={() => persist(doc)}

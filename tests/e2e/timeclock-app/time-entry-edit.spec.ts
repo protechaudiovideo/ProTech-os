@@ -313,7 +313,11 @@ test("SPA navigation unmounts open editor without leaving pointer events disable
   await expect(page.getByRole("dialog", { name: "Edit Time Entry" })).toHaveCount(0);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).pointerEvents)).toBe("auto");
-  await page.getByRole("button", { name: "Toggle theme" }).click();
+  // ProTech OS: the app's theme switch was removed (D-41; the shell owns the theme), so the module menu proves
+  // the page still takes clicks.
+  await page.getByRole("button", { name: "Timeclock menu" }).click();
+  await expect(page.getByTestId("menu-item-settings")).toBeVisible();
+  await page.keyboard.press("Escape");
   }
 });
 

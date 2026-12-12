@@ -69,7 +69,7 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
   return (
     <section
       aria-label="Contact details"
-      className="pt-3 pb-2 md:ml-11"
+      className="pt-3 pb-2"
       data-testid="project-contact-details"
     >
       <Button

@@ -397,8 +397,8 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
             {(onProcess || onDelete || onUnarchive) && (
               <div className="hidden sm:flex items-center justify-end gap-1 mb-1" onClick={(e) => e.stopPropagation()}>
                 {pkg.status === 'processed' ? (
-                  onUnarchive && <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={onUnarchive} disabled={actionsDisabled} title="Mark as deployed">
-                    <RotateCcw className="h-3.5 w-3.5" /> Deployed
+                  onUnarchive && <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={onUnarchive} disabled={actionsDisabled} title="Mark as active">
+                    <RotateCcw className="h-3.5 w-3.5" /> Active
                   </Button>
                 ) : pkg.status !== 'canceled' && onProcess && (
                   <Button size="sm" variant="outline" className="h-7 gap-1 text-xs text-green-700 dark:text-green-400" onClick={onProcess} disabled={actionsDisabled} title="Process package" data-testid={`button-process-package-${pkg.id}`}>

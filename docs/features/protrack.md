@@ -155,7 +155,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Proof:** same-data comparison of the numbers.
 
 #### TRK-015 Grid or list view
-- **What:** Desktop users switch between cards and compact rows; the choice is saved in the browser (`protrack-view-mode`). Phones always use cards.
+- **What:** Desktop users switch between cards and compact rows; the choice is saved in the browser (`protrack-view-mode`). Phones always use cards. ProTech OS: the compact list is the default on desktop (D-41).
 - **Why:** replit.md "Package List Views".
 - **Where:** `client/src/pages/home.tsx:124-158`, `client/src/components/package-card.tsx`, `client/src/components/package-list-row.tsx`.
 - **Proof:** browser test at desktop and phone widths.
@@ -783,7 +783,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 ### Look and feel
 
 #### TRK-115 Theme
-- **What:** Light, dark or system theme toggle (saved as `packtrack-theme`). Inter and Manrope fonts, ProTrack sky-blue logo tile.
+- **What:** Light, dark or system theme toggle (saved as `packtrack-theme`). Inter and Manrope fonts, ProTrack sky-blue logo tile. ProTech OS: the toggle and logo tile were removed (D-41); the shell's theme switch applies.
 - **Why:** replit.md "Styling"; design_guidelines.md.
 - **Where:** `client/src/components/theme-provider.tsx`, `theme-toggle.tsx`, `client/src/index.css`.
 - **Proof:** screenshot comparison in both themes.
@@ -890,7 +890,8 @@ module tests refuse every request that is not to 127.0.0.1.
 
 | Area | In ProTech OS |
 | --- | --- |
-| TRK-001–004, 008 login, sign-up, seeded admin, sessions, user admin (D-07, A-TRK-01/02/15) | ProTech OS login and Admin → Users. No login, register, logout, seed or user-admin routes. A ProTech OS person is linked to the app's user row on first use (matched by email, ignoring case) or a row is made; the row keeps the scan settings and Gmail connection. "Sign Out" in ProTrack's menu signs out of ProTech OS. |
+| TRK-001–004, 008 login, sign-up, seeded admin, sessions, user admin (D-07, A-TRK-01/02/15) | ProTech OS login and Admin → Users. No login, register, logout, seed or user-admin routes. A ProTech OS person is linked to the app's user row on first use (matched by email, ignoring case) or a row is made; the row keeps the scan settings and Gmail connection. ProTrack's own "Sign Out" was removed (D-41): the ProTech OS shell signs out. |
+| Module chrome and labels (D-41) | The header shows a plain "ProTrack" title (no logo tile, theme toggle or avatar). The avatar menu is a neutral "ProTrack menu" button with Settings and, for admins, Activity Log. The "Welcome back" greeting is a "Packages" heading ("Incoming packages from vendor and carrier emails"). "Deployed" is shown as "Active" on tabs, buttons and chips (renamed, D-41; the API's `deployed` count keeps its name). Desktop opens in the compact list unless the card grid was chosen before (TRK-015). |
 | TRK-005 roles | From the ProTrack level (table above), checked on the server for every request. |
 | A-TRK-04 user deletion (Q9) | No row is cascade-deleted with a user any more: the database refuses to delete a user who still owns packages, labels, photos or audit rows (`ON DELETE RESTRICT`); "processed by" is cleared instead. |
 | TRK-099–103 Slack and web push (D-16, Q12) | ProTech OS notifications with phone push, same triggers, titles and fields, sent to everyone with ProTrack access. The 30-minute "send once" window is kept, in the database. The Settings switches (stored in the `slack_*` columns) now control these notifications and are labelled "Notifications". Pickup and photo messages say how many photos there are; photos are never sent out. The app's unused web push (no screen subscribed) is replaced by ProTech OS push. |
@@ -951,7 +952,7 @@ copy) is never overwritten: the app's row is reported as a conflict.
 | TRK-001 Login (changed: ProTech OS) | module: maps ProTech OS levels… (401 signed out); the app's login, sign-up … routes are gone; `tests/server/auth.test.ts` |
 | TRK-002 Self-registration (removed, D-07) | module: the app's login, sign-up … routes are gone |
 | TRK-003 Seeded admin (removed, A-TRK-01) | module: the app's login, sign-up … routes are gone |
-| TRK-004 Sessions and logout (changed) | browser: settings and the activity log by role (Sign Out signs out of ProTech OS); `tests/server/auth.test.ts` |
+| TRK-004 Sessions and logout (changed) | browser: settings and the activity log by role (ProTrack's menu has no Sign Out, D-41); `tests/server/auth.test.ts` |
 | TRK-005 Two roles | module: maps ProTech OS levels: manage → admin, edit → technician, view → reads only, none → refused |
 | TRK-006 Current user without secrets | module: links a row copied from the Replit app by email; the current user carries no tokens |
 | TRK-007 User name by id | module: TRK-007 |

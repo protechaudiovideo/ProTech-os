@@ -1,16 +1,13 @@
 import { Link } from "wouter";
-import { FolderKanban, Users, LogOut, Settings, ClipboardList, ClipboardCheck, Receipt, FileBarChart } from "lucide-react";
-import { useMutation } from "@tanstack/react-query";
+import { FolderKanban, Users, Settings, ClipboardList, ClipboardCheck, Receipt, FileBarChart, MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/pages/timeclock-app/components/ui/dropdown-menu";
 import { Button } from "@/pages/timeclock-app/components/ui/button";
-import { queryClient } from "@/pages/timeclock-app/lib/queryClient";
 import type { User } from "@shared/schema/timeclock";
 import { canAdjustTimes } from "@shared/timeclock/permissions";
 
@@ -21,44 +18,20 @@ interface UserMenuProps {
 export function UserMenu({ user }: UserMenuProps) {
   const isAdmin = user.role === "admin";
   const canViewReports = canAdjustTimes(user.role ?? undefined);
-  const roleLabel = user.role === "project_manager" ? "Project Manager" : user.role;
 
-  // ProTech OS: Sign Out signs out of ProTech OS (D-07).
-  const logoutMutation = useMutation({
-    mutationFn: () => fetch("/api/auth/logout", { method: "POST", credentials: "include" }),
-    onSuccess: () => {
-      queryClient.clear();
-      window.location.assign("/login");
-    },
-  });
+  // ProTech OS (D-41): the shell shows who is signed in and owns sign-out, so this is the module's menu only:
+  // a neutral icon button instead of the avatar and name, and no name block or Sign Out item.
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="flex items-center gap-2 h-auto py-1.5 px-2" data-testid="button-user-menu">
-          <div className="hidden sm:block text-right">
-            <div className="text-sm font-medium leading-tight">
-              {user.displayName || user.username || "Team member"}
-            </div>
-            <div className="text-xs text-muted-foreground capitalize">
-               {roleLabel}
-            </div>
-          </div>
-          <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center text-sm font-medium">
-            {(user.displayName || user.username || "Team member").charAt(0).toUpperCase()}
-          </div>
+        <Button variant="ghost" size="icon" aria-label="Timeclock menu" title="Timeclock menu" data-testid="button-user-menu">
+          <MoreHorizontal className="h-5 w-5" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel className="font-normal">
-          <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium">{user.displayName || user.username || "Team member"}</p>
-             <p className="text-xs text-muted-foreground capitalize">{roleLabel}</p>
-          </div>
-        </DropdownMenuLabel>
         {isAdmin && (
           <>
-            <DropdownMenuSeparator />
             <Link href="/admin/projects">
               <DropdownMenuItem className="cursor-pointer" data-testid="menu-item-admin-projects">
                 <FolderKanban className="mr-2 h-4 w-4" />
@@ -87,7 +60,6 @@ export function UserMenu({ user }: UserMenuProps) {
         )}
         {!isAdmin && canViewReports && (
           <>
-            <DropdownMenuSeparator />
             <Link href="/admin/reports">
               <DropdownMenuItem className="cursor-pointer" data-testid="menu-item-project-manager-reports">
                 <FileBarChart className="mr-2 h-4 w-4" />
@@ -96,7 +68,7 @@ export function UserMenu({ user }: UserMenuProps) {
             </Link>
           </>
         )}
-        <DropdownMenuSeparator />
+        {(isAdmin || canViewReports) && <DropdownMenuSeparator />}
         {!isAdmin && (
           <Link href="/my-requests">
             <DropdownMenuItem className="cursor-pointer" data-testid="menu-item-my-requests">
@@ -111,14 +83,6 @@ export function UserMenu({ user }: UserMenuProps) {
             Settings
           </DropdownMenuItem>
         </Link>
-        <DropdownMenuItem 
-          className="cursor-pointer text-destructive focus:text-destructive" 
-          onClick={() => logoutMutation.mutate()}
-          data-testid="menu-item-logout"
-        >
-          <LogOut className="mr-2 h-4 w-4" />
-          Sign Out
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

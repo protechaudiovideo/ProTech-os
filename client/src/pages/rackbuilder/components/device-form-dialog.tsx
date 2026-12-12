@@ -111,7 +111,12 @@ export function DeviceFormDialog({ open, onOpenChange, device, seed, categories,
       onSaved?.(d);
       onOpenChange(false);
     };
-    const fail = (e: Error) => toast({ title: 'Not saved', description: e.message, variant: 'destructive' });
+    // ProTech OS (D-41): show the server's own message (e.g. "A device with this manufacturer and model is already in
+    // the library.") rather than the "HTTP 409 Conflict: …" wrapper.
+    const fail = (e: Error) => {
+      const serverMessage = (e as { data?: { error?: unknown } | null }).data?.error;
+      toast({ title: 'Not saved', description: typeof serverMessage === 'string' ? serverMessage : e.message, variant: 'destructive' });
+    };
     if (device) update.mutate({ id: device.id, data: body as unknown as Record<string, unknown> }, { onSuccess: done, onError: fail });
     else create.mutate({ data: body }, { onSuccess: done, onError: fail });
   };
