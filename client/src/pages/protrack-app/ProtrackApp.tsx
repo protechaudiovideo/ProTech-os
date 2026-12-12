@@ -11,6 +11,8 @@ import { TooltipProvider } from "@/pages/protrack-app/components/ui/tooltip";
 import { ThemeProvider } from "@/pages/protrack-app/components/theme-provider";
 import { PhotoDialogProvider } from "@/pages/protrack-app/contexts/photo-dialog-context";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
+import { Camera, ClipboardList, Package, Settings as SettingsIcon } from "lucide-react";
+import { ModuleTabs } from "@/components/page-chrome";
 import "./protrack-app.css";
 
 const Home = lazy(() => import("@/pages/protrack-app/pages/home"));
@@ -46,7 +48,7 @@ function PageLoader() {
 }
 
 function Router() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user } = useAuth();
 
   if (isLoading) {
     return <PageLoader />;
@@ -63,6 +65,22 @@ function Router() {
 
   return (
     <Suspense fallback={<PageLoader />}>
+      {/* ProTech OS (plan 5.11): the shared module tabs replace the app's "ProTrack" bar on every page; settings and
+          the activity log sit in the Settings menu, as they did in the app's own menu. */}
+      <ModuleTabs
+        className="mb-0 bg-background px-2 sm:px-4"
+        label="ProTrack sections"
+        tabs={[
+          { href: "/", label: "Packages", icon: Package, testId: "tab-packages" },
+          { href: "/photos", label: "Received photos", icon: Camera, testId: "tab-photos" },
+        ]}
+        more={[
+          { href: "/settings", label: "Settings", icon: SettingsIcon, testId: "link-settings" },
+          { href: "/audit-logs", label: "Activity log", icon: ClipboardList, testId: "link-audit-logs", hidden: user?.role !== "admin" },
+        ]}
+        moreLabel="Settings"
+        moreAriaLabel="ProTrack menu"
+      />
       <Switch>
           <Route path="/" component={Home} />
           <Route path="/settings" component={Settings} />

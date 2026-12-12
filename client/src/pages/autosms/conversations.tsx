@@ -55,7 +55,7 @@ export default function Conversations() {
   return (
     <div className="p-6 space-y-6 max-w-6xl mx-auto">
       <div>
-        <h1 className="text-2xl font-bold" data-testid="text-conversations-title">Conversations</h1>
+        <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-conversations-title">Conversations</h1>
         <p className="text-sm text-muted-foreground mt-1">SMS conversation threads per phone number</p>
       </div>
 

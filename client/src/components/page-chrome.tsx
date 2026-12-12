@@ -71,11 +71,14 @@ const tabClass = (active: boolean) =>
 export type TabLinkComponent = ComponentType<{ href: string; className?: string; children?: ReactNode; 'aria-current'?: 'page'; 'data-testid'?: string }>;
 
 export function ModuleTabs({
-  tabs, more = [], moreLabel, label, end, bleed = false, className, location: locationOverride, linkComponent,
+  tabs, more = [], moreLabel, moreAriaLabel, moreTestId = 'tab-more', label, end, bleed = false, className, location: locationOverride, linkComponent,
 }: {
   tabs: ModuleTab[];
   more?: ModuleTab[];
   moreLabel?: string;
+  /** Accessible name of the menu button (defaults to the label, or "More sections"). */
+  moreAriaLabel?: string;
+  moreTestId?: string;
   label: string;
   end?: ReactNode;
   bleed?: boolean;
@@ -119,8 +122,8 @@ export function ModuleTabs({
           <DropdownMenu>
             <DropdownMenuTrigger
               className={tabClass(!!activeExtra)}
-              aria-label={moreLabel ?? 'More sections'}
-              data-testid="tab-more"
+              aria-label={moreAriaLabel ?? moreLabel ?? 'More sections'}
+              data-testid={moreTestId}
             >
               {moreLabel ? (
                 <>

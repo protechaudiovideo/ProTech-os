@@ -11,6 +11,7 @@ import { useAddItem } from "@/pages/inventory-app/lib/add-item-context";
 import { useEditModal, useEditModalReporter } from "@/pages/inventory-app/lib/edit-modal-context";
 import { Button } from "@/pages/inventory-app/components/ui/button";
 import { Input } from "@/pages/inventory-app/components/ui/input";
+import { ModuleTabs } from "@/components/page-chrome";
 import type { Location, Item } from "@shared/schema/inventory";
 import {
   Package,
@@ -62,7 +63,6 @@ export function MainLayout({ children }: MainLayoutProps) {
   const { isEditModalOpen } = useEditModal();
   const setEditModalOpen = useEditModalReporter();
   const [location, navigate] = useLocation();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [addLocationOpen, setAddLocationOpen] = useState(false);
   const [moveItemsOpen, setMoveItemsOpen] = useState(false);
   const [deleteItemsOpen, setDeleteItemsOpen] = useState(false);
@@ -155,7 +155,7 @@ export function MainLayout({ children }: MainLayoutProps) {
 
 
   useSwipeBack({
-    onSwipeAtRoot: () => setSidebarOpen(true),
+    onSwipeAtRoot: () => undefined,
     isAtRoot,
     edgeWidth: 50,
     minSwipeDistance: 60,
@@ -164,129 +164,24 @@ export function MainLayout({ children }: MainLayoutProps) {
   const isViewer = user?.role === "viewer";
 
   return (
-    <div className="min-h-screen bg-background flex flex-col lg:flex-row">
-      {/* Mobile Header */}
-      <header className="lg:hidden sticky top-0 z-50 bg-background border-b px-4 h-14 flex items-center gap-2">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          data-testid="button-mobile-menu"
-        >
-          <Menu className="w-5 h-5" />
-        </Button>
-
-        <Link
-          href="/"
-          className="flex flex-1 items-center gap-2"
-          data-testid="link-search-home-mobile"
-        >
-          <h1 className="font-semibold text-base truncate">Inventory</h1>
-        </Link>
-      </header>
-
-      {/* Mobile Sidebar Overlay */}
-      {sidebarOpen && (
-        <div
-          className="lg:hidden fixed inset-0 z-40 bg-black/50"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      {/* Sidebar */}
-      <aside
-        className={cn(
-          "fixed lg:sticky top-0 left-0 z-50 lg:z-0 h-screen w-64 bg-sidebar border-r flex flex-col transition-transform lg:translate-x-0",
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
-        )}
-      >
-        <Link
-          href="/"
-          onClick={() => setSidebarOpen(false)}
-          className="p-4 border-b flex items-center gap-3"
-          data-testid="link-search-home-sidebar"
-        >
-          {/* ProTech OS (D-41): a plain title; the app's logo tile and "Inventory Manager" subtitle were removed. */}
-          <h1 className="font-semibold text-base truncate">Inventory</h1>
-        </Link>
-
-        <nav className="flex-1 overflow-y-auto p-4 space-y-6">
-          <div className="space-y-1">
-            {sidebarNavItems.map((item) => {
-              const isActive = item.href === "/inventory" 
-                ? (location === "/inventory" || location.startsWith("/location"))
-                : location === item.href;
-              return (
-                <Link key={item.href} href={item.href}>
-                  <span
-                    className={cn(
-                      "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium cursor-pointer transition-colors",
-                      isActive
-                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                        : "text-sidebar-foreground hover-elevate"
-                    )}
-                    onClick={() => setSidebarOpen(false)}
-                    data-testid={`nav-${item.label.toLowerCase()}`}
-                  >
-                    <item.icon className="w-4 h-4" />
-                    {item.label}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between px-3">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Locations
-              </p>
-              {!isViewer && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="w-6 h-6"
-                  onClick={() => setAddLocationOpen(true)}
-                  data-testid="button-add-location-sidebar"
-                >
-                  <Plus className="w-4 h-4" />
-                </Button>
-              )}
-            </div>
-            <div className="space-y-1">
-              {locations?.map((loc) => {
-                const href = `/location/${loc.slug || loc.id}`;
-                const isActive = location.startsWith(href) || location.startsWith(`/location/${loc.id}`);
-                const LocationIcon = getFolderIcon(loc.type);
-                return (
-                  <Link key={loc.id} href={href}>
-                    <span
-                      className={cn(
-                        "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium cursor-pointer transition-colors",
-                        isActive
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                          : "text-sidebar-foreground hover-elevate"
-                      )}
-                      onClick={() => setSidebarOpen(false)}
-                      data-testid={`nav-location-${loc.id}`}
-                    >
-                      <LocationIcon className="w-4 h-4" style={loc.iconColor ? { color: loc.iconColor } : undefined} />
-                      <span className="flex-1 truncate">{loc.name}</span>
-                      <ChevronRight className="w-4 h-4 opacity-50" />
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        </nav>
-
-        {/* ProTech OS (D-41): the app's profile block (name, role, theme switch, sign-out) was removed; the shell owns
-            identity, theme and sign-out. */}
-      </aside>
+    <div className="min-h-screen bg-background flex flex-col">
+      {/* ProTech OS (plan 5.11): the app's second sidebar and phone header became the shared module tabs; the
+          locations are on the Inventory page. */}
+      <ModuleTabs
+        className="mb-0 bg-background px-2 sm:px-4"
+        label="Inventory sections"
+        tabs={[
+          { href: "/inventory", label: "Inventory", icon: Package, testId: "nav-inventory", active: location === "/inventory" || location.startsWith("/location") },
+          { href: "/", label: "Search", icon: Search, testId: "nav-search", active: location === "/" },
+          { href: "/low-stock", label: "Low stock", icon: TrendingDown, testId: "nav-low stock" },
+          { href: "/logs", label: "Logs", icon: FileText, testId: "nav-logs" },
+          { href: "/settings", label: "Settings", icon: Settings, testId: "nav-settings" },
+        ]}
+      />
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col min-h-screen lg:min-h-0 overflow-x-hidden">
+      {/* Room below the content for the floating search / edit buttons, so they never cover the last rows. */}
+      <main className="flex-1 flex flex-col min-h-0 overflow-x-hidden pb-28 lg:pb-24">
         {children}
       </main>
 
@@ -387,7 +282,7 @@ export function MainLayout({ children }: MainLayoutProps) {
 
       {/* Mobile Floating Bottom Nav */}
       <AnimatePresence>
-        {!sidebarOpen && !voiceSheetOpen && !isEditModalOpen && (
+        {!voiceSheetOpen && !isEditModalOpen && (
           <motion.nav
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}

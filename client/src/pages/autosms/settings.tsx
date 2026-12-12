@@ -154,7 +154,7 @@ export default function SettingsPage() {
     <div className="p-4 sm:p-6 space-y-4 sm:space-y-6 max-w-4xl mx-auto">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold" data-testid="text-settings-title">Settings</h1>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-settings-title">Settings</h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-1">Configure your ProTech SMS system</p>
         </div>
         <Button

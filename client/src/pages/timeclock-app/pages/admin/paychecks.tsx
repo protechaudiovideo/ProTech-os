@@ -1212,7 +1212,7 @@ export default function AdminPaychecks() {
       </Dialog>
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-xl md:text-2xl font-semibold">Paychecks</h1>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">Paychecks</h1>
           <p className="text-muted-foreground text-xs md:text-sm mt-0.5">
             Create paychecks for employees based on their tracked hours
           </p>

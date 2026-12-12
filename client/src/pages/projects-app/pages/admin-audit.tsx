@@ -89,7 +89,7 @@ export default function AdminAudit() {
               </Button>
             </Link>
             <div>
-              <h1 className="text-2xl md:text-3xl font-semibold" data-testid="text-page-title">Audit Log</h1>
+              <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">Audit Log</h1>
               <p className="text-muted-foreground text-sm mt-1">Review administrative actions and changes</p>
             </div>
           </div>

@@ -95,8 +95,8 @@ test('dashboard: deployed order, stats, list view, sync, select and bulk delete 
   await expect(page.getByTestId('stat-total-packages')).toHaveText(String(counts.deployed));
   // TRK-013: delivered sorts before pending.
   await app(page).getByTestId('input-search').first().fill(po);
-  if (info.project.name === 'desktop') {
-    // TRK-015: on desktop the compact list is the default (D-41), and the chosen view is remembered in the browser.
+  // TRK-015: the compact list is the default (D-41), on phones too (plan 5.11), and the chosen view is remembered.
+  {
     const rows = app(page).locator('[data-testid^="list-row-package-"]');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toHaveAttribute('data-testid', `list-row-package-${delivered.id}`);

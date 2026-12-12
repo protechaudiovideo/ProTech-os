@@ -60,7 +60,8 @@ test('the inbox: tasks, questions by client, one-tap, "I have a question" and ty
   await page.getByTestId('card-module-missioncontrol').click();
   await expect(page).toHaveURL(/\/mission-control$/);
   const mc = page.getByTestId('mission-control');
-  await expect(mc.getByTestId('text-wordmark')).toBeVisible();
+  // Inside the shell the inbox takes the shell's look; the ProTech wordmark is only on the TV screen (plan 5.11).
+  await expect(mc.getByTestId('text-wordmark')).toHaveCount(0);
   await expect(mc.getByRole('heading', { name: 'Mission Control / Ada' })).toBeVisible();
   await expect(page.getByTestId('text-last-push')).toContainText('Last update from Grok: ');
   await expect(page.getByTestId('text-clock')).toBeVisible();

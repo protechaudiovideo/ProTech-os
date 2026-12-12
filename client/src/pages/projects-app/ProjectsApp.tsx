@@ -7,9 +7,9 @@
 // User Management pages (D-07).
 import { lazy, Suspense, type ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Link, Route, Router, Switch, useLocation } from "wouter";
+import { Route, Router, Switch, useLocation } from "wouter";
+import { ModuleTabs } from "@/components/page-chrome";
 import { BarChart3, BookOpen, FolderKanban, History, RefreshCw, Settings } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { queryClient } from "@/pages/projects-app/lib/queryClient";
 import { Toaster } from "@/pages/projects-app/components/ui/toaster";
 import { TooltipProvider } from "@/pages/projects-app/components/ui/tooltip";
@@ -46,30 +46,26 @@ function Sections({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { isEnabled, isReady } = useFeatureSettings();
   const isAdmin = user?.role?.toLowerCase() === "admin";
-  const nav = [
-    { url: "/", title: "Projects", icon: FolderKanban, show: true },
-    { url: "/reports", title: "Reports", icon: BarChart3, show: isReady && isEnabled("reports") },
-    { url: "/manuals", title: "Product Manuals", icon: BookOpen, show: isReady && isEnabled("manuals") },
-    { url: "/dtools", title: "D-Tools Sync", icon: RefreshCw, show: isReady && isEnabled("dtools") },
-    { url: "/settings", title: "Settings", icon: Settings, show: true },
-    { url: "/admin/audit", title: "Audit Log", icon: History, show: isAdmin },
-  ].filter((n) => n.show);
-  const active = (url: string) => (url === "/" ? location === "/" || location.startsWith("/projects/") : location === url || location.startsWith(`${url}/`));
+  // ProTech OS (plan 5.11): the shared module tabs. Settings, D-Tools Sync and the Audit Log are admin pages, so
+  // they sit together under a "Settings" menu instead of being top-level tabs.
+  const onProjects = location === "/" || location.startsWith("/projects/");
   return (
     <div className="-m-4 sm:-m-6">
-      <nav className="flex gap-1 overflow-x-auto border-b bg-background px-3 pb-px sm:px-5" aria-label="Projects sections">
-        {nav.map((n) => (
-          <Link
-            key={n.url}
-            href={n.url}
-            className={cn("flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium", active(n.url) ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}
-            data-testid={`nav-${n.title.toLowerCase().replace(/\s+/g, "-")}`}
-          >
-            <n.icon className="h-4 w-4" />
-            {n.title}
-          </Link>
-        ))}
-      </nav>
+      <ModuleTabs
+        className="mb-0 bg-background px-2 sm:px-4"
+        label="Projects sections"
+        tabs={[
+          { href: "/", label: "Projects", icon: FolderKanban, testId: "nav-projects", active: onProjects },
+          { href: "/reports", label: "Reports", icon: BarChart3, testId: "nav-reports", hidden: !(isReady && isEnabled("reports")) },
+          { href: "/manuals", label: "Product Manuals", icon: BookOpen, testId: "nav-product-manuals", hidden: !(isReady && isEnabled("manuals")) },
+        ]}
+        moreLabel="Settings"
+        more={[
+          { href: "/settings", label: "Settings", icon: Settings, testId: "nav-settings" },
+          { href: "/dtools", label: "D-Tools Sync", icon: RefreshCw, testId: "nav-d-tools-sync", hidden: !(isReady && isEnabled("dtools")) },
+          { href: "/admin/audit", label: "Audit Log", icon: History, testId: "nav-audit-log", hidden: !isAdmin },
+        ]}
+      />
       <div className="overflow-x-hidden">
         <Suspense fallback={<PageLoader />}>{children}</Suspense>
       </div>

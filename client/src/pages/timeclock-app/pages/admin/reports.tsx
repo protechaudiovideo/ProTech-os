@@ -664,7 +664,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
       <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h1 className="text-xl md:text-2xl font-semibold">Reports</h1>
+            <h1 className="font-heading text-2xl font-semibold tracking-tight">Reports</h1>
             <p className="text-muted-foreground text-xs md:text-sm mt-0.5">
               View and export time reports
             </p>

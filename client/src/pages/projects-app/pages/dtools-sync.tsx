@@ -493,7 +493,7 @@ export default function DToolsSync() {
     <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight" data-testid="text-dtools-title">D-Tools Cloud Sync</h1>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-dtools-title">D-Tools Cloud Sync</h1>
           <p className="text-muted-foreground mt-1">
             Import projects from D-Tools Cloud into your checklist.
           </p>

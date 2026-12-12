@@ -266,13 +266,11 @@ function UserMenu() {
   );
 }
 
-/**
- * Proposals (Fieldline) keeps its own left menu, so on desktop the ProTech sidebar folds to its icon rail there
- * and opens again on leaving, unless the person changed it meanwhile (side-by-side check, Dec 9).
- */
-// Wide modules fold the sidebar on desktop: Proposals, Rack Builder (its editor was full-screen), Mission Control,
-// Origin (its rack tables and catalog need the width) and Timeclock's Reports (side-by-side check, Dec 10).
-const WIDE_MODULES = ['/proposals', '/rack-builder', '/mission-control', '/origin', '/timeclock/admin/reports'];
+// Wide modules fold the sidebar to its icon rail on desktop and open it again on leaving, unless the person changed
+// it meanwhile: Rack Builder (its editor was full-screen), Mission Control, Origin (its rack tables and catalog need
+// the width) and Timeclock's Reports (side-by-side check, Dec 10). Proposals no longer folds it: its own left menu
+// became top tabs (plan 5.11).
+const WIDE_MODULES = ['/rack-builder', '/mission-control', '/origin', '/timeclock/admin/reports'];
 /** On phones the sidebar is a drawer over the page: close it once a link has taken you somewhere (Dec 10). */
 function CloseMenuOnNavigate({ location }: { location: string }) {
   const { isMobile, setOpenMobile } = useSidebar();

@@ -132,7 +132,7 @@ export default function InvoicesPage() {
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
               <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">Open invoices</p>
-              <h1 className="mt-1 text-3xl font-bold tracking-tight text-foreground md:text-4xl" data-testid="text-site-name">{site?.name ?? siteId}</h1>
+              <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1" data-testid="text-site-name">{site?.name ?? siteId}</h1>
             </div>
             <div className="flex flex-col items-end gap-3">
               <div className="text-right">

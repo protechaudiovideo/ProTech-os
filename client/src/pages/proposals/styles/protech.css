@@ -54,48 +54,6 @@
   }
 }
 
-/* The module tabs (shared ProTech OS component) inside Fieldline's scope: Fieldline colours every link, so the
-   tabs get their colours back here. */
-.fl-root a.module-tab {
-  color: hsl(var(--muted-foreground));
-  text-decoration: none;
-}
-.fl-root a.module-tab:hover,
-.fl-root a.module-tab[aria-current='page'] {
-  color: hsl(var(--foreground));
-}
-.fl-root .fl-tab-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* One type style (plan 5.11): headings and labels as in the rest of ProTech OS, sentence case, no shouting
-   uppercase labels. */
-.fl-root h1,
-.fl-root h2,
-.fl-root h3,
-.fl-root h4 {
-  font-family: var(--app-font-heading);
-  font-weight: 600;
-}
-.fl-root .page-head h1 {
-  font-size: 1.5rem;
-  letter-spacing: -0.015em;
-  line-height: 1.25;
-}
-.fl-root .eyebrow,
-.fl-root .stat-label,
-.fl-root .table th,
-.fl-root .palette-group {
-  text-transform: none;
-  letter-spacing: 0;
-  font-weight: 600;
-}
-.fl-root.fl-standalone {
-  min-height: 100dvh;
-}
-
 /* Fieldline relied on the browser's default list styles (bullets, numbers, indent); ProTech OS's base CSS
    (Tailwind preflight) removes them. Restore them inside Proposals at zero specificity, so Fieldline's own list
    rules (menus, chips) still win. Found in the side-by-side check (docs/parity/README.md). */

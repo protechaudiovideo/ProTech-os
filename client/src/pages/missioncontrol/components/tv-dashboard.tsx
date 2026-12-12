@@ -273,25 +273,33 @@ export function TvDashboard(p: TvDashboardProps) {
   const userLabel = plainLanguage(p.userName);
 
   const iconBtn =
-    'grid h-10 w-10 place-items-center rounded-full border border-[#4362AC]/40 text-[#F2F1EC] transition-colors hover:border-[#2BA5F7] hover:text-[#2BA5F7] lg:h-[2.6vw] lg:w-[2.6vw] lg:min-h-10 lg:min-w-10';
+    'grid h-10 w-10 place-items-center rounded-full border border-[color:var(--tv-secondary)]/40 text-[color:var(--tv-text)] transition-colors hover:border-[color:var(--tv-heading)] hover:text-[color:var(--tv-heading)] lg:h-[2.6vw] lg:w-[2.6vw] lg:min-h-10 lg:min-w-10';
 
   return (
     <div
       ref={rootRef}
       data-testid="mission-control"
       className={cn(
-        'mc-root tv-grain flex flex-col bg-[#050505] text-[#F2F1EC] lg:overflow-hidden',
+        // Inside the ProTech OS shell the inbox takes the shell's light/dark look (plan 5.11, `mc-in-app`); the TV and
+        // device-link screen keep the dark TV design.
+        'mc-root flex flex-col bg-[var(--tv-bg)] text-[color:var(--tv-text)] lg:overflow-hidden',
+        p.standalone ? 'tv-grain' : 'mc-in-app',
         p.standalone ? 'min-h-[100dvh] lg:h-[100dvh]' : 'min-h-0 flex-1',
       )}
     >
       {/* ---------- fixed header ---------- */}
-      <header className="shrink-0 border-b border-[#4362AC]/30 px-5 py-2.5 lg:px-[2.5vw] lg:py-[0.9vh]">
+      <header className="shrink-0 border-b border-[color:var(--tv-secondary)]/30 px-5 py-2.5 lg:px-[2.5vw] lg:py-[0.9vh]">
         <div className="flex items-center gap-4">
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-baseline sm:gap-4">
-            <span className="tv-mark font-display font-extrabold tracking-tight" data-testid="text-wordmark">
-              Pro<span className="tv-h">Tech</span>
-            </span>
-            <span className="hidden h-[1.2em] w-px self-center bg-[#4362AC]/50 sm:block" />
+            {/* The ProTech wordmark is for the TV screen; inside the shell the shell's logo is enough. */}
+            {p.standalone && (
+              <>
+                <span className="tv-mark font-display font-extrabold tracking-tight" data-testid="text-wordmark">
+                  Pro<span className="tv-h">Tech</span>
+                </span>
+                <span className="hidden h-[1.2em] w-px self-center bg-[var(--tv-secondary)]/50 sm:block" />
+              </>
+            )}
             <h1 className="tv-label max-w-full truncate font-mono tv-muted">
               Mission Control{userLabel ? ` / ${userLabel}` : ''}
             </h1>
@@ -335,7 +343,7 @@ export function TvDashboard(p: TvDashboardProps) {
               ? `Last update from Grok: ${formatLastPushNY(p.lastPushAt)}`
               : 'No update from Grok yet'}
           </p>
-          <div role="status" aria-live="polite" data-testid="status-sync" className="text-[#2BA5F7]">
+          <div role="status" aria-live="polite" data-testid="status-sync" className="text-[color:var(--tv-heading)]">
             {p.syncing ? (
               'Requesting sync…'
             ) : p.syncState?.kind === 'sent' ? (
@@ -351,7 +359,7 @@ export function TvDashboard(p: TvDashboardProps) {
             ) : null}
           </div>
           {p.delivery && !p.delivery.outbound && (
-            <p data-testid="text-outbound-off" className="text-[#F5B94A]">
+            <p data-testid="text-outbound-off" className="text-[color:var(--tv-warn)]">
               Sending to Grok is off in ProTech OS
               {p.delivery.held > 0 ? `: ${p.delivery.held} ${p.delivery.held === 1 ? 'answer is' : 'answers are'} waiting` : ''}
             </p>
@@ -386,14 +394,14 @@ export function TvDashboard(p: TvDashboardProps) {
         <>
           {/* ---------- fixed top tasks ---------- */}
           <section
-            className="shrink-0 border-b border-[#4362AC]/30 px-5 py-2.5 lg:px-[2.5vw] lg:py-[0.9vh]"
+            className="shrink-0 border-b border-[color:var(--tv-secondary)]/30 px-5 py-2.5 lg:px-[2.5vw] lg:py-[0.9vh]"
             aria-labelledby="h-tasks"
           >
             <div className="mb-1.5 flex items-baseline gap-4">
               <h2 id="h-tasks" className="tv-label font-mono font-medium tv-h">
                 Your top tasks
               </h2>
-              <span className="h-px flex-1 bg-[#4362AC]/30" />
+              <span className="h-px flex-1 bg-[var(--tv-secondary)]/30" />
             </div>
             {p.tasksLoading ? (
               <div className="space-y-2" data-testid="status-tasks-loading">
@@ -408,7 +416,7 @@ export function TvDashboard(p: TvDashboardProps) {
                   type="button"
                   data-testid="button-retry-tasks"
                   onClick={p.onRetryTasks}
-                  className="min-h-10 rounded-lg border border-[#4362AC]/50 px-4 text-[#F2F1EC] hover:border-[#2BA5F7]"
+                  className="min-h-10 rounded-lg border border-[color:var(--tv-secondary)]/50 px-4 text-[color:var(--tv-text)] hover:border-[color:var(--tv-heading)]"
                 >
                   Try again
                 </button>
@@ -448,7 +456,7 @@ export function TvDashboard(p: TvDashboardProps) {
               <span className="tv-label font-mono tv-muted" data-testid="text-open-count">
                 {isTv && olderOpen ? older.length : openCount}
               </span>
-              <span className="h-px flex-1 bg-[#4362AC]/30" />
+              <span className="h-px flex-1 bg-[var(--tv-secondary)]/30" />
 
               {/* TV pagination controls */}
               {isTv && totalPages > 1 && (
@@ -461,7 +469,7 @@ export function TvDashboard(p: TvDashboardProps) {
                     data-testid="button-page-prev"
                     aria-label="Previous page"
                     onClick={() => setPage((prev) => (prev - 1 + totalPages) % totalPages)}
-                    className="grid h-9 w-9 place-items-center rounded-lg border border-[#4362AC]/45 text-[#F2F1EC] hover:border-[#2BA5F7] hover:text-[#2BA5F7]"
+                    className="grid h-9 w-9 place-items-center rounded-lg border border-[color:var(--tv-secondary)]/45 text-[color:var(--tv-text)] hover:border-[color:var(--tv-heading)] hover:text-[color:var(--tv-heading)]"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
@@ -470,7 +478,7 @@ export function TvDashboard(p: TvDashboardProps) {
                     data-testid="button-page-next"
                     aria-label="Next page"
                     onClick={() => setPage((prev) => (prev + 1) % totalPages)}
-                    className="grid h-9 w-9 place-items-center rounded-lg border border-[#4362AC]/45 text-[#F2F1EC] hover:border-[#2BA5F7] hover:text-[#2BA5F7]"
+                    className="grid h-9 w-9 place-items-center rounded-lg border border-[color:var(--tv-secondary)]/45 text-[color:var(--tv-text)] hover:border-[color:var(--tv-heading)] hover:text-[color:var(--tv-heading)]"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
@@ -486,8 +494,8 @@ export function TvDashboard(p: TvDashboardProps) {
                   className={cn(
                     'tv-meta inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 py-1 font-medium transition-colors',
                     olderOpen
-                      ? 'border-[#2BA5F7] bg-[#2BA5F7]/15 text-[#2BA5F7]'
-                      : 'border-[#4362AC]/45 bg-card text-[#F2F1EC] hover:border-[#2BA5F7]/70',
+                      ? 'border-[color:var(--tv-heading)] bg-[var(--tv-heading)]/15 text-[color:var(--tv-heading)]'
+                      : 'border-[color:var(--tv-secondary)]/45 bg-card text-[color:var(--tv-text)] hover:border-[color:var(--tv-heading)]/70',
                   )}
                 >
                   <span>{olderOpen ? 'Back to open' : `Older questions (${older.length})`}</span>
@@ -500,10 +508,10 @@ export function TvDashboard(p: TvDashboardProps) {
             {isTv ? (
               activeItems.length === 0 ? (
                 <div
-                  className="mc-rise rounded-2xl border border-dashed border-[#4362AC]/50 px-6 py-10 text-center"
+                  className="mc-rise rounded-2xl border border-dashed border-[color:var(--tv-secondary)]/50 px-6 py-10 text-center"
                   data-testid="status-empty"
                 >
-                  <InboxIcon className="mx-auto h-8 w-8 text-[#2BA5F7]" />
+                  <InboxIcon className="mx-auto h-8 w-8 text-[color:var(--tv-heading)]" />
                   <p className="tv-qtext mt-3 font-display font-extrabold">No open questions</p>
                   <p className="tv-meta mt-1 tv-muted">You're all caught up. New ones appear here automatically.</p>
                 </div>
@@ -539,10 +547,10 @@ export function TvDashboard(p: TvDashboardProps) {
               <>
                 {open.length === 0 ? (
                   <div
-                    className="mc-rise rounded-2xl border border-dashed border-[#4362AC]/50 px-6 py-12 text-center"
+                    className="mc-rise rounded-2xl border border-dashed border-[color:var(--tv-secondary)]/50 px-6 py-12 text-center"
                     data-testid="status-empty"
                   >
-                    <InboxIcon className="mx-auto h-8 w-8 text-[#2BA5F7]" />
+                    <InboxIcon className="mx-auto h-8 w-8 text-[color:var(--tv-heading)]" />
                     <p className="tv-qtext mt-3 font-display font-extrabold">No open questions</p>
                     <p className="tv-meta mt-1 tv-muted">You're all caught up. New ones appear here automatically.</p>
                   </div>
@@ -555,12 +563,12 @@ export function TvDashboard(p: TvDashboardProps) {
                           {clientHeading && (
                             <div className="flex items-center gap-3">
                               <span
-                                className="tv-label font-mono font-medium text-[#6f8ad0]"
+                                className="tv-label font-mono font-medium text-[color:var(--tv-soft)]"
                                 data-testid={`text-group-${g.client}`}
                               >
                                 {clientHeading}
                               </span>
-                              <span className="h-px flex-1 bg-[#4362AC]/25" />
+                              <span className="h-px flex-1 bg-[var(--tv-secondary)]/25" />
                               <span className="tv-label font-mono tv-muted">{g.qs.length}</span>
                             </div>
                           )}
@@ -585,7 +593,7 @@ export function TvDashboard(p: TvDashboardProps) {
                       type="button"
                       data-testid="button-toggle-older"
                       onClick={() => setOlderOpen((o) => !o)}
-                      className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-[#4362AC]/40 bg-card px-5 text-left hover:border-[#2BA5F7]/60"
+                      className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-[color:var(--tv-secondary)]/40 bg-card px-5 text-left hover:border-[color:var(--tv-heading)]/60"
                     >
                       <span className="tv-meta flex-1 font-display font-extrabold">Older questions</span>
                       <span className="tv-meta font-mono tv-muted">{older.length}</span>
@@ -659,12 +667,12 @@ function QuestionGridSlot({
       {clientHeading && (
         <div className="mb-1.5 flex items-center gap-2">
           <span
-            className="tv-label truncate font-mono font-medium text-[#6f8ad0]"
+            className="tv-label truncate font-mono font-medium text-[color:var(--tv-soft)]"
             data-testid={measuring ? undefined : `text-group-${item.client}`}
           >
             {clientHeading}
           </span>
-          <span className="h-px flex-1 bg-[#4362AC]/25" />
+          <span className="h-px flex-1 bg-[var(--tv-secondary)]/25" />
           {item.groupTotal !== undefined && (
             <span className="tv-label shrink-0 font-mono tv-muted">{item.groupTotal}</span>
           )}
@@ -689,7 +697,7 @@ function TaskRow({ task, index, now }: { task: Task; index: number; now: Date })
   const strong = task.priority === 1;
   return (
     <li
-      className="mc-rise grid grid-cols-[auto_1fr] items-center gap-x-4 border-b border-[#4362AC]/15 py-1.5 last:border-0 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-[1.1vw] lg:py-[0.45vh]"
+      className="mc-rise grid grid-cols-[auto_1fr] items-center gap-x-4 border-b border-[color:var(--tv-secondary)]/15 py-1.5 last:border-0 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-[1.1vw] lg:py-[0.45vh]"
       style={{ animationDelay: `${index * 60}ms` }}
       data-testid={`row-task-${task.id}`}
     >
@@ -697,10 +705,10 @@ function TaskRow({ task, index, now }: { task: Task; index: number; now: Date })
         className={cn(
           'grid h-8 min-w-8 place-items-center rounded-md px-2 font-mono text-sm font-medium lg:h-[2.1vw] lg:min-w-[2.1vw] lg:text-[0.95vw]',
           strong
-            ? 'bg-[#2BA5F7] text-[#050505]'
+            ? 'bg-[var(--tv-heading)] text-[color:var(--tv-ink)]'
             : task.priority === 2
-              ? 'border-2 border-[#2BA5F7] text-[#2BA5F7]'
-              : 'border border-[#4362AC] text-[#90908F]',
+              ? 'border-2 border-[color:var(--tv-heading)] text-[color:var(--tv-heading)]'
+              : 'border border-[color:var(--tv-secondary)] text-[color:var(--tv-muted)]',
         )}
         data-testid={`badge-priority-${task.id}`}
         aria-label={`Priority ${task.priority}`}
@@ -714,7 +722,7 @@ function TaskRow({ task, index, now }: { task: Task; index: number; now: Date })
         {(client || note) && (
           <div className="tv-meta break-words tv-muted lg:truncate">
             {client && (
-              <span className="text-[#6f8ad0]" data-testid={`text-task-client-${task.id}`}>
+              <span className="text-[color:var(--tv-soft)]" data-testid={`text-task-client-${task.id}`}>
                 {client}
               </span>
             )}
@@ -727,7 +735,7 @@ function TaskRow({ task, index, now }: { task: Task; index: number; now: Date })
         <span
           className={cn(
             'tv-meta col-start-2 whitespace-nowrap font-mono lg:col-start-3',
-            due.overdue ? 'font-bold text-[#ff6b5e]' : 'tv-muted',
+            due.overdue ? 'font-bold text-[color:var(--tv-danger)]' : 'tv-muted',
           )}
           data-testid={`text-task-due-${task.id}`}
         >
@@ -751,15 +759,15 @@ function Gate({
 }) {
   return (
     <div className="grid flex-1 place-items-center px-5 py-10">
-      <div className="mc-rise w-full max-w-md rounded-2xl border border-[#4362AC]/40 bg-card px-8 py-10 text-center">
-        <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[#4362AC] text-[#F2F1EC]">{icon}</div>
+      <div className="mc-rise w-full max-w-md rounded-2xl border border-[color:var(--tv-secondary)]/40 bg-card px-8 py-10 text-center">
+        <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[var(--tv-fill)] text-[color:var(--tv-fill-ink)]">{icon}</div>
         <h2 className="mt-4 font-display text-3xl font-extrabold tv-h">{title}</h2>
         <p className="mt-2 tv-muted">{body}</p>
         <button
           type="button"
           data-testid={action.testId}
           onClick={action.onClick}
-          className="mt-6 h-14 w-full rounded-xl bg-[#2BA5F7] font-bold text-[#050505] active:scale-[0.99]"
+          className="mt-6 h-14 w-full rounded-xl bg-[var(--tv-heading)] font-bold text-[color:var(--tv-ink)] active:scale-[0.99]"
         >
           {action.label}
         </button>

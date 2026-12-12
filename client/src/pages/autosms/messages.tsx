@@ -68,7 +68,7 @@ export default function Messages() {
   return (
     <div className="p-6 space-y-6 max-w-5xl mx-auto">
       <div>
-        <h1 className="text-2xl font-bold" data-testid="text-messages-title">Message Logs</h1>
+        <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-messages-title">Message Logs</h1>
         <p className="text-sm text-muted-foreground mt-1">All outbound and inbound SMS messages</p>
       </div>
 

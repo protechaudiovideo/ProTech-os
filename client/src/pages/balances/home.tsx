@@ -265,7 +265,7 @@ export default function Home() {
         <div className="flex w-full max-w-7xl flex-col gap-8">
           <header className="flex flex-col justify-between gap-4 border-b border-border/50 pb-6 md:flex-row md:items-end">
             <div>
-              <h1 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">Account Balances</h1>
+              <h1 className="font-heading text-2xl font-semibold tracking-tight">Account Balances</h1>
               <p className="mt-2 font-mono text-sm uppercase tracking-wider text-muted-foreground" data-testid="text-last-updated">
                 Last updated: {view?.lastUpdated ? <TimeAgo date={view.lastUpdated} /> : 'Never'}
               </p>

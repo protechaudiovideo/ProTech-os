@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/pages/protrack-app/components/ui/select";
 import { format, formatDistanceToNow, isToday, isYesterday } from "date-fns";
+import { PageHeader } from "@/components/page-chrome";
 import {
   ArrowLeft,
   Plus,
@@ -297,44 +298,18 @@ export default function AuditLogsPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-14 z-10 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          {/* ProTech OS (D-41): a plain title instead of the app's logo mark. */}
-          <span className="font-semibold text-lg">ProTrack</span>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => refetch()}
-              disabled={isFetching}
-              data-testid="button-refresh-logs"
-            >
-              <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
-            </Button>
-            <Link href="/">
-              <Button variant="outline" className="gap-2" data-testid="button-back-home">
-                <ArrowLeft className="h-4 w-4" />
-                Back
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </header>
 
       <main className="container mx-auto px-4 py-6 max-w-3xl">
-        <div className="mb-6">
-          <h1
-            className="font-heading text-2xl sm:text-3xl font-bold mb-1 flex items-center gap-2"
-            data-testid="text-audit-logs-title"
-          >
-            <ClipboardList className="h-7 w-7" />
-            Activity Log
-          </h1>
-          <p className="text-muted-foreground">
-            A complete, in-depth record of every action taken in the app.
-          </p>
-        </div>
+        <PageHeader
+          title="Activity log"
+          testId="text-audit-logs-title"
+          description="A complete, in-depth record of every action taken in the app."
+          actions={
+            <Button variant="outline" size="icon" onClick={() => refetch()} disabled={isFetching} aria-label="Refresh" data-testid="button-refresh-logs">
+              <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
+            </Button>
+          }
+        />
 
         {/* Filters */}
         <Card className="mb-6">
