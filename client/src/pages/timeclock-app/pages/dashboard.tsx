@@ -21,6 +21,7 @@ import { Clock, LogIn, LogOut, CalendarPlus } from "lucide-react";
 import { getWeekStart } from "@/pages/timeclock-app/lib/utils";
 import type { TimeEntryWithProject, Project, ClockInInput, User, ClockInRequest, ManualEntryInput } from "@shared/schema/timeclock";
 import { useRecordDay } from "@/pages/timeclock-app/hooks/use-record-day";
+import { PageHeader } from "@/components/page-chrome";
 
 const LateClockInDialog = lazy(() =>
   import("@/pages/timeclock-app/components/late-clock-in-dialog").then(m => ({ default: m.LateClockInDialog }))
@@ -105,7 +106,13 @@ export default function Dashboard({ user }: DashboardProps) {
 
   return (
     <div className="p-3 md:p-6 flex flex-col items-center md:justify-center md:min-h-[60vh]">
-      {/* ProTech OS (D-41): the app's "Welcome back" greeting was removed; the shell shows who is signed in. */}
+      {/* ProTech OS (D-41): the app's "Welcome back" greeting was removed; the shell shows who is signed in.
+          UI-022: the clock-in card has the shared page title like every other page. */}
+      <PageHeader
+        className="mb-3 w-full max-w-md"
+        title={activeShift ? "On the clock" : "Clock in"}
+        description={activeShift ? "Clock out when you leave the job, with a note for the office." : "Pick the job and clock in, or record a day you forgot."}
+      />
       {activeShift && <ClockStatusBanner activeShift={activeShift} />}
 
       <div className="w-full max-w-md space-y-3">

@@ -295,9 +295,10 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               <Camera className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
             )}
           </div>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap">
-            <span>{carrierName}</span>
-            <span className="text-border">&bull;</span>
+          {/* UI-021: on phones the tracking number stays on one line (ellipsis, full number on hover/long-press and the copy button). */}
+          <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" data-testid={`row-tracking-${pkg.id}`}>
+            <span className="shrink-0">{carrierName}</span>
+            <span className="shrink-0 text-border">&bull;</span>
             {(() => {
               const trackingUrl = getCarrierTrackingUrl(pkg.carrier, pkg.trackingNumber, pkg.amazonTrackingUrl);
               return trackingUrl ? (
@@ -309,20 +310,22 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                     e.stopPropagation();
                     navigator.clipboard.writeText(pkg.trackingNumber).catch(() => {});
                   }}
-                  className="font-mono break-all text-primary hover:underline inline-flex items-center gap-1"
+                  className="inline-flex min-w-0 items-center gap-1 font-mono text-primary hover:underline"
+                  title={pkg.trackingNumber}
                   data-testid={`link-tracking-${pkg.id}`}
                 >
-                  {pkg.trackingNumber}
+                  <span className="truncate">{pkg.trackingNumber}</span>
                   <ExternalLink className="h-3 w-3 flex-shrink-0" />
                 </a>
               ) : (
-                <span className="font-mono break-all">{pkg.trackingNumber}</span>
+                <span className="min-w-0 truncate font-mono" title={pkg.trackingNumber}>{pkg.trackingNumber}</span>
               );
             })()}
             <Button
               variant="ghost"
               size="icon"
-              className="h-4 w-4 flex-shrink-0"
+              className="h-6 w-6 flex-shrink-0"
+              aria-label="Copy tracking number"
               onClick={(e) => {
                 e.stopPropagation();
                 navigator.clipboard.writeText(pkg.trackingNumber).then(() => {
@@ -331,7 +334,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               }}
               data-testid={`button-copy-tracking-${pkg.id}`}
             >
-              <Copy className="h-2.5 w-2.5" />
+              <Copy className="h-3 w-3" />
             </Button>
           </div>
         </div>
@@ -508,7 +511,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
           ) : null}
         </div>
 
-        <div className="flex items-center justify-center flex-shrink-0 w-[140px]">
+        <div className="flex items-center justify-center flex-shrink-0 w-[112px] sm:w-[140px]">
           <StatusSelector
             currentStatus={pkg.status}
             onStatusChange={handleStatusChange}
