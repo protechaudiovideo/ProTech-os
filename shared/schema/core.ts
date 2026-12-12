@@ -330,6 +330,11 @@ export const products = core.table(
     isActive: boolean('is_active').notNull().default(true),
     upc: text('upc'),
     imageUrl: text('image_url'),
+    /** Install labor hours per unit (D-Tools product labor items, or typed in ProTech OS). */
+    laborHours: doublePrecision('labor_hours'),
+    /** Who last changed it in ProTech OS (null while it only came from D-Tools). */
+    editedAt: timestamp('edited_at', { withTimezone: true }),
+    editedById: uuid('edited_by_id'),
     // Rack fields (plan 5.1 "one product catalog", SPN-020). Kept in ProTech OS: the D-Tools sync never writes
     // them. Prefilled from Rack Builder's device list where manufacturer + model match.
     rackUnits: doublePrecision('rack_units'),

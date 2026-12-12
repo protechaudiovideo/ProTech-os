@@ -124,6 +124,10 @@
     {
       "path": "/api/jobs/timeclock-open-clocks",
       "schedule": "51 * * * *"
+    },
+    {
+      "path": "/api/jobs/dtools-move",
+      "schedule": "* * * * *"
     }
   ]
 }

@@ -11,6 +11,7 @@ import { audit } from '../core/audit';
 import { dtools, dtoolsConfigured, DToolsError } from '../integrations/dtools';
 import { runJob } from '../platform/jobs';
 import { lastDToolsRun, runDToolsSync } from './dtools-sync';
+import { CUT_OVER_MESSAGE, getCutover, isDToolsCutOver } from '../datamove/dtools/cutover';
 import { matchCustomer, sameAddressCustomers, sameNameCustomers, type MatchResult } from './matching';
 import { visibleCustomer } from './visible';
 import { addTimeline, TIMELINE_KINDS } from './timeline';
@@ -131,7 +132,11 @@ export function crmAdminRoutes(db: Db) {
       lastDToolsRun(db),
       db.select().from(syncRuns).where(eq(syncRuns.source, 'dtools')).orderBy(desc(syncRuns.startedAt)).limit(10),
     ]);
-    res.json({ configured: dtoolsConfigured(), imported: { customers: c?.n ?? 0, projects: p?.n ?? 0, products: pr?.n ?? 0 }, lastRun: last, recentRuns: recent });
+    const cut = await getCutover(db);
+    res.json({
+      configured: dtoolsConfigured(), imported: { customers: c?.n ?? 0, projects: p?.n ?? 0, products: pr?.n ?? 0 }, lastRun: last, recentRuns: recent,
+      cutOver: cut?.active ? { at: cut.cutAt, by: cut.cutByName } : null,
+    });
   });
 
   // Reads one page of each list to prove the key works. Nothing is written anywhere.
@@ -148,6 +153,7 @@ export function crmAdminRoutes(db: Db) {
 
   r.post('/dtools/sync', manage, async (req, res) => {
     if (!dtoolsConfigured()) throw badRequest('Add DTOOLS_API_KEY and DTOOLS_BASIC_AUTH in Vercel first.', 'not_configured');
+    if (await isDToolsCutOver(db)) throw conflict(CUT_OVER_MESSAGE, 'cut_over');
     const [running] = await db.select({ id: syncRuns.id }).from(syncRuns).where(and(eq(syncRuns.source, 'dtools'), eq(syncRuns.status, 'running'), sql`${syncRuns.startedAt} > now() - interval '10 minutes'`));
     if (running) throw conflict('A D-Tools sync is already running.', 'sync_running');
     const p = currentPrincipal(req);

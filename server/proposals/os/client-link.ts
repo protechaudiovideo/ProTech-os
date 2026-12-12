@@ -33,6 +33,7 @@ import { createPaymentRequest, startCheckout } from '../services/payments/servic
 import { fieldlinePrincipal, os, systemPrincipal } from './context';
 import { handOffProject } from './handoff';
 import { ACCEPTANCE_FIELDS, proposalPdf } from './pdf';
+import { IMPORTED_READ_ONLY } from '../services/quotes';
 
 type Row = Record<string, unknown>;
 
@@ -254,6 +255,7 @@ export async function shareProposal(db: Db, req: Request, p: CorePrincipal, quot
   const principal = fieldlinePrincipal(p, tenantId);
   const quote = await getQuote(ctx.db, tenantId, quoteId);
   if (!quote) throw notFound('Proposal not found.');
+  if (quote.importedFrom === 'dtools') throw conflict(IMPORTED_READ_ONLY, 'quote_imported');
   if (quote.status === 'accepted') throw conflict('This proposal is already accepted.', 'quote_accepted');
   const rules = await getBusinessRules(db);
   // Validity counts from the day the proposal is presented (today, or when it already was).

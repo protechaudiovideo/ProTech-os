@@ -15,6 +15,7 @@ import { applyRules, changeOrderProposal, changeOrderProposalLinks, ensureJobFor
 import { getAcceptedPaymentSchedule } from './accepted';
 import { depositCheckout, requestSignature, sharedProposalDetail, sharedProposalsFor, shareProposal, sharingStatus, syncSignatures } from './client-link';
 import { handOffProject } from './handoff';
+import { reviseImportedQuote } from './dtools-revise';
 import { os } from './context';
 import './money-wiring';
 
@@ -63,6 +64,11 @@ export function proposalsOsRoutes(db: Db) {
   r.post('/quotes/:id/apply-rules', edit, wrap(async (req, res) => {
     const input = parseBody(z.object({ crew, paymentTermsKey: terms, revision: z.number().int().min(0).optional() }), req);
     res.json(await applyRules(db, currentPrincipal(req), idParam(req.params.id), input));
+  }));
+
+  // D-43: a proposal imported from D-Tools is read-only history; Revise makes a new editable ProTech OS version.
+  r.post('/quotes/:id/revise', edit, wrap(async (req, res) => {
+    res.status(201).json(await reviseImportedQuote(currentPrincipal(req), idParam(req.params.id)));
   }));
 
   r.post('/quotes/:id/job', edit, wrap(async (req, res) => {

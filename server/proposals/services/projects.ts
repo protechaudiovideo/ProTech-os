@@ -5,7 +5,7 @@ import type { QuoteStatus } from '@shared/proposals/constants';
 import { conflict, invalid, notFound } from '../http/errors';
 import { newId } from '../ids';
 import type { WriteEnv } from './env';
-import { mergeContentPatch, requireQuote, validateContentOrThrow } from './quotes';
+import { IMPORTED_READ_ONLY, mergeContentPatch, requireQuote, validateContentOrThrow } from './quotes';
 import { contentOf, countRows, getChangeOrder, getClient, getOpportunity, getProject, getTenant, nextNumber, projectForQuote, tenantCompany } from './repo';
 
 /**
@@ -15,6 +15,8 @@ import { contentOf, countRows, getChangeOrder, getClient, getOpportunity, getPro
  */
 export async function winOpportunity(env: WriteEnv, quoteId: string): Promise<string> {
   const quote = await requireQuote(env, quoteId);
+  // Imported D-Tools history never runs the acceptance automation (no project, job, milestones or purchasing; D-43).
+  if (quote.importedFrom === 'dtools') throw conflict(IMPORTED_READ_ONLY, 'quote_imported');
   if (quote.status !== 'accepted') throw conflict('Only an Accepted proposal can create a project. Record the approval first.', 'quote_not_accepted');
   const opp = await getOpportunity(env.ctx.db, env.tenantId, quote.opportunityId);
   if (!opp) throw notFound('Opportunity');

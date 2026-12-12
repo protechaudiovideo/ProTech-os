@@ -18,6 +18,7 @@ import { linkClientsToCustomers } from '../customers';
 import { newId } from '../ids';
 import { contentOf, getOpportunity, getProducts, getQuote, getTenant } from '../services/repo';
 import { executeMutation } from '../services/workspace';
+import { IMPORTED_READ_ONLY } from '../services/quotes';
 import { fieldlinePrincipal, os } from './context';
 
 type Row = Record<string, unknown>;
@@ -144,6 +145,8 @@ export async function ensureJobForQuote(db: Db, p: CorePrincipal, quoteId: strin
   const { ctx, tenantId } = await os();
   const quote = await getQuote(ctx.db, tenantId, quoteId);
   if (!quote) throw notFound('Proposal not found.');
+  // Imported D-Tools history never makes a job (D-43); its job, when there is one, is linked by the move-out.
+  if (quote.importedFrom === 'dtools') throw conflict(IMPORTED_READ_ONLY, 'quote_imported');
   const opp = await getOpportunity(ctx.db, tenantId, quote.opportunityId);
   if (!opp) throw notFound('Opportunity not found.');
   const ref = await ctx.db

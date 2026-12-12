@@ -5,6 +5,8 @@
 //   GET   /api/catalog/products/:id
 //   PATCH /api/catalog/products/:id/rack           edit the rack fields (Customers or Rack Builder manage)
 //   POST  /api/catalog/rack-prefill                fill empty rack fields from Rack Builder's devices
+//   POST  /api/catalog/products                    add a product made in ProTech OS (D-43: the catalog's master after D-Tools)
+//   PATCH /api/catalog/products/:id                edit a product's details, prices and labor hours
 import { Router } from 'express';
 import { and, asc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
@@ -41,6 +43,27 @@ function canReadCatalog(p: Principal) {
 }
 export function canEditRackFields(p: Principal) {
   return p.access.crm === 'manage' || p.access.rackbuilder === 'manage';
+}
+/** Adding and editing products, prices and dealer cost (D-43, DTM-041): Customers or Proposals manage (admins have both). */
+export function canEditCatalog(p: Principal) {
+  return p.isAdmin || p.access.crm === 'manage' || p.access.proposals === 'manage';
+}
+
+const cents = z.number().int().min(0).max(100_000_000).nullable().optional();
+const opt = (max: number) => z.string().trim().max(max).nullable().optional().transform((v) => (v ? v : null));
+export const productInput = z.object({
+  name: z.string().trim().min(1, 'Name the product').max(300),
+  brand: opt(120), model: opt(120), partNumber: opt(120), category: opt(200), supplier: opt(120), sellUnit: opt(40),
+  shortDescription: opt(500), description: opt(10_000),
+  msrpCents: cents, unitPriceCents: cents, unitCostCents: cents,
+  laborHours: z.number().min(0).max(1_000).nullable().optional(),
+  isTaxable: z.boolean().nullable().optional(), isActive: z.boolean().optional(), isDiscontinued: z.boolean().nullable().optional(),
+  imageUrl: z.string().trim().max(2_000).refine((v) => v === '' || /^https:\/\//.test(v), 'Images must be https links').nullable().optional().transform((v) => (v ? v : null)),
+}).strict();
+
+/** A product with its sell price, dealer cost and labor hours, for people who may edit the catalog. */
+export function catalogProductFull(p: Product) {
+  return { ...catalogProduct(p), unitPriceCents: p.unitPriceCents, unitCostCents: p.unitCostCents, laborHours: p.laborHours, sellUnit: p.sellUnit, isTaxable: p.isTaxable, description: p.description, editedAt: p.editedAt };
 }
 
 /** A catalog product for any role: no dealer cost (field users see MSRP only). */
@@ -119,6 +142,32 @@ export function catalogRoutes(db: Db) {
     const [row] = await db.update(products).set({ ...body, rackFieldsSource: 'manual', rackFieldsUpdatedAt: new Date() }).where(eq(products.id, id)).returning();
     await audit(db, req, { module: 'crm', action: 'product.rack_fields', entity: 'product', entityId: id, before: catalogProduct(before).rack, after: catalogProduct(row!).rack });
     res.json(catalogProduct(row!));
+  });
+
+  r.post('/products', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (!canEditCatalog(p)) throw forbidden('Adding products needs Customers or Proposals manage.');
+    const body = parseBody(productInput, req);
+    const [row] = await db.insert(products).values({ ...body, isActive: body.isActive ?? true, editedAt: new Date(), editedById: p.userId }).returning();
+    await audit(db, req, { module: 'crm', action: 'product.created', entity: 'product', entityId: row!.id, after: { name: row!.name, brand: row!.brand, model: row!.model } });
+    res.status(201).json(catalogProductFull(row!));
+  });
+
+  r.patch('/products/:id', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (!canEditCatalog(p)) throw forbidden('Changing products needs Customers or Proposals manage.');
+    const id = uuidParam.parse(req.params.id);
+    const body = parseBody(productInput.partial(), req);
+    const [before] = await db.select().from(products).where(eq(products.id, id));
+    if (!before) throw notFound();
+    // Once changed here, ProTech OS is this product's master: the D-Tools sync never writes it again (D-43).
+    const [row] = await db.update(products).set({ ...body, editedAt: new Date(), editedById: p.userId, updatedAt: new Date() }).where(eq(products.id, id)).returning();
+    const changed = Object.keys(body) as Array<keyof typeof body>;
+    await audit(db, req, {
+      module: 'crm', action: 'product.updated', entity: 'product', entityId: id,
+      before: Object.fromEntries(changed.map((k) => [k, (before as Record<string, unknown>)[k]])), after: body,
+    });
+    res.json(catalogProductFull(row!));
   });
 
   r.post('/rack-prefill', async (req, res) => {

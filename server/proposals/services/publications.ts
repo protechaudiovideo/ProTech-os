@@ -7,7 +7,7 @@ import type { AppContext, Principal } from '../context';
 import { tx } from '../db';
 import { conflict, fromZod, invalid, notFound, revisionConflict } from '../http/errors';
 import { newId, sha256Hex } from '../ids';
-import { isExpired, validateContentOrThrow, writeQuote } from './quotes';
+import { IMPORTED_READ_ONLY, isExpired, validateContentOrThrow, writeQuote } from './quotes';
 import { contentOf, getClient, getOpportunity, getQuote, getTenant, projectForQuote, tenantCompany } from './repo';
 import type { WriteEnv } from './env';
 
@@ -278,6 +278,7 @@ export function publish(ctx: AppContext, principal: Principal, body: unknown) {
     if (!opp) throw notFound('Opportunity');
     if (quote.status === 'accepted') throw conflict('This proposal is already Accepted; its approved snapshot is preserved.', 'quote_accepted');
     if (action === 'present') {
+      if (quote.importedFrom === 'dtools') throw conflict(IMPORTED_READ_ONLY, 'quote_imported');
       if (quote.status === 'declined') throw conflict('Reopen this Declined proposal before presenting it again.', 'invalid_transition');
       if (opp.stage === 'won' || opp.stage === 'lost') throw conflict(`This opportunity is ${opp.stage === 'won' ? 'Won' : 'Lost'}; it cannot be presented.`, 'opportunity_closed');
       if (document.includedItemCount === 0) throw invalid('Add at least one included line before presenting.');
