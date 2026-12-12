@@ -1,4 +1,4 @@
-// Communications integrations (plan 5.12; docs/features/integrations.md, INT-xxx). Kept in the `core` schema:
+// Communications integrations (plan 5.12; docs/features/integrations.md, INTG-xxx). Kept in the `core` schema:
 //  - integration_settings: one row per connection (justcall, fireflies, google_calendar, slack) with its on/off
 //    switch (default off) and small settings such as Slack channels. Keys are never stored here; they are
 //    environment settings (Vercel), like every other key in ProTech OS.

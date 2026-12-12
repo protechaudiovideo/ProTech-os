@@ -1,4 +1,4 @@
-// GrokBot tool for the calendar rules (plan 5.12, 5.13 "Calendar rule checks (Skyler's validation)"; INT-037).
+// GrokBot tool for the calendar rules (plan 5.12, 5.13 "Calendar rule checks (Skyler's validation)"; INTG-037).
 // Read-only: checks a time against every listed calendar (Google when connected, otherwise the events ProTech OS
 // has stored) and, when the event's details are given, against ProTech's calendar rules. It never books anything.
 // Needs crm:read on the token and Customers view for its user.

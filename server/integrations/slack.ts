@@ -1,4 +1,4 @@
-// Slack team notifications (plan 5.12; INT-040..INT-044). Other modules call notifySlack(db, kind, payload) for:
+// Slack team notifications (plan 5.12; INTG-040..INTG-044). Other modules call notifySlack(db, kind, payload) for:
 // an order shipped, a payment received, a change order waiting, or a package problem. Each kind goes to the channel
 // picked on the Integrations page. A message is posted only when SLACK_BOT_TOKEN is set, the Slack switch is on, a
 // channel is picked for that kind AND OUTBOUND_ENABLED=true; with sending off it is logged as "held" (not sent).

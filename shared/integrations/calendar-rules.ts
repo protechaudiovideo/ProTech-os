@@ -1,4 +1,4 @@
-// ProTech's calendar rules (Skyler's scheduling SOP, Ben 2026-10/11; plan 5.12; INT-030..INT-036), checked without
+// ProTech's calendar rules (Skyler's scheduling SOP, Ben 2026-10/11; plan 5.12; INTG-030..INTG-036), checked without
 // Google so the app, the bots (MCP calendar_check_slot) and a booking all use the same rules:
 //  - title "Purpose (Topic In Title Case) - Name", never a generic "Project - Name"
 //  - description exactly 3 lines: type / contact name / phone; no email or company in it

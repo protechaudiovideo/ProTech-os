@@ -1,4 +1,4 @@
-// Communications integrations (docs/features/integrations.md, INT-001..INT-044). No real network calls: JustCall and
+// Communications integrations (docs/features/integrations.md, INTG-001..INTG-044). No real network calls: JustCall and
 // Fireflies post to the app with supertest, Fireflies / Google Calendar / Slack are reached only through fakes.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
@@ -55,7 +55,7 @@ async function customer(name: string, extra: Partial<typeof customers.$inferInse
 const timeline = (customerId: string) => db.select().from(timelineEvents).where(eq(timelineEvents.customerId, customerId));
 
 describe('Integrations admin page API', () => {
-  it('lists each connection as off until its keys are added; the switch is stored and defaults off (INT-001..INT-003)', async () => {
+  it('lists each connection as off until its keys are added; the switch is stored and defaults off (INTG-001..INTG-003)', async () => {
     await createUser({ email: 'admin@example.com', role: 'admin' });
     const admin = await loggedIn('admin@example.com');
     const list = (await admin.get('/api/admin/integrations')).body.items as Array<{ key: string; enabled: boolean; status: { state: string; label: string } }>;
@@ -98,7 +98,7 @@ describe('JustCall webhook', () => {
       call_info: { direction: 'Incoming', type: 'answered', recording: 'https://recordings.justcall.io/abc.mp3' }, call_duration: { total_duration: 245 }, ...over },
   });
 
-  it('needs the secret, and does nothing while switched off (INT-010)', async () => {
+  it('needs the secret, and does nothing while switched off (INTG-010)', async () => {
     expect((await post(call())).status).toBe(404); // no JUSTCALL_WEBHOOK_SECRET: the endpoint does not exist
     setEnv({ JUSTCALL_WEBHOOK_SECRET: JC_SECRET });
     expect((await post(call(), 'wrong-secret-0123456789abc')).status).toBe(403);
@@ -107,7 +107,7 @@ describe('JustCall webhook', () => {
     expect(await db.select().from(timelineEvents)).toHaveLength(0);
   });
 
-  it('adds a call to the customer whose contact has that number, once (INT-011, INT-012)', async () => {
+  it('adds a call to the customer whose contact has that number, once (INTG-011, INTG-012)', async () => {
     setEnv({ JUSTCALL_WEBHOOK_SECRET: JC_SECRET });
     await setIntegrationSetting(db, 'justcall', { enabled: true }, null);
     const c = await customer('Jane Doe');
@@ -130,7 +130,7 @@ describe('JustCall webhook', () => {
     expect(ev!.summary).not.toContain('Running'); // message bodies stay off the Integrations page
   });
 
-  it('sends unknown numbers to the review list, one item per number; once resolved, later calls go straight there (INT-013)', async () => {
+  it('sends unknown numbers to the review list, one item per number; once resolved, later calls go straight there (INTG-013)', async () => {
     setEnv({ JUSTCALL_WEBHOOK_SECRET: JC_SECRET });
     await setIntegrationSetting(db, 'justcall', { enabled: true }, null);
     await createUser({ email: 'admin@example.com', role: 'admin' });
@@ -175,7 +175,7 @@ describe('Fireflies webhook', () => {
     return reply();
   });
 
-  it('files the meeting note on the attendee’s customer with action items, once per meeting (INT-020..INT-023)', async () => {
+  it('files the meeting note on the attendee’s customer with action items, once per meeting (INTG-020..INTG-023)', async () => {
     setEnv({ FIREFLIES_WEBHOOK_SECRET: FF_SECRET, FIREFLIES_API_KEY: 'ff-fake-key' });
     await setIntegrationSetting(db, 'fireflies', { enabled: true }, null);
     const c = await customer('Pat Client', { email: 'pat@client.com' });
@@ -199,7 +199,7 @@ describe('Fireflies webhook', () => {
     expect(note!.timelineEventId).toBe(tl[0]!.id);
   });
 
-  it('accepts the signed (x-hub-signature) form and rejects a bad signature (INT-024)', async () => {
+  it('accepts the signed (x-hub-signature) form and rejects a bad signature (INTG-024)', async () => {
     setEnv({ FIREFLIES_WEBHOOK_SECRET: FF_SECRET, FIREFLIES_API_KEY: 'ff-fake-key' });
     await setIntegrationSetting(db, 'fireflies', { enabled: true }, null);
     useFireflies(() => json(transcript()));
@@ -212,7 +212,7 @@ describe('Fireflies webhook', () => {
     expect((await db.select().from(matchReviews))[0]!.source).toBe('import:fireflies');
   });
 
-  it('a failed Fireflies read is retried by the next webhook (INT-025)', async () => {
+  it('a failed Fireflies read is retried by the next webhook (INTG-025)', async () => {
     setEnv({ FIREFLIES_WEBHOOK_SECRET: FF_SECRET, FIREFLIES_API_KEY: 'ff-fake-key' });
     await setIntegrationSetting(db, 'fireflies', { enabled: true }, null);
     await customer('Pat Client', { email: 'pat@client.com' });
@@ -242,7 +242,7 @@ const good = {
   start: ET(14, 8), end: ET(14, 18),
 };
 
-describe('calendar rules (validateCalendarEvent, INT-030..INT-035)', () => {
+describe('calendar rules (validateCalendarEvent, INTG-030..INTG-035)', () => {
   it('passes a correct install day and sets the Project colour', () => {
     const r = validateCalendarEvent(good);
     expect(r.errors).toEqual([]);
@@ -283,7 +283,7 @@ describe('calendar rules (validateCalendarEvent, INT-030..INT-035)', () => {
 });
 
 describe('Google Calendar slot check and bookings', () => {
-  it('checks a slot from ProTech OS data without Google, also as the calendar_check_slot tool (INT-036, INT-037)', async () => {
+  it('checks a slot from ProTech OS data without Google, also as the calendar_check_slot tool (INTG-036, INTG-037)', async () => {
     await createUser({ email: 'admin@example.com', role: 'admin' });
     const bot = await createUser({ email: 'grok@example.com', role: 'virtual_assistant', name: 'GrokBot' });
     await db.insert(smsEvents).values({ calendarEventId: 'g1', calendarId: 'jobs', rawTitle: 'Service Call (TV) - Sam Lee', eventStart: ET(14, 12), eventEnd: ET(14, 13), status: 'ready' });
@@ -301,7 +301,7 @@ describe('Google Calendar slot check and bookings', () => {
     expect(tool.body.result.rules).toBeNull();
   });
 
-  it('holds bookings in ProTech OS while the switch or sending is off, and blocks rule errors (INT-038)', async () => {
+  it('holds bookings in ProTech OS while the switch or sending is off, and blocks rule errors (INTG-038)', async () => {
     await createUser({ email: 'pm@example.com', role: 'project_manager' });
     const pm = await loggedIn('pm@example.com');
     const made = await pm.post('/api/integrations/calendar/bookings').send({ ...good, start: good.start.toISOString(), end: good.end.toISOString() });
@@ -316,7 +316,7 @@ describe('Google Calendar slot check and bookings', () => {
     expect(moved.status).toBe(200);
   });
 
-  it('writes to Google only with the switch and OUTBOUND_ENABLED on: no guests, no emails (INT-039)', async () => {
+  it('writes to Google only with the switch and OUTBOUND_ENABLED on: no guests, no emails (INTG-039)', async () => {
     const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
     setEnv({ GOOGLE_CALENDAR_CREDENTIALS: JSON.stringify({ client_email: 'os@project.iam.gserviceaccount.com', private_key: privateKey }), GOOGLE_CALENDAR_IDS: 'jobs@group, mike@group' });
     await setIntegrationSetting(db, 'google_calendar', { enabled: true }, null);
@@ -355,7 +355,7 @@ describe('Google Calendar slot check and bookings', () => {
 });
 
 describe('Slack notifications (notifySlack)', () => {
-  it('stays off without the token, switch or channel; holds while sending is off; sends with everything on (INT-040..INT-043)', async () => {
+  it('stays off without the token, switch or channel; holds while sending is off; sends with everything on (INTG-040..INTG-043)', async () => {
     expect((await notifySlack(db, 'order_shipped', { orderLabel: 'Snap One 1234' })).status).toBe('off');
     setEnv({ SLACK_BOT_TOKEN: 'xoxb-fake-token' });
     expect((await notifySlack(db, 'order_shipped', {})).status).toBe('off'); // switch off

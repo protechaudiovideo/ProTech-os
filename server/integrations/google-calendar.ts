@@ -1,4 +1,4 @@
-// Google Calendar for jobs, service calls and consultations (plan 5.12; INT-030..INT-039).
+// Google Calendar for jobs, service calls and consultations (plan 5.12; INTG-030..INTG-039).
 // Reaches Google as a service account (GOOGLE_CALENDAR_CREDENTIALS, the key file's JSON; each calendar in
 // GOOGLE_CALENDAR_IDS is shared with the account's client_email). Reads are used for the conflict check across
 // every listed calendar. Writes (create / update an event) happen only when the Google Calendar switch is on AND

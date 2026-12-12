@@ -1,4 +1,4 @@
-// The four communications connections (plan 5.12; docs/features/integrations.md INT-001..INT-006): what each
+// The four communications connections (plan 5.12; docs/features/integrations.md INTG-001..INTG-006): what each
 // needs, its on/off switch (stored in core.integration_settings, default off) and its event log.
 // A connection is "Connected" only when its keys are in the environment AND its switch is on. Anything that
 // reaches the outside world (Slack messages, Google Calendar writes) also needs OUTBOUND_ENABLED=true.

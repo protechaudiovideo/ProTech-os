@@ -20,6 +20,7 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Account Balances | [account-balances.md](account-balances.md) | BAL | 53 | – | 8 |
 | Fieldline | [fieldline.md](fieldline.md) | FLD | 81 | see file | 9 |
 | Customers (new, Phase 2) | [crm.md](crm.md) | CRM | 21 | 10 | 0 |
-| **Total** | | | **1,015** | | **112** |
+| Integrations (new, plan 5.12) | [integrations.md](integrations.md) | INTG | 32 | 1 | 3 |
+| **Total** | | | **1,047** | | **115** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.

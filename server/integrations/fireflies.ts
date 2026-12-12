@@ -1,4 +1,4 @@
-// Fireflies "transcript ready" → meeting note on the customer (plan 5.12; INT-020..INT-025).
+// Fireflies "transcript ready" → meeting note on the customer (plan 5.12; INTG-020..INTG-025).
 // Fireflies calls the webhook with the meeting id when a transcript is done. ProTech OS then reads the meeting's
 // title, attendees, summary and action items from the Fireflies GraphQL API (read-only, FIREFLIES_API_KEY), files a
 // meeting note on the customer whose email matches an attendee, and keeps the action items on the note. Each
