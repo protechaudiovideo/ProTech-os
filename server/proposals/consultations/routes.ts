@@ -15,7 +15,8 @@ import type { Db } from '../../db';
 import { currentPrincipal, requireAdmin, requireModule } from '../../access/middleware';
 import { audit } from '../../core/audit';
 import { safeEqual } from '../../lib/crypto';
-import { badRequest, clientIp, conflict, forbidden, notFound, parseBody, uuidParam } from '../../lib/http';
+import { badRequest, clientIp, conflict, forbidden, HttpError, notFound, parseBody, uuidParam } from '../../lib/http';
+import { AppError } from '../http/errors';
 import { rateLimit } from '../../lib/rate-limit';
 import { getStorage } from '../../platform/files';
 import { getIntegrationSetting, recordEvent } from '../../integrations/settings';
@@ -137,7 +138,15 @@ export function consultationRoutes(db: Db) {
     res.json(await consultationDetail(db, await detailOrThrow(db, id)));
   }));
 
+  r.use(translate);
   return r;
+}
+
+/** Bad ids and Proposals' own errors become plain 400/4xx answers instead of a 500. */
+function translate(err: unknown, _req: Request, _res: Response, next: (e?: unknown) => void) {
+  if (err instanceof z.ZodError) return next(badRequest(err.issues[0]?.message ?? 'Invalid request.', 'invalid'));
+  if (err instanceof AppError) return next(new HttpError(err.status, err.message, err.code));
+  next(err);
 }
 
 // ---------- Admin: the Plaud card's keys ----------
@@ -168,6 +177,7 @@ export function plaudAdminRoutes(db: Db) {
     res.json({ ok: true });
   }));
 
+  r.use(translate);
   return r;
 }
 

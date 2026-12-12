@@ -32,6 +32,7 @@ import { OverviewSection, PlansSection, TermsSection, TotalsPanel } from './edit
 import { ReviewTab } from './editor/ReviewTab';
 import { ProTechTab } from './editor/ProTechTab';
 import { useQuoteDraft } from './editor/useQuoteDraft';
+import { ConsultationBanner } from '../consultations/ConsultationBanner';
 import './editor/editor.css';
 
 type TabId = 'overview' | 'quoting' | 'terms' | 'plans' | 'review' | 'protech';
@@ -200,6 +201,7 @@ function Editor({ quoteId }: { quoteId: string }) {
         </div>
       </header>
 
+      <ConsultationBanner quoteId={quote.id} />
       {locked && (
         <Banner kind="info" title={<span className="row" style={{ gap: 6 }}><Lock size={14} aria-hidden /> This proposal is locked</span>}>
           {quote.status === 'accepted'

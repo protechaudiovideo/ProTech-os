@@ -134,7 +134,7 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
   };
   try {
     // 1. Transcript.
-    if (!c.transcript?.trim()) {
+    if (!c.draft && !c.transcript?.trim() && !c.segments.length) {
       if (!c.audioUrl && !c.audioFileKey) return await needsPerson('No transcript or recording yet. Paste the transcript or upload the recording.');
       const key = await resolveKey(db, 'deepgram');
       if (!key) return await needsPerson('There is a recording but no transcript, and no Deepgram key is set (Admin → Integrations → Plaud recorder). Paste the transcript or add the key, then Retry.');

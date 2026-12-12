@@ -75,7 +75,7 @@ export interface MaterializeResult {
  */
 export async function materializeDraft(db: Db, input: { consultationId: string; runId: string; customerId: string; plan: DraftPlan; previousQuoteId: string | null; opportunityId: string | null }): Promise<MaterializeResult> {
   const { ctx, tenantId } = await os();
-  const req = (suffix: string) => `cns:${input.runId}:${suffix}`;
+  const req = (suffix: string) => `cns:${input.consultationId}:${input.runId}:${suffix}`;
   const plan = input.plan;
   const clientId = await clientForCustomer(db, DRAFTER_PRINCIPAL, input.customerId);
 
