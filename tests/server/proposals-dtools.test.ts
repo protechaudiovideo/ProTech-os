@@ -252,6 +252,14 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     // The admin may make a new link (the old one stops working).
     const relinked = await ben.post(`/api/proposals/os/quotes/${quoteId}/share`).send({ newLink: true });
     expect(relinked.status).toBe(409); // already accepted: nothing to share
+    // FLD-126: GrokBot reads the same milestones and the rule check with a proposals:read token.
+    const bot = await createUser({ email: 'grok@example.com', role: 'project_manager', name: 'GrokBot' });
+    const botToken = (await ben.post('/api/admin/tokens').send({ name: 'GrokBot', userId: bot.id, scopes: ['proposals:read'] })).body.token as string;
+    const tool = await request(app).post('/api/agent/tools/proposals_payment_schedule').set('Authorization', `Bearer ${botToken}`).send({ jobId });
+    expect(tool.status).toBe(200);
+    expect(JSON.stringify(tool.body)).toContain('first_install_day');
+    const check = await request(app).post('/api/agent/tools/proposals_pricing_check').set('Authorization', `Bearer ${botToken}`).send({ quoteId });
+    expect(check.status).toBe(200);
     off();
   });
 
