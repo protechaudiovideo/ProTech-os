@@ -371,7 +371,7 @@ describe('federated search (TOD-040..TOD-043)', () => {
     const byType = Object.fromEntries(res.body.groups.map((g: { type: string; items: unknown[] }) => [g.type, g.items]));
     expect(byType.package[0]).toMatchObject({ title: 'Speaker wire', url: '/protrack?q=1ZZEBRA42' });
     expect(byType.inventory[0].subtitle).toBe('Warehouse / Shelf A · 3 on hand');
-    expect(JSON.stringify(res.body)).not.toMatch(/987|1234/);
+    expect(JSON.stringify(res.body).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>')).not.toMatch(/987|1234/);
     const tracking = await ben.get('/api/search?q=1zzebra').expect(200);
     expect(tracking.body.groups.map((g: { type: string }) => g.type)).toEqual(['package']);
     expect((await ben.get('/api/search?q=z').expect(200)).body).toEqual({ query: 'z', groups: [], results: [] });

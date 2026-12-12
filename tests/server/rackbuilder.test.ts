@@ -413,7 +413,8 @@ describe('Rack Builder API', () => {
         [24, 'Araknis AN-310-SW-R-16-POE'], [6, 'Episode EA-AMP-8D-70A'], [3, 'Episode EA-AMP-8D-70A'], [1, 'WattBox WB-800-IPVM-12']]);
       expect(rack.checks.every((c: any) => c.ok)).toBe(true);
       expect(rack.totals).toMatchObject({ ruUsed: 7, ruFree: 17, poeBudgetW: 150, outlets: 12 });
-      expect(JSON.stringify(created.body)).not.toMatch(/msrp|899|1499/);
+      // Random ids can contain the digits 899, so compare with the ids taken out.
+      expect(JSON.stringify(created.body).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>')).not.toMatch(/msrp|899|1499/);
       const versions = (await pm.get(`${API}/racks/${rack.id}/versions`)).body;
       expect(versions[0]).toMatchObject({ savedBy: 'GrokBot', byBot: true });
       expect((await call('rackbuilder_rack_list_for_job', { job: j.id })).body.result.racks.map((r: any) => r.name)).toEqual(['Main rack']);
