@@ -16,8 +16,16 @@ async function quoteRefs(ids: string[]): Promise<Map<string, QuoteRef>> {
   const { ctx, tenantId } = await os();
   const out = new Map<string, QuoteRef>();
   for (const id of want) {
-    const r = (await ctx.db.prepare('SELECT id, number, version, status FROM quotes WHERE tenant_id = ? AND id = ?').get(tenantId, id)) as { id: string; number: string; version: number; status: string } | undefined;
-    if (r) out.set(r.id, { id: r.id, label: `Proposal ${r.number}, version ${r.version}`, status: r.status });
+    const r = (await ctx.db.prepare('SELECT id, version, status, content FROM quotes WHERE tenant_id = ? AND id = ?').get(tenantId, id)) as { id: string; version: number; status: string; content: string } | undefined;
+    if (!r) continue;
+    let title = '';
+    try {
+      title = String((JSON.parse(r.content) as { title?: string }).title ?? '').trim();
+    } catch {
+      /* keep the plain label */
+    }
+    // Plain words, no proposal codes on screens (Ben's preference).
+    out.set(r.id, { id: r.id, label: `${title || 'Draft proposal'}, version ${r.version}`, status: r.status });
   }
   return out;
 }

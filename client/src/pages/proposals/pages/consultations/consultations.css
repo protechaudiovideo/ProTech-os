@@ -30,3 +30,12 @@
   .fl-root .cns-table td[data-label]::before { content: attr(data-label) ': '; color: var(--fl-muted, #6b6760); font-size: 12px; }
   .fl-root .cns-reason { max-width: none; }
 }
+
+/* The transcript, turn by turn (speaker and time above each turn). */
+.fl-root .cns-segments { list-style: none; margin: 0; padding: 4px 18px 14px; max-height: 78vh; overflow-y: auto; }
+.fl-root .cns-segments li { padding: 10px 0; border-bottom: 1px dashed var(--fl-line, #e4e1da); }
+.fl-root .cns-segments li:last-child { border-bottom: 0; }
+.fl-root .cns-segments p { font-size: var(--fl-text-s, 14px); margin: 4px 0 0; overflow-wrap: anywhere; }
+.fl-root .cns-seg-meta { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.fl-root .cns-speaker { font-weight: 700; font-size: var(--fl-text-xs, 12px); }
+@media (max-width: 860px) { .fl-root .cns-segments { max-height: none; } }

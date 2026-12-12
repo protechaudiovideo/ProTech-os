@@ -104,11 +104,11 @@ export default function ConsultationDetail() {
             </div>
           )}
           {c.segments.length ? (
-            <ol className="segments" data-testid="list-transcript">
+            <ol className="cns-segments" data-testid="list-transcript">
               {c.segments.map((s, i) => (
                 <li key={i}>
-                  <div className="seg-meta">
-                    <span className="seg-speaker">{s.speaker}</span>
+                  <div className="cns-seg-meta">
+                    <span className="cns-speaker">{s.speaker}</span>
                     {s.start !== null && <span className="mono xs muted">{clock(s.start)}</span>}
                   </div>
                   <p className="prewrap">{s.text}</p>
