@@ -23,6 +23,7 @@ import { buildImportedQuote, detectLaborUnit, importedQuoteStatus } from '../../
 import { quoteDetail } from '../../server/datamove/dtools/shapes';
 import { opportunityStage, startMove, tickMove } from '../../server/datamove/dtools/move';
 import { isDToolsCutOver } from '../../server/datamove/dtools/cutover';
+import { logDToolsQuoteCheck } from '../../server/datamove/dtools/build-check';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 import * as F from './fixtures/dtools-move';
 
@@ -428,6 +429,23 @@ describe('DTM-030..033 cut over', () => {
     await ben.post('/api/admin/datamove/dtools/cut-over').send({ confirm: 'CUT OVER' });
     const r = await tickMove(db, { budgetMs: 10_000 });
     expect(r.run).toMatchObject({ status: 'failed', error: expect.stringMatching(/cut over/) });
+  });
+});
+
+describe('DTM-026 the rehearsal build prints flagged quotes\' numbers', () => {
+  it('logs D-Tools\' numbers for each flagged quote and which readings match, without names or descriptions', async () => {
+    await importAll();
+    await db.update(dtoolsMoveRecords).set({ status: 'needs_review', note: 'D-Tools total $1.00, rebuilt here $2.00.' })
+      .where(and(eq(dtoolsMoveRecords.kind, 'quote'), eq(dtoolsMoveRecords.dtoolsId, 'q-open')));
+    const lines: string[] = [];
+    await logDToolsQuoteCheck(db, { log: (m) => lines.push(m) });
+    const text = lines.join('\n');
+    expect(text).toMatch(/1 quote\(s\) flagged/);
+    expect(text).toMatch(/== quote 1050 v1 .*price=2648/);
+    expect(text).toMatch(/201 Product 2 899/);
+    expect(text).toMatch(/204 Product 1 899 .*opt/);
+    expect(text).toMatch(/readings that match D-Tools .*\d+× \[/);
+    expect(text).not.toMatch(/Kitchen speakers|Sonos Arc|Kitchen audio/);
   });
 });
 

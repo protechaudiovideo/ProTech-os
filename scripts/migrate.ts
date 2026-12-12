@@ -36,6 +36,9 @@ if (usesRehearsalDatabase()) {
     const { logRehearsalReport, runFirstRehearsalCopy } = await import('../server/datamove/rehearsal-build');
     await runFirstRehearsalCopy(db);
     await logRehearsalReport(db);
+    // D-Tools quotes flagged for a total difference: their numbers, for checking the rebuild (read-only).
+    const { logDToolsQuoteCheck } = await import('../server/datamove/dtools/build-check');
+    await logDToolsQuoteCheck(db).catch((err: unknown) => console.error(`D-Tools quote check: stopped (${err instanceof Error ? err.message : String(err)})`));
   } catch (err) {
     console.error(`Rehearsal copy: stopped (${err instanceof Error ? err.message : String(err)}); Admin → Data move can carry on.`);
   }
