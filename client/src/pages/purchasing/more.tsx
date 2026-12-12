@@ -75,7 +75,7 @@ function ReturnCard({ r, canEdit, admin }: { r: Ret; canEdit: boolean; admin: bo
             {left != null && !['refunded', 'closed'].includes(r.status) && (
               <Chip tone={left < 0 ? 'bad' : left <= 7 ? 'warn' : 'muted'} testId={`window-${r.id}`}>{left < 0 ? `Window closed ${-left} days ago` : `Window ends in ${left} ${left === 1 ? 'day' : 'days'}`}</Chip>
             )}
-            <Chip tone={r.status === 'refunded' || r.status === 'closed' ? 'good' : 'muted'}>{RETURN_STATUS[r.status] ?? r.status}</Chip>
+            <Chip tone={r.status === 'refunded' || r.status === 'closed' ? 'good' : 'muted'} testId={`return-status-${r.id}`}>{RETURN_STATUS[r.status] ?? r.status}</Chip>
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-4">

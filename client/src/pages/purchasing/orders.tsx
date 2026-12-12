@@ -72,7 +72,7 @@ export function OrdersPage() {
           {others.length > 0 && (
             <div className="mt-6">
               <h2 className="mb-2 text-sm font-medium">Not going ahead</h2>
-              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{others.map((o) => <OrderCard key={o.id} o={o} />)}</div>
+              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{others.map((o) => <OrderCard key={o.id} o={o} showStatus />)}</div>
             </div>
           )}
         </>
@@ -81,13 +81,13 @@ export function OrdersPage() {
   );
 }
 
-function OrderCard({ o }: { o: Order }) {
+function OrderCard({ o, showStatus = false }: { o: Order; showStatus?: boolean }) {
   return (
     <Link href={`/purchasing/orders/${o.id}`} className="block rounded-md border bg-card p-3 text-sm shadow-xs hover:border-primary/50" data-testid={`card-order-${o.id}`}>
       <div className="font-medium leading-snug">{o.vendor}</div>
       <div className="truncate text-xs text-muted-foreground">{o.customerName ?? o.poName}{o.jobName && o.jobName !== o.customerName ? ` · ${o.jobName}` : ''}</div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <StatusPill status={o.status} label={o.statusLabel} />
+        {(showStatus || o.status === 'needs_approval' || o.status === 'partial') && <StatusPill status={o.status} label={o.status === 'needs_approval' ? 'Needs Ben' : o.statusLabel} />}
         {o.mismatchStatus === 'open' && <Chip tone="bad" testId={`flag-mismatch-${o.id}`}><AlertTriangle className="size-3" />Differences</Chip>}
         {o.dateMovedAt && <Chip tone="warn" testId={`flag-date-${o.id}`}><CalendarClock className="size-3" />Date moved</Chip>}
         {o.courier && <Chip tone="muted"><Truck className="size-3" />Courier</Chip>}
@@ -130,7 +130,7 @@ export function OrderDetailPage({ id }: { id: string }) {
       <PurchasingTabs />
       <PageHeader
         title={o.title}
-        description={`Order ${o.number} · prepared by ${o.createdByName ?? 'ProTech OS'} ${when(o.createdAt)}`}
+        description={`Prepared by ${o.createdByName ?? 'ProTech OS'} ${when(o.createdAt)}`}
         actions={<StatusPill status={o.status} label={o.statusLabel} />}
       />
 
@@ -296,7 +296,7 @@ export function OrderDetailPage({ id }: { id: string }) {
           </Card>
         </div>
 
-        <div className="space-y-4">
+        <div className="order-first space-y-4 lg:order-none">
           <Card>
             <CardHeader className="pb-2"><CardTitle className="text-base">Order</CardTitle></CardHeader>
             <CardContent>
