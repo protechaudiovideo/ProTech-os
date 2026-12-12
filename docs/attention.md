@@ -2,6 +2,23 @@
 
 A running list, newest last. Each item says whether GrokBot can do it. Items that need your own login or a secret are marked **you only**.
 
+## Status (Dec 12, afternoon): leaving D-Tools, pin to proposals (D-43)
+
+Both are built, tested and on the preview. Nothing reaches a client, and D-Tools is only read.
+
+1. **D-Tools move-out** (**you only**, Admin): open Admin → Data move → **D-Tools move-out**.
+   - Press **Dry run**. It reads D-Tools and writes nothing. Look at its report: totals, field names, and the labor-time unit.
+   - Then press **Import now** and work the "Needs you" list.
+   - When you are happy, press **Cut over**. It switches off the D-Tools syncing; **Undo** switches it back on.
+   - Details: `docs/features/dtools-move.md`.
+2. **Plaud pin → draft proposal** (**you only**: your Zapier login and your keys). The three steps are in `docs/features/consultations.md`:
+   - make the webhook address on Admin → Integrations → **Plaud recorder**;
+   - paste it into your Zap in place of GrokBot's address;
+   - paste your Claude API key on the same card (and a Deepgram key if the Zap sends audio without a transcript), then switch the card on.
+
+   No Vercel steps are needed: the encryption key for pasted keys is already set.
+3. Drafts default to "medium" effort, for speed. If drafts miss items, ask for it to be raised to "high".
+
 ## Status (Dec 13, morning)
 
 **Everything in the platform plan was built overnight** (D-42). The list of what was built, what to check and what to switch on is in `docs/overnight-build-2026-12-12.md`. Its items are the newest on this list.
