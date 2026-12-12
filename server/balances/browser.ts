@@ -333,7 +333,9 @@ export class Portal {
       if (!(await isChallenge())) return;
     }
     await this.checkVerification();
-    throw new ReaderError('site_unavailable', 'The site\'s bot check did not clear.');
+    // A bot wall that does not clear is not "temporarily down": retrying only hits it again. It is reported like a
+    // verification page, so automatic runs pause and Ben is told (Snap One, Dec 2026).
+    throw new ReaderError('verification_needed', 'The site\'s bot check (Cloudflare) did not clear: it is blocking the automated browser.');
   }
 
   /** Verification code, two-factor or captcha page: stop, don't retry (D-33). */

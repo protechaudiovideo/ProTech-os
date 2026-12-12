@@ -1,4 +1,5 @@
 // Pipeline board (one column per stage), lead dialogs and the follow-ups list.
+import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -182,7 +183,7 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
                           {matches.items.map((c) => (
                             <button type="button" key={c.id} className="hover-elevate block w-full px-3 py-2 text-left text-sm" onClick={() => setF({ ...f, customerId: c.id, customerLabel: c.displayName })}>
                               <span className="font-medium">{c.displayName}</span>
-                              <span className="block text-xs text-muted-foreground">{[c.city, c.email, c.phone].filter(Boolean).join(' · ')}</span>
+                              <span className="block text-xs text-muted-foreground">{[c.city, c.email, formatPhone(c.phone)].filter(Boolean).join(' · ')}</span>
                             </button>
                           ))}
                         </div>
@@ -192,7 +193,7 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
                 ) : (
                   <div className="grid gap-2 sm:grid-cols-2">
                     <Input required value={f.newName} onChange={set('newName')} placeholder="Customer name" aria-label="Customer name" className="sm:col-span-2" data-testid="input-lead-customer-name" />
-                    <Input type="tel" value={f.newPhone} onChange={set('newPhone')} placeholder="Phone" aria-label="Phone" />
+                    <Input type="tel" value={f.newPhone} onChange={(e) => setF({ ...f, newPhone: formatPhoneInput(e.target.value) })} placeholder="Phone" aria-label="Phone" />
                     <Input type="email" value={f.newEmail} onChange={set('newEmail')} placeholder="Email" aria-label="Email" />
                   </div>
                 )}

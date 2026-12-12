@@ -1,4 +1,5 @@
 // Customers list, new-customer form and the customer page (overview, timeline, customer link).
+import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -95,7 +96,7 @@ export function CustomersPage() {
                   </TableCell>
                   <TableCell className="hidden text-sm md:table-cell">
                     <div>{c.email ?? '—'}</div>
-                    <div className="text-muted-foreground">{c.phone ?? c.mobile ?? ''}</div>
+                    <div className="text-muted-foreground">{formatPhone(c.phone ?? c.mobile)}</div>
                   </TableCell>
                   <TableCell className="hidden text-sm sm:table-cell">{c.city ?? '—'}</TableCell>
                   <TableCell className="hidden text-sm lg:table-cell">{c.openLeads || '—'}</TableCell>
@@ -134,6 +135,7 @@ function CustomerDialog({ open, onOpenChange, onSaved, existing }: { open: boole
     }
   }
   const set = (k: keyof CustomerForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
+  const setPhone = (k: 'phone' | 'mobile') => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: formatPhoneInput(e.target.value) });
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -173,8 +175,8 @@ function CustomerDialog({ open, onOpenChange, onSaved, existing }: { open: boole
             </div>
             <div className="space-y-1.5"><Label htmlFor="c-company">Company</Label><Input id="c-company" value={form.companyName} onChange={set('companyName')} /></div>
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="c-email">Email</Label><Input id="c-email" type="email" value={form.email} onChange={set('email')} data-testid="input-customer-email" /></div>
-            <div className="space-y-1.5"><Label htmlFor="c-phone">Phone</Label><Input id="c-phone" type="tel" value={form.phone} onChange={set('phone')} /></div>
-            <div className="space-y-1.5"><Label htmlFor="c-mobile">Mobile</Label><Input id="c-mobile" type="tel" value={form.mobile} onChange={set('mobile')} /></div>
+            <div className="space-y-1.5"><Label htmlFor="c-phone">Phone</Label><Input id="c-phone" type="tel" value={form.phone} onChange={setPhone('phone')} /></div>
+            <div className="space-y-1.5"><Label htmlFor="c-mobile">Mobile</Label><Input id="c-mobile" type="tel" value={form.mobile} onChange={setPhone('mobile')} /></div>
             {!existing && (
               <>
                 <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="c-addr">Address</Label><Input id="c-addr" value={form.address1} onChange={set('address1')} data-testid="input-customer-address" /></div>
@@ -289,7 +291,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                 <CardContent className="space-y-2 text-sm">
                   {c.companyName && c.companyName !== c.displayName && <p className="flex gap-2"><Building2 className="size-4 shrink-0 text-muted-foreground" />{c.companyName}</p>}
                   {[c.email, c.secondaryEmail].filter(Boolean).map((e) => <p key={e} className="flex gap-2"><Mail className="size-4 shrink-0 text-muted-foreground" /><a className="break-all hover:underline" href={`mailto:${e}`}>{e}</a></p>)}
-                  {[c.phone, c.mobile].filter(Boolean).map((p) => <p key={p} className="flex gap-2"><Phone className="size-4 shrink-0 text-muted-foreground" /><a className="hover:underline" href={`tel:${p}`}>{p}</a></p>)}
+                  {[c.phone, c.mobile].filter(Boolean).map((p) => <p key={p} className="flex gap-2"><Phone className="size-4 shrink-0 text-muted-foreground" /><a className="hover:underline" href={`tel:${p}`}>{formatPhone(p)}</a></p>)}
                   {c.notes && <p className="whitespace-pre-wrap border-t pt-2 text-muted-foreground" data-testid="text-customer-notes">{c.notes}</p>}
                 </CardContent>
               </Card>
@@ -328,7 +330,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                         <div className="flex flex-wrap items-center gap-1.5 font-medium">{p.name} {p.isPrimary && <Badge variant="outline">Primary</Badge>}</div>
                         {p.role && <div className="text-muted-foreground">{p.role}</div>}
                         {p.email && <a className="block break-all text-muted-foreground hover:underline" href={`mailto:${p.email}`}>{p.email}</a>}
-                        {[p.phone, p.mobile].filter(Boolean).map((n) => <a key={n} className="block text-muted-foreground hover:underline" href={`tel:${n}`}>{n}</a>)}
+                        {[p.phone, p.mobile].filter(Boolean).map((n) => <a key={n} className="block text-muted-foreground hover:underline" href={`tel:${n}`}>{formatPhone(n)}</a>)}
                       </div>
                       {canEdit(level) && !p.dtoolsId && (
                         <Button variant="ghost" size="icon" aria-label="Remove contact" onClick={() => del(`/api/crm/contacts/${p.id}`).then(refresh, fail)}><Trash2 /></Button>
@@ -395,6 +397,7 @@ function PropertyDialog({ open, onOpenChange, customerId, onSaved }: { open: boo
   const [form, setForm] = useState(empty);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
+  const setPhone = (k: 'phone' | 'mobile') => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: formatPhoneInput(e.target.value) });
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     try {
@@ -434,6 +437,7 @@ function ContactDialog({ open, onOpenChange, customerId, onSaved }: { open: bool
   const [form, setForm] = useState(empty);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof empty) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
+  const setPhone = (k: 'phone' | 'mobile') => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: formatPhoneInput(e.target.value) });
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     try {
@@ -455,8 +459,8 @@ function ContactDialog({ open, onOpenChange, customerId, onSaved }: { open: bool
             <div className="space-y-1.5"><Label htmlFor="ct-name">Name</Label><Input id="ct-name" required value={form.name} onChange={set('name')} data-testid="input-contact-name" /></div>
             <div className="space-y-1.5"><Label htmlFor="ct-role">Role</Label><Input id="ct-role" value={form.role} onChange={set('role')} /></div>
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ct-email">Email</Label><Input id="ct-email" type="email" value={form.email} onChange={set('email')} /></div>
-            <div className="space-y-1.5"><Label htmlFor="ct-phone">Phone</Label><Input id="ct-phone" type="tel" value={form.phone} onChange={set('phone')} /></div>
-            <div className="space-y-1.5"><Label htmlFor="ct-mobile">Mobile</Label><Input id="ct-mobile" type="tel" value={form.mobile} onChange={set('mobile')} /></div>
+            <div className="space-y-1.5"><Label htmlFor="ct-phone">Phone</Label><Input id="ct-phone" type="tel" value={form.phone} onChange={setPhone('phone')} /></div>
+            <div className="space-y-1.5"><Label htmlFor="ct-mobile">Mobile</Label><Input id="ct-mobile" type="tel" value={form.mobile} onChange={setPhone('mobile')} /></div>
           </div>
           <DialogFooter><Button type="submit" data-testid="button-save-contact">Add contact</Button></DialogFooter>
         </form>

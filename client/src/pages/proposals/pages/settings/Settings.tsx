@@ -1,4 +1,5 @@
 import { Download, Lock, Moon, Sun, Upload, Monitor } from 'lucide-react';
+import { formatPhoneInput } from '@shared/phone';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { Company } from '@shared/proposals/schemas';
@@ -115,7 +116,7 @@ export default function Settings() {
               {(p) => <Input {...p} type="email" value={form.email} onChange={set('email')} />}
             </Field>
             <Field label="Phone" error={issue('phone')}>
-              {(p) => <Input {...p} type="tel" value={form.phone} onChange={set('phone')} />}
+              {(p) => <Input {...p} type="tel" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: formatPhoneInput(e.target.value) }))} />}
             </Field>
             <Field label="Website" hint="HTTPS address" error={issue('website')}>
               {(p) => <Input {...p} type="url" value={form.website} onChange={set('website')} placeholder="https://" />}

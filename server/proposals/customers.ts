@@ -3,6 +3,7 @@
 //    address (the CRM's matching rules). No match creates the customer; several matches go to the CRM
 //    review list, and the link follows Ben's answer there.
 //  - Saved proposal copies and recorded approvals appear on the customer's timeline.
+import { splitAddress } from '@shared/proposals/address';
 import { and, eq, inArray } from 'drizzle-orm';
 import { contacts, customers, matchReviews, properties, timelineEvents } from '@shared/schema';
 import { getDb, type Db } from '../db';
@@ -30,7 +31,10 @@ async function createCustomer(db: Db, c: UnlinkedClient): Promise<string> {
     if (c.contact && c.contact.trim().toLowerCase() !== c.name.trim().toLowerCase()) {
       await t.insert(contacts).values({ customerId: row!.id, name: c.contact, email: c.email || null, phone: c.phone || null, isPrimary: true });
     }
-    if (c.address.trim()) await t.insert(properties).values({ customerId: row!.id, address1: c.address.trim() });
+    if (c.address.trim()) {
+      const a = splitAddress(c.address);
+      await t.insert(properties).values({ customerId: row!.id, address1: a.street, city: a.city || null, state: a.state || null, postalCode: a.zip || null });
+    }
     return row!.id;
   });
 }
@@ -47,7 +51,7 @@ export async function linkClientsToCustomers(ctx: AppContext, tenantId: string, 
       if (review.status === 'pending') continue; // waiting for Ben
       customerId = review.resolvedCustomerId ?? (await createCustomer(db, c)); // "different people" → a new customer
     } else {
-      const m = await matchCustomer(db, { email: c.email, phone: c.phone, name: c.name, address1: c.address });
+      const m = await matchCustomer(db, { email: c.email, phone: c.phone, name: c.name, address1: splitAddress(c.address).street });
       if (m.status === 'matched') customerId = m.customerId;
       else if (m.status === 'none') customerId = await createCustomer(db, c);
       else {

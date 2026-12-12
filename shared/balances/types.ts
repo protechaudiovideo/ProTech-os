@@ -51,7 +51,7 @@ export const REASON_HELP: Record<SiteReason, string> = {
   ok: '',
   not_configured: 'Add the username and password settings for this site in Vercel.',
   login_refused: 'The site refused the username or password. Check the settings in Vercel; automatic runs are paused until the login changes or someone presses Run now.',
-  verification_needed: 'The site asked for a verification code or a "are you human" check. Log in to the site yourself once, then press Run now. Automatic runs are paused until then.',
+  verification_needed: 'The site asked for a verification code or showed an "are you human" / bot check. Automatic runs are paused so the account isn\'t flagged. Log in to the site yourself once, then press Run now to try again.',
   page_changed: 'The site\'s page no longer looks the way the reader expects. It will retry; if this keeps happening the reader needs an update.',
   site_unavailable: 'The site did not answer in time. It will retry automatically.',
   login_limit: 'To keep the account from being locked, no more logins are tried today. Runs start again tomorrow.',

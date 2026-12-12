@@ -13,6 +13,8 @@ export type Scenario =
   | 'ok' | 'wrong_password' | 'verification' | 'changed' | 'slow' | 'down' | 'expire_midrun'
   /** Snap AV's ADI header (Dec 2026): "Log In" is a span whose dropdown never shows in a headless browser. */
   | 'adi_header'
+  /** Snap One (Dec 2026): a Cloudflare check on /profile/ that never clears for the automated browser. */
+  | 'bot_wall'
   | 'pay_blocked' | 'pay_unclear' | 'card_ignored' | 'big';
 
 export const FAKE_LOGIN = { username: 'dealer@protech.test', password: 'fake-portal-pass-1' };
@@ -271,6 +273,7 @@ function snapone(): Router {
     res.redirect(`${base(req)}/profile/`);
   });
   r.get('/profile/', (req, res) => {
+    if (state.scenario.snapone === 'bot_wall') return res.send(page('Just a moment...', '<p>Checking your browser before accessing the site.</p>'));
     if (!protectedHit(req, 'snapone')) return res.redirect(`${base(req)}/profile/login`);
     res.send(page('My profile | Snap One', `<main><h1>Dealer dashboard</h1><nav><a href="${base(req)}/profile/orders/">My orders</a> <a href="${base(req)}/profile/invoices/">My invoices</a></nav></main>`));
   });

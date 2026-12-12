@@ -1,8 +1,10 @@
 import { Mail, MapPin, Pencil, Phone, Plus, Search, Users } from 'lucide-react';
+import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { joinAddress, splitAddress } from '@shared/proposals/address';
 import type { Client } from '@shared/proposals/schemas';
-import { Banner, Button, Checkbox, Dialog, EmptyState, Field, Input, IssueList, PageHeader, Select, Textarea, useToast } from '../../components/ui';
+import { Banner, Button, Checkbox, Dialog, EmptyState, Field, Input, IssueList, PageHeader, Select, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { useCommand, useWs } from '../../lib/workspace';
 
@@ -46,7 +48,7 @@ export default function Clients() {
 
   const needle = q.trim().toLowerCase();
   const list = ws.clients
-    .filter((c) => !needle || [c.name, c.contact, c.email, c.phone].some((f) => f.toLowerCase().includes(needle)))
+    .filter((c) => !needle || [c.name, c.contact, c.email, c.phone, formatPhone(c.phone)].some((f) => f.toLowerCase().includes(needle)))
     .filter((c) => !activeOnly || (stats.get(c.id)?.active ?? 0) > 0)
     .sort((a, b) => {
       if (sort === 'recent') return b.createdAt.localeCompare(a.createdAt);
@@ -130,7 +132,7 @@ export default function Clients() {
                         ) : null}
                         {c.phone ? (
                           <a href={`tel:${c.phone.replace(/[^0-9+]/g, '')}`} className="row" style={{ gap: 4 }}>
-                            <Phone size={13} aria-hidden /> {c.phone}
+                            <Phone size={13} aria-hidden /> {formatPhone(c.phone)}
                           </a>
                         ) : null}
                         {!c.email && !c.phone && <span className="muted">—</span>}
@@ -181,7 +183,7 @@ export function ClientDialog({ client, onClose, onSaved }: { client: Client | nu
     contact: client?.contact ?? '',
     email: client?.email ?? '',
     phone: client?.phone ?? '',
-    address: client?.address ?? '',
+    ...splitAddress(client?.address),
   });
   const [error, setError] = useState<unknown>(null);
   const fieldError = (path: string) => (error && typeof error === 'object' && 'issues' in error ? (error as { issues: { path: string; message: string }[] }).issues.find((i) => i.path.endsWith(path))?.message : undefined);
@@ -189,7 +191,9 @@ export function ClientDialog({ client, onClose, onSaved }: { client: Client | nu
   const save = async () => {
     setError(null);
     try {
-      const res = await run({ type: 'client.save', client: { ...(client ? { id: client.id } : {}), ...form } }, client ? { revision: baseRevision } : undefined);
+      const { street, city, state, zip, ...rest } = form;
+      const address = joinAddress({ street, city, state, zip });
+      const res = await run({ type: 'client.save', client: { ...(client ? { id: client.id } : {}), ...rest, address } }, client ? { revision: baseRevision } : undefined);
       toast.show({ kind: 'success', message: client ? 'Client updated' : 'Client added' });
       if (res.selectedId) onSaved?.(res.selectedId);
       onClose();
@@ -230,12 +234,23 @@ export function ClientDialog({ client, onClose, onSaved }: { client: Client | nu
             {(p) => <Input {...p} type="email" value={form.email} onChange={set('email')} />}
           </Field>
           <Field label="Phone" error={fieldError('phone')}>
-            {(p) => <Input {...p} type="tel" value={form.phone} onChange={set('phone')} />}
+            {(p) => <Input {...p} type="tel" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: formatPhoneInput(e.target.value) }))} />}
           </Field>
         </div>
-        <Field label="Address" error={fieldError('address')}>
-          {(p) => <Textarea {...p} rows={3} value={form.address} maxLength={500} onChange={set('address')} />}
+        <Field label="Street address" error={fieldError('address')}>
+          {(p) => <Input {...p} value={form.street} maxLength={300} onChange={set('street')} autoComplete="street-address" data-testid="input-client-street" />}
         </Field>
+        <div className="grid-3">
+          <Field label="City">
+            {(p) => <Input {...p} value={form.city} maxLength={100} onChange={set('city')} autoComplete="address-level2" data-testid="input-client-city" />}
+          </Field>
+          <Field label="State">
+            {(p) => <Input {...p} value={form.state} maxLength={30} onChange={set('state')} autoComplete="address-level1" data-testid="input-client-state" />}
+          </Field>
+          <Field label="ZIP">
+            {(p) => <Input {...p} value={form.zip} maxLength={10} inputMode="numeric" onChange={set('zip')} autoComplete="postal-code" data-testid="input-client-zip" />}
+          </Field>
+        </div>
       </div>
     </Dialog>
   );

@@ -153,6 +153,16 @@ describe('a clear reason per site, and the last good numbers kept', () => {
     expect((await site('origin')).lastReason).toBe('verification_needed');
   });
 
+  it('a bot check that never clears pauses automatic runs (no hammering) and tells Ben', async () => {
+    state.scenario.snapone = 'bot_wall';
+    await runSite(db, 'snapone', { trigger: 'manual' });
+    const s = await site('snapone');
+    expect(s.lastReason).toBe('verification_needed');
+    expect(s.lastMessage).toContain('bot check');
+    expect(s.hold).toBe('verification_needed');
+    expect((await runSite(db, 'snapone', { trigger: 'schedule' })).status).toBe('skipped');
+  });
+
   it("Snap AV's ADI header: the Log In menu does not open, so the header form is sent as the menu would send it", async () => {
     state.scenario.snapav = 'adi_header';
     await db.update(balanceSites).set({ sessionSealed: null }).where(eq(balanceSites.id, 'snapav'));

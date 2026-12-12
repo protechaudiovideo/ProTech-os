@@ -1,18 +1,6 @@
 // Auto SMS helpers used by both the pages and the server (A-SMS-26: the app had two copies).
 
-/** "(215) 555-1234" for any 10-digit or +1 number; anything else unchanged (protech-auto-sms `client/src/lib/format-phone.ts`). */
-export function formatPhone(phone: string | null | undefined): string {
-  if (!phone) return "";
-  const digits = phone.replace(/\D/g, "");
-  let tenDigits = digits;
-  if (digits.length === 11 && digits.startsWith("1")) {
-    tenDigits = digits.slice(1);
-  }
-  if (tenDigits.length === 10) {
-    return `(${tenDigits.slice(0, 3)}) ${tenDigits.slice(3, 6)}-${tenDigits.slice(6)}`;
-  }
-  return phone;
-}
+export { formatPhone } from '../phone';
 
 /** The time zones offered in Settings > General (the app's list). */
 export const SMS_TIMEZONES = [

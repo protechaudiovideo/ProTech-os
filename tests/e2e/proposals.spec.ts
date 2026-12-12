@@ -347,9 +347,20 @@ test('FLD-015: clients: search, email and phone links, edit, active-projects fil
   await row.getByRole('button', { name: `Edit ${name}` }).click();
   const dlg = page.getByRole('dialog');
   await dlg.getByLabel('Contact person').fill('Robin Changed');
+  // The address is edited as street, city, state and ZIP (Ben, Dec 12) and kept as one two-line address.
+  await expect(dlg.getByLabel('Street address')).toHaveValue('5 Test Lane');
+  await dlg.getByLabel('City').fill('Doylestown');
+  await dlg.getByLabel('State').fill('pa');
+  await dlg.getByLabel('ZIP').fill('18901');
   await dlg.getByRole('button', { name: 'Save client' }).click();
   await expect(dlg).toHaveCount(0);
   await expect(row).toContainText('Robin Changed');
+  await expect(row).toContainText('Doylestown, PA 18901');
+  await row.getByRole('button', { name: `Edit ${name}` }).click();
+  await expect(dlg.getByLabel('City')).toHaveValue('Doylestown');
+  await expect(dlg.getByLabel('State')).toHaveValue('PA');
+  await expect(dlg.getByLabel('ZIP')).toHaveValue('18901');
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
   await page.getByLabel('With active projects').check();
   await expect(page.getByText('No clients match')).toBeVisible();
 });
