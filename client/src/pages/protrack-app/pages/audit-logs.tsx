@@ -446,7 +446,7 @@ export default function AuditLogsPage() {
           <div className="space-y-6">
             {groupedLogs.map((group) => (
               <div key={group.label}>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2 px-1">
+                <h3 className="text-xs font-semibold text-muted-foreground mb-2 px-1">
                   {group.label}
                 </h3>
                 <Card>

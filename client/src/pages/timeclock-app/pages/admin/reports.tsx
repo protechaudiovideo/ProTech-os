@@ -838,7 +838,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                 <CardContent className="p-2 md:p-4">
                   <div className="flex items-center gap-1 mb-0.5 md:mb-2">
                     <Icon className={`h-3 w-3 shrink-0 md:h-4 md:w-4 ${stat.className}`} />
-                    <span className="text-[10px] leading-4 md:text-xs font-medium text-muted-foreground uppercase md:tracking-wider truncate">
+                    <span className="text-xs leading-4 md:text-xs font-medium text-muted-foreground md:tracking-wider truncate">
                       {stat.label}
                     </span>
                   </div>
@@ -882,18 +882,18 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                       <h3 className="text-sm md:text-base font-semibold mb-1.5 md:mb-2">Week {weekIdx + 1}: {weekLabel}</h3>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 md:gap-2 [&>div]:min-w-0 [&>div]:flex [&>div]:flex-wrap [&>div]:items-baseline [&>div]:justify-between [&>div]:gap-x-1 [&>div>div:nth-child(n+3)]:w-full md:[&>div]:block" data-testid={`week-summary-${weekIdx}`}>
                         <div className="rounded-lg border bg-card p-2 md:p-2.5">
-                          <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Total</div>
+                          <div className="text-xs font-medium text-muted-foreground">Total</div>
                           <div className="text-sm md:text-base font-bold tabular-nums">{formatHours(week.totalMinutes)}</div>
                         </div>
                         <div className="rounded-lg border bg-card p-2 md:p-2.5">
-                          <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Regular</div>
+                          <div className="text-xs font-medium text-muted-foreground">Regular</div>
                           <div className="text-sm md:text-base font-bold tabular-nums text-green-600 dark:text-green-500">{formatHours(week.billableMinutes - week.overtimeMinutes)}</div>
                           {week.driveExcluded > 0 && (
                             <div className="text-[9px] text-muted-foreground">{formatHours(week.driveExcluded)} drive excluded</div>
                           )}
                         </div>
                         <div className="rounded-lg border bg-card p-2 md:p-2.5">
-                          <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Overtime</div>
+                          <div className="text-xs font-medium text-muted-foreground">Overtime</div>
                           <div className={`text-sm md:text-base font-bold tabular-nums ${week.overtimeMinutes > 0 ? 'text-orange-600 dark:text-orange-500' : 'text-muted-foreground'}`}>
                             {week.overtimeMinutes > 0 ? formatHours(week.overtimeMinutes) : '0 min'}
                           </div>
@@ -902,7 +902,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                           )}
                         </div>
                         <div className="rounded-lg border bg-card p-2 md:p-2.5">
-                          <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Drive</div>
+                          <div className="text-xs font-medium text-muted-foreground">Drive</div>
                           <div className="text-sm md:text-base font-bold tabular-nums">{formatHours(week.driveMinutes)}</div>
                           {weekBillableDrive > 0 && (
                             <div className="text-[9px] text-muted-foreground">{formatHours(weekBillableDrive)} billable</div>

@@ -23,7 +23,7 @@ function SummaryMetric({
       className={`flex items-baseline gap-1.5 ${className}`}
       data-testid={`device-summary-${label.toLowerCase().replace(/\s+/g, "-")}`}
     >
-      <span className="text-[0.7rem] uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className="text-[0.7rem] text-muted-foreground">{label}</span>
       <span className="font-semibold tabular-nums">{value}/{total}</span>
     </div>
   );
@@ -71,7 +71,7 @@ export function DeviceSummaryList({ summaries }: DeviceSummaryListProps) {
                 {summary.name}
               </p>
               <div className="flex shrink-0 items-baseline gap-1">
-                <span className="text-[0.7rem] uppercase tracking-wide text-muted-foreground">Req</span>
+                <span className="text-[0.7rem] text-muted-foreground">Req</span>
                 <span className="text-sm font-semibold tabular-nums">{summary.total}</span>
               </div>
             </div>

@@ -967,25 +967,25 @@ function PayrollCalculator({ employees: appEmployees }: { employees: User[] }) {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <Card>
                   <CardContent className="p-3">
-                    <div className="text-[10px] md:text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">Gross Wages</div>
+                    <div className="text-xs md:text-xs font-medium text-muted-foreground mb-1">Gross Wages</div>
                     <div className="text-lg font-bold tabular-nums" data-testid="text-calc-gross">{formatCurrency(totals.grossPay)}</div>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardContent className="p-3">
-                    <div className="text-[10px] md:text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">Employer Taxes</div>
+                    <div className="text-xs md:text-xs font-medium text-muted-foreground mb-1">Employer Taxes</div>
                     <div className="text-lg font-bold tabular-nums text-orange-600 dark:text-orange-400" data-testid="text-calc-taxes">{formatCurrency(totals.taxTotal)}</div>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardContent className="p-3">
-                    <div className="text-[10px] md:text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">OT Premium</div>
+                    <div className="text-xs md:text-xs font-medium text-muted-foreground mb-1">OT Premium</div>
                     <div className="text-lg font-bold tabular-nums" data-testid="text-calc-ot">{formatCurrency(totals.otPay)}</div>
                   </CardContent>
                 </Card>
                 <Card className="border-green-200 dark:border-green-800">
                   <CardContent className="p-3">
-                    <div className="text-[10px] md:text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">Total Payroll Cost</div>
+                    <div className="text-xs md:text-xs font-medium text-muted-foreground mb-1">Total Payroll Cost</div>
                     <div className="text-lg font-bold tabular-nums text-green-600 dark:text-green-400" data-testid="text-calc-total">{formatCurrency(totals.totalCost)}</div>
                   </CardContent>
                 </Card>
@@ -1374,7 +1374,7 @@ export default function AdminPaychecks() {
                 <CardContent className="p-3 md:p-4">
                   <div className="flex items-center gap-1.5 mb-1">
                     <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span className="text-[10px] md:text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    <span className="text-xs md:text-xs font-medium text-muted-foreground">
                       Regular Worked Hours
                     </span>
                   </div>
@@ -1402,7 +1402,7 @@ export default function AdminPaychecks() {
                 <CardContent className="p-3 md:p-4">
                   <div className="flex items-center gap-1.5 mb-1">
                     <Calculator className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span className="text-[10px] md:text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    <span className="text-xs md:text-xs font-medium text-muted-foreground">
                       Rate
                     </span>
                   </div>
@@ -1416,7 +1416,7 @@ export default function AdminPaychecks() {
                 <CardContent className="p-3 md:p-4">
                   <div className="flex items-center gap-1.5 mb-1">
                     <DollarSign className="h-3.5 w-3.5 text-green-600 dark:text-green-400" />
-                    <span className="text-[10px] md:text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    <span className="text-xs md:text-xs font-medium text-muted-foreground">
                       Total Pay
                     </span>
                   </div>

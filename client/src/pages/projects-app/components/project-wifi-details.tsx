@@ -178,7 +178,7 @@ export function ProjectWifiDetails({ project }: { project: ProjectWithStats }) {
           >
             {networks.filter((n) => n.prefix === "current" || showNew).map((network) => (
               <fieldset key={network.prefix} className="space-y-3" data-testid={`wifi-section-${network.prefix}`}>
-                <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{network.title}</legend>
+                <legend className="text-xs font-semibold text-muted-foreground">{network.title}</legend>
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   <div className="min-w-0 space-y-2">
                     <Label htmlFor={`wifi-${project.id}-${network.nameKey}`}>Name</Label>
@@ -219,7 +219,7 @@ export function ProjectWifiDetails({ project }: { project: ProjectWithStats }) {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {networks.filter((n) => n.prefix === "current" || showNew).map((network) => (
               <div key={network.prefix} className="min-w-0 space-y-2" data-testid={`wifi-section-${network.prefix}`}>
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{network.title}</h4>
+                <h4 className="text-xs font-semibold text-muted-foreground">{network.title}</h4>
                 <dl className="space-y-2 text-sm">
                   <div className="min-w-0">
                     <dt className="font-medium">Name</dt>

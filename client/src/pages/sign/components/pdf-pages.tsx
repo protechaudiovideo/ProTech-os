@@ -35,7 +35,7 @@ function PdfPage({ pdf, pageNumber, width, overlay }: { pdf: PdfDoc; pageNumber:
     <div className="relative mx-auto bg-white shadow-[0_1px_2px_hsl(222_38%_14%/0.08),0_8px_24px_-12px_hsl(222_38%_14%/0.2)] ring-1 ring-border" style={{ width, height: width * ratio }} data-page={pageNumber}>
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       <div className="absolute inset-0">{overlay?.(pageNumber)}</div>
-      <div className="absolute -left-0 -bottom-6 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">Page {pageNumber}</div>
+      <div className="absolute -left-0 -bottom-6 text-xs text-muted-foreground">Page {pageNumber}</div>
     </div>
   );
 }
