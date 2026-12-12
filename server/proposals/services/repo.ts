@@ -97,8 +97,10 @@ interface OpportunityRow {
   rev: number;
   created_at: string;
   updated_at: string;
+  source?: string;
 }
 export const mapOpportunity = (r: OpportunityRow): Opportunity => ({
+  ...(r.source === 'dtools' ? { importedFrom: 'dtools' as const } : {}),
   id: r.id,
   clientId: r.client_id,
   name: r.name,
@@ -137,6 +139,8 @@ export interface QuoteRow {
   rev: number;
   created_at: string;
   updated_at: string;
+  /** 'dtools' for proposals imported from D-Tools (read-only history, D-43); '' otherwise. */
+  source?: string;
 }
 /** Content saved before the proposals library (D-01/D-17) has no labor rate name or annual plan prices. */
 export function normalizeContent(c: QuoteContent): QuoteContent {
@@ -155,6 +159,7 @@ export const mapQuote = (r: QuoteRow): Quote => ({
   sourceTranscriptId: r.source_transcript_id,
   acceptedPublicationId: r.accepted_publication_id,
   acceptanceSnapshot: parseJson<AcceptanceSnapshot | null>(r.acceptance_snapshot, null),
+  ...(r.source === 'dtools' ? { importedFrom: 'dtools' as const } : {}),
   rev: r.rev,
   createdAt: r.created_at,
   updatedAt: r.updated_at,

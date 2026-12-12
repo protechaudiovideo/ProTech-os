@@ -179,6 +179,8 @@ export async function computeShortages(db: Db, job: JobContext, rules: BusinessR
  * left alone.
  */
 export async function syncShortageRequests(db: Db, job: JobContext, rules: BusinessRules): Promise<{ added: number; updated: number; cancelled: number }> {
+  // A list brought over by the D-Tools move-out waits for a person to reconcile it first (D-43, DTM-012).
+  if (job.importedNotReconciled) return { added: 0, updated: 0, cancelled: 0 };
   const shortages = await computeShortages(db, job, rules);
   const timing = timingFor(job.installDate, rules);
   const existing = await db.select().from(purchaseRequests).where(and(eq(purchaseRequests.projectId, job.projectId), eq(purchaseRequests.source, 'shortage'), eq(purchaseRequests.status, 'open')));

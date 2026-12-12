@@ -13,6 +13,7 @@ import { ApiError, post } from '@/lib/api';
 import { PageHeader } from '../main';
 import { DataMoveFiles } from './datamove-files';
 import { AdminNav } from './nav';
+import { DataMoveTabs } from './datamove-tabs';
 
 type CheckStatus = 'pass' | 'warn' | 'fail';
 interface Step { key: string; label: string; status: string; rowsRead: number; rowsWritten: number; rowsReplaced: number; rowsSkipped: number; skipped: Record<string, number>; error: string | null }
@@ -61,6 +62,7 @@ export function DataMovePage() {
     <>
     <AdminNav />
     <div className="mx-auto max-w-6xl">
+      <DataMoveTabs />
       <PageHeader
         title="Data move"
         description="Copies each Replit app's production data into ProTech OS. The apps' databases are only read; nothing on Replit changes. Running it again updates what was copied, it never duplicates."

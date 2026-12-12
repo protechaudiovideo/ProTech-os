@@ -85,7 +85,7 @@ export async function runDToolsSync(db: Db, opts: { trigger: 'schedule' | 'manua
   }
 }
 
-async function upsertCustomer(db: Db, d: DtClient, c: SyncCounts, exists: boolean) {
+export async function upsertCustomer(db: Db, d: DtClient, c: SyncCounts, exists: boolean) {
   const commercial = /commercial|business/i.test(d.type ?? '');
   const values = {
     kind: commercial ? 'commercial' : 'residential',
@@ -138,7 +138,7 @@ async function upsertCustomer(db: Db, d: DtClient, c: SyncCounts, exists: boolea
   }
 }
 
-async function upsertProject(db: Db, p: DtProject, c: SyncCounts) {
+export async function upsertProject(db: Db, p: DtProject, c: SyncCounts) {
   const [existing] = await db.select({ id: projects.id, modified: projects.dtoolsModifiedAt }).from(projects).where(eq(projects.dtoolsId, p.id));
   const modified = when(p.modifiedDate);
   if (existing && modified && existing.modified && existing.modified >= modified) return;
@@ -175,10 +175,18 @@ async function upsertProject(db: Db, p: DtProject, c: SyncCounts) {
   }
 }
 
-async function upsertProduct(db: Db, p: DtProduct, c: SyncCounts) {
-  const [existing] = await db.select({ id: products.id, modified: products.dtoolsModifiedAt }).from(products).where(eq(products.dtoolsId, p.id));
+/**
+ * One D-Tools product into the catalog. `force` re-writes it even when D-Tools did not change it (the move-out's
+ * full pass); `laborTimePerHour` turns D-Tools labor item times into hours (3600: seconds, unless a dry run found
+ * minutes). A product edited in ProTech OS is never written again: ProTech OS is its master from then on (D-43).
+ */
+export async function upsertProduct(db: Db, p: DtProduct, c: SyncCounts, opts: { force?: boolean; laborTimePerHour?: number } = {}) {
+  const [existing] = await db.select({ id: products.id, modified: products.dtoolsModifiedAt, editedAt: products.editedAt }).from(products).where(eq(products.dtoolsId, p.id));
   const modified = when(p.modifiedDate);
-  if (existing && modified && existing.modified && existing.modified >= modified) return;
+  if (existing?.editedAt) return; // changed in ProTech OS: ProTech OS is the master for it now (D-43)
+  if (!opts.force && existing && modified && existing.modified && existing.modified >= modified) return;
+  const laborTime = (p.laborItems ?? []).reduce((t, l) => t + (typeof l?.time === 'number' && Number.isFinite(l.time) ? l.time : 0), 0);
+  const laborHours = laborTime > 0 ? Math.round((laborTime / (opts.laborTimePerHour ?? 3600)) * 100) / 100 : null;
   const image = (p.images ?? []).find((i) => i.isDefault)?.url ?? p.images?.[0]?.url ?? null;
   const values = {
     name: clean(p.name) ?? ([p.brand, p.model].filter(Boolean).join(' ') || '(no name)'),
@@ -188,6 +196,7 @@ async function upsertProduct(db: Db, p: DtProduct, c: SyncCounts) {
     isTaxable: p.isTaxable ?? null, isStockItem: p.isStockItem ?? null, isClientSupplied: p.isClientSupplied ?? null,
     isDiscontinued: p.isDiscontinued ?? null, isActive: p.isActive !== false, upc: clean(p.upcBarcode), imageUrl: image,
     dtoolsModifiedAt: modified, dtoolsSyncedAt: new Date(), updatedAt: new Date(),
+    ...(laborHours !== null ? { laborHours } : {}),
   };
   await db.insert(products).values({ ...values, dtoolsId: p.id }).onConflictDoUpdate({ target: products.dtoolsId, set: values });
   if (existing) c.productsUpdated++;

@@ -53,6 +53,8 @@ export interface JobContext {
   depositClearedByName: string | null;
   /** null when the list did not come from D-Tools (nothing to reconcile). */
   reconciled: boolean | null;
+  /** Brought over by the D-Tools move-out (D-43) and not reconciled yet: nothing is prepared for it until a person reconciles. */
+  importedNotReconciled: boolean;
   flags: typeof jobFlags.$inferSelect | null;
 }
 
@@ -89,6 +91,7 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
     const [latest] = (await db.execute(sql`select trigger from projects.dtools_diff_reports where project_id = ${projectId} order by created_at desc limit 1`)).rows as Row[];
     const hasReport = fromDTools || !!latest;
     const fromProposal = latest?.trigger === 'proposal';
+    const reconciled = hasReport ? await isProjectReconciled(projectId, db as never) : null;
     out.push({
       projectId,
       name: String(r.name),
@@ -104,7 +107,8 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
       accepted: fromDTools || !!f?.acceptedAt,
       depositCleared: !!f?.depositClearedAt,
       depositClearedByName: f?.depositClearedByName ?? null,
-      reconciled: hasReport ? await isProjectReconciled(projectId, db as never) : null,
+      reconciled,
+      importedNotReconciled: latest?.trigger === 'dtools_move' && reconciled === false,
       flags: f,
     });
   }

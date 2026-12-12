@@ -198,6 +198,8 @@ export interface Opportunity {
   budgetCents: number;
   targetDate: string;
   notes: string;
+  /** Set on opportunities imported from D-Tools (D-43). */
+  importedFrom?: 'dtools';
   createdAt: string;
   updatedAt: string;
   rev: number;
@@ -365,6 +367,8 @@ export interface Quote extends QuoteContent {
   sourceTranscriptId: string | null;
   acceptedPublicationId: string | null;
   acceptanceSnapshot: AcceptanceSnapshot | null;
+  /** Set on proposals imported from D-Tools (D-43): read-only history; "Revise" makes a new ProTech OS version. */
+  importedFrom?: 'dtools';
   createdAt: string;
   updatedAt: string;
   rev: number;

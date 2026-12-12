@@ -37,6 +37,8 @@ import {
 } from './repo';
 import { quoteFromTranscript } from './transcripts';
 import { listProposalLibrary, retireLibraryItem, saveLibraryItem, withLibraryDefaults } from './proposalLibrary';
+import { getDb } from '../../db';
+import { revisedContentFromImport } from '../os/dtools-revise';
 
 export async function loadWorkspace(ctx: AppContext, tenantId: string): Promise<Workspace> {
   const t = await getTenant(ctx.db, tenantId);
@@ -256,8 +258,11 @@ async function dispatch(env: WriteEnv, cmd: WorkspaceCommand): Promise<string | 
     case 'quote.duplicate': {
       const src = await requireQuote(env, cmd.quoteId);
       const opp = await requireOpenOpportunity(env, src.opportunityId, 'creating a new version');
-      const content = structuredClone(contentOf(src));
-      content.revisionNote = cmd.revisionNote ?? '';
+      // A proposal imported from D-Tools becomes an editable version with its lines on catalog products (D-43).
+      const content = src.importedFrom === 'dtools'
+        ? (await revisedContentFromImport(getDb(), env.ctx, env.tenantId, src)).content
+        : structuredClone(contentOf(src));
+      if (src.importedFrom !== 'dtools' || cmd.revisionNote) content.revisionNote = cmd.revisionNote ?? '';
       const q = await createQuoteRecord(env, opp, content, { parentQuoteId: src.id });
       await env.activity('quote.version', `Created ${q.number} v${q.version} from ${src.number} v${src.version}`, 'quote', q.id);
       return q.id;

@@ -69,6 +69,7 @@ export interface DtProject {
 
 export interface DtProduct {
   id: string;
+  laborItems?: Array<{ laborType?: string | null; time?: number | null; price?: number | null }> | null;
   name?: string | null;
   brand?: string | null;
   model?: string | null;
@@ -164,5 +165,28 @@ export const dtools = {
   async products(page: number, opts: { fromModifiedDate?: string } = {}) {
     const r = (await getter('/Products/GetProducts', { page, pageSize: PAGE_SIZE, includeInactive: true, includeTotalCount: true, ...opts })) as { products?: DtProduct[]; totalProducts?: number };
     return { items: r.products ?? [], total: r.totalProducts ?? 0 };
+  },
+  // The D-Tools move-out (D-43, server/datamove/dtools) reads these too. Raw answers: the move-out parses them
+  // tolerantly (server/datamove/dtools/shapes.ts) and keeps fields it does not know yet.
+  async opportunities(page: number) {
+    const r = (await getter('/Opportunities/GetOpportunities', { page, pageSize: PAGE_SIZE, includeArchived: true, includeTotalCount: true, sort: 'createdDate' })) as { opportunities?: unknown[]; totalOpportunities?: number };
+    return { items: Array.isArray(r?.opportunities) ? r.opportunities : [], total: typeof r?.totalOpportunities === 'number' ? r.totalOpportunities : null };
+  },
+  async quotes(opportunityId: string) {
+    const r = await getter('/Quotes/GetQuotes', { opportunityId });
+    return Array.isArray(r) ? r : [];
+  },
+  async quote(id: string) {
+    return getter('/Quotes/GetQuote', { id });
+  },
+  async project(id: string) {
+    return getter('/Projects/GetProject', { id });
+  },
+  async changeOrders(projectId: string) {
+    const r = await getter('/ChangeOrders/GetChangeOrders', { projectId });
+    return Array.isArray(r) ? r : [];
+  },
+  async changeOrder(id: string) {
+    return getter('/ChangeOrders/GetChangeOrder', { id });
   },
 };

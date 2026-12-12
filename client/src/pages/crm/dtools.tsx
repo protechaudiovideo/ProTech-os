@@ -17,7 +17,7 @@ interface SyncRun {
   id: string; trigger: string; startedAt: string; finishedAt: string | null; status: string; error: string | null;
   counts: Partial<Record<'clientsSeen' | 'customersCreated' | 'customersUpdated' | 'customersUnchanged' | 'projectsCreated' | 'projectsUpdated' | 'productsCreated' | 'productsUpdated' | 'possibleDuplicates', number>> & { finished?: boolean } | null;
 }
-interface Status { configured: boolean; imported: { customers: number; projects: number; products: number }; lastRun: SyncRun | null; recentRuns: SyncRun[] }
+interface Status { configured: boolean; imported: { customers: number; projects: number; products: number }; lastRun: SyncRun | null; recentRuns: SyncRun[]; cutOver: { at: string; by: string | null } | null }
 interface Review {
   id: string; source: string; sourceRef: string; label: string | null; reason: string; status: string; outcome: string | null; resolvedCustomerId: string | null; createdAt: string;
   details: { customerIds?: string[]; candidateIds?: string[]; key?: string; kind?: string; match?: Record<string, string> | null } | null;
@@ -63,9 +63,14 @@ export function DToolsPage() {
               <p className="flex gap-2 text-destructive" data-testid="text-dtools-not-configured"><CircleAlert className="size-4 shrink-0" /> Not set up. DTOOLS_API_KEY and DTOOLS_BASIC_AUTH need adding in Vercel.</p>
             )}
             {s?.configured && <p className="flex gap-2"><CheckCircle2 className="size-4 shrink-0 text-primary" /> Keys are set.</p>}
+            {s?.cutOver && (
+              <p className="flex gap-2" data-testid="text-dtools-cut-over">
+                <CircleAlert className="size-4 shrink-0" /> D-Tools was cut over {dateTime(s.cutOver.at)}{s.cutOver.by ? ` by ${s.cutOver.by}` : ''}: the hourly import is off and ProTech OS is the master. <Link href="/admin/data-move/dtools" className="underline">D-Tools move-out</Link>
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" disabled={!s?.configured || testConn.isPending} onClick={() => testConn.mutate()} data-testid="button-dtools-test">Test connection</Button>
-              <Button size="sm" disabled={!s?.configured || sync.isPending || last?.status === 'running'} onClick={() => sync.mutate()} data-testid="button-dtools-sync">
+              <Button size="sm" disabled={!s?.configured || !!s?.cutOver || sync.isPending || last?.status === 'running'} onClick={() => sync.mutate()} data-testid="button-dtools-sync">
                 <RefreshCw className={sync.isPending ? 'animate-spin' : undefined} /> {sync.isPending ? 'Importing…' : 'Import now'}
               </Button>
             </div>

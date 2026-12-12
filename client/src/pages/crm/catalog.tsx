@@ -2,12 +2,13 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ApiError, patch } from '@/lib/api';
+import { ApiError, patch, post } from '@/lib/api';
+import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { NotFoundPage, PageHeader } from '../main';
@@ -82,6 +83,7 @@ export { JobHubPage as ProjectDetailPage } from './job';
 
 interface Product {
   id: string; name: string; brand: string | null; model: string | null; partNumber: string | null; category: string | null; shortDescription: string | null;
+  supplier: string | null; description: string | null; laborHours: number | null; dtoolsId: string | null; editedAt: string | null;
   msrpCents: number | null; unitCostCents: number | null; unitPriceCents: number | null; isDiscontinued: boolean; isActive: boolean; imageUrl: string | null;
   rackUnits: number | null; depthIn: number | null; rackWidth: 'full' | 'half' | null; watts: number | null; weightLb: number | null; poeBudgetW: number | null;
   poeDrawW: number | null; networkPorts: number | null; outletCount: number | null; btuOverride: number | null; rackMountable: boolean | null; rackFieldsSource: string | null;
@@ -105,16 +107,23 @@ export function ProductsPage() {
   const query = useDebounced(q.trim());
   const params = new URLSearchParams({ page: String(page) });
   if (query) params.set('q', query);
-  const { data, isLoading } = useQuery<Paged<Product>>({ queryKey: [`/api/crm/products?${params}`] });
+  const { data, isLoading } = useQuery<Paged<Product> & { canEdit?: boolean }>({ queryKey: [`/api/crm/products?${params}`] });
   const items = data?.items ?? [];
-  const showCost = canManage(level);
+  // Dealer cost and product editing: Customers or Proposals manage (the server decides; D-43).
+  const showCost = data?.canEdit ?? canManage(level);
   const qc = useQueryClient();
   const [editing, setEditing] = useState<Product | null>(null);
+  const [details, setDetails] = useState<Product | 'new' | null>(null);
+  const refresh = () => void qc.invalidateQueries({ predicate: (x) => String(x.queryKey[0]).startsWith('/api/crm/products') });
   return (
     <>
     <CrmNav top />
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Products" description="The D-Tools product catalog, shared by Rack Builder, Inventory and Proposals. Rack sizes are kept here." />
+      <PageHeader
+        title="Products"
+        description="The one product catalog, shared by Proposals, Rack Builder and Inventory. It came from D-Tools; add and change products here."
+        actions={showCost ? <Button size="sm" onClick={() => setDetails('new')} data-testid="button-new-product"><Plus /> New product</Button> : undefined}
+      />
       <div className="relative mb-4">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Brand, model, part number or category" className="pl-8" aria-label="Search products" data-testid="input-product-search" />
@@ -137,13 +146,17 @@ export function ProductsPage() {
                     <div className="flex items-center gap-3">
                       {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" className="size-10 shrink-0 rounded border bg-white object-contain" /> : <div className="size-10 shrink-0 rounded border bg-muted" />}
                       <div className="min-w-0">
-                        <div className="font-medium">{[p.brand, p.model].filter(Boolean).join(' ') || p.name}</div>
+                        <div className="font-medium">{p.brand && p.model ? `${p.brand} ${p.model}` : p.name}</div>
                         <div className="truncate text-xs text-muted-foreground">{[p.partNumber, p.shortDescription].filter(Boolean).join(' · ')}{p.isDiscontinued ? ' · Discontinued' : ''}</div>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           {rackSummary(p) && <span data-testid={`text-rack-${p.id}`}>Rack: {rackSummary(p)}</span>}
                           {showCost && (
+                            <button className="text-primary hover:underline" onClick={() => setDetails(p)} data-testid={`button-edit-product-${p.id}`}>Edit</button>
+                          )}
+                          {showCost && (
                             <button className="text-primary hover:underline" onClick={() => setEditing(p)} data-testid={`button-edit-rack-${p.id}`}>{rackSummary(p) ? 'Edit rack size' : 'Add rack size'}</button>
                           )}
+                          {!p.isActive && <span>Switched off</span>}
                         </div>
                       </div>
                     </div>
@@ -159,7 +172,8 @@ export function ProductsPage() {
           {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
         </CardContent>
       </Card>
-      {editing && <RackFieldsDialog product={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void qc.invalidateQueries({ predicate: (x) => String(x.queryKey[0]).startsWith('/api/crm/products') }); }} />}
+      {editing && <RackFieldsDialog product={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}
+      {details && <ProductDialog product={details === 'new' ? null : details} onClose={() => setDetails(null)} onSaved={() => { setDetails(null); refresh(); }} />}
     </div>
     </>
   );
@@ -225,6 +239,82 @@ function RackFieldsDialog({ product, onClose, onSaved }: { product: Product; onC
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button onClick={save} data-testid="button-save-rack">Save</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const TEXT_FIELDS: Array<{ key: 'name' | 'brand' | 'model' | 'partNumber' | 'category' | 'supplier'; label: string }> = [
+  { key: 'name', label: 'Name' }, { key: 'brand', label: 'Brand' }, { key: 'model', label: 'Model' },
+  { key: 'partNumber', label: 'Part number' }, { key: 'category', label: 'Category' }, { key: 'supplier', label: 'Supplier' },
+];
+const MONEY_FIELDS: Array<{ key: 'msrpCents' | 'unitPriceCents' | 'unitCostCents'; label: string }> = [
+  { key: 'msrpCents', label: 'MSRP ($)' }, { key: 'unitPriceCents', label: 'Sell price ($)' }, { key: 'unitCostCents', label: 'Dealer cost ($)' },
+];
+
+/** Add or change a product (D-43, DTM-041): after the cut over the catalog lives here. */
+function ProductDialog({ product, onClose, onSaved }: { product: Product | null; onClose: () => void; onSaved: () => void }) {
+  const [text, setText] = useState<Record<string, string>>(() => Object.fromEntries(TEXT_FIELDS.map((f) => [f.key, product?.[f.key] ?? ''])));
+  const [prices, setPrices] = useState<Record<string, string>>(() => Object.fromEntries(MONEY_FIELDS.map((f) => [f.key, product?.[f.key] == null ? '' : (product[f.key]! / 100).toFixed(2)])));
+  const [hours, setHours] = useState(product?.laborHours == null ? '' : String(product.laborHours));
+  const [description, setDescription] = useState(product?.shortDescription ?? '');
+  const [active, setActive] = useState(product?.isActive ?? true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  async function save() {
+    const body: Record<string, unknown> = { ...text, shortDescription: description, isActive: active, laborHours: hours === '' ? null : Number(hours) };
+    for (const f of MONEY_FIELDS) body[f.key] = prices[f.key] === '' ? null : Math.round(Number(prices[f.key]) * 100);
+    setSaving(true);
+    try {
+      if (product) await patch(`/api/catalog/products/${product.id}`, body);
+      else await post('/api/catalog/products', body);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Not saved.');
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{product ? 'Edit product' : 'New product'}</DialogTitle>
+          <DialogDescription>
+            {product?.dtoolsId ? 'From D-Tools. Once you change it here, ProTech OS keeps your version.' : 'Added in ProTech OS.'}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {TEXT_FIELDS.map((f) => (
+            <label key={f.key} className={f.key === 'name' ? 'space-y-1 text-sm sm:col-span-2' : 'space-y-1 text-sm'}>
+              <span className="text-xs text-muted-foreground">{f.label}</span>
+              <Input value={text[f.key]} onChange={(e) => setText({ ...text, [f.key]: e.target.value })} data-testid={`input-product-${f.key}`} />
+            </label>
+          ))}
+          {MONEY_FIELDS.map((f) => (
+            <label key={f.key} className="space-y-1 text-sm">
+              <span className="text-xs text-muted-foreground">{f.label}</span>
+              <Input type="number" min={0} step="0.01" inputMode="decimal" value={prices[f.key]} onChange={(e) => setPrices({ ...prices, [f.key]: e.target.value })} data-testid={`input-product-${f.key}`} />
+            </label>
+          ))}
+          <label className="space-y-1 text-sm">
+            <span className="text-xs text-muted-foreground">Install labor (hours each)</span>
+            <Input type="number" min={0} step="0.25" inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} data-testid="input-product-laborHours" />
+          </label>
+          <label className="space-y-1 text-sm sm:col-span-2">
+            <span className="text-xs text-muted-foreground">Short description</span>
+            <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} data-testid="input-product-description" />
+          </label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="size-4" data-testid="checkbox-product-active" />
+            Offered (shows in searches and proposals)
+          </label>
+        </div>
+        {error && <p className="text-sm text-destructive" data-testid="text-product-error">{error}</p>}
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button onClick={save} disabled={saving || !text.name.trim()} data-testid="button-save-product">Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

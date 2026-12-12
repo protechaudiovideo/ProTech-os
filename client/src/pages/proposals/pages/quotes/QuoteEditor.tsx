@@ -16,6 +16,7 @@ import {
   Trophy,
   Clipboard,
   Printer,
+  GitBranchPlus,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -23,7 +24,7 @@ import { compareDateOnly, formatDateOnly } from '@shared/proposals/dates';
 import { formatCents } from '@shared/proposals/money';
 import { LineEditor } from '../../components/quote/LineEditor';
 import { QuoteStatusBadge, StageBadge } from '../../components/StatusBadges';
-import { Banner, Button, ConfirmDialog, Dialog, EmptyState, Field, Input, IssueList, Menu, Select, Tabs, Textarea, useToast } from '../../components/ui';
+import { Badge, Banner, Button, ConfirmDialog, Dialog, EmptyState, Field, Input, IssueList, Menu, Select, Tabs, Textarea, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { buildAgentHandoff } from '../../lib/quoteView';
 import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
@@ -89,7 +90,8 @@ function Editor({ quoteId }: { quoteId: string }) {
   }, { replace: true });
 
   const [dialog, setDialog] = useState<null | 'version' | 'template' | 'agent' | 'decline' | 'reopen' | 'win'>(null);
-  const locked = quote.status !== 'open' || opportunity?.stage === 'won' || opportunity?.stage === 'lost';
+  const imported = quote.importedFrom === 'dtools';
+  const locked = imported || quote.status !== 'open' || opportunity?.stage === 'won' || opportunity?.stage === 'lost';
   const expired = !!quote.expiresOn && compareDateOnly(quote.expiresOn, ws.today) < 0;
   const totals = validation.totals;
 
@@ -112,6 +114,13 @@ function Editor({ quoteId }: { quoteId: string }) {
       void qc.invalidateQueries({ queryKey: publicationsKey(quote.id) });
     }
     return ok;
+  };
+
+  // D-43: an imported D-Tools quote is history; Revise makes the first ProTech OS version of it.
+  const revise = async () => {
+    const res = await run({ type: 'quote.duplicate', quoteId: quote.id });
+    toast.show({ kind: 'success', message: 'New ProTech OS version created from the D-Tools quote. Lines not in the catalog are marked.' });
+    if (res.selectedId) navigate(`/quotes/${res.selectedId}?tab=quoting`);
   };
 
   const createProposal = async () => {
@@ -146,6 +155,7 @@ function Editor({ quoteId }: { quoteId: string }) {
             </span>
             <QuoteStatusBadge status={quote.status} expired={expired} />
             {opportunity && <StageBadge stage={opportunity.stage} />}
+            {imported && <Badge tone="info">From D-Tools</Badge>}
           </div>
           <h1 className="qe-title">{draft.title}</h1>
           <div className="small muted">
@@ -173,7 +183,19 @@ function Editor({ quoteId }: { quoteId: string }) {
               Create proposal
             </Button>
           )}
-          {quote.status === 'accepted' && !project && !oppProject && (
+          {imported && (
+            <Button
+              variant="primary"
+              icon={<GitBranchPlus aria-hidden />}
+              pending={commandPending}
+              disabled={opportunity?.stage === 'won' || opportunity?.stage === 'lost'}
+              onClick={() => void revise()}
+              data-testid="button-revise-imported"
+            >
+              Revise
+            </Button>
+          )}
+          {quote.status === 'accepted' && !imported && !project && !oppProject && (
             <Button variant="primary" icon={<Trophy aria-hidden />} onClick={() => setDialog('win')}>
               Create project
             </Button>
@@ -192,8 +214,8 @@ function Editor({ quoteId }: { quoteId: string }) {
               { label: 'Save as template…', icon: <FileStack aria-hidden />, onSelect: () => setDialog('template') },
               { label: 'Ask a connected agent…', icon: <Bot aria-hidden />, onSelect: () => setDialog('agent'), disabled: quote.status !== 'open' },
               ...(quote.sourceTranscriptId ? [{ label: 'Open source transcript', icon: <Mic aria-hidden />, onSelect: () => navigate(`/studio/${quote.sourceTranscriptId}`) }] : []),
-              ...(quote.status === 'presented' ? [{ label: 'Mark declined…', icon: <ThumbsDown aria-hidden />, onSelect: () => setDialog('decline'), separatorBefore: true }] : []),
-              ...(quote.status === 'presented' || quote.status === 'declined'
+              ...(quote.status === 'presented' && !imported ? [{ label: 'Mark declined…', icon: <ThumbsDown aria-hidden />, onSelect: () => setDialog('decline'), separatorBefore: true }] : []),
+              ...((quote.status === 'presented' || quote.status === 'declined') && !imported
                 ? [{ label: 'Reopen for editing…', icon: <RotateCcw aria-hidden />, onSelect: () => setDialog('reopen'), disabled: opportunity?.stage === 'won' || opportunity?.stage === 'lost' }]
                 : []),
             ]}
@@ -202,7 +224,15 @@ function Editor({ quoteId }: { quoteId: string }) {
       </header>
 
       <ConsultationBanner quoteId={quote.id} />
-      {locked && (
+      {imported && (
+        <Banner kind="info" title={<span className="row" style={{ gap: 6 }}><Lock size={14} aria-hidden /> Imported from D-Tools</span>}>
+          This is a D-Tools quote kept as read-only history ({quote.status === 'accepted' ? 'accepted' : quote.status === 'declined' ? 'declined' : 'not accepted'} in D-Tools).
+          {opportunity?.stage === 'won' || opportunity?.stage === 'lost'
+            ? ' Its opportunity is closed; changes to a won job go through change orders.'
+            : ' Revise makes a new ProTech OS version you can edit, with each line on its catalog product; lines that are not in the catalog are marked for you to check.'}
+        </Banner>
+      )}
+      {locked && !imported && (
         <Banner kind="info" title={<span className="row" style={{ gap: 6 }}><Lock size={14} aria-hidden /> This proposal is locked</span>}>
           {quote.status === 'accepted'
             ? 'Accepted proposals cannot change. Create a new version for a revised offer, or use a project change order once a project exists.'

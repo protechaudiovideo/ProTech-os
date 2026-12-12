@@ -126,7 +126,8 @@ export async function writeQuote(env: WriteEnv, q: Quote, totals: QuoteTotals): 
     crew: q.crew ?? '',
     paymentTermsKey: q.paymentTermsKey ?? '',
   } satisfies QuoteContent);
-  await env.ctx.db
+  // A proposal imported from D-Tools (D-43, DTM-021) is read-only history: no path through here may change it.
+  const written = await env.ctx.db
     .prepare(
       `INSERT INTO quotes (id, tenant_id, opportunity_id, number, version, status, expires_on, content, total_cents, parent_quote_id,
          source_transcript_id, accepted_publication_id, acceptance_snapshot, rev, created_at, updated_at)
@@ -134,7 +135,8 @@ export async function writeQuote(env: WriteEnv, q: Quote, totals: QuoteTotals): 
        ON CONFLICT(id) DO UPDATE SET status = excluded.status, expires_on = excluded.expires_on, content = excluded.content,
          total_cents = excluded.total_cents, accepted_publication_id = excluded.accepted_publication_id,
          acceptance_snapshot = excluded.acceptance_snapshot, source_transcript_id = excluded.source_transcript_id,
-         rev = excluded.rev, updated_at = excluded.updated_at`,
+         rev = excluded.rev, updated_at = excluded.updated_at
+       WHERE quotes.source <> 'dtools'`,
     )
     .run({
       id: q.id,
@@ -154,7 +156,10 @@ export async function writeQuote(env: WriteEnv, q: Quote, totals: QuoteTotals): 
       created: q.createdAt,
       updated: env.now,
     });
+  if (written.changes === 0) throw conflict(IMPORTED_READ_ONLY, 'quote_imported');
 }
+
+export const IMPORTED_READ_ONLY = 'This proposal was imported from D-Tools and is kept as read-only history. Use Revise to make a new ProTech OS version.';
 
 /** Creates a new Open quote record on an open opportunity. Moves New/Discovery opportunities to Estimating. */
 export async function createQuoteRecord(

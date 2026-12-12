@@ -14,6 +14,7 @@ import { visibleCustomer } from './visible';
 import { addTimeline, TIMELINE_KINDS } from './timeline';
 import { seesMoney } from '@shared/lifecycle';
 import { registerCustomerHub } from './hub';
+import { canEditCatalog } from '../spine/catalog';
 
 /** A D-Tools job's price is a total: only for people who see scope prices (admins, Proposals, Account Balances). */
 const priceFor = (p: Parameters<typeof seesMoney>[0]) => <T extends { priceCents: number | null }>(row: T): T => (seesMoney(p) ? row : { ...row, priceCents: null });
@@ -274,11 +275,11 @@ export function crmRoutes(db: Db) {
     }
     const where = conds.length ? and(...conds) : undefined;
     const p = currentPrincipal(req);
-    const showCost = p.access.crm === 'manage';
+    const showCost = canEditCatalog(p);
     const items = await db.select().from(products).where(where).orderBy(asc(sql`lower(coalesce(${products.brand}, '') || ' ' || coalesce(${products.model}, ''))`)).limit(PAGE).offset((q.page - 1) * PAGE);
     const [{ total }] = (await db.select({ total: sql<number>`count(*)::int` }).from(products).where(where)) as [{ total: number }];
-    // Costs are visible only with Customers "manage" (Fieldline keeps cost and margin away from non-staff views too).
-    res.json({ items: items.map((i) => (showCost ? i : { ...i, unitCostCents: null })), total, page: q.page, pageSize: PAGE });
+    // Dealer costs only for people who may edit the catalog (Customers or Proposals manage); field roles never see them.
+    res.json({ items: items.map((i) => (showCost ? i : { ...i, unitCostCents: null })), total, page: q.page, pageSize: PAGE, canEdit: showCost });
   });
 
   // People who can be given leads and follow-ups.

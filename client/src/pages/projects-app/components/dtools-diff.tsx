@@ -46,6 +46,8 @@ export function DToolsDiffPanel({ projectId, linked }: { projectId: string; link
   const differences = report?.lines.filter((l) => l.kind !== "same") ?? [];
   // Plan 5.9: a list made from an accepted ProTech OS proposal is reconciled with the proposal, not D-Tools.
   const fromProposal = report?.trigger === "proposal";
+  // D-43: lists brought over by the D-Tools move-out wait for a person to check them before anything is ordered.
+  const moved = report?.trigger === "dtools_move";
   const source = fromProposal ? "Proposal" : "D-Tools";
   return (
     <div className="rounded-md border bg-card p-3 text-sm" data-testid="panel-dtools-diff">
@@ -58,7 +60,9 @@ export function DToolsDiffPanel({ projectId, linked }: { projectId: string; link
               <CheckCircle2 className="mr-1 h-3 w-3" /> Reconciled
             </Badge>
           ) : (
-            <Badge variant="secondary" className="bg-amber-500/15 text-amber-800 dark:text-amber-400" data-testid="badge-not-reconciled">{report.needsReview} to review</Badge>
+            <Badge variant="secondary" className="bg-amber-500/15 text-amber-800 dark:text-amber-400" data-testid="badge-not-reconciled">
+              {moved ? "Imported from D-Tools — not reconciled" : `${report.needsReview} to review`}
+            </Badge>
           )
         ) : (
           <span className="text-muted-foreground">Not compared yet</span>

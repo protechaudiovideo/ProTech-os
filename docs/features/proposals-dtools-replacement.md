@@ -72,6 +72,10 @@ Recorded offline approval (Fieldline's own **Record approval** + **Create projec
 
 `opportunities.core_project_id` (the draft job), `publications.shared_at`/`shared_by`, publication event kind `signed_acceptance`, `signature_requests` (one Sign document per shared copy), `job_handoffs` (what acceptance made, with the frozen milestones), `change_order_links` (lifecycle change order → proposal). Proposal content gains `crew`, `paymentTermsKey` and per-line `ruleKey`, `msrpCents` (all defaulted, so existing proposals, documents and fingerprints are unchanged).
 
+## D-Tools history (D-43)
+
+The D-Tools move-out ([dtools-move.md](dtools-move.md)) brings D-Tools opportunities and quotes into Proposals: opportunities for the CRM customer's one Proposals client, and quotes as **read-only history** marked "From D-Tools" (no editing, sharing, signing, job, project or milestones; DTM-021). **Revise** on one makes a new ProTech OS version with its lines on catalog products (DTM-025). Accepted D-Tools quotes link to their job but never run the hand-off above (DTM-024).
+
 ## Notes and decisions made for Ben
 
 - **Mobilization is the invisible labor for now.** Notion lists "mobilization 13%" and "invisible labor ~13%"; applying both would double-charge. Mobilization (13% of labor, including trash removal) is a visible line; the separate invisible-labor percentage starts at 0 (Admin → Business rules → Proposal pricing to change).
