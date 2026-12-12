@@ -29,7 +29,7 @@ async function runNow(page: Page, site: string) {
 
 async function refreshAll(page: Page) {
   await page.getByTestId('button-refresh-all').click();
-  await expect(page.getByTestId('button-refresh-all')).toHaveText(/Refresh All/, { timeout: 60_000 });
+  await expect(page.getByTestId('button-refresh-all')).toHaveText(/Refresh all/i, { timeout: 60_000 });
 }
 
 test.describe.configure({ timeout: 120_000 });
@@ -55,7 +55,7 @@ test('dashboard: Refresh All reads the three sites; total, cards, credit memos (
   await expect(page.getByTestId('text-loaded-count')).toHaveText('3 of 3 accounts loaded');
   await expect(page.getByTestId('text-last-updated')).toContainText('Last updated: less than a minute ago');
   // BAL-003: Origin's credit memos, applied before the card.
-  await expect(page.getByTestId('memos-origin')).toContainText('Credit Memos (3)');
+  await expect(page.getByTestId('memos-origin')).toContainText('Credit memos (3)');
   await expect(page.getByTestId('memos-origin')).toContainText('#70001');
   await expect(page.getByTestId('memos-origin')).toContainText('Applied before your card is charged.');
   await expect(page.getByTestId('link-invoices-snapav')).toHaveText(/View invoices \(4 open\)/);

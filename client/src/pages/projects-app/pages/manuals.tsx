@@ -326,7 +326,7 @@ export default function Manuals() {
   return (
     <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight" data-testid="text-page-title">Product Manuals</h1>
+        <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">Product Manuals</h1>
         <p className="text-muted-foreground mt-1">
           Upload product manuals and PDFs. They will be automatically matched to items when projects are created or imported.
         </p>

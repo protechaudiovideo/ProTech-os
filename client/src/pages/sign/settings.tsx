@@ -59,7 +59,7 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-3xl">
-      <PageHeader eyebrow="Settings" title="How documents go out" />
+      <PageHeader title="Settings" description="How documents go out: sender, reminders, expiry and branding." />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading || !f ? <div className="space-y-4"><Skeleton className="h-32" /><Skeleton className="h-72" /></div> : (
         <div className="space-y-12">
           <section className="rounded-xl border bg-card px-6">

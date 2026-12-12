@@ -220,7 +220,7 @@ function Editor({ quoteId }: { quoteId: string }) {
             </Button>
           }
         >
-          Another tab or a connected agent saved a newer version while you were editing. Your unsaved draft is still shown, but saving it would overwrite reviewed changes, so Fieldline will refuse. Copy anything you need, then load the latest version and re-apply your edits.
+          Another tab or a connected agent saved a newer version while you were editing. Your unsaved draft is still shown, but saving it would overwrite reviewed changes, so ProTech OS will refuse. Copy anything you need, then load the latest version and re-apply your edits.
         </Banner>
       )}
       {!!saveError && !conflict && (
@@ -563,7 +563,7 @@ function AgentHandoffDialog({
       }}
       wide
       title="Ask a connected agent to change this proposal"
-      description="Fieldline prepares an instruction for an external agent you have connected through MCP (for example Claude Code or Codex). Nothing is changed until that agent saves a draft, which you then review here."
+      description="ProTech OS prepares an instruction for an external agent you have connected through MCP (for example Claude Code or Codex). Nothing is changed until that agent saves a draft, which you then review here."
       footer={
         <>
           <Button onClick={() => onOpenChange(false)}>Close</Button>

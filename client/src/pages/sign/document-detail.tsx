@@ -90,7 +90,7 @@ function DocumentView({ doc }: { doc: Document }) {
       <div className="mb-8 flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3"><StatusBadge status={doc.status} />{doc.expiresAt && active && <span className="text-xs text-muted-foreground">Expires {fmtDate(doc.expiresAt)}</span>}</div>
-          <h1 className="mt-3 font-display text-4xl leading-tight md:text-5xl" data-testid="text-document-title">{doc.title}</h1>
+          <h1 className="mt-3 font-heading text-2xl font-semibold tracking-tight" data-testid="text-document-title">{doc.title}</h1>
           <p className="mt-2 text-sm text-muted-foreground">Sent {fmtDate(doc.sentAt)} · {doc.pageCount} pages{doc.completedAt && ` · Completed ${fmtDate(doc.completedAt)}`}</p>
         </div>
         {/* Buttons stay on one line: ProTech's title font is wider than Sign's and the title may wrap (side-by-side check). */}

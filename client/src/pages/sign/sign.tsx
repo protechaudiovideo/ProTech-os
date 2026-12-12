@@ -9,7 +9,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { BrandMark } from "@/pages/sign/components/brand";
 import { PdfPages } from "@/pages/sign/components/pdf-pages";
 import { SignatureDialog } from "@/pages/sign/components/signature-dialog";
 import { FIELD_LABELS, errorMessage, errorStatus } from "@/pages/sign/lib/helpers";
@@ -18,7 +17,7 @@ import { cn } from "@/lib/utils";
 function Frame({ business, children }: { business?: string; children: React.ReactNode }) {
   return (
     <div className="min-h-[100dvh] bg-background">
-      <header className="border-b bg-card"><div className="mx-auto flex max-w-5xl items-center gap-3 px-5 py-4"><BrandMark className="h-7 w-7" /><span className="text-sm font-medium">{business || "ProTech Audio & Video"}</span><span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" />Private signing link</span></div></header>
+      <header className="border-b bg-card"><div className="mx-auto flex max-w-5xl items-center gap-3 px-5 py-4"><img src="/favicon.png" alt="" className="h-7 w-7 rounded" /><span className="text-sm font-medium">{business || "ProTech Audio & Video"}</span><span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" />Private signing link</span></div></header>
       {children}
     </div>
   );
@@ -29,7 +28,7 @@ function Notice({ icon, title, body, business }: { icon: React.ReactNode; title:
     <Frame business={business}>
       <div className="mx-auto max-w-lg px-6 py-24 text-center" data-testid="signing-notice">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-secondary">{icon}</div>
-        <h1 className="mt-6 font-display text-4xl">{title}</h1>
+        <h1 className="mt-6 font-heading text-2xl font-semibold tracking-tight">{title}</h1>
         <p className="mt-3 text-muted-foreground">{body}</p>
       </div>
     </Frame>
@@ -110,8 +109,8 @@ export default function SignPage() {
     <Frame business={s.businessName}>
       <div className="mx-auto max-w-5xl px-5 pb-72 pt-8">
         <div className="mb-8">
-          <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-primary">For {s.recipient.name}</div>
-          <h1 className="mt-2 font-display text-4xl leading-tight md:text-5xl" data-testid="text-signing-title">{s.title}</h1>
+          <div className="text-sm font-medium text-primary">For {s.recipient.name}</div>
+          <h1 className="mt-1 font-heading text-2xl font-semibold tracking-tight md:text-3xl" data-testid="text-signing-title">{s.title}</h1>
           {s.message && <p className="mt-4 max-w-2xl whitespace-pre-line rounded-lg border-l-2 border-primary bg-card px-4 py-3 text-[15px] text-muted-foreground">{s.message}</p>}
           <p className="mt-4 text-sm text-muted-foreground">Review the document and complete the highlighted fields. Nothing is submitted until you choose <strong className="text-foreground">Finish Signing</strong>.</p>
         </div>

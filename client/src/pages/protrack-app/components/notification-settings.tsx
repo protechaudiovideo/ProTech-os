@@ -134,7 +134,7 @@ export function NotificationSettings() {
 
         {isEnabled && (
           <div className="border-t pt-4 space-y-3">
-            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">
+            <p className="text-xs text-muted-foreground font-medium">
               Notification Types
             </p>
             {notificationTypes.map((type) => {

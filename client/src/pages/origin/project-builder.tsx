@@ -55,7 +55,7 @@ function QuasarField({ label, children, className = "" }: { label: string; child
       onBlur={() => setFocused(false)}
     >
       <span
-        className="text-[10px] uppercase tracking-wider leading-none mb-0.5 block"
+        className="text-xs leading-none mb-0.5 block"
         style={{ color: focused ? "hsl(var(--primary))" : "hsl(var(--muted-foreground)/0.9)" }}
       >
         {label}
@@ -125,7 +125,7 @@ function QuasarSelect({
         }}
       >
         <span
-          className="text-[10px] uppercase tracking-wider leading-none mb-0.5 block"
+          className="text-xs leading-none mb-0.5 block"
           style={{ color: open ? "hsl(var(--primary))" : "hsl(var(--muted-foreground)/0.9)" }}
         >
           {label}
@@ -318,7 +318,7 @@ function SaveConfigModal({
         </div>
         <div className="p-4 space-y-4">
           <div>
-            <label className="text-[12px] text-[hsl(var(--muted-foreground))] uppercase tracking-wider font-medium block mb-1.5">Configuration Name</label>
+            <label className="text-[12px] text-[hsl(var(--muted-foreground))] font-medium block mb-1.5">Configuration Name</label>
             <input
               value={name}
               onChange={(e) => { setName(e.target.value); setOverwriteId(null); }}
@@ -332,7 +332,7 @@ function SaveConfigModal({
 
           {existingConfigs.length > 0 && (
             <div>
-              <label className="text-[12px] text-[hsl(var(--muted-foreground))] uppercase tracking-wider font-medium block mb-1.5">Or overwrite existing</label>
+              <label className="text-[12px] text-[hsl(var(--muted-foreground))] font-medium block mb-1.5">Or overwrite existing</label>
               <div className="space-y-1 max-h-40 overflow-y-auto">
                 {existingConfigs.map(c => (
                   <button
@@ -846,7 +846,7 @@ export default function ProjectBuilder() {
               type="button"
               onClick={() => appendZone({ name: `Zone ${zoneFields.length + 1}`, speakerGroups: [{ speakerId: "", quantity: 2, impedanceMode: "lowZ" }] })}
               data-testid="button-add-zone"
-              className="w-full flex items-center justify-center gap-2 rounded text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--o-field))] transition-colors uppercase font-normal text-[12px] tracking-wide"
+              className="w-full flex items-center justify-center gap-2 rounded text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--o-field))] transition-colors font-normal text-[12px]"
               style={{ border: "1px dashed hsl(var(--foreground)/0.1)", minHeight: 42 }}
             >
               <Plus className="w-3.5 h-3.5" /> Add Zone
@@ -855,7 +855,7 @@ export default function ProjectBuilder() {
             <button
               type="submit"
               disabled={isPending}
-              className="w-full flex items-center justify-center gap-2 rounded text-[hsl(var(--primary-foreground))] uppercase font-semibold text-[13px] tracking-wide transition-colors disabled:opacity-30"
+              className="w-full flex items-center justify-center gap-2 rounded text-[hsl(var(--primary-foreground))] font-semibold text-[13px] transition-colors disabled:opacity-30"
               style={{ background: "hsl(var(--primary))", minHeight: 44 }}
               data-testid="button-generate-rack"
             >
@@ -873,7 +873,7 @@ export default function ProjectBuilder() {
               className="flex flex-col items-center justify-center text-[hsl(var(--muted-foreground)/0.7)] rounded"
               style={{ border: "1px dashed hsl(var(--foreground)/0.12)", minHeight: 400 }}
             >
-              <p className="text-[13px] uppercase tracking-wider font-medium">Rack Preview</p>
+              <p className="text-[13px] font-medium">Rack Preview</p>
               <p className="text-[12px] mt-1 text-[hsl(var(--muted-foreground)/0.45)]">Configure zones, then generate.</p>
             </div>
           ) : (
@@ -1053,7 +1053,7 @@ export default function ProjectBuilder() {
 
                       {rackAmp.calculationBreakdown && (
                         <div className="space-y-1.5 p-2.5 rounded" style={{ background: "hsl(var(--o-inset))", border: "1px solid hsl(var(--foreground)/0.05)" }}>
-                          <span className="text-[10px] font-normal uppercase tracking-wider text-[hsl(var(--muted-foreground)/0.9)] block mb-1">
+                          <span className="text-xs font-normal text-[hsl(var(--muted-foreground)/0.9)] block mb-1">
                             Details
                           </span>
                           <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-[12px]">
@@ -1378,7 +1378,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
               )}
 
               <div className="w-[76px] sm:w-[90px] shrink-0 flex flex-col">
-                <span className="text-[10px] uppercase tracking-wider leading-none mb-1.5 block" style={{ color: "hsl(var(--muted-foreground)/0.9)" }}>Mode</span>
+                <span className="text-xs leading-none mb-1.5 block" style={{ color: "hsl(var(--muted-foreground)/0.9)" }}>Mode</span>
                 <div className="flex h-[34px] rounded overflow-hidden" style={{ border: "1px solid hsl(var(--foreground)/0.08)" }}>
                   <button
                     type="button"
@@ -1435,7 +1435,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
         type="button"
         onClick={() => append({ speakerId: "", quantity: 1, impedanceMode: "lowZ", tapWattage: null, tapVoltage: null })}
         data-testid={`button-add-speakers-${zIndex}`}
-        className="text-[13px] font-medium text-[hsl(var(--primary))] hover:text-[hsl(var(--foreground))] flex items-center gap-1.5 uppercase tracking-wide transition-colors py-1"
+        className="text-[13px] font-medium text-[hsl(var(--primary))] hover:text-[hsl(var(--foreground))] flex items-center gap-1.5 transition-colors py-1"
       >
         <Plus className="w-3.5 h-3.5" /> Add Speakers
       </button>

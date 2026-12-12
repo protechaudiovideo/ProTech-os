@@ -1,24 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  BookOpen,
-  Building2,
-  Calculator,
-  CreditCard,
-  FileText,
-  FolderKanban,
-  LayoutDashboard,
-  Library,
-  Menu as MenuIcon,
-  Mic,
-  Plug,
-  Search,
-  Settings,
-  Target,
-  Users,
-  Waypoints,
-} from 'lucide-react';
+import { BookOpen, Calculator, CreditCard, FileText, FolderKanban, LayoutDashboard, Library, Mic, Plug, Plus, Search, Settings, Target, Users } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { ModuleTabs, type ModuleTab, type TabLinkComponent } from '@/components/page-chrome';
 import { apiFetch } from '../lib/api';
 import { useWorkspace } from '../lib/workspace';
 import { CommandPalette } from './CommandPalette';
@@ -36,40 +20,25 @@ export function useAuthState() {
   return useQuery({ queryKey: ['auth'], queryFn: () => apiFetch<AuthState>('/api/auth/state'), staleTime: 60_000 });
 }
 
-const NAV = [
-  {
-    label: 'Work',
-    items: [
-      { to: '/studio', label: 'Proposal Studio', icon: Mic },
-      { to: '/overview', label: 'Overview', icon: LayoutDashboard },
-      { to: '/opportunities', label: 'Opportunities', icon: Target },
-      { to: '/quotes', label: 'Proposals', icon: FileText },
-      { to: '/projects', label: 'Projects', icon: FolderKanban },
-      { to: '/clients', label: 'Clients', icon: Users },
-    ],
-  },
-  {
-    label: 'Library',
-    items: [
-      { to: '/catalog', label: 'Catalog', icon: BookOpen },
-      { to: '/library', label: 'Rates, payments & plans', icon: Library },
-    ],
-  },
-  {
-    label: 'Money',
-    items: [
-      { to: '/payments', label: 'Payments', icon: CreditCard },
-      { to: '/accounting', label: 'Accounting', icon: Calculator },
-    ],
-  },
-  {
-    label: 'Connect',
-    items: [
-      { to: '/agents', label: 'Agent connections', icon: Plug },
-      { to: '/settings', label: 'Settings', icon: Settings },
-    ],
-  },
+// Fieldline's second sidebar (Work / Library / Money / Connect) became the shared ProTech OS module tabs (plan
+// 5.11): the everyday pages are tabs; the library, money and connection pages sit in the "More" menu, grouped.
+const TABS: ModuleTab[] = [
+  { href: '/overview', label: 'Overview', icon: LayoutDashboard },
+  { href: '/studio', label: 'Studio', icon: Mic },
+  { href: '/opportunities', label: 'Opportunities', icon: Target },
+  { href: '/quotes', label: 'Proposals', icon: FileText },
+  { href: '/projects', label: 'Projects', icon: FolderKanban },
+  { href: '/clients', label: 'Clients', icon: Users },
+  { href: '/catalog', label: 'Catalog', icon: BookOpen },
 ];
+const MORE: ModuleTab[] = [
+  { href: '/library', label: 'Rates, payments & plans', icon: Library, group: 'Library' },
+  { href: '/payments', label: 'Payments', icon: CreditCard, group: 'Money' },
+  { href: '/accounting', label: 'Accounting', icon: Calculator, group: 'Money' },
+  { href: '/agents', label: 'Agent connections', icon: Plug, group: 'Connect' },
+  { href: '/settings', label: 'Settings', icon: Settings, group: 'Connect' },
+];
+const RouterTabLink: TabLinkComponent = ({ href, ...rest }) => <RouterLink to={href} {...rest} />;
 
 /** Fieldline's legacy hash routes (/#quotes/{id}, /#projects/{id}, /#assistant, /#dashboard) → their paths. */
 export function legacyHashPath(hash: string): string | null {
@@ -109,7 +78,6 @@ export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [navOpen, setNavOpen] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -121,65 +89,27 @@ export function AppShell() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  useEffect(() => setNavOpen(false), [location.pathname]);
-
-  const counts: Record<string, number | undefined> = ws.data
-    ? {
-        '/quotes': ws.data.quotes.filter((q) => q.status === 'open' || q.status === 'presented').length,
-        '/projects': ws.data.projects.filter((p) => p.status !== 'complete').length,
-        '/opportunities': ws.data.opportunities.filter((o) => o.stage !== 'won' && o.stage !== 'lost').length,
-      }
-    : {};
 
   return (
     <>
       <a href="#main" className="skip-link">
         Skip to content
       </a>
-      <div className="shell">
-        {navOpen && <div className="sidebar-scrim" onClick={() => setNavOpen(false)} aria-hidden />}
-        <nav className={`sidebar ${navOpen ? 'open' : ''}`} aria-label="Primary">
-          <NavLink to="/overview" className="brand">
-            <span className="brand-mark" aria-hidden>
-              <Waypoints size={17} />
-            </span>
-            <span>
-              <span className="brand-name">Proposals</span>
-              <div className="brand-org truncate" style={{ maxWidth: 170 }}>
-                {ws.data?.company.name ?? ' '}
-              </div>
-            </span>
-          </NavLink>
-          {NAV.map((g) => (
-            <div key={g.label} className="nav-group">
-              <div className="nav-group-label">{g.label}</div>
-              {g.items.map((it) => (
-                <NavLink key={it.to} to={it.to} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-                  <it.icon aria-hidden />
-                  <span>{it.label}</span>
-                  {counts[it.to] ? <span className="nav-count">{counts[it.to]}</span> : null}
-                </NavLink>
-              ))}
-            </div>
-          ))}
-          {ws.data?.sampleData && (
-            <div className="sidebar-foot stack" style={{ gap: 8 }}>
-              <TestBadge>Fictional sample data</TestBadge>
-            </div>
-          )}
-        </nav>
-        <div className="main-col">
-          <header className="topbar">
-            <Button className="mobile-nav" variant="ghost" iconOnly aria-label="Open navigation" onClick={() => setNavOpen(true)} icon={<MenuIcon aria-hidden />} />
-            <button type="button" className="search-trigger" onClick={() => setPaletteOpen(true)} aria-label="Search (Command K)">
-              <Search aria-hidden />
-              <span className="truncate">Search proposals, clients, products…</span>
-              <kbd>⌘K</kbd>
-            </button>
-            <div className="grow" />
+      <ModuleTabs
+        className="mb-0 bg-background px-2 sm:px-4"
+        label="Proposals sections"
+        tabs={TABS}
+        more={MORE}
+        moreLabel="More"
+        location={location.pathname}
+        linkComponent={RouterTabLink}
+        end={
+          <div className="fl-tab-actions">
+            {ws.data?.sampleData && <TestBadge>Fictional sample data</TestBadge>}
+            <Button variant="ghost" size="s" iconOnly aria-label="Search (Command K)" title="Search proposals (Ctrl/Cmd K)" onClick={() => setPaletteOpen(true)} icon={<Search aria-hidden />} />
             <Menu
               trigger={
-                <Button variant="primary" size="s" icon={<Building2 aria-hidden />}>
+                <Button variant="primary" size="s" icon={<Plus aria-hidden />}>
                   New
                 </Button>
               }
@@ -190,7 +120,11 @@ export function AppShell() {
                 { label: 'Import call transcript', icon: <Mic aria-hidden />, onSelect: () => navigate('/studio?import=1'), separatorBefore: true },
               ]}
             />
-          </header>
+          </div>
+        }
+      />
+      <div className="shell">
+        <div className="main-col">
           <main id="main" className="main" tabIndex={-1}>
             {ws.isLoading ? (
               <Loading rows={5} />

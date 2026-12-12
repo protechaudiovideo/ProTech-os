@@ -450,7 +450,7 @@ export default function AdminUsers() {
     <div className="p-4 md:p-6 space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-2xl font-semibold">Users</h1>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">Users</h1>
           <p className="text-muted-foreground text-sm mt-1">
             Manage employees and tracking-only subcontractors
           </p>

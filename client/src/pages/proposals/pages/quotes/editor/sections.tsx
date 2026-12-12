@@ -155,7 +155,7 @@ export function OverviewSection({
             {(p) => <PercentInput {...p} bps={draft.laborTaxBps} maxBps={LIMITS.taxBpsMax} disabled={disabled} onCommit={(v) => setDraft((d) => ({ ...d, laborTaxBps: v }))} />}
           </Field>
         </div>
-        <p className="xs muted">Tax rates and taxability are what you enter; Fieldline does not determine tax jurisdictions or legal treatment.</p>
+        <p className="xs muted">Tax rates and taxability are what you enter; ProTech OS does not determine tax jurisdictions or legal treatment.</p>
         <AdjustmentsEditor adjustments={draft.adjustments} disabled={disabled} onChange={(adjustments) => setDraft((d) => ({ ...d, adjustments }))} />
       </div>
 

@@ -12,6 +12,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, post } from '@/lib/api';
 import { PageHeader } from '../main';
 import { DataMoveFiles } from './datamove-files';
+import { AdminNav } from './nav';
 
 type CheckStatus = 'pass' | 'warn' | 'fail';
 interface Step { key: string; label: string; status: string; rowsRead: number; rowsWritten: number; rowsReplaced: number; rowsSkipped: number; skipped: Record<string, number>; error: string | null }
@@ -57,6 +58,8 @@ export function DataMovePage() {
   }, [active, qc]);
   const what = data?.kind === 'final' ? 'final copy' : 'rehearsal';
   return (
+    <>
+    <AdminNav />
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Data move"
@@ -80,6 +83,7 @@ export function DataMovePage() {
       </div>
       <DataMoveFiles />
     </div>
+    </>
   );
 }
 

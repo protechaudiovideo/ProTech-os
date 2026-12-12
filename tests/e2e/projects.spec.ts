@@ -45,9 +45,10 @@ test('a project manager creates a project and adds equipment', async ({ page }, 
   await expect(page.getByRole('row', { name: /E2E Sonos Amp/ }).or(page.getByText('E2E Sonos Amp').filter({ visible: true })).first()).toBeVisible();
   await page.screenshot({ path: info.outputPath('projects-detail.png'), fullPage: true });
 
-  for (const tab of ['nav-settings', 'nav-projects']) {
-    await page.getByTestId(tab).click();
-  }
+  // Plan 5.11: Settings, D-Tools sync and the audit log sit in the "Settings" menu at the end of the tabs.
+  await page.getByTestId('tab-more').click();
+  await page.getByTestId('nav-settings').click();
+  await page.getByTestId('nav-projects').click();
   await expect(page).toHaveURL(/\/jobs\/?$/);
   expect(errors.filter((e) => !/favicon|ResizeObserver/.test(e))).toEqual([]);
 });
@@ -419,7 +420,12 @@ test('PRJ-109: Reports show the total cost of a project without Returned rows', 
 test('PRJ-087/113: section tabs replace the app sidebar (no links to the Replit apps); D-Tools says it is not configured', async ({ page }) => {
   await login(page, 'pm@e2e.test');
   await page.goto('/jobs');
-  for (const tab of ['nav-projects', 'nav-reports', 'nav-product-manuals', 'nav-d-tools-sync', 'nav-settings', 'nav-audit-log']) {
+  for (const tab of ['nav-projects', 'nav-reports', 'nav-product-manuals']) {
+    await expect(page.getByTestId(tab), tab).toBeVisible();
+  }
+  // Plan 5.11: the admin pages are grouped in the "Settings" menu instead of being top-level tabs.
+  await page.getByTestId('tab-more').click();
+  for (const tab of ['nav-d-tools-sync', 'nav-settings', 'nav-audit-log']) {
     await expect(page.getByTestId(tab), tab).toBeVisible();
   }
   await expect(page.locator('a[href*="replit.app"]')).toHaveCount(0);

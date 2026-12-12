@@ -57,7 +57,7 @@ export default function SmsLogsPage() {
             </Button>
           </Link>
           <div>
-            <h1 className="text-2xl font-semibold">Inbound SMS Logs</h1>
+            <h1 className="font-heading text-2xl font-semibold tracking-tight">Inbound SMS Logs</h1>
             <p className="text-sm text-muted-foreground">View processed and rejected SMS messages</p>
           </div>
         </div>

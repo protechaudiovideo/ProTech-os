@@ -6,6 +6,7 @@ import './styles/protech.css';
 import './styles/base.css';
 import './styles/components.css';
 import './styles/layout.css';
+import './styles/protech-last.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
 import { createBrowserRouter } from 'react-router';

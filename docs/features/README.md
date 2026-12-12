@@ -22,6 +22,7 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Customers (new, Phase 2) | [crm.md](crm.md) | CRM | 21 | 10 | 0 |
 | Platform spine (new, Phase 7) | [platform-spine.md](platform-spine.md) | SPN | 32 | 5 | 0 |
 | Integrations (new, plan 5.12) | [integrations.md](integrations.md) | INTG | 32 | 1 | 3 |
-| **Total** | | | **1,079** | | **120** |
+| One look across ProTech OS (plan 5.11) | [design-system.md](design-system.md) | UI | 20 | – | 0 |
+| **Total** | | | **1,099** | | **120** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.

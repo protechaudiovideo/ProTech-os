@@ -101,7 +101,9 @@ test('INV-008/009: an admin sets a 30-second lock; unlocking enables editing wit
     expect((await saved).status()).toBe(200);
 
     // Move inside the app (a reload would start from the default 90 s again).
-    await page.getByTestId(`nav-location-${warehouse.id}`).click();
+    // Plan 5.11: the locations are on the Inventory tab (the app's second sidebar became tabs).
+    await page.getByTestId('nav-inventory').click();
+    await page.getByTestId(`card-location-${warehouse.id}`).first().click();
     await page.getByTestId(`text-folder-card-name-${folder.id}`).click();
     await expect(page.getByTestId('text-folder-name')).toHaveText(folder.name);
     const qty = page.getByTestId(`text-qty-${item!.id}`);

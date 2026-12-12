@@ -2,8 +2,9 @@
    the rest of ProTech OS. Changes: ProTech OS fonts (Poppins for display and body, the system monospace for labels)
    instead of Bricolage Grotesque / DM Sans / JetBrains Mono from Google Fonts; the grain overlay is drawn inside the
    dashboard instead of over the whole window. Colours are the app's (already ProTech's blues). */
-.mc-root {
+.mc-root:not(.mc-in-app) {
   --tv-bg: #050505; --tv-heading: #2BA5F7; --tv-secondary: #4362AC; --tv-muted: #90908F; --tv-text: #F2F1EC;
+  --tv-soft: #6f8ad0; --tv-ink: #050505; --tv-warn: #F5B94A; --tv-danger: #ff6b5e; --tv-fill: #4362AC; --tv-fill-ink: #F2F1EC;
   --background: 0 0% 2%; --foreground: 48 14% 94%;
   --border: 224 20% 16%; --card: 222 24% 6%; --card-foreground: 48 14% 94%; --card-border: 224 22% 15%;
   --popover: 222 24% 7%; --popover-foreground: 48 14% 94%;
@@ -14,9 +15,11 @@
   --destructive: 2 74% 52%; --destructive-foreground: 48 14% 96%;
   --input: 224 18% 24%; --ring: 204 93% 57%;
   --chart-1: 204 93% 57%; --chart-2: 224 44% 47%; --chart-3: 158 62% 48%; --chart-4: 38 92% 58%; --chart-5: 60 0% 56%;
+  color-scheme: dark;
+}
+.mc-root {
   --mc-font-display: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --mc-font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
-  color-scheme: dark;
   background: var(--tv-bg);
   color: var(--tv-text);
   font-family: var(--mc-font-display);
@@ -24,8 +27,31 @@
   position: relative;
   isolation: isolate;
 }
+/* Inside the ProTech OS shell (plan 5.11): the inbox uses the shell's own tokens, light or dark, and its type style
+   (sentence-case labels, semibold titles); the TV and device-link screen keep the dark TV look above. */
+.mc-root.mc-in-app {
+  --tv-bg: hsl(var(--background)); --tv-text: hsl(var(--foreground)); --tv-heading: hsl(var(--primary));
+  --tv-secondary: hsl(var(--border)); --tv-muted: hsl(var(--muted-foreground)); --tv-soft: hsl(var(--primary));
+  --tv-ink: hsl(var(--primary-foreground)); --tv-warn: hsl(32 88% 45%); --tv-danger: hsl(var(--destructive));
+  --tv-fill: hsl(var(--primary)); --tv-fill-ink: hsl(var(--primary-foreground));
+}
+.dark .mc-root.mc-in-app { --tv-warn: #F5B94A; --tv-danger: #ff6b5e; }
+.mc-root.mc-in-app .tv-label { text-transform: none; letter-spacing: 0; font-family: var(--app-font-sans); font-weight: 600; }
+.mc-root.mc-in-app .font-extrabold { font-weight: 600; }
+/* The page's one title ("Mission Control / name") reads as a title in the shell, not a TV label. */
+.mc-root.mc-in-app header h1.tv-label { font-family: var(--app-font-heading); font-size: 20px; color: hsl(var(--foreground)); letter-spacing: -0.01em; }
+.mc-root.mc-in-app .tv-title { font-size: 18px; }
+.mc-root.mc-in-app .tv-qtext { font-size: 16px; }
+.mc-root.mc-in-app .tv-clock { font-size: 18px; }
+@media (min-width: 1024px) {
+  .mc-root.mc-in-app .tv-title { font-size: clamp(17px, 1.3vw, 24px); }
+  .mc-root.mc-in-app .tv-qtext { font-size: clamp(15px, 1.05vw, 19px); }
+  .mc-root.mc-in-app .tv-label { font-size: 13px; }
+  .mc-root.mc-in-app .tv-clock { font-size: 18px; }
+}
 /* In the base layer, as in the app, so border colour utilities (the P1–P7 badges) still win. */
 @layer base { .mc-root * { border-color: hsl(var(--border)); } }
+/* The TV's indigo hairlines; in the shell they use the shell's border colour. */
 .mc-root:fullscreen { overflow-y: auto; }
 
 .mc-root .font-display { font-family: var(--mc-font-display); letter-spacing: -0.02em; }
@@ -64,7 +90,7 @@
 @media (min-width: 1024px) and (max-height: 899px) {
   .mc-root .tv-tasks > li:nth-child(n+6) { display: none; }
 }
-.mc-root .tv-scroll { scrollbar-width: thin; scrollbar-color: #4362AC transparent; }
+.mc-root .tv-scroll { scrollbar-width: thin; scrollbar-color: var(--tv-secondary) transparent; }
 .mc-root.tv-grain::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 50; opacity: .035;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 /* 16 px text in inputs so phones do not zoom (MC-024). */

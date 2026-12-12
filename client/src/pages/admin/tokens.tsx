@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, post } from '@/lib/api';
 import { getModule } from '@shared/modules';
 import { PageHeader } from '../main';
+import { AdminNav } from './nav';
 
 interface TokenRow { id: string; name: string; tokenPrefix: string; scopes: string[]; userName: string; expiresAt: string | null; lastUsedAt: string | null; revokedAt: string | null }
 
@@ -24,6 +25,8 @@ export function TokensPage() {
   const [shown, setShown] = useState<string | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['/api/admin/tokens'] });
   return (
+    <>
+    <AdminNav />
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Bot tokens"
@@ -57,6 +60,7 @@ export function TokensPage() {
       {creating && <NewTokenDialog scopes={data?.availableScopes ?? []} onClose={() => setCreating(false)} onCreated={(t) => { setShown(t); refresh(); }} />}
       <ShowTokenDialog token={shown} onClose={() => setShown(null)} />
     </div>
+    </>
   );
 }
 

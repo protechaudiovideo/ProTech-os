@@ -116,7 +116,7 @@ export default function Reports() {
       <div className="p-6 max-w-7xl mx-auto space-y-6 min-w-0">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h1 className="text-3xl font-semibold tracking-tight" data-testid="text-page-title">
+            <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">
               Reports
             </h1>
             <p className="text-muted-foreground">

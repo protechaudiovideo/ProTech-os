@@ -133,7 +133,7 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
             <h2 id="pay-invoices-title" className="text-xl font-bold text-foreground">Pay invoices</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {site.name}
-              {forceDryRun && <span className="ml-2 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-amber-700 dark:text-amber-400" data-testid="badge-dry-run">Dry run</span>}
+              {forceDryRun && <span className="ml-2 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-400 font-medium" data-testid="badge-dry-run">Dry run</span>}
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={submitting} className="text-muted-foreground transition-colors hover:text-foreground" aria-label="Close" data-testid="pay-dialog-close">
@@ -149,16 +149,16 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
           )}
 
           <section>
-            <h3 className="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Invoices ({selectedNumbers.length} selected)</h3>
+            <h3 className="mb-1 text-sm font-semibold text-muted-foreground">Invoices ({selectedNumbers.length} selected)</h3>
             <p className="mb-3 text-xs text-muted-foreground">Pre-selected: every open invoice due through the 15th of next month.</p>
             <div className="overflow-hidden rounded-lg border border-border/50">
               <table className="w-full text-sm">
                 <thead className="border-b border-border/50 bg-muted/30">
                   <tr>
                     <th className="w-10 px-3 py-2 text-left" />
-                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Invoice #</th>
-                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Due</th>
-                    <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">Balance</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground">Invoice #</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground">Due</th>
+                    <th className="px-3 py-2 text-right text-xs font-semibold text-muted-foreground">Balance</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -179,11 +179,11 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
                         </td>
                         <td className="px-3 py-2 font-mono text-foreground">
                           {inv.invoiceNumber}
-                          {isBlocked && <span className="ml-2 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-amber-700 dark:text-amber-400" data-testid={`blocked-${inv.invoiceNumber}`}>Payment unconfirmed — refresh first</span>}
+                          {isBlocked && <span className="ml-2 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-400 font-medium" data-testid={`blocked-${inv.invoiceNumber}`}>Payment unconfirmed — refresh first</span>}
                         </td>
                         <td className={cn('px-3 py-2 text-xs', overdue ? 'font-medium text-destructive' : 'text-muted-foreground')}>
                           {inv.dueDate ?? '—'}
-                          {overdue && <span className="ml-2 inline-block rounded bg-destructive/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-destructive">Past due</span>}
+                          {overdue && <span className="ml-2 inline-block rounded bg-destructive/15 px-1.5 py-0.5 text-xs text-destructive font-medium">Past due</span>}
                         </td>
                         <td className="px-3 py-2 text-right font-mono tabular-nums text-foreground">{formatCentsOrDash(inv.balanceCents)}</td>
                       </tr>
@@ -234,7 +234,7 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
 
           {!creditCoversAll && (
             <section>
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Pay with</h3>
+              <h3 className="mb-3 text-sm font-semibold text-muted-foreground">Pay with</h3>
               {site.id === 'origin' && creditAppliedCents > 0 && (
                 <p className="mb-3 text-xs text-muted-foreground" data-testid="credit-partial-note">
                   Account credit of <span className="font-mono tabular-nums text-foreground">{formatCents(creditAppliedCents)}</span> will be applied first; your card will be charged <span className="font-mono tabular-nums text-foreground">{formatCents(cardChargeCents)}</span> for the remaining balance.
@@ -253,7 +253,7 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
 
           {!creditCoversAll && (
             <section>
-              <label htmlFor="cvv-input" className="mb-2 block text-sm font-semibold uppercase tracking-wider text-muted-foreground">CVV</label>
+              <label htmlFor="cvv-input" className="mb-2 block text-sm font-semibold text-muted-foreground">CVV</label>
               <input
                 id="cvv-input"
                 type="password"
@@ -314,7 +314,7 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
 
         <div className="flex flex-col gap-3 border-t border-border/50 bg-muted/10 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-wider text-muted-foreground">{creditCoversAll ? 'Card charge' : 'Total'}</p>
+            <p className="text-xs text-muted-foreground font-medium">{creditCoversAll ? 'Card charge' : 'Total'}</p>
             <p className="font-mono text-2xl font-bold tabular-nums text-foreground" data-testid="pay-total">{creditCoversAll ? '$0.00' : formatCents(cardChargeCents)}</p>
             {creditCoversAll ? (
               <p className="mt-0.5 text-xs text-emerald-700 dark:text-emerald-400" data-testid="pay-total-credit-note">{formatCents(creditAppliedCents)} covered by account credit</p>

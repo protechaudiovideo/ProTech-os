@@ -345,7 +345,7 @@ export default function SearchPage() {
           {/* Search Header */}
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h1 className="text-xl font-semibold">Search Inventory</h1>
+              <h1 className="font-heading text-2xl font-semibold tracking-tight">Search Inventory</h1>
             </div>
 
             <div className="flex justify-end gap-2">

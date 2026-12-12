@@ -1,5 +1,6 @@
-// The intake questionnaire, ported from the Replit app's App.tsx (same markup and class names, so
-// the layout is unchanged). Shared by the staff page and the client's link page.
+// The intake questionnaire, ported from the Replit app's App.tsx (same markup and class names). Shared by the
+// staff page and the client's link page. Restyled with the ProTech OS look (plan 5.11): sentence case, no
+// "elevate." brand or serif editorial headings, no internal question codes on screen.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { answerText, EARLIER_ANSWER, isAnswered, QUESTIONS, SECTIONS, SENSITIVE_IDS, sectionCompletion, type Answer, type Answers, type Question, type Section } from '@shared/intake/logic';
 import './intake.css';
@@ -8,6 +9,9 @@ export { SECTIONS };
 export type { Answer, Answers, Section };
 
 type Patch = Record<string, Answer | null>;
+
+/** The section titles and descriptions are stored lower case (as in the Replit app); show them in sentence case. */
+export const sentence = (s: string) => s.replace(/(^|[.!?]\s+\(?)([a-z])/g, (_m, p: string, c: string) => p + c.toUpperCase());
 
 /**
  * Saves 400 ms after the last change, per question. "saved" shows only when the server confirmed
@@ -88,11 +92,9 @@ export function Sidebar({ open, children, sections, answers, sectionIndex, onSec
   const pct = total ? Math.round((answered / total) * 100) : 0;
   return (
     <aside className={'sidebar' + (open ? ' open' : '')} data-testid="intake-sidebar">
-      <div className="brand">elevate<span className="dot">.</span></div>
-      <div className="brand-sub">project intake — phase 01</div>
       {children}
       <div className="progress" data-testid="text-intake-progress">
-        progress · <span>{pct}</span>%
+        <span>{pct}</span>% answered
         <div className="progress-bar"><div className="progress-bar-fill" style={{ width: pct + '%' }} /></div>
       </div>
       <ul className="nav">
@@ -100,8 +102,8 @@ export function Sidebar({ open, children, sections, answers, sectionIndex, onSec
           const c = sectionCompletion(sec, answers);
           return (
             <li key={sec.id} className={'nav-section' + (i === sectionIndex ? ' active' : '')} onClick={() => onSection(i)} data-testid={`nav-intake-${sec.id}`}>
-              <span className="nav-num">{String(SECTIONS.indexOf(sec) + 1).padStart(2, '0')}</span>
-              <span className="nav-label">{sec.title}</span>
+              <span className="nav-num">{SECTIONS.indexOf(sec) + 1}</span>
+              <span className="nav-label">{sentence(sec.title)}</span>
               <span className="nav-check">{c.answered}/{c.total}</span>
             </li>
           );
@@ -112,15 +114,12 @@ export function Sidebar({ open, children, sections, answers, sectionIndex, onSec
   );
 }
 
+/** The page's one title: the intake's name (or "Intake" when none is open), like PageHeader elsewhere. */
 export function Header({ name }: { name: string | null }) {
   return (
     <div className="header">
-      <div className="header-meta">
-        <span className="pill">phase 01</span>
-        <span data-testid="text-intake-name">{name ?? '— no project —'}</span>
-      </div>
-      <h1>the <em>intake</em></h1>
-      <p className="lede">a comprehensive site walkthrough — every question that needs an answer before a quote, a plan, or a promise.</p>
+      <h1 data-testid="text-intake-name">{name ?? 'Intake'}</h1>
+      <p className="lede">Site intake: every question to answer before a quote, a plan or a promise.</p>
     </div>
   );
 }
@@ -141,14 +140,14 @@ export function SectionsView({ sections, sectionIndex, answers, onAnswer, onSect
       {sections.map((sec, i) => (
         <div key={sec.id} className={'section' + (i === sectionIndex ? ' active' : '')} data-testid={`section-${sec.id}`}>
           <div className="section-header">
-            <span className="section-num">{String(SECTIONS.indexOf(sec) + 1).padStart(2, '0')} —</span>
-            <h2 className="section-title">{sec.title}</h2>
+            <span className="section-num">{SECTIONS.indexOf(sec) + 1}.</span>
+            <h2 className="section-title">{sentence(sec.title)}</h2>
           </div>
-          <p className="section-desc">{sec.desc}</p>
+          <p className="section-desc">{sentence(sec.desc)}</p>
           <div className="questions">
-            {sec.questions.map((q, qi) => (
+            {sec.questions.map((q) => (
               <QuestionView
-                key={q.id} q={q} idx={qi + 1} secId={sec.id} answer={answers[q.id]} answers={answers}
+                key={q.id} q={q} answer={answers[q.id]} answers={answers}
                 onChange={(patch) => onAnswer(q.id, { ...answers[q.id], ...patch })}
                 notesOpen={openNotes.has(q.id)} onToggleNotes={() => toggle(q.id)}
                 readOnly={readOnly} locked={SENSITIVE_IDS.has(q.id) ? (secretsHidden ? 'hidden' : secretsDisabled ? 'off' : undefined) : undefined} notesField={notesField} showClientNotes={showClientNotes}
@@ -158,15 +157,15 @@ export function SectionsView({ sections, sectionIndex, answers, onAnswer, onSect
         </div>
       ))}
       <div className="nav-buttons">
-        <button disabled={sectionIndex === 0} onClick={() => onSection(Math.max(0, sectionIndex - 1))} data-testid="button-intake-previous">← previous</button>
-        <button disabled={sectionIndex === sections.length - 1} onClick={() => onSection(Math.min(sections.length - 1, sectionIndex + 1))} data-testid="button-intake-next">next →</button>
+        <button disabled={sectionIndex === 0} onClick={() => onSection(Math.max(0, sectionIndex - 1))} data-testid="button-intake-previous">Previous</button>
+        <button disabled={sectionIndex === sections.length - 1} onClick={() => onSection(Math.min(sections.length - 1, sectionIndex + 1))} data-testid="button-intake-next">Next</button>
       </div>
     </>
   );
 }
 
-function QuestionView({ q, idx, secId, answer, answers, onChange, notesOpen, onToggleNotes, readOnly, locked, notesField, showClientNotes }: {
-  q: Question; idx: number; secId: string; answer?: Answer; answers: Answers; onChange: (patch: Partial<Answer>) => void; notesOpen: boolean; onToggleNotes: () => void;
+function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, readOnly, locked, notesField, showClientNotes }: {
+  q: Question; answer?: Answer; answers: Answers; onChange: (patch: Partial<Answer>) => void; notesOpen: boolean; onToggleNotes: () => void;
   readOnly?: boolean; locked?: 'hidden' | 'off'; notesField: 'notes' | 'clientNotes'; showClientNotes?: boolean;
 }) {
   const a = answer || {};
@@ -178,15 +177,14 @@ function QuestionView({ q, idx, secId, answer, answers, onChange, notesOpen, onT
   return (
     <div className="question" data-testid={`question-${q.id}`}>
       <div className="q-label">
-        <span className="q-num">{secId}.{String(idx).padStart(2, '0')}</span>
         <span>{q.label}</span>
       </div>
       {q.hint && <div className="q-hint">{q.hint}</div>}
-      {earlierQ && isAnswered(earlierQ, earlier) && <div className="q-earlier">asked earlier: {answerText(earlierQ, earlier)}</div>}
+      {earlierQ && isAnswered(earlierQ, earlier) && <div className="q-earlier">Asked earlier: {answerText(earlierQ, earlier)}</div>}
 
       {locked ? (
         <div className="q-locked" data-testid={`locked-${q.id}`}>
-          {locked === 'hidden' ? 'hidden — codes and passwords need intake edit access' : 'codes and passwords are switched off until the encryption key is set up'}
+          {locked === 'hidden' ? 'Hidden: codes and passwords need intake edit access.' : 'Codes and passwords are switched off until the encryption key is set up.'}
         </div>
       ) : (
         <>
@@ -205,7 +203,7 @@ function QuestionView({ q, idx, secId, answer, answers, onChange, notesOpen, onT
               </select>
               {isOther && (
                 <div className="q-other">
-                  <div className="q-other-label">other — specify</div>
+                  <div className="q-other-label">Other (specify)</div>
                   <input className="q-input" type="text" value={a.other || ''} disabled={readOnly} onChange={(e) => onChange({ other: e.target.value })} data-testid={`other-${q.id}`} />
                 </div>
               )}
@@ -234,7 +232,7 @@ function QuestionView({ q, idx, secId, answer, answers, onChange, notesOpen, onT
                 })}
               </div>
               <div className="q-other">
-                <div className="q-other-label">other — specify</div>
+                <div className="q-other-label">Other (specify)</div>
                 <input className="q-input" type="text" value={a.other || ''} disabled={readOnly} onChange={(e) => onChange({ other: e.target.value })} data-testid={`other-${q.id}`} />
               </div>
             </>
@@ -244,12 +242,12 @@ function QuestionView({ q, idx, secId, answer, answers, onChange, notesOpen, onT
 
       {!locked && (
         <div className="q-notes">
-          <button className="q-notes-toggle" onClick={onToggleNotes} data-testid={`notes-toggle-${q.id}`}>{notesOpen ? '− hide notes' : '+ add notes'}</button>
+          <button className="q-notes-toggle" onClick={onToggleNotes} data-testid={`notes-toggle-${q.id}`}>{notesOpen ? 'Hide note' : notes.trim() ? 'Show note' : 'Add a note'}</button>
           {notesOpen && (
-            <textarea className="q-notes-input" placeholder="any context, exceptions, or details to remember…" value={notes} disabled={readOnly} onChange={(e) => onChange({ [notesField]: e.target.value })} data-testid={`notes-${q.id}`} />
+            <textarea className="q-notes-input" placeholder="Any context, exceptions or details to remember…" value={notes} disabled={readOnly} onChange={(e) => onChange({ [notesField]: e.target.value })} data-testid={`notes-${q.id}`} />
           )}
-          {notes.trim() && <div className="q-notes-print">notes: {notes}</div>}
-          {showClientNotes && a.clientNotes?.trim() && <div className="q-hint" data-testid={`client-notes-${q.id}`}>client's note: {a.clientNotes}</div>}
+          {notes.trim() && <div className="q-notes-print">Notes: {notes}</div>}
+          {showClientNotes && a.clientNotes?.trim() && <div className="q-hint" data-testid={`client-notes-${q.id}`}>Client's note: {a.clientNotes}</div>}
         </div>
       )}
     </div>
@@ -259,8 +257,8 @@ function QuestionView({ q, idx, secId, answer, answers, onChange, notesOpen, onT
 export function StatusTags({ status, message }: { status: 'idle' | 'saved' | 'error'; message?: string }) {
   return (
     <>
-      <div className={'save-indicator' + (status === 'saved' ? ' show' : '')} data-testid="text-intake-saved">{message ?? 'saved'}</div>
-      {status === 'error' && <div className="error-indicator" role="alert" data-testid="text-intake-error">not saved — retrying</div>}
+      <div className={'save-indicator' + (status === 'saved' ? ' show' : '')} data-testid="text-intake-saved">{message ?? 'Saved'}</div>
+      {status === 'error' && <div className="error-indicator" role="alert" data-testid="text-intake-error">Not saved. Retrying…</div>}
     </>
   );
 }

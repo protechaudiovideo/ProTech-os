@@ -233,7 +233,7 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
           isError ? <div className="flex flex-col items-center gap-2 py-8 text-center"><AlertCircle className="h-8 w-8 text-destructive" /><p className="text-sm font-medium">Documents could not be loaded</p><Button variant="outline" size="sm" onClick={() => refetch()}>Try again</Button></div> :
           documents.length === 0 ? <div className="rounded-md border border-dashed py-10 text-center"><FileText className="mx-auto mb-3 h-8 w-8 text-muted-foreground/50" /><p className="text-sm font-medium">No project documents yet</p><p className="mt-1 text-xs text-muted-foreground">{canManage ? "Add floor plans, proposals, and other files for the install team." : "Documents added for this project will appear here."}</p></div> :
           <div className="space-y-5">{grouped.filter((group) => group.documents.length > 0).map((group) => <section key={group.name} aria-labelledby={`documents-${group.name}`}>
-            <div className="mb-2 flex items-center gap-2"><h3 id={`documents-${group.name}`} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{group.name}</h3><div className="h-px flex-1 bg-border" /></div>
+            <div className="mb-2 flex items-center gap-2"><h3 id={`documents-${group.name}`} className="text-xs font-semibold text-muted-foreground">{group.name}</h3><div className="h-px flex-1 bg-border" /></div>
             <div className="divide-y rounded-md border">{group.documents.map((document) => {
               const Icon = fileIcon(document.mimeType);
               const fileUrl = `/api/projects/project-documents/${document.id}/file`;

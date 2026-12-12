@@ -13,6 +13,7 @@ import { ApiError, del, post, put } from '@/lib/api';
 import { ACCESS_LEVELS, MODULES, type AccessLevel } from '@shared/modules';
 import { PageHeader } from '../main';
 import type { AdminRole } from './users';
+import { AdminNav } from './nav';
 
 const LEVEL_NAMES: Record<AccessLevel, string> = { none: '—', view: 'View', edit: 'Edit', manage: 'Manage' };
 
@@ -44,6 +45,8 @@ export function RolesPage() {
   }
 
   return (
+    <>
+    <AdminNav />
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Roles"
@@ -93,6 +96,7 @@ export function RolesPage() {
       </Card>
       <NewRoleDialog open={creating} onOpenChange={setCreating} roles={roles} onCreated={refresh} />
     </div>
+    </>
   );
 }
 

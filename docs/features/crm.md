@@ -7,9 +7,9 @@ Status: built in Phase 2. Every ID below has a passing test. `S` = server test i
 
 | Route | File | What it shows |
 | --- | --- | --- |
-| `/customers` | `client/src/pages/crm/customers.tsx` | Search (name, email, phone, address, number), type and active filters, 50 per page, New customer. |
+| `/customers` | `client/src/pages/crm/customers.tsx` | Search (name, email, phone, address, number), type and active filters, last activity (UI-017), 50 per page, New customer. |
 | `/customers/:id` | same | Overview (leads, projects, details, addresses, contacts, customer link) and Timeline (filter by kind, add a note/call/email/text). |
-| `/pipeline` | `client/src/pages/crm/pipeline.tsx` | One column per stage with count and value; move a lead with the stage picker; open a lead to edit it and its follow-ups. |
+| `/pipeline` | `client/src/pages/crm/pipeline.tsx` | Six main stage columns with count and value, the rest in "Other stages" (or all 11 with "All stages"); move a lead with "Move to <next stage>" or its stage menu (UI-016); open a lead to edit it and its follow-ups. |
 | `/follow-ups` | same | Mine or everyone's; Overdue, Today, Coming up; mark done. |
 | `/projects`, `/projects/:id` | `client/src/pages/crm/catalog.tsx`, `job.tsx` | D-Tools projects with customer, stage, price, project manager. The tab is labelled "D-Tools projects" (renamed from "Projects", D-41); the sidebar's Projects module is separate. A project's page is the job hub (see [platform-spine.md](platform-spine.md), SPN-012). |
 | `/products` | same | D-Tools catalog; cost only for Customers "manage". |

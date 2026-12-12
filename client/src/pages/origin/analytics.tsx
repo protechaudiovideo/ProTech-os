@@ -31,7 +31,7 @@ function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType
         >
           <Icon className="w-4.5 h-4.5" style={{ color }} strokeWidth={1.5} />
         </div>
-        <span className="text-[12px] uppercase tracking-wider font-medium" style={{ color: "hsl(var(--muted-foreground))" }}>
+        <span className="text-[12px] font-medium" style={{ color: "hsl(var(--muted-foreground))" }}>
           {label}
         </span>
       </div>
@@ -103,7 +103,7 @@ export default function AnalyticsPage() {
 
   return (
     <div className="max-w-[1000px] mx-auto space-y-6">
-      <h1 className="text-[hsl(var(--foreground))] text-[20px] font-semibold flex items-center gap-2">
+      <h1 className="font-heading text-2xl font-semibold tracking-tight flex items-center gap-2">
         <BarChart3 className="w-5 h-5" style={{ color: "hsl(var(--primary))" }} strokeWidth={1.5} />
         Analytics
       </h1>

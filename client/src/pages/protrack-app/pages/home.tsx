@@ -24,6 +24,7 @@ import {
 } from "@/pages/protrack-app/components/ui/dropdown-menu";
 import { PackageCard } from "@/pages/protrack-app/components/package-card";
 import { PackageListRow } from "@/pages/protrack-app/components/package-list-row";
+import { PageHeader } from "@/components/page-chrome";
 import { StatsCards } from "@/pages/protrack-app/components/stats-cards";
 import { EmptyState } from "@/pages/protrack-app/components/empty-state";
 import { AddPackageForm } from "@/pages/protrack-app/components/add-package-form";
@@ -146,15 +147,12 @@ export default function Home() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
   
-  // Persist view mode to localStorage (only store non-mobile preference)
+  // Persist the chosen view. ProTech OS (plan 5.11): phones get the compact list too (16 packages filled 8 phone
+  // screens as cards); the card view, with its long-press selection, is one tap away on the toggle.
   useEffect(() => {
-    if (!isMobile) {
-      localStorage.setItem('protrack-view-mode', viewMode);
-    }
-  }, [viewMode, isMobile]);
-  
-  // Effective view mode: always grid on mobile, use state on desktop
-  const effectiveViewMode = isMobile ? 'grid' : viewMode;
+    try { localStorage.setItem('protrack-view-mode', viewMode); } catch { /* private mode */ }
+  }, [viewMode]);
+  const effectiveViewMode = viewMode;
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -637,58 +635,19 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="sticky top-14 z-10 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        {/* ProTech OS (D-41): a plain title instead of the app's logo mark; no theme switch or avatar here, since the
-            shell owns identity, theme and sign-out. The menu keeps the module's own links. */}
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <span className="font-semibold text-lg">ProTrack</span>
-
-          <div className="flex items-center gap-2">
-            <Button 
-              onClick={() => setShowAddPackage(true)}
-              className="gap-2"
-              data-testid="button-add-package"
-            >
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">Add Package</span>
-            </Button>
-
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="ProTrack menu" title="ProTrack menu" data-testid="button-protrack-user-menu">
-                  <MoreHorizontal className="h-5 w-5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuItem asChild>
-                  <Link href="/settings" className="cursor-pointer" data-testid="link-settings">
-                    <Settings className="h-4 w-4 mr-2" />
-                    Settings
-                  </Link>
-                </DropdownMenuItem>
-                {user?.role === 'admin' && (
-                  <DropdownMenuItem asChild>
-                    <Link href="/audit-logs" className="cursor-pointer" data-testid="link-audit-logs">
-                      <ClipboardList className="h-4 w-4 mr-2" />
-                      Activity Log
-                    </Link>
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-      </header>
 
         <main className="container mx-auto px-4 py-6 space-y-6 pb-20">
-          <div>
-            <h1 className="font-heading text-2xl sm:text-3xl font-bold mb-1" data-testid="text-page-title">
-              Packages
-            </h1>
-            <p className="text-muted-foreground">
-              Incoming packages from vendor and carrier emails
-            </p>
-          </div>
+          <PageHeader
+            className="mb-0"
+            title="Packages"
+            description="Incoming packages from vendor and carrier emails"
+            actions={
+              <Button onClick={() => setShowAddPackage(true)} className="gap-2" data-testid="button-add-package">
+                <Plus className="h-4 w-4" />
+                Add package
+              </Button>
+            }
+          />
 
         {isLoading ? (
           <SkeletonStats />
@@ -732,8 +691,8 @@ export default function Home() {
                     </Button>
                   )}
                   
-                  {/* View toggle - hidden on mobile */}
-                  <div className="hidden sm:flex items-center border rounded-md">
+                  {/* View toggle (phones too, plan 5.11) */}
+                  <div className="flex items-center border rounded-md">
                     <Button
                       variant={viewMode === 'grid' ? 'default' : 'ghost'}
                       size="icon"

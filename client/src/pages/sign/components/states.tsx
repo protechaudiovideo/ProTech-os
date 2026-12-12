@@ -2,18 +2,11 @@ import type { ReactNode } from "react";
 import { AlertCircle, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/pages/sign/lib/helpers";
+import { PageHeader as SharedPageHeader } from '@/components/page-chrome';
 
-export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: string; title: string; description?: string; actions?: ReactNode }) {
-  return (
-    <div className="mb-10 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-      <div>
-        {eyebrow && <div className="mb-2 font-mono text-[11px] uppercase tracking-[0.2em] text-primary">{eyebrow}</div>}
-        <h1 className="font-display text-4xl leading-tight md:text-5xl">{title}</h1>
-        {description && <p className="mt-2 max-w-xl text-[15px] text-muted-foreground">{description}</p>}
-      </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
-    </div>
-  );
+/** Sign's pages use the shared ProTech OS page title (plan 5.11); the old eyebrow is no longer shown. */
+export function PageHeader({ title, description, actions }: { eyebrow?: string; title: string; description?: string; actions?: ReactNode }) {
+  return <SharedPageHeader title={title} description={description} actions={actions} />;
 }
 
 export function ErrorState({ error, onRetry, title = "We couldn't load this." }: { error: unknown; onRetry?: () => void; title?: string }) {
@@ -31,7 +24,7 @@ export function EmptyState({ icon, title, description, action }: { icon: ReactNo
   return (
     <div className="flex flex-col items-center rounded-2xl border border-dashed bg-card/60 px-6 py-16 text-center" data-testid="state-empty">
       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-secondary text-primary">{icon}</div>
-      <p className="mt-4 font-display text-2xl">{title}</p>
+      <p className="mt-4 font-heading text-lg font-semibold">{title}</p>
       <p className="mt-1 max-w-sm text-sm text-muted-foreground">{description}</p>
       {action && <div className="mt-6">{action}</div>}
     </div>

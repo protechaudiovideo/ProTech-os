@@ -17,20 +17,12 @@ import type { Notification } from '@shared/schema';
 import { getModule } from '@shared/modules';
 import { ModuleIcon } from '@/shell/ModuleIcon';
 import { MODULE_HOME } from '@/lib/module-home';
+import { PageHeader } from '@/components/page-chrome';
 
 const LEVEL_LABEL = { view: 'View', edit: 'Edit', manage: 'Manage', none: '' } as const;
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: React.ReactNode }) {
-  return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight" data-testid="text-page-title">{title}</h1>
-        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
-      </div>
-      {actions}
-    </div>
-  );
-}
+// The shared page title lives in components/page-chrome; re-exported here for the pages that import it from main.
+export { PageHeader } from '@/components/page-chrome';
 
 export function HomePage() {
   const { user } = useAuth();

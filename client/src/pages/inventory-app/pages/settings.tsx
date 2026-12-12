@@ -333,7 +333,7 @@ export default function SettingsPage() {
       <>
         <div className="flex-1 overflow-y-auto pb-20 lg:pb-6">
           <div className="p-4 lg:p-6 space-y-4">
-            <h1 className="text-2xl font-semibold">Settings</h1>
+            <h1 className="font-heading text-2xl font-semibold tracking-tight">Settings</h1>
             <Card>
               <CardContent className="p-8 text-center">
                 <div className="w-16 h-16 rounded-full bg-muted mx-auto flex items-center justify-center mb-4">
@@ -355,7 +355,7 @@ export default function SettingsPage() {
     <>
       <div className="flex-1 overflow-y-auto pb-20 lg:pb-6">
         <div className="p-4 lg:p-6 max-w-4xl mx-auto space-y-6">
-          <h1 className="text-2xl font-semibold">Settings</h1>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">Settings</h1>
 
           {/* Slack Integration */}
           <Card>

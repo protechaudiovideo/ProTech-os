@@ -13,6 +13,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, del, put } from '@/lib/api';
 import { BUSINESS_RULE_KEYS, BUSINESS_RULE_TITLES, type BusinessRuleKey, type BusinessRules } from '@shared/business-rules';
 import { PageHeader } from '../main';
+import { AdminNav } from './nav';
 
 interface RulesResponse { rules: Partial<BusinessRules>; meta: { defaults: BusinessRuleKey[]; updatedAt: Partial<Record<BusinessRuleKey, string>> }; canEdit: boolean }
 
@@ -34,6 +35,8 @@ export function BusinessRulesPage() {
   const { data, isLoading } = useQuery<RulesResponse>({ queryKey: ['/api/business-rules'] });
   const [editing, setEditing] = useState<BusinessRuleKey | null>(null);
   return (
+    <>
+    <AdminNav />
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Business rules" description="The rules ProTech OS and GrokBot follow. Change them here, not in Notion or bot prompts; every change is recorded." />
       {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
@@ -62,6 +65,7 @@ export function BusinessRulesPage() {
         </div>
       )}
     </div>
+    </>
   );
 }
 

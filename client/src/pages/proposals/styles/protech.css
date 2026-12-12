@@ -42,17 +42,16 @@
   }
 }
 .fl-root.fl-in-shell .shell {
-  min-height: calc(100dvh - 3.5rem);
+  min-height: calc(100dvh - 3.5rem - 2.75rem);
+  grid-template-columns: minmax(0, 1fr);
 }
-.fl-root.fl-in-shell .sidebar {
-  top: 3.5rem;
-  height: calc(100dvh - 3.5rem);
+.fl-root.fl-in-shell .main {
+  padding: 24px 24px 64px;
 }
-.fl-root.fl-in-shell .topbar {
-  top: 3.5rem;
-}
-.fl-root.fl-standalone {
-  min-height: 100dvh;
+@media (max-width: 1000px) {
+  .fl-root.fl-in-shell .main {
+    padding: 16px 16px 72px;
+  }
 }
 
 /* Fieldline relied on the browser's default list styles (bullets, numbers, indent); ProTech OS's base CSS

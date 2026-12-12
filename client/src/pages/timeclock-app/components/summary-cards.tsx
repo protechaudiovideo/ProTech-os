@@ -98,7 +98,7 @@ export function SummaryCards({ entries, driveTimeAllowance = 45 }: SummaryCardsP
           >
             <div className="flex items-center gap-2 mb-1">
               <Icon className={`h-4 w-4 ${stat.className}`} />
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+              <span className="text-xs font-medium text-muted-foreground">
                 {stat.label}
               </span>
             </div>

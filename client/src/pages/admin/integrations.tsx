@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, patch, post } from '@/lib/api';
 import { PageHeader } from '../main';
+import { AdminNav } from './nav';
 
 interface EventRow { id: string; kind: string; status: string; summary: string; createdAt: string }
 interface Integration {
@@ -44,6 +45,8 @@ const STATUS_WORDS: Record<string, string> = {
 export function IntegrationsPage() {
   const { data } = useQuery<ListResponse>({ queryKey: [KEY] });
   return (
+    <>
+    <AdminNav />
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Integrations"
@@ -53,6 +56,7 @@ export function IntegrationsPage() {
         {(data?.items ?? []).map((i) => <IntegrationCard key={i.key} item={i} slackKinds={data!.slackKinds} />)}
       </div>
     </div>
+    </>
   );
 }
 

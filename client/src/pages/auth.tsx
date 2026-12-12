@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ApiError, get, post } from '@/lib/api';
 import { useAuth } from '@/hooks/use-auth';
+import { BrandLogo } from '@/components/brand-logo';
 
 const GOOGLE_ERRORS: Record<string, string> = {
   google_no_account: 'That Google account is not set up in ProTech OS. Ask an admin to invite that email address.',
@@ -46,7 +47,7 @@ function AuthFrame({ title, description, children }: { title: string; descriptio
   return (
     <div className="flex min-h-svh items-center justify-center bg-background p-4">
       <div className="w-full max-w-sm space-y-6">
-        <img src="/brand/protech-logo-trim.png" alt="ProTech Audio & Video" className="mx-auto h-16 w-auto dark:rounded-lg dark:bg-white dark:p-2" />
+        <BrandLogo className="mx-auto h-16" />
         <Card>
           <CardHeader>
             <CardTitle className="text-xl">{title}</CardTitle>

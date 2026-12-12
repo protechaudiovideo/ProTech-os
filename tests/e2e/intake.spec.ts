@@ -152,7 +152,7 @@ test('dialogs, rename, delete, multi-choice "other", hints, failed saves and pri
   await page.getByTestId('button-intake-confirm').click();
   await expect(page.getByTestId('text-intake-name')).toHaveText('Dialogs test (renamed)');
   await page.getByTestId('button-intake-delete').click();
-  await expect(page.getByRole('dialog')).toContainText('permanently remove "Dialogs test (renamed)"');
+  await expect(page.getByRole('dialog')).toContainText('Permanently remove "Dialogs test (renamed)"');
   await page.getByTestId('button-intake-confirm').click();
   await expect(page.getByTestId('select-intake').locator('option', { hasText: 'Dialogs test (renamed)' })).toHaveCount(0);
   void isMobile;

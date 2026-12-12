@@ -104,7 +104,7 @@ export default function MyRequests() {
           </Button>
         </Link>
         <div>
-          <h1 className="text-2xl font-bold">My Requests</h1>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">My Requests</h1>
           <p className="text-muted-foreground mt-1">
             View your pending time change requests
           </p>

@@ -32,9 +32,9 @@ function SetupCard({ data }: { data: PaymentsOverview }) {
           Add them to the server’s <code>.env</code>: <code>STRIPE_TEST_SECRET_KEY=sk_test_…</code> and <code>STRIPE_TEST_PUBLISHABLE_KEY=pk_test_…</code> (both from the same
           sandbox). Never paste keys into the browser, chat or Git.
         </li>
-        <li>Enable Cards and ACH Direct Debit (US bank account) for the sandbox, then restart Fieldline.</li>
+        <li>Enable Cards and ACH Direct Debit (US bank account) for the sandbox, then restart ProTech OS.</li>
       </ol>
-      <p className="xs muted">Everything else in Fieldline keeps working without Stripe. Payment requests and milestone amounts are still shown.</p>
+      <p className="xs muted">Everything else in ProTech OS keeps working without Stripe. Payment requests and milestone amounts are still shown.</p>
     </section>
   );
 }
@@ -351,7 +351,7 @@ export default function Payments() {
         <ul className="small" style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4 }}>
           <li>Card and US bank account (ACH) payments run in Stripe’s embedded checkout, in TEST mode only. Card and bank details go directly to Stripe.</li>
           <li>A request is marked paid only when Stripe reports the payment succeeded — not when checkout closes or a redirect returns.</li>
-          <li>No card surcharges or fee pass-through are applied, and Fieldline makes no claim about processor pricing. Any fee policy needs separate review.</li>
+          <li>No card surcharges or fee pass-through are applied, and ProTech OS makes no claim about processor pricing. Any fee policy needs separate review.</li>
           <li>Selecting a support plan does not create a subscription. Refunds and disputes are shown when Stripe reports them but cannot be started here.</li>
           <li>Live payments, a public client payment link, webhooks and QuickBooks posting are future phases that require explicit authorization.</li>
         </ul>
