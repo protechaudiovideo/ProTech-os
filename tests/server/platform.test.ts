@@ -134,7 +134,7 @@ describe('bot access (MCP and REST mirror)', () => {
     expect(init.status).toBe(200);
     expect(init.body.result.serverInfo.name).toBe('protech-os');
     const list = await mcp(token, { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} });
-    expect(list.body.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(['core_list_modules', 'core_whoami']);
+    expect(list.body.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(['business_rules_get', 'core_list_modules', 'core_whoami']); // business_rules_get: SPN-034
     const call = await mcp(token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'core_whoami', arguments: {} } });
     const who = JSON.parse(call.body.result.content[0].text);
     expect(who.user.name).toBe('GrokBot');

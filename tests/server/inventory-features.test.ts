@@ -1341,14 +1341,15 @@ describe('Projects legacy status webhook (INV-073)', () => {
 
 // =========================================================================================================
 describe('MCP bot access (INV-086, INV-087, INV-090, changed: one ProTech OS MCP endpoint)', () => {
-  it('the app’s tools are on the ProTech OS MCP endpoint as inventory_*: 76 of the 80 (the four user tools are dropped)', async () => {
+  // 77 since SPN-062 added inventory_check_availability (platform review 5.1).
+  it('the app’s tools are on the ProTech OS MCP endpoint as inventory_*: 76 of the 80 (the four user tools are dropped), plus check_availability', async () => {
     const { token } = await botUser('admin', 'GrokBot');
     const names = (await toolNames(token)).filter((n) => n.startsWith('inventory_'));
-    expect(names).toHaveLength(76);
-    for (const n of ['inventory_search_items', 'inventory_create_item', 'inventory_sync_project_item', 'inventory_send_test_reserved_conflict_alert', 'inventory_run_sms_command']) expect(names).toContain(n);
+    expect(names).toHaveLength(77);
+    for (const n of ['inventory_check_availability', 'inventory_search_items', 'inventory_create_item', 'inventory_sync_project_item', 'inventory_send_test_reserved_conflict_alert', 'inventory_run_sms_command']) expect(names).toContain(n);
     const listed = await request(app).post('/mcp').set('Authorization', `Bearer ${token}`).set('Accept', 'application/json, text/event-stream')
       .send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
-    expect((listed.body.result.tools as Row[]).filter((t) => t.name.startsWith('inventory_'))).toHaveLength(76);
+    expect((listed.body.result.tools as Row[]).filter((t) => t.name.startsWith('inventory_'))).toHaveLength(77);
     // A tool call goes through the app's own route: same validation and audit as the UI.
     const locs = await tool(token, 'list_locations', {});
     const made = await tool(token, 'create_item', { data: { folderId: (await tool(token, 'list_folders', { query: { locationId: locs[0].id } }))[0].id, name: 'Bot Item', category: 'device', quantity: 1 } });

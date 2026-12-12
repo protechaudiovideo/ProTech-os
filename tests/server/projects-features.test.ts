@@ -907,9 +907,13 @@ describe('D-Tools (fixture API)', () => {
     const imported = await pm.post(P('/dtools/import')).send({ dtoolsProjectIds: ['dt-1'] });
     expect(imported.status, JSON.stringify(imported.body)).toBe(201);
     expect(imported.body).toMatchObject({ count: 1, status: 'succeeded' });
+    // SPN-050 (platform review 5.1, intended change): importing projects that are already here merges them
+    // (with a difference report) instead of refusing; still never a second copy.
     const again = await pm.post(P('/dtools/import')).send({ dtoolsProjectIds: ['dt-1', 'dt-2'] });
-    expect(again.status).toBe(400);
-    expect(again.body.message).toBe('All selected projects have already been imported');
+    expect(again.status, JSON.stringify(again.body)).toBe(201);
+    expect(again.body).toMatchObject({ count: 0 });
+    expect(again.body.merged).toHaveLength(2);
+    expect(await db.select().from(S.projects)).toHaveLength(2);
     expect((await pm.post(P('/dtools/import')).send({ dtoolsProjectIds: [] })).status).toBe(400);
   });
 
