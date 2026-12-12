@@ -34,6 +34,11 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
     key: 'slack', name: 'Slack', sends: true, envNeeded: ['SLACK_BOT_TOKEN'],
     description: 'Team messages for orders shipped, payments received, change orders waiting and package problems, each to the channel you pick.',
   },
+  {
+    // Consultations (docs/features/consultations.md CNS-001): its keys are made or pasted on the card itself.
+    key: 'plaud', name: 'Plaud recorder', sends: false, envNeeded: [],
+    description: 'Consultations recorded on the Plaud pin arrive here (from your Zapier Zap or Plaud’s own webhook), get a transcript, and Claude drafts a proposal from the ProTech OS catalog for you to review. Nothing goes to a client.',
+  },
 ];
 
 export const integrationDef = (key: IntegrationKey) => INTEGRATIONS.find((i) => i.key === key)!;

@@ -20,6 +20,7 @@ import { intakeRoutes, publicIntakeRoutes } from './intake/routes';
 import { publicSignRoutes, signRoutes } from './sign/routes';
 import { proposalsRoutes } from './proposals';
 import { proposalsOsRoutes, publicProposalRoutes } from './proposals/os/routes';
+import { consultationRoutes, plaudAdminRoutes, plaudWebhookRoutes } from './proposals/consultations/routes';
 import { projectsRoutes } from './projects';
 import { inventoryRoutes } from './inventory';
 import { timeclockRoutes } from './timeclock';
@@ -49,6 +50,8 @@ import './crm/jobs';
 import './crm/tools';
 import './sign/jobs';
 import './proposals/tools';
+import './proposals/consultations/mcp';
+import './proposals/consultations/today';
 import './inventory/tools';
 import './inventory/projects-link';
 import './protrack/projects-link';
@@ -87,6 +90,8 @@ export function createApp(db: Db) {
   app.use('/api/jobs', jobRoutes(db));
   // ClickSend posts Auto SMS replies here: no login and no Origin header, so a shared secret in the URL (A-SMS-02).
   app.use('/api/webhooks/autosms', autosmsWebhookRoutes(db));
+  // Plaud recordings (wave 4B consultations): Ben's Zapier Zap or Plaud's signed webhooks. Secret generated in-app.
+  app.use('/api/webhooks/plaud', plaudWebhookRoutes(db));
   // JustCall and Fireflies post here (plan 5.12): no login, a shared secret or signature, rate-limited.
   app.use('/api/webhooks', integrationWebhookRoutes(db));
   // Purchasing (plan 5.4): forwarded vendor emails and tracking updates. No login: a secret setting (off when unset).
@@ -112,6 +117,7 @@ export function createApp(db: Db) {
   api.use('/auth', authRoutes(db));
   api.use('/admin/datamove/files', datamoveFileRoutes(db));
   api.use('/admin/datamove', datamoveRoutes(db));
+  api.use('/admin/integrations/plaud', plaudAdminRoutes(db));
   api.use('/admin/integrations', integrationAdminRoutes(db));
   api.use('/admin', adminRoutes(db));
   api.use('/notifications', requireUser, notificationRoutes(db));
@@ -120,6 +126,8 @@ export function createApp(db: Db) {
   api.use('/intake', requireUser, intakeRoutes(db));
   api.use('/sign', requireUser, signRoutes(db));
   // ProTech OS additions to Proposals (plan 5.9): CRM customers, pricing rules, client link, job hand-off.
+  // Consultations (wave 4B): recording → transcript → draft proposal by Claude from the catalog.
+  api.use('/proposals/os/consultations', requireUser, consultationRoutes(db));
   api.use('/proposals/os', requireUser, proposalsOsRoutes(db));
   api.use('/proposals', requireUser, proposalsRoutes());
   api.use('/projects', requireUser, projectsRoutes());
