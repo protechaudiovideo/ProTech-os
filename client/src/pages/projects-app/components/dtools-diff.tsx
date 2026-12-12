@@ -44,11 +44,14 @@ export function DToolsDiffPanel({ projectId, linked }: { projectId: string; link
   if (!report && !linked) return null;
   const s = report?.summary;
   const differences = report?.lines.filter((l) => l.kind !== "same") ?? [];
+  // Plan 5.9: a list made from an accepted ProTech OS proposal is reconciled with the proposal, not D-Tools.
+  const fromProposal = report?.trigger === "proposal";
+  const source = fromProposal ? "Proposal" : "D-Tools";
   return (
     <div className="rounded-md border bg-card p-3 text-sm" data-testid="panel-dtools-diff">
       <div className="flex flex-wrap items-center gap-2">
         <GitCompareArrows className="h-4 w-4 text-muted-foreground" aria-hidden />
-        <span className="font-medium">D-Tools comparison</span>
+        <span className="font-medium">{fromProposal ? "From the accepted proposal" : "D-Tools comparison"}</span>
         {report ? (
           data?.reconciled ? (
             <Badge variant="secondary" className="bg-green-500/10 text-green-700 dark:text-green-400" data-testid="badge-reconciled">
@@ -74,7 +77,7 @@ export function DToolsDiffPanel({ projectId, linked }: { projectId: string; link
       {s && (
         <button className="mt-2 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => setOpen(!open)} data-testid="button-dtools-diff-details">
           {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-          D-Tools {s.dtoolsUnits} units in {s.dtoolsRows} lines · here {s.localUnits} units in {s.localRows} rows · {s.missing} missing, {s.extra} extra, {s.changed} changed
+          {source} {s.dtoolsUnits} units in {s.dtoolsRows} lines · here {s.localUnits} units in {s.localRows} rows · {s.missing} missing, {s.extra} extra, {s.changed} changed
           {report?.reconciledByName && data?.reconciled ? ` · ${report.reconciledByName}` : ""}
         </button>
       )}
@@ -84,7 +87,7 @@ export function DToolsDiffPanel({ projectId, linked }: { projectId: string; link
             <li key={l.key} className="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5">
               <span className="min-w-0 truncate">{l.label}</span>
               <span className="text-xs text-muted-foreground">
-                {KIND[l.kind]} · D-Tools {l.dtools.units} / here {l.local.units}
+                {KIND[l.kind]} · {source} {l.dtools.units} / here {l.local.units}
                 {l.action === "needs_review" ? " · to review" : l.note ? ` · ${l.note}` : ""}
               </span>
             </li>
