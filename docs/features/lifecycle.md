@@ -40,6 +40,7 @@ Nothing here sends, orders or pays anything. Client messages are prepared only; 
 | `missingDailyReports(db, date?)` | `server/lifecycle/daily-reports.ts`, `GET /api/lifecycle/daily-reports/missing` | Today page: jobs being installed today without a report. |
 | `unsentChangeOrders(db)` | `server/lifecycle/change-orders.ts`, `GET /api/lifecycle/change-orders/unsent` | Today page: drafts with lines, waiting for Ben, approved but not sent, with totals. |
 | Deposit cleared | the `deposit_cleared` stage confirmation (`job_lifecycle.stage_confirmations`) | A manual toggle until invoicing exists. If Purchasing adds its own "deposit cleared" toggle, the lead should make one read the other. |
+| `registerStageAuto(key, fn)` | `server/lifecycle/stages.ts` | Another module works a stage out from its data. Money (docs/features/money-service.md) registers "Final invoice" (final milestone invoiced) and "Service" (closeout plan step done); a paid deposit milestone confirms "Deposit cleared". |
 | Job summary counts | `server/lifecycle/index.ts` | `racks` (Rack Builder racks linked to the job; was `null`), `changeOrderLines`, `dailyReports`, `logins`. |
 
 ## Features
