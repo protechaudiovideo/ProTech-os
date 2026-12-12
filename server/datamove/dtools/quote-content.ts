@@ -130,7 +130,7 @@ function scheduleFrom(q: DtQuote, notes: string[]): Milestone[] {
  * discountId points at the quote's discount list, and items inside a package that ignores its items' labor carry none.
  */
 /** Bumped when the rebuild changes, so the next import reads every quote built by an older version again. */
-export const QUOTE_BUILDER_VERSION = 4;
+export const QUOTE_BUILDER_VERSION = 5;
 
 export interface QuoteReading {
   options: 'selected' | 'excluded';
@@ -155,6 +155,8 @@ interface BuiltLines {
   noProductLines: BuiltQuote['noProductLines'];
   skippedLines: BuiltQuote['skippedLines'];
   lineDiscounts: number;
+  /** The part of lineDiscounts on taxable lines: D-Tools taxes the discounted price. */
+  taxableLineDiscounts: number;
 }
 
 function buildLines(q: DtQuote, perHour: number, reading: QuoteReading): BuiltLines {
@@ -168,6 +170,7 @@ function buildLines(q: DtQuote, perHour: number, reading: QuoteReading): BuiltLi
   const noProductLines: BuiltQuote['noProductLines'] = [];
   const skippedLines: BuiltQuote['skippedLines'] = [];
   let lineDiscounts = 0;
+  let taxableLineDiscounts = 0;
   for (const i of q.items) {
     const name = clip(i.name || i.shortName || [i.brand, i.model].filter(Boolean).join(' ') || i.partNumber || 'Line from D-Tools', LIMITS.name);
     const qty = i.quantity ?? 0;
@@ -244,16 +247,20 @@ function buildLines(q: DtQuote, perHour: number, reading: QuoteReading): BuiltLi
     if (counted && billable) {
       const extended = Math.round(parsed.data.quantity * parsed.data.priceCents);
       const d = i.discount ?? 0;
+      let off = 0;
       if (d > 0) {
-        lineDiscounts += reading.discount === 'percent' ? Math.round((extended * Math.min(d, 100)) / 100) : reading.discount === 'perUnit' ? cents(d * qty) : cents(d);
+        off = reading.discount === 'percent' ? Math.round((extended * Math.min(d, 100)) / 100) : reading.discount === 'perUnit' ? cents(d * qty) : cents(d);
       } else if (i.discountId != null) {
         const ref = discounts.get(i.discountId);
-        if (ref?.isPercent && (ref.percent ?? 0) > 0) lineDiscounts += Math.round((extended * Math.min(ref.percent ?? 0, 100)) / 100);
-        else if (!ref?.isPercent && (ref?.amount ?? 0) > 0) lineDiscounts += cents(ref?.amount);
+        if (ref?.isPercent && (ref.percent ?? 0) > 0) off = Math.round((extended * Math.min(ref.percent ?? 0, 100)) / 100);
+        else if (!ref?.isPercent && (ref?.amount ?? 0) > 0) off = reading.discount === 'perUnit' ? cents((ref?.amount ?? 0) * qty) : cents(ref?.amount);
       }
+      off = Math.min(off, extended);
+      lineDiscounts += off;
+      if (parsed.data.taxable) taxableLineDiscounts += off;
     }
   }
-  return { lines, noProductLines, skippedLines, lineDiscounts };
+  return { lines, noProductLines, skippedLines, lineDiscounts, taxableLineDiscounts };
 }
 
 /** Builds the read-only proposal content for one D-Tools quote. */
@@ -264,14 +271,18 @@ export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; 
   const dtoolsTotalCents = q.price != null ? cents(q.price) : null;
   const close = (x: number) => dtoolsTotalCents != null && Math.abs(x - dtoolsTotalCents) <= Math.max(500, Math.round(dtoolsTotalCents * 0.01));
   let first: { built: BuiltQuote; reading: QuoteReading } | null = null;
+  let best: { built: BuiltQuote; reading: QuoteReading; off: number } | null = null;
   for (const reading of QUOTE_READINGS) {
     const built = buildWith(q, opts, perHour, detected.evidence, reading);
     first ??= { built, reading };
     if (dtoolsTotalCents == null) return built;
-    if (close(built.totals.totalCents) || close(built.totals.netCents)) {
-      built.reading = describeReading(reading);
-      return built;
-    }
+    // The reading closest to D-Tools' own total wins (D-Tools' totals match to the cent when the reading is right).
+    const off = Math.min(Math.abs(built.totals.totalCents - dtoolsTotalCents), Math.abs(built.totals.netCents - dtoolsTotalCents));
+    if (!best || off < best.off) best = { built, reading, off };
+  }
+  if (best && (close(best.built.totals.totalCents) || close(best.built.totals.netCents))) {
+    best.built.reading = describeReading(best.reading);
+    return best.built;
   }
   const { built } = first!;
   const t = built.totals;
@@ -281,9 +292,11 @@ export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; 
 
 function buildWith(q: DtQuote, opts: { opportunityName: string }, perHour: number, laborEvidence: string, reading: QuoteReading): BuiltQuote {
   const notes: string[] = [];
-  const { lines, noProductLines, skippedLines, lineDiscounts } = buildLines(q, perHour, reading);
+  const { lines, noProductLines, skippedLines, lineDiscounts, taxableLineDiscounts } = buildLines(q, perHour, reading);
   const adjustments: Adjustment[] = [];
-  if (lineDiscounts > 0) adjustments.push({ id: 'adj_dt_discounts', label: 'Discounts (from D-Tools)', amountCents: -Math.min(lineDiscounts, LIMITS.adjustmentAbsMax), taxable: false });
+  // Discounts on taxable lines lower the taxed amount, as in D-Tools; the rest are a plain deduction.
+  if (taxableLineDiscounts > 0) adjustments.push({ id: 'adj_dt_discounts', label: 'Discounts (from D-Tools)', amountCents: -Math.min(taxableLineDiscounts, LIMITS.adjustmentAbsMax), taxable: true });
+  if (lineDiscounts - taxableLineDiscounts > 0) adjustments.push({ id: 'adj_dt_discounts_nt', label: 'Discounts on untaxed lines (from D-Tools)', amountCents: -Math.min(lineDiscounts - taxableLineDiscounts, LIMITS.adjustmentAbsMax), taxable: false });
   // A percent adjustment carries no amount: D-Tools works it out from what it applies to ("Product and Labor",
   // "Product", "Labor"), after line discounts. Its percent is a fraction like its tax rates (0.02 is 2%).
   const firstRate = q.laborTypes.find((t) => (t.hourlyPrice ?? 0) > 0);

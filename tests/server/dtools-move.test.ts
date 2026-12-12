@@ -365,6 +365,14 @@ describe('DTM-020 quote content (pure)', () => {
     const nb = buildImportedQuote(q(2674, {}, free), { opportunityName: 'x' });
     expect(total(nb)).toBe(2674);
     expect(nb.reading).not.toBeNull();
+    // Per-unit discounts from the discount list, taxed after the discount (Dec 12 preview, Q-125): equipment
+    // 2299 + 3 × 15 − 3 × 10 = 2314, 8% tax 185.12, labor 125 untaxed: 2624.12.
+    const disc = buildImportedQuote(quoteDetail.parse({ ...won, price: 2624.12, taxes: [{ id: 1, rate: 0.08 }], taxSettings: { isItemLevelTax: false, taxId: 1, laborTaxId: null },
+      discounts: [{ id: 9, isPercent: false, amount: 10 }],
+      items: [tv, { id: 107, catalogId: 'p-tv', type: 'Product', name: 'Cable', quantity: 3, unitPrice: 15, discount: 10, discountId: 9, isTaxable: true }] }), { opportunityName: 'x' });
+    expect(disc.reading).toMatch(/per unit/);
+    expect(disc.totals.totalCents).toBe(262_412);
+    expect(disc.totals.equipmentTaxBaseCents).toBe(231_400);
     // A labor line of 8 hours for $1,200 (D-Tools sends time and price per unit): 8 h × $150.
     const lab = buildImportedQuote(q(3624, {}, [{ id: 106, type: 'Labor', name: 'Programming', quantity: 1, unitLaborTime: 28800, unitLaborPrice: 1200, laborTypeId: 1 }]), { opportunityName: 'x' });
     expect(lab.content.lines.find((l) => l.name === 'Programming')).toMatchObject({ kind: 'labor', quantity: 8, priceCents: 15000 });
