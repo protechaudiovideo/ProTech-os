@@ -69,9 +69,16 @@ test('a lead moves through the pipeline and its follow-up is done', async ({ pag
   const card = page.locator('[data-testid^="card-lead-"]', { hasText: title });
   await expect(page.getByTestId('column-lead').locator('[data-testid^="card-lead-"]', { hasText: title })).toBeVisible();
   await expect(card.getByText('Today')).toBeVisible();
-  await card.locator('[data-testid^="select-stage-"]').click();
-  await page.getByRole('option', { name: 'Discovery call' }).click();
+  // Plan 5.11: "Move to <next stage>" on the card, and any stage from its menu.
+  await card.locator('[data-testid^="button-next-stage-"]').click();
   await expect(page.getByTestId('column-discovery_call').locator('[data-testid^="card-lead-"]', { hasText: title })).toBeVisible();
+  await card.locator('[data-testid^="button-stage-menu-"]').click();
+  await page.getByRole('menuitemradio', { name: 'Scheduling' }).click();
+  // Rarely used stages share the "Other stages" column unless "All stages" is on.
+  await expect(page.getByTestId('column-other').locator('[data-testid^="card-lead-"]', { hasText: title })).toBeVisible();
+  await page.getByTestId('switch-all-stages').click();
+  await expect(page.getByTestId('column-scheduling').locator('[data-testid^="card-lead-"]', { hasText: title })).toBeVisible();
+  await page.getByTestId('switch-all-stages').click();
 
   await page.getByTestId('tab-crm-follow-ups').click();
   const row = page.locator('[data-testid^="row-follow-up-"]', { hasText: title });

@@ -130,7 +130,7 @@ export function ReviewTab({
           <h2 className="qe-h2">Status & actions</h2>
           <p className="small muted">
             {status === 'open' && 'Open draft. Preserve snapshots as you go; mark it presented once you have shown it to the client.'}
-            {status === 'presented' && 'Presented (recorded internally). Record approval you received outside Fieldline, mark it declined, or reopen it to edit.'}
+            {status === 'presented' && 'Presented (recorded internally). Record approval you received outside ProTech OS, mark it declined, or reopen it to edit.'}
             {status === 'declined' && 'Declined. Reopen it to make changes, or create a new version.'}
             {status === 'accepted' && 'Accepted. The approved snapshot is preserved and the proposal can no longer change.'}
           </p>
@@ -179,7 +179,7 @@ export function ReviewTab({
               </div>
             </div>
           )}
-          <p className="xs muted">{pubs.data?.delivery.explanation ?? 'Snapshots are private owner records. Nothing is emailed or shared by Fieldline.'}</p>
+          <p className="xs muted">{pubs.data?.delivery.explanation ?? 'Snapshots are private owner records. Nothing is emailed or shared by ProTech OS.'}</p>
         </div>
 
         <div className="card">
@@ -277,7 +277,7 @@ export function ReviewTab({
           <li>A fixed snapshot of the saved proposal is preserved (or the identical existing one reused).</li>
           <li>The proposal becomes Presented and its commercial content locks until you reopen it.</li>
           <li>The opportunity moves to the Proposal stage.</li>
-          <li>Fieldline does not email, share or publish anything.</li>
+          <li>ProTech OS does not email, share or publish anything.</li>
         </ul>
       </Dialog>
 
@@ -340,7 +340,7 @@ function ApprovalDialog({
       }}
       wide
       title="Record offline approval"
-      description="Use this only after the client has approved the proposal outside Fieldline (in person, by phone, by email)."
+      description="Use this only after the client has approved the proposal outside ProTech OS (in person, by phone, by email)."
       footer={
         <>
           <Button onClick={() => onOpenChange(false)} disabled={pending}>
@@ -397,7 +397,7 @@ function ApprovalDialog({
           {(p) => <Textarea {...p} rows={3} value={note} maxLength={3000} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Approved by phone on Nov 18 after walkthrough; confirmed by email." />}
         </Field>
         <Checkbox
-          label="This records approval already received outside Fieldline. It is not an electronic signature."
+          label="This records approval already received outside ProTech OS. It is not an electronic signature."
           checked={ack}
           onChange={(e) => setAck(e.target.checked)}
         />

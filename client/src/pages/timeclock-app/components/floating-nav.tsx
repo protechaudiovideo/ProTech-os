@@ -30,7 +30,16 @@ interface FloatingNavProps {
   canViewReports?: boolean;
 }
 
-export function FloatingNav({ activeTab = "clock-in", onTabChange, isAdmin = false, canViewReports = false }: FloatingNavProps) {
+/**
+ * ProTech OS (plan 5.11): the module tabs at the top of Timeclock now do this bar's job on every screen size, so the
+ * pages no longer show it. Kept (unused) so the pages' calls stay as in the app.
+ */
+export function FloatingNav(_props: FloatingNavProps) {
+  return null;
+}
+
+/** The app's original bar, no longer shown (see FloatingNav). */
+export function LegacyFloatingNav({ activeTab = "clock-in", onTabChange, isAdmin = false, canViewReports = false }: FloatingNavProps) {
   const [, setLocation] = useLocation();
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);

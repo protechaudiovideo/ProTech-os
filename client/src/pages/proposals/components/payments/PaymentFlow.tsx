@@ -63,7 +63,7 @@ function CheckoutDialog({ request, onClose, onCompleted }: { request: PaymentReq
       <div className="stack">
         <Banner kind="test" title="Stripe TEST mode — no real money moves">
           Use Stripe test cards (for example 4242 4242 4242 4242, any future date, any CVC) or Stripe test bank accounts. Bank payments can require provider-owned steps
-          (bank login or microdeposit verification). A completed checkout is not the same as a settled ACH payment; Fieldline marks a request paid only after Stripe
+          (bank login or microdeposit verification). A completed checkout is not the same as a settled ACH payment; ProTech OS marks a request paid only after Stripe
           confirms the payment succeeded.
         </Banner>
         {state.phase === 'loading' && (

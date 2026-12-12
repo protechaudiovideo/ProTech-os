@@ -82,6 +82,8 @@ export function crmRoutes(db: Db) {
           number: customers.number, source: customers.source, isActive: customers.isActive,
           city: sql<string | null>`(select p.city from core.properties p where p.customer_id = "customers"."id" order by p.is_billing, p.created_at limit 1)`,
           openLeads: sql<number>`(select count(*)::int from core.leads l where l.customer_id = "customers"."id" and l.status = 'open')`,
+          // The customer list's "Last activity" column (plan 5.11): the newest timeline event, read only.
+          lastActivityAt: sql<string | null>`(select max(t.occurred_at) from core.timeline_events t where t.customer_id = "customers"."id")`,
         })
         .from(customers)
         .where(where)

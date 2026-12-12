@@ -153,7 +153,7 @@ export default function AdminProjects() {
     <div className="min-w-0 p-4 md:p-6 space-y-6" data-testid="projects-page">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-2xl font-semibold">Projects</h1>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">Projects</h1>
           <p className="text-muted-foreground text-sm mt-1">
             Manage jobs and projects for time tracking
           </p>

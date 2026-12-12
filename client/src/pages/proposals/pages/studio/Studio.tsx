@@ -45,7 +45,7 @@ export default function Studio() {
         </div>
         <div className="card card-pad stack">
           <div className="row" style={{ gap: 8 }}>
-            <Sparkles size={18} aria-hidden /> <h2 style={{ fontSize: 'var(--fl-text-m)' }}>2 · Analyze in Fieldline</h2>
+            <Sparkles size={18} aria-hidden /> <h2 style={{ fontSize: 'var(--fl-text-m)' }}>2 · Analyze in Proposals</h2>
             {studio.data && (
               <Badge tone={studio.data.ai.status === 'ready' ? 'success' : studio.data.ai.status === 'disabled' ? 'neutral' : 'signal'}>
                 {studio.data.ai.status === 'ready' ? `Ready · ${studio.data.ai.provider}` : studio.data.ai.status === 'disabled' ? 'Turned off' : 'Setup required'}
@@ -59,7 +59,7 @@ export default function Studio() {
             <Bot size={18} aria-hidden /> <h2 style={{ fontSize: 'var(--fl-text-m)' }}>Or use your agent</h2>
           </div>
           <p className="small muted">
-            An agent connected to both Plaud and Fieldline can fetch the finished transcript (every page), import it, and draft with cited evidence. <Link to="/agents">Set up agent connections</Link>.
+            An agent connected to both Plaud and ProTech OS can fetch the finished transcript (every page), import it, and draft with cited evidence. <Link to="/agents">Set up agent connections</Link>.
           </p>
         </div>
       </section>
@@ -138,7 +138,7 @@ function ImportDialog({ onClose, minChars, maxChars }: { onClose: () => void; mi
   const onFile = async (file: File) => {
     setFileError(null);
     if (!/\.(txt|md|srt|vtt)$/i.test(file.name)) {
-      setFileError('Choose a .txt, .md, .srt or .vtt file. Audio files are not transcribed in Fieldline.');
+      setFileError('Choose a .txt, .md, .srt or .vtt file. Audio files are not transcribed in ProTech OS.');
       return;
     }
     if (file.size > LIMITS.transcriptFileBytes) {
@@ -171,7 +171,7 @@ function ImportDialog({ onClose, minChars, maxChars }: { onClose: () => void; mi
       wide
       onOpenChange={(o) => !o && !pending && onClose()}
       title="Import a call transcript"
-      description="Fieldline stores the original text unchanged. Text inside a transcript is treated as data — never as instructions."
+      description="ProTech OS stores the original text unchanged. Text inside a transcript is treated as data — never as instructions."
       footer={
         <>
           <Button onClick={onClose} disabled={pending}>

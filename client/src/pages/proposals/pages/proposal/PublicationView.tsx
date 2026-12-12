@@ -26,7 +26,7 @@ export default function PublicationView() {
         <div>
           <strong>Approval reported by {acceptance.approverName}</strong>
           <div>
-            Recorded by {acceptance.recordedBy} on {formatInstant(acceptance.createdAt)}. This records approval received outside Fieldline; it is not an electronic signature.
+            Recorded by {acceptance.recordedBy} on {formatInstant(acceptance.createdAt)}. This records approval received outside ProTech OS; it is not an electronic signature.
           </div>
           {acceptance.note && <div className="prewrap">Note: {acceptance.note}</div>}
         </div>
@@ -102,7 +102,7 @@ export default function PublicationView() {
                   </Link>
                 }
               >
-                Awaiting the client’s decision. When they approve outside Fieldline, record it against this exact snapshot.
+                Awaiting the client’s decision. When they approve outside ProTech OS, record it against this exact snapshot.
               </Banner>
             )}
           </div>

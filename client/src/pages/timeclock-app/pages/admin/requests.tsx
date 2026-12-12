@@ -218,7 +218,7 @@ export default function AdminRequests() {
           </Button>
         </Link>
         <div>
-          <h1 className="text-2xl font-bold">Time Requests</h1>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">Time Requests</h1>
           <p className="text-muted-foreground mt-1">
             Review and approve clock-in and clock-out requests from technicians
           </p>

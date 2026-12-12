@@ -17,7 +17,7 @@ export function PowerGauge({ percent, className }: PowerGaugeProps) {
   return (
     <div className={cn("w-full space-y-1.5", className)}>
       <div className="flex justify-between items-baseline">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-[hsl(var(--muted-foreground))]">Power Utilization</span>
+        <span className="text-xs font-medium text-[hsl(var(--muted-foreground))]">Power Utilization</span>
         <span className="text-[13px] font-bold" style={{ color: barColor }} data-testid="text-power-utilization">
           {percent.toFixed(0)}% · {label}
         </span>

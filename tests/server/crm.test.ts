@@ -210,7 +210,10 @@ describe('customers', () => {
     expect(smith).toMatchObject({ city: 'Ocean City', openLeads: 0 }); // the site address comes before billing
     await createUser({ email: 'va@example.com', role: 'virtual_assistant' });
     await (await loggedIn('va@example.com')).post('/api/crm/leads').send({ customerId: smith.id, title: 'Shore house audio' });
-    expect((await tech.get('/api/crm/customers?q=Smith')).body.items[0].openLeads).toBe(1);
+    const after = (await tech.get('/api/crm/customers?q=Smith')).body.items[0];
+    expect(after.openLeads).toBe(1);
+    // "Last activity" (plan 5.11): the new lead is on the customer's timeline.
+    expect(after.lastActivityAt).toBeTruthy();
   });
 
   it('view-only roles cannot add customers', async () => {

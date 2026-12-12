@@ -98,7 +98,7 @@ function BoolBadge({ value }: { value: boolean }) {
 function DetailItem({ label, value }: { label: string; value: string | null | undefined }) {
   return (
     <div>
-      <div className="text-[10px] uppercase tracking-wider mb-0.5" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>{label}</div>
+      <div className="text-xs mb-0.5" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>{label}</div>
       <div style={{ color: "hsl(var(--foreground)/0.85)" }}>{value || "—"}</div>
     </div>
   );
@@ -113,7 +113,7 @@ function FormField({ label, value, onChange, placeholder, type = "text" }: {
 }) {
   return (
     <div>
-      <label className="block text-[10px] uppercase tracking-wider mb-1" style={{ color: "hsl(var(--muted-foreground))" }}>{label}</label>
+      <label className="block text-xs mb-1" style={{ color: "hsl(var(--muted-foreground))" }}>{label}</label>
       <input
         type={type}
         value={value}
@@ -171,7 +171,7 @@ function AdminActions({ deleting, saving, onEdit, onDelete, onConfirmDelete, onC
 function CardField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className="text-[10px] uppercase tracking-wider shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>{label}</span>
+      <span className="text-xs shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>{label}</span>
       <span className="text-[12px] text-right" style={{ color: "hsl(var(--foreground)/0.85)" }}>{children}</span>
     </div>
   );
@@ -1108,7 +1108,7 @@ function AmpForm({ initial, onSave, onCancel, saving }: {
 
 function Th({ children }: { children: React.ReactNode }) {
   return (
-    <th className="text-left px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "hsl(var(--muted-foreground))" }}>
+    <th className="text-left px-3 py-2.5 text-xs font-semibold" style={{ color: "hsl(var(--muted-foreground))" }}>
       {children}
     </th>
   );
@@ -1128,7 +1128,7 @@ export default function DatabasePage() {
   return (
     <div className="max-w-[1400px] mx-auto">
       <div className="mb-4 sm:mb-6">
-        <h1 className="text-[hsl(var(--foreground))] text-[18px] sm:text-[20px] font-semibold mb-1">Speaker & Amplifier Database</h1>
+        <h1 className="font-heading text-2xl font-semibold tracking-tight mb-1">Speaker & Amplifier Database</h1>
         <p className="text-[12px] sm:text-[13px]" style={{ color: "hsl(var(--muted-foreground))" }}>
           Browse and manage the complete product database.
         </p>

@@ -68,7 +68,7 @@ export default function DocumentNew() {
   const busy = stage !== "idle";
   return (
     <div className="max-w-2xl">
-      <PageHeader eyebrow="New document" title="Upload an agreement" description="PDF or Word, up to 20 MB and 100 pages. Word files are converted to PDF for signing." />
+      <PageHeader title="New document" description="PDF or Word, up to 20 MB and 100 pages. Word files are converted to PDF for signing." />
       <div
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
         onDragLeave={() => setDrag(false)}

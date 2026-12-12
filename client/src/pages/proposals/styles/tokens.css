@@ -4,9 +4,11 @@
  * a deep spruce primary and an amber signal for attention.
  */
 .fl-root {
-  --fl-font-ui: 'Manrope Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --fl-font-display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif;
-  --fl-font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+  /* ProTech OS type (plan 5.11): Poppins everywhere, mono only for numbers and codes. Fieldline's Manrope and
+     Fraunces display fonts are gone. */
+  --fl-font-ui: var(--app-font-sans);
+  --fl-font-display: var(--app-font-heading);
+  --fl-font-mono: var(--app-font-mono);
 
   --fl-paper: #f5f3ee;
   --fl-paper-2: #ece9e1;

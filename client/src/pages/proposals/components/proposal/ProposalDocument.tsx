@@ -190,8 +190,8 @@ export function ProposalDocument({ document: doc, notice, paymentSlot }: Proposa
   return (
     <article className="pdoc" style={style} aria-label={`Proposal ${p.number} version ${p.version}: ${p.title}`}>
       <style>{`@page { size: letter; margin: 15mm 13mm 17mm;
-  @bottom-left { content: ${cssString(running)}; font: 7.5pt 'Manrope Variable', sans-serif; color: #7b8088; }
-  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7.5pt 'Manrope Variable', sans-serif; color: #7b8088; }
+  @bottom-left { content: ${cssString(running)}; font: 7.5pt 'Poppins', sans-serif; color: #7b8088; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7.5pt 'Poppins', sans-serif; color: #7b8088; }
 }`}</style>
 
       {/* ------------------------------------------------------------ cover */}

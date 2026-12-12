@@ -32,7 +32,7 @@ export default function Documents() {
 
   return (
     <div>
-      <PageHeader eyebrow="Documents" title="Every agreement" description="Search by title, signer name or email."
+      <PageHeader title="Documents" description="Search by title, signer name or email."
         actions={<Button asChild><Link href="/sign/documents/new" data-testid="link-new-document"><FilePlus2 className="mr-2 h-4 w-4" />New document</Link></Button>} />
       <div className="mb-6 flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
@@ -75,7 +75,7 @@ export default function Documents() {
                 <Link href={`/sign/documents/${d.id}`} className="grid gap-2 px-5 py-4 hover:bg-secondary/40 md:grid-cols-[1fr_200px_140px_120px] md:items-center md:gap-4" data-testid={`row-document-${d.id}`}>
                   <div className="min-w-0">
                     <div className="truncate font-medium">{d.title}</div>
-                    <div className="font-mono text-[11px] text-muted-foreground">{d.pageCount} {d.pageCount === 1 ? "page" : "pages"} · {d.fields.length} fields</div>
+                    <div className="text-xs text-muted-foreground">{d.pageCount} {d.pageCount === 1 ? "page" : "pages"} · {d.fields.length} fields</div>
                   </div>
                   <div className="truncate text-sm text-muted-foreground">{d.recipients.map((r) => r.name).join(", ") || "—"}</div>
                   <div><StatusBadge status={d.status} /></div>

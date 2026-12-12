@@ -87,7 +87,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         className="palette"
         role="dialog"
         aria-modal="true"
-        aria-label="Search Fieldline"
+        aria-label="Search proposals"
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') {
             e.preventDefault();

@@ -76,7 +76,7 @@ export default function Overview() {
               </div>
             }
           >
-            Fieldline turns call transcripts into grounded proposals priced from your catalog. Add a client, open an opportunity, then import a call or draft a proposal.
+            Proposals turns call transcripts into grounded proposals priced from your catalog. Add a client, open an opportunity, then import a call or draft a proposal.
           </EmptyState>
         </div>
       ) : null}

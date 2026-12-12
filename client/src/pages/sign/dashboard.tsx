@@ -18,24 +18,24 @@ export default function Dashboard() {
   ];
   return (
     <div>
-      <PageHeader eyebrow="Overview" title="The signing desk" description="What's out for signature, what came back, and what still needs preparing."
+      <PageHeader title="Overview" description="What's out for signature, what came back, and what still needs preparing."
         actions={<>
           <Button variant="outline" asChild><a href="/api/sign/export" download data-testid="link-export"><Download className="mr-2 h-4 w-4" />Download records</a></Button>
           <Button asChild><Link href="/sign/documents/new" data-testid="link-new-document"><FilePlus2 className="mr-2 h-4 w-4" />New document</Link></Button>
         </>} />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : (
         <>
-          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border lg:grid-cols-4">
             {stats.map((s) => (
-              <div key={s.label} className="bg-card p-6">
+              <div key={s.label} className="bg-card p-4 sm:p-5">
                 <div className="text-xs text-muted-foreground">{s.label}</div>
                 {q.isLoading ? <Skeleton className="mt-3 h-10 w-16" /> :
-                  <div className={`mt-2 font-display text-5xl ${s.accent ? "text-primary" : ""}`} data-testid={`stat-${s.label}`}>{s.value ?? 0}</div>}
+                  <div className={`mt-2 text-3xl font-semibold tnum ${s.accent ? "text-primary" : ""}`} data-testid={`stat-${s.label}`}>{s.value ?? 0}</div>}
               </div>
             ))}
           </div>
 
-          <div className="mt-12 grid gap-12 lg:grid-cols-[1.4fr_1fr]">
+          <div className="mt-8 grid gap-8 lg:grid-cols-[1.4fr_1fr]">
             <section>
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-sm font-semibold">Recent documents</h2>
@@ -72,7 +72,7 @@ export default function Dashboard() {
                         <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-primary ring-4 ring-background" />
                         <div className="text-sm"><span className="font-medium">{a.actor}</span> <span className="text-muted-foreground">{a.action}</span></div>
                         <Link href={`/sign/documents/${a.documentId}`} className="text-sm text-foreground/80 underline-offset-2 hover:underline">{a.documentTitle}</Link>
-                        <div className="font-mono text-[11px] text-muted-foreground">{fmtAgo(a.createdAt)}</div>
+                        <div className="text-xs text-muted-foreground">{fmtAgo(a.createdAt)}</div>
                       </li>
                     ))}
                   </ol>

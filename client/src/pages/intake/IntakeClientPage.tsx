@@ -24,7 +24,7 @@ export function IntakeClientPage({ token }: { token: string }) {
   if (error) {
     return (
       <div className="intake" style={{ minHeight: '100svh', margin: 0 }}>
-        <main className="main"><Header name={null} /><div className="empty-state" data-testid="text-intake-link-invalid"><h2>link not active</h2><p>{error}</p></div></main>
+        <main className="main"><Header name={null} /><div className="empty-state" data-testid="text-intake-link-invalid"><h2>Link not active</h2><p>{error}</p></div></main>
       </div>
     );
   }
@@ -32,13 +32,13 @@ export function IntakeClientPage({ token }: { token: string }) {
   const sections = SECTIONS.filter((s) => data.sections.includes(s.id));
   return (
     <div className="intake intake-client" style={{ minHeight: '100svh', margin: 0 }} data-testid="page-intake-client">
-      <button className="menu-toggle" onClick={() => setSidebarOpen((v) => !v)}>menu</button>
+      <button className="menu-toggle" onClick={() => setSidebarOpen((v) => !v)}>Sections</button>
       <div className="app">
         <Sidebar
           open={sidebarOpen} sections={sections} answers={answers} sectionIndex={sectionIndex} onSection={goto}
-          footer={<button className="btn-action" onClick={() => window.print()}>export · print</button>}
+          footer={<button className="btn-action" onClick={() => window.print()}>Print or save as PDF</button>}
         >
-          <div className="project-switcher"><label>your project</label><div className="customer-link">{data.name}</div></div>
+          <div className="project-switcher"><label>Your project</label><div className="customer-link">{data.name}</div></div>
         </Sidebar>
         <main className="main">
           <Header name={data.name} />

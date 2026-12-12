@@ -1,17 +1,15 @@
 // Timeclock module (the Replit "Timeclock Pro" app, shown there as "TimeTrack Pro") inside ProTech OS: the app's own
-// App.tsx under the /timeclock base path and inside the ProTech OS shell. Kept: its header (now a plain "Timeclock"
-// title and the module menu), pages, role guards and bottom bar (floating on phones, docked in the header on
-// desktop). ProTech OS sign-in replaces its login and sign-up pages (D-07). The shell owns identity, theme and
+// App.tsx under the /timeclock base path and inside the ProTech OS shell. Kept: its pages and role guards; its header,
+// module menu and bottom bar became the shared module tabs (plan 5.11). ProTech OS sign-in replaces its login and sign-up pages (D-07). The shell owns identity, theme and
 // sign-out, so the app's logo, theme switch and avatar were removed (D-41).
 import { lazy, Suspense } from "react";
-import { Switch, Route, Link, Redirect, Router as WouterRouter } from "wouter";
+import { Switch, Route, Redirect, Router as WouterRouter } from "wouter";
+import { BarChart3, Calendar as CalendarIcon, ClipboardCheck, ClipboardList, Clock, FileBarChart, FileText, FolderKanban, Receipt, Settings as Settings2, Users } from "lucide-react";
+import { ModuleTabs } from "@/components/page-chrome";
 import { queryClient } from "@/pages/timeclock-app/lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "@/pages/timeclock-app/components/ui/toaster";
 import { TooltipProvider } from "@/pages/timeclock-app/components/ui/tooltip";
 import { ThemeProvider } from "@/pages/timeclock-app/components/theme-provider";
-import { UserMenu } from "@/pages/timeclock-app/components/user-menu";
-import { TIMECLOCK_NAV_SLOT } from "@/pages/timeclock-app/components/floating-nav";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/pages/timeclock-app/components/ui/skeleton";
 import { Card, CardContent } from "@/pages/timeclock-app/components/ui/card";
@@ -78,18 +76,8 @@ function AppContent() {
 
   return (
     <div className="flex flex-col min-h-[calc(100svh-3.5rem)] w-full">
-      <header className="flex items-center justify-between gap-4 p-3 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-14 z-10">
-        <Link href="/" className="shrink-0">
-          <h1 className="font-semibold text-lg">Timeclock</h1>
-        </Link>
-        {/* Desktop: the page's bottom bar docks here (floating-nav.tsx), so it never covers page content. */}
-        <div id={TIMECLOCK_NAV_SLOT} className="hidden md:flex flex-1 justify-center min-w-0" />
-        <div className="flex items-center gap-2">
-          <UserMenu user={currentUser} />
-        </div>
-      </header>
-      {/* Phones: room for the floating bottom bar so it never covers the last rows. */}
-      <main className="flex-1 bg-background pb-32 md:pb-0">
+      <TimeclockTabs user={currentUser} />
+      <main className="flex-1 bg-background pb-8">
         <Suspense fallback={<PageLoader />}>
           <Switch>
             <Route path="/">
@@ -129,6 +117,42 @@ function AppContent() {
   );
 }
 
+/**
+ * ProTech OS (plan 5.11): the shared module tabs replace the "Timeclock" title bar, the floating bottom pill (it
+ * covered the timesheet table) and the "⋯" module menu. The admin pages, My requests and Settings sit in the
+ * Settings menu at the end of the row.
+ */
+function TimeclockTabs({ user }: { user: User }) {
+  const isAdmin = user.role === "admin";
+  const canViewReports = canAdjustTimes(user.role ?? undefined);
+  const reportsTab = isAdmin || user.role === "project_manager";
+  return (
+    <ModuleTabs
+      className="mb-0 bg-background px-2 sm:px-4"
+      label="Timeclock sections"
+      tabs={[
+        { href: "/", label: "Clock in", icon: Clock, testId: "nav-clock-in", active: "exact" },
+        { href: "/timesheet", label: "Timesheets", icon: FileText, testId: "nav-timesheets" },
+        reportsTab
+          ? { href: "/admin/reports", label: "Reports", icon: BarChart3, testId: "nav-reports" }
+          : { href: "/calendar", label: "Calendar", icon: CalendarIcon, testId: "nav-calendar" },
+      ]}
+      moreLabel="Settings"
+      moreAriaLabel="Timeclock menu"
+      moreTestId="button-user-menu"
+      more={[
+        { href: "/admin/projects", label: "Projects", icon: FolderKanban, testId: "menu-item-admin-projects", hidden: !isAdmin, group: "Admin" },
+        { href: "/admin/users", label: "Users", icon: Users, testId: "menu-item-admin-users", hidden: !isAdmin, group: "Admin" },
+        { href: "/admin/paychecks", label: "Paychecks", icon: Receipt, testId: "menu-item-admin-paychecks", hidden: !isAdmin, group: "Admin" },
+        { href: "/admin/requests", label: "Requests", icon: ClipboardList, testId: "menu-item-admin-requests", hidden: !isAdmin, group: "Admin" },
+        { href: "/admin/reports", label: "Reports", icon: FileBarChart, testId: "menu-item-project-manager-reports", hidden: isAdmin || !canViewReports || reportsTab },
+        { href: "/my-requests", label: "My requests", icon: ClipboardCheck, testId: "menu-item-my-requests", hidden: isAdmin },
+        { href: "/settings", label: "Settings", icon: Settings2, testId: "menu-item-settings" },
+      ]}
+    />
+  );
+}
+
 /** Under /timeclock in ProTech OS; the app's own paths (/, /timesheet, /admin/...) sit below it. */
 export const TIMECLOCK_BASE = "/timeclock";
 
@@ -137,7 +161,6 @@ export default function TimeclockApp() {
     <ThemeProvider defaultTheme="light" storageKey="timetrack-theme">
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <Toaster />
           <WouterRouter base={TIMECLOCK_BASE}>
             <div className="timeclock-app -m-4 sm:-m-6" data-testid="page-timeclock">
               <AppContent />

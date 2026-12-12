@@ -32,6 +32,7 @@ import SignSettings from '@/pages/sign/settings';
 import SignPage from '@/pages/sign/sign';
 import KgearCalculator from '@/pages/kgear/calculator';
 import { lazy, Suspense } from 'react';
+import { BrandLogo } from '@/components/brand-logo';
 
 // Proposals (Fieldline) is large (editor, Stripe, drag and drop): loaded when first opened.
 const ProposalsApp = lazy(() => import('@/pages/proposals/ProposalsApp'));
@@ -75,7 +76,7 @@ function SignedInRoutes({ location }: { location: string }) {
     return (
       <div className="flex min-h-svh items-center justify-center p-6 text-center">
         <div className="max-w-sm space-y-2">
-          <img src="/brand/protech-logo-trim.png" alt="ProTech Audio & Video" className="mx-auto mb-4 h-12 w-auto" />
+          <BrandLogo className="mx-auto mb-4 h-12" />
           <p className="font-medium" data-testid="text-unavailable">ProTech OS is not available right now.</p>
           <p className="text-sm text-muted-foreground">{error.message}</p>
         </div>

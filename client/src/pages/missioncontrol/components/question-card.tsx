@@ -124,7 +124,7 @@ export function QuestionCard({
       data-testid={tid(`card-question-${id}`)}
       aria-busy={phase === 'sending'}
       className={cn(
-        'relative overflow-hidden rounded-xl border border-[#4362AC]/35 bg-card transition-[opacity,transform] duration-300',
+        'relative overflow-hidden rounded-xl border border-[color:var(--tv-secondary)]/35 bg-card transition-[opacity,transform] duration-300',
         !measuring && 'mc-rise',
         done && 'scale-[0.98] opacity-60',
         phase === 'failed' && 'border-destructive/60',
@@ -133,7 +133,7 @@ export function QuestionCard({
       <span
         className={cn(
           'absolute inset-y-0 left-0 w-1.5',
-          phase === 'failed' || phase === 'closed' ? 'bg-destructive' : done ? 'bg-chart-3' : 'bg-[#2BA5F7]',
+          phase === 'failed' || phase === 'closed' ? 'bg-destructive' : done ? 'bg-chart-3' : 'bg-[var(--tv-heading)]',
         )}
       />
       <div className="px-4 py-3 pl-5 lg:px-4 lg:py-3 lg:pl-5">
@@ -143,7 +143,7 @@ export function QuestionCard({
           </div>
         )}
         <div
-          className="tv-qname truncate font-bold text-[#F2F1EC]"
+          className="tv-qname truncate font-bold text-[color:var(--tv-text)]"
           data-testid={tid(`text-name-${id}`)}
         >
           {cleanedName}
@@ -152,7 +152,7 @@ export function QuestionCard({
         <p
           ref={textRef}
           className={cn(
-            'tv-qtext mt-1 whitespace-pre-wrap break-words text-[#F2F1EC]/95',
+            'tv-qtext mt-1 whitespace-pre-wrap break-words text-[color:var(--tv-text)]/95',
             !expanded && 'line-clamp-3',
           )}
           data-testid={tid(`text-q-${id}`)}
@@ -165,7 +165,7 @@ export function QuestionCard({
             type="button"
             data-testid={tid(`button-more-${id}`)}
             onClick={() => setExpanded((e) => !e)}
-            className="tv-meta mt-1 font-medium text-[#2BA5F7] underline-offset-4 hover:underline"
+            className="tv-meta mt-1 font-medium text-[color:var(--tv-heading)] underline-offset-4 hover:underline"
           >
             {expanded ? 'Less' : 'More'}
           </button>
@@ -192,7 +192,7 @@ export function QuestionCard({
                 className="tv-meta mt-2.5 flex items-center gap-2 rounded-lg bg-secondary px-3 py-1.5"
                 data-testid={tid(`status-pending-${id}`)}
               >
-                <span className="mc-pulse h-2 w-2 shrink-0 rounded-full bg-[#2BA5F7]" />
+                <span className="mc-pulse h-2 w-2 shrink-0 rounded-full bg-[var(--tv-heading)]" />
                 <span className="min-w-0 truncate">
                   {phase === 'sending' ? 'Sending' : 'Delivery pending'}:{' '}
                   <span className="font-medium">{shownAnswer}</span>
@@ -224,7 +224,7 @@ export function QuestionCard({
                     type="button"
                     data-testid={tid(`button-option-${id}-${i}`)}
                     onClick={() => fire(o)}
-                    className="tv-btn inline-flex min-h-10 items-center rounded-lg bg-[#4362AC] px-3.5 py-1.5 text-left font-medium text-[#F2F1EC] transition-transform hover:bg-[#4362AC]/85 active:scale-[0.985]"
+                    className="tv-btn inline-flex min-h-10 items-center rounded-lg bg-[var(--tv-fill)] px-3.5 py-1.5 text-left font-medium text-[color:var(--tv-fill-ink)] transition-transform hover:bg-[var(--tv-fill)]/85 active:scale-[0.985]"
                   >
                     {phase === 'sending' && answer === o ? 'Sending…' : plainOrOriginal(o)}
                   </button>
@@ -233,7 +233,7 @@ export function QuestionCard({
                   type="button"
                   data-testid={tid(`button-ask-more-${id}`)}
                   onClick={() => fire(ASK_MORE)}
-                  className="tv-btn inline-flex min-h-10 items-center rounded-lg border border-input bg-transparent px-3.5 py-1.5 text-left font-medium text-[#F2F1EC] transition-colors hover:border-[#2BA5F7]/70 active:scale-[0.985]"
+                  className="tv-btn inline-flex min-h-10 items-center rounded-lg border border-input bg-transparent px-3.5 py-1.5 text-left font-medium text-[color:var(--tv-text)] transition-colors hover:border-[color:var(--tv-heading)]/70 active:scale-[0.985]"
                 >
                   {phase === 'sending' && answer === ASK_MORE ? 'Sending…' : 'I have a question'}
                 </button>
@@ -242,7 +242,7 @@ export function QuestionCard({
                     type="button"
                     data-testid={tid(`button-type-own-${id}`)}
                     onClick={() => setTyping(true)}
-                    className="tv-btn inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-dashed border-input px-3.5 py-1.5 font-medium tv-muted transition-colors hover:border-[#2BA5F7]/70 hover:text-[#F2F1EC]"
+                    className="tv-btn inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-dashed border-input px-3.5 py-1.5 font-medium tv-muted transition-colors hover:border-[color:var(--tv-heading)]/70 hover:text-[color:var(--tv-text)]"
                   >
                     <PenLine className="h-4 w-4 shrink-0" /> Type my own answer
                   </button>
@@ -259,7 +259,7 @@ export function QuestionCard({
                     maxLength={5000}
                     rows={2}
                     placeholder="Your answer"
-                    className="w-full resize-y rounded-lg border border-input bg-[#050505] px-3 py-2 text-[16px] text-[#F2F1EC] outline-none focus:border-[#2BA5F7] focus:ring-2 focus:ring-[#2BA5F7]/25"
+                    className="w-full resize-y rounded-lg border border-input bg-[var(--tv-bg)] px-3 py-2 text-[16px] text-[color:var(--tv-text)] outline-none focus:border-[color:var(--tv-heading)] focus:ring-2 focus:ring-[color:var(--tv-heading)]/25"
                   />
                   <div className="flex gap-2">
                     <button
@@ -278,7 +278,7 @@ export function QuestionCard({
                       data-testid={tid(`button-send-own-${id}`)}
                       disabled={!draft.trim()}
                       onClick={() => fire(draft)}
-                      className="tv-btn min-h-10 flex-[2] rounded-lg bg-[#2BA5F7] px-3 py-1.5 font-bold text-[#050505] disabled:opacity-40"
+                      className="tv-btn min-h-10 flex-[2] rounded-lg bg-[var(--tv-heading)] px-3 py-1.5 font-bold text-[color:var(--tv-ink)] disabled:opacity-40"
                     >
                       Send
                     </button>

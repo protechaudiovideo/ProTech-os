@@ -1,15 +1,3 @@
-import { cn } from "@/pages/inventory-app/lib/utils"
-
-function Skeleton({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn("animate-pulse rounded-md bg-muted", className)}
-      {...props}
-    />
-  )
-}
-
-export { Skeleton }
+// Re-exports the shared ProTech OS component (plan 5.11: one component kit). The module's own copy was the same
+// shadcn component with older styling.
+export * from '@/components/ui/skeleton';

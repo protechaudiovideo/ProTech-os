@@ -1,15 +1,14 @@
 // Shared bits for the Customers (CRM) screens: types, sub-navigation, formatting and paging.
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'wouter';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { atLeast, type AccessLevel } from '@shared/modules';
-import { cn } from '@/lib/utils';
+import { ModuleTabs, type ModuleTab } from '@/components/page-chrome';
 
 export interface CustomerRow {
   id: string; kind: 'residential' | 'commercial'; displayName: string; email: string | null; phone: string | null; mobile: string | null;
-  number: string | null; source: string; isActive: boolean; city: string | null; openLeads: number;
+  number: string | null; source: string; isActive: boolean; city: string | null; openLeads: number; lastActivityAt?: string | null;
 }
 export interface Customer {
   id: string; kind: 'residential' | 'commercial'; displayName: string; companyName: string | null; firstName: string | null; lastName: string | null;
@@ -52,6 +51,15 @@ export const canManage = (l: AccessLevel) => atLeast(l, 'manage');
 export const money = (cents: number | null | undefined) =>
   cents == null ? '—' : (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: cents % 100 === 0 ? 0 : 2 });
 export const day = (iso: string | null | undefined) => (iso ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString() : '—');
+/** "3 days ago" style, for list columns. */
+export const ago = (iso: string | null | undefined) => {
+  if (!iso) return '—';
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 30) return `${days} days ago`;
+  return new Date(iso).toLocaleDateString();
+};
 export const dateTime = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 export const today = () => {
   const d = new Date();
@@ -60,36 +68,23 @@ export const today = () => {
 export const fullAddress = (p: Pick<Property, 'address1' | 'address2' | 'city' | 'state' | 'postalCode'>) =>
   [p.address1, p.address2, [p.city, [p.state, p.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join(', ');
 
-/** Sub-navigation shared by every CRM screen. */
-export function CrmNav() {
-  const [location] = useLocation();
+/**
+ * Sub-navigation shared by every CRM screen: the shared module tabs. `top` puts them edge to edge above the page
+ * title, like every other module; without it they sit inline under the title (the project page).
+ */
+export function CrmNav({ top = false }: { top?: boolean }) {
   const level = useCrmLevel();
-  const tabs = [
-    { href: '/customers', label: 'Customers', id: 'customers' },
-    { href: '/pipeline', label: 'Pipeline', id: 'pipeline' },
-    { href: '/follow-ups', label: 'Follow-ups', id: 'follow-ups' },
+  const tabs: ModuleTab[] = [
+    { href: '/customers', label: 'Customers', testId: 'tab-crm-customers' },
+    { href: '/pipeline', label: 'Pipeline', testId: 'tab-crm-pipeline' },
+    { href: '/follow-ups', label: 'Follow-ups', testId: 'tab-crm-follow-ups' },
     // Renamed from "Projects" (D-41): these are D-Tools projects; the sidebar's Projects module is separate.
-    { href: '/projects', label: 'D-Tools projects', id: 'projects' },
-    { href: '/products', label: 'Products', id: 'products' },
-    ...(canManage(level) ? [{ href: '/crm/d-tools', label: 'D-Tools and review', id: 'd-tools' }, { href: '/crm/job-links', label: 'Job links', id: 'job-links' }] : []),
+    { href: '/projects', label: 'D-Tools projects', testId: 'tab-crm-projects' },
+    { href: '/products', label: 'Products', testId: 'tab-crm-products' },
+    { href: '/crm/d-tools', label: 'D-Tools and review', testId: 'tab-crm-d-tools', hidden: !canManage(level) },
+    { href: '/crm/job-links', label: 'Job links', testId: 'tab-crm-job-links', hidden: !canManage(level) },
   ];
-  return (
-    <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Customers sections">
-      {tabs.map((t) => {
-        const active = location === t.href || location.startsWith(`${t.href}/`);
-        return (
-          <Link
-            key={t.href}
-            href={t.href}
-            className={cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
-            data-testid={`tab-crm-${t.id}`}
-          >
-            {t.label}
-          </Link>
-        );
-      })}
-    </nav>
-  );
+  return <ModuleTabs tabs={tabs} label="Customers sections" bleed={top} />;
 }
 
 export function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
