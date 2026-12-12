@@ -130,7 +130,7 @@ function scheduleFrom(q: DtQuote, notes: string[]): Milestone[] {
  * discountId points at the quote's discount list, and items inside a package that ignores its items' labor carry none.
  */
 /** Bumped when the rebuild changes, so the next import reads every quote built by an older version again. */
-export const QUOTE_BUILDER_VERSION = 5;
+export const QUOTE_BUILDER_VERSION = 6;
 
 export interface QuoteReading {
   options: 'selected' | 'excluded';
@@ -157,6 +157,8 @@ interface BuiltLines {
   lineDiscounts: number;
   /** The part of lineDiscounts on taxable lines: D-Tools taxes the discounted price. */
   taxableLineDiscounts: number;
+  /** Lines with a negative price (credits, trade-ins): kept at $0 on the line and credited as adjustments. */
+  credits: Array<{ name: string; cents: number; taxable: boolean }>;
 }
 
 function buildLines(q: DtQuote, perHour: number, reading: QuoteReading): BuiltLines {
@@ -171,6 +173,7 @@ function buildLines(q: DtQuote, perHour: number, reading: QuoteReading): BuiltLi
   const skippedLines: BuiltQuote['skippedLines'] = [];
   let lineDiscounts = 0;
   let taxableLineDiscounts = 0;
+  const credits: BuiltLines['credits'] = [];
   for (const i of q.items) {
     const name = clip(i.name || i.shortName || [i.brand, i.model].filter(Boolean).join(' ') || i.partNumber || 'Line from D-Tools', LIMITS.name);
     const qty = i.quantity ?? 0;
@@ -190,7 +193,8 @@ function buildLines(q: DtQuote, perHour: number, reading: QuoteReading): BuiltLi
     const laborPrice = itemLaborPrice(i);
     const hours = kind === 'labor' ? 0 : Math.round((time / perHour) * 100) / 100;
     const laborType = laborTypes.get(i.laborTypeId ?? i.laborItems[0]?.laborTypeId ?? null);
-    const unitPrice = !billable || i.isClientSupplied ? 0 : cents(i.unitPrice ?? i.msrp);
+    const rawUnit = !billable || i.isClientSupplied ? 0 : cents(i.unitPrice ?? i.msrp);
+    const unitPrice = Math.max(0, rawUnit);
     const isOption = !!i.isOptional || i.alternateSetId != null;
     const raw: Record<string, unknown> = {
       id: `ln_dt${String(i.id).replace(/[^A-Za-z0-9_-]/g, '')}`.slice(0, LIMITS.idMax),
@@ -242,6 +246,7 @@ function buildLines(q: DtQuote, perHour: number, reading: QuoteReading): BuiltLi
       continue;
     }
     lines.push({ ...parsed.data, dtoolsCatalogId: i.catalogId || null });
+    if (rawUnit < 0 && (!parsed.data.optional || parsed.data.selected === true)) credits.push({ name, cents: Math.round(rawUnit * qty), taxable: parsed.data.taxable });
     if (kind === 'equipment' && !i.catalogId) noProductLines.push({ name, quantity: parsed.data.quantity });
     const counted = !parsed.data.optional || parsed.data.selected === true;
     if (counted && billable) {
@@ -260,7 +265,7 @@ function buildLines(q: DtQuote, perHour: number, reading: QuoteReading): BuiltLi
       if (parsed.data.taxable) taxableLineDiscounts += off;
     }
   }
-  return { lines, noProductLines, skippedLines, lineDiscounts, taxableLineDiscounts };
+  return { lines, noProductLines, skippedLines, lineDiscounts, taxableLineDiscounts, credits };
 }
 
 /** Builds the read-only proposal content for one D-Tools quote. */
@@ -292,8 +297,10 @@ export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; 
 
 function buildWith(q: DtQuote, opts: { opportunityName: string }, perHour: number, laborEvidence: string, reading: QuoteReading): BuiltQuote {
   const notes: string[] = [];
-  const { lines, noProductLines, skippedLines, lineDiscounts, taxableLineDiscounts } = buildLines(q, perHour, reading);
+  const { lines, noProductLines, skippedLines, lineDiscounts, taxableLineDiscounts, credits } = buildLines(q, perHour, reading);
   const adjustments: Adjustment[] = [];
+  credits.slice(0, 5).forEach((c, n) => adjustments.push({ id: `adj_dt_credit${n + 1}`, label: clip(`Credit: ${c.name}`, LIMITS.name), amountCents: clamp(c.cents, -LIMITS.adjustmentAbsMax, 0), taxable: c.taxable }));
+  if (credits.length > 5) notes.push(`${credits.length} credit lines; the first 5 are shown as credits.`);
   // Discounts on taxable lines lower the taxed amount, as in D-Tools; the rest are a plain deduction.
   if (taxableLineDiscounts > 0) adjustments.push({ id: 'adj_dt_discounts', label: 'Discounts (from D-Tools)', amountCents: -Math.min(taxableLineDiscounts, LIMITS.adjustmentAbsMax), taxable: true });
   if (lineDiscounts - taxableLineDiscounts > 0) adjustments.push({ id: 'adj_dt_discounts_nt', label: 'Discounts on untaxed lines (from D-Tools)', amountCents: -Math.min(lineDiscounts - taxableLineDiscounts, LIMITS.adjustmentAbsMax), taxable: false });
@@ -310,7 +317,8 @@ function buildWith(q: DtQuote, opts: { opportunityName: string }, perHour: numbe
       const to = (a.applyTo ?? '').toLowerCase();
       const product = /product|equipment|item/.test(to);
       const labor = /labor/.test(to);
-      const base = product && !labor ? pre.equipmentCents : labor && !product ? pre.laborCents : pre.subtotalCents;
+      const creditTotal = credits.reduce((t, c) => t + c.cents, 0);
+      const base = (product && !labor ? pre.equipmentCents : labor && !product ? pre.laborCents : pre.subtotalCents) + (product || !labor ? creditTotal : 0);
       const fraction = Math.abs(a.percent) <= 1 ? a.percent : a.percent / 100;
       amount = Math.round(base * fraction) - (product || !labor ? Math.round(lineDiscounts * fraction) : 0);
     }

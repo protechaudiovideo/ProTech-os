@@ -24,6 +24,10 @@ export async function logDToolsQuoteCheck(db: Db, opts: { max?: number; log?: (m
     tally.set(`${r.kind}: ${why}`, (tally.get(`${r.kind}: ${why}`) ?? 0) + 1);
   }
   log(`needs you: ${review.length} (${[...tally].map(([k, v]) => `${v} ${k}`).join(', ') || 'nothing'})`);
+  for (const r of review.filter((x) => !(x.kind === 'quote' && /D-Tools total/.test(x.note ?? ''))).slice(0, 20)) {
+    const ref = r.kind === 'quote' ? ((r.label ?? '').match(/\(quote [^)]*\)/)?.[0] ?? r.dtoolsId) : r.dtoolsId;
+    log(`  ${r.kind} ${ref}: ${(r.note ?? '').slice(0, 300)}`);
+  }
   const flagged = review.filter((r) => r.kind === 'quote' && /D-Tools total/.test(r.note ?? ''));
   log(`${flagged.length} quote(s) flagged for a total difference.`);
   if (!flagged.length) return;

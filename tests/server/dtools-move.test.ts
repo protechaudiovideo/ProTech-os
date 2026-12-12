@@ -373,6 +373,10 @@ describe('DTM-020 quote content (pure)', () => {
     expect(disc.reading).toMatch(/per unit/);
     expect(disc.totals.totalCents).toBe(262_412);
     expect(disc.totals.equipmentTaxBaseCents).toBe(231_400);
+    // A credit line (negative price), as on Q-191: 2299 + 125 − 2 × 100 = 2224; the line shows $0, a credit carries it.
+    const credit = buildImportedQuote(q(2224, {}, [{ id: 108, catalogId: 'p-tv', type: 'Product', name: 'Trade-in', quantity: 2, unitPrice: -100 }]), { opportunityName: 'x' });
+    expect(total(credit)).toBe(2224);
+    expect(credit.content.adjustments.find((a) => a.id === 'adj_dt_credit1')).toMatchObject({ amountCents: -20_000, label: 'Credit: Trade-in' });
     // A labor line of 8 hours for $1,200 (D-Tools sends time and price per unit): 8 h × $150.
     const lab = buildImportedQuote(q(3624, {}, [{ id: 106, type: 'Labor', name: 'Programming', quantity: 1, unitLaborTime: 28800, unitLaborPrice: 1200, laborTypeId: 1 }]), { opportunityName: 'x' });
     expect(lab.content.lines.find((l) => l.name === 'Programming')).toMatchObject({ kind: 'labor', quantity: 8, priceCents: 15000 });
