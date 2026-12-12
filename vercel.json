@@ -42,10 +42,6 @@
       "schedule": "* * * * *"
     },
     {
-      "path": "/api/jobs/rackbuilder-artwork",
-      "schedule": "* * * * *"
-    },
-    {
       "path": "/api/jobs/timeclock-minute",
       "schedule": "* * * * *"
     },

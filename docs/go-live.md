@@ -40,7 +40,6 @@ ProTech OS until the switches in section 4 are on.
 | `projects-inventory-sync` | every minute | Projects → Inventory stock deductions (inside ProTech OS) |
 | `projects-package-sync` | every 30 min | Projects ↔ ProTrack (only if package sync is switched on) |
 | `protrack-email-checks` | every minute | Reads the connected Gmail (only after Gmail is connected) |
-| `rackbuilder-artwork` | every minute | Rack Builder artwork jobs (need `OPENAI_API_KEY`) |
 | `timeclock-minute`, `timeclock-overtime-watch`, `timeclock-paychecks`, `timeclock-calendar-digest` | minute / hourly / daily | Reminders, overtime alerts, paycheck drafts, calendar digest (in-app notifications; Wise auto-send stays off) |
 | `autosms-scheduler` | every 10 min | Prepares texts; they are **held** until ClickSend keys and `OUTBOUND_ENABLED` |
 | `missioncontrol-outbox` | every 5 min | Sends held answers to Grok once `OUTBOUND_ENABLED` and the Grok webhook settings are set |
@@ -59,7 +58,7 @@ ProTech OS until the switches in section 4 are on.
 | `GAVIN_ALERT_WEBHOOK_URL`, `GAVIN_ALERT_WEBHOOK_SECRET` | Inventory's alerts to Gavin | `OUTBOUND_ENABLED` |
 | `BALANCES_PAYMENTS_ENABLED=true` | Paying distributor invoices for real | `OUTBOUND_ENABLED`; Admin only; $25,000 stop |
 | `SNAPAV_*`, `SNAPONE_*`, `ORIGIN_*` | Account Balances readers | `DATA_ENCRYPTION_KEY` |
-| `OPENAI_API_KEY` | AI features (Rack Builder, Proposals, Inventory voice, Projects checklists) | |
+| `OPENAI_API_KEY` | AI features (Proposals, Inventory voice, Projects checklists) | |
 | `UPS_*`, `FEDEX_*`, `USPS_*` | ProTrack carrier tracking (read-only) | |
 | `WISE_API_TOKEN`, `GOOGLE_PLACES_API_KEY` | Timeclock Wise status/quotes, address search | |
 | Projects → Settings → Features → Package sync | Projects reading ProTrack | |
