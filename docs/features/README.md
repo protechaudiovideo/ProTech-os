@@ -12,21 +12,21 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Timeclock Pro | [timeclock.md](timeclock.md) | TCK | 110 | 32 | 12 |
 | Auto SMS | [auto-sms.md](auto-sms.md) | SMS | 67 | – | 12 |
 | Rack Builder (rebuilt small, D-42) | [rack-builder.md](rack-builder.md) | RCK | 123 (old 001–113 marked kept/changed/removed) | 4 | 3 |
-| Origin Calculator | [origin-calculator.md](origin-calculator.md) | ORG | 82 | – | 8 |
+| Origin Calculator (one "Speaker & amp calculator" with KGEAR, plan 5.11) | [origin-calculator.md](origin-calculator.md) | ORG, DES | 82 + 6 | – | 8 |
 | KGEAR Calculator | [kgear-calculator.md](kgear-calculator.md) | KGR | 33 | – | 6 |
 | Project Intake Form | [intake-form.md](intake-form.md) | INT | 25 | – | 6 |
 | ProTech Sign | [sign.md](sign.md) | SGN | 57 | – | 9 |
 | Mission Control | [mission-control.md](mission-control.md) | MC | 49 | see file | 8 |
 | Account Balances | [account-balances.md](account-balances.md) | BAL | 53 | – | 8 |
 | Fieldline | [fieldline.md](fieldline.md) | FLD | 81 | see file | 9 |
-| Customers (new, Phase 2) | [crm.md](crm.md) | CRM | 21 | 10 | 0 |
+| Customers (new, Phase 2; customer hub, plan 5.11) | [crm.md](crm.md) | CRM, CRM-HUB | 21 + 10 | 10 | 0 |
 | Platform spine (new, Phase 7) | [platform-spine.md](platform-spine.md) | SPN | 32 | 5 | 0 |
 | Integrations (new, plan 5.12) | [integrations.md](integrations.md) | INTG | 32 | 1 | 3 |
-| One look across ProTech OS (plan 5.11) | [design-system.md](design-system.md) | UI | 20 | – | 0 |
+| One look across ProTech OS (plan 5.11) | [design-system.md](design-system.md) | UI | 24 | – | 0 |
 | Job lifecycle, readiness, change orders, daily report (plan 5.3, 5.5, 5.6) | [lifecycle.md](lifecycle.md) | LIF | 42 | 3 | 0 |
 | Purchasing and the GrokBot connector (plan 5.4) | [purchasing.md](purchasing.md) | PUR | 51 | 7 | 0 |
 | Today, approvals inbox, notifications, search (plan 5.2) | [today-inbox.md](today-inbox.md) | TOD | 37 | 4 | 2 |
 | Money, service desk and closeout (plan 5.7, 5.8, closeout in 5.3) | [money-service.md](money-service.md) | MNY, SVC | 51 | 4 | 0 |
-| **Total** | | | **1,280** | | **122** |
+| **Total** | | | **1,300** | | **122** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.

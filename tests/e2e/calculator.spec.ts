@@ -27,6 +27,7 @@ test('one calculator entry, the Origin | KGEAR switch, and the old addresses red
     await expect(page.getByTestId('nav-module-calculator')).toHaveText(/Speaker & amp calculator/);
     await expect(page.getByTestId('nav-module-origin')).toHaveCount(0);
     await expect(page.getByTestId('nav-module-kgear')).toHaveCount(0);
+    await expect(page.getByTestId('nav-module-projects')).toHaveText('Projects'); // UI-024: no rename
   }
 
   await page.goto('/calculator/origin');
