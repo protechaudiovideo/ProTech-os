@@ -13,6 +13,7 @@ import { errorMessage } from '../../lib/api';
 import { projectProgress } from '../../lib/metrics';
 import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
 import { ChangeOrderEditor, NewChangeOrderDialog } from './ChangeOrders';
+import { ProjectHandoff } from '../../components/protech/ProjectHandoff';
 import './projects.css';
 
 export default function ProjectDetail() {
@@ -49,6 +50,7 @@ export default function ProjectDetail() {
       />
       {/* SPN-005: the job (CRM project) this proposal project belongs to. */}
       <JobLink module="proposals" recordId={project.id} />
+      <ProjectHandoff projectId={project.id} />
       <section className="grid-4" aria-label="Contract summary">
         <div className="card stat">
           <span className="stat-label">Current contract</span>

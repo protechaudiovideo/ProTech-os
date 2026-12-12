@@ -28,6 +28,8 @@ interface Summary {
   address: string | null;
   equipment: { reconciled: boolean | null; needsReview: number };
   links: Record<JobLinkModule, Array<{ id: string; name: string }>>;
+  /** Plan 5.9: where the job's proposal comes from while D-Tools stays mirrored. */
+  source?: 'protech_os' | 'dtools' | null;
   counts: Record<string, number | null>;
 }
 interface EquipmentLine {
@@ -94,6 +96,11 @@ export function JobHubPage({ id }: { id: string }) {
         description={[p.customerName, [p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).join(' · ')].filter(Boolean).join(' · ') || 'Job'}
         actions={
           <>
+            {s?.source && (
+              <Badge variant={s.source === 'protech_os' ? 'default' : 'outline'} data-testid="badge-job-source">
+                {s.source === 'protech_os' ? 'Created in ProTech OS' : 'From D-Tools'}
+              </Badge>
+            )}
             {has(access, 'rackbuilder') && (
               <Button variant="outline" asChild><Link href={`/rack-builder/jobs/${id}`} data-testid="link-design-racks"><Server /> Design racks{s?.counts.racks ? ` (${s.counts.racks})` : ''}</Link></Button>
             )}

@@ -96,6 +96,8 @@ export async function rulesFor(db: Db, quoteId?: string) {
     paymentTerms: (['standard', 'wholeHome'] as const).map((k) => ({ key: k, name: rules.paymentTerms[k].name, milestones: rules.paymentTerms[k].milestones })),
     proposalPricing: rules.proposalPricing,
     changeOrderRateCents: rules.laborRates.changeOrderPerTechCents,
+    /** The sections the editor's live check needs (Proposals users see money sections anyway). */
+    rules: { laborRates: rules.laborRates, paymentTerms: rules.paymentTerms, proposalPricing: rules.proposalPricing },
   };
   if (!quoteId) return { ...base, issues: [] as RuleIssue[], minimumExpiry: null };
   const { ctx, tenantId } = await os();
@@ -177,7 +179,7 @@ export async function ensureJobForQuote(db: Db, p: CorePrincipal, quoteId: strin
 export async function changeOrderProposal(db: Db, p: CorePrincipal, lifecycleChangeOrderId: string) {
   const { ctx, tenantId } = await os();
   const done = await ctx.db.prepare('SELECT * FROM change_order_links WHERE lifecycle_change_order_id = ?').get(lifecycleChangeOrderId) as Row | undefined;
-  if (done) return { kind: String(done.kind) as 'change_order' | 'quote', refId: String(done.ref_id), created: false };
+  if (done) return { kind: String(done.kind) as 'change_order' | 'quote', refId: String(done.ref_id), url: await proposalUrl(ctx, tenantId, String(done.kind), String(done.ref_id)), created: false };
   const [co] = await db.select().from(changeOrders).where(eq(changeOrders.id, lifecycleChangeOrderId));
   if (!co) throw notFound('No such change order.');
   if (co.status === 'declined') throw conflict('This change order was declined.', 'declined');
@@ -233,12 +235,21 @@ export async function changeOrderProposal(db: Db, p: CorePrincipal, lifecycleCha
   if (job.customer_id) {
     await addTimeline(db, { customerId: String(job.customer_id), kind: 'proposal', module: 'proposals', sourceRef: `co-proposal:${co.id}`, projectId: co.jobId, title: `Change order ${co.seq} turned into a change-order proposal`, actorUserId: p.via === 'session' ? p.userId : null });
   }
-  return { kind, refId, created: true };
+  return { kind, refId, url: await proposalUrl(ctx, tenantId, kind, refId), created: true };
+}
+
+/** Where a change-order proposal opens in Proposals. */
+async function proposalUrl(ctx: AppContext, tenantId: string, kind: string, refId: string): Promise<string> {
+  if (kind === 'quote') return `/proposals/quotes/${refId}?tab=quoting`;
+  const co = await ctx.db.prepare('SELECT project_id FROM change_orders WHERE tenant_id = ? AND id = ?').get(tenantId, refId) as Row | undefined;
+  return co ? `/proposals/projects/${String(co.project_id)}` : '/proposals/projects';
 }
 
 /** Which lifecycle change orders of a job already have a proposal. */
 export async function changeOrderProposalLinks(jobId: string) {
-  const { ctx } = await os();
+  const { ctx, tenantId } = await os();
   const rows = await ctx.db.prepare('SELECT lifecycle_change_order_id, kind, ref_id FROM change_order_links WHERE core_project_id = ?').all<Row>(jobId);
-  return rows.map((r) => ({ changeOrderId: String(r.lifecycle_change_order_id), kind: String(r.kind) as 'change_order' | 'quote', refId: String(r.ref_id) }));
+  const out = [];
+  for (const r of rows) out.push({ changeOrderId: String(r.lifecycle_change_order_id), kind: String(r.kind) as 'change_order' | 'quote', refId: String(r.ref_id), url: await proposalUrl(ctx, tenantId, String(r.kind), String(r.ref_id)) });
+  return out;
 }

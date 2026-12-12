@@ -1,4 +1,6 @@
-import { FileText, Plus, Search } from 'lucide-react';
+import { FileText, Plus, Search, UserRound } from 'lucide-react';
+import { CustomerProposalDialog } from '../../components/protech/CustomerProposalDialog';
+import '../../components/protech/protech-os.css';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { QUOTE_STATUSES, QUOTE_STATUS_LABELS, type QuoteStatus } from '@shared/proposals/constants';
@@ -22,6 +24,7 @@ export default function QuotesDirectory() {
   const [sort, setSort] = useState<Sort>('newest');
   const [q, setQ] = useState('');
   const creating = params.get('new') === '1';
+  const [forCustomer, setForCustomer] = useState(params.get('customer') === '1');
   const setCreating = (open: boolean) => {
     if (open) params.set('new', '1');
     else params.delete('new');
@@ -54,9 +57,14 @@ export default function QuotesDirectory() {
         title="Proposals"
         sub={`${list.length} shown · ${formatCents(shownValue, { whole: true })} total`}
         actions={
-          <Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setCreating(true)}>
-            New proposal
-          </Button>
+          <div className="row">
+            <Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setCreating(true)}>
+              New proposal
+            </Button>
+            <Button icon={<UserRound aria-hidden />} onClick={() => setForCustomer(true)} data-testid="button-new-for-customer">
+              For a customer…
+            </Button>
+          </div>
         }
       />
       <div className="row-between">
@@ -127,6 +135,7 @@ export default function QuotesDirectory() {
         </div>
       )}
       {creating && <NewProposalDialog onClose={() => setCreating(false)} />}
+      {forCustomer && <CustomerProposalDialog onClose={() => setForCustomer(false)} />}
     </div>
   );
 }

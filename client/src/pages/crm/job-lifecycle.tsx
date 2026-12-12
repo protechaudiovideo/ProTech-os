@@ -3,7 +3,8 @@
 // van sundries), Change orders, Daily reports and Logins. The server decides who may do what; the page only
 // shows what the server allows (permissions come with the lifecycle answer).
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
+import { useAuth } from '@/hooks/use-auth';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Camera, Check, CheckCircle2, ChevronDown, Circle, Copy, Eye, EyeOff, FileText, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -369,6 +370,10 @@ const STATUS_VARIANT: Record<string, 'default' | 'secondary' | 'outline' | 'dest
 
 export function ChangeOrdersTab({ jobId }: { jobId: string }) {
   const { data } = useQuery<{ changeOrders: ChangeOrder[]; permissions: Permissions }>({ queryKey: [`/api/lifecycle/jobs/${jobId}/change-orders`] });
+  // Plan 5.9: a change order can become a change-order proposal in Proposals (people who edit proposals).
+  const { user } = useAuth();
+  const proposals = !!user && (user.isAdmin || ['edit', 'manage'].includes(user.access.proposals ?? 'none'));
+  const { data: coProposals } = useQuery<{ links: Array<{ changeOrderId: string; url: string }> }>({ queryKey: [`/api/proposals/os/jobs/${jobId}/change-order-proposals`], enabled: proposals });
   const [adding, setAdding] = useState(false);
   if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   const p = data.permissions;
@@ -379,16 +384,26 @@ export function ChangeOrdersTab({ jobId }: { jobId: string }) {
         {(p.field || p.runsJobs) && <Button onClick={() => setAdding(true)} data-testid="button-add-change"><Plus /> Add a change</Button>}
       </div>
       {data.changeOrders.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No change orders yet.</CardContent></Card>}
-      {data.changeOrders.map((co) => <ChangeOrderCard key={co.id} jobId={jobId} co={co} p={p} />)}
+      {data.changeOrders.map((co) => <ChangeOrderCard key={co.id} jobId={jobId} co={co} p={p} proposalUrl={proposals ? coProposals?.links.find((l) => l.changeOrderId === co.id)?.url ?? null : undefined} />)}
       {adding && <AddChangeDialog jobId={jobId} money={p.money} onClose={() => setAdding(false)} />}
     </div>
   );
 }
 
-function ChangeOrderCard({ jobId, co, p }: { jobId: string; co: ChangeOrder; p: Permissions }) {
+function ChangeOrderCard({ jobId, co, p, proposalUrl }: { jobId: string; co: ChangeOrder; p: Permissions; proposalUrl?: string | null }) {
   const refresh = useRefresh(jobId);
   const fail = useFail();
   const [busy, setBusy] = useState(false);
+  const [, navigate] = useLocation();
+  const qc = useQueryClient();
+  const makeProposal = async () => {
+    setBusy(true);
+    try {
+      const r = await post<{ url: string }>(`/api/proposals/os/change-orders/${co.id}/proposal`);
+      await qc.invalidateQueries({ queryKey: [`/api/proposals/os/jobs/${jobId}/change-order-proposals`] });
+      navigate(r.url);
+    } catch (err) { fail(err); } finally { setBusy(false); }
+  };
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     try { await fn(); await refresh(); } catch (err) { fail(err); } finally { setBusy(false); }
@@ -422,6 +437,11 @@ function ChangeOrderCard({ jobId, co, p }: { jobId: string; co: ChangeOrder; p: 
           {co.status === 'ready' && !p.approve && <span className="text-xs text-muted-foreground">Waiting for Ben’s approval.</span>}
           {co.status === 'approved' && p.runsJobs && p.money && (
             <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/mark-sent`))} data-testid={`button-mark-sent-change-order-${co.seq}`}>Mark sent to client</Button>
+          )}
+          {proposalUrl !== undefined && co.status !== 'declined' && co.lines.length > 0 && (
+            proposalUrl
+              ? <Button size="sm" variant="outline" asChild><Link href={proposalUrl} data-testid={`link-co-proposal-${co.seq}`}>Open change-order proposal</Link></Button>
+              : <Button size="sm" variant="outline" disabled={busy} onClick={() => void makeProposal()} data-testid={`button-co-proposal-${co.seq}`}>Make a change-order proposal</Button>
           )}
           {p.money && co.status !== 'declined' && co.lines.length > 0 && (
             <Button size="sm" variant="ghost" asChild><a href={`/api/lifecycle/change-orders/${co.id}/pdf`} target="_blank" rel="noreferrer" data-testid={`link-pdf-change-order-${co.seq}`}><FileText /> PDF</a></Button>
