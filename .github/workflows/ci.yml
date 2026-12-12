@@ -6,7 +6,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45 # the browser suite covers every module (about 14 minutes locally)
+    timeout-minutes: 75 # the browser suite covers every module, desktop and phone (about 45 minutes in CI)
     services:
       postgres:
         image: postgres:16
