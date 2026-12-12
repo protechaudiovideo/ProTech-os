@@ -118,6 +118,7 @@ test('a technician’s Today shows today’s job with directions and equipment, 
 test('search finds customers and jobs grouped by kind, and opens one with the keyboard', async ({ page }, info) => {
   test.skip(info.project.name === 'phone', 'Keyboard navigation is a desktop feature; the phone uses taps (covered by the result links).');
   await login(page, 'admin@e2e.test');
+  await page.mouse.move(0, 0);
   await page.getByTestId('input-search').fill('Smith');
   await expect(page.getByTestId('search-group-customer')).toContainText('Smith Residence');
   await expect(page.getByTestId('search-group-job')).toBeVisible();

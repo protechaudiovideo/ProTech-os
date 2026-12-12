@@ -72,9 +72,13 @@ test('an admin sees every hub tab and the quick actions (CRM-HUB-001..008)', asy
   await expect(page.getByTestId('text-picked-customer')).toHaveText('Smith Residence');
   await page.keyboard.press('Escape');
 
-  // New rack: one job, so straight to its racks in Rack Builder.
+  // New rack: with one job it goes straight to that job's racks; with more (other tests add jobs for this customer)
+  // it asks which job first.
   await page.goto(`/customers/${customerId}`);
-  await page.getByTestId('button-customer-new-rack').click();
+  const newRack = page.getByTestId('button-customer-new-rack');
+  const oneJob = (await newRack.evaluate((el) => el.tagName)) === 'A';
+  await newRack.click();
+  if (!oneJob) await page.getByTestId(`menu-new-rack-${jobId}`).click();
   await expect(page).toHaveURL(new RegExp(`/rack-builder/jobs/${jobId}$`));
 });
 

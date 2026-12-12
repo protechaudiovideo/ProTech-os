@@ -111,7 +111,8 @@ export default function Dashboard({ user }: DashboardProps) {
       <PageHeader
         className="mb-3 w-full max-w-md"
         title={activeShift ? "On the clock" : "Clock in"}
-        description={activeShift ? "Clock out when you leave the job, with a note for the office." : "Pick the job and clock in, or record a day you forgot."}
+        // Clocked in, the title says it all; no subtitle keeps Clock out on the first phone screen.
+        description={activeShift ? undefined : "Pick the job and clock in, or record a day you forgot."}
       />
       {activeShift && <ClockStatusBanner activeShift={activeShift} />}
 

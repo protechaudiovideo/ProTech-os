@@ -209,7 +209,8 @@ function GlobalSearch() {
   }, []);
   const groups = debounced.length >= 2 ? data?.groups ?? [] : [];
   const flat = groups.flatMap((g) => g.items.map((i) => ({ ...i, type: g.type })));
-  useEffect(() => setActive(0), [debounced]);
+  // A new result list starts on its first result; a pointer resting where the list opens does not pick one.
+  useEffect(() => setActive(0), [debounced, data]);
   const go = (url: string) => {
     setOpen(false);
     setQ('');
@@ -263,7 +264,7 @@ function GlobalSearch() {
                       role="option"
                       aria-selected={i === active}
                       className={cn('flex w-full flex-col items-start px-3 py-1.5 text-left text-sm', i === active ? 'bg-accent text-accent-foreground' : 'hover-elevate')}
-                      onMouseEnter={() => setActive(i)}
+                      onMouseMove={() => { if (i !== active) setActive(i); }}
                       onClick={() => go(r.url)}
                       data-testid={`search-result-${g.type}-${r.id}`}
                     >
