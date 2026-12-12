@@ -377,6 +377,17 @@ describe('DTM-020 quote content (pure)', () => {
     const credit = buildImportedQuote(q(2224, {}, [{ id: 108, catalogId: 'p-tv', type: 'Product', name: 'Trade-in', quantity: 2, unitPrice: -100 }]), { opportunityName: 'x' });
     expect(total(credit)).toBe(2224);
     expect(credit.content.adjustments.find((a) => a.id === 'adj_dt_credit1')).toMatchObject({ amountCents: -20_000, label: 'Credit: Trade-in' });
+    // A credit quote (Q-191): credits outweigh the items and D-Tools also credits the tax. 1334 − 2022.12 = −688.12,
+    // + 2% = −701.88, tax 8% of −688.12 = −55.05: −756.93. The proposal shows no negative tax but is not flagged.
+    const neg = buildImportedQuote(quoteDetail.parse({ ...won, price: -756.93, isIgnoreItemLaborItems: true, taxes: [{ id: 1, rate: 0.08 }], taxSettings: { isItemLevelTax: false, taxId: 1, laborTaxId: null },
+      adjustments: [{ name: 'Fee', isPercent: true, percent: 0.02, amount: null, isTaxable: false, applyTo: 'Product and Labor' }],
+      items: [{ id: 1, catalogId: 'p-a', type: 'Product', name: 'Amp', quantity: 2, unitPrice: 667 }, { id: 2, catalogId: 'p-b', type: 'Product', name: 'Return', quantity: 2, unitPrice: -1011.06 }] }), { opportunityName: 'x' });
+    expect(neg.totals.netCents).toBe(-70_188);
+    expect(neg.reading).not.toBeNull();
+    // Payment terms mixing a percentage and an amount: 50% and $1,212 of a $2,424 quote.
+    const mixed = buildImportedQuote(quoteDetail.parse({ ...won, paymentTerms: [{ paymentTerm: 'Deposit', isPercent: true, percent: 0.5 }, { paymentTerm: 'Final', isPercent: false, amount: 1212 }] }), { opportunityName: 'x' });
+    expect(mixed.content.paymentSchedule.map((m) => m.basisPoints)).toEqual([5000, 5000]);
+    expect(mixed.notes.join(' ')).not.toMatch(/mix percentages/);
     // A labor line of 8 hours for $1,200 (D-Tools sends time and price per unit): 8 h × $150.
     const lab = buildImportedQuote(q(3624, {}, [{ id: 106, type: 'Labor', name: 'Programming', quantity: 1, unitLaborTime: 28800, unitLaborPrice: 1200, laborTypeId: 1 }]), { opportunityName: 'x' });
     expect(lab.content.lines.find((l) => l.name === 'Programming')).toMatchObject({ kind: 'labor', quantity: 8, priceCents: 15000 });

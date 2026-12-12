@@ -101,12 +101,20 @@ function scheduleFrom(q: DtQuote, notes: string[]): Milestone[] {
     bps = terms.map((t) => Math.round((t.percent ?? 0) * factor));
   }
   else {
-    const total = terms.reduce((s, t) => s + (t.isPercent ? 0 : t.amount ?? 0), 0);
-    if (terms.some((t) => t.isPercent) || total <= 0) {
-      notes.push('D-Tools payment terms mix percentages and amounts; the standard schedule is shown instead.');
-      return fallback();
+    const amounts = terms.reduce((s, t) => s + (t.isPercent ? 0 : t.amount ?? 0), 0);
+    if (terms.some((t) => t.isPercent)) {
+      // Mixed: percentages as given, amounts as their share of the quote's price.
+      const price = q.price ?? 0;
+      const pctFactor = terms.filter((t) => t.isPercent).reduce((s, t) => s + (t.percent ?? 0), 0) <= 1.01 ? 10_000 : 100;
+      if (price <= 0) {
+        notes.push('D-Tools payment terms mix percentages and amounts; the standard schedule is shown instead.');
+        return fallback();
+      }
+      bps = terms.map((t) => (t.isPercent ? Math.round((t.percent ?? 0) * pctFactor) : Math.round(((t.amount ?? 0) / price) * 10_000)));
+    } else {
+      if (amounts <= 0) return fallback();
+      bps = terms.map((t) => Math.round(((t.amount ?? 0) / amounts) * 10_000));
     }
-    bps = terms.map((t) => Math.round(((t.amount ?? 0) / total) * 10_000));
   }
   const sum = bps.reduce((a, b) => a + b, 0);
   if (Math.abs(sum - 10_000) > 100 || terms.length > LIMITS.milestones) {
@@ -130,7 +138,7 @@ function scheduleFrom(q: DtQuote, notes: string[]): Milestone[] {
  * discountId points at the quote's discount list, and items inside a package that ignores its items' labor carry none.
  */
 /** Bumped when the rebuild changes, so the next import reads every quote built by an older version again. */
-export const QUOTE_BUILDER_VERSION = 6;
+export const QUOTE_BUILDER_VERSION = 7;
 
 export interface QuoteReading {
   options: 'selected' | 'excluded';
@@ -268,6 +276,17 @@ function buildLines(q: DtQuote, perHour: number, reading: QuoteReading): BuiltLi
   return { lines, noProductLines, skippedLines, lineDiscounts, taxableLineDiscounts, credits };
 }
 
+/**
+ * On a quote whose credits outweigh its taxable items, D-Tools also credits the tax; a ProTech OS proposal never
+ * shows negative tax. This is the total D-Tools shows, for the comparison only.
+ */
+function creditTaxTotal(b: BuiltQuote): number {
+  const t = b.totals;
+  const base = t.taxableEquipmentCents + t.taxableAdjustmentCents;
+  if (base >= 0) return t.totalCents;
+  return t.netCents + Math.round((base * b.content.taxBps) / 10_000) + t.laborTaxCents;
+}
+
 /** Builds the read-only proposal content for one D-Tools quote. */
 export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; laborTimePerHour?: number; reading?: QuoteReading }): BuiltQuote {
   const detected = detectLaborUnit(q, opts.laborTimePerHour ?? 3600);
@@ -282,10 +301,10 @@ export function buildImportedQuote(q: DtQuote, opts: { opportunityName: string; 
     first ??= { built, reading };
     if (dtoolsTotalCents == null) return built;
     // The reading closest to D-Tools' own total wins (D-Tools' totals match to the cent when the reading is right).
-    const off = Math.min(Math.abs(built.totals.totalCents - dtoolsTotalCents), Math.abs(built.totals.netCents - dtoolsTotalCents));
+    const off = Math.min(Math.abs(built.totals.totalCents - dtoolsTotalCents), Math.abs(built.totals.netCents - dtoolsTotalCents), Math.abs(creditTaxTotal(built) - dtoolsTotalCents));
     if (!best || off < best.off) best = { built, reading, off };
   }
-  if (best && (close(best.built.totals.totalCents) || close(best.built.totals.netCents))) {
+  if (best && (close(best.built.totals.totalCents) || close(best.built.totals.netCents) || close(creditTaxTotal(best.built)))) {
     best.built.reading = describeReading(best.reading);
     return best.built;
   }
