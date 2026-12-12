@@ -125,11 +125,12 @@ function scheduleFrom(q: DtQuote, notes: string[]): Milestone[] {
  * - `itemLabor`: "kept" adds each item's labor; "ignoredWhenSet" drops it on quotes marked isIgnoreItemLaborItems
  *   (labor then comes only from the labor lines).
  * - `discount`: how a line's `discount` number is read: dollars for the whole line, dollars per unit, or percent.
- * Always: non-billable items carry no price or labor, client-supplied items carry labor but no price, a line's
+ * Always: non-billable and client-supplied items carry their labor but no price, labor lines are their hours ×
+ * their own hourly rate, a line's
  * discountId points at the quote's discount list, and items inside a package that ignores its items' labor carry none.
  */
 /** Bumped when the rebuild changes, so the next import reads every quote built by an older version again. */
-export const QUOTE_BUILDER_VERSION = 3;
+export const QUOTE_BUILDER_VERSION = 4;
 
 export interface QuoteReading {
   options: 'selected' | 'excluded';
@@ -181,7 +182,8 @@ function buildLines(q: DtQuote, perHour: number, reading: QuoteReading): BuiltLi
       (reading.itemLabor === 'ignoredWhenSet' && !!q.isIgnoreItemLaborItems)
       || (i.packageId != null && packagesIgnoringLabor.has(i.packageId))
     );
-    const time = billable && !ignoreLabor ? itemLaborTime(i) : 0;
+    // Non-billable and client-supplied items still carry their labor: D-Tools charges installing them.
+    const time = !ignoreLabor ? itemLaborTime(i) : 0;
     const laborPrice = itemLaborPrice(i);
     const hours = kind === 'labor' ? 0 : Math.round((time / perHour) * 100) / 100;
     const laborType = laborTypes.get(i.laborTypeId ?? i.laborItems[0]?.laborTypeId ?? null);
@@ -217,7 +219,20 @@ function buildLines(q: DtQuote, perHour: number, reading: QuoteReading): BuiltLi
     };
     // An excluded option stays on the proposal as an unselected option, so it is still visible.
     if (isOption && reading.options === 'excluded') raw.optional = true;
-    if (kind === 'labor' && billable && !raw.priceCents && laborType?.hourlyPrice) raw.priceCents = clamp(cents(laborType.hourlyPrice), 0, LIMITS.unitCentsMax);
+    if (kind === 'labor') {
+      // A D-Tools labor line carries its time and price per unit ("8 hours, $1,200"): here it is hours × hourly rate.
+      const unitTime = typeof i.unitLaborTime === 'number' && i.unitLaborTime > 0 ? i.unitLaborTime : 0;
+      const unitLabor = typeof i.unitLaborPrice === 'number' && i.unitLaborPrice > 0 ? i.unitLaborPrice : 0;
+      if (unitTime > 0) {
+        const lineHours = Math.round(((qty * unitTime) / perHour) * 100) / 100;
+        raw.quantity = clamp(lineHours, LIMITS.quantityMin, LIMITS.quantityMax);
+        const rate = unitLabor > 0 ? unitLabor / (unitTime / perHour) : (laborType?.hourlyPrice ?? 0);
+        raw.priceCents = billable ? clamp(Math.round(rate * 100), 0, LIMITS.unitCentsMax) : 0;
+      } else if (!raw.priceCents && billable) {
+        raw.priceCents = clamp(unitLabor > 0 ? cents(unitLabor) : cents(laborType?.hourlyPrice ?? 0), 0, LIMITS.unitCentsMax);
+      }
+      if (laborType?.hourlyCost) raw.costCents = clamp(cents(laborType.hourlyCost), 0, LIMITS.unitCentsMax);
+    }
     const parsed = quoteLineSchema.safeParse(raw);
     if (!parsed.success) {
       skippedLines.push({ name, reason: parsed.error.issues[0]?.message ?? 'not readable' });

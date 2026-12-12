@@ -350,7 +350,7 @@ describe('DTM-020 quote content (pure)', () => {
     // A discount from the quote's discount list (5%): 2299 − 114.95 + 125 = 2309.05.
     const listed = buildImportedQuote(quoteDetail.parse({ ...won, price: 2309.05, discounts: [{ id: 7, name: 'Loyalty', isPercent: true, percent: 5 }], items: [{ ...tv, discountId: 7 }] }), { opportunityName: 'x' });
     expect(total(listed)).toBeCloseTo(2309.05, 2);
-    // Non-billable and client-supplied items add no price (client-supplied keeps its labor): 2424 + 125 = 2549.
+    // Non-billable and client-supplied items add no price but keep their labor: 2424 + 125 + 125 = 2674.
     const free = [
       { id: 104, catalogId: 'p-tv', type: 'Product', name: 'Loaner', quantity: 1, unitPrice: 500, unitLaborTime: 3600, unitLaborPrice: 125, laborTypeId: 1, isBillable: false },
       { id: 105, catalogId: 'p-tv', type: 'Product', name: 'Client TV', quantity: 1, unitPrice: 900, unitLaborTime: 3600, unitLaborPrice: 125, laborTypeId: 1, isClientSupplied: true },
@@ -362,9 +362,13 @@ describe('DTM-020 quote content (pure)', () => {
     expect(twoPct.totals.totalCents).toBe(265_640);
     expect(twoPct.content.adjustments.find((a) => a.id === 'adj_dt1')).toMatchObject({ amountCents: 4848, label: 'Fee (2%)' });
     expect(twoPct.reading).not.toBeNull();
-    const nb = buildImportedQuote(q(2549, {}, free), { opportunityName: 'x' });
-    expect(total(nb)).toBe(2549);
+    const nb = buildImportedQuote(q(2674, {}, free), { opportunityName: 'x' });
+    expect(total(nb)).toBe(2674);
     expect(nb.reading).not.toBeNull();
+    // A labor line of 8 hours for $1,200 (D-Tools sends time and price per unit): 8 h × $150.
+    const lab = buildImportedQuote(q(3624, {}, [{ id: 106, type: 'Labor', name: 'Programming', quantity: 1, unitLaborTime: 28800, unitLaborPrice: 1200, laborTypeId: 1 }]), { opportunityName: 'x' });
+    expect(lab.content.lines.find((l) => l.name === 'Programming')).toMatchObject({ kind: 'labor', quantity: 8, priceCents: 15000 });
+    expect(total(lab)).toBe(3624);
   });
   it('maps opportunity stages', () => {
     const s = (stage: string, extra: object = {}) => opportunityStage({ stage, stageGroup: null, systemState: null, isArchived: false, actualCloseDate: null, ...extra });
