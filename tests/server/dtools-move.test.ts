@@ -189,7 +189,8 @@ describe('DTM-010..DTM-024 the import', () => {
 
   it('DTM-004 continues across calls when the time budget runs out, and pauses when D-Tools says slow down', async () => {
     let limited = 0;
-    setDToolsGet(F.fakeDTools({ fail: (path) => (path === '/Quotes/GetQuote' && limited++ === 0 ? new DToolsError(429, 'D-Tools answered 429.') : undefined) }));
+    // D-Tools sending one record per page (fewer than asked) must not end a list early: its total decides.
+    setDToolsGet(F.fakeDTools({ pageSize: 1, fail: (path) => (path === '/Quotes/GetQuote' && limited++ === 0 ? new DToolsError(429, 'D-Tools answered 429.') : undefined) }));
     const run = await startMove(db, 'import', { id: benId, name: 'Ben' });
     let ticks = 0;
     let slowedDown = false;
@@ -207,6 +208,9 @@ describe('DTM-010..DTM-024 the import', () => {
     expect(done!.ticks).toBe(ticks);
     expect(await quoteRows()).toHaveLength(2);
     expect(await db.select().from(materialLists)).toHaveLength(2);
+    expect(await db.select().from(customers)).toHaveLength(2);
+    expect((await oppRows()).length).toBe(3);
+    expect(F.calls.filter((c) => c.startsWith('/Opportunities/GetOpportunities')).length).toBe(4);
   });
 
   it('DTM-003 a dry run reads a little of everything, reports shapes and writes nothing', async () => {

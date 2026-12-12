@@ -108,7 +108,7 @@ export async function startMove(db: Db, mode: 'dry_run' | 'import', by: { id: st
 interface StepCtx {
   db: Db;
   run: DToolsMoveRun;
-  cursor: DToolsMoveCursor & { index?: number };
+  cursor: DToolsMoveCursor & { index?: number; seen?: number };
   outOfTime: () => boolean;
   bump: (key: keyof DToolsMoveCount, n?: number) => void;
   /** Counts under another step (catalog products found only on quote or job lines). */
@@ -221,21 +221,28 @@ async function putRecord(ctx: StepCtx, kind: string, dtoolsId: string, v: {
 // Step helpers: a paged D-Tools list, or a keyset over records already here
 // ---------------------------------------------------------------------------------------------------------------
 
-async function pagedStep<T>(ctx: StepCtx, fetchPage: (page: number) => Promise<T[]>, each: (item: T) => Promise<void>, onDone?: () => Promise<void>): Promise<StepResult> {
+/**
+ * A paged D-Tools list. It ends on an empty page, or when D-Tools' own total is reached; without a total, on a short
+ * page. (D-Tools may send fewer than asked per page; the total keeps that from ending the list early.)
+ */
+async function pagedStep<T>(ctx: StepCtx, fetchPage: (page: number) => Promise<{ items: T[]; total: number | null }>, each: (item: T) => Promise<void>, onDone?: () => Promise<void>): Promise<StepResult> {
   for (;;) {
     const page = ctx.cursor.page ?? 1;
-    const items = await fetchPage(page);
+    const { items, total } = await fetchPage(page);
     for (let i = ctx.cursor.index ?? 0; i < items.length; i++) {
       await each(items[i]!);
       ctx.cursor.index = i + 1;
       if (ctx.outOfTime() && i + 1 < items.length) return 'more';
     }
-    if (items.length < PAGE_SIZE) {
+    const seen = (ctx.cursor.seen ?? 0) + items.length;
+    const finished = items.length === 0 || (total != null && total > 0 ? seen >= total : items.length < PAGE_SIZE);
+    if (finished) {
       if (onDone) await onDone();
       return 'done';
     }
     ctx.cursor.page = page + 1;
     ctx.cursor.index = 0;
+    ctx.cursor.seen = seen;
     await ctx.save();
     if (ctx.outOfTime()) return 'more';
   }
@@ -261,7 +268,7 @@ const notFound = (err: unknown) => err instanceof DToolsError && err.status === 
 // ---------------------------------------------------------------------------------------------------------------
 
 async function customersStep(ctx: StepCtx): Promise<StepResult> {
-  return pagedStep<DtClientLite>(ctx, async (page) => (await dtools.clients(page)).items, async (lite) => {
+  return pagedStep<DtClientLite>(ctx, (page) => dtools.clients(page), async (lite) => {
     ctx.bump('read');
     const [existing] = await ctx.db.select({ id: customers.id, modified: customers.dtoolsModifiedAt }).from(customers).where(eq(customers.dtoolsId, lite.id));
     const modified = when(lite.modifiedDate);
@@ -285,7 +292,7 @@ async function customersStep(ctx: StepCtx): Promise<StepResult> {
 }
 
 async function productsStep(ctx: StepCtx): Promise<StepResult> {
-  return pagedStep<DtProduct>(ctx, async (page) => (await dtools.products(page)).items, async (p) => {
+  return pagedStep<DtProduct>(ctx, (page) => dtools.products(page), async (p) => {
     ctx.bump('read');
     const [existing] = await ctx.db.select({ id: products.id, editedAt: products.editedAt }).from(products).where(eq(products.dtoolsId, p.id));
     if (existing?.editedAt) {
@@ -298,7 +305,7 @@ async function productsStep(ctx: StepCtx): Promise<StepResult> {
 }
 
 async function projectsStep(ctx: StepCtx): Promise<StepResult> {
-  return pagedStep<DtProject>(ctx, async (page) => (await dtools.projects(page)).items, async (p) => {
+  return pagedStep<DtProject>(ctx, (page) => dtools.projects(page), async (p) => {
     ctx.bump('read');
     const [existing] = await ctx.db.select({ id: coreProjects.id, modified: coreProjects.dtoolsModifiedAt }).from(coreProjects).where(eq(coreProjects.dtoolsId, p.id));
     const modified = when(p.modifiedDate);
@@ -513,7 +520,7 @@ async function jobFor(db: Db, o: Pick<DtOpportunity, 'id' | 'number'>, customerI
 }
 
 async function opportunitiesStep(ctx: StepCtx): Promise<StepResult> {
-  return pagedStep<unknown>(ctx, async (page) => (await dtools.opportunities(page)).items, async (raw) => {
+  return pagedStep<unknown>(ctx, (page) => dtools.opportunities(page), async (raw) => {
     ctx.bump('read');
     const parsed = opportunityLite.safeParse(raw);
     if (!parsed.success) {
@@ -717,7 +724,12 @@ export async function dryRun(db: Db): Promise<DToolsDryRunReport> {
     }
   };
   const clients = await attempt('Customers', () => dtools.clients(1));
-  if (clients) report.totals.customers = clients.total;
+  if (clients) {
+    report.totals.customers = clients.total;
+    if (clients.items.length < Math.min(PAGE_SIZE, clients.total)) {
+      report.notes.push(`D-Tools sends ${clients.items.length} records per page (ProTech OS asks for ${PAGE_SIZE}); the import pages by D-Tools' totals, but the hourly sync stops after the first short page.`);
+    }
+  }
   const productsPage = await attempt('Products', () => dtools.products(1));
   if (productsPage) {
     report.totals.products = productsPage.total;
