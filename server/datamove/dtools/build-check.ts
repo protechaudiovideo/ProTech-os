@@ -17,7 +17,14 @@ const flag = (v: unknown, s: string) => (v === true ? s : '');
 export async function logDToolsQuoteCheck(db: Db, opts: { max?: number; log?: (m: string) => void } = {}) {
   const log = opts.log ?? ((m: string) => console.log(`D-Tools quote check: ${m}`));
   if (!dtoolsConfigured()) return;
-  const flagged = (await needsReview(db, 1000)).filter((r) => r.kind === 'quote' && /D-Tools total/.test(r.note ?? ''));
+  const review = await needsReview(db, 2000);
+  const tally = new Map<string, number>();
+  for (const r of review) {
+    const why = r.kind === 'quote' && /D-Tools total/.test(r.note ?? '') ? 'total differs' : ((r.review as { reason?: string } | null)?.reason ?? 'check');
+    tally.set(`${r.kind}: ${why}`, (tally.get(`${r.kind}: ${why}`) ?? 0) + 1);
+  }
+  log(`needs you: ${review.length} (${[...tally].map(([k, v]) => `${v} ${k}`).join(', ') || 'nothing'})`);
+  const flagged = review.filter((r) => r.kind === 'quote' && /D-Tools total/.test(r.note ?? ''));
   log(`${flagged.length} quote(s) flagged for a total difference.`);
   if (!flagged.length) return;
   const matches = new Map<string, number>();
