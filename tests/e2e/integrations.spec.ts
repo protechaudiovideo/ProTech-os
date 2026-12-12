@@ -42,9 +42,9 @@ test('admin sees each connection, switches Slack on and holds a test message', a
   await expect(slack.getByTestId('text-held-slack')).toBeVisible();
   await page.getByTestId('input-slack-order_shipped').fill('#orders');
   await page.getByTestId('button-save-slack').click();
-  await expect(page.getByText('Channels saved')).toBeVisible();
+  await expect(page.getByText('Channels saved').first()).toBeVisible();
   await page.getByTestId('button-test-slack').click();
-  await expect(page.getByText('Held: sending (OUTBOUND_ENABLED) is off, so nothing was sent.')).toBeVisible();
+  await expect(page.getByText('Held: sending (OUTBOUND_ENABLED) is off, so nothing was sent.').first()).toBeVisible();
   await expect(slack.getByTestId('text-last-event-slack')).toContainText('Order shipped → #orders (held');
 
   // The page fits a phone: no sideways scrolling.
