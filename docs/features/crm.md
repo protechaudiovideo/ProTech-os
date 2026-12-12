@@ -12,7 +12,7 @@ Status: built in Phase 2. Every ID below has a passing test. `S` = server test i
 | `/pipeline` | `client/src/pages/crm/pipeline.tsx` | Six main stage columns with count and value, the rest in "Other stages" (or all 11 with "All stages"); move a lead with "Move to <next stage>" or its stage menu (UI-016); open a lead to edit it and its follow-ups. |
 | `/follow-ups` | same | Mine or everyone's; Overdue, Today, Coming up; mark done. |
 | `/projects`, `/projects/:id` | `client/src/pages/crm/catalog.tsx`, `job.tsx` | D-Tools projects with customer, stage, price, project manager. The tab is labelled "D-Tools projects" (renamed from "Projects", D-41); the sidebar's Projects module is separate. A project's page is the job hub (see [platform-spine.md](platform-spine.md), SPN-012). |
-| `/products` | same | D-Tools catalog; cost only for Customers "manage". |
+| `/products` | same | The one product catalog (from D-Tools); **New product** and **Edit** for Customers or Proposals manage, who also see dealer cost ([dtools-move.md](dtools-move.md) DTM-041, D-43). |
 | `/crm/d-tools` | `client/src/pages/crm/dtools.tsx` | Connection test, Import now, recent imports, review list. Customers "manage" only. |
 | `/c/:token` | `client/src/pages/customer-link.tsx` | The customer's private page (no login): proposals and signed documents. |
 
@@ -20,7 +20,7 @@ Status: built in Phase 2. Every ID below has a passing test. `S` = server test i
 
 | ID | Feature | Why | Code | Test |
 | --- | --- | --- | --- | --- |
-| CRM-001 | Import D-Tools customers, addresses, contacts, projects and products, reading only (GET) | Plan §1 read-only rule; D-Tools is the source of customer records | `server/integrations/dtools.ts`, `server/crm/dtools-sync.ts` | S "imports customers…, read-only" |
+| CRM-001 | Import D-Tools customers, addresses, contacts, projects and products, reading only (GET). Off after the D-Tools cut over (D-43, [dtools-move.md](dtools-move.md) DTM-030); a product changed in ProTech OS is never overwritten (DTM-041) | Plan §1 read-only rule; D-Tools is the source of customer records | `server/integrations/dtools.ts`, `server/crm/dtools-sync.ts` | S "imports customers…, read-only" |
 | CRM-002 | Later imports fetch only customers changed in D-Tools | Keeps the hourly run inside its time limit | `dtools-sync.ts` | S "a second run reads only what changed" |
 | CRM-003 | An import that runs out of time stops cleanly and the next run finishes it | Vercel functions have a 5-minute limit | `dtools-sync.ts` | S "stops at its time budget…" |
 | CRM-004 | Hourly import (Vercel Cron, :41) that skips itself when keys are missing | Plan §6 | `server/crm/jobs.ts`, `vercel.json` | S "the hourly job skips…", S "every registered job has a Vercel cron" |
