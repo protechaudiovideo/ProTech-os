@@ -1,0 +1,141 @@
+// ProTech OS routes for proposals (plan 5.9), next to Fieldline's own API:
+//   /api/proposals/os/...                      signed in, Proposals access (view to read, edit to change)
+//   /api/public/customer-link/:token/proposals  the client's private page (no login; the link is the key)
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import { z } from 'zod';
+import { CREW_KEYS, PAYMENT_TERMS_KEYS } from '@shared/proposals/constants';
+import type { Db } from '../../db';
+import { currentPrincipal, requireModule } from '../../access/middleware';
+import { HttpError, parseBody } from '../../lib/http';
+import { rateLimit } from '../../lib/rate-limit';
+import { customerForLinkToken, registerCustomerLinkSection } from '../../crm/links';
+import { onSignDocumentFinished } from '../../sign/hooks';
+import { AppError } from '../http/errors';
+import { applyRules, changeOrderProposal, changeOrderProposalLinks, ensureJobForQuote, linkAllClients, newProposalForCustomer, rulesFor, searchCustomers } from './actions';
+import { getAcceptedPaymentSchedule } from './accepted';
+import { depositCheckout, requestSignature, sharedProposalDetail, sharedProposalsFor, shareProposal, sharingStatus, syncSignatures } from './client-link';
+import { handOffProject } from './handoff';
+import { os } from './context';
+import './money-wiring';
+
+// The client's page lists the proposals shared with them; Sign tells Proposals when a client finished signing.
+registerCustomerLinkSection('sharedProposals', (_db, customerId) => sharedProposalsFor(customerId));
+onSignDocumentFinished(async (documentId) => {
+  await syncSignatures({ documentId });
+});
+
+const crew = z.enum(CREW_KEYS).optional();
+const terms = z.enum(PAYMENT_TERMS_KEYS).optional();
+const idParam = (v: unknown) => z.string().min(1).max(100).regex(/^[A-Za-z0-9_\-:.]+$/).parse(v);
+
+type Handler = (req: Request, res: Response) => Promise<void>;
+const wrap = (fn: Handler) => (req: Request, res: Response, next: NextFunction) => fn(req, res).catch(next);
+
+/** Fieldline's errors (AppError) become ProTech OS errors with the same status and plain message. */
+function translate(err: unknown, _req: Request, _res: Response, next: NextFunction) {
+  if (err instanceof AppError) return next(new HttpError(err.status, err.message, err.code));
+  if (err instanceof z.ZodError) return next(new HttpError(400, err.issues[0]?.message ?? 'Invalid request.', 'invalid'));
+  next(err);
+}
+
+export function proposalsOsRoutes(db: Db) {
+  const r = Router();
+  const view = requireModule('proposals', 'view');
+  const edit = requireModule('proposals', 'edit');
+
+  r.get('/customers', view, wrap(async (req, res) => {
+    res.json({ customers: await searchCustomers(db, String(req.query.q ?? '').slice(0, 100)) });
+  }));
+
+  r.post('/proposals', edit, wrap(async (req, res) => {
+    const input = parseBody(z.object({ customerId: z.string().uuid(), name: z.string().trim().min(1).max(120), crew, paymentTermsKey: terms }), req);
+    res.status(201).json(await newProposalForCustomer(db, currentPrincipal(req), input));
+  }));
+
+  r.post('/clients/link-all', requireModule('proposals', 'manage'), wrap(async (_req, res) => {
+    res.json(await linkAllClients(db));
+  }));
+
+  r.get('/rules', view, wrap(async (req, res) => {
+    res.json(await rulesFor(db, typeof req.query.quoteId === 'string' ? idParam(req.query.quoteId) : undefined));
+  }));
+
+  r.post('/quotes/:id/apply-rules', edit, wrap(async (req, res) => {
+    const input = parseBody(z.object({ crew, paymentTermsKey: terms, revision: z.number().int().min(0).optional() }), req);
+    res.json(await applyRules(db, currentPrincipal(req), idParam(req.params.id), input));
+  }));
+
+  r.post('/quotes/:id/job', edit, wrap(async (req, res) => {
+    res.json(await ensureJobForQuote(db, currentPrincipal(req), idParam(req.params.id)));
+  }));
+
+  r.get('/quotes/:id/sharing', view, wrap(async (req, res) => {
+    res.json(await sharingStatus(idParam(req.params.id)));
+  }));
+
+  r.post('/quotes/:id/share', edit, wrap(async (req, res) => {
+    const input = parseBody(z.object({ newLink: z.boolean().default(false) }), req);
+    const p = currentPrincipal(req);
+    if (p.via !== 'session') throw new HttpError(403, 'Only a signed-in person can share a proposal with a client.', 'forbidden');
+    res.json(await shareProposal(db, req, p, idParam(req.params.id), input));
+  }));
+
+  /** A project made before this existed (or whose job failed to be made) gets its job and equipment list. */
+  r.post('/projects/:id/handoff', edit, wrap(async (req, res) => {
+    const { ctx, tenantId } = await os();
+    res.json(await handOffProject(ctx, tenantId, idParam(req.params.id), { method: 'offline_acceptance', actorName: currentPrincipal(req).name }));
+  }));
+
+  r.get('/projects/:id/handoff', view, wrap(async (req, res) => {
+    const { ctx, tenantId } = await os();
+    const row = await ctx.db.prepare('SELECT core_project_id, materials_project_id, equipment_lines, milestones, method, signer_name, created_at FROM job_handoffs WHERE tenant_id = ? AND project_id = ?').get(tenantId, idParam(req.params.id)) as Record<string, unknown> | undefined;
+    res.json({
+      handoff: row ? {
+        coreProjectId: row.core_project_id, materialsProjectId: row.materials_project_id, equipmentLines: Number(row.equipment_lines),
+        milestones: JSON.parse(String(row.milestones)), method: row.method, signerName: row.signer_name, createdAt: row.created_at,
+      } : null,
+    });
+  }));
+
+  /** For the invoicing tracker and the job hub: the accepted proposal's milestones for a job. */
+  r.get('/jobs/:jobId/payment-schedule', view, wrap(async (req, res) => {
+    res.json({ schedule: await getAcceptedPaymentSchedule(db, z.string().uuid().parse(req.params.jobId)) });
+  }));
+
+  r.get('/jobs/:jobId/change-order-proposals', view, wrap(async (req, res) => {
+    res.json({ links: await changeOrderProposalLinks(z.string().uuid().parse(req.params.jobId)) });
+  }));
+
+  r.post('/change-orders/:id/proposal', edit, wrap(async (req, res) => {
+    res.json(await changeOrderProposal(db, currentPrincipal(req), z.string().uuid().parse(req.params.id)));
+  }));
+
+  r.use(translate);
+  return r;
+}
+
+/** The client's private page (no login). 60 requests a minute per address. */
+export function publicProposalRoutes(db: Db) {
+  const r = Router();
+  r.use('/:token/proposals', (req, res, next) => {
+    rateLimit(db, `customer-link:${req.ip ?? 'unknown'}`, 60, 60_000).then(() => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Robots-Tag', 'noindex');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      next();
+    }, next);
+  });
+  const customer = async (req: Request) => (await customerForLinkToken(db, String(req.params.token ?? ''))).customerId;
+
+  r.get('/:token/proposals/:id', wrap(async (req, res) => {
+    res.json(await sharedProposalDetail(db, await customer(req), idParam(req.params.id)));
+  }));
+  r.post('/:token/proposals/:id/sign', wrap(async (req, res) => {
+    res.json(await requestSignature(db, req, await customer(req), idParam(req.params.id)));
+  }));
+  r.post('/:token/proposals/:id/deposit', wrap(async (req, res) => {
+    res.json(await depositCheckout(db, await customer(req), idParam(req.params.id)));
+  }));
+  r.use(translate);
+  return r;
+}

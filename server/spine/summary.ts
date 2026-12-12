@@ -24,6 +24,13 @@ export interface JobSummary {
   equipment: { reconciled: boolean | null; needsReview: number };
   /** Records in each module that belong to this job. */
   links: Record<JobLinkModule, Array<{ id: string; name: string }>>;
+  /**
+   * Where the job's proposal comes from (plan 5.9, D-36: D-Tools stays mirrored until ProTech OS replaces it):
+   * 'protech_os' when a proposal was made (or accepted) in ProTech OS, 'dtools' for a D-Tools project, else null.
+   */
+  source: 'protech_os' | 'dtools' | null;
+  /** ProTech OS proposals in progress for this job (before acceptance, e.g. after "Design racks"). */
+  proposalDrafts: number;
   counts: {
     equipmentLines: number;
     /** null until Rack Builder links racks to jobs (registerJobCount('racks', ...)). */
@@ -94,6 +101,11 @@ export async function getJobSummary(db: Db, coreProjectId: string): Promise<JobS
     }
   }
 
+  const [drafts, handoffs] = await Promise.all([
+    one(db, sql`select count(*)::int as n from proposals.opportunities where core_project_id = ${coreProjectId}`),
+    one(db, sql`select count(*)::int as n from proposals.job_handoffs where core_project_id = ${coreProjectId}`),
+  ]);
+  const source: JobSummary['source'] = handoffs ? 'protech_os' : p.dtools_id ? 'dtools' : drafts || links.proposals.length ? 'protech_os' : null;
   const stage = [p.dtools_stage_group, p.dtools_stage].filter(Boolean).map(String);
   return {
     id: String(p.id),
@@ -106,6 +118,8 @@ export async function getJobSummary(db: Db, coreProjectId: string): Promise<JobS
     address: formatAddress(addr),
     equipment,
     links,
+    source,
+    proposalDrafts: drafts,
     counts,
   };
 }

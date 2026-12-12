@@ -36,6 +36,8 @@ export function defaultQuoteContent(title: string): QuoteContent {
     presentation: { ...QUOTE_DEFAULTS.presentation },
     supportPlans: [],
     coverImageUrl: '',
+    crew: '',
+    paymentTermsKey: '',
   };
 }
 
@@ -121,6 +123,8 @@ export async function writeQuote(env: WriteEnv, q: Quote, totals: QuoteTotals): 
     presentation: q.presentation,
     supportPlans: q.supportPlans,
     coverImageUrl: q.coverImageUrl,
+    crew: q.crew ?? '',
+    paymentTermsKey: q.paymentTermsKey ?? '',
   } satisfies QuoteContent);
   await env.ctx.db
     .prepare(

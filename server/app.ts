@@ -19,6 +19,7 @@ import { customerLinkRoutes, publicCustomerRoutes } from './crm/links';
 import { intakeRoutes, publicIntakeRoutes } from './intake/routes';
 import { publicSignRoutes, signRoutes } from './sign/routes';
 import { proposalsRoutes } from './proposals';
+import { proposalsOsRoutes, publicProposalRoutes } from './proposals/os/routes';
 import { projectsRoutes } from './projects';
 import { inventoryRoutes } from './inventory';
 import { timeclockRoutes } from './timeclock';
@@ -104,6 +105,8 @@ export function createApp(db: Db) {
   api.use('/public/sign', publicSignRoutes(db));
   api.use('/public/missioncontrol', publicMissionControlRoutes(db));
   api.use('/public/origin', publicOriginRoutes(db));
+  // A client's proposals on their private customer page (plan 5.9): view, sign with Sign, deposit.
+  api.use('/public/customer-link', publicProposalRoutes(db));
   api.use('/public', publicCustomerRoutes(db), publicIntakeRoutes(db));
   api.use('/auth/google', googleRoutes(db));
   api.use('/auth', authRoutes(db));
@@ -116,6 +119,8 @@ export function createApp(db: Db) {
   api.use('/agent', requireUser, agentRestRoutes(db));
   api.use('/intake', requireUser, intakeRoutes(db));
   api.use('/sign', requireUser, signRoutes(db));
+  // ProTech OS additions to Proposals (plan 5.9): CRM customers, pricing rules, client link, job hand-off.
+  api.use('/proposals/os', requireUser, proposalsOsRoutes(db));
   api.use('/proposals', requireUser, proposalsRoutes());
   api.use('/projects', requireUser, projectsRoutes());
   api.use('/inventory', requireUser, inventoryRoutes());

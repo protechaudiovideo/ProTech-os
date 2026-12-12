@@ -211,6 +211,13 @@
       "when": 1797055633578,
       "tag": "0029_money_service",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797056237172,
+      "tag": "0030_proposals_dtools",
+      "breakpoints": true
     }
   ]
 }

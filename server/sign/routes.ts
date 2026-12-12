@@ -31,6 +31,7 @@ import {
 } from './core';
 import { certificate, fileBytes, finalizePdf, MAX_UPLOAD, prepareFile, signatureFile, storeFile } from './files';
 import { issueLink, notifyAll, queueEmail } from './mail';
+import { signDocumentFinished } from './hooks';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -480,6 +481,12 @@ async function session(c: Conn, raw: string, lock = false) {
   return { d, rec };
 }
 
+async function documentIdForToken(c: Conn, raw: string): Promise<string | null> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(raw)) return null;
+  const [r] = await c.select({ documentId: signRecipients.documentId }).from(signRecipients).where(eq(signRecipients.tokenHash, hash(raw)));
+  return r?.documentId ?? null;
+}
+
 /** The consent sentence the signer sees is exactly the one recorded (A-SGN-01). */
 export const CONSENT_TEXT = 'I agree to sign this document electronically, and I understand my electronic signature is legally binding, the same as a handwritten one.';
 
@@ -608,12 +615,17 @@ export function publicSignRoutes(db: Db) {
       res.status(400).json(result);
       return;
     }
+    if (result.completed) {
+      const docId = await documentIdForToken(db, String(req.params.token));
+      if (docId) await signDocumentFinished(docId, 'Completed');
+    }
     res.json(result);
   });
 
   // SGN-026
   r.post('/:token/decline', async (req, res) => {
     const input = parseBody(z.object({ reason: z.string().max(1000).optional() }), req);
+    const docId = await documentIdForToken(db, String(req.params.token));
     await tx(db, async (c) => {
       const { d, rec } = await session(c, String(req.params.token), true);
       if (rec.status === 'Signed' || d.status === 'Completed') throw conflict('A signed agreement cannot be declined.');
@@ -624,6 +636,7 @@ export function publicSignRoutes(db: Db) {
       await notifyAll(c, d, 'declined', `${rec.name} declined the agreement.${input.reason ? `\nReason: ${input.reason}` : ''}`);
       if (d.createdById) await notify(c as Db, { userIds: [d.createdById], module: 'sign', kind: 'sign_declined', title: 'Agreement declined', body: `${rec.name} declined ${d.title}.`, url: `/sign/documents/${d.id}`, dedupeKey: `sign-declined:${d.id}` });
     });
+    if (docId) await signDocumentFinished(docId, 'Declined');
     res.json({ message: 'The agreement has been declined. The sender will be notified.' });
   });
 

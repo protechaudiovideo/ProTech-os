@@ -650,6 +650,8 @@ From `docs/FEATURE_STATUS.md` and `docs/ROADMAP.md` (🗺): public customer link
 
 Exposed both at `POST /mcp` and `POST /api/agent` (`server/routes/agent.ts`). In ProTech OS these keep their names under the proposals module prefix (plan §5).
 
+ProTech OS adds two read tools (plan 5.9, FLD-126): `proposals_payment_schedule` (a job's accepted proposal milestones) and `proposals_pricing_check` (a proposal against the pricing rules). See `proposals-dtools-replacement.md`.
+
 ## Open questions for Ben
 
 1. **Labor rate and hours.** Fieldline's default labor rate is $125/h (cost $65/h) and hours are per-unit × quantity. The SOP says new proposals use $295/h and change orders $150/h (from 2026-11-18; older work keeps its rate; programming rate unchanged), counted as elapsed crew hours (Notion S65/S135; handoff §2). Should ProTech OS default to $295 (and $150 on change orders), and should hours be entered as crew hours? Where is the programming rate?
@@ -689,6 +691,8 @@ Exposed both at `POST /mcp` and `POST /api/agent` (`server/routes/agent.ts`). In
 **Tests.** Fieldline's own server tests run against the shared database: `tests/server/proposals/*.test.ts`. Its MCP-transport, origin and migration tests are replaced by `tests/server/proposals-module.test.ts` (roles, same-origin, customer links, timeline, images, `proposals_*` tools). Two fake live-key cases in `payments.test.ts` are left out because GitHub push protection flags them (`docs/attention.md` item 9). Library: `tests/server/proposals/library.test.ts`. Browser: `tests/e2e/proposals.spec.ts` runs Fieldline's own walkthrough (steps 1–9) on desktop and phone, the role checks, and the library.
 
 **Open questions 4–9** are ported as Fieldline behaves today, with recommendations in `docs/attention.md` item 8.
+
+**Replacing D-Tools (plan 5.9, D-36, wave 3H): FLD-100 to FLD-127** are in [`proposals-dtools-replacement.md`](proposals-dtools-replacement.md): the CRM customer as the client (open question 7's "one workspace" and the client list), ProTech pricing rules from the business rules (they sit on top of D-01/D-02/D-03: named rates, payment options and the plan library still work), "Design racks" on the proposal's job, sharing on the customer's private page, acceptance by e-signature with ProTech Sign (open question 9: offline approval stays as an alternative), acceptance creating the job, its equipment list (reconciled) and the invoicing milestones (open question 6), and lifecycle change orders turned into change-order proposals (open question 4). FLD-040 and FLD-042 change: a client can now accept on their page with a signature, and the snapshot page shows "Accepted and signed".
 
 ### Feature → test map
 

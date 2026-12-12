@@ -167,7 +167,8 @@ describe('Proposals images and bot tools', () => {
     const reader = await mint(['proposals:read']);
     const list = await request(app).get('/api/agent/tools').set('Authorization', `Bearer ${reader}`);
     const names = (list.body as Array<{ name: string }>).map((t) => t.name).sort();
-    expect(names).toEqual(['proposals_catalog', 'proposals_proposal', 'proposals_transcript', 'proposals_workspace']);
+    // Plus the two ProTech OS read tools (plan 5.9): payment schedule and pricing check.
+    expect(names).toEqual(['proposals_catalog', 'proposals_payment_schedule', 'proposals_pricing_check', 'proposals_proposal', 'proposals_transcript', 'proposals_workspace']);
     const ws = await request(app).post('/api/agent/tools/proposals_workspace').set('Authorization', `Bearer ${reader}`).send({});
     expect(ws.status).toBe(200);
     expect(ws.body.result.company.name).toBe('ProTech Audio & Video');

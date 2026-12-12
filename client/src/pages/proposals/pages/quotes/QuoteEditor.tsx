@@ -30,16 +30,19 @@ import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
 import { publicationsKey } from '../../components/proposal/api';
 import { OverviewSection, PlansSection, TermsSection, TotalsPanel } from './editor/sections';
 import { ReviewTab } from './editor/ReviewTab';
+import { ProTechTab } from './editor/ProTechTab';
 import { useQuoteDraft } from './editor/useQuoteDraft';
 import './editor/editor.css';
 
-type TabId = 'overview' | 'quoting' | 'terms' | 'plans' | 'review';
+type TabId = 'overview' | 'quoting' | 'terms' | 'plans' | 'review' | 'protech';
 const TABS: { id: TabId; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'quoting', label: 'Quoting' },
   { id: 'terms', label: 'Scope & terms' },
   { id: 'plans', label: 'Service plans' },
   { id: 'review', label: 'Review' },
+  // ProTech OS (plan 5.9): pricing rules, the job and racks, and the client's page.
+  { id: 'protech', label: 'Pricing & client' },
 ];
 
 export default function QuoteEditor() {
@@ -270,6 +273,7 @@ function Editor({ quoteId }: { quoteId: string }) {
         )}
         {tab === 'terms' && <TermsSection draft={draft} setDraft={setDraft} disabled={locked} totals={totals} />}
         {tab === 'plans' && <PlansSection plans={draft.supportPlans} disabled={locked} onChange={(supportPlans) => setDraft((d) => ({ ...d, supportPlans }))} />}
+        {tab === 'protech' && <ProTechTab quote={quote} draft={draft} dirty={dirty} ws={ws} opportunity={opportunity} project={project ?? oppProject} />}
         {tab === 'review' && (
           <ReviewTab quote={quote} draft={draft} dirty={dirty} validation={validation} ws={ws} client={client} opportunity={opportunity} onSave={doSave} saving={saving} />
         )}

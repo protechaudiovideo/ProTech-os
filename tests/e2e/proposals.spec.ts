@@ -498,8 +498,9 @@ test('FLD-060: agent connections: MCP address, tool list, and "Check agent API" 
   const results = page.locator('.check-list');
   await expect(results.locator('li.ok')).toHaveCount(3);
   await expect(results.locator('li.bad')).toHaveCount(0);
-  await expect(results).toContainText('4 Proposals tools');
-  await expect(results).toContainText('4 tools returned');
+  // Fieldline's four read tools plus the two ProTech OS ones (proposals_payment_schedule, proposals_pricing_check).
+  await expect(results).toContainText('6 Proposals tools');
+  await expect(results).toContainText('6 tools returned');
 });
 
 test('FLD-072: global search (Ctrl/Cmd+K) finds a client and opens it', async ({ page }, info) => {

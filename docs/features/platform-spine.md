@@ -64,6 +64,7 @@ Status: built. `S` = server test (`tests/server/spine.test.ts`, `tests/server/pr
 | SPN-032 | Admin → Business rules: view and edit each section, Use default; admins in a session only (never a bot token); every change audited (before/after) | §7 Phase 7 | `server/rules/routes.ts`, `business-rules.tsx` | S "…admins edit with an audit entry", B "an admin edits a business rule…", B "business rules are admin only" |
 | SPN-033 | Field roles get scope-only sections (ship-to, order timing, visibility); money and purchasing sections need admin, Proposals or Account Balances access — on the server | Principle 6 | `visibleRules` | S "…field roles see scope sections only" |
 | SPN-034 | MCP `business_rules_get` (core:read; optional `section`) | GrokBot uses the app's rules | `server/rules/tools.ts` | S "…Bots: core:read token reads them" |
+| SPN-035 | Business rules section **Proposal pricing** (PM, mobilization, UniFi markup, validity, service plan tiers, deposit text, client online payments off), added as a new section so rules saved before stay valid (FLD-100). `JobSummary` gains `source` ('protech_os' / 'dtools') and `proposalDrafts` (FLD-122). | Plan 5.9 | `shared/business-rules.ts`, `server/spine/summary.ts` | `tests/server/proposals-dtools.test.ts` |
 
 ## Notes and decisions made for Ben
 

@@ -16,6 +16,7 @@ import { createDb } from './db';
 import { createLogger } from './log';
 import { ensureTenant, PROTECH_TENANT } from './services/tenants';
 import { linkClientsToCustomers } from './customers';
+import { handOffProject } from './os/handoff';
 
 let context: AppContext | undefined;
 let app: Hono<any> | undefined;
@@ -39,6 +40,16 @@ export function setProposalsContext(ctx: AppContext | undefined) {
   context = ctx;
   app = undefined;
   tenantReady = undefined;
+}
+
+/** The one ProTech workspace (tenant) inside Proposals, created on first use. */
+export async function proposalsTenant(): Promise<string> {
+  const ctx = proposalsContext();
+  tenantReady ??= ensureTenant(ctx, { companyName: 'ProTech Audio & Video' }).catch((e) => {
+    tenantReady = undefined;
+    throw e;
+  });
+  return tenantReady;
 }
 
 function honoApp(): Hono<any> {
@@ -74,11 +85,7 @@ export function proposalsRoutes(): Router {
       if (p.via === 'token' && !hasScope(p, 'proposals', level)) return next(forbidden('This token does not have that scope.'));
 
       const ctx = proposalsContext();
-      tenantReady ??= ensureTenant(ctx, { companyName: 'ProTech Audio & Video' }).catch((e) => {
-        tenantReady = undefined;
-        throw e;
-      });
-      const tenantId = await tenantReady;
+      const tenantId = await proposalsTenant();
       const principal: Principal = {
         userId: p.userId,
         tenantId,
@@ -113,6 +120,15 @@ export function proposalsRoutes(): Router {
         // Keep every Fieldline client tied to its CRM customer and its proposal history on the customer's
         // timeline (plan §3: everything hangs off the customer).
         await linkClientsToCustomers(ctx, tenantId).catch((e) => ctx.log.warn('proposals.customer_link_failed', { message: e instanceof Error ? e.message : String(e) }));
+        // Plan 5.9: a project made from an accepted proposal creates the job and its equipment list.
+        const command = (req.body as { command?: { type?: unknown } } | undefined)?.command?.type;
+        if (req.path === '/workspace' && command === 'opportunity.win') {
+          const selectedId = (JSON.parse(await response.clone().text()) as { selectedId?: string | null }).selectedId;
+          if (selectedId) {
+            await handOffProject(ctx, tenantId, selectedId, { method: 'offline_acceptance', actorName: p.name }).catch((e) =>
+              ctx.log.warn('proposals.handoff_failed', { projectId: selectedId, message: e instanceof Error ? e.message : String(e) }));
+          }
+        }
       }
       res.status(response.status);
       response.headers.forEach((value, key) => {

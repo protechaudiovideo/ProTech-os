@@ -39,6 +39,8 @@ export const TABLES = [
   'tenants', 'clients', 'library_items', 'opportunities', 'quotes', 'templates', 'projects', 'tasks',
   'change_orders', 'activity', 'products', 'catalog_imports', 'assets', 'asset_blobs', 'idempotency', 'transcripts',
   'publications', 'publication_events', 'payment_requests', 'qbo_connections', 'qbo_oauth_states',
+  // ProTech OS additions (plan 5.9, migration 0028).
+  'signature_requests', 'job_handoffs', 'change_order_links',
 ] as const;
 
 const WRITE_LOCK_KEY = 724_001;

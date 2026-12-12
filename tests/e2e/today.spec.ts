@@ -121,6 +121,8 @@ test('search finds customers and jobs grouped by kind, and opens one with the ke
   await page.getByTestId('input-search').fill('Smith');
   await expect(page.getByTestId('search-group-customer')).toContainText('Smith Residence');
   await expect(page.getByTestId('search-group-job')).toBeVisible();
+  // Hovering a result makes it the active one; keep the pointer off the list so Enter opens the first result.
+  await page.mouse.move(0, 0);
   await page.getByTestId('input-search').press('Enter');
   await expect(page).toHaveURL(/\/customers\/[0-9a-f-]{36}$/);
 

@@ -5,7 +5,7 @@ import { apiFetch } from '../../lib/api';
 /** Client-side shapes of /api/proposals* (mirrors src/server/services/publications.ts). */
 export interface PublicationEvent {
   id: string;
-  kind: 'created' | 'offline_acceptance';
+  kind: 'created' | 'offline_acceptance' | 'signed_acceptance';
   recordedBy: string;
   approverName: string;
   note: string;

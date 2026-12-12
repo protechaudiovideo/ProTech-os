@@ -30,6 +30,8 @@ export function draftFromQuote(q: Quote): Draft {
     presentation: q.presentation,
     supportPlans: q.supportPlans,
     coverImageUrl: q.coverImageUrl,
+    crew: q.crew ?? '',
+    paymentTermsKey: q.paymentTermsKey ?? '',
     expiresOn: q.expiresOn,
   };
 }

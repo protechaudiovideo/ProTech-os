@@ -1,0 +1,83 @@
+// What other modules get when a ProTech OS proposal is accepted (plan 5.9 → 5.7 invoicing tracker).
+//
+//   onProposalAccepted(listener)        — called once per accepted proposal, after its job and equipment list
+//                                         exist. The money module (invoicing milestones) registers here.
+//   getAcceptedPaymentSchedule(db, id)  — the same data for a job, any time later (null when the job's proposal
+//                                         was not accepted in ProTech OS, e.g. a D-Tools job).
+//
+// Milestones are the accepted proposal's own schedule with amounts allocated from its total (they always add up
+// to the total; the last milestone takes the rounding), each with a dueEvent the tracker can schedule:
+// 'acceptance' (deposit), 'first_install_day' (the 40% equipment invoice: first install day = equipment
+// delivery day, D-40), 'progress', 'substantial_completion' or 'other'.
+import { sql } from 'drizzle-orm';
+import type { MilestoneDueEvent } from '@shared/proposals/pricing-rules';
+import type { Db } from '../../db';
+
+export interface AcceptedMilestone {
+  /** Stable id within the proposal (deposit, equipment, progress, completion…). */
+  key: string;
+  label: string;
+  percent: number;
+  amountCents: number;
+  /** The proposal's due text, e.g. "First install day (equipment delivery day)". */
+  due: string;
+  dueEvent: MilestoneDueEvent;
+}
+
+export interface ProposalAcceptedEvent {
+  coreProjectId: string;
+  customerId: string | null;
+  /** projects.projects.id: the job's equipment list made from the proposal. */
+  materialsProjectId: string | null;
+  proposal: { quoteId: string; number: string; version: number; projectId: string; projectNumber: string };
+  totalCents: number;
+  acceptedAt: string;
+  method: 'offline_acceptance' | 'e_signature';
+  signerName: string;
+  paymentSchedule: AcceptedMilestone[];
+}
+
+type Listener = (e: ProposalAcceptedEvent) => Promise<void> | void;
+const listeners = new Set<Listener>();
+
+/** Registers a listener; returns a function that removes it. Listener errors are logged, never thrown. */
+export function onProposalAccepted(fn: Listener): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export async function emitProposalAccepted(e: ProposalAcceptedEvent): Promise<void> {
+  for (const fn of listeners) {
+    try {
+      await fn(e);
+    } catch (err) {
+      console.error('[proposals] onProposalAccepted listener failed', err instanceof Error ? err.message : err);
+    }
+  }
+}
+
+/** The accepted proposal's payment schedule for a job (most recent acceptance), or null. */
+export async function getAcceptedPaymentSchedule(db: Db, coreProjectId: string): Promise<ProposalAcceptedEvent | null> {
+  const [r] = (await db.execute(sql`
+    select h.*, p.number as project_number, p.contract_cents, p.accepted, q.number as quote_number, q.version as quote_version,
+           cp.customer_id
+      from proposals.job_handoffs h
+      join proposals.projects p on p.id = h.project_id
+      join proposals.quotes q on q.id = h.quote_id
+      left join core.projects cp on cp.id = h.core_project_id
+     where h.core_project_id = ${coreProjectId}
+     order by h.created_at desc limit 1`)).rows as Array<Record<string, unknown>>;
+  if (!r) return null;
+  const accepted = JSON.parse(String(r.accepted ?? '{}')) as { acceptedAt?: string | null };
+  return {
+    coreProjectId,
+    customerId: r.customer_id ? String(r.customer_id) : null,
+    materialsProjectId: r.materials_project_id ? String(r.materials_project_id) : null,
+    proposal: { quoteId: String(r.quote_id), number: String(r.quote_number), version: Number(r.quote_version), projectId: String(r.project_id), projectNumber: String(r.project_number) },
+    totalCents: Number(r.contract_cents),
+    acceptedAt: accepted.acceptedAt ?? String(r.created_at),
+    method: r.method === 'e_signature' ? 'e_signature' : 'offline_acceptance',
+    signerName: String(r.signer_name ?? ''),
+    paymentSchedule: JSON.parse(String(r.milestones ?? '[]')) as AcceptedMilestone[],
+  };
+}

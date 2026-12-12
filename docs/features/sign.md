@@ -505,3 +505,7 @@ None.
 7. **Customer links (plan §2/§5):** signatures must appear on each customer's link. Recipients are only name + email today. Match documents to customers by recipient email (and allow manual linking), and which recipients count (Client role only)?
 8. **Signer access after completion:** a signer's link keeps working forever after completion and still serves the final PDF via the API. Intended (so they can re-download), or should links end at completion / after N days?
 9. **DOCX conversion:** needs LibreOffice, which Vercel cannot run. Use the Railway worker, a conversion service, or drop DOCX (PDF only)?
+
+### Used by Proposals (plan 5.9)
+
+A client accepting a ProTech OS proposal signs on Sign's own page (FLD-118): Proposals makes the Sign document from the shared copy (a PDF with an acceptance page and three fields: signature, name, date), issues the client's link without email, and hears about completion through `onSignDocumentFinished` (`server/sign/hooks.ts`, called after the signing transaction commits, also for declines). When Sign's email is not set up (no sender address or no `DATA_ENCRYPTION_KEY`), completion and decline notices are not queued and the audit says so, instead of failing the signature; Sign's own "Send" still requires email setup.

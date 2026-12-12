@@ -201,18 +201,18 @@ export function ReviewTab({
             <ul className="qe-snaps">
               {publications.map((p, i) => {
                 const prev = publications[i + 1];
-                const acc = p.events.find((e) => e.kind === 'offline_acceptance');
+                const acc = p.events.find((e) => e.kind === 'offline_acceptance' || e.kind === 'signed_acceptance');
                 return (
                   <li key={p.id} className="qe-snap">
                     <div className="grow" style={{ minWidth: 0 }}>
                       <div className="row" style={{ gap: 6 }}>
                         <strong className="small">{formatInstant(p.createdAt)}</strong>
                         {current && p.fingerprint === current.fingerprint && <Badge tone="primary" plain>Matches saved</Badge>}
-                        {acc && <Badge tone="success">Approval recorded</Badge>}
+                        {acc && <Badge tone="success">{acc.kind === 'signed_acceptance' ? 'Signed by the client' : 'Approval recorded'}</Badge>}
                       </div>
                       <div className="xs muted">
                         <span className="money">{formatCents(p.totalCents)}</span> · <span className="mono">{shortFingerprint(p.fingerprint)}</span>
-                        {acc && ` · reported by ${acc.approverName}`}
+                        {acc && ` · ${acc.kind === 'signed_acceptance' ? 'signed' : 'reported'} by ${acc.approverName}`}
                       </div>
                     </div>
                     <div className="row" style={{ gap: 4 }}>
