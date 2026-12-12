@@ -2,7 +2,7 @@
 
 Status: **new** (platform review plan section 5.12, decision D-42). ID prefix **INTG** (the Intake form already uses INT-).
 
-ProTech OS connects to JustCall (calls and texts), Fireflies (meeting transcripts), Google Calendar (jobs, service calls, consultations) and Slack (team notifications). Every connection is **off until its keys are added** in the environment settings (Vercel) **and** its switch is turned on in **Admin → Integrations**. Anything that reaches the outside world (a Slack message, a Google Calendar write) also needs `OUTBOUND_ENABLED=true`; until then it is saved as **held**. Tests use fakes only; nothing in a test calls JustCall, Fireflies, Google or Slack.
+ProTech OS connects to JustCall (calls and texts), Fireflies (meeting transcripts), Google Calendar (jobs, service calls, consultations), Slack (team notifications) and, since wave 4B, the Plaud recorder (consultation recordings → draft proposals; [consultations.md](consultations.md), CNS-001..CNS-006). Every connection is **off until its keys are added** in the environment settings (Vercel) **and** its switch is turned on in **Admin → Integrations**. Anything that reaches the outside world (a Slack message, a Google Calendar write) also needs `OUTBOUND_ENABLED=true`; until then it is saved as **held**. Tests use fakes only; nothing in a test calls JustCall, Fireflies, Google or Slack.
 
 ## Settings (environment)
 
@@ -60,6 +60,7 @@ Values are never shown, returned by an API, written to the audit log or logged.
 | INTG-042 | Posted only with the token, the switch on, a channel and `OUTBOUND_ENABLED=true`; otherwise "held" (logged, not sent). | Hard rule. | `notifySlack` | server, e2e (test message held) |
 | INTG-043 | Optional `dedupeKey`: the same notification is posted once. | Events can repeat. | `notifySlack` | server |
 | INTG-044 | Slack errors (e.g. `channel_not_found`) are logged on the Integrations page; the token never appears in events or logs. | Visible failures, no leaks. | `notifySlack` | server "records Slack errors…" |
+| INTG-050 | **Plaud recorder** card (wave 4B): its keys are made or pasted on the card (webhook address shown once; Deepgram and Claude keys sealed with DATA_ENCRYPTION_KEY), not environment settings; status "Off — make the webhook address below to turn on" / "Off — switch it on to start" / "Connected". Webhooks `POST /api/webhooks/plaud/<secret>` (Zapier) and `POST /api/webhooks/plaud` (Plaud, X-Signature). Details: consultations.md CNS-001..CNS-013. | Ben does not touch Vercel. | `server/proposals/consultations/settings.ts`, `routes.ts`; `client/src/pages/admin/integrations.tsx` | `tests/server/consultations.test.ts`, `tests/e2e/consultations.spec.ts` |
 
 ## Data
 

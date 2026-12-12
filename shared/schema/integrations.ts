@@ -11,7 +11,8 @@ import { sql } from 'drizzle-orm';
 import { boolean, index, integer, jsonb, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { core, customers, projects, timelineEvents } from './core';
 
-export const INTEGRATION_KEYS = ['justcall', 'fireflies', 'google_calendar', 'slack'] as const;
+// 'plaud' (wave 4B, docs/features/consultations.md): the Plaud recorder card; its webhook secret is generated in the app.
+export const INTEGRATION_KEYS = ['justcall', 'fireflies', 'google_calendar', 'slack', 'plaud'] as const;
 export type IntegrationKey = (typeof INTEGRATION_KEYS)[number];
 
 export const SLACK_KINDS = ['order_shipped', 'payment_received', 'change_order_waiting', 'package_exception'] as const;

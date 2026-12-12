@@ -21,6 +21,8 @@ const Payments = lazy(() => import('./pages/payments/Payments'));
 const Accounting = lazy(() => import('./pages/accounting/Accounting'));
 const AgentConnections = lazy(() => import('./pages/agents/AgentConnections'));
 const Settings = lazy(() => import('./pages/settings/Settings'));
+const Consultations = lazy(() => import('./pages/consultations/Consultations'));
+const ConsultationDetail = lazy(() => import('./pages/consultations/ConsultationDetail'));
 
 function NotFound() {
   return (
@@ -49,6 +51,8 @@ export const routes: RouteObject[] = [
           { path: '/assistant', element: <Navigate to="/studio" replace /> },
           { path: '/studio/example', element: <ExampleProposal /> },
           { path: '/studio/:transcriptId', element: <TranscriptDetail /> },
+          { path: '/consultations', element: <Consultations /> },
+          { path: '/consultations/:consultationId', element: <ConsultationDetail /> },
           { path: '/opportunities', element: <Opportunities /> },
           { path: '/quotes', element: <QuotesDirectory /> },
           { path: '/quotes/:quoteId', element: <QuoteEditor /> },

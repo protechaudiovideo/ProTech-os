@@ -80,4 +80,5 @@ Recorded offline approval (Fieldline's own **Record approval** + **Create projec
 - **Sign without email set up:** documents made from proposals can be signed even when Sign's sender address is not set; completion notices are then not queued (recorded in the audit). Sign's own "Send" still requires email setup.
 - **Sharing makes the proposal Presented.** A new customer link replaces the old one (the CRM's rule: one link per customer); only managers can replace a working link.
 - **Older Fieldline projects** are not handed off automatically (to avoid creating jobs for history that D-Tools already has); their page offers **Create the job and equipment list**.
+- Consultations (wave 4B, D-43): recorded consultations become draft proposals made by Claude from the catalog, then the pricing rules above are applied — see [consultations.md](consultations.md).
 - Not built: server-sent proposal emails (by design), ADI ordering without D-Tools (needs the ADI API or emailed POs, §5.9), editing the customer's details from Proposals (the CRM stays the place).

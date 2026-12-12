@@ -45,6 +45,9 @@ export default defineConfig({
       // Integrations page: a placeholder Slack token so Slack can show "Connected". OUTBOUND_ENABLED is off, so a
       // test message is held and Slack is never called.
       SLACK_BOT_TOKEN: 'xoxb-e2e-placeholder-not-a-token',
+      // Consultations: never reach Claude or Deepgram from e2e, even if the shell has keys.
+      ANTHROPIC_API_KEY: '',
+      DEEPGRAM_API_KEY: '',
     },
   },
 });

@@ -55,6 +55,16 @@ const schema = z.object({
   GOOGLE_CALENDAR_IDS: z.string().optional(),
   /** Slack bot token (xoxb-…) for team notifications; channels are chosen on the Integrations page. */
   SLACK_BOT_TOKEN: z.string().optional(),
+  // Consultations (wave 4B, docs/features/consultations.md). Each key may instead be pasted by an admin on the
+  // Integrations page (stored sealed with DATA_ENCRYPTION_KEY); the environment value wins when both are set.
+  /** Deepgram key for transcribing recordings that arrive without a transcript. */
+  DEEPGRAM_API_KEY: z.string().optional(),
+  /** Claude key: Proposals' transcript analysis (server/proposals/config.ts) and the consultation drafter. */
+  ANTHROPIC_API_KEY: z.string().optional(),
+  /** Claude model for proposals; the consultation drafter uses claude-opus-5-5 when unset. */
+  ANTHROPIC_PROPOSAL_MODEL: z.string().optional(),
+  /** How hard the consultation drafter thinks (low, medium, high, xhigh, max); medium when unset. */
+  CONSULTATION_DRAFT_EFFORT: z.string().optional(),
   // Purchasing (plan 5.4, docs/features/purchasing.md). Each is off until set.
   /** Shared secret for the vendor email inbox (POST /api/purchasing/inbound-email, Authorization: Bearer <secret>). */
   PURCHASING_INBOUND_EMAIL_SECRET: z.string().min(16).optional(),

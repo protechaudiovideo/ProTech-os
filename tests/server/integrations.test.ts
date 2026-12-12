@@ -59,7 +59,7 @@ describe('Integrations admin page API', () => {
     await createUser({ email: 'admin@example.com', role: 'admin' });
     const admin = await loggedIn('admin@example.com');
     const list = (await admin.get('/api/admin/integrations')).body.items as Array<{ key: string; enabled: boolean; status: { state: string; label: string } }>;
-    expect(list.map((i) => i.key)).toEqual(['justcall', 'fireflies', 'google_calendar', 'slack']);
+    expect(list.map((i) => i.key)).toEqual(['justcall', 'fireflies', 'google_calendar', 'slack', 'plaud']); // wave 4B added the Plaud recorder card
     expect(list.every((i) => !i.enabled)).toBe(true);
     expect(list.find((i) => i.key === 'justcall')!.status.label).toBe('Off — add JUSTCALL_WEBHOOK_SECRET in settings to turn on');
     expect(list.find((i) => i.key === 'fireflies')!.status.label).toBe('Off — add FIREFLIES_WEBHOOK_SECRET and FIREFLIES_API_KEY in settings to turn on');

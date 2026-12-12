@@ -21,6 +21,7 @@ import { handleJustCall } from './justcall';
 import { handleFireflies } from './fireflies';
 import { BookingRejected, calendarIds, checkSlot, saveBooking, writeBlockedReason } from './google-calendar';
 import { notifySlack, SLACK_KIND_LABELS } from './slack';
+import { plaudCardDetails, plaudStatus } from '../proposals/consultations/settings';
 
 const WEBHOOK_PATHS: Partial<Record<IntegrationKey, string>> = {
   justcall: '/api/webhooks/justcall/<JUSTCALL_WEBHOOK_SECRET>',
@@ -37,11 +38,14 @@ export function integrationAdminRoutes(db: Db) {
     const items = await Promise.all(INTEGRATIONS.map(async (def) => {
       const setting = await getIntegrationSetting(db, def.key);
       const [events, counts] = await Promise.all([recentEvents(db, def.key, 5), eventCounts(db, def.key)]);
+      // Plaud's keys are made or pasted on the card itself (consultations, CNS-001), not in the settings.
+      const plaud = def.key === 'plaud' ? await plaudCardDetails(db) : null;
       return {
         key: def.key, name: def.name, description: def.description, envNeeded: def.envNeeded, sends: def.sends,
-        enabled: setting.enabled, config: setting.config ?? {}, status: statusFor(def.key, setting.enabled),
+        enabled: setting.enabled, config: setting.config ?? {}, status: plaud ? plaudStatus(plaud, setting.enabled) : statusFor(def.key, setting.enabled),
         webhookPath: WEBHOOK_PATHS[def.key] ?? null, lastEvent: events[0] ?? null, recentEvents: events, counts,
         ...(def.key === 'google_calendar' ? { calendars: calendarIds() } : {}),
+        ...(plaud ? { plaud } : {}),
       };
     }));
     res.json({ items, slackKinds: SLACK_KINDS.map((k) => ({ key: k, label: SLACK_KIND_LABELS[k] })) });

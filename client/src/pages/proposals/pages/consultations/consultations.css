@@ -1,0 +1,41 @@
+/* Consultations (wave 4B): list and detail. Scoped like the rest of Proposals; phone-first (390 px, no sideways scroll). */
+.fl-root .cns-grid { display: grid; gap: var(--fl-space-4, 16px); grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; }
+.fl-root .cns-h { display: flex; align-items: center; gap: 8px; font-size: var(--fl-text-m, 15px); margin: 0; }
+.fl-root .cns-between { justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fl-root .cns-sub { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fl-root .cns-reason { max-width: 280px; margin-top: 2px; }
+.fl-root .cns-questions { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: var(--fl-text-s, 14px); }
+.fl-root .cns-totals { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; }
+.fl-root .cns-room { border-top: 1px solid var(--fl-line, #e4e1da); padding-top: 8px; }
+.fl-root .cns-room-name { font-weight: 600; text-transform: none; margin-bottom: 4px; }
+.fl-root .cns-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.fl-root .cns-lines li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; font-size: var(--fl-text-s, 14px); }
+.fl-root .cns-qty { color: var(--fl-muted, #6b6760); font-variant-numeric: tabular-nums; }
+.fl-root .cns-name { min-width: 0; overflow-wrap: anywhere; }
+.fl-root .cns-price { white-space: nowrap; }
+.fl-root .cns-summary { border-bottom: 1px dashed var(--fl-line, #e4e1da); }
+.fl-root .cns-runs summary { cursor: pointer; }
+.fl-root .cns-runs ul { list-style: none; margin: 8px 0 0; padding: 0; }
+
+@media (max-width: 860px) {
+  .fl-root .cns-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The list becomes stacked rows on a phone. */
+@media (max-width: 640px) {
+  .fl-root .cns-table thead { display: none; }
+  .fl-root .cns-table, .fl-root .cns-table tbody, .fl-root .cns-table tr, .fl-root .cns-table td { display: block; width: 100%; }
+  .fl-root .cns-table tr { padding: 10px 12px; border-bottom: 1px solid var(--fl-line, #e4e1da); }
+  .fl-root .cns-table td { padding: 2px 0; border: 0; }
+  .fl-root .cns-table td[data-label]::before { content: attr(data-label) ': '; color: var(--fl-muted, #6b6760); font-size: 12px; }
+  .fl-root .cns-reason { max-width: none; }
+}
+
+/* The transcript, turn by turn (speaker and time above each turn). */
+.fl-root .cns-segments { list-style: none; margin: 0; padding: 4px 18px 14px; max-height: 78vh; overflow-y: auto; }
+.fl-root .cns-segments li { padding: 10px 0; border-bottom: 1px dashed var(--fl-line, #e4e1da); }
+.fl-root .cns-segments li:last-child { border-bottom: 0; }
+.fl-root .cns-segments p { font-size: var(--fl-text-s, 14px); margin: 4px 0 0; overflow-wrap: anywhere; }
+.fl-root .cns-seg-meta { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.fl-root .cns-speaker { font-weight: 700; font-size: var(--fl-text-xs, 12px); }
+@media (max-width: 860px) { .fl-root .cns-segments { max-height: none; } }
