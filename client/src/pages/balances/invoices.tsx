@@ -59,7 +59,7 @@ function MobileSortBar({ sortKey, sortDir, onSort }: { sortKey: SortKey; sortDir
   ];
   return (
     <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1">
-      <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Sort</span>
+      <span className="shrink-0 text-xs text-muted-foreground font-medium">Sort</span>
       {options.map((opt) => {
         const active = sortKey === opt.key;
         return (
@@ -84,7 +84,7 @@ function MobileSortBar({ sortKey, sortDir, onSort }: { sortKey: SortKey; sortDir
 
 function SortHeader({ label, active, dir, onClick, className, testId }: { label: string; active: boolean; dir: SortDir; onClick: () => void; className?: string; testId: string }) {
   return (
-    <th className={cn('px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground', className)}>
+    <th className={cn('px-3 py-2 text-left text-xs font-semibold text-muted-foreground', className)}>
       <button type="button" onClick={onClick} data-testid={testId} className={cn('inline-flex items-center gap-1 transition-colors hover:text-foreground', active && 'text-foreground')}>
         {label}
         <ArrowUpDown className={cn('h-3 w-3', active ? 'opacity-100' : 'opacity-40')} />
@@ -95,7 +95,7 @@ function SortHeader({ label, active, dir, onClick, className, testId }: { label:
 }
 
 const PastDueTag = ({ className }: { className?: string }) => (
-  <span className={cn('inline-block rounded bg-destructive/15 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-destructive', className)}>Past due</span>
+  <span className={cn('inline-block rounded bg-destructive/15 px-1.5 py-0.5 text-xs text-destructive font-medium', className)}>Past due</span>
 );
 
 export default function InvoicesPage() {
@@ -131,12 +131,12 @@ export default function InvoicesPage() {
           </Link>
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
-              <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">Open invoices</p>
+              <p className="text-xs text-muted-foreground font-medium">Open invoices</p>
               <h1 className="font-heading text-2xl font-semibold tracking-tight mt-1" data-testid="text-site-name">{site?.name ?? siteId}</h1>
             </div>
             <div className="flex flex-col items-end gap-3">
               <div className="text-right">
-                <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground">Total open</p>
+                <p className="text-xs text-muted-foreground font-medium">Total open</p>
                 <p className="mt-1 font-mono text-3xl font-bold tabular-nums text-foreground" data-testid="text-total-open">{formatCents(totalCents)}</p>
                 <p className="mt-1 font-mono text-xs text-muted-foreground" data-testid="text-invoice-count">{invoices.length} invoice{invoices.length === 1 ? '' : 's'}</p>
               </div>
@@ -200,30 +200,30 @@ export default function InvoicesPage() {
                     <li key={inv.invoiceNumber} className={cn('flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-sm', overdue && 'border-destructive/40 bg-destructive/5')} data-testid={`invoice-card-${inv.invoiceNumber}`}>
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Due</p>
+                          <p className="text-xs text-muted-foreground font-medium">Due</p>
                           <p className={cn('text-lg font-semibold leading-tight', overdue ? 'text-destructive' : 'text-foreground')}>{formatDate(inv.dueDate)}</p>
                           {overdue && <PastDueTag className="mt-1" />}
                         </div>
                         <div className="shrink-0 text-right">
-                          <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Balance</p>
+                          <p className="text-xs text-muted-foreground font-medium">Balance</p>
                           <p className="font-mono text-2xl font-bold leading-tight tabular-nums text-foreground">{formatCentsOrDash(inv.balanceCents)}</p>
                         </div>
                       </div>
                       <div className="border-t border-border/30 pt-3">
-                        <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">P.O. Name</p>
+                        <p className="text-xs text-muted-foreground font-medium">P.O. name</p>
                         <p className="break-words font-medium text-foreground">{inv.reference ?? '—'}</p>
                       </div>
                       <div className="grid grid-cols-3 gap-2 border-t border-border/30 pt-2 text-xs">
                         <div className="min-w-0">
-                          <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Invoice #</p>
+                          <p className="text-xs text-muted-foreground font-medium">Invoice #</p>
                           <p className="break-all font-mono text-xs text-muted-foreground">{inv.invoiceNumber}</p>
                         </div>
                         <div>
-                          <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Issued</p>
+                          <p className="text-xs text-muted-foreground font-medium">Issued</p>
                           <p className="text-xs text-muted-foreground">{formatDate(inv.issueDate)}</p>
                         </div>
                         <div className="text-right">
-                          <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">Amount</p>
+                          <p className="text-xs text-muted-foreground font-medium">Amount</p>
                           <p className="font-mono text-xs tabular-nums text-muted-foreground">{formatCentsOrDash(inv.amountCents)}</p>
                         </div>
                       </div>
@@ -232,7 +232,7 @@ export default function InvoicesPage() {
                 })}
               </ul>
               <div className="flex items-center justify-between rounded-xl border bg-muted/30 p-4">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total</span>
+                <span className="text-xs font-semibold text-muted-foreground">Total</span>
                 <span className="font-mono text-base font-semibold tabular-nums text-foreground">{formatCents(totalCents)}</span>
               </div>
             </div>
@@ -243,10 +243,10 @@ export default function InvoicesPage() {
                   <thead className="border-b border-border/50 bg-muted/30">
                     <tr>
                       <SortHeader label="Invoice #" active={sortKey === 'invoiceNumber'} dir={sortDir} onClick={() => onSort('invoiceNumber')} testId="sort-invoiceNumber" />
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">P.O. Name</th>
+                      <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground">P.O. name</th>
                       <SortHeader label="Issued" active={sortKey === 'issueDate'} dir={sortDir} onClick={() => onSort('issueDate')} testId="sort-issueDate" />
                       <SortHeader label="Due" active={sortKey === 'dueDate'} dir={sortDir} onClick={() => onSort('dueDate')} testId="sort-dueDate" />
-                      <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">Amount</th>
+                      <th className="px-3 py-2 text-right text-xs font-semibold text-muted-foreground">Amount</th>
                       <SortHeader label="Balance" active={sortKey === 'balance'} dir={sortDir} onClick={() => onSort('balance')} className="text-right [&>button]:ml-auto" testId="sort-balance" />
                     </tr>
                   </thead>
@@ -270,7 +270,7 @@ export default function InvoicesPage() {
                   </tbody>
                   <tfoot className="border-t border-border/50 bg-muted/30">
                     <tr>
-                      <td colSpan={5} className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total</td>
+                      <td colSpan={5} className="px-3 py-2 text-right text-xs font-semibold text-muted-foreground">Total</td>
                       <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-foreground">{formatCents(totalCents)}</td>
                     </tr>
                   </tfoot>

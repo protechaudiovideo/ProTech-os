@@ -18,7 +18,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, del, get, patch, post } from '@/lib/api';
 import { NotFoundPage, PageHeader } from '../main';
 import {
-  canEdit, canManage, CrmNav, dateTime, day, DToolsTag, fullAddress, money, Pager, useCrmLevel, useDebounced,
+  ago, canEdit, canManage, CrmNav, dateTime, day, DToolsTag, fullAddress, money, Pager, useCrmLevel, useDebounced,
   type Contact, type Customer, type CustomerRow, type Lead, type Paged, type Project, type Property, type Stage, type TimelineItem,
 } from './common';
 import { LeadDialog, NewLeadDialog } from './pipeline';
@@ -80,6 +80,7 @@ export function CustomersPage() {
                 <TableHead className="hidden md:table-cell">Contact</TableHead>
                 <TableHead className="hidden sm:table-cell">City</TableHead>
                 <TableHead className="hidden lg:table-cell">Open leads</TableHead>
+                <TableHead className="hidden md:table-cell">Last activity</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -101,10 +102,11 @@ export function CustomersPage() {
                   </TableCell>
                   <TableCell className="hidden text-sm sm:table-cell">{c.city ?? '—'}</TableCell>
                   <TableCell className="hidden text-sm lg:table-cell">{c.openLeads || '—'}</TableCell>
+                  <TableCell className="hidden whitespace-nowrap text-sm text-muted-foreground md:table-cell" title={c.lastActivityAt ? dateTime(c.lastActivityAt) : undefined} data-testid={`text-last-activity-${c.id}`}>{ago(c.lastActivityAt)}</TableCell>
                 </TableRow>
               ))}
               {!isLoading && items.length === 0 && (
-                <TableRow><TableCell colSpan={4} className="py-10 text-center text-sm text-muted-foreground">{query ? 'No customers match.' : 'No customers yet. They appear here after the first D-Tools import.'}</TableCell></TableRow>
+                <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">{query ? 'No customers match.' : 'No customers yet. They appear here after the first D-Tools import.'}</TableCell></TableRow>
               )}
             </TableBody>
           </Table>

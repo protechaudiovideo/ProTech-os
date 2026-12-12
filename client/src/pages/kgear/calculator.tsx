@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
+import { PageHeader } from '@/components/page-chrome';
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -605,7 +606,7 @@ function ProjectBuilderTab({
 
       {result && result.warnings.length > 0 && (
         <div className="rounded-lg border border-yellow-300 bg-yellow-50 dark:border-yellow-700/50 dark:bg-yellow-950/40 p-4 space-y-2" data-testid="box-warnings">
-          <div className="text-sm font-medium text-yellow-700 dark:text-yellow-400 uppercase tracking-wide">Warnings</div>
+          <div className="text-sm font-medium text-yellow-700 dark:text-yellow-400">Warnings</div>
           {result.warnings.map((w, i) => (
             <div key={i} className="text-sm text-yellow-800 dark:text-yellow-300">
               <span className="font-semibold">{w.speakerName}</span>
@@ -619,7 +620,7 @@ function ProjectBuilderTab({
       {result && result.totalAmps > 0 && (
         <div className="space-y-6 pt-2">
           <div className="rounded-lg border-2 border-emerald-300 bg-emerald-50 dark:border-emerald-700/50 dark:bg-emerald-950/40 p-4 text-center space-y-2" data-testid="box-minimum">
-            <div className="text-sm font-medium text-emerald-700 dark:text-emerald-400 uppercase tracking-wide">
+            <div className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
               Minimum Configuration
             </div>
             <div className="text-4xl font-bold text-emerald-800 dark:text-emerald-300" data-testid="text-total-amps">
@@ -654,7 +655,7 @@ function ProjectBuilderTab({
           </div>
 
           <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-foreground uppercase tracking-wide">
+            <h3 className="text-sm font-semibold text-foreground">
               Zone Breakdown
             </h3>
             {result.zones.map((zone) => {
@@ -705,7 +706,7 @@ function ProjectBuilderTab({
           </div>
 
           <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-foreground uppercase tracking-wide">
+            <h3 className="text-sm font-semibold text-foreground">
               Amplifier Rack
             </h3>
             <div className="space-y-2">
@@ -716,7 +717,7 @@ function ProjectBuilderTab({
           </div>
 
           <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-foreground uppercase tracking-wide">
+            <h3 className="text-sm font-semibold text-foreground">
               Shopping List
             </h3>
             <div className="rounded-lg border border-border bg-card overflow-hidden">
@@ -788,15 +789,8 @@ export default function KgearCalculator() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto py-2 sm:py-4">
-      <div className="text-center mb-6">
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground uppercase">
-          Project Builder
-        </h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Plan your speaker system and find the minimum amplifier configuration
-        </p>
-      </div>
+    <div className="mx-auto max-w-2xl">
+      <PageHeader title="Project Builder" description="Plan your speaker system and find the minimum KGEAR amplifier configuration." />
 
       <Card className="border-border/50">
         <CardContent className="pt-6">

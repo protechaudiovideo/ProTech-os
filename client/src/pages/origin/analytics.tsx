@@ -31,7 +31,7 @@ function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType
         >
           <Icon className="w-4.5 h-4.5" style={{ color }} strokeWidth={1.5} />
         </div>
-        <span className="text-[12px] uppercase tracking-wider font-medium" style={{ color: "hsl(var(--muted-foreground))" }}>
+        <span className="text-[12px] font-medium" style={{ color: "hsl(var(--muted-foreground))" }}>
           {label}
         </span>
       </div>

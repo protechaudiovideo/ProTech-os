@@ -8,7 +8,7 @@ import { ModuleTabs, type ModuleTab } from '@/components/page-chrome';
 
 export interface CustomerRow {
   id: string; kind: 'residential' | 'commercial'; displayName: string; email: string | null; phone: string | null; mobile: string | null;
-  number: string | null; source: string; isActive: boolean; city: string | null; openLeads: number;
+  number: string | null; source: string; isActive: boolean; city: string | null; openLeads: number; lastActivityAt?: string | null;
 }
 export interface Customer {
   id: string; kind: 'residential' | 'commercial'; displayName: string; companyName: string | null; firstName: string | null; lastName: string | null;
@@ -51,6 +51,15 @@ export const canManage = (l: AccessLevel) => atLeast(l, 'manage');
 export const money = (cents: number | null | undefined) =>
   cents == null ? '—' : (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: cents % 100 === 0 ? 0 : 2 });
 export const day = (iso: string | null | undefined) => (iso ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString() : '—');
+/** "3 days ago" style, for list columns. */
+export const ago = (iso: string | null | undefined) => {
+  if (!iso) return '—';
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 30) return `${days} days ago`;
+  return new Date(iso).toLocaleDateString();
+};
 export const dateTime = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 export const today = () => {
   const d = new Date();

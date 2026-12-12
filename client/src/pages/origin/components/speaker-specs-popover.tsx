@@ -148,7 +148,7 @@ export function SpeakerSpecsPopover({ speakerId, speakerName }: { speakerId: str
 
                   {specs.hasHiZ && specs.hiZTaps && specs.hiZTaps.length > 0 && (
                     <div className="pt-2 mt-1" style={{ borderTop: "1px solid hsl(var(--foreground)/0.06)" }}>
-                      <span className="text-[10px] uppercase tracking-wider text-[hsl(var(--muted-foreground)/0.9)] block mb-1">Hi-Z Taps</span>
+                      <span className="text-xs text-[hsl(var(--muted-foreground)/0.9)] block mb-1">Hi-Z Taps</span>
                       <div className="flex flex-wrap gap-1.5">
                         {specs.hiZTaps.map((tap, i) => (
                           <span
@@ -165,7 +165,7 @@ export function SpeakerSpecsPopover({ speakerId, speakerName }: { speakerId: str
 
                   {specs.notes && (
                     <div className="pt-2 mt-1" style={{ borderTop: "1px solid hsl(var(--foreground)/0.06)" }}>
-                      <span className="text-[10px] uppercase tracking-wider text-[hsl(var(--muted-foreground)/0.9)] block mb-1">Notes</span>
+                      <span className="text-xs text-[hsl(var(--muted-foreground)/0.9)] block mb-1">Notes</span>
                       <p className="text-[11px] text-[hsl(var(--muted-foreground))]">{specs.notes}</p>
                     </div>
                   )}

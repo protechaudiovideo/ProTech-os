@@ -29,7 +29,7 @@ async function runNow(page: Page, site: string) {
 
 async function refreshAll(page: Page) {
   await page.getByTestId('button-refresh-all').click();
-  await expect(page.getByTestId('button-refresh-all')).toHaveText(/Refresh All/, { timeout: 60_000 });
+  await expect(page.getByTestId('button-refresh-all')).toHaveText(/Refresh all/i, { timeout: 60_000 });
 }
 
 test.describe.configure({ timeout: 120_000 });

@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { ApiError, patch, post, put } from '@/lib/api';
 import { ACCESS_LEVELS, MODULES, type AccessLevel } from '@shared/modules';
 import { PageHeader } from '../main';
+import { AdminNav } from './nav';
 
 interface AdminUser {
   id: string; name: string; email: string; roleId: string; roleName: string; isActive: boolean; hasPassword: boolean; googleLinked: boolean;
@@ -53,6 +54,8 @@ export function UsersPage() {
   }
 
   return (
+    <>
+    <AdminNav />
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Users"
@@ -116,6 +119,7 @@ export function UsersPage() {
       <LinkDialog link={link} onClose={() => setLink(null)} />
       {overridesFor && <OverridesDialog user={overridesFor} role={roles.find((r) => r.id === overridesFor.roleId)} onClose={() => { setOverridesFor(null); refresh(); }} />}
     </div>
+    </>
   );
 }
 

@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { formatCents, formatCentsOrDash } from '@shared/balances/money';
 import { SITE_IDS, type SiteView } from '@shared/balances/types';
 import { BALANCES_KEY, TimeAgo, queueAll, runSite, useBalances, useBalancesLevel } from './api';
+import { PageHeader } from '@/components/page-chrome';
 
 // Thin top-of-page progress bar during a refresh: crawls to ~85% over CRAWL_MS, then completes (BAL-004).
 const CRAWL_MS = 18_000;
@@ -107,17 +108,17 @@ function Numbers({ site, dim }: { site: SiteView; dim: boolean }) {
   return (
     <div className={cn('flex flex-col gap-6', dim && 'opacity-70')}>
       <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Balance Due</span>
+        <span className="text-xs font-semibold text-muted-foreground">Balance due</span>
         <span className="font-mono text-3xl text-foreground" data-testid={`balance-${site.id}`}>{formatCentsOrDash(d.balanceDueCents)}</span>
       </div>
       <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Available Credit</span>
+        <span className="text-xs font-semibold text-muted-foreground">Available credit</span>
         <span className="font-mono text-2xl text-primary" data-testid={`available-${site.id}`}>{formatCentsOrDash(d.availableCreditCents)}</span>
       </div>
       {d.creditMemos.length > 0 && (
         // BAL-003: Origin draws its credit memos down before charging the card.
         <div className="flex flex-col gap-1" data-testid={`memos-${site.id}`}>
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Credit Memos ({d.creditMemos.length})</span>
+          <span className="text-xs font-semibold text-muted-foreground">Credit memos ({d.creditMemos.length})</span>
           <ul className="flex flex-col gap-1">
             {d.creditMemos.map((m) => (
               <li key={m.memoNumber} className="flex items-baseline justify-between gap-2 text-sm">
@@ -130,7 +131,7 @@ function Numbers({ site, dim }: { site: SiteView; dim: boolean }) {
         </div>
       )}
       <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Credit Limit</span>
+        <span className="text-xs font-semibold text-muted-foreground">Credit limit</span>
         <span className="font-mono text-lg text-muted-foreground" data-testid={`limit-${site.id}`}>{formatCentsOrDash(d.creditLimitCents)}</span>
       </div>
     </div>
@@ -168,7 +169,7 @@ function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: 
             </span>
           )}
         </div>
-        <CardDescription className="font-mono text-xs uppercase opacity-70" data-testid={`fetched-${site.id}`}>
+        <CardDescription className="text-xs font-medium" data-testid={`fetched-${site.id}`}>
           {site.fetchedAt ? <TimeAgo date={site.fetchedAt} /> : site.status === 'pending' ? (busy ? 'Pending' : 'Not checked yet') : 'Never loaded'}
         </CardDescription>
       </CardHeader>
@@ -185,9 +186,9 @@ function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: 
           <NotChecked site={site} canManage={canManage} canRefresh={canRefresh} />
         ) : site.status === 'pending' ? (
           <div className="flex flex-col gap-6">
-            <div className="flex flex-col gap-1"><span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Balance Due</span><Skeleton className="h-10 w-32" /></div>
-            <div className="flex flex-col gap-1"><span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Available Credit</span><Skeleton className="h-8 w-28" /></div>
-            <div className="flex flex-col gap-1"><span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Credit Limit</span><Skeleton className="h-6 w-24" /></div>
+            <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-muted-foreground">Balance due</span><Skeleton className="h-10 w-32" /></div>
+            <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-muted-foreground">Available credit</span><Skeleton className="h-8 w-28" /></div>
+            <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-muted-foreground">Credit limit</span><Skeleton className="h-6 w-24" /></div>
           </div>
         ) : null}
         <div className="flex flex-col gap-2 border-t border-border/30 pt-2">
@@ -261,36 +262,35 @@ export default function Home() {
   return (
     <>
       <RefreshProgressBar isActive={refreshing} />
-      <div className="flex min-h-screen flex-col items-center p-4 md:p-8">
-        <div className="flex w-full max-w-7xl flex-col gap-8">
-          <header className="flex flex-col justify-between gap-4 border-b border-border/50 pb-6 md:flex-row md:items-end">
-            <div>
-              <h1 className="font-heading text-2xl font-semibold tracking-tight">Account Balances</h1>
-              <p className="mt-2 font-mono text-sm uppercase tracking-wider text-muted-foreground" data-testid="text-last-updated">
-                Last updated: {view?.lastUpdated ? <TimeAgo date={view.lastUpdated} /> : 'Never'}
+      <div className="flex min-h-screen flex-col items-center p-4 sm:p-6">
+        <div className="flex w-full max-w-7xl flex-col gap-6">
+          <div>
+            <PageHeader
+              className="mb-0"
+              title="Account Balances"
+              description={<span data-testid="text-last-updated">Last updated: {view?.lastUpdated ? <TimeAgo date={view.lastUpdated} /> : 'Never'}</span>}
+              actions={canRefresh ? (
+                <Button onClick={handleRefresh} disabled={refreshing} className={cn(refreshing && 'animate-pulse')} data-testid="button-refresh-all">
+                  <RefreshCcw className={cn('mr-2 h-4 w-4', refreshing && 'animate-spin')} />
+                  {refreshing ? 'Refreshing…' : 'Refresh all'}
+                </Button>
+              ) : null}
+            />
+            {view && !view.sessionsSaved && (
+              <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-300" data-testid="text-sessions-off">
+                Saved logins are off (DATA_ENCRYPTION_KEY is not set): every run logs in again, at most 8 times a day per site.
               </p>
-              {view && !view.sessionsSaved && (
-                <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-300" data-testid="text-sessions-off">
-                  Saved logins are off (DATA_ENCRYPTION_KEY is not set): every run logs in again, at most 8 times a day per site.
-                </p>
-              )}
-            </div>
-            {canRefresh && (
-              <Button onClick={handleRefresh} disabled={refreshing} size="lg" className={cn('font-semibold uppercase tracking-wide', refreshing && 'animate-pulse')} data-testid="button-refresh-all">
-                <RefreshCcw className={cn('mr-2 h-4 w-4', refreshing && 'animate-spin')} />
-                {refreshing ? 'Refreshing...' : 'Refresh All'}
-              </Button>
             )}
-          </header>
+          </div>
 
-          <div className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-md md:flex-row md:items-center md:justify-between md:p-8" data-testid="card-total">
+          <div className="flex flex-col gap-4 rounded-lg border bg-card p-5 md:flex-row md:items-center md:justify-between md:p-6" data-testid="card-total">
             <div>
-              <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground md:text-sm" data-testid="text-total-label">{label ? `Total balance due ${label}` : 'Total balance due'}</p>
-              <div className={cn('mt-2 font-bold tracking-tight', nothingChecked ? 'text-xl text-muted-foreground md:text-2xl' : 'text-4xl tabular-nums md:text-5xl', refreshing && 'opacity-60')} data-testid="text-total">
+              <p className="text-xs text-muted-foreground md:text-sm font-medium" data-testid="text-total-label">{label ? `Total balance due ${label}` : 'Total balance due'}</p>
+              <div className={cn('mt-2 font-bold tracking-tight', nothingChecked ? 'text-xl text-muted-foreground md:text-2xl' : 'text-3xl tabular-nums md:text-4xl', refreshing && 'opacity-60')} data-testid="text-total">
                 {showSkeletons ? <Skeleton className="h-12 w-48" /> : withData.length ? formatCents(totalCents) : nothingChecked ? 'No accounts checked yet' : '—'}
               </div>
             </div>
-            <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground md:text-right" data-testid="text-loaded-count">
+            <p className="text-xs text-muted-foreground md:text-right font-medium" data-testid="text-loaded-count">
               {okSites.length} of {sites.length || 3} accounts loaded
             </p>
           </div>

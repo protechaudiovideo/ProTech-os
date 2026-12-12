@@ -3,7 +3,7 @@ import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Check, Plus } from 'lucide-react';
+import { ArrowRight, CalendarClock, Check, MoreHorizontal, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +11,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
@@ -19,6 +23,9 @@ import { ApiError, patch, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '../main';
 import { canEdit, CrmNav, day, money, today, useCrmLevel, useDebounced, type CustomerRow, type FollowUp, type Lead, type Paged, type Stage } from './common';
+
+/** The stages shown as their own column by default (plan 5.11); the rest share the "Other stages" column. */
+const PRIMARY_STAGES = ['lead', 'discovery_call', 'site_consultation', 'proposal', 'signature', 'project'];
 
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong.');
 const refreshCrm = (qc: ReturnType<typeof useQueryClient>) => qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/api/crm') });
@@ -39,6 +46,23 @@ export function PipelinePage() {
     onError: (err) => toast({ title: 'Not moved', description: errorText(err), variant: 'destructive' }),
   });
   const due = today();
+  // Plan 5.11: six main columns; the rarely used stages (the optional design steps and the after-sale steps) fold
+  // into one "Other stages" column, unless "All stages" is on.
+  const [allStages, setAllStages] = useState(() => { try { return localStorage.getItem('crm:pipeline-all-stages') === '1'; } catch { return false; } });
+  const toggleAll = (v: boolean) => { setAllStages(v); try { localStorage.setItem('crm:pipeline-all-stages', v ? '1' : '0'); } catch { /* per-browser convenience */ } };
+  const stageLabel = (k: string) => stages.find((t) => t.key === k)?.label ?? k;
+  const order = stages.map((t) => t.key);
+  const nextStage = (k: string) => {
+    const i = order.indexOf(k);
+    return order.slice(i + 1).find((key) => !stages.find((t) => t.key === key)?.optional) ?? null;
+  };
+  const folded = stages.filter((t) => !PRIMARY_STAGES.includes(t.key)).map((t) => t.key);
+  const columns: Array<{ id: string; label: string; keys: string[]; optional?: boolean }> = allStages
+    ? stages.map((t) => ({ id: t.key, label: t.label, keys: [t.key], optional: t.optional }))
+    : [
+        ...stages.filter((t) => PRIMARY_STAGES.includes(t.key)).map((t) => ({ id: t.key, label: t.label, keys: [t.key] })),
+        ...(folded.length ? [{ id: 'other', label: 'Other stages', keys: folded }] : []),
+      ];
 
   return (
     <>
@@ -58,26 +82,33 @@ export function PipelinePage() {
           <SelectTrigger className="w-32" aria-label="Status"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="open">Open</SelectItem><SelectItem value="won">Won</SelectItem><SelectItem value="lost">Lost</SelectItem></SelectContent>
         </Select>
+        <label className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
+          <Switch checked={allStages} onCheckedChange={toggleAll} data-testid="switch-all-stages" />
+          All stages
+        </label>
       </div>
       {!isLoading && leads.length === 0 && <p className="mb-4 text-sm text-muted-foreground">No {status} leads{owner === 'me' ? ' of yours' : ''}.</p>}
       <div className="flex gap-3 overflow-x-auto pb-4" data-testid="board-pipeline">
-        {stages.map((s) => {
-          const inStage = leads.filter((l) => l.stage === s.key);
-          const total = inStage.reduce((n, l) => n + (l.estimatedValueCents ?? 0), 0);
+        {columns.map((col) => {
+          const inCol = leads.filter((l) => col.keys.includes(l.stage));
+          const total = inCol.reduce((n, l) => n + (l.estimatedValueCents ?? 0), 0);
+          const other = col.keys.length > 1;
           return (
-            <section key={s.key} className="flex w-64 shrink-0 flex-col rounded-lg bg-muted/50 p-2" data-testid={`column-${s.key}`} aria-label={s.label}>
+            <section key={col.id} className="flex w-64 shrink-0 flex-col rounded-lg bg-muted/50 p-2" data-testid={`column-${col.id}`} aria-label={col.label}>
               <header className="mb-2 px-1">
                 <div className="flex items-center justify-between gap-2 text-sm font-medium">
-                  <span>{s.label}{s.optional && <span className="ml-1 text-xs font-normal text-muted-foreground">(optional)</span>}</span>
-                  <span className="text-xs text-muted-foreground">{inStage.length}</span>
+                  <span>{col.label}{col.optional && <span className="ml-1 text-xs font-normal text-muted-foreground">(optional)</span>}</span>
+                  <span className="text-xs text-muted-foreground">{inCol.length}</span>
                 </div>
+                {other && <div className="text-xs text-muted-foreground">{col.keys.map(stageLabel).join(', ')}</div>}
                 {total > 0 && <div className="text-xs text-muted-foreground">{money(total)}</div>}
               </header>
               <div className="space-y-2">
-                {inStage.map((l) => {
+                {inCol.map((l) => {
                   const late = l.nextFollowUp && l.nextFollowUp < due;
                   const isToday = l.nextFollowUp === due;
                   const meta = [l.estimatedValueCents != null ? money(l.estimatedValueCents) : null, l.ownerName].filter(Boolean).join(' · ');
+                  const next = nextStage(l.stage);
                   return (
                     <Card key={l.id} className="shadow-none" data-testid={`card-lead-${l.id}`}>
                       <CardContent className="space-y-2 p-3">
@@ -86,6 +117,7 @@ export function PipelinePage() {
                           <span className="block text-xs text-muted-foreground">{l.customerName ?? '—'}</span>
                         </button>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                          {other && <Badge variant="secondary" className="font-normal">{stageLabel(l.stage)}</Badge>}
                           {meta && <span>{meta}</span>}
                           {l.nextFollowUp && (
                             <span className={cn('flex items-center gap-1', late && 'font-medium text-destructive', isToday && 'font-medium text-foreground')}>
@@ -94,10 +126,31 @@ export function PipelinePage() {
                           )}
                         </div>
                         {canEdit(level) && status === 'open' && (
-                          <Select value={l.stage} onValueChange={(stage) => move.mutate({ id: l.id, stage })}>
-                            <SelectTrigger className="h-8 text-xs" aria-label={`Move ${l.title}`} data-testid={`select-stage-${l.id}`}><SelectValue /></SelectTrigger>
-                            <SelectContent>{stages.map((t) => <SelectItem key={t.key} value={t.key}>{t.label}</SelectItem>)}</SelectContent>
-                          </Select>
+                          // Plan 5.11: one clear "next stage" button instead of a stage dropdown on every card; any
+                          // other stage is in the menu next to it.
+                          <div className="flex items-center gap-1">
+                            {next ? (
+                              <Button
+                                variant="outline" size="sm" className="h-8 min-w-0 flex-1 justify-start text-xs"
+                                disabled={move.isPending}
+                                onClick={() => move.mutate({ id: l.id, stage: next })}
+                                data-testid={`button-next-stage-${l.id}`}
+                              >
+                                <ArrowRight className="size-3.5" /><span className="truncate">Move to {stageLabel(next)}</span>
+                              </Button>
+                            ) : <span className="flex-1 text-xs text-muted-foreground">Last stage</span>}
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" className="size-8" aria-label={`Move ${l.title} to another stage`} data-testid={`button-stage-menu-${l.id}`}><MoreHorizontal /></Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Move to stage</DropdownMenuLabel>
+                                <DropdownMenuRadioGroup value={l.stage} onValueChange={(stage) => stage !== l.stage && move.mutate({ id: l.id, stage })}>
+                                  {stages.map((t) => <DropdownMenuRadioItem key={t.key} value={t.key} data-testid={`menu-stage-${t.key}`}>{t.label}</DropdownMenuRadioItem>)}
+                                </DropdownMenuRadioGroup>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
                         )}
                       </CardContent>
                     </Card>
