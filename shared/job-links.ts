@@ -8,8 +8,8 @@ export const JOB_LINK_LABELS: Record<JobLinkModule, { module: string; record: st
   projects: { module: 'Projects', record: 'Materials list' },
   timeclock: { module: 'Timeclock', record: 'Timeclock project' },
   proposals: { module: 'Proposals', record: 'Proposal project' },
-  origin: { module: 'Origin Calculator', record: 'Origin design' },
-  kgear: { module: 'KGEAR Calculator', record: 'KGEAR design' },
+  origin: { module: 'Speaker & amp calculator (Origin)', record: 'Origin design' },
+  kgear: { module: 'Speaker & amp calculator (KGEAR)', record: 'KGEAR design' },
 };
 
 export function isJobLinkModule(v: unknown): v is JobLinkModule {

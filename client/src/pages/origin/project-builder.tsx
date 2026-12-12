@@ -1,4 +1,13 @@
-import { JobLink } from "@/components/job-link";
+// Origin Project Builder (ORG-055..067), inside the "Speaker & amp calculator" page (plan 5.11). The engine and the
+// app's behaviour are unchanged; the fields, cards, buttons and dialogs use the shared ProTech OS look (DES-005), and
+// a design is saved to a job (DES-003): picked before the first save, or preset with ?job=<id>; ?design=<id> opens one.
+import { JobLink, jobLabel } from "@/components/job-link";
+import { attachDesignToJob, PendingJobField, usePresetJob } from "@/components/design-job";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import type { JobRef } from "@shared/job-links";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useForm, useFieldArray, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -14,53 +23,27 @@ import { useOriginAccess } from "./lib/access";
 import { effectiveResult, rackTotals, swappedName, swappedPrice } from "./lib/effective-rack";
 import { loadColor } from "./lib/scale";
 
+// The shared card look (components/ui/card): rounded-lg, the theme border, the card background.
 const cardStyle: React.CSSProperties = {
   background: "hsl(var(--card))",
-  borderRadius: 4,
-  border: "1px solid hsl(var(--foreground)/0.06)",
+  borderRadius: "var(--radius)",
+  border: "1px solid hsl(var(--border))",
 };
 
 const cardHeaderStyle: React.CSSProperties = {
-  borderBottom: "1px solid hsl(var(--foreground)/0.06)",
-  background: "hsl(var(--muted))",
-  padding: "10px 14px",
+  borderBottom: "1px solid hsl(var(--border))",
+  padding: "10px 16px",
 };
 
-const fieldStyle: React.CSSProperties = {
-  background: "hsl(var(--o-field))",
-  border: "1px solid hsl(var(--foreground)/0.08)",
-  borderRadius: 3,
-  color: "hsl(var(--foreground)/0.85)",
-  height: 38,
-  padding: "0 10px",
-  fontSize: 13,
-  fontWeight: 400,
-  appearance: "none" as const,
-  WebkitAppearance: "none" as const,
-};
+/** The shared field box (components/ui/input): label above, a 36px rounded box with the input border. */
+const fieldBox = "flex h-9 w-full items-center rounded-md border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow]";
+const fieldLabel = "mb-1.5 block text-sm font-medium leading-none";
 
 function QuasarField({ label, children, className = "" }: { label: string; children: React.ReactNode; className?: string }) {
-  const [focused, setFocused] = React.useState(false);
   return (
-    <div
-      className={cn("q-field relative flex flex-col justify-center rounded", className)}
-      style={{
-        background: "hsl(var(--o-field))",
-        border: "1px solid hsl(var(--foreground)/0.08)",
-        borderLeft: focused ? "2px solid hsl(var(--primary))" : "1px solid hsl(var(--foreground)/0.08)",
-        minHeight: 48,
-        padding: "6px 10px 4px",
-      }}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-    >
-      <span
-        className="text-xs leading-none mb-0.5 block"
-        style={{ color: focused ? "hsl(var(--primary))" : "hsl(var(--muted-foreground)/0.9)" }}
-      >
-        {label}
-      </span>
-      {children}
+    <div className={cn("q-field flex min-w-0 flex-col", className)}>
+      <span className={fieldLabel}>{label}</span>
+      <div className={cn(fieldBox, "focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50")}>{children}</div>
     </div>
   );
 }
@@ -107,52 +90,31 @@ function QuasarSelect({
     : options;
 
   return (
-    <div ref={ref} className={cn("relative", className)}>
+    <div ref={ref} className={cn("relative min-w-0", className)}>
+      <span className={fieldLabel}>{label}</span>
       <button
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setOpen(!open)}
         data-testid={`select-${label.toLowerCase()}`}
-        className="w-full flex flex-col justify-center rounded text-left"
-        style={{
-          background: "hsl(var(--o-field))",
-          border: "1px solid hsl(var(--foreground)/0.08)",
-          borderLeft: open ? "2px solid hsl(var(--primary))" : "1px solid hsl(var(--foreground)/0.08)",
-          minHeight: 48,
-          padding: "6px 10px 4px",
-          opacity: disabled ? 0.35 : 1,
-          cursor: disabled ? "not-allowed" : "pointer",
-        }}
+        aria-label={label}
+        aria-expanded={open}
+        className={cn(fieldBox, "justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-50", open && "border-ring ring-[3px] ring-ring/50")}
       >
-        <span
-          className="text-xs leading-none mb-0.5 block"
-          style={{ color: open ? "hsl(var(--primary))" : "hsl(var(--muted-foreground)/0.9)" }}
-        >
-          {label}
+        <span className={cn("truncate", selected ? "text-foreground" : "text-muted-foreground")}>
+          {displayText}
         </span>
-        <div className="flex items-center justify-between">
-          <span className={cn("text-[13px] truncate", selected ? "text-[hsl(var(--foreground)/0.85)]" : "text-[hsl(var(--muted-foreground)/0.7)]")}>
-            {displayText}
-          </span>
-          <ChevronDown
-            className={cn("w-3.5 h-3.5 text-[hsl(var(--muted-foreground)/0.9)] shrink-0 ml-1 transition-transform", open && "rotate-180")}
-          />
-        </div>
+        <ChevronDown className={cn("size-4 shrink-0 opacity-50 transition-transform", open && "rotate-180")} />
       </button>
 
       {open && (
         <div
           ref={listRef}
-          className="absolute left-0 right-0 z-50 mt-0.5 rounded shadow-xl overflow-hidden flex flex-col"
-          style={{
-            background: "hsl(var(--o-field))",
-            border: "1px solid hsl(var(--foreground)/0.1)",
-            maxHeight: 300,
-            top: "100%",
-          }}
+          className="absolute left-0 right-0 z-50 mt-1 flex flex-col overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md"
+          style={{ maxHeight: 300, top: "100%" }}
         >
           {searchable && (
-            <div className="px-2 py-1.5 border-b border-white/10">
+            <div className="border-b p-1.5">
               <input
                 ref={inputRef}
                 type="text"
@@ -160,7 +122,7 @@ function QuasarSelect({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={`Search ${label.toLowerCase()}...`}
                 data-testid={`input-search-${label.toLowerCase()}`}
-                className="w-full bg-[hsl(var(--o-inset))] text-[13px] text-[hsl(var(--foreground)/0.85)] rounded px-2 py-1.5 outline-none border border-white/10 focus:border-[hsl(var(--primary))] placeholder:text-[hsl(var(--muted-foreground)/0.7)]"
+                className="h-8 w-full rounded-sm border border-input bg-background px-2 text-sm outline-none placeholder:text-muted-foreground focus:border-ring"
                 onKeyDown={(e) => {
                   if (e.key === "Escape") setOpen(false);
                   if (e.key === "Enter" && filtered.length === 1 && !filtered[0].disabled) {
@@ -173,7 +135,7 @@ function QuasarSelect({
           )}
           <div className="overflow-y-auto" style={{ maxHeight: searchable ? 240 : 260 }}>
             {filtered.length === 0 ? (
-              <div className="px-3 py-2 text-[13px] text-[hsl(var(--muted-foreground)/0.7)]">No results</div>
+              <div className="px-3 py-2 text-sm text-muted-foreground">No results</div>
             ) : (
               filtered.map((opt) => (
                 <button
@@ -186,12 +148,12 @@ function QuasarSelect({
                     if (!opt.disabled) { onChange(opt.value); setOpen(false); }
                   }}
                   className={cn(
-                    "w-full text-left px-3 py-2 text-[13px] transition-colors",
+                    "w-full rounded-sm px-3 py-1.5 text-left text-sm transition-colors",
                     opt.value === value
-                      ? "text-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10"
+                      ? "bg-accent font-medium text-accent-foreground"
                       : opt.disabled
-                        ? "text-[hsl(var(--muted-foreground)/0.45)] cursor-not-allowed"
-                        : "text-[hsl(var(--foreground)/0.85)] hover:bg-[hsl(var(--accent))]"
+                        ? "cursor-not-allowed text-muted-foreground/50"
+                        : "hover:bg-accent hover:text-accent-foreground"
                   )}
                 >
                   {opt.label}
@@ -233,6 +195,8 @@ interface SavedConfig {
   shareToken: string | null;
   createdAt: string;
   updatedAt: string;
+  coreProjectId?: string | null;
+  job?: JobRef | null;
 }
 
 const API_BASE = "/api/origin";
@@ -297,12 +261,15 @@ function useConfigs() {
 }
 
 function SaveConfigModal({
-  open, onClose, onSave, existingConfigs
+  open, onClose, onSave, existingConfigs, job, onJobChange
 }: {
   open: boolean;
   onClose: () => void;
   onSave: (name: string, overwriteId?: number) => void;
   existingConfigs: SavedConfig[];
+  /** The job a new design is saved to (DES-003); overwriting keeps the existing design's job. */
+  job: JobRef | null;
+  onJobChange: (job: JobRef | null) => void;
 }) {
   const [name, setName] = useState("");
   const [overwriteId, setOverwriteId] = useState<number | null>(null);
@@ -310,71 +277,67 @@ function SaveConfigModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: "rgba(0,0,0,0.7)" }}>
-      <div className="w-full max-w-md rounded" style={{ ...cardStyle, border: "1px solid hsl(var(--foreground)/0.15)" }}>
-        <div className="flex items-center justify-between" style={cardHeaderStyle}>
-          <span className="text-[14px] font-bold text-[hsl(var(--foreground))]">Save Configuration</span>
-          <button onClick={onClose} className="text-[hsl(var(--muted-foreground)/0.85)] hover:text-[hsl(var(--foreground))]"><X className="w-4 h-4" /></button>
-        </div>
-        <div className="p-4 space-y-4">
-          <div>
-            <label className="text-[12px] text-[hsl(var(--muted-foreground))] font-medium block mb-1.5">Configuration Name</label>
-            <input
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Save design</DialogTitle>
+          <DialogDescription>Saved designs are yours; pick the job they are for so they show on the job and the customer.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="origin-config-name">Design name</Label>
+            <Input
+              id="origin-config-name"
               value={name}
               onChange={(e) => { setName(e.target.value); setOverwriteId(null); }}
-              placeholder="e.g. Marine Yacht 3-Zone"
+              placeholder="e.g. Marine yacht, 3 zones"
               data-testid="input-config-name"
-              style={fieldStyle}
-              className="w-full outline-none"
               autoFocus
             />
           </div>
 
+          {overwriteId === null && (
+            <div className="grid gap-1.5">
+              <Label>Job</Label>
+              <PendingJobField value={job} onChange={onJobChange} />
+            </div>
+          )}
+
           {existingConfigs.length > 0 && (
-            <div>
-              <label className="text-[12px] text-[hsl(var(--muted-foreground))] font-medium block mb-1.5">Or overwrite existing</label>
-              <div className="space-y-1 max-h-40 overflow-y-auto">
+            <div className="grid gap-1.5">
+              <Label>Or overwrite a saved design</Label>
+              <div className="max-h-40 space-y-1 overflow-y-auto">
                 {existingConfigs.map(c => (
                   <button
                     key={c.id}
                     type="button"
                     onClick={() => { setOverwriteId(c.id); setName(c.name); }}
                     className={cn(
-                      "w-full text-left px-3 py-2 rounded text-[13px] transition-colors",
-                      overwriteId === c.id
-                        ? "text-[hsl(var(--foreground))]"
-                        : "text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--accent))]"
+                      "w-full rounded-md border px-3 py-2 text-left text-sm transition-colors",
+                      overwriteId === c.id ? "border-primary bg-primary/10 text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground"
                     )}
-                    style={overwriteId === c.id ? { background: "hsl(var(--primary)/0.2)", border: "1px solid hsl(var(--primary)/0.4)" } : { background: "hsl(var(--o-inset))" }}
+                    data-testid={`button-overwrite-config-${c.id}`}
                   >
                     {c.name}
+                    {c.job && <span className="block truncate text-xs text-muted-foreground">Job: {jobLabel(c.job)}</span>}
                   </button>
                 ))}
               </div>
             </div>
           )}
-
-          <div className="flex gap-3 pt-2">
-            <button
-              onClick={onClose}
-              className="flex-1 py-2 rounded text-[13px] font-medium text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors"
-              style={{ background: "hsl(var(--o-inset))", border: "1px solid hsl(var(--foreground)/0.1)" }}
-            >
-              Cancel
-            </button>
-            <button
-              onClick={() => { if (name.trim()) onSave(name.trim(), overwriteId ?? undefined); }}
-              disabled={!name.trim()}
-              className="flex-1 py-2 rounded text-[13px] font-medium text-[hsl(var(--primary-foreground))] transition-colors disabled:opacity-30"
-              style={{ background: "hsl(var(--primary))" }}
-              data-testid="button-save-confirm"
-            >
-              {overwriteId ? "Overwrite" : "Save"}
-            </button>
-          </div>
         </div>
-      </div>
-    </div>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            onClick={() => { if (name.trim()) onSave(name.trim(), overwriteId ?? undefined); }}
+            disabled={!name.trim()}
+            data-testid="button-save-confirm"
+          >
+            {overwriteId ? "Overwrite" : "Save"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -405,7 +368,7 @@ function LoadConfigModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: "rgba(0,0,0,0.7)" }}>
       <div className="w-full max-w-lg rounded" style={{ ...cardStyle, border: "1px solid hsl(var(--foreground)/0.15)" }}>
         <div className="flex items-center justify-between" style={cardHeaderStyle}>
-          <span className="text-[14px] font-bold text-[hsl(var(--foreground))]">Load Configuration</span>
+          <span className="text-base font-semibold">Load a saved design</span>
           <button onClick={onClose} className="text-[hsl(var(--muted-foreground)/0.85)] hover:text-[hsl(var(--foreground))]"><X className="w-4 h-4" /></button>
         </div>
         <div className="p-4">
@@ -440,6 +403,7 @@ function LoadConfigModal({
                         {zoneCount} zone{zoneCount !== 1 ? "s" : ""} · {speakerCount} speaker{speakerCount !== 1 ? "s" : ""}
                         {" · "}saved {new Date(c.updatedAt).toLocaleDateString()}
                       </div>
+                      {c.job && <div className="mt-0.5 truncate text-[11px] text-muted-foreground">Job: {jobLabel(c.job)}</div>}
                     </button>
                     <div className="flex items-center gap-1">
                       {!canEdit ? null : confirmDeleteId === c.id ? (
@@ -512,6 +476,9 @@ export default function ProjectBuilder() {
   const [projectName, setProjectName] = useState<string | null>(null);
   const [currentConfigId, setCurrentConfigId] = useState<number | null>(null);
   const [shareLoading, setShareLoading] = useState(false);
+  // The job a new design is saved to (DES-003): ?job=<id>, or picked in the builder or the Save dialog.
+  const [pendingJob, setPendingJob] = usePresetJob();
+  const openedFromLink = useRef(false);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -597,8 +564,16 @@ export default function ProjectBuilder() {
     } else {
       const newId = await saveConfig(name, configToSave);
       if (newId !== false) {
+        let linked = true;
+        if (pendingJob) {
+          try {
+            await attachDesignToJob("origin", newId, pendingJob.id);
+            setPendingJob(null);
+            await refetch();
+          } catch { linked = false; }
+        }
         setCurrentConfigId(newId);
-        showToast(`Saved "${name}"`);
+        showToast(linked ? `Saved "${name}"` : `Saved "${name}", but not linked to the job`);
       }
     }
     setProjectName(name);
@@ -620,6 +595,18 @@ export default function ProjectBuilder() {
   };
 
   const currentConfig = currentConfigId ? configs.find(c => c.id === currentConfigId) : null;
+
+  // ?design=<id> (from the job or customer page) opens that saved design once the list is in.
+  useEffect(() => {
+    if (openedFromLink.current || !configs.length) return;
+    const wanted = Number(new URLSearchParams(window.location.search).get("design"));
+    const hit = wanted ? configs.find((c) => c.id === wanted) : undefined;
+    if (hit) {
+      openedFromLink.current = true;
+      handleLoad(hit);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configs]);
 
   const handleShare = async () => {
     if (!currentConfigId) return;
@@ -666,8 +653,8 @@ export default function ProjectBuilder() {
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h5 className="text-[hsl(var(--foreground))] text-[1.1rem] font-semibold mb-0.5">Project Builder</h5>
-          <p className="text-[hsl(var(--muted-foreground))] text-[12px] font-normal">
+          <h2 className="font-heading text-lg font-semibold" data-testid="text-origin-section">Project builder</h2>
+          <p className="text-sm text-muted-foreground">
             Calculate how many speakers fit on each ProA amplifier at RMS power.
           </p>
         </div>
@@ -683,72 +670,75 @@ export default function ProjectBuilder() {
             </a>
           ) : (
             <>
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={() => setLoadModalOpen(true)}
-                title="Load project"
+                title="Load a saved design"
                 data-testid="button-load-project"
-                className="relative flex items-center justify-center w-8 h-8 rounded text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors"
-                style={{ background: "hsl(var(--o-field))", border: "1px solid hsl(var(--foreground)/0.1)" }}
+                className="relative"
               >
-                <FolderOpen className="w-4 h-4" />
+                <FolderOpen />
+                <span className="hidden sm:inline">Open</span>
                 {configs.length > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 flex items-center justify-center px-1 rounded-full text-[9px] font-bold" style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))" }}>
+                  <span className="ml-0.5 rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground">
                     {configs.length}
                   </span>
                 )}
-              </button>
-              {canEdit && <button
+              </Button>
+              {canEdit && <Button
                 type="button"
                 onClick={() => setSaveModalOpen(true)}
-                title="Save project"
+                title="Save design"
                 data-testid="button-save-project"
-                className="flex items-center justify-center w-8 h-8 rounded text-[hsl(var(--primary-foreground))] transition-colors"
-                style={{ background: "hsl(var(--primary))" }}
               >
-                <Save className="w-4 h-4" />
-              </button>}
+                <Save />
+                <span className="hidden sm:inline">Save</span>
+              </Button>}
               {canEdit && currentConfig && result && (
                 currentConfig.shareToken ? (
                   <div className="flex items-center gap-1">
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="icon"
                       onClick={async () => {
                         const shareUrl = `${window.location.origin}/origin/shared/${currentConfig.shareToken}`;
                         await navigator.clipboard.writeText(shareUrl);
                         showToast("Share link copied to clipboard");
                       }}
-                      className="flex items-center justify-center w-8 h-8 rounded text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors"
-                      style={{ background: "hsl(var(--o-field))", border: "1px solid hsl(var(--primary)/0.3)" }}
                       title="Copy share link"
+                      aria-label="Copy share link"
                       data-testid="button-copy-share"
                     >
-                      <Link2 className="w-4 h-4 text-[hsl(var(--primary))]" />
-                    </button>
-                    <button
+                      <Link2 className="text-primary" />
+                    </Button>
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="icon"
                       onClick={handleUnshare}
                       disabled={shareLoading}
-                      className="flex items-center justify-center w-8 h-8 rounded text-[hsl(var(--muted-foreground)/0.85)] hover:text-[hsl(var(--o-red))] transition-colors disabled:opacity-40"
-                      style={{ background: "hsl(var(--o-field))", border: "1px solid hsl(var(--foreground)/0.1)" }}
                       title="Revoke share link"
+                      aria-label="Revoke share link"
                       data-testid="button-revoke-share"
                     >
-                      <Unlink className="w-4 h-4" />
-                    </button>
+                      <Unlink />
+                    </Button>
                   </div>
                 ) : (
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="icon"
                     onClick={handleShare}
                     disabled={shareLoading}
-                    title="Share project"
+                    title="Share design"
+                    aria-label="Share design"
                     data-testid="button-share-project"
-                    className="flex items-center justify-center w-8 h-8 rounded text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors disabled:opacity-40"
-                    style={{ background: "hsl(var(--o-field))", border: "1px solid hsl(var(--foreground)/0.1)" }}
                   >
-                    {shareLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
-                  </button>
+                    {shareLoading ? <Loader2 className="animate-spin" /> : <Share2 />}
+                  </Button>
                 )
               )}
             </>
@@ -761,6 +751,8 @@ export default function ProjectBuilder() {
         onClose={() => setSaveModalOpen(false)}
         onSave={handleSave}
         existingConfigs={configs}
+        job={pendingJob}
+        onJobChange={setPendingJob}
       />
       <LoadConfigModal
         open={loadModalOpen}
@@ -778,7 +770,7 @@ export default function ProjectBuilder() {
 
       {toastMessage && (
         <div
-          className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded text-[13px] font-medium text-[hsl(var(--primary-foreground))] animate-fade-in"
+          className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-md text-sm font-medium shadow-md animate-fade-in"
           data-testid="toast-origin"
           style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))" }}
         >
@@ -798,8 +790,8 @@ export default function ProjectBuilder() {
         </div>
       )}
 
-      {/* SPN-005: the job a saved design belongs to. */}
-      {currentConfigId && <JobLink module="origin" recordId={currentConfigId} />}
+      {/* SPN-005 / DES-003: the job a saved design belongs to; for a new design, the job it will be saved to. */}
+      {currentConfigId ? <JobLink module="origin" recordId={currentConfigId} /> : canEdit ? <PendingJobField value={pendingJob} onChange={setPendingJob} /> : null}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start">
         <div className="xl:col-span-7 space-y-2.5 min-w-0">
@@ -811,7 +803,8 @@ export default function ProjectBuilder() {
                     {...form.register(`zones.${zIndex}.name`)}
                     placeholder="Zone Name"
                     data-testid={`input-zone-name-${zIndex}`}
-                    className="text-[13px] font-semibold text-[hsl(var(--foreground))] w-40 outline-none focus:ring-0 border border-transparent rounded px-2 py-1 bg-transparent focus:bg-[hsl(var(--o-field))] focus:border-[hsl(var(--border))] placeholder:text-[hsl(var(--muted-foreground)/0.7)] transition-colors"
+                    aria-label="Zone name"
+                    className="h-8 w-48 min-w-0 rounded-md border border-transparent bg-transparent px-2 text-sm font-semibold outline-none transition-colors placeholder:text-muted-foreground hover:border-input focus:border-ring focus:bg-background"
                   />
                   <div className="flex items-center gap-1">
                     <button type="button" title="Duplicate zone" onClick={() => {
@@ -842,26 +835,26 @@ export default function ProjectBuilder() {
               </div>
             ))}
 
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={() => appendZone({ name: `Zone ${zoneFields.length + 1}`, speakerGroups: [{ speakerId: "", quantity: 2, impedanceMode: "lowZ" }] })}
               data-testid="button-add-zone"
-              className="w-full flex items-center justify-center gap-2 rounded text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--o-field))] transition-colors font-normal text-[12px]"
-              style={{ border: "1px dashed hsl(var(--foreground)/0.1)", minHeight: 42 }}
+              className="w-full border-dashed text-muted-foreground"
             >
-              <Plus className="w-3.5 h-3.5" /> Add Zone
-            </button>
+              <Plus /> Add zone
+            </Button>
 
-            <button
+            <Button
               type="submit"
               disabled={isPending}
-              className="w-full flex items-center justify-center gap-2 rounded text-[hsl(var(--primary-foreground))] font-semibold text-[13px] transition-colors disabled:opacity-30"
-              style={{ background: "hsl(var(--primary))", minHeight: 44 }}
+              size="lg"
+              className="w-full"
               data-testid="button-generate-rack"
             >
-              {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-              Generate Amplifier Rack
-            </button>
+              {isPending ? <Loader2 className="animate-spin" /> : null}
+              Generate amplifier rack
+            </Button>
             {error && <p className="text-[hsl(var(--o-red))] text-[13px] text-center mt-2" data-testid="text-calc-error">{error}</p>}
           </form>
         </div>
@@ -870,17 +863,17 @@ export default function ProjectBuilder() {
           {!result ? (
             <div
               data-testid="panel-rack-empty"
-              className="flex flex-col items-center justify-center text-[hsl(var(--muted-foreground)/0.7)] rounded"
-              style={{ border: "1px dashed hsl(var(--foreground)/0.12)", minHeight: 400 }}
+              className="flex flex-col items-center justify-center rounded-lg border border-dashed text-muted-foreground"
+              style={{ minHeight: 400 }}
             >
-              <p className="text-[13px] font-medium">Rack Preview</p>
-              <p className="text-[12px] mt-1 text-[hsl(var(--muted-foreground)/0.45)]">Configure zones, then generate.</p>
+              <p className="text-sm font-medium">Rack preview</p>
+              <p className="mt-1 text-sm text-muted-foreground/80">Add zones and speakers, then generate.</p>
             </div>
           ) : (
             <div className="space-y-2.5 animate-fade-in" data-testid="panel-rack">
               <div style={cardStyle}>
                 <div className="flex items-center justify-between" style={cardHeaderStyle}>
-                  <span className="text-[13px] font-semibold text-[hsl(var(--foreground))]">System Rack</span>
+                  <span className="text-sm font-semibold">System rack</span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -889,8 +882,7 @@ export default function ProjectBuilder() {
                           showToast("Failed to generate PDF");
                         });
                       }}
-                      className="flex items-center gap-1.5 px-3 py-2 rounded text-[11px] font-medium text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors min-h-[40px]"
-                      style={{ background: "hsl(var(--foreground)/0.06)", border: "1px solid hsl(var(--foreground)/0.1)" }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-md border border-input bg-background px-3 text-sm font-medium shadow-xs transition-colors hover:bg-accent"
                       title="Download PDF"
                       data-testid="button-download-pdf"
                     >
@@ -1265,8 +1257,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
           <div
             key={field.id}
             data-testid={`group-${zIndex}-${gIndex}`}
-            className="flex flex-col sm:flex-row sm:flex-wrap gap-2.5 items-start sm:items-end p-3 rounded min-w-0"
-            style={{ background: "hsl(var(--o-inset))", border: "1px solid hsl(var(--foreground)/0.06)", borderRadius: 3 }}
+            className="flex min-w-0 flex-col items-start gap-3 rounded-md border bg-muted/40 p-3 sm:flex-row sm:flex-wrap sm:items-end"
           >
             <input type="hidden" {...register(`zones.${zIndex}.speakerGroups.${gIndex}.speakerId`)} />
 
@@ -1275,8 +1266,8 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
               title={isSearchMode ? "Switch to browse by series" : "Switch to search all models"}
               data-testid="button-picker-mode"
               onClick={() => setSearchModeMap((prev) => ({ ...prev, [field.id]: !prev[field.id] }))}
-              className="hidden sm:flex items-center justify-center shrink-0 w-8 h-[48px] rounded transition-colors"
-              style={{ background: "hsl(var(--o-field))", border: "1px solid hsl(var(--foreground)/0.08)" }}
+              aria-label={isSearchMode ? "Browse by series" : "Search all models"}
+              className="hidden size-9 shrink-0 items-center justify-center rounded-md border border-input bg-background shadow-xs transition-colors hover:bg-accent sm:flex"
             >
               {isSearchMode
                 ? <List className="w-4 h-4 text-[hsl(var(--primary))]" />
@@ -1328,7 +1319,8 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                   min="1"
                   {...register(`zones.${zIndex}.speakerGroups.${gIndex}.quantity`)}
                   data-testid="input-quantity"
-                  className="w-full outline-none bg-transparent border-none text-[13px] text-[hsl(var(--foreground)/0.85)] p-0 h-5"
+                  aria-label="Quantity"
+                  className="h-full w-full border-none bg-transparent p-0 text-sm outline-none"
                 />
               </QuasarField>
 
@@ -1357,19 +1349,19 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                       placeholder={spk?.powerWatts ? `${spk.powerWatts}` : "—"}
                       {...register(`zones.${zIndex}.speakerGroups.${gIndex}.loZWattage`)}
                       data-testid="input-watts"
-                      className="flex-1 min-w-0 outline-none bg-transparent border-none text-[13px] text-[hsl(var(--foreground)/0.85)] p-0 h-5"
+                      aria-label="Watts"
+                      className="h-full min-w-0 flex-1 border-none bg-transparent p-0 text-sm outline-none"
                     />
                     <button
                       type="button"
                       title={watchLongWire ? "Wire run over 100ft (8Ω min) — click to toggle" : "Wire run under 100ft (4Ω min) — click to toggle"}
                       onClick={() => setValue(`zones.${zIndex}.speakerGroups.${gIndex}.longWireRun`, !watchLongWire)}
                       data-testid="button-long-wire"
-                      className="shrink-0 px-1 py-0.5 rounded text-[8px] font-bold leading-none transition-colors"
-                      style={{
-                        background: watchLongWire ? "hsl(var(--o-rust))" : "hsl(var(--foreground)/0.06)",
-                        color: watchLongWire ? "#fff" : "hsl(var(--muted-foreground)/0.7)",
-                        border: watchLongWire ? "1px solid hsl(var(--o-rust))" : "1px solid hsl(var(--foreground)/0.08)",
-                      }}
+                      aria-pressed={!!watchLongWire}
+                      className={cn(
+                        "shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-none transition-colors",
+                        watchLongWire ? "border-[hsl(var(--o-rust))] bg-[hsl(var(--o-rust))] text-white" : "border-input text-muted-foreground hover:text-foreground",
+                      )}
                     >
                       100ft+
                     </button>
@@ -1377,21 +1369,19 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                 </QuasarField>
               )}
 
-              <div className="w-[76px] sm:w-[90px] shrink-0 flex flex-col">
-                <span className="text-xs leading-none mb-1.5 block" style={{ color: "hsl(var(--muted-foreground)/0.9)" }}>Mode</span>
-                <div className="flex h-[34px] rounded overflow-hidden" style={{ border: "1px solid hsl(var(--foreground)/0.08)" }}>
+              <div className="w-[84px] sm:w-[96px] shrink-0 flex flex-col">
+                <span className={fieldLabel}>Mode</span>
+                <div className="flex h-9 overflow-hidden rounded-md border border-input shadow-xs">
                   <button
                     type="button"
                     disabled={!!spk && !spk.hasLowZ}
                     onClick={() => setValue(`zones.${zIndex}.speakerGroups.${gIndex}.impedanceMode`, "lowZ")}
                     data-testid="button-mode-lowz"
-                    className="flex-1 text-[10px] sm:text-[11px] font-medium transition-colors"
-                    style={{
-                      background: watchMode !== "hiZ" ? "hsl(var(--primary))" : "hsl(var(--o-field))",
-                      color: watchMode !== "hiZ" ? "hsl(var(--primary-foreground))" : "hsl(var(--muted-foreground)/0.9)",
-                      opacity: spk && !spk.hasLowZ ? 0.3 : 1,
-                      cursor: spk && !spk.hasLowZ ? "not-allowed" : "pointer",
-                    }}
+                    aria-pressed={watchMode !== "hiZ"}
+                    className={cn(
+                      "flex-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                      watchMode !== "hiZ" ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground",
+                    )}
                   >
                     Lo-Z
                   </button>
@@ -1400,20 +1390,18 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                     disabled={!!spk && !spk.hasHiZ}
                     onClick={() => setValue(`zones.${zIndex}.speakerGroups.${gIndex}.impedanceMode`, "hiZ")}
                     data-testid="button-mode-hiz"
-                    className="flex-1 text-[10px] sm:text-[11px] font-medium transition-colors"
-                    style={{
-                      background: watchMode === "hiZ" ? "hsl(var(--primary))" : "hsl(var(--o-field))",
-                      color: watchMode === "hiZ" ? "hsl(var(--primary-foreground))" : "hsl(var(--muted-foreground)/0.9)",
-                      opacity: spk && !spk.hasHiZ ? 0.3 : 1,
-                      cursor: spk && !spk.hasHiZ ? "not-allowed" : "pointer",
-                    }}
+                    aria-pressed={watchMode === "hiZ"}
+                    className={cn(
+                      "flex-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                      watchMode === "hiZ" ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground",
+                    )}
                   >
                     Hi-Z
                   </button>
                 </div>
               </div>
 
-              <div className="flex sm:flex-row flex-col items-center gap-0 shrink-0">
+              <div className="flex h-9 shrink-0 items-center gap-0">
                 {watchSpeakerId && (
                   <SpeakerSpecsPopover speakerId={watchSpeakerId} speakerName={spk?.name || ""} />
                 )}
@@ -1421,7 +1409,8 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                   type="button"
                   onClick={() => remove(gIndex)}
                   data-testid="button-remove-group"
-                  className="p-1 sm:p-1.5 text-[hsl(var(--muted-foreground)/0.7)] hover:text-[hsl(var(--o-red))] transition-colors rounded hover:bg-[hsl(var(--o-red))]/10"
+                  aria-label="Remove speakers"
+                  className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -1435,9 +1424,9 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
         type="button"
         onClick={() => append({ speakerId: "", quantity: 1, impedanceMode: "lowZ", tapWattage: null, tapVoltage: null })}
         data-testid={`button-add-speakers-${zIndex}`}
-        className="text-[13px] font-medium text-[hsl(var(--primary))] hover:text-[hsl(var(--foreground))] flex items-center gap-1.5 transition-colors py-1"
+        className="flex items-center gap-1.5 py-1 text-sm font-medium text-primary transition-colors hover:underline"
       >
-        <Plus className="w-3.5 h-3.5" /> Add Speakers
+        <Plus className="w-3.5 h-3.5" /> Add speakers
       </button>
     </div>
   );

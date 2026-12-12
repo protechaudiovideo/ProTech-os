@@ -22,6 +22,7 @@ import { post } from '@/lib/api';
 import type { ModuleWithLevel } from '@/lib/types';
 import { ModuleIcon } from './ModuleIcon';
 import { MODULE_HOME } from '@/lib/module-home';
+import { navModules } from '@/lib/module-nav';
 import { BrandLogo } from '@/components/brand-logo';
 import { cn } from '@/lib/utils';
 
@@ -36,7 +37,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const inboxUser = !!user && (user.access.missioncontrol ?? 'none') !== 'none';
   const finances = !!user && (user.isAdmin || ((user.access as Record<string, string>).balances ?? 'none') !== 'none');
   const [location] = useLocation();
-  const { data: modules = [] } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
+  const { data: allModules = [] } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
+  // Origin and KGEAR show as one "Speaker & amp calculator" entry (plan 5.11).
+  const modules = navModules(allModules);
 
   return (
     <SidebarProvider>
@@ -369,10 +372,10 @@ function UserMenu() {
 }
 
 // Wide modules fold the sidebar to its icon rail on desktop and open it again on leaving, unless the person changed
-// it meanwhile: Rack Builder (its editor was full-screen), Mission Control, Origin (its rack tables and catalog need
-// the width) and Timeclock's Reports (side-by-side check, Dec 10). Proposals no longer folds it: its own left menu
+// it meanwhile: Rack Builder (its editor was full-screen), Mission Control, the Origin calculator (its rack tables and
+// catalog need the width) and Timeclock's Reports (side-by-side check, Dec 10). Proposals no longer folds it: its own left menu
 // became top tabs (plan 5.11).
-const WIDE_MODULES = ['/rack-builder', '/mission-control', '/origin', '/timeclock/admin/reports'];
+const WIDE_MODULES = ['/rack-builder', '/mission-control', '/calculator/origin', '/timeclock/admin/reports'];
 /** On phones the sidebar is a drawer over the page: close it once a link has taken you somewhere (Dec 10). */
 function CloseMenuOnNavigate({ location }: { location: string }) {
   const { isMobile, setOpenMobile } = useSidebar();

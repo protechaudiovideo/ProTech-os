@@ -11,6 +11,7 @@ import type { Db } from '../db';
 import { badRequest, notFound } from '../lib/http';
 import { currentPrincipal, requireModule } from '../access/middleware';
 import { audit } from '../core/audit';
+import { jobRefs } from '../spine/links';
 import {
   amplifiers,
   speakers,
@@ -121,7 +122,9 @@ export function kgearRoutes(db: Db) {
   r.get('/projects', read, async (req, res) => {
     const p = currentPrincipal(req);
     const rows = await db.select().from(kgearProjects).where(eq(kgearProjects.userId, p.userId)).orderBy(desc(kgearProjects.updatedAt));
-    res.json({ projects: rows.map(out) });
+    // The job each design is for (DES-003), shown in the Load list.
+    const jobs = await jobRefs(db, rows.map((r) => r.coreProjectId));
+    res.json({ projects: rows.map((r) => ({ ...out(r), core_project_id: r.coreProjectId, job: r.coreProjectId ? jobs.get(r.coreProjectId) ?? null : null })) });
   });
 
   r.post('/projects', edit, async (req, res) => {

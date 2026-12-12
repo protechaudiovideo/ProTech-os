@@ -65,6 +65,9 @@ export interface SavedProject {
   data: any;
   created_at: string;
   updated_at: string;
+  /** The job this design is for (plan 5.11; set through the job link). */
+  core_project_id?: string | null;
+  job?: { id: string; name: string; number: string | null; customerId: string | null; customerName: string | null } | null;
 }
 
 export async function fetchProjects(): Promise<SavedProject[]> {

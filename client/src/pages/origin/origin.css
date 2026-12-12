@@ -1,9 +1,11 @@
 /* Origin Calculator module: the app's own base styles from its index.css, scoped to the module.
    Its dark Origin palette is mapped onto the ProTech OS theme tokens, so it follows light and dark
-   mode; the status colours are tuned per mode to stay readable. */
+   mode; the status colours are tuned per mode to stay readable.
+   Plan 5.11 (DES-005): fields use the shared input look (components/ui/input: 36px, rounded-md, the input border,
+   14px text) instead of the app's dense 13px boxes. */
 .origin-app {
-  --o-field: var(--secondary);
-  --o-inset: var(--background);
+  --o-field: var(--background);
+  --o-inset: var(--muted);
   --o-green: 142 64% 32%;
   --o-orange: 32 95% 42%;
   --o-red: 4 86% 48%;
@@ -28,15 +30,15 @@
     font-size: 1.1rem;
   }
   .origin-app select, .origin-app input[type="number"], .origin-app input[type="text"] {
-    background-color: hsl(var(--o-field));
-    border: 1px solid hsl(var(--foreground) / 0.08);
-    color: hsl(var(--foreground) / 0.85);
-    font-size: 13px;
+    background-color: hsl(var(--background));
+    border: 1px solid hsl(var(--input));
+    color: hsl(var(--foreground));
+    font-size: 14px;
     font-weight: 400;
-    border-radius: 3px;
-    height: 38px;
-    padding: 0 10px;
-    transition: border-color 0.2s;
+    border-radius: calc(var(--radius) - 2px);
+    height: 36px;
+    padding: 0 12px;
+    transition: border-color 0.2s, box-shadow 0.2s;
   }
   .origin-app .q-field select,
   .origin-app .q-field input[type="number"],
@@ -50,10 +52,12 @@
   .origin-app .q-field select:focus,
   .origin-app .q-field input:focus {
     border-color: transparent;
+    box-shadow: none;
   }
   .origin-app select:focus, .origin-app input:focus {
     outline: none;
-    border-color: hsl(var(--primary) / 0.5);
+    border-color: hsl(var(--ring));
+    box-shadow: 0 0 0 3px hsl(var(--ring) / 0.3);
   }
   .origin-app input[type="checkbox"] {
     width: 14px;
@@ -69,7 +73,7 @@
     cursor: pointer;
   }
   .origin-app ::placeholder {
-    color: hsl(var(--foreground) / 0.3);
+    color: hsl(var(--muted-foreground));
   }
 }
 

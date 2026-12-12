@@ -23,8 +23,10 @@ async function pickAppType(page: Page, zone: number, key: string) {
 
 test('build zones, calculate the minimum amplifiers, read the results and export the CSV', async ({ page }) => {
   await login(page, 'pm@e2e.test');
-  await page.getByTestId('card-module-kgear').click();
-  await expect(page).toHaveURL(/\/kgear$/);
+  // Plan 5.11: KGEAR is the KGEAR side of the one "Speaker & amp calculator" (the old /kgear address redirects).
+  await page.getByTestId('card-module-calculator').click();
+  await page.getByTestId('switch-engine-kgear').click();
+  await expect(page).toHaveURL(/\/calculator\/kgear$/);
   await expect(page.getByRole('heading', { name: 'Project Builder' })).toBeVisible();
   await expect(page.getByText('Based on KGEAR Amplifier to Speaker Matching Table Rev. 20240524')).toBeVisible();
 
@@ -153,8 +155,9 @@ test('save, save as, load, new and delete projects', async ({ page }, info) => {
 
 test('technicians calculate and save their own projects; virtual assistants have no KGEAR', async ({ page, browser }) => {
   await login(page, 'tech@e2e.test'); // Ben, Dec 9: technicians save their own projects (KGEAR edit)
-  await expect(page.getByTestId('card-module-kgear')).toBeVisible();
+  await expect(page.getByTestId('card-module-calculator')).toBeVisible();
   await page.goto('/kgear');
+  await expect(page).toHaveURL(/\/calculator\/kgear$/);
   await expect(page.getByTestId('button-save')).toBeVisible();
   await expect(page.getByTestId('text-save-hint')).toHaveCount(0);
   await pickSpeaker(page, 0, 0, 'gc6');
@@ -165,7 +168,7 @@ test('technicians calculate and save their own projects; virtual assistants have
 
   const va = await browser.newPage();
   await login(va, 'va@e2e.test');
-  await expect(va.getByTestId('card-module-kgear')).toHaveCount(0);
+  await expect(va.getByTestId('card-module-calculator')).toHaveCount(0);
   await va.goto('/kgear');
   await expect(va.getByTestId('text-not-found')).toBeVisible();
   expect((await va.request.get('/api/kgear/speakers')).status()).toBe(403);

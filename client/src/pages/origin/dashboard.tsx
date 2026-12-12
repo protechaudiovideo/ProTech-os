@@ -1,7 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
 import { useLocation, Link } from "wouter";
 import { useOriginAccess } from "./lib/access";
-import { Plus, Loader2, Trash2, Copy, FolderOpen, Calendar } from "lucide-react";
+import { originPath } from "./lib/paths";
+import { Plus, Loader2, Trash2, Copy, FolderOpen, Calendar, Briefcase } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { jobLabel } from "@/components/job-link";
+import type { JobRef } from "@shared/job-links";
 
 interface ZoneConfig {
   name: string;
@@ -25,14 +29,17 @@ interface SavedConfig {
   updatedAt: string;
   zoneCount: number;
   speakerCount: number;
+  /** The job the design is for (plan 5.11, DES-003). */
+  job?: JobRef | null;
 }
 
 const API_BASE = "/api/origin";
 
+// The shared card look (components/ui/card).
 const cardStyle: React.CSSProperties = {
   background: "hsl(var(--card))",
-  borderRadius: 4,
-  border: "1px solid hsl(var(--foreground)/0.06)",
+  borderRadius: "var(--radius)",
+  border: "1px solid hsl(var(--border))",
 };
 
 export default function Dashboard() {
@@ -96,27 +103,23 @@ export default function Dashboard() {
 
   const handleOpen = (config: SavedConfig) => {
     sessionStorage.setItem("loadConfig", JSON.stringify(config));
-    setLocation("/origin/project-builder");
+    setLocation(originPath("project-builder"));
   };
 
   return (
     <div className="space-y-6 max-w-5xl">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h5 className="text-[hsl(var(--foreground))] text-[1.1rem] font-semibold mb-0.5">Dashboard</h5>
-          <p className="text-[hsl(var(--muted-foreground))] text-[12px] font-normal">
-            Your saved speaker projects. Open, duplicate, or start a new one.
+          <h2 className="font-heading text-lg font-semibold" data-testid="text-origin-section">Saved designs</h2>
+          <p className="text-sm text-muted-foreground">
+            Your saved Origin designs and the job each is for. Open, duplicate, or start a new one.
           </p>
         </div>
-        <Link
-          href="/origin/project-builder"
-          title="New project"
-          data-testid="link-new-project"
-          className="flex items-center justify-center w-8 h-8 rounded text-[hsl(var(--primary-foreground))] transition-colors shrink-0"
-          style={{ background: "hsl(var(--primary))" }}
-        >
-          <Plus className="w-4 h-4" strokeWidth={2} />
-        </Link>
+        <Button asChild className="shrink-0">
+          <Link href={originPath("project-builder")} title="New design" data-testid="link-new-project">
+            <Plus /> New design
+          </Link>
+        </Button>
       </div>
 
       {loading ? (
@@ -139,7 +142,7 @@ export default function Dashboard() {
             Create your first speaker project to get started.
           </p>
           <Link
-            href="/origin/project-builder"
+            href={originPath("project-builder")}
             className="flex items-center gap-2 px-4 py-2 rounded text-[13px] font-medium text-[hsl(var(--primary-foreground))] transition-colors"
             style={{ background: "hsl(var(--primary))" }}
           >
@@ -166,9 +169,15 @@ export default function Dashboard() {
                   className="flex-1 text-left p-4"
                   onClick={() => handleOpen(config)}
                 >
-                  <div className="text-[14px] font-semibold text-[hsl(var(--foreground))] mb-2 truncate">
+                  <div className="mb-2 truncate text-sm font-semibold">
                     {config.name}
                   </div>
+                  {config.job && (
+                    <div className="mb-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" data-testid={`text-project-job-${config.id}`}>
+                      <Briefcase className="size-3.5 shrink-0" />
+                      <span className="truncate">Job: {jobLabel(config.job)}</span>
+                    </div>
+                  )}
 
                   <div className="flex items-center gap-3 text-[12px] text-[hsl(var(--muted-foreground))] mb-3">
                     <span>{zoneCount} zone{zoneCount !== 1 ? "s" : ""}</span>
@@ -253,7 +262,7 @@ export default function Dashboard() {
 
       {toastMessage && (
         <div
-          className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded text-[13px] font-medium text-[hsl(var(--primary-foreground))] animate-fade-in"
+          className="fixed bottom-6 right-6 z-50 px-4 py-2.5 rounded-md text-sm font-medium text-primary-foreground shadow-md animate-fade-in"
           data-testid="toast-origin"
           style={{ background: "hsl(var(--primary))" }}
         >

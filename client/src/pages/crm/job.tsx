@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, CircleAlert, ClipboardList, ExternalLink, Server } from 'lucide-react';
+import { CheckCircle2, CircleAlert, ClipboardList, ExternalLink, Server, Speaker } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -48,8 +48,9 @@ export function moduleHref(m: JobLinkModule, id: string) {
     case 'projects': return `/jobs/projects/${id}`;
     case 'timeclock': return '/timeclock/admin/projects';
     case 'proposals': return `/proposals/projects/${id}`;
-    case 'origin': return '/origin/project-builder';
-    case 'kgear': return '/kgear';
+    // Saved designs open in the "Speaker & amp calculator" (plan 5.11, DES-006).
+    case 'origin': return `/calculator/origin/project-builder?design=${encodeURIComponent(id)}`;
+    case 'kgear': return `/calculator/kgear?design=${encodeURIComponent(id)}`;
   }
 }
 
@@ -102,6 +103,10 @@ export function JobHubPage({ id }: { id: string }) {
           <>
             {has(access, 'rackbuilder') && (
               <Button variant="outline" asChild><Link href={`/rack-builder/jobs/${id}`} data-testid="link-design-racks"><Server /> Design racks{s?.counts.racks ? ` (${s.counts.racks})` : ''}</Link></Button>
+            )}
+            {/* A new speaker design saved to this job (plan 5.11, DES-006). */}
+            {(['origin', 'kgear'] as const).some((m) => ['edit', 'manage'].includes(access?.[m] ?? 'none')) && (
+              <Button variant="outline" asChild><Link href={`/calculator?job=${id}`} data-testid="link-design-speakers"><Speaker /> Design speakers</Link></Button>
             )}
             {life?.permissions.intake && <Button variant="outline" onClick={startIntake} data-testid="button-start-intake"><ClipboardList /> Start site intake</Button>}
           </>
