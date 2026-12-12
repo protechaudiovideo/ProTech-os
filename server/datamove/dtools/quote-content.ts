@@ -129,7 +129,7 @@ function scheduleFrom(q: DtQuote, notes: string[]): Milestone[] {
  * discountId points at the quote's discount list, and items inside a package that ignores its items' labor carry none.
  */
 /** Bumped when the rebuild changes, so the next import reads every quote built by an older version again. */
-export const QUOTE_BUILDER_VERSION = 2;
+export const QUOTE_BUILDER_VERSION = 3;
 
 export interface QuoteReading {
   options: 'selected' | 'excluded';
@@ -269,13 +269,26 @@ function buildWith(q: DtQuote, opts: { opportunityName: string }, perHour: numbe
   const { lines, noProductLines, skippedLines, lineDiscounts } = buildLines(q, perHour, reading);
   const adjustments: Adjustment[] = [];
   if (lineDiscounts > 0) adjustments.push({ id: 'adj_dt_discounts', label: 'Discounts (from D-Tools)', amountCents: -Math.min(lineDiscounts, LIMITS.adjustmentAbsMax), taxable: false });
+  // A percent adjustment carries no amount: D-Tools works it out from what it applies to ("Product and Labor",
+  // "Product", "Labor"), after line discounts. Its percent is a fraction like its tax rates (0.02 is 2%).
+  const firstRate = q.laborTypes.find((t) => (t.hourlyPrice ?? 0) > 0);
+  const pre = calculateQuote({
+    lines, adjustments: [], discountBps: 0, taxBps: 0, laborTaxBps: 0,
+    laborRateCents: firstRate ? cents(firstRate.hourlyPrice) : QUOTE_DEFAULTS.laborRateCents, laborCostCents: QUOTE_DEFAULTS.laborCostCents,
+  });
   q.adjustments.forEach((a, n) => {
-    if (a.amount == null || !Number.isFinite(a.amount) || a.amount === 0) {
-      if (a.isPercent && a.percent) notes.push(`Adjustment "${a.name ?? ''}" (${a.percent}%) had no amount; it is not included.`);
-      return;
+    let amount: number | null = a.amount != null && Number.isFinite(a.amount) && a.amount !== 0 ? cents(a.amount) : null;
+    if (amount == null && a.isPercent && a.percent) {
+      const to = (a.applyTo ?? '').toLowerCase();
+      const product = /product|equipment|item/.test(to);
+      const labor = /labor/.test(to);
+      const base = product && !labor ? pre.equipmentCents : labor && !product ? pre.laborCents : pre.subtotalCents;
+      const fraction = Math.abs(a.percent) <= 1 ? a.percent : a.percent / 100;
+      amount = Math.round(base * fraction) - (product || !labor ? Math.round(lineDiscounts * fraction) : 0);
     }
-    if (adjustments.length >= LIMITS.adjustments) return;
-    adjustments.push({ id: `adj_dt${n + 1}`, label: clip(a.name, LIMITS.name) || 'Adjustment', amountCents: clamp(cents(a.amount), -LIMITS.adjustmentAbsMax, LIMITS.adjustmentAbsMax), taxable: !!a.isTaxable });
+    if (amount == null || amount === 0 || adjustments.length >= LIMITS.adjustments) return;
+    const pct = a.isPercent && a.percent ? ` (${Math.round((Math.abs(a.percent) <= 1 ? a.percent * 100 : a.percent) * 100) / 100}%)` : '';
+    adjustments.push({ id: `adj_dt${n + 1}`, label: clip(`${clip(a.name, LIMITS.name) || 'Adjustment'}${pct}`, LIMITS.name), amountCents: clamp(amount, -LIMITS.adjustmentAbsMax, LIMITS.adjustmentAbsMax), taxable: !!a.isTaxable });
   });
   const tax = (taxId: number | null | undefined) => rateBps(q.taxes.find((t) => t.id === taxId)?.rate);
   const supportPlans: SupportPlan[] = q.servicePlans.slice(0, LIMITS.supportPlans).flatMap((s, n) => {

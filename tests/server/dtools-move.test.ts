@@ -23,7 +23,7 @@ import { buildImportedQuote, detectLaborUnit, importedQuoteStatus } from '../../
 import { quoteDetail } from '../../server/datamove/dtools/shapes';
 import { opportunityStage, startMove, tickMove } from '../../server/datamove/dtools/move';
 import { isDToolsCutOver } from '../../server/datamove/dtools/cutover';
-import { logDToolsQuoteCheck } from '../../server/datamove/dtools/build-check';
+import { logDToolsQuoteCheck, refreshStaleQuotes } from '../../server/datamove/dtools/build-check';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 import * as F from './fixtures/dtools-move';
 
@@ -355,6 +355,13 @@ describe('DTM-020 quote content (pure)', () => {
       { id: 104, catalogId: 'p-tv', type: 'Product', name: 'Loaner', quantity: 1, unitPrice: 500, unitLaborTime: 3600, unitLaborPrice: 125, laborTypeId: 1, isBillable: false },
       { id: 105, catalogId: 'p-tv', type: 'Product', name: 'Client TV', quantity: 1, unitPrice: 900, unitLaborTime: 3600, unitLaborPrice: 125, laborTypeId: 1, isClientSupplied: true },
     ];
+    // A 2% adjustment on product and labor, stored as a fraction with no amount, and 8% tax on product
+    // (as on the Dec 12 preview quotes): 2424 + 48.48 + 8% of 2299 = 2656.40.
+    const twoPct = buildImportedQuote(quoteDetail.parse({ ...won, price: 2656.4, taxes: [{ id: 1, name: 'Sales', rate: 0.08 }], taxSettings: { isItemLevelTax: false, taxId: 1, laborTaxId: null },
+      adjustments: [{ name: 'Fee', isPercent: true, percent: 0.02, amount: null, isTaxable: false, applyTo: 'Product and Labor' }] }), { opportunityName: 'x' });
+    expect(twoPct.totals.totalCents).toBe(265_640);
+    expect(twoPct.content.adjustments.find((a) => a.id === 'adj_dt1')).toMatchObject({ amountCents: 4848, label: 'Fee (2%)' });
+    expect(twoPct.reading).not.toBeNull();
     const nb = buildImportedQuote(q(2549, {}, free), { opportunityName: 'x' });
     expect(total(nb)).toBe(2549);
     expect(nb.reading).not.toBeNull();
@@ -446,6 +453,15 @@ describe('DTM-026 the rehearsal build prints flagged quotes\' numbers', () => {
     expect(text).toMatch(/204 Product 1 899 .*opt/);
     expect(text).toMatch(/readings that match D-Tools .*\d+× \[/);
     expect(text).not.toMatch(/Kitchen speakers|Sonos Arc|Kitchen audio/);
+  });
+  it('imports again by itself when the quote rebuild changed since the last import', async () => {
+    expect(await refreshStaleQuotes(db, { log: () => {} })).toBe('skipped'); // nobody has imported yet
+    await importAll();
+    expect(await refreshStaleQuotes(db, { log: () => {} })).toBe('up to date');
+    await db.execute(sql`update datamove.dtools_records set raw = jsonb_set(raw, '{builder}', '1') where kind = 'quote'`);
+    expect(await refreshStaleQuotes(db, { log: () => {} })).toBe('done');
+    const rows = await db.execute<{ b: number }>(sql`select (raw->>'builder')::int as b from datamove.dtools_records where kind = 'quote' and local_id is not null`);
+    expect(rows.rows.every((r) => Number(r.b) > 1)).toBe(true);
   });
 });
 

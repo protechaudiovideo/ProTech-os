@@ -4,8 +4,10 @@
 // descriptions or scope text (quote numbers identify them; names stay on Admin → Data move).
 import type { Db } from '../../db';
 import { dtools, dtoolsConfigured } from '../../integrations/dtools';
-import { needsReview } from './move';
-import { buildImportedQuote, describeReading, QUOTE_READINGS } from './quote-content';
+import { sql } from 'drizzle-orm';
+import { latestRun, needsReview, startMove, tickWithLease } from './move';
+import { isDToolsCutOver } from './cutover';
+import { buildImportedQuote, describeReading, QUOTE_BUILDER_VERSION, QUOTE_READINGS } from './quote-content';
 import { quoteDetail } from './shapes';
 
 type Raw = Record<string, unknown>;
@@ -37,6 +39,8 @@ export async function logDToolsQuoteCheck(db: Db, opts: { max?: number; log?: (m
       const near = Math.abs(t.netCents - price) <= Math.max(500, price * 0.01) || Math.abs(t.totalCents - price) <= Math.max(500, price * 0.01);
       if (near) matches.set(describeReading(r), (matches.get(describeReading(r)) ?? 0) + 1);
     }
+    const t1 = readings[0]!.t;
+    log(`- quote ${q.number ?? '?'} v${q.version ?? '?'}: D-Tools ${(q.price ?? 0).toFixed(2)}, rebuilt net ${(t1.netCents / 100).toFixed(2)}, with tax ${(t1.totalCents / 100).toFixed(2)}, adjustments ${(t1.adjustmentCents / 100).toFixed(2)}`);
     if (shown >= (opts.max ?? 6)) continue;
     shown++;
     const t0 = readings[0]!.t;
@@ -62,4 +66,34 @@ export async function logDToolsQuoteCheck(db: Db, opts: { max?: number; log?: (m
     }
   }
   log(`readings that match D-Tools (count of flagged quotes): ${[...matches].map(([k, v]) => `${v}× [${k}]`).join(' | ') || 'none'}`);
+}
+
+/**
+ * When the quote rebuild has changed since the last import (QUOTE_BUILDER_VERSION), the rehearsal build runs the
+ * import again itself, so Ben does not have to press Import after each fix. Only after someone has run an import
+ * here, never after the cut over, and read-only on D-Tools like any import. Returns what it did.
+ */
+export async function refreshStaleQuotes(db: Db, opts: { budgetMs?: number; log?: (m: string) => void } = {}): Promise<string> {
+  const log = opts.log ?? ((m: string) => console.log(`D-Tools quote check: ${m}`));
+  if (!dtoolsConfigured() || await isDToolsCutOver(db)) return 'skipped';
+  const last = await latestRun(db, 'import');
+  if (!last) return 'skipped';
+  const stale = await db.execute<{ n: number }>(sql`select count(*)::int as n from datamove.dtools_records
+    where kind = 'quote' and coalesce((raw->>'builder')::int, 1) <> ${QUOTE_BUILDER_VERSION}`);
+  const n = Number(stale.rows[0]?.n ?? 0);
+  if (!n && last.status !== 'running') return 'up to date';
+  if (last.status !== 'running') {
+    log(`${n} quote(s) were built by an older rebuild; importing again (read-only on D-Tools).`);
+    await startMove(db, 'import', { id: null, name: 'Preview build' });
+  } else log('carrying on the running import.');
+  const end = Date.now() + (opts.budgetMs ?? 15 * 60_000);
+  while (Date.now() < end) {
+    const r = await tickWithLease(db, { budgetMs: Math.min(240_000, Math.max(10_000, end - Date.now())) });
+    if (!r.run || r.run.status !== 'running') {
+      log(`import ${r.run?.status ?? 'finished'}${r.run?.error ? ` (${r.run.error})` : ''}.`);
+      return r.run?.status ?? 'done';
+    }
+  }
+  log('time is up for this build; the import carries on when Admin → Data move → D-Tools move-out is open.');
+  return 'partial';
 }
