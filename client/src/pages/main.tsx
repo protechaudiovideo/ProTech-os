@@ -3,14 +3,15 @@ import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellRing, Smartphone } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
-import { ApiError, post } from '@/lib/api';
+import { ApiError, post, put } from '@/lib/api';
+import { Switch } from '@/components/ui/switch';
+import type { NotificationPreferenceView } from '@shared/notifications';
 import { disablePush, enablePush, pushStatus, type PushStatus } from '@/lib/push';
 import type { ModuleWithLevel } from '@/lib/types';
 import type { Notification } from '@shared/schema';
@@ -18,39 +19,47 @@ import { getModule } from '@shared/modules';
 import { ModuleIcon } from '@/shell/ModuleIcon';
 import { MODULE_HOME } from '@/lib/module-home';
 import { PageHeader } from '@/components/page-chrome';
+import { TodaySection } from './today';
 
 const LEVEL_LABEL = { view: 'View', edit: 'Edit', manage: 'Manage', none: '' } as const;
 
 // The shared page title lives in components/page-chrome; re-exported here for the pages that import it from main.
 export { PageHeader } from '@/components/page-chrome';
 
+/** Home is "Today" (plan 5.2): the person's cards, then every app they can open in a compact grid. */
 export function HomePage() {
-  const { user } = useAuth();
-  const { data: modules = [], isLoading } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title={`Hello, ${user?.name.split(' ')[0] ?? ''}`} description="Your ProTech OS modules." />
+      <TodaySection />
+      <AllApps />
+    </div>
+  );
+}
+
+function AllApps() {
+  const { data: modules = [], isLoading } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
+  return (
+    <section className="mt-8" aria-labelledby="all-apps">
+      <h2 id="all-apps" className="mb-3 font-heading text-sm font-semibold uppercase tracking-wide text-muted-foreground">All apps</h2>
       {isLoading ? null : modules.length === 0 ? (
-        <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">You don’t have access to any modules yet. Ask an admin.</CardContent></Card>
+        <Card><CardContent className="py-6 text-center text-sm text-muted-foreground">You don’t have access to any modules yet. Ask an admin.</CardContent></Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="grid-modules">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" data-testid="grid-modules">
           {modules.map((m) => (
-            <Link key={m.key} href={MODULE_HOME[m.key]?.href ?? `/m/${m.key}`} data-testid={`card-module-${m.key}`}>
-              <Card className="hover-elevate h-full">
-                <CardHeader className="flex flex-row items-start gap-3 space-y-0">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"><ModuleIcon name={m.icon} className="size-5" /></span>
-                  <div className="min-w-0">
-                    <CardTitle className="text-base">{m.name}</CardTitle>
-                    <CardDescription className="mt-1">{m.description}</CardDescription>
-                  </div>
-                  <Badge variant="secondary" className="ml-auto shrink-0">{LEVEL_LABEL[m.level]}</Badge>
-                </CardHeader>
-              </Card>
+            <Link
+              key={m.key}
+              href={MODULE_HOME[m.key]?.href ?? `/m/${m.key}`}
+              className="hover-elevate flex min-w-0 items-center gap-2.5 rounded-md border bg-card px-3 py-2.5"
+              title={`${m.description} (${LEVEL_LABEL[m.level]})`}
+              data-testid={`card-module-${m.key}`}
+            >
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"><ModuleIcon name={m.icon} className="size-4" /></span>
+              <span className="truncate text-sm font-medium">{m.name}</span>
             </Link>
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -88,6 +97,7 @@ export function NotificationsPage() {
         actions={data?.unread ? <Button variant="outline" onClick={() => readAll.mutate()} data-testid="button-read-all">Mark all read</Button> : null}
       />
       <PushCard />
+      <PreferencesCard />
       <Card className="mt-4">
         <CardContent className="divide-y p-0">
           {items.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">Nothing yet.</p>}
@@ -111,6 +121,45 @@ export function NotificationsPage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+/** What to tell me (TOD-031): per category, in the app and on the phone. */
+function PreferencesCard() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const { data } = useQuery<{ categories: NotificationPreferenceView[] }>({ queryKey: ['/api/notifications/preferences'] });
+  const save = useMutation({
+    mutationFn: (body: { category: string; inApp?: boolean; push?: boolean }) => put<{ categories: NotificationPreferenceView[] }>('/api/notifications/preferences', body),
+    onSuccess: (res) => qc.setQueryData(['/api/notifications/preferences'], res),
+    onError: (err) => toast({ title: 'Not saved', description: (err as Error).message, variant: 'destructive' }),
+  });
+  if (!data?.categories.length) return null;
+  return (
+    <Card className="mt-4" data-testid="card-notification-preferences">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base">What to tell me</CardTitle>
+        <CardDescription>Turn a kind of notice off, or choose whether it also goes to your phone.</CardDescription>
+      </CardHeader>
+      <CardContent className="divide-y p-0">
+        {data.categories.map((c) => (
+          <div key={c.category} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 py-3" data-testid={`row-pref-${c.category}`}>
+            <div className="min-w-0 flex-1 basis-48">
+              <p className="text-sm font-medium">{c.label}</p>
+              <p className="text-xs text-muted-foreground">{c.description}</p>
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <Switch checked={c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, inApp: v })} data-testid={`switch-pref-app-${c.category}`} />
+              In the app
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <Switch checked={c.inApp && c.push} disabled={!c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, push: v })} data-testid={`switch-pref-push-${c.category}`} />
+              Phone
+            </label>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   );
 }
 
