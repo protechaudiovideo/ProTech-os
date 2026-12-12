@@ -25,6 +25,8 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | One look across ProTech OS (plan 5.11) | [design-system.md](design-system.md) | UI | 20 | – | 0 |
 | Job lifecycle, readiness, change orders, daily report (plan 5.3, 5.5, 5.6) | [lifecycle.md](lifecycle.md) | LIF | 42 | 3 | 0 |
 | Purchasing and the GrokBot connector (plan 5.4) | [purchasing.md](purchasing.md) | PUR | 51 | 7 | 0 |
-| **Total** | | | **1,192** | | **120** |
+| Today, approvals inbox, notifications, search (plan 5.2) | [today-inbox.md](today-inbox.md) | TOD | 37 | 4 | 2 |
+| Money, service desk and closeout (plan 5.7, 5.8, closeout in 5.3) | [money-service.md](money-service.md) | MNY, SVC | 51 | 4 | 0 |
+| **Total** | | | **1,280** | | **122** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.

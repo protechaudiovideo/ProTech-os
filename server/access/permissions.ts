@@ -11,6 +11,8 @@ export interface Principal {
   email: string;
   roleId: string;
   roleName: string;
+  /** The role's stable key (admin, project_manager, technician, virtual_assistant, or a custom role's key). */
+  roleKey?: string;
   isAdmin: boolean;
   /** module key -> level */
   access: Record<string, AccessLevel>;
@@ -34,6 +36,7 @@ export async function loadPrincipal(db: Db, userId: string, via: 'session' | 'to
       isActive: users.isActive,
       roleId: roles.id,
       roleName: roles.name,
+      roleKey: roles.key,
       isAdmin: roles.isAdmin,
     })
     .from(users)
@@ -51,6 +54,7 @@ export async function loadPrincipal(db: Db, userId: string, via: 'session' | 'to
     email: row.email,
     roleId: row.roleId,
     roleName: row.roleName,
+    roleKey: row.roleKey,
     isAdmin: row.isAdmin,
     access: computeAccess(row.isAdmin, rolePerms, overrides),
     via,

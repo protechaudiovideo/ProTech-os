@@ -16,6 +16,7 @@ import { getAcceptedPaymentSchedule } from './accepted';
 import { depositCheckout, requestSignature, sharedProposalDetail, sharedProposalsFor, shareProposal, sharingStatus, syncSignatures } from './client-link';
 import { handOffProject } from './handoff';
 import { os } from './context';
+import './money-wiring';
 
 // The client's page lists the proposals shared with them; Sign tells Proposals when a client finished signing.
 registerCustomerLinkSection('sharedProposals', (_db, customerId) => sharedProposalsFor(customerId));

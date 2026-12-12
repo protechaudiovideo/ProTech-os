@@ -21,6 +21,8 @@ export interface CompanySettings {
   clockInReminderTime: string;
   clockOutReminderTime: string;
   driveTimeAllowance: number;
+  /** On-site, service-call and consultation clock-ins need a project (plan 5.7 labor variance; default on, MNY-054). */
+  requireProjectForJobs: boolean;
 }
 
 const KEYS: Record<keyof CompanySettings, string> = {
@@ -32,6 +34,7 @@ const KEYS: Record<keyof CompanySettings, string> = {
   clockInReminderTime: "company:clock-in-reminder-time",
   clockOutReminderTime: "company:clock-out-reminder-time",
   driveTimeAllowance: "company:drive-time-allowance",
+  requireProjectForJobs: "company:require-project-for-jobs",
 };
 
 async function firstAdminRow() {
@@ -56,6 +59,7 @@ export async function getCompanySettings(): Promise<CompanySettings> {
     clockInReminderTime: (await read("clockInReminderTime")) ?? admin?.clockInReminderTime ?? "09:00",
     clockOutReminderTime: (await read("clockOutReminderTime")) ?? admin?.clockOutReminderTime ?? "17:00",
     driveTimeAllowance: allowance !== null ? Number(allowance) : admin?.driveTimeAllowance ?? 45,
+    requireProjectForJobs: (await read("requireProjectForJobs")) !== "false",
   };
 }
 

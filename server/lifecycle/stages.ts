@@ -105,6 +105,17 @@ function auto(key: StageKey, f: Facts): { done: boolean; detail?: string; blocke
   }
 }
 
+/**
+ * Other modules work a stage out from their own data (e.g. invoicing: "Final invoice" is done once the final
+ * milestone is invoiced; "Service" once the closeout's service-plan step is done). A stage is done when its own
+ * rule, a registered rule or a person says so.
+ */
+export type StageAutoFn = (db: Db, jobId: string) => Promise<{ done: boolean; detail?: string; blockers?: string[] } | null>;
+const stageAutos = new Map<StageKey, StageAutoFn>();
+export function registerStageAuto(key: StageKey, fn: StageAutoFn) {
+  stageAutos.set(key, fn);
+}
+
 export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promise<LifecycleView> {
   const job = await jobOr404(db, jobId);
   const [life, summary, readiness, racks] = await Promise.all([getLifecycle(db, jobId), getJobSummary(db, jobId), computeReadiness(db, jobId), jobRacks(db, jobId)]);
@@ -117,6 +128,9 @@ export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promis
   const [dep] = (await db.execute(sql`select 1 from purchasing.job_flags jf join projects.projects p on p.id = jf.project_id
     where p.core_project_id = ${jobId} and jf.deposit_cleared_at is not null limit 1`)).rows as Row[];
   const facts: Facts = { job, life, summary: summary!, readiness, racks, kickoff, intakes: Number(intakeRow?.n ?? 0), bookings, dailyReports: Number(reports?.n ?? 0), today: localDate(), depositCleared: !!dep };
+
+  const extra = new Map<StageKey, Awaited<ReturnType<StageAutoFn>>>();
+  for (const [key, fn] of stageAutos) extra.set(key, await fn(db, jobId).catch(() => null));
 
   const kickoffDone = kickoff.every((k) => k.done);
   const readyBlockers = [
@@ -131,7 +145,9 @@ export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promis
       if (confirmed) return { key: s.key, label: s.label, done: true, how: 'manual', detail: `Marked ready by ${byLine(confirmed)}`, blockers: [], canConfirm: false };
       return { key: s.key, label: s.label, done: false, how: null, detail: null, blockers: readyBlockers.length ? readyBlockers : ['A project manager marks the job ready.'], canConfirm: canRun && readyBlockers.length === 0 };
     }
-    const a = auto(s.key, facts);
+    const own = auto(s.key, facts);
+    const more = extra.get(s.key) ?? null;
+    const a = own?.done ? own : more?.done ? more : (own ?? more);
     if (a?.done) return { key: s.key, label: s.label, done: true, how: 'auto', detail: a.detail ?? null, blockers: [], canConfirm: false };
     if (confirmed) return { key: s.key, label: s.label, done: true, how: 'manual', detail: `Confirmed by ${byLine(confirmed)}`, blockers: [], canConfirm: false };
     const manual = MANUAL_STAGES.includes(s.key);

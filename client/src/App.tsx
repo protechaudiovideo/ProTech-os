@@ -8,6 +8,7 @@ import { AppShell } from '@/shell/AppShell';
 import { AccountLinkPage, LoginPage, SetupPage } from '@/pages/auth';
 import { AccountPage, HomePage, ModulePage, NotFoundPage, NotificationsPage } from '@/pages/main';
 import { UsersPage } from '@/pages/admin/users';
+import { InboxPage } from '@/pages/inbox';
 import { RolesPage } from '@/pages/admin/roles';
 import { TokensPage } from '@/pages/admin/tokens';
 import { DataMovePage } from '@/pages/admin/datamove';
@@ -50,6 +51,8 @@ const MissionControlApp = lazy(() => import('@/pages/missioncontrol/MissionContr
 const MissionControlScreen = lazy(() => import('@/pages/missioncontrol/MissionControlApp').then((m) => ({ default: m.MissionControlScreen })));
 const MissionControlDeviceLink = lazy(() => import('@/pages/missioncontrol/device-link'));
 const BalancesApp = lazy(() => import('@/pages/balances/BalancesApp'));
+const ServiceApp = lazy(() => import('@/pages/service/ServiceApp'));
+const InvoicesPage = lazy(() => import('@/pages/money/invoices').then((m) => ({ default: m.InvoicesPage })));
 const PurchasingApp = lazy(() => import('@/pages/purchasing/PurchasingApp'));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
 const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
@@ -146,6 +149,9 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/mission-control/*?"><Suspense fallback={loadingProposals}><MissionControlApp /></Suspense></Route>}
         <Route path="/m/balances"><Redirect to="/balances" /></Route>
         {(user.access.balances ?? 'none') !== 'none' && <Route path="/balances/*?"><Suspense fallback={loadingProposals}><BalancesApp /></Suspense></Route>}
+        <Route path="/m/service"><Redirect to="/service" /></Route>
+        {(user.access.service ?? 'none') !== 'none' && <Route path="/service/*?"><Suspense fallback={loadingProposals}><ServiceApp /></Suspense></Route>}
+        {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/invoices"><Suspense fallback={loadingProposals}><InvoicesPage /></Suspense></Route>}
         <Route path="/m/purchasing"><Redirect to="/purchasing" /></Route>
         {(user.access.purchasing ?? 'none') !== 'none' && <Route path="/purchasing/*?"><Suspense fallback={loadingProposals}><PurchasingApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
@@ -158,6 +164,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {crm && <Route path="/products" component={ProductsPage} />}
         {crm && <Route path="/crm/d-tools" component={DToolsPage} />}
         {(user.access.crm ?? 'none') === 'manage' && <Route path="/crm/job-links" component={JobLinksPage} />}
+        {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/inbox"><InboxPage /></Route>}
+        {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/inbox/answered"><InboxPage settled /></Route>}
         <Route path="/notifications" component={NotificationsPage} />
         <Route path="/account" component={AccountPage} />
         {user.isAdmin && <Route path="/admin/users" component={UsersPage} />}

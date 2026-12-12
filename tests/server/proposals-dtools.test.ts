@@ -238,6 +238,10 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
       ['deposit', 'acceptance', 50], ['equipment', 'first_install_day', 40], ['completion', 'substantial_completion', 10],
     ]);
     expect(schedule.paymentSchedule.reduce((t: number, m: { amountCents: number }) => t + m.amountCents, 0)).toBe(total);
+    // Wired to the invoicing tracker (MNY-010): the job's milestone schedule comes from the accepted proposal.
+    const tracker = (await db.execute(sql`select label, percent, amount_cents, trigger from core.invoice_milestones where job_id = ${jobId} and archived_at is null order by seq`)).rows as Array<{ label: string; percent: number; amount_cents: number; trigger: string }>;
+    expect(tracker.map((m) => [m.label, Number(m.percent)])).toEqual([['Deposit', 50], ['Equipment', 40], ['Completion', 10]]);
+    expect(tracker.reduce((t, m) => t + Number(m.amount_cents), 0)).toBe(total);
 
     // The client page now says accepted; signing again changes nothing; online deposit stays off.
     const after = (await request(app).get(`/api/public/customer-link/${token}/proposals/${pub}`)).body;

@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Bell, CalendarCheck, ChevronsUpDown, DatabaseZap, KeyRound, ListChecks, Plug, LayoutGrid, LogOut, Moon, Scale, Search, Shield, Sun, UserCog, Users,
+  Bell, CalendarCheck, CheckSquare, Receipt, ChevronsUpDown, DatabaseZap, KeyRound, ListChecks, Plug, LayoutGrid, LogOut, Moon, Scale, Search, Shield, Sun, Sunrise, UserCog, Users,
 } from 'lucide-react';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -23,6 +23,7 @@ import type { ModuleWithLevel } from '@/lib/types';
 import { ModuleIcon } from './ModuleIcon';
 import { MODULE_HOME } from '@/lib/module-home';
 import { BrandLogo } from '@/components/brand-logo';
+import { cn } from '@/lib/utils';
 
 
 const GROUP_ORDER = ['Customers', 'Sales', 'Delivery', 'Operations', 'Design tools', 'Finance'] as const;
@@ -31,6 +32,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   // Technicians and project managers (Projects "edit" or more) get "My day"; admins can still open /my-day.
   const fieldUser = !!user && !user.isAdmin && ['edit', 'manage'].includes((user.access as Record<string, string>).projects ?? 'none');
+  // The approvals inbox follows the Mission Control permission (TOD-014).
+  const inboxUser = !!user && (user.access.missioncontrol ?? 'none') !== 'none';
+  const finances = !!user && (user.isAdmin || ((user.access as Record<string, string>).balances ?? 'none') !== 'none');
   const [location] = useLocation();
   const { data: modules = [] } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
 
@@ -48,10 +52,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <SidebarGroupContent>
               <SidebarMenu>
                 <SidebarMenuItem>
-                  <SidebarMenuButton asChild isActive={location === '/'} tooltip="Home">
-                    <Link href="/" data-testid="nav-home"><LayoutGrid /><span>Home</span></Link>
+                  <SidebarMenuButton asChild isActive={location === '/'} tooltip="Today">
+                    <Link href="/" data-testid="nav-home"><Sunrise /><span>Today</span></Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
+                {inboxUser && <InboxNav active={location === '/inbox' || location.startsWith('/inbox/')} />}
                 {fieldUser && (
                   // The phone "My day" view for technicians and project managers (plan 5.6, LIF-090).
                   <SidebarMenuItem>
@@ -65,7 +70,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </SidebarGroup>
           {GROUP_ORDER.map((group) => {
             const items = modules.filter((m) => m.group === group);
-            if (!items.length) return null;
+            // Invoices (plan 5.7) sits under Finance for admins and Account Balances users only (business finances, D-39).
+            const invoices = group === 'Finance' && finances;
+            if (!items.length && !invoices) return null;
             return (
               <SidebarGroup key={group}>
                 <SidebarGroupLabel>{group}</SidebarGroupLabel>
@@ -81,6 +88,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                     ))}
+                    {invoices && (
+                      <SidebarMenuItem>
+                        <SidebarMenuButton asChild isActive={location === '/invoices'} tooltip="Invoices">
+                          <Link href="/invoices" data-testid="nav-invoices"><Receipt /><span>Invoices</span></Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    )}
                   </SidebarMenu>
                 </SidebarGroupContent>
               </SidebarGroup>
@@ -138,22 +152,78 @@ function isModuleActive(key: string, location: string) {
   return location.startsWith(`/m/${key}`);
 }
 
+function InboxNav({ active }: { active: boolean }) {
+  const { data } = useQuery<{ open: number }>({ queryKey: ['/api/inbox/count'], refetchInterval: 60_000 });
+  const open = data?.open ?? 0;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild isActive={active} tooltip={`Inbox${open ? ` (${open})` : ''}`}>
+        <Link href="/inbox" data-testid="nav-inbox">
+          <CheckSquare />
+          <span>Inbox</span>
+          {open > 0 && <span className="ml-auto rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-5 text-primary-foreground" data-testid="badge-inbox-count">{open > 99 ? '99+' : open}</span>}
+        </Link>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
+interface SearchGroup { type: string; label: string; items: Array<{ id: string; title: string; subtitle: string | null; url: string }> }
+
+/** Federated search (TOD-040..TOD-043): grouped results from every module the person may open; arrows + Enter. */
 function GlobalSearch() {
   const { isMobile } = useSidebar();
   const [q, setQ] = useState('');
+  const [debounced, setDebounced] = useState('');
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const [, navigate] = useLocation();
   const box = useRef<HTMLDivElement>(null);
-  const { data } = useQuery<{ results: Array<{ type: string; id: string; title: string; subtitle?: string; url: string }> }>({
-    queryKey: [`/api/search?q=${encodeURIComponent(q.trim())}`],
-    enabled: q.trim().length >= 2,
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(q.trim()), 200);
+    return () => clearTimeout(t);
+  }, [q]);
+  const { data, isFetching } = useQuery<{ groups: SearchGroup[] }>({
+    queryKey: [`/api/search?q=${encodeURIComponent(debounced)}`],
+    enabled: debounced.length >= 2,
   });
   useEffect(() => {
     const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
   }, []);
-  const results = data?.results ?? [];
+  // "/" focuses search from anywhere (not while typing in a field).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey && t && !['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) && !t.isContentEditable) {
+        e.preventDefault();
+        box.current?.querySelector('input')?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+  const groups = debounced.length >= 2 ? data?.groups ?? [] : [];
+  const flat = groups.flatMap((g) => g.items.map((i) => ({ ...i, type: g.type })));
+  useEffect(() => setActive(0), [debounced]);
+  const go = (url: string) => {
+    setOpen(false);
+    setQ('');
+    navigate(url);
+  };
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      setOpen(false);
+      (e.target as HTMLInputElement).blur();
+      return;
+    }
+    if (!flat.length) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((a) => (a + 1) % flat.length); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => (a - 1 + flat.length) % flat.length); }
+    else if (e.key === 'Enter') { e.preventDefault(); const hit = flat[active]; if (hit) go(hit.url); }
+  };
+  let index = -1;
   return (
     <div ref={box} className="relative w-full max-w-md">
       <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -162,25 +232,44 @@ function GlobalSearch() {
         value={q}
         onChange={(e) => { setQ(e.target.value); setOpen(true); }}
         onFocus={() => setOpen(true)}
-        placeholder={isMobile ? 'Search…' : 'Search customers and projects'}
+        onKeyDown={onKeyDown}
+        placeholder={isMobile ? 'Search…' : 'Search customers, jobs, packages, stock…'}
         className="h-9 pl-8"
         aria-label="Search"
+        role="combobox"
+        aria-expanded={open && q.trim().length >= 2}
+        aria-controls="global-search-results"
+        aria-activedescendant={flat[active] ? `search-hit-${flat[active].type}-${flat[active].id}` : undefined}
         data-testid="input-search"
       />
       {open && q.trim().length >= 2 && (
-        <div className="absolute left-0 right-0 top-11 z-30 overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md">
-          {results.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">No matches.</p>
+        <div id="global-search-results" role="listbox" className="absolute left-0 right-0 top-11 z-30 max-h-[70vh] overflow-y-auto rounded-md border bg-popover text-popover-foreground shadow-md" data-testid="search-results">
+          {groups.length === 0 ? (
+            <p className="px-3 py-2 text-sm text-muted-foreground">{isFetching || debounced !== q.trim() ? 'Searching…' : 'No matches.'}</p>
           ) : (
-            results.map((r) => (
-              <button
-                key={`${r.type}-${r.id}`}
-                className="hover-elevate flex w-full flex-col items-start px-3 py-2 text-left text-sm"
-                onClick={() => { setOpen(false); navigate(r.url); }}
-              >
-                <span className="font-medium">{r.title}</span>
-                <span className="text-xs text-muted-foreground">{r.type === 'customer' ? 'Customer' : 'Project'}{r.subtitle ? ` · ${r.subtitle}` : ''}</span>
-              </button>
+            groups.map((g) => (
+              <div key={g.type} role="group" aria-label={g.label} data-testid={`search-group-${g.type}`}>
+                <p className="border-t px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground first:border-t-0">{g.label}</p>
+                {g.items.map((r) => {
+                  index += 1;
+                  const i = index;
+                  return (
+                    <button
+                      key={`${g.type}-${r.id}`}
+                      id={`search-hit-${g.type}-${r.id}`}
+                      role="option"
+                      aria-selected={i === active}
+                      className={cn('flex w-full flex-col items-start px-3 py-1.5 text-left text-sm', i === active ? 'bg-accent text-accent-foreground' : 'hover-elevate')}
+                      onMouseEnter={() => setActive(i)}
+                      onClick={() => go(r.url)}
+                      data-testid={`search-result-${g.type}-${r.id}`}
+                    >
+                      <span className="font-medium">{r.title}</span>
+                      {r.subtitle && <span className="text-xs text-muted-foreground">{r.subtitle}</span>}
+                    </button>
+                  );
+                })}
+              </div>
             ))
           )}
         </div>

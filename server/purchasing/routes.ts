@@ -33,6 +33,8 @@ import { VENDORS, routeLine, vendorDef } from './vendors';
 import { addShipment, applyTrackingUpdate, easyPostSignatureOk, parseEasyPostEvent, trackingOffReason } from './tracking';
 import { attachEmail, dismissEmail, receiveInboundEmail } from './inbox';
 import { decidePaymentRun, latestRuns, proposePaymentRun } from './payments';
+import { settlePaymentRunItem, settlePurchaseItem } from '../inbox/purchasing';
+import { actorFrom } from '../inbox/store';
 import { checkInstallDateMoves, clearDateMoved, purchasingToday } from './watch';
 
 const view = requireModule('purchasing', 'view');
@@ -261,6 +263,7 @@ export function purchasingRoutes(db: Db) {
     assertApprover(p);
     const b = parseBody(z.object({ note: z.string().trim().max(1000).optional() }), req);
     const row = await decidePurchaseApproval(db, uuidParam.parse(req.params.id), kind, actorOf(p), b.note ?? null);
+    await settlePurchaseItem(db, row.id, kind, actorFrom(p)).catch(() => undefined); // TOD-026: the inbox item too
     await audit(db, req, { module: 'purchasing', action: `order.${kind}d`, entity: 'purchase_order', entityId: row.id, after: { note: b.note ?? null } });
     res.json(orderView(p, row, await orderLines(db, row.id)));
   };
@@ -430,6 +433,7 @@ export function purchasingRoutes(db: Db) {
       const p = currentPrincipal(req);
       requireAdminSession(p);
       const run = await decidePaymentRun(db, uuidParam.parse(req.params.id), kind, actorOf(p));
+      await settlePaymentRunItem(db, run.id, kind, actorFrom(p)).catch(() => undefined); // TOD-027: the inbox item too
       await audit(db, req, { module: 'purchasing', action: `payment_run.${kind}d`, entity: 'payment_run', entityId: run.id });
       res.json(run);
     });
