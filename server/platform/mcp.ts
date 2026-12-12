@@ -27,14 +27,17 @@ export interface ToolDef<S extends ZodRawShape = ZodRawShape> {
   access: 'read' | 'write';
   description: string;
   input: S;
+  /** Name prefix when it is not the module key (e.g. `calendar_` tools under the Customers permission). */
+  prefix?: string;
   handler: (args: z.infer<z.ZodObject<S>>, ctx: ToolContext) => Promise<unknown>;
 }
 
 const tools = new Map<string, ToolDef>();
 
 export function registerTool<S extends ZodRawShape>(def: ToolDef<S>) {
-  if (!/^[a-z0-9]+_[a-z0-9_]+$/.test(def.name) || !def.name.startsWith(`${def.module}_`)) {
-    throw new Error(`Tool name ${def.name} must start with "${def.module}_"`);
+  const prefix = def.prefix ?? def.module;
+  if (!/^[a-z0-9]+_[a-z0-9_]+$/.test(def.name) || !def.name.startsWith(`${prefix}_`)) {
+    throw new Error(`Tool name ${def.name} must start with "${prefix}_"`);
   }
   tools.set(def.name, def as unknown as ToolDef);
 }

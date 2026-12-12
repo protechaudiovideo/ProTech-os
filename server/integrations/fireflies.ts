@@ -1,0 +1,202 @@
+// Fireflies "transcript ready" → meeting note on the customer (plan 5.12; INT-020..INT-025).
+// Fireflies calls the webhook with the meeting id when a transcript is done. ProTech OS then reads the meeting's
+// title, attendees, summary and action items from the Fireflies GraphQL API (read-only, FIREFLIES_API_KEY), files a
+// meeting note on the customer whose email matches an attendee, and keeps the action items on the note. Each
+// meeting id is filed once, however many times the webhook fires (Zapier used to re-fire and duplicate notes).
+// Meetings with no clear customer go to the CRM review list.
+import { eq, sql } from 'drizzle-orm';
+import { meetingNotes, users, type MeetingNote } from '@shared/schema';
+import type { Db } from '../db';
+import { env } from '../env';
+import { importTimeline } from '../crm/admin';
+import { matchCustomer, normEmail } from '../crm/matching';
+import { claimExternal, finishEvent } from './settings';
+
+export const FIREFLIES_API = 'https://api.fireflies.ai/graphql';
+/** ProTech's own people are never matched as the customer. */
+export const INTERNAL_DOMAINS = ['protechaudiovideo.com'];
+
+type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
+let fetchImpl: FetchLike = (u, i) => fetch(u, i);
+/** Tests hand in a fake; nothing in tests reaches Fireflies. */
+export function setFirefliesFetch(f: FetchLike | null) {
+  fetchImpl = f ?? ((u, i) => fetch(u, i));
+}
+
+export interface FirefliesTranscript {
+  id: string;
+  title: string | null;
+  date: number | string | null;
+  duration: number | null;
+  transcript_url: string | null;
+  organizer_email: string | null;
+  participants: string[] | null;
+  meeting_attendees: Array<{ displayName?: string | null; email?: string | null; name?: string | null }> | null;
+  summary: { overview?: string | null; short_summary?: string | null; action_items?: string | null } | null;
+}
+
+const QUERY = `query Transcript($id: String!) {
+  transcript(id: $id) {
+    id title date duration transcript_url organizer_email participants
+    meeting_attendees { displayName email name }
+    summary { overview short_summary action_items }
+  }
+}`;
+
+export class FirefliesError extends Error {}
+
+/** Reads one transcript. The API key goes only in the Authorization header and is never logged. */
+export async function fetchTranscript(meetingId: string): Promise<FirefliesTranscript> {
+  const key = env().FIREFLIES_API_KEY;
+  if (!key) throw new FirefliesError('FIREFLIES_API_KEY is not set');
+  const res = await fetchImpl(FIREFLIES_API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ query: QUERY, variables: { id: meetingId } }),
+  });
+  if (!res.ok) throw new FirefliesError(`Fireflies answered ${res.status}`);
+  const json = (await res.json()) as { data?: { transcript?: FirefliesTranscript | null }; errors?: Array<{ message?: string }> };
+  if (json.errors?.length) throw new FirefliesError(`Fireflies: ${String(json.errors[0]?.message ?? 'error').slice(0, 200)}`);
+  if (!json.data?.transcript) throw new FirefliesError('Fireflies has no transcript with that id');
+  return json.data.transcript;
+}
+
+/**
+ * Fireflies writes action items as lines, grouped under bold attendee names ("**Ben Longjohn**"). Returns one string
+ * per item, with the person in front when there is one ("Ben Longjohn: send the proposal").
+ */
+export function parseActionItems(text: string | null | undefined): string[] {
+  if (!text) return [];
+  const out: string[] = [];
+  let owner: string | null = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const header = /^\*\*(.+?)\*\*:?$/.exec(line);
+    if (header) {
+      owner = header[1]!.trim();
+      continue;
+    }
+    const item = line.replace(/^[-*•\d.)\s]+/, '').replace(/\s*\(\d{1,2}:\d{2}(:\d{2})?\)\s*$/, '').trim();
+    if (item) out.push(owner ? `${owner}: ${item}` : item);
+  }
+  return out.slice(0, 100);
+}
+
+export function attendeesOf(t: FirefliesTranscript): Array<{ name: string | null; email: string | null }> {
+  const seen = new Map<string, { name: string | null; email: string | null }>();
+  for (const a of t.meeting_attendees ?? []) {
+    const email = normEmail(a.email);
+    const name = (a.displayName ?? a.name ?? '').trim() || null;
+    seen.set(email ?? `name:${name}`, { name, email });
+  }
+  for (const p of t.participants ?? []) {
+    for (const part of String(p).split(/[,;]/)) {
+      const email = normEmail(part);
+      if (email && email.includes('@') && !seen.has(email)) seen.set(email, { name: null, email });
+    }
+  }
+  return [...seen.values()].filter((a) => a.email || a.name);
+}
+
+async function internalEmails(db: Db): Promise<Set<string>> {
+  const rows = await db.select({ email: users.email }).from(users);
+  return new Set(rows.map((r) => r.email.toLowerCase()));
+}
+
+const isInternal = (email: string, staff: Set<string>) => staff.has(email) || INTERNAL_DOMAINS.some((d) => email.endsWith(`@${d}`));
+
+/**
+ * Hand-off point for the approvals inbox (plan 5.2). There is no inbox API in ProTech OS yet, so the action items
+ * stay on the meeting note (core.meeting_notes.action_items) and this returns `handed: false`. The inbox work
+ * wires this up: create one inbox item per action item, then set meeting_notes.action_items_handed_at.
+ */
+export async function onMeetingActionItems(_db: Db, note: MeetingNote): Promise<{ handed: boolean; reason: string }> {
+  if (!note.actionItems.length) return { handed: false, reason: 'no action items' };
+  return { handed: false, reason: 'kept on the meeting note until the approvals inbox exists' };
+}
+
+export function noteBody(t: FirefliesTranscript, items: string[], attendees: Array<{ name: string | null; email: string | null }>): string {
+  const parts: string[] = [];
+  const overview = (t.summary?.overview ?? t.summary?.short_summary ?? '').trim();
+  if (overview) parts.push(overview);
+  if (items.length) parts.push(`Action items:\n${items.map((i) => `- ${i}`).join('\n')}`);
+  const who = attendees.map((a) => a.name ?? a.email).filter(Boolean);
+  if (who.length) parts.push(`Attendees: ${who.join(', ')}`);
+  if (t.transcript_url && /^https:\/\//i.test(t.transcript_url)) parts.push(`Transcript: ${t.transcript_url}`);
+  parts.push('From Fireflies');
+  return parts.join('\n\n').slice(0, 50_000);
+}
+
+export type FirefliesOutcome = { status: 'filed' | 'review' | 'ignored' | 'duplicate'; noteId?: string; customerId?: string | null };
+
+/** Fireflies webhook body: { meetingId, eventType: "Transcription completed", clientReferenceId? }. */
+export async function handleFireflies(db: Db, raw: unknown): Promise<FirefliesOutcome> {
+  const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const meetingId = typeof body.meetingId === 'string' ? body.meetingId.trim() : typeof body.meeting_id === 'string' ? body.meeting_id.trim() : '';
+  const eventType = String(body.eventType ?? body.event_type ?? 'Transcription completed');
+  if (!meetingId || meetingId.length > 200 || !/transcri/i.test(eventType)) return { status: 'ignored' };
+
+  const [already] = await db.select({ id: meetingNotes.id }).from(meetingNotes).where(eq(meetingNotes.meetingId, meetingId));
+  if (already) return { status: 'duplicate', noteId: already.id };
+  const claimed = await claimExternal(db, 'fireflies', 'meeting', meetingId);
+  if (!claimed) return { status: 'duplicate' };
+
+  try {
+    const t = await fetchTranscript(meetingId);
+    const title = (t.title ?? '').trim() || 'Meeting';
+    const items = parseActionItems(t.summary?.action_items);
+    const attendees = attendeesOf(t);
+    const staff = await internalEmails(db);
+    const external = attendees.filter((a) => !a.email || !isInternal(a.email, staff));
+
+    // One customer whose email matches an outside attendee (or the organizer, when that is not ProTech).
+    const emails = [...new Set([...external.map((a) => a.email), t.organizer_email ? normEmail(t.organizer_email) : null].filter((e): e is string => Boolean(e) && !isInternal(e!, staff)))];
+    const matched = new Set<string>();
+    for (const email of emails) {
+      const m = await matchCustomer(db, { email });
+      if (m.status === 'matched') matched.add(m.customerId);
+    }
+    const customerId = matched.size === 1 ? [...matched][0]! : undefined;
+    const dateMs = typeof t.date === 'number' ? t.date : t.date ? Date.parse(String(t.date)) : NaN;
+    const occurredAt = Number.isFinite(dateMs) ? new Date(dateMs) : new Date();
+    const firstOutside = external.find((a) => a.email) ?? external[0];
+
+    const counts = await importTimeline(db, {
+      source: 'fireflies',
+      events: [{
+        sourceRef: `fireflies:${meetingId}`, kind: 'note', occurredAt: occurredAt.toISOString(), title: `Meeting notes: ${title}`.slice(0, 300),
+        body: noteBody(t, items, attendees), customerId,
+        match: customerId ? undefined : { email: firstOutside?.email ?? null, name: firstOutside?.name ?? null },
+        group: `meeting:${meetingId}`, groupLabel: `Meeting “${title}”${firstOutside ? ` with ${firstOutside.name ?? firstOutside.email}` : ''}`.slice(0, 300),
+      }],
+    }, null);
+    const status: 'filed' | 'review' = counts.toReview ? 'review' : 'filed';
+    const [timeline] = customerId
+      ? (await db.execute<{ id: string }>(sql`select id from core.timeline_events where module = 'import:fireflies' and source_ref = ${`fireflies:${meetingId}`}`)).rows
+      : [];
+    const [note] = await db.insert(meetingNotes).values({
+      meetingId, customerId: customerId ?? null, title, occurredAt,
+      durationMinutes: typeof t.duration === 'number' ? Math.round(t.duration) : null,
+      summary: (t.summary?.overview ?? t.summary?.short_summary ?? null)?.slice(0, 20_000) ?? null,
+      actionItems: items, attendees, transcriptUrl: t.transcript_url && /^https:\/\//i.test(t.transcript_url) ? t.transcript_url : null,
+      status, timelineEventId: timeline?.id ?? null,
+    }).onConflictDoNothing().returning();
+    if (!note) {
+      await finishEvent(db, claimed.id, { status: 'ignored', summary: 'Meeting already filed' });
+      return { status: 'duplicate' };
+    }
+    await onMeetingActionItems(db, note);
+    await finishEvent(db, claimed.id, {
+      status, customerId: customerId ?? null,
+      summary: status === 'filed'
+        ? `Meeting “${title}” filed on the customer${items.length ? ` with ${items.length} action item${items.length === 1 ? '' : 's'}` : ''}`
+        : `Meeting “${title}” has no clear customer: waiting on the review list`,
+      data: { noteId: note.id, actionItems: items.length },
+    });
+    return { status, noteId: note.id, customerId: customerId ?? null };
+  } catch (err) {
+    await finishEvent(db, claimed.id, { status: 'error', summary: `Could not file the meeting: ${err instanceof Error ? err.message.slice(0, 200) : 'unknown error'}` });
+    throw err;
+  }
+}

@@ -169,6 +169,13 @@
       "when": 1797046229088,
       "tag": "0023_rackbuilder_simple",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797048225524,
+      "tag": "0024_integrations",
+      "breakpoints": true
     }
   ]
 }
