@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createHmac, generateKeyPairSync } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { calendarBookings, contacts, customers, integrationEvents, matchReviews, meetingNotes, smsEvents, timelineEvents } from '@shared/schema';
+import { calendarBookings, contacts, customers, inboxItems, integrationEvents, matchReviews, meetingNotes, smsEvents, timelineEvents } from '@shared/schema';
 import { validateCalendarEvent } from '@shared/integrations/calendar-rules';
 import { resetEnvCache } from '../../server/env';
 import { normalizeJustCall } from '../../server/integrations/justcall';
@@ -191,7 +191,12 @@ describe('Fireflies webhook', () => {
     const [note] = await db.select().from(meetingNotes);
     expect(note!.customerId).toBe(c.id);
     expect(note!.actionItems).toEqual(['Ben: Send the revised proposal', 'Ben: Order sample panels', 'Pat Client: Confirm the wall color']);
-    expect(note!.actionItemsHandedAt).toBeNull(); // no approvals inbox yet: kept on the note
+    // Handed to the approvals inbox (TOD-024): one action item each, once, on the customer, with the meeting as evidence.
+    expect(note!.actionItemsHandedAt).not.toBeNull();
+    const items = await db.select().from(inboxItems);
+    expect(items.map((i) => i.title).sort()).toEqual(['Ben: Order sample panels', 'Ben: Send the revised proposal', 'Pat Client: Confirm the wall color']);
+    expect(items.every((i) => i.type === 'action_item' && i.status === 'open' && i.customerId === c.id && i.source === 'fireflies')).toBe(true);
+    expect(items[0]!.evidenceUrl).toBe('https://app.fireflies.ai/view/M1');
     const tl = await timeline(c.id);
     expect(tl).toHaveLength(1);
     expect(tl[0]!.title).toBe('Meeting notes: Theater design review');

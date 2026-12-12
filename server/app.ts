@@ -39,6 +39,8 @@ import { businessRulesRoutes } from './rules/routes';
 import { calendarRoutes, integrationAdminRoutes, integrationWebhookRoutes } from './integrations/routes';
 import { lifecycleRoutes } from './lifecycle';
 import { neededRoutes, purchasingRoutes, purchasingWebhookRoutes } from './purchasing';
+import { inboxRoutes } from './inbox/routes';
+import { todayRoutes } from './today/routes';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -56,6 +58,11 @@ import './spine/jobs';
 import './spine/tools';
 import './rules/tools';
 import './integrations/tools';
+import './inbox/missioncontrol';
+import './inbox/lifecycle';
+import './inbox/purchasing';
+import './inbox/tools';
+import './inbox/jobs';
 
 export function createApp(db: Db) {
   const app = express();
@@ -129,6 +136,8 @@ export function createApp(db: Db) {
   // Job lifecycle (plan 5.3, 5.5, 5.6): stages, readiness, logins, change orders, daily reports, My day.
   api.use('/lifecycle', requireUser, lifecycleRoutes(db));
   api.use('/business-rules', requireUser, businessRulesRoutes(db));
+  api.use('/inbox', requireUser, inboxRoutes(db));
+  api.use('/today', requireUser, todayRoutes(db));
   api.use('/crm', requireUser, crmRoutes(db), pipelineRoutes(db), crmAdminRoutes(db), customerLinkRoutes(db));
   api.use('/', requireUser, coreRoutes(db));
   api.use((_req, _res, next) => next(notFound()));

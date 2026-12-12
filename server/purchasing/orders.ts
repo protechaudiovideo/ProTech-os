@@ -17,6 +17,7 @@ import type { Db } from '../db';
 import type { Principal } from '../access/permissions';
 import { badRequest, conflict, forbidden, notFound } from '../lib/http';
 import { notify } from '../platform/notifications';
+import { postPurchaseApprovalItem } from '../inbox/purchasing';
 import { getBusinessRules } from '../rules/store';
 import { blockingGates, firstNameOf, getPurchasingSettings, loadJob, todayLocal, type JobContext } from './context';
 import { freeStock, pendingByLine, timingFor, UNPLACED_ORDER_STATUSES } from './shortage';
@@ -242,6 +243,8 @@ export async function requestPurchaseApproval(db: Db, order: PurchaseOrder): Pro
     title: `Approve ${orderTitle(order)}?`, body: reasons, url: `/purchasing/orders/${order.id}`,
     data: { orderId: order.id }, dedupeKey: `purchasing:approval:${order.id}:${order.updatedAt.getTime()}`,
   });
+  // The approvals inbox (plan 5.2, TOD-026): Ben answers there or here; either settles both.
+  await postPurchaseApprovalItem(db, order);
   return { status: 'pending', notified };
 }
 

@@ -99,7 +99,8 @@ export default function Home() {
   const [, navigate] = useLocation();
   const [showAddPackage, setShowAddPackage] = useState(false);
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  // ProTech OS: Today and the shell's search link here with ?q=<tracking number or PO> (TOD-041).
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [statusFilter, setStatusFilter] = useState<PackageStatus | "all">("all");
   const [carrierFilter, setCarrierFilter] = useState<Carrier | "all">("all");
   const [labelFilter, setLabelFilter] = useState<string | null>(null);

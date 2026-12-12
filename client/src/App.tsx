@@ -8,6 +8,7 @@ import { AppShell } from '@/shell/AppShell';
 import { AccountLinkPage, LoginPage, SetupPage } from '@/pages/auth';
 import { AccountPage, HomePage, ModulePage, NotFoundPage, NotificationsPage } from '@/pages/main';
 import { UsersPage } from '@/pages/admin/users';
+import { InboxPage } from '@/pages/inbox';
 import { RolesPage } from '@/pages/admin/roles';
 import { TokensPage } from '@/pages/admin/tokens';
 import { DataMovePage } from '@/pages/admin/datamove';
@@ -158,6 +159,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {crm && <Route path="/products" component={ProductsPage} />}
         {crm && <Route path="/crm/d-tools" component={DToolsPage} />}
         {(user.access.crm ?? 'none') === 'manage' && <Route path="/crm/job-links" component={JobLinksPage} />}
+        {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/inbox"><InboxPage /></Route>}
+        {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/inbox/answered"><InboxPage settled /></Route>}
         <Route path="/notifications" component={NotificationsPage} />
         <Route path="/account" component={AccountPage} />
         {user.isAdmin && <Route path="/admin/users" component={UsersPage} />}
