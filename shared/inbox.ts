@@ -1,7 +1,7 @@
 // The approvals inbox vocabulary (plan 5.2, TOD-010..). Shared by the server, the pages and the MCP tools.
 import { z } from 'zod';
 
-export const INBOX_TYPES = ['decision', 'purchase_approval', 'change_order_send', 'client_message_send', 'payment_run', 'action_item'] as const;
+export const INBOX_TYPES = ['decision', 'purchase_approval', 'change_order_send', 'client_message_send', 'payment_run', 'action_item', 'invoice_send', 'service_billing', 'plan_renewal'] as const;
 export type InboxType = (typeof INBOX_TYPES)[number];
 
 export const INBOX_TYPE_LABELS: Record<InboxType, string> = {
@@ -11,10 +11,13 @@ export const INBOX_TYPE_LABELS: Record<InboxType, string> = {
   client_message_send: 'Client message to send',
   payment_run: 'Vendor payment run',
   action_item: 'Action item',
+  invoice_send: 'Invoice to send',
+  service_billing: 'Service billing',
+  plan_renewal: 'Service plan renewal',
 };
 
 /** Approvals: only a person can settle these (never a bot token), with Approve or Decline (payment runs: also Paid). */
-export const APPROVAL_TYPES: readonly InboxType[] = ['purchase_approval', 'change_order_send', 'client_message_send', 'payment_run'];
+export const APPROVAL_TYPES: readonly InboxType[] = ['purchase_approval', 'change_order_send', 'client_message_send', 'payment_run', 'invoice_send', 'service_billing', 'plan_renewal'];
 export const isApprovalType = (t: string) => (APPROVAL_TYPES as readonly string[]).includes(t);
 
 export const INBOX_STATUSES = ['open', 'answered', 'approved', 'declined', 'paid', 'expired'] as const;

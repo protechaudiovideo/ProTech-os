@@ -19,6 +19,7 @@ import { JOB_LINK_LABELS, type JobLinkModule } from '@shared/job-links';
 import { NotFoundPage, PageHeader } from '../main';
 import { CrmNav, day, DToolsTag, money, type Project } from './common';
 import { ProjectStatus } from './customers';
+import { CloseoutTab, InvoicesTab, LaborTab } from './job-money';
 import { ChangeOrdersTab, CommsCard, DailyReportsTab, errorText, LoginsTab, ReadinessTab, ScheduleCard, StageBar, useLifecycle, type LifecycleView } from './job-lifecycle';
 
 interface Summary {
@@ -38,8 +39,8 @@ interface TimeEntry { id: string; worker: string | null; clockIn: string; clockO
 interface PackageRow { id: string; trackingNumber: string; carrier: string; name: string | null; status: string; estimatedDelivery: string | null; actualDelivery: string | null; deliveryLocation: string | null; items: string[] }
 interface Documents { sign: Array<{ id: string; title: string; status: string; updatedAt: string }> | null; intakes: Array<{ id: string; name: string; updatedAt: string }> | null }
 
-type Tab = 'overview' | 'readiness' | 'equipment' | 'change-orders' | 'reports' | 'logins' | 'time' | 'packages' | 'documents';
-const TABS: Tab[] = ['overview', 'readiness', 'equipment', 'change-orders', 'reports', 'logins', 'time', 'packages', 'documents'];
+type Tab = 'overview' | 'readiness' | 'equipment' | 'change-orders' | 'reports' | 'logins' | 'time' | 'packages' | 'documents' | 'invoices' | 'labor' | 'closeout';
+const TABS: Tab[] = ['overview', 'readiness', 'equipment', 'change-orders', 'reports', 'logins', 'time', 'packages', 'documents', 'invoices', 'labor', 'closeout'];
 
 /** Where each module's record opens. */
 export function moduleHref(m: JobLinkModule, id: string) {
@@ -78,6 +79,11 @@ export function JobHubPage({ id }: { id: string }) {
     { key: 'logins', label: 'Logins', count: s?.counts.logins, show: !!life && (life.permissions.field || life.permissions.runsJobs) },
     { key: 'time', label: 'Time', count: s?.counts.timeEntries, show: has(access, 'timeclock') },
     { key: 'packages', label: 'Packages', count: s?.counts.packages, show: has(access, 'protrack') },
+    // Money and closeout (docs/features/money-service.md): invoices for the office only (admins, Account Balances;
+    // never project managers or technicians, D-39); labor hours for project managers and the office; closeout for the team.
+    { key: 'invoices', label: 'Invoices', count: s?.counts.invoiceMilestones || null, show: !!user && (user.isAdmin || has(access, 'balances')) },
+    { key: 'labor', label: 'Labor', show: !!life && (life.permissions.runsJobs || !!user?.isAdmin || has(access, 'balances')) },
+    { key: 'closeout', label: 'Closeout', show: !!life && (life.permissions.field || life.permissions.runsJobs) },
     { key: 'documents', label: 'Documents', count: s ? (s.counts.signDocuments ?? 0) + (s.counts.intakes ?? 0) : undefined, show: has(access, 'sign') || has(access, 'intake') },
   ];
   const seesMoney = !!user?.isAdmin || has(access, 'proposals');
@@ -125,6 +131,9 @@ export function JobHubPage({ id }: { id: string }) {
       {tab === 'time' && <TimeTab id={id} />}
       {tab === 'packages' && <PackagesTab id={id} />}
       {tab === 'documents' && <DocumentsTab id={id} />}
+      {tab === 'invoices' && <InvoicesTab jobId={id} />}
+      {tab === 'labor' && <LaborTab jobId={id} />}
+      {tab === 'closeout' && <CloseoutTab jobId={id} />}
     </div>
   );
 }

@@ -12,3 +12,5 @@ export * from './integrations';
 export * from './lifecycle';
 export * from './purchasing';
 export * from './inbox';
+export * from './money';
+export * from './service';

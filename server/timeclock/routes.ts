@@ -219,8 +219,9 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Already clocked in" });
       }
 
-      // Validate project requirement for on-site, service-call, and consultation
-      if ((data.locationType === "on-site" || data.locationType === "service-call" || data.locationType === "consultation") && !data.projectId) {
+      // Validate project requirement for on-site, service-call, and consultation (a company setting, default on: MNY-054)
+      if ((data.locationType === "on-site" || data.locationType === "service-call" || data.locationType === "consultation") && !data.projectId
+        && (await getCompanySettings()).requireProjectForJobs) {
         return res.status(400).json({ message: "Project is required for this location type" });
       }
 
@@ -275,7 +276,9 @@ export async function registerRoutes(
       const data = switchTimeEntrySchema.parse(req.body);
       const managerError = managerClockInError(user.role, data.locationType);
       if (managerError) return res.status(403).json({ message: managerError });
-      const requiresProject = (JOB_LOCATION_TYPES as readonly string[]).includes(data.locationType);
+      const jobType = (JOB_LOCATION_TYPES as readonly string[]).includes(data.locationType);
+      // With "require a project" off (MNY-054), a job type may switch without one; a project given is still checked.
+      const requiresProject = jobType && (!!data.projectId || (await getCompanySettings()).requireProjectForJobs);
       let projectName: string | undefined;
 
       if (requiresProject) {
@@ -760,8 +763,9 @@ export async function registerRoutes(
         }
       }
 
-      // Validate project requirement for on-site, service-call, and consultation
-      if ((data.locationType === "on-site" || data.locationType === "service-call" || data.locationType === "consultation") && !data.projectId) {
+      // Validate project requirement for on-site, service-call, and consultation (a company setting, default on: MNY-054)
+      if ((data.locationType === "on-site" || data.locationType === "service-call" || data.locationType === "consultation") && !data.projectId
+        && (await getCompanySettings()).requireProjectForJobs) {
         return res.status(400).json({ message: "Project is required for this location type" });
       }
       if (!data.timeEntryId) {
@@ -1464,6 +1468,23 @@ export async function registerRoutes(
     // ProTech OS: a company setting that sets every employee's allowance (payroll reads each worker's).
     await setCompanySettings({ driveTimeAllowance: Math.round(driveTimeAllowance) });
     res.json({ driveTimeAllowance: Math.round(driveTimeAllowance) });
+  });
+
+  // Require a project on job clock-ins (on-site, service call, consultation): a company setting, default on (MNY-054).
+  app.get("/api/settings/require-project", async (req, res) => {
+    const user = await getCurrentUser(req);
+    if (!user) return res.status(401).json({ message: "Not authenticated" });
+    res.json({ requireProject: (await getCompanySettings()).requireProjectForJobs });
+  });
+
+  app.put("/api/admin/settings/require-project", async (req, res) => {
+    const user = await getCurrentUser(req);
+    if (!user) return res.status(401).json({ message: "Not authenticated" });
+    if (user.role !== "admin") return res.status(403).json({ message: "Admin only" });
+    const { requireProject } = req.body;
+    if (typeof requireProject !== "boolean") return res.status(400).json({ message: "requireProject must be a boolean" });
+    await setCompanySettings({ requireProjectForJobs: requireProject });
+    res.json({ requireProject });
   });
 
   app.get("/api/admin/settings/require-approval", async (req, res) => {

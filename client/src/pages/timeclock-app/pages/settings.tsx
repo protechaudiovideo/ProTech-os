@@ -106,6 +106,43 @@ function ApprovalToggleCard() {
   );
 }
 
+// Job clock-ins (on-site, service call, consultation) need a project, so hours count toward the job's labor
+// (plan 5.7 labor variance; MNY-054). A company setting, on by default.
+function RequireProjectCard() {
+  const { toast } = useToast();
+  const { data } = useQuery<{ requireProject: boolean }>({ queryKey: ["/api/settings/require-project"] });
+  const mutation = useMutation({
+    mutationFn: async (requireProject: boolean) => {
+      const res = await apiRequest("PUT", "/api/admin/settings/require-project", { requireProject });
+      if (!res.ok) throw new Error((await res.json()).message || "Failed to update");
+      return res.json() as Promise<{ requireProject: boolean }>;
+    },
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/settings/require-project"] });
+      toast({ title: result.requireProject ? "Project required" : "Project optional", description: result.requireProject ? "On-site, service call and consultation clock-ins need a project." : "Job clock-ins can be saved without a project." });
+    },
+    onError: (error: Error) => toast({ title: "Error", description: error.message, variant: "destructive" }),
+  });
+  const requireProject = data?.requireProject ?? true;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><Clock className="h-5 w-5" />Project on job clock-ins</CardTitle>
+        <CardDescription>Hours on a project count toward that job's labor budget</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium">Require a project for on-site, service call and consultation</p>
+            <p className="text-xs text-muted-foreground mt-0.5">{requireProject ? "Clock-in asks for the job" : "The job is optional"}</p>
+          </div>
+          <Switch checked={requireProject} onCheckedChange={(checked) => mutation.mutate(checked)} disabled={mutation.isPending} data-testid="switch-require-project" />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 interface McpAccount {
   id: string;
   name: string;
@@ -465,9 +502,9 @@ export default function Settings({ user }: SettingsProps) {
         </Card>
       )}
 
-      {user.role === "admin" && (
-        <ApprovalToggleCard />
-      )}
+      {user.role === "admin" && <ApprovalToggleCard />}
+
+      {user.role === "admin" && <RequireProjectCard />}
 
       {user.role === "admin" && <AdminPtoSettings />}
 

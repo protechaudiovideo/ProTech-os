@@ -135,7 +135,7 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Proof:** server test (clock in, double clock-in refused) + browser test.
 
 #### TCK-011 Project required for job types
-- **What:** On-Site, Service Call and Consultation need a project; the project picker appears only for these. Other types clear the project.
+- **What:** On-Site, Service Call and Consultation need a project; the project picker appears only for these. Other types clear the project. ProTech OS: the requirement is a company setting, on by default (Settings → "Project on job clock-ins", MNY-054 in money-service.md); hours on a job's project feed its labor variance. Open clocks over 12 hours notify the worker and admins (MNY-055).
 - **Why:** replit.md: the project-required "job" types are on-site, service-call and consultation (`JOB_LOCATION_TYPES`, `shared/schema.ts:12`).
 - **Where:** `server/routes.ts:321`, `client/src/components/clock-in-form.tsx`.
 - **Proof:** server test (400 without project).

@@ -112,6 +112,18 @@
     {
       "path": "/api/jobs/module-alerts",
       "schedule": "11,41 * * * *"
+    },
+    {
+      "path": "/api/jobs/money-daily",
+      "schedule": "43 13 * * *"
+    },
+    {
+      "path": "/api/jobs/money-qbo-sync",
+      "schedule": "27 * * * *"
+    },
+    {
+      "path": "/api/jobs/timeclock-open-clocks",
+      "schedule": "51 * * * *"
     }
   ]
 }

@@ -4,6 +4,7 @@ import type { Db } from '../db';
 import { currentPrincipal } from '../access/middleware';
 import { loadToday } from './registry';
 import './providers';
+import './money-providers';
 
 export function todayRoutes(db: Db) {
   const r = Router();
