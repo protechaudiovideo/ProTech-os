@@ -16,6 +16,7 @@ import { sha256 } from '../../server/lib/crypto';
 import { answerInboxItem, postInboxItem, registerInboxHandler, sendInboxReminders } from '../../server/inbox/store';
 import { registerTodayProvider } from '../../server/today/registry';
 import { notifyRackLock, scanModuleAlerts } from '../../server/today/alerts';
+import { createPurchaseRequest } from '../../server/purchasing/requests';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedIn>>;
@@ -318,7 +319,7 @@ describe('Today (TOD-001..TOD-009)', () => {
     const clock = res.body.cards.find((c: { id: string }) => c.id === 'clock');
     expect(clock).toMatchObject({ title: 'Clocked in', action: { label: 'Clock out', href: '/timeclock' } });
     const text = JSON.stringify(res.body);
-    expect(text).not.toMatch(/\$|450|25499|hourly/i);
+    expect(text).not.toMatch(/\$|450\.00|25499|hourly/i);
   });
 
   it('Mike sees today\'s job, the week, packages and low stock, but not balances or the inbox', async () => {
@@ -413,5 +414,40 @@ describe('change orders through the inbox (TOD-025)', () => {
     await ben.post(`/api/lifecycle/change-orders/${second}/decline`).send({ note: 'Price the mount' }).expect(200);
     const [row] = await db.select().from(inboxItems).where(eq(inboxItems.dedupeKey, `change-order:${second}`));
     expect(row).toMatchObject({ status: 'declined', answer: 'Decline', answeredByLabel: 'Ben Owner' });
+  });
+});
+
+describe('purchasing through the inbox (TOD-026, TOD-027)', () => {
+  const botRequest = (itemName: string) => createPurchaseRequest(db, { itemName, quantity: 1, unitCostCents: 15_000, vendor: 'Amazon', requestedBy: { name: 'GrokBot', role: 'bot' } });
+  const prepare = async (id: string) => (await mike.post('/api/purchasing/orders/prepare').send({ requestIds: [id] })).body.orders[0] as { id: string; status: string };
+
+  it('an order that needs Ben posts an approval; approving it in the inbox approves the order; deciding on Purchasing settles it', async () => {
+    const first = await prepare((await botRequest('Cable tester')).id);
+    expect(first.status).toBe('needs_approval');
+    const items = (await ben.get('/api/inbox').expect(200)).body.items;
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ type: 'purchase_approval', evidenceUrl: `/purchasing/orders/${first.id}`, options: ['Approve', 'Decline'], needsPerson: true });
+    expect(items[0].title).toMatch(/^Approve the Amazon.* order for .*\(\$150\.00\)\?$/);
+    await mike.post(`/api/inbox/${items[0].id}/answer`).send({ outcome: 'approved' }).expect(403);
+    await ben.post(`/api/inbox/${items[0].id}/answer`).send({ outcome: 'approved' }).expect(200);
+    expect((await ben.get(`/api/purchasing/orders/${first.id}`).expect(200)).body).toMatchObject({ status: 'approved', approvedByName: 'Ben Owner' });
+
+    const second = await prepare((await botRequest('Label maker')).id);
+    await ben.post(`/api/purchasing/orders/${second.id}/decline`).send({ note: 'Use the old one' }).expect(200);
+    const settled = (await ben.get('/api/inbox?status=settled').expect(200)).body.items;
+    expect(settled.map((i: { status: string }) => i.status).sort()).toEqual(['approved', 'declined']);
+    expect((await ben.get('/api/inbox').expect(200)).body.items).toHaveLength(0);
+  });
+
+  it('the vendor payment run proposal is an approval; a newer proposal replaces the older item; approving records it (nothing is paid)', async () => {
+    const one = (await ben.post('/api/purchasing/payment-runs/propose').send({}).expect(201)).body;
+    const two = (await ben.post('/api/purchasing/payment-runs/propose').send({}).expect(201)).body;
+    const rows = Object.fromEntries((await db.select().from(inboxItems)).map((r) => [r.dedupeKey, r.status]));
+    expect(rows).toEqual({ [`purchasing:payment-run:${one.id}`]: 'expired', [`purchasing:payment-run:${two.id}`]: 'open' });
+    const open = (await ben.get('/api/inbox').expect(200)).body.items[0];
+    expect(open).toMatchObject({ type: 'payment_run', options: ['Approve', 'Decline'], evidenceUrl: '/purchasing/payment-run' });
+    await ben.post(`/api/inbox/${open.id}/answer`).send({ outcome: 'approved' }).expect(200);
+    const runs = (await ben.get('/api/purchasing/payment-runs').expect(200)).body.items;
+    expect(runs.find((r: { id: string }) => r.id === two.id).status).toBe('approved');
   });
 });

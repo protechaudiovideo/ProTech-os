@@ -17,7 +17,7 @@ Status: built. `S` = server test (`tests/server/today-inbox.test.ts`; Fireflies 
 | `notify(db, { …, category, push? })` | `server/platform/notifications.ts` | Notifications now take a preference `category` (`inbox`, `package_exception`, `low_stock`, `balances`, `rack_lock`, `other`; `shared/notifications.ts`). Without one it is `other` (pushed, as before). |
 | `usersWithAccess(db, module, level)` | `server/access/recipients.ts` | The active people whose access to a module is at least a level (who should hear about something). |
 
-Wired already: Mission Control questions (TOD-020), Fireflies action items (TOD-024) and change-order approvals from the job lifecycle (TOD-025). Purchasing (`requestPurchaseApproval`) and the vendor payment run post with `postInboxItem` and register their handler when they merge.
+Wired already: Mission Control questions (TOD-020), Fireflies action items (TOD-024), change-order approvals from the job lifecycle (TOD-025), purchase approvals (`requestPurchaseApproval`, TOD-026) and the vendor payment run (`proposePaymentRun`, TOD-027). Invoices (Money) add theirs the same way.
 
 ## Screens
 
@@ -41,6 +41,7 @@ Wired already: Mission Control questions (TOD-020), Fireflies action items (TOD-
 | Change orders not sent (`change-orders`) | yes (with totals) | – | – | Job lifecycle `unsentChangeOrders` |
 | Jobs at risk this week (`readiness`) | yes | yes | – | Job lifecycle `computeReadiness` for jobs from today to Sunday that are not ready (first blocker, lines short) |
 | Jobs this week (`jobs-week`) | yes | yes | – | Same schedule; items still to stage per job |
+| Purchasing (`purchasing`) | yes (also orders waiting for his approval) | yes | – (no Purchasing) | `purchasingToday`: orders that differ, failed, install date moved, items to order this week, technician flags, deliveries to check in, vendor emails; counts and links, no money |
 | Daily reports (`daily-reports`) | yes | yes | – | Job lifecycle `missingDailyReports` for today |
 | Packages today (`packages`) | yes | yes | yes | ProTrack: due today, delivered today or out for delivery, plus carrier problems (exceptions) first |
 | Low stock (`low-stock`) | yes | yes | – | Inventory's own low-stock rule (project folders excluded); ordered vs not ordered |
@@ -48,7 +49,7 @@ Wired already: Mission Control questions (TOD-020), Fireflies action items (TOD-
 | Vendor balances (`balances`) | yes | – (no business finances, D-39) | – | Account Balances: amount due, past due, sites that could not be read |
 | Records waiting for a job (`job-links`) | yes, only when there are some | – | – | Spine link review list |
 
-Still to come from other modules (they add their own providers): purchases to approve beyond the inbox count (Purchasing), invoices due or overdue (Money), open punch items.
+Still to come from other modules (they add their own providers): invoices due or overdue (Money), open punch items.
 
 ## Features
 
@@ -58,8 +59,8 @@ Still to come from other modules (they add their own providers): purchases to ap
 | TOD-002 | Cards come from a provider registry (`registerTodayProvider`), filtered by role and module access on the server, ordered by `order`. | Purchasing, change orders, money plug in without touching Today | `registry.ts` | S "other modules add cards…" |
 | TOD-003 | A provider that fails shows "This card could not load"; the rest of the page still loads. | One broken module never blanks Ben's morning | `loadToday` | S "other modules add cards…" |
 | TOD-004 | Technician's Today: today's job with address, Directions, checklist, equipment (lines not staged; never prices), clock in/out, My day. Server test checks the JSON has no money. | §5.2 Techs; principle 6 enforced on the server | `providers.ts` `jobs-today`, `clock` | S "a technician sees…"; B "a technician's Today…" |
-| TOD-005 | Mike's Today: today's job, jobs this week with items to stage, jobs at risk, daily reports missing, packages, low stock, racks to lock, clock status. No vendor balances or inbox. | §5.2 Mike; D-39 (no business finances) | `providers.ts` | S "Mike sees…"; B "a technician's Today…" (Mike part) |
-| TOD-006 | Ben's Today: decisions waiting, change orders not sent, jobs at risk, jobs this week, packages, low stock, racks, vendor balances, records waiting for a job. | §5.2 Ben | `providers.ts` | S "Ben sees…" |
+| TOD-005 | Mike's Today: today's job, jobs this week with items to stage, jobs at risk, daily reports missing, purchasing, packages, low stock, racks to lock, clock status. No vendor balances or inbox. | §5.2 Mike; D-39 (no business finances) | `providers.ts` | S "Mike sees…"; B "a technician's Today…" (Mike part) |
+| TOD-006 | Ben's Today: decisions waiting, change orders not sent, jobs at risk, jobs this week, purchasing, packages, low stock, racks, vendor balances, records waiting for a job. | §5.2 Ben | `providers.ts` | S "Ben sees…" |
 | TOD-007 | "Jobs this week/today" read every schedule source: the job's install window, calendar bookings and the materials list's job date. | One job, many places a date was kept | `server/today/sources.ts` `jobsBetween` | S "a technician sees…" |
 | TOD-008 | Compact "All apps" grid under Today (every module the person may open). | Keep the launcher one tap away | `main.tsx` `AllApps` | B (all specs log in through it) |
 | TOD-009 | Phone layout: one column, no sideways scroll; outside links (maps) open in a new tab. | Field users are on phones | `today.tsx` | B "…without prices or the inbox" (390 px) |
@@ -77,6 +78,8 @@ Still to come from other modules (they add their own providers): purchases to ap
 | TOD-023 | Answering a Grok question in the inbox sends it to Grok exactly as the TV does (held while `OUTBOUND_ENABLED` is off); answering on the TV, or Grok marking it answered in chat, settles the inbox item. | One answer, everywhere | handler `missioncontrol.answer`, `settleQuestion` | S "mirrors pushed questions…", "answering on the TV settles…" |
 | TOD-024 | Fireflies action items become inbox action items (one per item, key = meeting + item text, on the meeting's customer, transcript as the "Why?" link); `meeting_notes.action_items_handed_at` is set. A failed hand-off never loses the meeting note. | §5.12 "action items go to the inbox" (INTG-023) | `server/integrations/fireflies.ts` `onMeetingActionItems` | S (integrations) "files the meeting note…" |
 | TOD-025 | Change orders: "Send for approval" posts a `change_order_send` item for Ben; Approve/Decline there approves it or sends it back (same as the job page); deciding on the job page settles the inbox item. Nothing reaches the client. | §5.5 "Send goes to the inbox for Ben's approval" | `server/inbox/lifecycle.ts`, `server/lifecycle/routes.ts` | S "sending for approval posts an inbox item…" |
+| TOD-026 | Purchase approvals: an order that needs Ben's yes posts a `purchase_approval` item (key per request; a newer request for the same order replaces the older item); Approve/Decline there runs `decidePurchaseApproval` (signed-in admins only, like the Purchasing screen); deciding on the Purchasing screen settles the item. Nothing is ordered by the app: GrokBot places approved orders. | §5.4 "otherwise goes to the inbox"; D-37 | `server/inbox/purchasing.ts`, `server/purchasing/orders.ts`, `routes.ts` | S "an order that needs Ben posts an approval…" |
+| TOD-027 | The vendor payment run proposal (the 16th) posts a `payment_run` item; a newer proposal makes the older one "no longer needed"; Approve/Decline records the decision (`decidePaymentRun`); nothing is paid. | §5.4 payment run → inbox approval | same, `server/purchasing/payments.ts` | S "the vendor payment run proposal…" |
 | TOD-030 | One notification feed with categories: decisions and approvals, package problems, low stock, vendor balance problems, rack locked/unlocked, everything else. | §5.2 "one notification feed collects alerts from every module" | `shared/notifications.ts`, `notify()` | S "module alerts reach people…" |
 | TOD-031 | Per-person choices per category: in the app on/off, phone push on/off (default: push for decisions, package problems and everything else; not for low stock, balances or racks). Only for modules the person can open; a bot token cannot change them. | "phone push for urgent ones" | `GET/PUT /api/notifications/preferences`, `PreferencesCard` | S "module alerts…"; B "notification choices…" |
 | TOD-032 | Low stock (inventory's rule, not yet ordered) notifies Inventory editors; again only if the count changes while it stays low. | Alerts without spam | `server/today/alerts.ts` `scanModuleAlerts`, job `module-alerts` (:11 and :41) | S |

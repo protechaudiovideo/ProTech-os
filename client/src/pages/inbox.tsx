@@ -142,7 +142,7 @@ function InboxCard({ item, canAnswer, focused }: { item: InboxItemView; canAnswe
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => answer.mutate({ outcome: 'approved' })} disabled={answer.isPending} data-testid={`button-approve-${item.id}`}><Check /> Approve</Button>
               <Button size="sm" variant="outline" onClick={() => answer.mutate({ outcome: 'declined' })} disabled={answer.isPending} data-testid={`button-decline-${item.id}`}><X /> Decline</Button>
-              {item.type === 'payment_run' && (
+              {item.type === 'payment_run' && item.options.includes('Paid') && (
                 <Button size="sm" variant="outline" onClick={() => answer.mutate({ outcome: 'paid' })} disabled={answer.isPending} data-testid={`button-paid-${item.id}`}>Mark paid</Button>
               )}
             </div>

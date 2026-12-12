@@ -60,6 +60,7 @@ import './rules/tools';
 import './integrations/tools';
 import './inbox/missioncontrol';
 import './inbox/lifecycle';
+import './inbox/purchasing';
 import './inbox/tools';
 import './inbox/jobs';
 

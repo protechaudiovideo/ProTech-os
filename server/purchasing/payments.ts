@@ -10,6 +10,7 @@ import { CONFIRM_OVER_CENTS, payThroughDate } from '@shared/balances/sop';
 import type { Db } from '../db';
 import { conflict, notFound } from '../lib/http';
 import { notify } from '../platform/notifications';
+import { postPaymentRunItem } from '../inbox/purchasing';
 import { todayLocal } from './context';
 import { purchasingRecipients, type Actor } from './orders';
 
@@ -67,6 +68,8 @@ export async function proposePaymentRun(db: Db, actor: Actor, today = todayLocal
     title: `Vendor payment run for ${runDate} is ready for your review`, body: built.overStop ? 'It is over the $25,000 stop: some invoices are held for you.' : 'Nothing is paid until you pay it.',
     url: '/purchasing/payment-run', dedupeKey: `purchasing:payment-run:${row!.id}`,
   });
+  // The approvals inbox (plan 5.2, TOD-027): Ben approves the run there or on the Payment run screen.
+  await postPaymentRunItem(db, row!);
   return row!;
 }
 

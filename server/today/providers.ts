@@ -7,6 +7,7 @@ import { registerTodayProvider } from './registry';
 import { unsentChangeOrders } from '../lifecycle/change-orders';
 import { missingDailyReports } from '../lifecycle/daily-reports';
 import { computeReadiness } from '../lifecycle/readiness';
+import { purchasingToday } from '../purchasing/watch';
 import { balanceSites, clockStatus, jobsBetween, lowStockItems, packageExceptions, packagesToday, unlockedRacks, unmatchedJobLinks } from './sources';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -309,6 +310,26 @@ registerTodayProvider({
       tone: atRisk.length ? 'attention' : 'good',
       items: atRisk,
       empty: 'Everything for the rest of the week is ready.',
+    };
+  },
+});
+
+// ---------- Purchasing (Ben, Mike): what to order, check or fix; counts and links, no money ----------
+registerTodayProvider({
+  id: 'purchasing',
+  roles: ['admin', 'project_manager'],
+  module: 'purchasing',
+  order: 22,
+  async load({ db, principal }) {
+    const { cards } = await purchasingToday(db, principal);
+    const urgent = new Set(['needs_approval', 'mismatches', 'failed', 'date_moved']);
+    return {
+      title: 'Purchasing',
+      count: null,
+      tone: cards.some((c) => urgent.has(c.key)) ? 'attention' : 'default',
+      items: cards.map((c) => ({ id: c.key, title: c.label, href: c.href, badge: String(c.count), tone: urgent.has(c.key) ? 'attention' as const : 'default' as const })),
+      href: '/purchasing', linkLabel: 'Open Purchasing',
+      empty: 'Nothing to order or check right now.',
     };
   },
 });
