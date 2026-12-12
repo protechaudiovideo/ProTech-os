@@ -4,8 +4,8 @@
 // points at core.users, and the role comes from the module access level (view / edit / manage).
 // Like Projects and Inventory, these tables are not re-exported from the schema index: several names
 // (projects, devices, assets) would clash with other modules. Import from '@shared/schema/rackbuilder'.
-import { boolean, doublePrecision, integer, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { users } from './core';
+import { boolean, doublePrecision, index, integer, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { projects as coreProjects, users } from './core';
 
 export const rackbuilder = pgSchema('rackbuilder');
 
@@ -69,11 +69,14 @@ export const projects = rackbuilder.table('projects', {
   jobAddress: text('job_address').notNull(),
   dtoolsProjectNumber: text('dtools_project_number'),
   notes: text('notes').notNull().default(''),
+  /** The 4-state status is no longer shown (D-42); kept for the data. "Locked for install" replaces approval. */
   status: text('status', { enum: ['preliminary', 'design', 'approved', 'as-built'] }).notNull().default('preliminary'),
   archived: boolean('archived').notNull().default(false),
+  /** D-42: a rack belongs to a job (core.projects). Linked automatically by D-Tools number, else client + address. */
+  coreProjectId: uuid('core_project_id').references(() => coreProjects.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [index('rackbuilder_projects_core_project_idx').on(t.coreProjectId)]);
 
 export const projectRacks = rackbuilder.table('project_racks', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -196,6 +199,8 @@ export const rackStandards = rackbuilder.table('rack_standards', {
   reservedU: jsonb('reserved_u').$type<number[]>().notNull().default([]),
   groupOrder: jsonb('group_order').$type<string[]>().notNull().default([]),
   heavyLow: boolean('heavy_low').notNull().default(true),
+  /** D-42: the "heavy gear low" check's single threshold (lb). With ventilation_gap_u, the only two rack settings. */
+  heavyThresholdLb: doublePrecision('heavy_threshold_lb').notNull().default(30),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
