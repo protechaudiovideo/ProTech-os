@@ -1,4 +1,5 @@
-// Customers list, new-customer form and the customer page (overview, timeline, customer link).
+// Customers list, new-customer form and the customer page. The customer page is the hub (plan 5.11, CRM-HUB-xxx):
+// Overview, Jobs, Proposals, Documents, Messages, Service and Timeline tabs, with quick actions (customer-hub.tsx).
 import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
@@ -13,7 +14,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError, del, get, patch, post } from '@/lib/api';
@@ -23,6 +23,9 @@ import {
   type Contact, type Customer, type CustomerRow, type Lead, type Paged, type Project, type Property, type Stage, type TimelineItem,
 } from './common';
 import { LeadDialog, NewLeadDialog } from './pipeline';
+import {
+  DocumentsTab, HUB_TABS, HubNav, hubTabs, JobsTab, MessagesTab, ProposalsTab, QuickActions, ServiceTab, type HubCounts, type HubTab,
+} from './customer-hub';
 
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong.');
 
@@ -220,6 +223,18 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const { user } = useAuth();
   const [, navigate] = useLocation();
   const intakeEdit = ['edit', 'manage'].includes((user?.access as Record<string, string> | undefined)?.intake ?? 'none');
+  const { data: hub } = useQuery<HubCounts>({ queryKey: [`/api/crm/customers/${id}/hub`] });
+  // ?tab=jobs etc. opens a tab directly.
+  const [tab, setTabState] = useState<HubTab>(() => {
+    const t = new URLSearchParams(window.location.search).get('tab') as HubTab | null;
+    return t && HUB_TABS.includes(t) ? t : 'overview';
+  });
+  const setTab = (t: HubTab) => {
+    setTabState(t);
+    const url = new URL(window.location.href);
+    if (t === 'overview') url.searchParams.delete('tab'); else url.searchParams.set('tab', t);
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
+  };
   // "Start site intake" from the customer (plan 5.3, LIF-010): the intake is linked to this customer.
   const startIntake = async () => {
     try { navigate((await post<{ url: string }>(`/api/lifecycle/customers/${id}/intake`)).url); } catch (err) { fail(err); }
@@ -239,25 +254,20 @@ export function CustomerDetailPage({ id }: { id: string }) {
         title={c.displayName}
         description={[c.kind === 'commercial' ? 'Commercial' : 'Residential', c.number, c.isActive ? null : 'Inactive in D-Tools'].filter(Boolean).join(' · ')}
         actions={
-          canEdit(level) || intakeEdit ? (
-            <div className="flex flex-wrap gap-2">
-              {intakeEdit && <Button variant="outline" onClick={startIntake} data-testid="button-customer-start-intake"><ClipboardList /> Start site intake</Button>}
-              {canEdit(level) && <Button variant="outline" onClick={() => setNewLead(true)} data-testid="button-customer-new-lead"><Plus /> Lead</Button>}
-              {canEdit(level) && <Button variant="outline" onClick={() => (fromDtools ? setNotesOpen(true) : setEditing(true))} data-testid="button-edit-customer">{fromDtools ? 'Edit notes' : 'Edit'}</Button>}
-            </div>
-          ) : null
+          <div className="flex flex-wrap gap-2" data-testid="customer-quick-actions">
+            {intakeEdit && <Button variant="outline" onClick={startIntake} data-testid="button-customer-start-intake"><ClipboardList /> Start intake</Button>}
+            <QuickActions customerId={id} customerName={c.displayName} />
+            {canEdit(level) && <Button variant="outline" onClick={() => setNewLead(true)} data-testid="button-customer-new-lead"><Plus /> Lead</Button>}
+            {canEdit(level) && <Button variant="outline" onClick={() => (fromDtools ? setNotesOpen(true) : setEditing(true))} data-testid="button-edit-customer">{fromDtools ? 'Edit notes' : 'Edit'}</Button>}
+          </div>
         }
       />
       <HiddenNotice customer={c} onRestored={refresh} />
       {fromDtools && (
         <p className="mb-4 flex items-center gap-2 text-xs text-muted-foreground"><DToolsTag show /> Name, contact details, addresses and projects come from D-Tools{c.dtoolsSyncedAt ? ` (last checked ${dateTime(c.dtoolsSyncedAt)})` : ''}. Change them in D-Tools; notes can be added here.</p>
       )}
-      <Tabs defaultValue="overview">
-        <TabsList>
-          <TabsTrigger value="overview" data-testid="tab-overview">Overview</TabsTrigger>
-          <TabsTrigger value="timeline" data-testid="tab-timeline">Timeline</TabsTrigger>
-        </TabsList>
-        <TabsContent value="overview" className="mt-4">
+      <HubNav tabs={hubTabs(user?.access as Record<string, string> | undefined, hub?.tabs)} tab={tab} onTab={setTab} />
+      {tab === 'overview' && (
           <div className="grid gap-4 lg:grid-cols-3">
             <div className="space-y-4 lg:col-span-2">
               <Card>
@@ -284,16 +294,19 @@ export function CustomerDetailPage({ id }: { id: string }) {
                 </CardContent>
               </Card>
               <Card>
-                <CardHeader className="pb-3"><CardTitle className="text-base">Projects</CardTitle></CardHeader>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                  <CardTitle className="text-base">Jobs</CardTitle>
+                  {data.projects.length > 0 && <Button variant="ghost" size="sm" onClick={() => setTab('jobs')} data-testid="button-see-jobs">Stages and counts</Button>}
+                </CardHeader>
                 <CardContent className="space-y-2">
-                  {data.projects.length === 0 && <p className="text-sm text-muted-foreground">No projects.</p>}
+                  {data.projects.length === 0 && <p className="text-sm text-muted-foreground">No jobs.</p>}
                   {data.projects.map((p) => (
                     <Link key={p.id} href={`/projects/${p.id}`} className="hover-elevate flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2" data-testid={`project-${p.id}`}>
                       <span>
                         <span className="font-medium">{p.number ? `${p.number} · ` : ''}{p.name}</span>
                         <span className="block text-xs text-muted-foreground">{[p.dtoolsStage, p.projectManager].filter(Boolean).join(' · ') || '—'}</span>
                       </span>
-                      <span className="flex items-center gap-2 text-sm">{money(p.priceCents)} <ProjectStatus status={p.status} /></span>
+                      <span className="flex items-center gap-2 text-sm">{p.priceCents != null && money(p.priceCents)} <ProjectStatus status={p.status} /></span>
                     </Link>
                   ))}
                 </CardContent>
@@ -356,11 +369,13 @@ export function CustomerDetailPage({ id }: { id: string }) {
               <CustomerLinkCard customerId={id} />
             </div>
           </div>
-        </TabsContent>
-        <TabsContent value="timeline" className="mt-4">
-          <Timeline customerId={id} />
-        </TabsContent>
-      </Tabs>
+      )}
+      {tab === 'jobs' && <JobsTab customerId={id} />}
+      {tab === 'proposals' && <ProposalsTab customerId={id} />}
+      {tab === 'documents' && <DocumentsTab customerId={id} />}
+      {tab === 'messages' && <MessagesTab customerId={id} />}
+      {tab === 'service' && <ServiceTab customerId={id} customerName={c.displayName} />}
+      {tab === 'timeline' && <Timeline customerId={id} />}
 
       <CustomerDialog open={editing} onOpenChange={setEditing} existing={c} onSaved={refresh} />
       <NotesDialog open={notesOpen} onOpenChange={setNotesOpen} customer={c} onSaved={refresh} />

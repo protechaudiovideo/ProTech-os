@@ -12,6 +12,11 @@ import { currentPrincipal, requireModule } from '../access/middleware';
 import { audit } from '../core/audit';
 import { visibleCustomer } from './visible';
 import { addTimeline, TIMELINE_KINDS } from './timeline';
+import { seesMoney } from '@shared/lifecycle';
+import { registerCustomerHub } from './hub';
+
+/** A D-Tools job's price is a total: only for people who see scope prices (admins, Proposals, Account Balances). */
+const priceFor = (p: Parameters<typeof seesMoney>[0]) => <T extends { priceCents: number | null }>(row: T): T => (seesMoney(p) ? row : { ...row, priceCents: null });
 
 const opt = (max = 200) => z.string().trim().max(max).optional().nullable().transform((v) => (v ? v : null));
 const PAGE = 50;
@@ -121,7 +126,7 @@ export function crmRoutes(db: Db) {
     ]);
     const fus = ls.length ? await db.select().from(followUps).where(inArray(followUps.leadId, ls.map((l) => l.lead.id))).orderBy(asc(followUps.dueOn)) : [];
     res.json({
-      customer, properties: props, contacts: people, projects: projs,
+      customer, properties: props, contacts: people, projects: projs.map(priceFor(currentPrincipal(req))),
       leads: ls.map((l) => ({ ...l.lead, ownerName: l.ownerName, followUps: fus.filter((f) => f.leadId === l.lead.id) })),
     });
   });
@@ -239,7 +244,7 @@ export function crmRoutes(db: Db) {
     const id = uuidParam.parse(req.params.id);
     const [row] = await db.select({ project: projects, customerName: customers.displayName }).from(projects).leftJoin(customers, eq(projects.customerId, customers.id)).where(eq(projects.id, id));
     if (!row) throw notFound();
-    res.json({ ...row.project, customerName: row.customerName });
+    res.json({ ...priceFor(currentPrincipal(req))(row.project), customerName: row.customerName });
   });
 
   r.get('/projects', view, async (req, res) => {
@@ -256,7 +261,7 @@ export function crmRoutes(db: Db) {
       .from(projects).leftJoin(customers, eq(projects.customerId, customers.id)).where(where)
       .orderBy(desc(projects.dtoolsCreatedAt), desc(projects.createdAt)).limit(PAGE).offset((q.page - 1) * PAGE);
     const [{ total }] = (await db.select({ total: sql<number>`count(*)::int` }).from(projects).leftJoin(customers, eq(projects.customerId, customers.id)).where(where)) as [{ total: number }];
-    res.json({ items, total, page: q.page, pageSize: PAGE });
+    res.json({ items: items.map(priceFor(currentPrincipal(req))), total, page: q.page, pageSize: PAGE });
   });
 
   r.get('/products', view, async (req, res) => {
@@ -292,6 +297,9 @@ export function crmRoutes(db: Db) {
     ]);
     res.json({ customers: c?.n ?? 0, openLeads: l?.n ?? 0, myFollowUpsDue: due?.n ?? 0 });
   });
+
+  // The customer page as the hub (plan 5.11): Jobs, Proposals, Documents, Messages tabs.
+  registerCustomerHub(r, db);
 
   return r;
 }
