@@ -16,6 +16,13 @@ import { assertWebhookConfigured } from './webhook';
 import { deliverAnswer, listQuestions, listTasks, markAnsweredInChat, replaceQuestions, replaceTasks, requestSync, slug, type StoredQuestion } from './store';
 import { createDeviceLink, deviceStatus, findOpenLink, listDeviceLinks, redeemDeviceLink, revokeDeviceLink } from './devices';
 import { destroySession } from '../auth/sessions';
+import { actorFrom, answerInboxItem } from '../inbox/store';
+import { inboxIdFromQuestionId, isInboxQuestionId, settledQuestionIds, settleQuestion, syncQuestionsToInbox } from '../inbox/missioncontrol';
+
+/** The inbox mirror never breaks Mission Control: a failure there is logged without details and skipped. */
+const logInboxError = (err: unknown) => {
+  console.error('Mission Control: inbox mirror failed', err instanceof Error ? err.message.slice(0, 200) : 'unknown error');
+};
 
 /** MC-010: every Mission Control answer is private and never cached. */
 const privateHeaders: RequestHandler = (_req, res, next) => {
@@ -86,6 +93,10 @@ export function missionControlRoutes(db: Db) {
     }
     const ids = 'question_id' in parsed.data ? [parsed.data.question_id] : parsed.data.question_ids;
     const result = await markAnsweredInChat(db, ids);
+    // TOD-023: the mirrored inbox items are settled with the same words.
+    for (const r of result.results) {
+      if (r.status !== 'not_found') await settleQuestion(db, r.question_id, 'Answered in Grok chat', actorFrom(currentPrincipal(req))).catch(logInboxError);
+    }
     res.status(result.ok ? 200 : 404).json(result);
   });
 
@@ -104,7 +115,14 @@ export function missionControlRoutes(db: Db) {
       res.status(400).json({ error: 'At most 1000 questions; question ids must be non-empty, unique, and at most 300 characters' });
       return;
     }
-    res.json(await replaceQuestions(db, rows));
+    // TOD-021: a question whose inbox item is settled is never shown again, like an answered one.
+    const settled = await settledQuestionIds(db, rows.map((q) => q.question_id)).catch((err) => {
+      logInboxError(err);
+      return new Set<string>();
+    });
+    const { kept, ...result } = await replaceQuestions(db, rows, settled);
+    await syncQuestionsToInbox(db, kept, actorFrom(currentPrincipal(req))).catch(logInboxError);
+    res.json(result);
   });
 
   // ---------- Ben (MC-018, MC-022 – MC-032) ----------
@@ -120,13 +138,21 @@ export function missionControlRoutes(db: Db) {
   });
 
   r.post('/answer', requireModule('missioncontrol', 'edit'), peopleOnly, sameOriginJson, async (req, res) => {
-    assertWebhookConfigured();
     const parsed = sendAnswerBody.safeParse(req.body);
+    // TOD-022: an inbox item shown on the TV is answered through the inbox (no Grok webhook involved).
+    if (parsed.success && isInboxQuestionId(parsed.data.question_id) && parsed.data.answer.trim()) {
+      const { already } = await answerInboxItem(db, inboxIdFromQuestionId(parsed.data.question_id), { answer: parsed.data.answer }, actorFrom(currentPrincipal(req)), { req });
+      res.json(already ? { ok: true, already_answered: true } : { ok: true });
+      return;
+    }
+    assertWebhookConfigured();
     if (!parsed.success || !parsed.data.answer.trim() || !parsed.data.question_id.trim()) {
       res.status(400).json({ error: 'A question id and non-empty answer are required' });
       return;
     }
     const result = await deliverAnswer(db, parsed.data.question_id, parsed.data.answer);
+    // TOD-023: answered on the TV or in Mission Control → the mirrored inbox item is settled too.
+    if (result.status === 200) await settleQuestion(db, parsed.data.question_id, parsed.data.answer, actorFrom(currentPrincipal(req))).catch(logInboxError);
     res.status(result.status).json(result.body);
   });
 

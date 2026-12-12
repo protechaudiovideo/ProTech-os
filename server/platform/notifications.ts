@@ -5,10 +5,11 @@ import { Router } from 'express';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { sendNotification } from 'web-push';
-import { notifications, pushSubscriptions, users } from '@shared/schema';
+import { notificationPreferences, notifications, pushSubscriptions, users } from '@shared/schema';
+import { NOTIFICATION_CATEGORIES, notificationCategory, type NotificationPreferenceView } from '@shared/notifications';
 import type { Db } from '../db';
 import { env } from '../env';
-import { parseBody, uuidParam } from '../lib/http';
+import { forbidden, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal } from '../access/middleware';
 
 export interface NotifyInput {
@@ -22,6 +23,13 @@ export interface NotifyInput {
   data?: Record<string, unknown>;
   /** Same key for the same user is stored once (replaces the old apps' "send once" markers). */
   dedupeKey?: string;
+  /**
+   * Preference category (shared/notifications.ts, TOD-031): a person can turn a category off in the app or change its
+   * phone push. Without one it is "other" (pushed, as before).
+   */
+  category?: string;
+  /** Phone push for this notification when the person has not chosen for its category (default: the category's). */
+  push?: boolean;
 }
 
 export function pushConfigured(): boolean {
@@ -51,14 +59,25 @@ export function setPushSender(s: PushSender) {
 
 export async function notify(db: Db, input: NotifyInput): Promise<number> {
   if (!input.userIds.length) return 0;
+  const category = notificationCategory(input.category);
   const active = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, input.userIds), eq(users.isActive, true)));
+  if (!active.length) return 0;
+  const prefs = new Map(
+    (await db.select().from(notificationPreferences).where(and(inArray(notificationPreferences.userId, active.map((u) => u.id)), eq(notificationPreferences.category, category.key))))
+      .map((p) => [p.userId, p]),
+  );
+  const wanted = active.filter((u) => prefs.get(u.id)?.inApp !== false);
+  if (!wanted.length) return 0;
   const inserted = await db
     .insert(notifications)
-    .values(active.map((u) => ({ userId: u.id, module: input.module, kind: input.kind, title: input.title, body: input.body, url: input.url, data: input.data, dedupeKey: input.dedupeKey })))
+    .values(wanted.map((u) => ({ userId: u.id, module: input.module, kind: input.kind, title: input.title, body: input.body, url: input.url, data: input.data, dedupeKey: input.dedupeKey })))
     .onConflictDoNothing()
     .returning();
   if (pushConfigured()) {
-    for (const n of inserted) await pushOne(db, n).catch((err) => console.error('Push failed', err));
+    for (const n of inserted) {
+      const push = prefs.get(n.userId)?.push ?? input.push ?? category.push;
+      if (push) await pushOne(db, n).catch((err) => console.error('Push failed', err));
+    }
   }
   return inserted.length;
 }
@@ -113,6 +132,26 @@ export function notificationRoutes(db: Db) {
     res.json({ ok: true });
   });
 
+  // Per-person choices for each kind of notification (TOD-031).
+  r.get('/preferences', async (req, res) => {
+    const p = currentPrincipal(req);
+    res.json({ categories: await preferencesFor(db, p.userId, p.access) });
+  });
+
+  r.put('/preferences', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (p.via !== 'session') throw forbidden('Only a person can change their notification choices.');
+    const body = parseBody(z.object({
+      category: z.enum(NOTIFICATION_CATEGORIES.map((c) => c.key) as [string, ...string[]]),
+      inApp: z.boolean().optional(),
+      push: z.boolean().optional(),
+    }), req);
+    const set = { ...(body.inApp === undefined ? {} : { inApp: body.inApp }), ...(body.push === undefined ? {} : { push: body.push }), updatedAt: new Date() };
+    await db.insert(notificationPreferences).values({ userId: p.userId, category: body.category, inApp: body.inApp ?? true, push: body.push ?? null })
+      .onConflictDoUpdate({ target: [notificationPreferences.userId, notificationPreferences.category], set });
+    res.json({ categories: await preferencesFor(db, p.userId, p.access) });
+  });
+
   r.get('/push', (_req, res) => {
     res.json({ configured: pushConfigured(), publicKey: env().VAPID_PUBLIC_KEY ?? null });
   });
@@ -145,4 +184,14 @@ export function notificationRoutes(db: Db) {
   });
 
   return r;
+}
+
+/** The categories this person can get (by module access), with their choices filled in. */
+export async function preferencesFor(db: Db, userId: string, access: Record<string, string>): Promise<NotificationPreferenceView[]> {
+  const rows = await db.select().from(notificationPreferences).where(eq(notificationPreferences.userId, userId));
+  const mine = new Map(rows.map((r) => [r.category, r]));
+  return NOTIFICATION_CATEGORIES.filter((c) => !c.module || (access[c.module] ?? 'none') !== 'none').map((c) => ({
+    category: c.key, label: c.label, description: c.description,
+    inApp: mine.get(c.key)?.inApp ?? true, push: mine.get(c.key)?.push ?? c.push,
+  }));
 }

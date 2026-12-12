@@ -25,6 +25,8 @@ import { audit } from '../core/audit';
 import { addTimeline } from '../crm/timeline';
 import { getJobSummary } from '../spine/summary';
 import { requestChangeOrderApproval } from './approvals';
+import { settleChangeOrderItem } from '../inbox/lifecycle';
+import { actorFrom } from '../inbox/store';
 import {
   addChangeOrderItem, decideChangeOrder, listChangeOrders, loadChangeOrder, lockForApproval, markChangeOrderSent, removeChangeOrderItem,
   totalsFor, unsentChangeOrders, updateChangeOrderItem,
@@ -353,6 +355,8 @@ export function lifecycleRoutes(db: Db) {
       need(approvesChangeOrders(p) && session(p), 'Only Ben (an admin) approves change orders.');
       const { note } = parseBody(z.object({ note: z.string().trim().max(500).optional() }), req);
       const co = await decideChangeOrder(db, uuidParam.parse(req.params.coId), decision, p.userId, note ?? null);
+      // TOD-025: the matching inbox item is settled too.
+      await settleChangeOrderItem(db, co.id, decision, actorFrom(p)).catch(() => undefined);
       await audit(db, req, { module: 'crm', action: decision === 'approve' ? 'change_order.approved' : 'change_order.sent_back', entity: 'change_order', entityId: co.id, after: { jobId: co.jobId, seq: co.seq, note } });
       res.json({ id: co.id, status: co.status });
     });

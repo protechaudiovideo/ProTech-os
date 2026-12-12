@@ -12,6 +12,7 @@ import { mcAnswerAttempts, mcAnswered, mcQuestions, mcState, mcTasks } from '@sh
 import type { AnswerResult, Question, QuestionGroup, QuestionList, SyncResult, Task, TaskList, TasksPush } from '@shared/missioncontrol/api';
 import type { Db } from '../db';
 import { outboundEnabled, postToWebhook } from './webhook';
+import { inboxQuestionsForTv } from '../inbox/missioncontrol';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Executor = Db | Tx;
@@ -46,8 +47,11 @@ async function setState(db: Executor, key: string, at: Date) {
 
 // ---------- questions ----------
 
-/** MC-012: replaces the whole list in one transaction; answered ids are skipped and counted (MC-016). */
-export async function replaceQuestions(db: Db, questions: StoredQuestion[]) {
+/**
+ * MC-012: replaces the whole list in one transaction; answered ids are skipped and counted (MC-016). `settled` are
+ * ids whose inbox item is already settled (TOD-021): they are skipped and counted the same way (never re-asked).
+ */
+export async function replaceQuestions(db: Db, questions: StoredQuestion[], settled: Set<string> = new Set()) {
   return db.transaction(async (tx) => {
     await tx.execute(sql`LOCK TABLE missioncontrol.questions IN EXCLUSIVE MODE`);
     await tx.delete(mcQuestions);
@@ -55,7 +59,7 @@ export async function replaceQuestions(db: Db, questions: StoredQuestion[]) {
     const answered = ids.length
       ? new Set((await tx.select({ id: mcAnswered.questionId }).from(mcAnswered).where(inArray(mcAnswered.questionId, ids))).map((r) => r.id))
       : new Set<string>();
-    const keep = questions.filter((q) => !answered.has(q.question_id));
+    const keep = questions.filter((q) => !answered.has(q.question_id) && !settled.has(q.question_id));
     if (keep.length) {
       await tx.insert(mcQuestions).values(keep.map((q) => ({
         questionId: q.question_id, section: q.section, client: q.client, name: q.name, q: q.q, opts: q.opts, sortOrder: q.sort_order,
@@ -64,6 +68,7 @@ export async function replaceQuestions(db: Db, questions: StoredQuestion[]) {
     await setState(tx, 'last_push_at', new Date());
     return {
       ok: true,
+      kept: keep,
       open: keep.filter((q) => q.section === 'open').length,
       older: keep.filter((q) => q.section === 'older').length,
       hidden_answered: questions.length - keep.length,
@@ -96,6 +101,14 @@ export async function listQuestions(db: Db): Promise<QuestionList> {
       group.qs.push(q);
     }
   }
+  // TOD-022: the TV shows the same inbox: the other open items (approvals, action items) follow Grok's questions.
+  const fromInbox = await inboxQuestionsForTv(db);
+  for (const g of fromInbox.open) {
+    const same = open.find((x) => x.client === g.client);
+    if (same) same.qs.push(...g.qs);
+    else open.push(g);
+  }
+  older.push(...fromInbox.older);
   const [latest] = (await db.execute<{ at: string | null; held: number }>(sql`
     SELECT (SELECT max(created_at) FROM missioncontrol.questions) AS at,
       (SELECT count(*)::int FROM missioncontrol.answer_attempts WHERE status = 'held') AS held`)).rows;
