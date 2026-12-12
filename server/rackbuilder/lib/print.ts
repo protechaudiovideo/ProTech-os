@@ -31,6 +31,7 @@ export interface PrintInput {
 // PDF standard fonts use WinAnsi; replace what they cannot draw instead of failing on a name.
 const safe = (v: unknown) => String(v ?? '').replace(/[‐-―]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7e -ÿ]/g, '?');
 const day = (d: Date) => d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'America/New_York' });
+const sideTag = (p: { side?: string }) => (p.side ? ` ${p.side === 'left' ? 'L' : 'R'}` : '');
 const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const num = (n: number | null | undefined, unit = '') => (n == null ? '-' : `${Math.round(n * 10) / 10}${unit}`);
 
@@ -157,10 +158,10 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
 
   // ---------- Page 2: equipment schedule ----------
   const office = input.copy === 'office';
-  const groups = new Map<string, { s?: Snapshot; name: string; positions: number[] }>();
+  const groups = new Map<string, { s?: Snapshot; name: string; positions: string[] }>();
   for (const p of [...doc.devices].sort((a, b) => b.uBottom - a.uBottom)) {
     const g = groups.get(p.modelId) ?? { s: specs.get(p.modelId), name: p.name, positions: [] };
-    g.positions.push(p.uBottom);
+    g.positions.push(`U${p.uBottom}${sideTag(p)}`);
     groups.set(p.modelId, g);
   }
   const cols = office
@@ -183,7 +184,7 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
     if (y < 70) { footer(page); page = pdf.addPage([W, H]); y = header(page, 'Equipment schedule (continued)'); drawHead(); }
     const s = g.s && !g.s.missing ? g.s : undefined;
     const ru = s ? placeableRu(s) : null;
-    const where = g.positions.map((u) => `U${u}`).join(', ');
+    const where = g.positions.join(', ');
     const each = office ? input.prices?.get(g.s?.id ?? '') ?? null : null;
     if (each != null) grand += each * g.positions.length;
     const cells = [
@@ -213,7 +214,7 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
     const s = specs.get(p.modelId);
     if (s && !s.missing && isFiller(s)) continue;
     const ru = (s && !s.missing ? placeableRu(s) : null) ?? 1;
-    const pos = ru > 1 ? `U${p.uBottom}-${p.uBottom + ru - 1}` : `U${p.uBottom}`;
+    const pos = `${ru > 1 ? `U${p.uBottom}-${p.uBottom + ru - 1}` : `U${p.uBottom}`}${sideTag(p)}`;
     const name = s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name;
     labels.push({ title: name, lines: [`${rackShort}  ${pos}`, job ? `${job.customerName ?? job.name}` : input.clientName], qr: true });
   }
@@ -221,7 +222,7 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
     const s = specs.get(p.modelId);
     if (s && !s.missing && isFiller(s)) continue;
     const name = s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name;
-    labels.push({ title: `CABLE  ${rackShort} U${p.uBottom}`, lines: [name], qr: false });
+    labels.push({ title: `CABLE  ${rackShort} U${p.uBottom}${sideTag(p)}`, lines: [name], qr: false });
   }
   const perPage = 30, labelW = 189, labelH = 72, pitchX = 198, top = H - 36, leftEdge = 13.5;
   for (let start = 0; start < Math.max(labels.length, 1); start += perPage) {

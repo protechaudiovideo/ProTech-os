@@ -11,7 +11,7 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | ProTech Inventory | [inventory.md](inventory.md) | INV | 93 | 80 | 9 |
 | Timeclock Pro | [timeclock.md](timeclock.md) | TCK | 110 | 32 | 12 |
 | Auto SMS | [auto-sms.md](auto-sms.md) | SMS | 67 | – | 12 |
-| Rack Builder | [rack-builder.md](rack-builder.md) | RCK | 113 | – | 12 |
+| Rack Builder (rebuilt small, D-42) | [rack-builder.md](rack-builder.md) | RCK | 123 (old 001–113 marked kept/changed/removed) | 4 | 3 |
 | Origin Calculator | [origin-calculator.md](origin-calculator.md) | ORG | 82 | – | 8 |
 | KGEAR Calculator | [kgear-calculator.md](kgear-calculator.md) | KGR | 33 | – | 6 |
 | Project Intake Form | [intake-form.md](intake-form.md) | INT | 25 | – | 6 |
@@ -20,6 +20,6 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Account Balances | [account-balances.md](account-balances.md) | BAL | 53 | – | 8 |
 | Fieldline | [fieldline.md](fieldline.md) | FLD | 81 | see file | 9 |
 | Customers (new, Phase 2) | [crm.md](crm.md) | CRM | 21 | 10 | 0 |
-| **Total** | | | **1,005** | | **121** |
+| **Total** | | | **1,015** | | **112** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.
