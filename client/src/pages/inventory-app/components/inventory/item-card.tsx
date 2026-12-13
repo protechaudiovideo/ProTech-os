@@ -603,7 +603,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
               <img
                 src={inventoryUrl(item.imageUrl)}
                 alt={item.name}
-                className="w-full h-auto max-h-[80vh] object-contain"
+                className="w-full h-auto max-h-[80dvh] object-contain"
                 data-testid={`img-fullview-${item.id}`}
               />
               <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent p-4">

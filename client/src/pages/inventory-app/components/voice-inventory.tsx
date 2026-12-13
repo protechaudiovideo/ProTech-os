@@ -722,7 +722,7 @@ export function VoiceInventory({ onComplete, open: controlledOpen, onOpenChange 
         if (!open) handleCancel();
         else setSheetOpen(open);
       }}>
-        <SheetContent side="bottom" className="h-auto max-h-[80vh]">
+        <SheetContent side="bottom" className="h-auto max-h-[80dvh]">
           <SheetHeader>
             <SheetTitle>Voice Inventory</SheetTitle>
             <SheetDescription>

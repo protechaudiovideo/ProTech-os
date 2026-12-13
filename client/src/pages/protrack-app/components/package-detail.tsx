@@ -1042,7 +1042,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
         />
       </div>
 
-      <div className="grid sm:grid-cols-2 gap-6 sm:gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-4">
       <div className="border-t border-border pt-4 sm:pt-3 min-w-0">
         <div className="flex items-center gap-2 mb-2">
           <FileText className="h-4 w-4 text-muted-foreground" />
@@ -1446,7 +1446,7 @@ function DesktopPackageModal({
         onClick={handleBackdropClick}
       >
         <div 
-          className="bg-background w-full max-w-2xl max-h-[85vh] rounded-lg shadow-lg relative mx-4" 
+          className="bg-background w-full max-w-2xl max-h-[85dvh] rounded-lg shadow-lg relative mx-4" 
           onClick={(e) => e.stopPropagation()}
         >
           <button 
@@ -1457,7 +1457,7 @@ function DesktopPackageModal({
             <span className="sr-only">Close</span>
           </button>
 
-          <div className="overflow-y-auto max-h-[85vh] p-6">
+          <div className="overflow-y-auto max-h-[85dvh] p-6">
             <div className="hidden sm:flex gap-3 justify-end pr-8 mb-4">
               {pkg.status === 'processed' ? (
                 <Button
@@ -1574,7 +1574,7 @@ export function PackageDetail({ pkg, open, onOpenChange, onMutationStateChange }
           />
         )}
         <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
-          <SheetContent side="bottom" className="h-[90vh] flex flex-col" showOverlay={false}>
+          <SheetContent side="bottom" className="h-[90dvh] flex flex-col" showOverlay={false}>
             <SheetHeader className="sr-only">
               <SheetTitle>Package Details</SheetTitle>
             </SheetHeader>

@@ -122,7 +122,7 @@ export default function InvoicesPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center p-4 md:p-8">
+    <div className="flex min-h-dvh flex-col items-center p-4 md:p-8">
       <div className="flex w-full max-w-7xl flex-col gap-8">
         <header className="flex flex-col gap-4 border-b border-border/50 pb-6">
           <Link href="/" className="inline-flex w-fit items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground">

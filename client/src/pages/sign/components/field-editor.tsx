@@ -177,7 +177,7 @@ export function FieldEditor({ doc }: { doc: Document }) {
 
   return (
     <div>
-      <div className="sticky top-14 z-20 -mx-4 mb-6 border-b bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-20 -mx-4 mb-6 border-b bg-background/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <div className="flex flex-wrap items-center gap-3">
           <Input value={draft.title} maxLength={200} onChange={(e) => update((d) => ({ ...d, title: e.target.value }))} className="h-10 min-w-[200px] flex-1 border-transparent bg-transparent px-2 text-lg font-medium shadow-none hover:border-border focus-visible:border-input" data-testid="input-draft-title" aria-label="Document title" />
           <span className="font-mono text-[11px] text-muted-foreground" data-testid="text-save-state">{saveM.isPending ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>
@@ -190,7 +190,7 @@ export function FieldEditor({ doc }: { doc: Document }) {
         {serverError && <div className="mt-3 flex items-start justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive" data-testid="text-server-error"><span>{serverError}</span><button onClick={() => setServerError(null)} aria-label="Dismiss"><X className="h-4 w-4" /></button></div>}
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_340px]">
         <div className="order-2 min-w-0 lg:order-1">
           {tool && <div className="mb-4 rounded-md border border-primary/40 bg-primary/5 px-4 py-2.5 text-sm">Click on the page to place a <strong>{FIELD_LABELS[tool]}</strong> field for <strong>{draft.recipients.find((r) => r.id === activeRid)?.name || "this recipient"}</strong>. <button className="ml-2 underline" onClick={() => setTool(null)}>Cancel</button></div>}
           <PdfPages url={doc.pdfUrl} overlay={(page) => (

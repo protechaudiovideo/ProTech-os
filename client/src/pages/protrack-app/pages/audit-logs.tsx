@@ -243,7 +243,7 @@ export default function AuditLogsPage() {
 
   if (user?.role !== "admin") {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+      <div className="min-h-dvh bg-background flex items-center justify-center p-4">
         <Card className="max-w-md w-full">
           <CardContent className="pt-6 text-center">
             <ShieldAlert className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
@@ -297,7 +297,7 @@ export default function AuditLogsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-dvh bg-background">
 
       <main className="container mx-auto px-4 py-6 max-w-3xl">
         <PageHeader

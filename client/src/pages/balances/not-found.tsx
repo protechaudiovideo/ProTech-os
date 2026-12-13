@@ -4,7 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-[50vh] w-full items-center justify-center p-4">
+    <div className="flex min-h-[50dvh] w-full items-center justify-center p-4">
       <Card className="mx-4 w-full max-w-md">
         <CardContent className="pt-6">
           <div className="mb-4 flex gap-2">

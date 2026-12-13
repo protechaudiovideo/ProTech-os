@@ -19,7 +19,7 @@ export default function Settings() {
   });
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-dvh bg-background">
 
       <main className="container mx-auto px-4 py-6 max-w-2xl">
         <div className="mb-6">

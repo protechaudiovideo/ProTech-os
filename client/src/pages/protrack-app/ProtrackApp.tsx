@@ -22,7 +22,7 @@ const NotFound = lazy(() => import("@/pages/protrack-app/pages/not-found"));
 
 function PageLoader() {
   return (
-    <div className="min-h-[60vh] bg-background flex items-center justify-center">
+    <div className="min-h-[60dvh] bg-background flex items-center justify-center">
       <div className="flex flex-col items-center gap-4">
         <div className="h-12 w-12 rounded-md flex items-center justify-center animate-pulse" style={{ backgroundColor: '#63C9FF' }}>
           <svg
@@ -56,7 +56,7 @@ function Router() {
   if (!isAuthenticated) {
     // ProTech OS: people sign in to ProTech OS (D-07); the shell only shows ProTrack to people with access.
     return (
-      <div className="min-h-[60vh] flex items-center justify-center p-4">
+      <div className="min-h-[60dvh] flex items-center justify-center p-4">
         <p className="text-muted-foreground" data-testid="text-protrack-no-access">ProTrack could not load your account. Reload the page or sign in again.</p>
       </div>
     );

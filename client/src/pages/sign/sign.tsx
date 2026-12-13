@@ -131,7 +131,7 @@ export default function SignPage() {
         })} />
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto max-w-5xl space-y-3 px-5 py-4">
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="font-medium" data-testid="text-progress">{required.length - missing.length} of {required.length} required fields complete</span>

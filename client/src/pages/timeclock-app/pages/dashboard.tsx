@@ -98,14 +98,14 @@ export default function Dashboard({ user }: DashboardProps) {
 
   if (activeLoading || projectsLoading) {
     return (
-      <div className="p-6 flex items-center justify-center min-h-[60vh]">
+      <div className="p-6 flex items-center justify-center min-h-[60dvh]">
         <Skeleton className="h-[400px] w-full max-w-md" />
       </div>
     );
   }
 
   return (
-    <div className="p-3 md:p-6 flex flex-col items-center md:justify-center md:min-h-[60vh]">
+    <div className="p-3 md:p-6 flex flex-col items-center md:justify-center md:min-h-[60dvh]">
       {/* ProTech OS (D-41): the app's "Welcome back" greeting was removed; the shell shows who is signed in.
           UI-022: the clock-in card has the shared page title like every other page. */}
       <PageHeader

@@ -309,7 +309,7 @@ export function CameraCapture({ packageId, onPhotoAdded, variant = "default", ph
               Tap a photo to add it to this package.
             </DialogDescription>
           </DialogHeader>
-          <div className="max-h-[60vh] overflow-y-auto">
+          <div className="max-h-[60dvh] overflow-y-auto">
             {loadingUnassigned ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -434,7 +434,7 @@ export function PhotoGallery({ packageId, photos, onPhotoDeleted }: PhotoGallery
             <img
               src={photoSrc(selectedPhoto)}
               alt="Package photo"
-              className="w-full h-auto max-h-[80vh] object-contain"
+              className="w-full h-auto max-h-[80dvh] object-contain"
             />
           )}
         </DialogContent>
