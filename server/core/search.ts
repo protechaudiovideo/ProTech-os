@@ -53,10 +53,12 @@ const SOURCES: Source[] = [
   },
   {
     type: 'package', label: 'Packages', module: 'protrack',
-    run: async (db, like) => (await rows(db, sql`select id, coalesce(nullif(name, ''), description, 'Package') as name, tracking_number, po_number, status, carrier
+    run: async (db, like) => (await rows(db, sql`select id, coalesce(nullif(name, ''), description, 'Package') as name, tracking_number, po_number, status, carrier, is_return
       from protrack.packages where tracking_number ilike ${like} or coalesce(po_number, '') ilike ${like} or coalesce(name, '') ilike ${like}
       order by coalesce(is_archived, false), created_at desc limit ${PER_GROUP}`))
-      .map((r) => ({ id: String(r.id), title: String(r.name), subtitle: join(r.po_number, `${String(r.carrier ?? '').toUpperCase()} ${r.tracking_number}`.trim()), url: `/protrack?q=${encodeURIComponent(String(r.tracking_number || r.po_number || ''))}` })),
+      .map((r) => ({ id: String(r.id), title: String(r.name), subtitle: join(r.is_return ? 'Return' : null, r.po_number, `${String(r.carrier ?? '').toUpperCase()} ${r.tracking_number}`.trim()),
+        // Returns going back to a vendor live on ProTrack → Returns, not in the receiving list (TRK-119).
+        url: r.is_return ? '/protrack/returns' : `/protrack?q=${encodeURIComponent(String(r.tracking_number || r.po_number || ''))}` })),
   },
   {
     type: 'inventory', label: 'Inventory', module: 'inventory',

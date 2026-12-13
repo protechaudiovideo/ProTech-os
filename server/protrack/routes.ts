@@ -16,7 +16,7 @@
 //    per-process key, ./projects-link.ts); it is not reachable from outside.
 import type { Express, Request, RequestHandler } from "express4";
 import { type Server } from "http";
-import { eq, lt } from "drizzle-orm";
+import { eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { formatEastern } from "@shared/protrack/eastern";
 import { carrierEnum, gmailOauthStates, type AuditAction, type Package } from "@shared/schema/protrack";
@@ -385,6 +385,58 @@ export async function registerRoutes(
       }
       console.error("Error creating package:", (error as Error)?.message);
       res.status(500).json({ message: "Failed to create package" });
+    }
+  });
+
+  // ProTech OS (Ben, Dec 13): returns going back to vendors have their own tab instead of the receiving feed. Each
+  // carries what the purchase return says (item, vendor, RMA, refund status, never an amount); only people with
+  // Purchasing view get the link to open it.
+  app.get('/api/packages/returns', isAuthenticated, async (req: any, res) => {
+    try {
+      const pkgs = await storage.getReturnPackages();
+      const ids = pkgs.map((p) => p.id);
+      const rows = ids.length ? (await db.execute(sql`
+        select id, package_id, item_name, quantity, vendor, rma_number, status, order_id, shipped_at, delivered_at, refund_checked_at
+        from purchasing.returns where package_id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+        order by created_at desc`)).rows as Array<Record<string, any>> : [];
+      const principal = req.principal as { access?: Record<string, string>; isAdmin?: boolean } | undefined;
+      const canOpenReturn = !!principal && (principal.isAdmin || ['view', 'edit', 'manage'].includes(principal.access?.purchasing ?? 'none'));
+      res.json({
+        canOpenReturn,
+        canEdit: !!principal && ['edit', 'manage'].includes(principal.access?.protrack ?? 'none'),
+        packages: pkgs.map((pkg) => {
+          const r = rows.find((x) => x.package_id === pkg.id);
+          const since = r?.shipped_at ?? pkg.createdAt;
+          return {
+            ...pkg,
+            purchaseReturn: r ? {
+              id: r.id, itemName: r.item_name, quantity: r.quantity, vendor: r.vendor, rmaNumber: r.rma_number, status: r.status, orderId: r.order_id,
+              shippedAt: r.shipped_at, deliveredAt: r.delivered_at, refundChecked: !!r.refund_checked_at,
+            } : null,
+            daysSinceDropOff: since ? Math.max(0, Math.floor((Date.now() - new Date(since).getTime()) / 86_400_000)) : null,
+          };
+        }),
+      });
+    } catch (error) {
+      console.error("Error fetching return packages:", (error as Error)?.message);
+      res.status(500).json({ message: "Failed to fetch return packages" });
+    }
+  });
+
+  // "This is a return" (or not) on a package, by hand: it moves between the receiving feed and the Returns tab.
+  app.post('/api/packages/:id/return', isAuthenticated, async (req: any, res) => {
+    try {
+      const body = z.object({ isReturn: z.boolean() }).parse(req.body ?? {});
+      const pkg = await storage.getPackage(req.params.id);
+      if (!pkg) return res.status(404).json({ message: "Package not found" });
+      if (pkg.isReturn === body.isReturn) return res.json(pkg);
+      const updated = await storage.updatePackage(pkg.id, { isReturn: body.isReturn });
+      await logAudit(req.user.id, 'update', 'package', pkg.id, body.isReturn ? `Marked as a return: ${pkg.trackingNumber}` : `No longer a return: ${pkg.trackingNumber}`, getClientIp(req));
+      res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ message: "Say whether it is a return" });
+      console.error("Error marking a return:", (error as Error)?.message);
+      res.status(500).json({ message: "Failed to update the package" });
     }
   });
 
@@ -880,7 +932,8 @@ export async function registerRoutes(
   app.post('/api/packages/refresh-all', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.id;
-      const packages = await storage.getPackages();
+      // Returns going back to a vendor are refreshed too (ProTech OS, Ben Dec 13).
+      const packages = await storage.getPackages({ includeReturns: true });
       // Exclude archived and processed packages - processed packages should retain their status
       const activePackages = packages.filter(p => !p.isArchived && p.status !== 'processed' && p.status !== 'canceled');
 

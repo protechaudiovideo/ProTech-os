@@ -63,6 +63,7 @@ import {
   CalendarIcon,
   FileText,
   RotateCcw,
+  Undo2,
   Ban
 } from "lucide-react";
 import { Calendar } from "@/pages/protrack-app/components/ui/calendar";
@@ -462,6 +463,20 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
         description: "Failed to update package.",
         variant: "destructive",
       });
+    },
+  });
+
+  const returnMutation = useMutation({
+    mutationFn: async (isReturn: boolean) => {
+      await apiRequest("POST", `/api/packages/${pkg.id}/return`, { isReturn });
+    },
+    onSuccess: (_d, isReturn) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      toast({ title: isReturn ? "Moved to Returns" : "Back in Packages" });
+      onClose();
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update package.", variant: "destructive" });
     },
   });
 
@@ -1277,6 +1292,25 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
           </Button>
         </div>
       )}
+
+      {/* ProTech OS (Ben, Dec 13): a package going back to a vendor belongs on the Returns tab, not in receiving. */}
+      <div className="border-t border-border pt-4">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={(e) => {
+            e.stopPropagation();
+            returnMutation.mutate(!pkg.isReturn);
+          }}
+          disabled={returnMutation.isPending}
+          data-testid="button-toggle-return"
+          className="w-full gap-1.5"
+        >
+          <Undo2 className="h-4 w-4" />
+          {pkg.isReturn ? 'Not a return: back to Packages' : 'This is a return'}
+        </Button>
+      </div>
 
       {/* Location Selection Dialog */}
       <AlertDialog open={showLocationDialog} onOpenChange={setShowLocationDialog}>

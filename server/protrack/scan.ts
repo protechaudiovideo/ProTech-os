@@ -744,7 +744,8 @@ export async function runEmailScan(user: User, opts: { refresh?: boolean; deadli
  * canceled; delivered ones only get lastUpdated. Stops at `deadline` (the rest wait for the next run).
  */
 export async function refreshActivePackages(actorUserId: string, deadline = Number.POSITIVE_INFINITY): Promise<number> {
-  const allPackages = await storage.getPackages();
+  // Returns going back to a vendor are followed too (their delivery updates the purchase return).
+  const allPackages = await storage.getPackages({ includeReturns: true });
   // Canceled and processed packages are terminal workflow states and must
   // never be overwritten by a carrier response.
   const nonArchivedPackages = allPackages.filter(shouldRefreshStoredPackage);
