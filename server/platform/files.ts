@@ -23,6 +23,22 @@ export interface FileStorage {
   delete(key: string): Promise<void>;
   /** Whether a key is stored, without downloading it (optional: falls back to get()). */
   exists?(key: string): Promise<boolean>;
+  /** Size of a stored object without downloading it; null when it is not stored (optional: falls back to get()). */
+  size?(key: string): Promise<number | null>;
+  /**
+   * Blob only: a short-lived token the browser uses to send one object straight to private storage under `key`
+   * (Vercel requests stop at about 4.5 MB, so bigger files never pass through the server).
+   */
+  grantUpload?(key: string, opts: { maxBytes: number; validForMs: number }): Promise<string>;
+  /** Blob only: a short-lived URL that reads one private object directly (for files too big to pass through). */
+  signedReadUrl?(key: string, validForMs: number): Promise<string>;
+}
+
+/** Size of a stored object (uses size() when the storage has it). */
+export async function storedSize(s: FileStorage, key: string): Promise<number | null> {
+  if (s.size) return s.size(key);
+  const data = await s.get(key);
+  return data ? data.length : null;
 }
 
 /** Whether a key is stored (uses exists() when the storage has it). */
@@ -72,6 +88,30 @@ export function getStorage(): FileStorage {
           throw err;
         }
       },
+      async size(key) {
+        const { head, BlobNotFoundError } = await import('@vercel/blob');
+        try {
+          return (await head(key, { token })).size;
+        } catch (err) {
+          if (err instanceof BlobNotFoundError) return null;
+          throw err;
+        }
+      },
+      // Files (docs/features/files.md): big files go from the browser straight to private Blob with a token that
+      // allows one pathname, one size limit and a short time; downloads of big files get a signed URL that expires.
+      async grantUpload(key, opts) {
+        const { generateClientTokenFromReadWriteToken } = await import('@vercel/blob/client');
+        return generateClientTokenFromReadWriteToken({
+          token, pathname: key, maximumSizeInBytes: opts.maxBytes, validUntil: Date.now() + opts.validForMs,
+          addRandomSuffix: false, allowOverwrite: false,
+        });
+      },
+      async signedReadUrl(key, validForMs) {
+        const { issueSignedToken, presignUrl } = await import('@vercel/blob');
+        const validUntil = Date.now() + validForMs;
+        const signed = await issueSignedToken({ token, pathname: key, operations: ['get'], validUntil });
+        return (await presignUrl(signed, { access: 'private', operation: 'get', pathname: key, validUntil, useCache: false })).presignedUrl;
+      },
     };
   } else {
     if (env().VERCEL_ENV) throw new Error('BLOB_READ_WRITE_TOKEN must be set on Vercel.');
@@ -102,6 +142,14 @@ export function getStorage(): FileStorage {
           return (await stat(full(key))).isFile();
         } catch {
           return false;
+        }
+      },
+      async size(key) {
+        try {
+          const s = await stat(full(key));
+          return s.isFile() ? s.size : null;
+        } catch {
+          return null;
         }
       },
     };

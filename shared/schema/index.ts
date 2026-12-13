@@ -18,3 +18,4 @@ export * from './dtools-move';
 export * from './automations';
 export * from './client-portal';
 export * from './accounting';
+export * from './drive';
