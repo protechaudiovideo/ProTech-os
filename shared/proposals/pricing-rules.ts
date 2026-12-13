@@ -257,3 +257,26 @@ export function checkPricingRules(c: QuoteContent, rules: PricingRules, ctx: { t
 export function minimumExpiry(rules: PricingRules, today: string): string {
   return addDays(today, rules.proposalPricing.minValidityDays);
 }
+
+/**
+ * Client portal (CLP-021): after the client ticks optional items on or off, the lines the pricing rules made
+ * (invisible labor, PM, mobilization) are re-priced the same way applyPricingRules prices them, in place (same ids).
+ * Nothing is added or removed: a proposal the rules were never applied to keeps no rule lines.
+ */
+export function repriceRuleLines(input: QuoteContent, rules: PricingRules): QuoteContent {
+  const c: QuoteContent = structuredClone(input);
+  const pp = rules.proposalPricing;
+  const ruleLine = (key: string) => c.lines.find((l) => l.ruleKey === key);
+  const without = (keys: string[]) => ({ ...c, lines: c.lines.filter((l) => !keys.includes(l.ruleKey)) });
+  const invisible = ruleLine('invisible_labor');
+  if (invisible) {
+    const hundredths = pctOf(calculateQuote(without(['pm', 'mobilization', 'invisible_labor'])).laborHundredths, pp.invisibleLaborPercent);
+    invisible.quantity = Math.max(hundredths, 1) / 100;
+  }
+  const base = calculateQuote(without(['pm', 'mobilization']));
+  const pm = ruleLine('pm');
+  if (pm) pm.priceCents = pctOf(base.equipmentCents + base.laborCents, pp.pmPercent);
+  const mob = ruleLine('mobilization');
+  if (mob) mob.priceCents = pctOf(base.laborCents, pp.mobilizationPercent);
+  return c;
+}

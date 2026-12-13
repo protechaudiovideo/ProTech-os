@@ -138,7 +138,7 @@ function onlinePaymentsOn(ctx: AppContext, switchedOn: boolean): boolean {
 }
 
 /** Starts (or reopens) the client's signature on a shared proposal. Returns the private Sign page to open. */
-export async function requestSignature(db: Db, req: Request, customerId: string, publicationId: string): Promise<{ signUrl: string | null; accepted: boolean }> {
+export async function requestSignature(db: Db, req: Request, customerId: string, publicationId: string, opts: { signerName?: string } = {}): Promise<{ signUrl: string | null; accepted: boolean }> {
   const { ctx, tenantId } = await os();
   await syncSignatures({ customerId }).catch(() => 0);
   const [r] = await sharedRows(ctx, tenantId, customerId, publicationId);
@@ -147,8 +147,12 @@ export async function requestSignature(db: Db, req: Request, customerId: string,
   if (s.state === 'accepted') return { signUrl: null, accepted: true };
   if (!s.canSign) throw conflict(s.reason ?? 'This proposal cannot be signed.', 'cannot_sign');
 
+  const named = opts.signerName?.trim().replace(/\s+/g, ' ').slice(0, 200) || null;
   const existing = await ctx.db.prepare("SELECT * FROM signature_requests WHERE tenant_id = ? AND publication_id = ? AND status IN ('waiting','signed') LIMIT 1").get(tenantId, r.id) as Row | undefined;
-  if (existing) {
+  // The client portal lets the client type who signs: a different name means a fresh signing document.
+  if (existing && existing.status === 'waiting' && named && named !== String(existing.signer_name)) {
+    await ctx.db.prepare("UPDATE signature_requests SET status = 'stale' WHERE id = ?").run(String(existing.id));
+  } else if (existing) {
     const url = await db.transaction(async (c) => {
       const [d] = await c.select().from(signDocuments).where(eq(signDocuments.id, String(existing.sign_document_id))).for('update');
       if (!d || !['Sent', 'Viewed'].includes(d.status) || (d.expiresAt && d.expiresAt.getTime() <= Date.now())) return null;
@@ -162,7 +166,7 @@ export async function requestSignature(db: Db, req: Request, customerId: string,
 
   const document = JSON.parse(r.document) as CustomerDocument;
   const [customer] = await db.select().from(customers).where(eq(customers.id, customerId));
-  const signerName = (r.contact || customer?.displayName || r.client_name).trim().slice(0, 200);
+  const signerName = named ?? (r.contact || customer?.displayName || r.client_name).trim().slice(0, 200);
   const email = customer?.email?.trim().toLowerCase() || '';
   const { bytes, pageCount } = await proposalPdf(document);
   const key = await storeFile(bytes);
@@ -253,7 +257,7 @@ function canReplaceLink(p: CorePrincipal): boolean {
  * customer's page, and returns the page link to copy when one is made. Refused while a pricing rule that must
  * hold for clients (validity, discount, one recommended plan, one extra-parts line) is not met.
  */
-export async function shareProposal(db: Db, req: Request, p: CorePrincipal, quoteId: string, opts: { newLink: boolean }) {
+export async function shareProposal(db: Db, req: Request, p: CorePrincipal, quoteId: string, opts: { newLink: boolean; customerLink?: boolean }) {
   const { ctx, tenantId } = await os();
   const principal = fieldlinePrincipal(p, tenantId);
   const quote = await getQuote(ctx.db, tenantId, quoteId);
@@ -280,9 +284,13 @@ export async function shareProposal(db: Db, req: Request, p: CorePrincipal, quot
   const now = new Date().toISOString();
   const first = await ctx.db.prepare("UPDATE publications SET shared_at = ?, shared_by = ? WHERE tenant_id = ? AND id = ? AND shared_at IS NULL").run(now, p.name, tenantId, pubId);
   if (first.changes) {
-    await addTimeline(db, { customerId, kind: 'proposal', module: 'proposals', sourceRef: `shared:${pubId}`, title: `Proposal ${quote.number} v${quote.version} shared on the customer's page`, body: `Shared by ${p.name}. Nothing was emailed.`, actorUserId: p.userId });
+    await addTimeline(db, opts.customerLink === false
+      ? { customerId, kind: 'proposal', module: 'proposals', sourceRef: `shared:${pubId}`, title: `Proposal ${quote.number} v${quote.version} put on the client portal`, body: `By ${p.name}.`, actorUserId: p.userId }
+      : { customerId, kind: 'proposal', module: 'proposals', sourceRef: `shared:${pubId}`, title: `Proposal ${quote.number} v${quote.version} shared on the customer's page`, body: `Shared by ${p.name}. Nothing was emailed.`, actorUserId: p.userId });
   }
 
+  // The client portal (server/proposals/portal) sends its own per-job link and does not make a customer link.
+  if (opts.customerLink === false) return { publicationId: pubId, customerId, linkUrl: null, linkActive: await hasActiveCustomerLink(db, customerId), revision: published.revision };
   const active = await hasActiveCustomerLink(db, customerId);
   let url: string | null = null;
   if (!active || opts.newLink) {

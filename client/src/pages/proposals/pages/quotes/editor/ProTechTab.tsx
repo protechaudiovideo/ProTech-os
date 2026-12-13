@@ -17,6 +17,7 @@ import { WORKSPACE_KEY } from '../../../lib/workspace';
 import { publicationsKey } from '../../../components/proposal/api';
 import { osFetch, type HandoffView, type RulesView, type SharingView } from '../../../lib/osApi';
 import { contentOfDraft, type Draft } from './useQuoteDraft';
+import { SendToClientCard } from '../../../components/protech/SendToClientCard';
 import '../../../components/protech/protech-os.css';
 
 type Crew = 'standard' | 'with_alman';
@@ -192,6 +193,8 @@ export function ProTechTab({ quote, draft, dirty, ws, opportunity, project }: { 
           </p>
         )}
       </section>
+
+      <SendToClientCard quote={quote} disabled={dirty || blocking.length > 0} />
 
       {project && (
         <section className="card card-pad stack" aria-labelledby="os-handoff-h">

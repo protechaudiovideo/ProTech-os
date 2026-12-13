@@ -253,6 +253,13 @@
       "when": 1797181908926,
       "tag": "0035_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797182963556,
+      "tag": "0036_client_portal",
+      "breakpoints": true
     }
   ]
 }

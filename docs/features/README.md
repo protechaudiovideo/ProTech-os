@@ -32,6 +32,7 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | D-Tools move-out (D-43) | [dtools-move.md](dtools-move.md) | DTM | 32 | 1 | 0 |
 | Automations: proposal accepted → job set up, order approved → GrokBot, timing reminders, labor hours (Ben, Dec 13) | [automations.md](automations.md) | AUT | 29 | – | 0 |
 | Payments and invoicing: invoices issued by ProTech OS, card and ACH through Stripe, the payments ledger, progress invoicing | [payments.md](payments.md) | PAY | 46 | – | 0 |
-| **Total** | | | **1,477** | | **122** |
+| Client portal: send, accept, sign and pay proposals and change orders | [client-portal.md](client-portal.md) | CLP | 36 | – | 0 |
+| **Total** | | | **1,513** | | **122** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.

@@ -1,0 +1,302 @@
+// Proposals through the client portal (CLP-010..028):
+//  - "Send to client": presents the proposal (Share with the client, FLD-116), puts it on the job's portal, and
+//    emails / texts the client a short message with the link (held unless switched on), or the person copies it.
+//  - The client's page: the fixed copy, optional items and alternates they can tick (the total follows), the service
+//    plan, then Accept → sign (ProTech Sign's own signing, inline) → pay the deposit (P1's invoice pay link).
+//  - Choices that differ from what was presented become a new presented copy of the same proposal (the client's
+//    choices), so the accepted snapshot is exactly what they accepted and the contract total follows (FLD-119/120).
+import type { Request } from 'express';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { applyChoices, ChoiceError, choicesView, priceChoices, sameChoices, type ClientChoices } from '@shared/proposals/client-choices';
+import type { CustomerDocument } from '@shared/proposals/document';
+import { clientSends, contacts, customers, invoiceMilestones, type ClientDocument } from '@shared/schema';
+import type { Principal as CorePrincipal } from '../../access/permissions';
+import { getDb, type Db } from '../../db';
+import { badRequest, conflict, notFound } from '../../lib/http';
+import { getBusinessRules } from '../../rules/store';
+import { localDate } from '../../lifecycle/store';
+import { invoicePayUrl, issueInvoice } from '../../money/invoices-api';
+import { getAcceptedPaymentSchedule, onProposalAccepted } from '../os/accepted';
+import { ensureJobForQuote } from '../os/actions';
+import { requestSignature, sharedProposalDetail, shareProposal } from '../os/client-link';
+import { os, systemPrincipal } from '../os/context';
+import { liveDocument, publish } from '../services/publications';
+import { contentOf, getQuote, getTenant } from '../services/repo';
+import { executeMutation } from '../services/workspace';
+import type { AppContext, Principal } from '../context';
+import { documentStatus, findDocument, notifyStep, recordView, timeline, updateDocument, upsertDocument } from './documents';
+import { firstName, recordCopiedLink, sendEmail, sendText } from './outbound';
+import { fillMessage, getPortalSettings } from './settings';
+import { portalFor, portalUrl } from './tokens';
+import type { ClientPortal } from '@shared/schema';
+
+type Row = Record<string, unknown>;
+const money = (c: number) => (c / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+
+async function run(ctx: AppContext, principal: Principal, command: Record<string, unknown>) {
+  const t = await getTenant(ctx.db, principal.tenantId);
+  return (await executeMutation(ctx, principal, { command, revision: Number(t.revision) })).selectedId;
+}
+
+/** Who the proposal can go to: the customer's own email and mobile, and each contact's. */
+export async function recipientsFor(db: Db, customerId: string | null) {
+  if (!customerId) return [];
+  const [c] = await db.select().from(customers).where(eq(customers.id, customerId));
+  const people = await db.select().from(contacts).where(eq(contacts.customerId, customerId)).orderBy(asc(contacts.createdAt));
+  const out: Array<{ name: string; email: string | null; phone: string | null; primary: boolean }> = [];
+  if (c) out.push({ name: c.displayName, email: c.email ?? null, phone: c.mobile ?? c.phone ?? null, primary: true });
+  for (const p of people) {
+    if (out.some((o) => (p.email && o.email?.toLowerCase() === p.email.toLowerCase()) && (!p.mobile && !p.phone))) continue;
+    out.push({ name: p.name, email: p.email ?? null, phone: p.mobile ?? p.phone ?? null, primary: p.isPrimary });
+  }
+  return out;
+}
+
+interface QuoteRef { quoteId: string; number: string; version: number; title: string; customerId: string | null; contact: string; clientName: string }
+
+async function quoteRef(quoteId: string): Promise<QuoteRef> {
+  const { ctx, tenantId } = await os();
+  const q = await getQuote(ctx.db, tenantId, quoteId);
+  if (!q) throw notFound('Proposal not found.');
+  const r = await ctx.db.prepare('SELECT o.name AS opp, c.customer_id, c.contact, c.name AS client_name FROM opportunities o JOIN clients c ON c.id = o.client_id WHERE o.tenant_id = ? AND o.id = ?').get(tenantId, q.opportunityId) as Row | undefined;
+  return { quoteId, number: q.number, version: q.version, title: q.title || String(r?.opp ?? 'Proposal'), customerId: (r?.customer_id as string | null) ?? null, contact: String(r?.contact ?? ''), clientName: String(r?.client_name ?? '') };
+}
+
+const proposalTitle = (q: QuoteRef) => `Proposal ${q.number} v${q.version}: ${q.title}`;
+
+export interface SendInput { message?: string; emails: string[]; phones: string[] }
+
+/**
+ * "Send to client" (and "Copy link", which sends nothing): presents and shares the proposal, puts it on the job's
+ * portal, and emails / texts the link. Each email or text is sent, or held with the reason.
+ */
+export async function sendProposal(db: Db, req: Request, p: CorePrincipal, quoteId: string, input: SendInput & { mode: 'send' | 'link' }) {
+  const shared = await shareProposal(db, req, p, quoteId, { newLink: false, customerLink: false });
+  const { coreProjectId: jobId } = await ensureJobForQuote(db, p, quoteId);
+  const { token } = await portalFor(db, jobId, shared.customerId, p.userId);
+  const url = portalUrl(token, req, `/proposals/${shared.publicationId}`);
+  const q = await quoteRef(quoteId);
+  let doc = await upsertDocument(db, { kind: 'proposal', refId: quoteId, jobId, customerId: shared.customerId, title: proposalTitle(q) });
+  const settings = await getPortalSettings(db);
+  const now = new Date();
+  if (input.mode === 'link') {
+    await recordCopiedLink(db, doc, p.userId);
+    doc = await updateDocument(db, doc.id, { firstSentAt: doc.firstSentAt ?? now, lastSentAt: now, sentById: p.userId });
+    return { url, sends: [], document: documentStatus(doc) };
+  }
+  if (!input.emails.length && !input.phones.length) throw badRequest('Choose at least one email address or mobile number.');
+  const name = firstName(q.contact || q.clientName);
+  const message = fillMessage(input.message?.trim() || settings.proposalMessage, { firstName: name, name: q.contact || q.clientName, title: q.title, number: q.number });
+  const sends = [];
+  const stamp = now.getTime().toString(36);
+  for (const to of input.emails) {
+    sends.push(await sendEmail(db, settings, doc, { to, subject: `Your proposal from ProTech Audio & Video: ${q.title}`, message, url, buttonLabel: 'View your proposal', sentById: p.userId, idempotencyKey: `client-proposal-${doc.id}-${stamp}-${to}` }));
+  }
+  for (const to of input.phones) {
+    sends.push(await sendText(db, settings, doc, { to, body: `${name ? `Hi ${name}, y` : 'Y'}our proposal from ProTech Audio & Video is ready: ${url}`, sentById: p.userId, dedupeKey: `${doc.id}:${stamp}:${to}` }));
+  }
+  const delivered = sends.some((s) => s.status === 'sent' || s.status === 'queued');
+  doc = await updateDocument(db, doc.id, { firstSentAt: doc.firstSentAt ?? now, lastSentAt: now, sentById: p.userId });
+  const summary = sends.map((s) => `${s.channel === 'email' ? 'email' : 'text'} to ${s.recipient}: ${s.status}${s.status === 'held' || s.status === 'failed' || s.status === 'skipped' ? ` (${s.detail})` : ''}`).join('; ');
+  await timeline(db, doc, `sent:${stamp}`, `${proposalTitle(q)} ${delivered ? 'sent to the client' : 'ready to send (held)'}`, summary, p.userId);
+  return { url, sends: sends.map(sendView), document: documentStatus(doc) };
+}
+
+export const sendView = (s: { id: string; channel: string; recipient: string | null; status: string; detail: string | null; reminder: boolean; createdAt: Date }) => ({
+  id: s.id, channel: s.channel, recipient: s.recipient, status: s.status, detail: s.detail, reminder: s.reminder, createdAt: s.createdAt.toISOString(),
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The client's proposal page
+// ---------------------------------------------------------------------------------------------------------------
+
+/** The proposal document behind a publication, only when it belongs to this portal's job. */
+async function documentForPublication(db: Db, portal: ClientPortal, publicationId: string): Promise<{ doc: ClientDocument; quoteId: string }> {
+  const { ctx, tenantId } = await os();
+  const pub = await ctx.db.prepare('SELECT quote_id FROM publications WHERE tenant_id = ? AND id = ? AND shared_at IS NOT NULL').get(tenantId, publicationId) as Row | undefined;
+  const doc = pub ? await findDocument(db, 'proposal', String(pub.quote_id)) : null;
+  if (!doc || doc.jobId !== portal.jobId || !doc.customerId) throw notFound('This proposal is not on your page.');
+  return { doc, quoteId: String(pub!.quote_id) };
+}
+
+/** The newest copy of the same proposal shown to the client, when it is not this one. */
+async function newerCopy(quoteId: string, publicationId: string): Promise<string | null> {
+  const { ctx, tenantId } = await os();
+  const r = await ctx.db.prepare('SELECT id FROM publications WHERE tenant_id = ? AND quote_id = ? AND shared_at IS NOT NULL ORDER BY shared_at DESC, created_at DESC LIMIT 1').get(tenantId, quoteId) as Row | undefined;
+  return r && String(r.id) !== publicationId ? String(r.id) : null;
+}
+
+export async function portalProposal(db: Db, portal: ClientPortal, publicationId: string) {
+  const { ctx, tenantId } = await os();
+  const { doc, quoteId } = await documentForPublication(db, portal, publicationId);
+  const detail = await sharedProposalDetail(db, doc.customerId!, publicationId);
+  const quote = await getQuote(ctx.db, tenantId, quoteId);
+  const choices = detail.canSign && quote ? choicesView(contentOf(quote)) : null;
+  const fresh = (await findDocument(db, 'proposal', quoteId))!;
+  return {
+    ...detail,
+    supersededBy: detail.state === 'accepted' ? null : await newerCopy(quoteId, publicationId),
+    choices,
+    deposit: detail.deposit ? { label: detail.deposit.label, amountCents: detail.deposit.amountCents, due: detail.deposit.due, instructions: detail.deposit.instructions } : null,
+    payment: detail.state === 'accepted' ? await depositState(db, fresh) : null,
+  };
+}
+
+async function depositState(db: Db, d: ClientDocument) {
+  return { invoiceId: d.invoiceId, paid: !!d.paidAt, paidAt: d.paidAt?.toISOString() ?? null };
+}
+
+export async function viewProposal(db: Db, portal: ClientPortal, publicationId: string, staff: boolean) {
+  const { doc } = await documentForPublication(db, portal, publicationId);
+  await recordView(db, doc, { staff });
+}
+
+function checkChoices(input: unknown): ClientChoices {
+  const c = input as ClientChoices;
+  if (!c || !Array.isArray(c.options) || c.options.length > 400 || c.options.some((k) => typeof k !== 'string' || !/^o\d{1,4}$/.test(k))) throw badRequest('Those choices are not valid.');
+  if (c.plan !== null && (typeof c.plan !== 'string' || !/^p\d{1,3}$/.test(c.plan))) throw badRequest('That service plan is not valid.');
+  return { options: [...new Set(c.options)], plan: c.plan };
+}
+
+/** Totals and payment schedule for the client's ticks, as they tick. */
+export async function priceProposal(db: Db, portal: ClientPortal, publicationId: string, raw: unknown) {
+  const { ctx, tenantId } = await os();
+  const { doc, quoteId } = await documentForPublication(db, portal, publicationId);
+  const detail = await sharedProposalDetail(db, doc.customerId!, publicationId);
+  if (!detail.canSign) throw conflict(detail.reason ?? 'This proposal can no longer change.', 'cannot_change');
+  const quote = (await getQuote(ctx.db, tenantId, quoteId))!;
+  try {
+    return priceChoices(contentOf(quote), checkChoices(raw), await getBusinessRules(db));
+  } catch (e) {
+    if (e instanceof ChoiceError) throw badRequest(e.message, 'invalid_choice');
+    throw e;
+  }
+}
+
+/**
+ * The client's choices become the presented copy: the proposal is reopened, its options and plan set as chosen
+ * (rule lines re-priced), presented again and shown on the portal. Returns the new copy's id.
+ */
+async function applyClientChoices(db: Db, d: ClientDocument, quoteId: string, choices: ClientChoices): Promise<string> {
+  const { ctx, tenantId } = await os();
+  const principal = systemPrincipal(tenantId, 'Client choices');
+  const quote = (await getQuote(ctx.db, tenantId, quoteId))!;
+  const next = applyChoices(contentOf(quote), choices, await getBusinessRules(db));
+  await run(ctx, principal, { type: 'quote.transition', quoteId, to: 'open' });
+  await run(ctx, principal, { type: 'quote.save', quoteId, patch: { lines: next.lines, supportPlans: next.supportPlans } });
+  const saved = (await getQuote(ctx.db, tenantId, quoteId))!;
+  const live = await liveDocument(ctx, tenantId, saved);
+  const published = await publish(ctx, principal, { quoteId, expectedFingerprint: live.fingerprint, action: 'present' });
+  const id = published.publication.id;
+  await ctx.db.prepare('UPDATE publications SET shared_at = ?, shared_by = ? WHERE tenant_id = ? AND id = ? AND shared_at IS NULL').run(new Date().toISOString(), 'Client choices', tenantId, id);
+  const picked = live.document.options.length;
+  await timeline(db, d, `choices:${id}`, `The client chose their options on ${d.title}`, `New total ${money(live.document.totals.totalCents)}${picked ? `; ${picked} option${picked === 1 ? '' : 's'} left out` : ''}.`);
+  return id;
+}
+
+/**
+ * "Accept and sign": applies the client's choices when they changed anything, then opens ProTech Sign's signature for
+ * that exact copy (signed by the name the client typed). The client signs inline with Sign's own endpoint.
+ */
+export async function acceptProposal(db: Db, req: Request, portal: ClientPortal, publicationId: string, input: { choices?: unknown; signerName: string }) {
+  const { ctx, tenantId } = await os();
+  const { doc, quoteId } = await documentForPublication(db, portal, publicationId);
+  const detail = await sharedProposalDetail(db, doc.customerId!, publicationId);
+  if (detail.state === 'accepted') return { publicationId, signToken: null, accepted: true };
+  if (!detail.canSign) throw conflict(detail.reason ?? 'This proposal cannot be accepted.', 'cannot_sign');
+  const quote = (await getQuote(ctx.db, tenantId, quoteId))!;
+  let target = publicationId;
+  if (input.choices !== undefined) {
+    const wanted = checkChoices(input.choices);
+    if (!sameChoices(choicesView(contentOf(quote)).current, wanted)) {
+      try {
+        target = await applyClientChoices(db, doc, quoteId, wanted);
+      } catch (e) {
+        if (e instanceof ChoiceError) throw badRequest(e.message, 'invalid_choice');
+        throw e;
+      }
+    }
+  }
+  const signed = await requestSignature(db, req, doc.customerId!, target, { signerName: input.signerName });
+  if (signed.accepted || !signed.signUrl) return { publicationId: target, signToken: null, accepted: true };
+  return { publicationId: target, signToken: signed.signUrl.slice('/sign/'.length), accepted: false };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The deposit (P1's invoice and pay page)
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * The deposit invoice for an accepted proposal: the job's first invoicing milestone (MNY-010, made from the accepted
+ * schedule), issued once (source key "milestone:<id>", the same key milestone invoicing uses) and its pay link.
+ */
+export async function ensureDepositInvoice(db: Db, d: ClientDocument): Promise<{ invoiceId: string; payUrl: string }> {
+  if (d.invoiceId) return { invoiceId: d.invoiceId, payUrl: await invoicePayUrl(db, d.invoiceId) };
+  const [m] = await db.select().from(invoiceMilestones).where(and(eq(invoiceMilestones.jobId, d.jobId), isNull(invoiceMilestones.archivedAt))).orderBy(asc(invoiceMilestones.seq)).limit(1);
+  let amountCents = m?.amountCents ?? 0;
+  let label = m?.label ?? 'Deposit';
+  if (!m) {
+    const s = await getAcceptedPaymentSchedule(db, d.jobId);
+    const first = s?.paymentSchedule[0];
+    if (!first) throw conflict('This proposal has no deposit.', 'no_deposit');
+    amountCents = first.amountCents;
+    label = first.label;
+  }
+  if (amountCents <= 0) throw conflict('Nothing is due on acceptance.', 'no_deposit');
+  const issued = await issueInvoice(db, {
+    sourceKey: m ? `milestone:${m.id}` : `deposit:${d.refId}`, kind: 'deposit', jobId: d.jobId, customerId: d.customerId,
+    label: `${label}: ${d.title}`.slice(0, 200), amountCents, dueDate: localDate(), milestoneId: m?.id ?? null, autoSend: false,
+  });
+  await updateDocument(db, d.id, { invoiceId: issued.invoiceId });
+  return { invoiceId: issued.invoiceId, payUrl: issued.payUrl };
+}
+
+export async function proposalDeposit(db: Db, portal: ClientPortal, publicationId: string) {
+  const { quoteId } = await documentForPublication(db, portal, publicationId);
+  const d = (await findDocument(db, 'proposal', quoteId))!;
+  const detail = await sharedProposalDetail(db, d.customerId!, publicationId);
+  if (detail.state !== 'accepted') throw conflict('Accept and sign the proposal first.', 'not_accepted');
+  try {
+    return await ensureDepositInvoice(db, d);
+  } catch (e) {
+    if ((e as { status?: number }).status) throw e;
+    throw conflict('Online payment is not available yet. Please follow the deposit instructions on this page.', 'payments_unavailable');
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Acceptance: Ben is told, the timeline shows it, the deposit invoice is issued and the client gets a thank-you
+// ---------------------------------------------------------------------------------------------------------------
+
+onProposalAccepted(async (e) => {
+  const db = getDb();
+  const d = await findDocument(db, 'proposal', e.proposal.quoteId);
+  if (!d || d.acceptedAt) return;
+  const at = new Date(e.acceptedAt);
+  const doc = await updateDocument(db, d.id, { acceptedAt: at, signedAt: e.method === 'e_signature' ? at : null, signerName: e.signerName || null, jobId: e.coreProjectId });
+  const how = e.method === 'e_signature' ? `Signed by ${e.signerName} with ProTech Sign` : 'Approval recorded in ProTech OS';
+  await timeline(db, doc, 'accepted', `${doc.title} accepted`, `${how}. Contract ${money(e.totalCents)}.`);
+  await notifyStep(db, doc, 'signed', `${how}. Contract ${money(e.totalCents)}.`);
+  if (e.method !== 'e_signature') return;
+  let payUrl: string | null = null;
+  try {
+    payUrl = (await ensureDepositInvoice(db, doc)).payUrl;
+  } catch (err) {
+    console.warn('[client-portal] deposit invoice not issued', err instanceof Error ? err.message : err);
+  }
+  await thankYou(db, doc, payUrl).catch((err) => console.warn('[client-portal] thank-you not sent', err instanceof Error ? err.message : err));
+});
+
+/** "Thank you" email after signing, with the portal link (and the deposit to pay there). Held like every email. */
+async function thankYou(db: Db, d: ClientDocument, payUrl: string | null) {
+  const settings = await getPortalSettings(db);
+  const [last] = await db.select().from(clientSends).where(and(eq(clientSends.documentId, d.id), eq(clientSends.channel, 'email'), eq(clientSends.reminder, false))).orderBy(desc(clientSends.createdAt)).limit(1);
+  if (!last?.recipient) return;
+  const { token } = await portalFor(db, d.jobId, d.customerId, null);
+  const url = portalUrl(token);
+  const message = `Thank you! ${d.title} is accepted and signed. Your signed copy is on your ProTech page${payUrl ? ', where you can also pay the deposit by card or bank transfer' : ''}.\n\nBen\nProTech Audio & Video`;
+  await sendEmail(db, settings, d, { to: last.recipient, subject: `Thank you: ${d.title}`, message, url, buttonLabel: payUrl ? 'Pay the deposit' : 'Open your page', idempotencyKey: `client-thanks-${d.id}` });
+}
+
+export { documentStatus };
+export type { CustomerDocument };

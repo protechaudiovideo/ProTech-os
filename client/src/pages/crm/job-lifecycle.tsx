@@ -21,6 +21,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, del, patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { CO_KIND_LABELS, CO_STATUS_LABELS, DAILY_REPORT_TEXT_SECTIONS } from '@shared/lifecycle';
+import { ChangeOrderClientRow } from './change-order-client';
 
 // ---------- Types (server answers) ----------
 
@@ -439,6 +440,7 @@ function ChangeOrderCard({ jobId, co, p, proposalUrl }: { jobId: string; co: Cha
           {co.lines.length === 0 && <li className="px-4 py-3 text-muted-foreground">No lines.</li>}
         </ul>
         {co.decisionNote && <p className="px-4 text-xs text-muted-foreground">Ben’s note: {co.decisionNote}</p>}
+        <ChangeOrderClientRow coId={co.id} seq={co.seq} status={co.status} hasLines={co.lines.length > 0} canSend={p.runsJobs && p.money} canApprove={p.approve && p.money} />
         <div className="flex flex-wrap gap-2 px-4 pb-4">
           {co.status === 'draft' && p.runsJobs && p.money && co.lines.length > 0 && (
             <Button size="sm" disabled={busy} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/send`))} data-testid={`button-send-change-order-${co.seq}`}>Send to Ben for approval</Button>

@@ -16,3 +16,4 @@ export * from './money';
 export * from './service';
 export * from './dtools-move';
 export * from './automations';
+export * from './client-portal';
