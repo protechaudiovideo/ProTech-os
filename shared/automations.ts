@@ -4,7 +4,7 @@
 // GrokBot push) starts off and is also held while OUTBOUND_ENABLED is not true.
 // Shared by the server (which enforces the switches) and the Automations page (which only shows them).
 
-export const AUTOMATION_RULE_KEYS = ['proposal_accepted', 'order_approved_grokbot', 'courier_check', 'recheck', 'missing_tomorrow', 'labor_hours'] as const;
+export const AUTOMATION_RULE_KEYS = ['proposal_accepted', 'order_approved_grokbot', 'courier_check', 'recheck', 'missing_tomorrow', 'labor_hours', 'parking_ticket_grokbot'] as const;
 export type AutomationRuleKey = (typeof AUTOMATION_RULE_KEYS)[number];
 export const isAutomationRuleKey = (v: unknown): v is AutomationRuleKey => typeof v === 'string' && (AUTOMATION_RULE_KEYS as readonly string[]).includes(v);
 
@@ -67,6 +67,12 @@ export const AUTOMATION_RULES: readonly AutomationRuleDef[] = [
     when: 'A job’s clocked hours reach 80%, then 100%, of its budgeted hours',
     then: 'Tell the admins and project managers once at each step (again if the budget changes). Hours only, never pay or cost.',
     defaultEnabled: true, outbound: false, runs: 'frequent', timing: { kind: 'fixed', text: '80% and 100% of the budgeted hours' },
+  },
+  {
+    key: 'parking_ticket_grokbot', title: 'Parking ticket ready: tell Penny',
+    when: 'A parking ticket becomes Ready to pay (Ben approved it, or it is under the auto-pay limit)',
+    then: 'Push a short note to GrokBot (ticket number, plate, amount, due date) so Penny claims it with parking_tickets_ready / parking_ticket_claim and pays it on the PPA site. ProTech OS never pays a ticket itself and keeps no card.',
+    defaultEnabled: false, outbound: true, runs: 'event', timing: null,
   },
 ];
 

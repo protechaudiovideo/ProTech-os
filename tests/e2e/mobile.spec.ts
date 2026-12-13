@@ -146,6 +146,9 @@ test('the on-the-go screens fit a phone: no sideways scroll, nothing off the edg
   // Photos (docs/features/photos.md): the Photos page and a job's Photos tab.
   await check(page, '/photos', title(page, 'Photos'));
   await check(page, `/projects/${job.id}?tab=photos`, async () => { await expect(page.getByTestId('tab-content-photos')).toBeVisible(); });
+  // Parking tickets (docs/features/parking-tickets.md): the capture page and the list.
+  await check(page, '/parking-tickets/new', title(page, 'Parking ticket'));
+  await check(page, '/parking-tickets', title(page, 'Parking tickets'));
   // Files (docs/features/files.md): the module and a job's folder.
   await check(page, '/files', title(page));
   await check(page, `/files/job/${job.id}`, title(page));

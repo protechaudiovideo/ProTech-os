@@ -100,6 +100,8 @@ const schema = z.object({
   COMPANYCAM_API_BASE: z.string().optional(),
   /** Tests and local runs only (ignored in production): an in-process fake CompanyCam. */
   COMPANYCAM_FAKE: z.enum(['1', '0', '']).optional(),
+  /** Tests and local runs only (ignored in production): parking tickets are read by a fixed fake, never Claude. */
+  PARKING_TICKETS_FAKE_READER: z.enum(['1', '0', '']).optional(),
   VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),
   /** Turns on sends to outside services (push). Off unless Ben switches it on (plan §1). */
   OUTBOUND_ENABLED: z.enum(['true', 'false']).default('false'),

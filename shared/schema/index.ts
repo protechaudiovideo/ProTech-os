@@ -21,3 +21,4 @@ export * from './accounting';
 export * from './photos';
 export * from './companycam-move';
 export * from './drive';
+export * from './parking-tickets';

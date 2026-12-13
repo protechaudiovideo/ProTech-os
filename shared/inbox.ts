@@ -1,7 +1,7 @@
 // The approvals inbox vocabulary (plan 5.2, TOD-010..). Shared by the server, the pages and the MCP tools.
 import { z } from 'zod';
 
-export const INBOX_TYPES = ['decision', 'purchase_approval', 'change_order_send', 'client_message_send', 'payment_run', 'action_item', 'invoice_send', 'service_billing', 'plan_renewal'] as const;
+export const INBOX_TYPES = ['decision', 'purchase_approval', 'change_order_send', 'client_message_send', 'payment_run', 'action_item', 'invoice_send', 'service_billing', 'plan_renewal', 'parking_ticket'] as const;
 export type InboxType = (typeof INBOX_TYPES)[number];
 
 export const INBOX_TYPE_LABELS: Record<InboxType, string> = {
@@ -14,10 +14,11 @@ export const INBOX_TYPE_LABELS: Record<InboxType, string> = {
   invoice_send: 'Invoice to send',
   service_billing: 'Service billing',
   plan_renewal: 'Service plan renewal',
+  parking_ticket: 'Parking ticket to pay',
 };
 
 /** Approvals: only a person can settle these (never a bot token), with Approve or Decline (payment runs: also Paid). */
-export const APPROVAL_TYPES: readonly InboxType[] = ['purchase_approval', 'change_order_send', 'client_message_send', 'payment_run', 'invoice_send', 'service_billing', 'plan_renewal'];
+export const APPROVAL_TYPES: readonly InboxType[] = ['purchase_approval', 'change_order_send', 'client_message_send', 'payment_run', 'invoice_send', 'service_billing', 'plan_renewal', 'parking_ticket'];
 export const isApprovalType = (t: string) => (APPROVAL_TYPES as readonly string[]).includes(t);
 
 export const INBOX_STATUSES = ['open', 'answered', 'approved', 'declined', 'paid', 'expired'] as const;
@@ -36,6 +37,8 @@ export const INBOX_STATUS_LABELS: Record<InboxStatus, string> = {
 /** The buttons offered when an item brings none of its own. */
 export function defaultOptions(type: string): string[] {
   if (type === 'payment_run') return ['Approve', 'Decline', 'Paid'];
+  // A parking ticket: pay it, dispute it, or don't pay it (docs/features/parking-tickets.md).
+  if (type === 'parking_ticket') return ['Approve', 'Dispute', "Don't pay"];
   if (isApprovalType(type)) return ['Approve', 'Decline'];
   if (type === 'action_item') return ['Done', 'Not needed'];
   return [];
@@ -47,7 +50,7 @@ export function defaultOptions(type: string): string[] {
  */
 export function outcomeFor(type: string, answer: string, outcome?: string | null): InboxStatus | null {
   if (!isApprovalType(type)) return 'answered';
-  const want = outcome ?? (/^\s*approve/i.test(answer) ? 'approved' : /^\s*(decline|reject|no\b)/i.test(answer) ? 'declined' : /^\s*paid\b/i.test(answer) ? 'paid' : null);
+  const want = outcome ?? (/^\s*approve/i.test(answer) ? 'approved' : /^\s*(decline|reject|no\b|dispute|don.?t pay|do not pay)/i.test(answer) ? 'declined' : /^\s*paid\b/i.test(answer) ? 'paid' : null);
   if (want === 'approved' || want === 'declined') return want;
   if (want === 'paid' && type === 'payment_run') return 'paid';
   return null;
