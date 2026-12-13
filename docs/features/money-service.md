@@ -4,7 +4,7 @@ New in ProTech OS (platform review `docs/platform-review-2026-12.md` §5.7 "Mone
 
 Status: built. `S` = server test (`tests/server/money-service.test.ts`), `B` = browser test (`tests/e2e/money-service.spec.ts`, desktop and phone).
 
-**Nothing here sends, charges or writes anywhere outside ProTech OS by itself.** D-Tools or QuickBooks stays the invoice author: ProTech OS checks the invoice, gets Ben's approval and records the number. Client reminder emails are off by default and also need `OUTBOUND_ENABLED=true`. QuickBooks is read only and off without its keys. Stripe is prepared only (nothing is charged even with a key). UniFi is read only and off without its key. Slack "payment received" goes through `notifySlack`, which holds everything while sending is off.
+**Nothing here sends, charges or writes anywhere outside ProTech OS by itself.** Since Dec 13 ProTech OS also issues its own invoices with a pay link and takes card and ACH payments through Stripe ([payments.md](payments.md), PAY-xxx); an invoice already sent from D-Tools or QuickBooks can still be recorded by its number. Client reminder emails are off by default and also need `OUTBOUND_ENABLED=true`. QuickBooks is read only and off without its keys. Stripe is prepared only (nothing is charged even with a key). UniFi is read only and off without its key. Slack "payment received" goes through `notifySlack`, which holds everything while sending is off.
 
 ## Who sees money (MNY-002, enforced on the server)
 
@@ -64,7 +64,7 @@ Settings (all optional, all off without them): `QBO_CLIENT_ID`, `QBO_CLIENT_SECR
 | MNY-021 | **Send for approval** only when every check passes (409 with the reasons otherwise) → `requestInvoiceApproval` (default: admin notification). | Inbox approval | `POST /milestones/:id/request-approval` | S |
 | MNY-022 | Ben approves or sends back (admins, signed in). | One decision maker | `decideInvoiceApproval` | S |
 | MNY-023 | **Record invoice** (number + link from D-Tools/QuickBooks) only after approval; an admin may record without it with a written reason (e.g. invoices sent before ProTech OS). A number used on another milestone is always refused. Timeline entry. | D-Tools/QBO stay the author | `POST /milestones/:id/invoiced` | S |
-| MNY-024 | **Mark paid** (date, reference): timeline entry, Slack "payment received" through `notifySlack` (held unless Slack and sending are on). A paid deposit confirms the job's "Deposit cleared" (stage bar and Purchasing gate). Admins can undo a payment. | §5.7, PUR-004 | `recordPayment` | S |
+| MNY-024 | **Mark paid** (date, reference, method): recorded in the payments ledger (PAY-031); timeline entry, Slack "payment received" through `notifySlack` (held unless Slack and sending are on). A paid deposit confirms the job's "Deposit cleared" (stage bar and Purchasing gate). Admins can undo a payment. | §5.7, PUR-004 | `recordPayment` | S |
 | MNY-025 | Job summary count `invoiceMilestones`. | Job spine | `server/money/index.ts` | – |
 | MNY-030 | Overdue reminders at 7, 14 and 30 days for invoiced, unpaid milestones: prepared once per level, admins notified in the app. | §5.7 | `server/money/reminders.ts` | S "overdue reminders…" |
 | MNY-031 | The client email goes out only with "Email the client" on (default off), a send-from address, a first name, an email address and `OUTBOUND_ENABLED=true`; otherwise it is kept as **held** with the reason. Editable subject and message with placeholders. | Hard rule | `runInvoiceReminders`, Invoices → Overdue reminders | S |
@@ -72,7 +72,7 @@ Settings (all optional, all off without them): `QBO_CLIENT_ID`, `QBO_CLIENT_SECR
 | MNY-040 | QuickBooks Online, read only: off until `QBO_CLIENT_ID`/`QBO_CLIENT_SECRET` (+ `APP_URL` or `QBO_REDIRECT_URI`, `DATA_ENCRYPTION_KEY`) are set ("Off — add … in settings"). | §5.7, principle 4 | `server/money/qbo.ts` `qboStatus` | S, B |
 | MNY-041 | Admins connect with Intuit OAuth (state checked; tokens sealed); disconnect any time. | – | `POST /qbo/connect`, `GET /qbo/callback`, `POST /qbo/disconnect` | S |
 | MNY-042 | Hourly `money-qbo-sync` reads invoices and payments changed since the last read into `qbo_invoices`; a milestone whose invoice number has a zero balance in QuickBooks is marked paid (source QuickBooks, last payment date). **No writes** (creating invoices and bills is the next step, not built). | Replaces the 2-hour Notion sweep | `syncQbo`, `matchPaidMilestones` | S "…nothing is written" |
-| MNY-043 | Stripe: prepared only. A key is acknowledged but nothing is charged; plans record `billing_setup = not_set_up`. | §5.7 "when you're ready to turn it on" | `stripeStatus` | S, B |
+| MNY-043 | Stripe for service-plan billing: prepared only; plans record `billing_setup = not_set_up`. (Client invoice payments through Stripe: PAY-015, PAY-020.) | §5.7 "when you're ready to turn it on" | `stripeStatus` | S, B |
 | MNY-050 | Labor variance per job: budgeted hours (typed in, else the accepted proposal's labor hours) vs hours clocked on the job's linked Timeclock projects (clock-out − clock-in − breaks; open entries not counted). Variance, % used, by person, by type. Hours only, no pay or cost. | §5.7 | `server/money/labor.ts` | S "compares budgeted hours…", B |
 | MNY-051 | Untagged hours: share of clocked hours (last 30 days) not on a job, on the Invoices page. | "71% of hours are untagged" | `untaggedHours` | – |
 | MNY-052 | Labor overview across jobs (Invoices page). | Owner dashboard | `laborOverview` | – |
@@ -118,4 +118,4 @@ Settings (all optional, all off without them): `QBO_CLIENT_ID`, `QBO_CLIENT_SECR
 - **Service rate.** Until Ben sets it, service billing uses the change-order rate ($125/h per technician). Billable time rounds up to the quarter hour.
 - **Renewals.** A renewal waits for Ben's approval 30 days out; if nobody decides, the plan stays active and keeps showing as "Renewal waiting for Ben".
 - **QuickBooks.** Read only. Invoices are matched to milestones by invoice number, so record the QuickBooks/D-Tools number exactly.
-- **Not built yet:** creating invoices or bills in QuickBooks; Stripe billing; a client-facing invoice view; D-Tools labor-line hours as the labor budget (D-Tools does not send labor hours to ProTech OS; the proposal's hours or a typed budget are used).
+- **Not built yet:** creating invoices or bills in QuickBooks; Stripe service-plan billing (client invoices are paid online since PAY-xxx); D-Tools labor-line hours as the labor budget (D-Tools does not send labor hours to ProTech OS; the proposal's hours or a typed budget are used).
