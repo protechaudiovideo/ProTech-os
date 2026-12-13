@@ -70,7 +70,7 @@ export async function logCompanyCamCheck(db: Db, opts: { budgetMs?: number; log?
  * someone keeps its page open. Each preview build carries a run that Ben started (import or verify) forward for a
  * time budget, then prints where it stands (counts only). It never starts a run by itself. Read-only on CompanyCam.
  */
-export async function continueCompanyCamMove(db: Db, opts: { budgetMs?: number; log?: (m: string) => void } = {}): Promise<'skipped' | 'idle' | 'done' | 'partial'> {
+export async function continueCompanyCamMove(db: Db, opts: { budgetMs?: number; log?: (m: string) => void; resumeStoppedImport?: boolean } = {}): Promise<'skipped' | 'idle' | 'done' | 'partial'> {
   const log = opts.log ?? ((m: string) => console.log(`CompanyCam move: ${m}`));
   if (!(await companyCamToken(db))) return 'skipped';
   const { overview, tickWithLease } = await import('./move');
@@ -85,7 +85,15 @@ export async function continueCompanyCamMove(db: Db, opts: { budgetMs?: number; 
     return r;
   };
   const first = await say('before');
-  if (first?.status !== 'running') return 'idle';
+  if (first?.status !== 'running') {
+    // Ben (Dec 13): "If you want to continue doing it on your end, you can." An import he started and that stopped
+    // before finishing (stopped, or no progress) is picked up again where it is; a finished one is never restarted.
+    const { latestRun, startRun } = await import('./move');
+    const lastImport = await latestRun(db, 'import');
+    if (!opts.resumeStoppedImport || !lastImport || lastImport.status === 'done' || first?.mode === 'dry_run' && first.status === 'running') return 'idle';
+    await startRun(db, 'import', { id: null, name: 'Preview build (Ben asked to carry on)' }, lastImport.options ?? {});
+    log('started the import again where it stopped (Ben asked for the copy to carry on).');
+  }
   const end = Date.now() + (opts.budgetMs ?? 30 * 60_000);
   let ticks = 0;
   while (Date.now() < end - 5_000) {

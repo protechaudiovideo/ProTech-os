@@ -10,7 +10,7 @@ import { sha256 } from '../../server/lib/crypto';
 import { runJob } from '../../server/platform/jobs';
 import { setCompanyCamFetch, tuning } from '../../server/datamove/companycam/client';
 import { FAKE_TOKEN, FakeCompanyCam, imageBytes, type FakeData, type FakePhoto } from '../../server/datamove/companycam/fake';
-import { startRun, tick, tickWithLease } from '../../server/datamove/companycam/move';
+import { startRun, stopRun, tick, tickWithLease } from '../../server/datamove/companycam/move';
 import { continueCompanyCamMove, logCompanyCamCheck } from '../../server/datamove/companycam/build-check';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
@@ -471,6 +471,21 @@ describe('CCM-005, CCM-060, CCM-061 job, bots, build log', () => {
     expect(await continueCompanyCamMove(db, { log, budgetMs: 120_000 })).toBe('done');
     expect(lines.at(-1)).toMatch(/^finished: run import done; projects \d+ .*photos copied [1-9]\d* /);
     expect(lines.join('\n')).not.toMatch(/Smith|Garcia|@/); // counts only
+  });
+
+  it('with Ben\'s go-ahead, a build picks up an import that was stopped; a finished one is left alone', async () => {
+    const lines: string[] = [];
+    const log = (m: string) => lines.push(m);
+    await connectFake();
+    await startRun(db, 'import', { id: benId, name: 'Ben' });
+    await tick(db, { budgetMs: 1 });
+    await stopRun(db, { name: 'Ben' });
+    expect(await continueCompanyCamMove(db, { log })).toBe('idle'); // without the go-ahead, nothing starts
+    expect(await continueCompanyCamMove(db, { log, resumeStoppedImport: true, budgetMs: 120_000 })).toBe('done');
+    expect(lines.join('\n')).toMatch(/started the import again where it stopped/);
+    const runs = await db.select().from(companycamRuns);
+    expect(runs.filter((r) => r.mode === 'import').map((r) => r.status).sort()).toEqual(['done', 'stopped']);
+    expect(await continueCompanyCamMove(db, { log, resumeStoppedImport: true })).toBe('idle'); // done stays done
   });
 
   it('companycam_move_status is for admins and shows counts, never names', async () => {
