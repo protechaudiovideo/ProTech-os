@@ -65,7 +65,7 @@ export interface CcImageUri { type: string; uri?: string | null; url?: string | 
 export interface CcPhoto {
   id: string; company_id?: string | null; creator_id?: string | null; creator_type?: string | null; creator_name?: string | null; project_id?: string | null;
   processing_status?: string | null; status?: string | null; coordinates?: { lat?: number | null; lon?: number | null } | null;
-  uris?: CcImageUri[] | null; hash?: string | null; description?: string | null; internal?: boolean | null; photo_url?: string | null;
+  uris?: CcImageUri[] | null; hash?: string | null; description?: unknown; internal?: boolean | null; photo_url?: string | null;
   captured_at?: number | null; created_at?: number | null; updated_at?: number | null;
 }
 export interface CcComment { id: string; creator_name?: string | null; content?: string | null; created_at?: number | null; status?: string | null }

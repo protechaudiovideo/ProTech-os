@@ -89,13 +89,17 @@ export async function continueCompanyCamMove(db: Db, opts: { budgetMs?: number; 
     if (reasons.length) log(`failed photos by reason: ${reasons.map((x) => `${x.n} × ${x.why}`).join(' | ')}`);
     return r;
   };
+  // Photos that failed on the caption bug (fixed: captionText) get their tries back, once each, so they copy now.
+  const reset = (await db.execute(sql`update datamove.companycam_photos set attempts = 0, next_attempt_at = null
+    where status = 'failed' and last_error like '%is not a function%' returning 1`)).rows.length;
+  if (reset) log(`${reset} photo(s) that failed on the caption format get their tries back.`);
   const first = await say('before');
   if (first?.status !== 'running') {
     // Ben (Dec 13): "If you want to continue doing it on your end, you can." An import he started and that stopped
     // before finishing (stopped, or no progress) is picked up again where it is; a finished one is never restarted.
     const { latestRun, startRun } = await import('./move');
     const lastImport = await latestRun(db, 'import');
-    if (!opts.resumeStoppedImport || !lastImport || lastImport.status === 'done' || first?.mode === 'dry_run' && first.status === 'running') return 'idle';
+    if (!opts.resumeStoppedImport || !lastImport || (lastImport.status === 'done' && !reset) || first?.mode === 'dry_run' && first.status === 'running') return 'idle';
     await startRun(db, 'import', { id: null, name: 'Preview build (Ben asked to carry on)' }, lastImport.options ?? {});
     log('started the import again where it stopped (Ben asked for the copy to carry on).');
   }

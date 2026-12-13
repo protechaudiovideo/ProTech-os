@@ -561,6 +561,22 @@ async function putPhoto(db: Db, runId: number, ccId: string, ccProjectId: string
  * otherwise downloaded (CompanyCam's own sizes) and stored with its time, author, place, tags, caption and comments.
  * Problems are recorded on the photo (retried later); only "slow down" and a refused token stop the call.
  */
+/**
+ * CompanyCam sends a photo's description as text, or as an object (seen on the real account: e.g. { content | text |
+ * body | html }), or nothing. Any of those becomes plain caption text; anything else is no caption.
+ */
+export function captionText(v: unknown): string | null {
+  if (v == null) return null;
+  if (typeof v === 'string') return v.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || null;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (Array.isArray(v)) return v.map(captionText).filter(Boolean).join(' ') || null;
+  if (typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    for (const k of ['content', 'text', 'body', 'value', 'description', 'html']) if (o[k] != null) return captionText(o[k]);
+  }
+  return null;
+}
+
 export async function processPhoto(ctx: Ctx, photo: CcPhoto, proj: CompanyCamProjectRow, record: typeof companycamPhotos.$inferSelect | null): Promise<void> {
   const ccId = String(photo.id);
   const db = ctx.db;
@@ -637,8 +653,8 @@ export async function processPhoto(ctx: Ctx, photo: CcPhoto, proj: CompanyCamPro
     const saved = await savePhoto(db, {
       jobId: proj.jobId, customerId: proj.customerId,
       takenAt: unix(photo.captured_at) ?? unix(photo.created_at) ?? new Date(),
-      takenByUserId: who?.userId ?? null, takenByName: (photo.creator_name ?? who?.name ?? '').trim() || null,
-      caption: (photo.description ?? '').trim() || null, tags,
+      takenByUserId: who?.userId ?? null, takenByName: captionText(photo.creator_name ?? who?.name),
+      caption: captionText(photo.description), tags,
       lat: lat === 0 && lng === 0 ? null : lat, lng: lat === 0 && lng === 0 ? null : lng,
       source: 'companycam', sourceRef: photoRef(ccId),
       original: { data: original.data, contentType: original.contentType }, display, thumbnail, annotated,

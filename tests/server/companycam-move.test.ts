@@ -10,7 +10,7 @@ import { sha256 } from '../../server/lib/crypto';
 import { runJob } from '../../server/platform/jobs';
 import { setCompanyCamFetch, tuning } from '../../server/datamove/companycam/client';
 import { FAKE_TOKEN, FakeCompanyCam, imageBytes, type FakeData, type FakePhoto } from '../../server/datamove/companycam/fake';
-import { startRun, stopRun, tick, tickWithLease } from '../../server/datamove/companycam/move';
+import { captionText, startRun, stopRun, tick, tickWithLease } from '../../server/datamove/companycam/move';
 import { continueCompanyCamMove, logCompanyCamCheck } from '../../server/datamove/companycam/build-check';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
@@ -486,6 +486,21 @@ describe('CCM-005, CCM-060, CCM-061 job, bots, build log', () => {
     const runs = await db.select().from(companycamRuns);
     expect(runs.filter((r) => r.mode === 'import').map((r) => r.status).sort()).toEqual(['done', 'stopped']);
     expect(await continueCompanyCamMove(db, { log, resumeStoppedImport: true })).toBe('idle'); // done stays done
+  });
+
+  it('reads a description sent as text, as an object, or not at all (real-account shapes)', async () => {
+    expect(captionText('  Rack <b>before</b> ')).toBe('Rack before');
+    expect(captionText({ content: 'Panel labeled' })).toBe('Panel labeled');
+    expect(captionText({ text: { html: '<p>Wire run</p>' } })).toBe('Wire run');
+    expect(captionText([{ body: 'a' }, 'b'])).toBe('a b');
+    expect(captionText(null)).toBeNull();
+    expect(captionText({ id: 7 })).toBeNull();
+    // A photo whose description is an object copies, with that text as its caption.
+    fake.data.photos[0]!.description = { content: 'Rack before (object)' } as never;
+    await connectFake();
+    const run = await runAll('import');
+    expect(run.counts.failed ?? 0).toBe(0);
+    expect(store.photos.get('companycam:photo:a1')?.caption).toBe('Rack before (object)');
   });
 
   it('companycam_move_status is for admins and shows counts, never names', async () => {
