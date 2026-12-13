@@ -228,6 +228,9 @@ describe('ACC-020..024 customers and jobs', () => {
     await connect();
     await sendOn(ben);
     expect((await ben.put('/api/accounting/settings').send({ config: { jobsAsSubCustomers: false } })).status).toBe(200);
+    // Changing another option keeps this one.
+    const res = await ben.put('/api/accounting/settings').send({ config: { lineMode: 'milestone' } });
+    expect(res.body.config).toMatchObject({ jobsAsSubCustomers: false, lineMode: 'milestone', feesEnabled: true });
     const j = await job();
     await emitInvoiceIssued(db, invoice(j));
     await runAccountingSync(db);

@@ -22,7 +22,7 @@ import { dollars, planLines } from './lines';
 import { depositAccount, ensureItem, feesAccount, refundAccount } from './mapping';
 import { queueFee } from './queue';
 import { getAccountingSettings, saveAccountingSettings, sendBlocker } from './settings';
-import { getLink, loadRecord, MARKER, saveLink, updateLink, updateRecord, usd } from './store';
+import { getLink, loadRecord, MARKER, recordByKey, saveLink, updateLink, updateRecord, usd } from './store';
 
 type Json = Record<string, unknown>;
 export const MAX_ATTEMPTS = 8;
@@ -120,7 +120,11 @@ const processPayment: Step = async (ctx, rec) => {
   let inv: Awaited<ReturnType<typeof getLink>> = null;
   if (e.invoiceId) {
     inv = await getLink(ctx.db, 'invoice', e.invoiceId);
-    if (!inv) return waiting(ctx.db, rec, 'Waiting for its invoice to reach QuickBooks first (if it was issued before the sync, send it with Backfill).');
+    if (!inv) {
+      const invRec = await recordByKey(ctx.db, `invoice:${e.invoiceId}`);
+      const number = (invRec?.payload as { number?: string } | undefined)?.number;
+      return waiting(ctx.db, rec, invRec ? `Waiting for invoice ${number ?? ''} to reach QuickBooks first.`.replace('  ', ' ') : 'Waiting for its invoice to reach QuickBooks first (if it was issued before the sync, send it with Backfill).');
+    }
   }
   let customerRef = inv && inv.state !== 'voided' ? (inv.data?.customerRef as { value: string } | undefined) : undefined;
   if (!customerRef) {
@@ -290,6 +294,7 @@ export async function runAccountingSync(db: Db, opts: { now?: Date; recordIds?: 
       )).orderBy(asc(accountingRecords.createdAt)).limit(200);
       // A second pass picks up what waited on something sent later in the same run (a payment queued before its invoice).
       let pass = due.filter((r) => STEPS[r.kind] && !(r.status === 'failed' && r.attempts >= MAX_ATTEMPTS && !opts.recordIds?.includes(r.id)));
+      let stillWaiting = 0;
       for (let round = 0; round < 2 && pass.length; round++) {
         const again: AccountingRecord[] = [];
         let sentThisRound = 0;
@@ -301,9 +306,10 @@ export async function runAccountingSync(db: Db, opts: { now?: Date; recordIds?: 
           else if (out.status === 'failed') result.failed++;
           else if (out.status === 'waiting') again.push(out);
         }
+        stillWaiting = again.length;
         pass = sentThisRound ? again : [];
-        if (!pass.length) result.waiting += again.length;
       }
+      result.waiting += stillWaiting;
       result.waiting += (await db.select({ id: accountingRecords.id }).from(accountingRecords).where(eq(accountingRecords.status, 'review'))).length;
     }
     if (opts.inbound !== false) result.inbound = await pullInbound(ctx, s.inboundCursor);

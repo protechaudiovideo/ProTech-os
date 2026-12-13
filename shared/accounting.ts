@@ -36,9 +36,20 @@ export const accountingConfigSchema = z.object({
 export type AccountingConfig = z.infer<typeof accountingConfigSchema>;
 export const defaultAccountingConfig = (): AccountingConfig => accountingConfigSchema.parse({});
 
+/** A change to the settings: only the fields given (no defaults, so nothing else is reset). */
+export const accountingConfigPatchSchema = z.object({
+  jobsAsSubCustomers: z.boolean().optional(),
+  lineMode: z.enum(['category', 'milestone']).optional(),
+  items: z.object(Object.fromEntries(ITEM_KEYS.map((k) => [k, ref.optional()])) as Record<ItemKey, z.ZodOptional<typeof ref>>).optional(),
+  depositAccount: ref.optional(),
+  feesEnabled: z.boolean().optional(),
+  feesAccount: ref.optional(),
+  refundAccount: ref.optional(),
+}).strict();
+
 export const accountingSettingsSchema = z.object({
   sendEnabled: z.boolean().optional(),
-  config: accountingConfigSchema.partial().optional(),
+  config: accountingConfigPatchSchema.optional(),
 });
 
 export const RECORD_KINDS = [
