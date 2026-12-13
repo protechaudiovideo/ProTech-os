@@ -108,3 +108,79 @@ export async function refreshStaleQuotes(db: Db, opts: { budgetMs?: number; log?
   log('time is up for this build; the import carries on when Admin → Data move → D-Tools move-out is open.');
   return 'partial';
 }
+
+/**
+ * Prints how D-Tools itself labels opportunities, quotes and projects (stage, state and system-state words, with
+ * counts and value), and how ProTech OS shows the imported ones, so the import can follow D-Tools' own sorting.
+ * Read-only GETs; labels, counts and totals only (no names).
+ */
+export async function logDToolsStatusTally(db: Db, opts: { log?: (m: string) => void } = {}) {
+  const log = opts.log ?? ((m: string) => console.log(`D-Tools statuses: ${m}`));
+  if (!dtoolsConfigured()) return;
+  const add = (m: Map<string, { n: number; v: number }>, k: string, v: unknown) => {
+    const e = m.get(k) ?? { n: 0, v: 0 };
+    e.n += 1; e.v += typeof v === 'number' ? v : 0; m.set(k, e);
+  };
+  const show = (title: string, m: Map<string, { n: number; v: number }>) => {
+    log(`${title}:`);
+    for (const [k, e] of [...m].sort((a, b) => b[1].n - a[1].n)) log(`  ${k} -> ${e.n} ($${Math.round(e.v).toLocaleString('en-US')})`);
+  };
+  const fields = (title: string, xs: unknown[]) => {
+    const f = new Set<string>();
+    for (const x of xs) if (x && typeof x === 'object') for (const k of Object.keys(x)) f.add(k);
+    log(`${title} fields: ${[...f].sort().join(', ')}`);
+  };
+  const s = (v: unknown) => (v === null || v === undefined || v === '' ? '-' : String(v).slice(0, 40));
+
+  const opps: Raw[] = [];
+  for (let page = 1; page < 50; page++) {
+    const r = await dtools.opportunities(page);
+    opps.push(...(r.items as Raw[]));
+    if (!r.items.length || (r.total != null && opps.length >= r.total)) break;
+  }
+  fields('opportunity', opps.slice(0, 50));
+  const oppTally = new Map<string, { n: number; v: number }>();
+  for (const o of opps) add(oppTally, `group=${s(o.stageGroup)} | stage=${s(o.stage)} | system=${s(o.systemState)} | archived=${s(o.isArchived)}`, o.price);
+  show(`opportunities (${opps.length})`, oppTally);
+
+  const quoteTally = new Map<string, { n: number; v: number }>();
+  const latestTally = new Map<string, { n: number; v: number }>();
+  const quoteSample: unknown[] = [];
+  for (const o of opps) {
+    let qs: Raw[] = [];
+    try { qs = (await dtools.quotes(String(o.id))) as Raw[]; } catch { continue; }
+    if (quoteSample.length < 30) quoteSample.push(...qs.slice(0, 3));
+    const latest = Math.max(...qs.map((q) => Number(q.version ?? 0)));
+    for (const q of qs) {
+      const k = `state=${s(q.state)} | system=${s(q.systemState)} | accepted=${q.acceptedDate ? 'yes' : 'no'} | opp stage=${s(o.stage)}`;
+      add(quoteTally, k, q.price);
+      if (Number(q.version ?? 0) === latest) add(latestTally, k, q.price);
+    }
+  }
+  fields('quote', quoteSample);
+  show('quotes, every version', quoteTally);
+  show('quotes, latest version per opportunity', latestTally);
+
+  const projects: Raw[] = [];
+  for (let page = 1; page < 50; page++) {
+    const r = await dtools.projects(page);
+    projects.push(...(r.items as unknown as Raw[]));
+    if (!r.items.length || projects.length >= r.total) break;
+  }
+  fields('project', projects.slice(0, 50));
+  const projTally = new Map<string, { n: number; v: number }>();
+  for (const p of projects) add(projTally, `stage=${s(p.stage)} | system=${s(p.systemState)} | archived=${s(p.isArchived)}`, p.price ?? p.total);
+  show(`projects (${projects.length})`, projTally);
+
+  // How ProTech OS shows the imported ones today.
+  try {
+    const rows = (await db.execute(sql`select o.stage, count(*)::int as n, coalesce(sum(o.budget_cents), 0)::bigint as v from proposals.opportunities o where o.source = 'dtools' group by 1 order by 2 desc`)).rows as Raw[];
+    log('ProTech OS opportunities from D-Tools:');
+    for (const r of rows) log(`  ${r.stage} -> ${r.n} ($${Math.round(Number(r.v) / 100).toLocaleString('en-US')})`);
+    const qrows = (await db.execute(sql`select q.status, count(*)::int as n, coalesce(sum(q.total_cents), 0)::bigint as v from proposals.quotes q where q.source = 'dtools' group by 1 order by 2 desc`)).rows as Raw[];
+    log('ProTech OS quotes from D-Tools:');
+    for (const r of qrows) log(`  ${r.status} -> ${r.n} ($${Math.round(Number(r.v) / 100).toLocaleString('en-US')})`);
+  } catch (err) {
+    log(`could not read ProTech OS proposals: ${(err as Error).message}`);
+  }
+}
