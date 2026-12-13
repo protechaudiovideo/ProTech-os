@@ -41,7 +41,7 @@ import { catalogRoutes } from './spine/catalog';
 import { businessRulesRoutes } from './rules/routes';
 import { calendarRoutes, integrationAdminRoutes, integrationWebhookRoutes } from './integrations/routes';
 import { lifecycleRoutes } from './lifecycle';
-import { moneyRoutes } from './money';
+import { moneyRoutes, publicPayRoutes, stripeWebhookRoutes } from './money';
 import { serviceRoutes } from './service';
 import { neededRoutes, purchasingRoutes, purchasingWebhookRoutes } from './purchasing';
 import { inboxRoutes } from './inbox/routes';
@@ -94,6 +94,8 @@ export function createApp(db: Db) {
   app.use('/api/webhooks/autosms', autosmsWebhookRoutes(db));
   // Plaud recordings (wave 4B consultations): Ben's Zapier Zap or Plaud's signed webhooks. Secret generated in-app.
   app.use('/api/webhooks/plaud', plaudWebhookRoutes(db));
+  // Stripe (docs/features/payments.md PAY-022): signed with STRIPE_WEBHOOK_SECRET, raw body, each event once.
+  app.use('/api/webhooks/stripe', stripeWebhookRoutes(db));
   // JustCall and Fireflies post here (plan 5.12): no login, a shared secret or signature, rate-limited.
   app.use('/api/webhooks', integrationWebhookRoutes(db));
   // Purchasing (plan 5.4): forwarded vendor emails and tracking updates. No login: a secret setting (off when unset).
@@ -114,6 +116,8 @@ export function createApp(db: Db) {
   api.use('/public/origin', publicOriginRoutes(db));
   // A client's proposals on their private customer page (plan 5.9): view, sign with Sign, deposit.
   api.use('/public/customer-link', publicProposalRoutes(db));
+  // A client's invoice and its pay page (PAY-013): the private pay link, no login.
+  api.use('/public/pay', publicPayRoutes(db));
   api.use('/public', publicCustomerRoutes(db), publicIntakeRoutes(db));
   api.use('/auth/google', googleRoutes(db));
   api.use('/auth', authRoutes(db));

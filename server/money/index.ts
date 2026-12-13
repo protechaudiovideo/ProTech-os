@@ -11,6 +11,8 @@ import { jobRef } from '../lifecycle/store';
 import { getCloseout } from './closeout';
 import { finalMilestone } from './milestones';
 import './jobs';
+import './automation';
+import './today-cards';
 
 const count = async (db: Db, q: SQL) => Number(((await db.execute(q)).rows[0] as { n?: number } | undefined)?.n ?? 0);
 
@@ -40,3 +42,8 @@ export { moneyRoutes } from './routes';
 export { createMilestoneSchedule } from './milestones';
 export { requestInvoiceApproval, setInvoiceApprovalHandler, decideInvoiceApproval, recordPayment } from './approvals';
 export { invoicesDueCard, openTicketsCard, plansRenewingCard, openClocksCard, alertOpenClocks } from './today';
+export { publicPayRoutes } from './pay-routes';
+export { stripeWebhookRoutes, handleStripeEvent } from './webhooks';
+export { issueInvoice, invoicePayUrl, issueChangeOrderInvoice } from './invoices-api';
+export { runInvoiceAutomation } from './automation';
+export { onInvoiceIssued, onPaymentRecorded, onPaymentChanged } from './events';

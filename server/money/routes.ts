@@ -8,8 +8,9 @@ import { actorFrom } from '../inbox/store';
 import { invoiceKey, settleMoneyItem } from '../inbox/money';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
-import { invoiceMilestones, invoiceReminders } from '@shared/schema';
+import { and, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { invoiceMilestones, invoiceReminders, payments } from '@shared/schema';
+import { MANUAL_METHODS } from '@shared/payments';
 import { atLeast } from '@shared/modules';
 import { isFieldUser, runsJobs } from '@shared/lifecycle';
 import { moneySettingsSchema, MILESTONE_TRIGGERS, seesFinances } from '@shared/money';
@@ -24,13 +25,17 @@ import { addTimeline } from '../crm/timeline';
 import { jobOr404, localDate } from '../lifecycle/store';
 import { enrollPlan } from '../service/plans';
 import { ensureSiteForJob } from '../service/sites';
-import { decideInvoiceApproval, recordPayment, requestInvoiceApproval } from './approvals';
+import { decideInvoiceApproval, requestInvoiceApproval } from './approvals';
 import {
   buildClientGuide, closeoutView, confirmLineInstalled, getCloseout, mark, saveCloseout, syncRegister, triggerFinalInvoice,
 } from './closeout';
 import { jobLabor, laborOverview, setJobBudget, untaggedHours } from './labor';
 import { checkMilestone, createMilestoneSchedule, loadMilestone, milestoneViews, proposalFacts, updateMilestone } from './milestones';
-import { qboCallback, qboConnectUrl, qboDisconnect, qboStatus, stripeStatus, syncQbo } from './qbo';
+import { qboCallback, qboConnectUrl, qboDisconnect, qboStatus, syncQbo } from './qbo';
+import { invoicesForMilestones, invoiceViews } from './invoices';
+import { recordManualPayment, voidManualPayment } from './payments';
+import { paymentsRoutes } from './payments-routes';
+import { stripeState } from './stripe';
 import { getMoneySettings, saveMoneySettings } from './reminders';
 import { invoicesDueCard, openClocksCard, openTicketsCard, plansRenewingCard } from './today';
 
@@ -53,6 +58,8 @@ async function jobParam(db: Db, req: Request) {
 
 export function moneyRoutes(db: Db) {
   const r = Router();
+  // Invoices issued by ProTech OS and the payments ledger (docs/features/payments.md).
+  r.use(paymentsRoutes(db));
 
   // ---------- Invoices on a job ----------
 
@@ -65,8 +72,9 @@ export function moneyRoutes(db: Db) {
     for (const m of view.milestones) if (!m.invoicedAt) checks[m.id] = await checkMilestone(db, await loadMilestone(db, m.id), job);
     const proposal = await proposalFacts(db, job.id);
     const [price] = (await db.execute(sql`select price_cents from core.projects where id = ${job.id}`)).rows as Array<{ price_cents: number | null }>;
+    const issued = await invoiceViews(db, await invoicesForMilestones(db, view.milestones.map((m) => m.id)));
     res.json({
-      ...view, checks, sources: { proposalCents: proposal?.totalCents ?? null, proposalNames: proposal?.names ?? [], proposalHasSchedule: !!proposal?.schedule, dtoolsCents: price?.price_cents != null ? Number(price.price_cents) : null },
+      ...view, checks, protechInvoices: Object.fromEntries(issued.map((i) => [i.milestoneId, { id: i.id, number: i.number, status: i.status, balanceCents: i.balanceCents, pendingCents: i.pendingCents, sendState: i.sendState, sendDetail: i.sendDetail, payUrl: i.payUrl }])), sources: { proposalCents: proposal?.totalCents ?? null, proposalNames: proposal?.names ?? [], proposalHasSchedule: !!proposal?.schedule, dtoolsCents: price?.price_cents != null ? Number(price.price_cents) : null },
       today: localDate(), permissions: moneyPermissions(p),
     });
   });
@@ -95,6 +103,8 @@ export function moneyRoutes(db: Db) {
       dueDate: dateStr.nullable().optional(), trigger: z.enum(MILESTONE_TRIGGERS).optional(), invoiceUrl: httpsUrl.optional(),
     }), req);
     if (m.invoicedAt && (body.amountCents !== undefined || body.label !== undefined || body.trigger !== undefined)) throw conflict('This milestone is already invoiced; only its due date and link can change.', 'invoiced');
+    const [own] = await invoicesForMilestones(db, [m.id]);
+    if (own && (body.amountCents !== undefined || body.trigger !== undefined)) throw conflict(`Invoice ${own.number} is already issued for this milestone; void it first to change the amount.`, 'invoiced');
     const patch: Partial<typeof invoiceMilestones.$inferInsert> = {};
     if (body.label !== undefined) patch.label = body.label;
     if (body.amountCents !== undefined) { patch.amountCents = body.amountCents; if (m.approvalStatus !== 'none') patch.approvalStatus = 'none'; }
@@ -147,6 +157,8 @@ export function moneyRoutes(db: Db) {
     need(finances(p) && session(p), 'Only the office records invoices.');
     const body = parseBody(z.object({ invoiceNumber: z.string().trim().min(1).max(60), invoiceUrl: httpsUrl.optional(), override: z.string().trim().max(300).optional() }), req);
     const m = await loadMilestone(db, uuidParam.parse(req.params.id));
+    const [own] = await invoicesForMilestones(db, [m.id]);
+    if (own) throw conflict(`ProTech OS already issued invoice ${own.number} for this milestone.`, 'protech_invoice');
     const checks = await checkMilestone(db, m, undefined, body.invoiceNumber);
     if (!checks.find((c) => c.key === 'not_invoiced')!.ok) throw conflict(checks.find((c) => c.key === 'not_invoiced')!.detail, 'duplicate');
     const adminOverride = p.isAdmin && !!body.override;
@@ -163,18 +175,29 @@ export function moneyRoutes(db: Db) {
   r.post('/milestones/:id/paid', async (req, res) => {
     const p = currentPrincipal(req);
     need(finances(p) && session(p), 'Only the office records payments.');
-    const body = parseBody(z.object({ paidOn: dateStr.optional(), amountCents: z.number().int().positive().max(100_000_000_00).optional(), ref: z.string().trim().max(200).optional() }), req);
+    const body = parseBody(z.object({
+      paidOn: dateStr.optional(), amountCents: z.number().int().positive().max(100_000_000_00).optional(), ref: z.string().trim().max(200).optional(),
+      method: z.enum(MANUAL_METHODS).optional(),
+    }), req);
     const m = await loadMilestone(db, uuidParam.parse(req.params.id));
     if (m.paidAt) throw conflict('This milestone is already paid.', 'paid');
-    const row = await recordPayment(db, m, { paidOn: body.paidOn ?? null, amountCents: body.amountCents ?? null, ref: body.ref ?? null, source: 'manual', actorUserId: p.userId });
-    await audit(db, req, { module: 'crm', action: 'invoice.paid', entity: 'invoice_milestone', entityId: m.id, after: body });
-    res.json(row);
+    // MNY-024 goes through the payments ledger (PAY-031): with a ProTech OS invoice the payment goes toward it (the
+    // milestone is paid once the invoice is); without one the milestone is marked paid as before.
+    const [own] = await invoicesForMilestones(db, [m.id]);
+    const amount = body.amountCents ?? (own ? own.amountCents - own.paidCents - own.pendingCents : m.amountCents);
+    const payment = await recordManualPayment(db, { milestoneId: m.id, invoiceId: own?.id ?? null, amountCents: amount, method: body.method ?? 'check', receivedOn: body.paidOn ?? null, reference: body.ref ?? null, userId: p.userId });
+    await audit(db, req, { module: 'crm', action: 'invoice.paid', entity: 'invoice_milestone', entityId: m.id, after: { ...body, paymentId: payment.id } });
+    res.json(await loadMilestone(db, m.id));
   });
 
   r.delete('/milestones/:id/paid', async (req, res) => {
     const p = currentPrincipal(req);
     need(p.isAdmin && session(p), 'Only an admin can undo a payment.');
     const m = await loadMilestone(db, uuidParam.parse(req.params.id));
+    const [own] = await invoicesForMilestones(db, [m.id]);
+    const recorded = await db.select().from(payments).where(and(isNull(payments.voidedAt), own ? or(eq(payments.invoiceId, own.id), eq(payments.milestoneId, m.id)) : eq(payments.milestoneId, m.id)));
+    if (recorded.some((x) => x.provider === 'stripe' && x.status !== 'failed')) throw conflict('This was paid online; refund it on the Payments page instead.', 'paid_online');
+    for (const x of recorded) await voidManualPayment(db, x.id, p.userId, 'Payment undone on the job');
     const row = await updateMilestone(db, m.id, { paidAt: null, paidCents: null, paidSource: null, paymentRef: null });
     await audit(db, req, { module: 'crm', action: 'invoice.payment_undone', entity: 'invoice_milestone', entityId: m.id, before: { paidAt: m.paidAt, paidCents: m.paidCents } });
     res.json(row);
@@ -205,7 +228,7 @@ export function moneyRoutes(db: Db) {
       due, heldReminders: held.length,
       recentPayments: paidRecent.map((m) => ({ id: m.id, jobId: m.jobId, label: m.label, paidAt: m.paidAt, paidCents: m.paidCents ?? m.amountCents, source: m.paidSource })),
       labor: await laborOverview(db), untagged: await untaggedHours(db, 30),
-      qbo: await qboStatus(db), stripe: stripeStatus(), today, permissions: moneyPermissions(p),
+      qbo: await qboStatus(db), stripe: await (async () => { const st = await stripeState(db); return { state: st.ready ? st.mode : 'off', mode: st.mode, label: st.label }; })(), today, permissions: moneyPermissions(p),
     });
   });
 

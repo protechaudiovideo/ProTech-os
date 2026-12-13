@@ -10,8 +10,8 @@
 //  - job_closeout: the closeout workflow's state per job.
 //  - money_settings: small settings (reminder template and switch).
 import { sql } from 'drizzle-orm';
-import { bigint, date, index, integer, jsonb, numeric, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { core, projects } from './core';
+import { bigint, boolean, date, index, integer, jsonb, numeric, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { core, customers, projects } from './core';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -75,6 +75,8 @@ export const invoiceSchedules = core.table('invoice_schedules', {
   totalSource: text('total_source').notNull(),
   /** The date the job was accepted: the deposit's due date. */
   acceptedOn: date('accepted_on'),
+  /** Issue ProTech OS invoices by themselves when each milestone is reached (PAY-040). New schedules: on; older ones: off. */
+  autoInvoice: boolean('auto_invoice').notNull().default(false),
   createdById: uuid('created_by_id'),
   updatedById: uuid('updated_by_id'),
   createdAt: ts('created_at').notNull().defaultNow(),
@@ -86,8 +88,11 @@ export const invoiceReminders = core.table(
   'invoice_reminders',
   {
     id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
-    milestoneId: uuid('milestone_id').notNull().references(() => invoiceMilestones.id, { onDelete: 'cascade' }),
-    jobId: uuid('job_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    /** The milestone; null for a ProTech OS invoice that is not a milestone (change order, service, other). */
+    milestoneId: uuid('milestone_id').references(() => invoiceMilestones.id, { onDelete: 'cascade' }),
+    /** The ProTech OS invoice the reminder is about (PAY-043), when there is one. */
+    invoiceId: uuid('invoice_id'),
+    jobId: uuid('job_id').references(() => projects.id, { onDelete: 'cascade' }),
     /** 7 | 14 | 30 (days past due) */
     level: integer('level').notNull(),
     /** prepared | sent | held | skipped */
@@ -99,7 +104,11 @@ export const invoiceReminders = core.table(
     preparedAt: ts('prepared_at').notNull().defaultNow(),
     handledAt: ts('handled_at'),
   },
-  (t) => [uniqueIndex('invoice_reminders_one_idx').on(t.milestoneId, t.level), index('invoice_reminders_status_idx').on(t.status)],
+  (t) => [
+    uniqueIndex('invoice_reminders_one_idx').on(t.milestoneId, t.level),
+    uniqueIndex('invoice_reminders_invoice_idx').on(t.invoiceId, t.level).where(sql`milestone_id is null`),
+    index('invoice_reminders_status_idx').on(t.status),
+  ],
 );
 export type InvoiceReminder = typeof invoiceReminders.$inferSelect;
 
@@ -166,3 +175,153 @@ export const moneySettings = core.table('money_settings', {
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
 
+
+// ---------- Invoices and payments issued by ProTech OS (docs/features/payments.md, PAY-xxx) ----------
+
+/** INV-1001, INV-1002, … (PAY-001). */
+export const invoiceNumberSeq = core.sequence('invoice_number_seq', { startWith: 1001, increment: 1 });
+
+export interface InvoiceLine { label: string; amountCents: number; detail?: string | null }
+
+export const invoices = core.table(
+  'invoices',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    /** INV-1001 */
+    number: text('number').notNull(),
+    /** Idempotency: one invoice per source (milestone:<id>, change-order:<id>, …). */
+    sourceKey: text('source_key').notNull(),
+    /** deposit | progress | final | change_order | service | other (shared/payments.ts) */
+    kind: text('kind').notNull(),
+    /** draft | issued | sent | partially_paid | paid | void */
+    status: text('status').notNull().default('issued'),
+    jobId: uuid('job_id').references(() => projects.id, { onDelete: 'set null' }),
+    customerId: uuid('customer_id').references(() => customers.id, { onDelete: 'set null' }),
+    milestoneId: uuid('milestone_id'),
+    changeOrderId: text('change_order_id'),
+    label: text('label').notNull(),
+    lines: jsonb('lines').$type<InvoiceLine[]>().notNull().default([]),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    /** What the payments put toward it (cards without the card fee, less refunds). */
+    paidCents: bigint('paid_cents', { mode: 'number' }).notNull().default(0),
+    /** ACH payments still clearing. */
+    pendingCents: bigint('pending_cents', { mode: 'number' }).notNull().default(0),
+    dueDate: date('due_date'),
+    /** The client's private pay link token (unguessable, 43 characters). */
+    payToken: text('pay_token').notNull(),
+    issuedAt: ts('issued_at').notNull().defaultNow(),
+    sentAt: ts('sent_at'),
+    /** email | marked (a person sent the link) */
+    sentVia: text('sent_via'),
+    /** none | awaiting_approval | approved | sent | held */
+    sendState: text('send_state').notNull().default('none'),
+    sendDetail: text('send_detail'),
+    sendCount: integer('send_count').notNull().default(0),
+    approvedAt: ts('approved_at'),
+    approvedById: uuid('approved_by_id'),
+    paidAt: ts('paid_at'),
+    voidedAt: ts('voided_at'),
+    voidReason: text('void_reason'),
+    createdById: uuid('created_by_id'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('invoices_number_idx').on(t.number),
+    uniqueIndex('invoices_source_idx').on(t.sourceKey),
+    uniqueIndex('invoices_token_idx').on(t.payToken),
+    index('invoices_job_idx').on(t.jobId),
+    index('invoices_customer_idx').on(t.customerId),
+    index('invoices_milestone_idx').on(t.milestoneId),
+    index('invoices_status_idx').on(t.status),
+  ],
+);
+export type Invoice = typeof invoices.$inferSelect;
+
+/** The payments ledger (PAY-030): every payment, from Stripe or recorded by hand. */
+export const payments = core.table(
+  'payments',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    invoiceId: uuid('invoice_id').references(() => invoices.id, { onDelete: 'set null' }),
+    /** A milestone paid by hand without a ProTech OS invoice (MNY-024). */
+    milestoneId: uuid('milestone_id'),
+    jobId: uuid('job_id').references(() => projects.id, { onDelete: 'set null' }),
+    customerId: uuid('customer_id').references(() => customers.id, { onDelete: 'set null' }),
+    /** card | ach | check | cash | wire | other */
+    method: text('method').notNull(),
+    /** pending | succeeded | failed | refunded | partially_refunded | disputed */
+    status: text('status').notNull(),
+    /** stripe | manual | quickbooks */
+    provider: text('provider').notNull(),
+    /** Stripe PaymentIntent id, or the check / wire reference. */
+    providerRef: text('provider_ref'),
+    chargeId: text('charge_id'),
+    livemode: boolean('livemode').notNull().default(false),
+    /** Everything charged, card fee included. */
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    /** The card processing fee charged to the client (0 for bank payments). */
+    surchargeCents: bigint('surcharge_cents', { mode: 'number' }).notNull().default(0),
+    /** What goes toward the invoice: amount less the card fee. */
+    appliedCents: bigint('applied_cents', { mode: 'number' }).notNull(),
+    /** Stripe's fee (from the balance transaction); null until known, 0 for payments by hand. */
+    feeCents: bigint('fee_cents', { mode: 'number' }),
+    refundedCents: bigint('refunded_cents', { mode: 'number' }).notNull().default(0),
+    /** "Visa ending 4242", "Chase checking ending 6789", "Check 1043". Never full numbers. */
+    methodDetail: text('method_detail'),
+    /** Stripe's state in words while it is pending (processing, waiting for bank verification). */
+    providerStatus: text('provider_status'),
+    verifyUrl: text('verify_url'),
+    failureReason: text('failure_reason'),
+    note: text('note'),
+    receivedAt: ts('received_at').notNull().defaultNow(),
+    settledAt: ts('settled_at'),
+    /** A payment recorded by hand that an admin took back (kept, not deleted). */
+    voidedAt: ts('voided_at'),
+    /** True once emitPaymentRecorded went out (later changes emit emitPaymentChanged). */
+    announced: boolean('announced').notNull().default(false),
+    receiptState: text('receipt_state'),
+    receiptDetail: text('receipt_detail'),
+    recordedById: uuid('recorded_by_id'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('payments_provider_ref_idx').on(t.provider, t.providerRef).where(sql`provider = 'stripe'`),
+    index('payments_invoice_idx').on(t.invoiceId),
+    index('payments_job_idx').on(t.jobId),
+    index('payments_customer_idx').on(t.customerId),
+    index('payments_received_idx').on(t.receivedAt),
+  ],
+);
+export type Payment = typeof payments.$inferSelect;
+
+export const paymentRefunds = core.table(
+  'payment_refunds',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    paymentId: uuid('payment_id').notNull().references(() => payments.id, { onDelete: 'cascade' }),
+    amountCents: bigint('amount_cents', { mode: 'number' }).notNull(),
+    reason: text('reason'),
+    /** pending | succeeded | failed */
+    status: text('status').notNull(),
+    stripeRefundId: text('stripe_refund_id'),
+    idempotencyKey: text('idempotency_key'),
+    createdById: uuid('created_by_id'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('payment_refunds_payment_idx').on(t.paymentId), uniqueIndex('payment_refunds_stripe_idx').on(t.stripeRefundId)],
+);
+export type PaymentRefund = typeof paymentRefunds.$inferSelect;
+
+/** Stripe webhook events, once each (PAY-022). */
+export const stripeEvents = core.table('stripe_events', {
+  id: text('id').primaryKey(),
+  type: text('type').notNull(),
+  livemode: boolean('livemode').notNull(),
+  /** processed | ignored | error */
+  status: text('status').notNull(),
+  detail: text('detail'),
+  receivedAt: ts('received_at').notNull().defaultNow(),
+});
