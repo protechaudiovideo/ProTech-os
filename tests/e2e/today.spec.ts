@@ -2,7 +2,16 @@
 // Runs on desktop and phone against the same database, so every step works on the second run too (dedupe keys and
 // titles carry the project name).
 import { expect, test, type Page } from '@playwright/test';
+import pg from 'pg';
 import { PASSWORD } from './users';
+import { E2E_DB } from '../../playwright.config';
+
+/** Other specs (automations, payments, the client portal) leave real open inbox items; this test's card counts its own. */
+async function expireOtherInboxItems(keep: string) {
+  const c = new pg.Client({ connectionString: E2E_DB });
+  await c.connect();
+  try { await c.query(`update core.inbox_items set status = 'expired' where status = 'open' and dedupe_key not like $1`, [`${keep}%`]); } finally { await c.end(); }
+}
 
 async function login(page: Page, email: string) {
   await page.goto('/login');
@@ -46,6 +55,7 @@ test('Ben answers a question and approves a purchase from the inbox in one tap; 
   const qid = (await q.json()).item.id as string;
   const a = await post({ type: 'purchase_approval', dedupeKey: `e2e:${tag}:order`, clientLabel: `Garcia ${tag}`, title: `Approve the ADI order for the Garcia theater (${tag})` });
   const aid = (await a.json()).item.id as string;
+  await expireOtherInboxItems(`e2e:${tag}:`);
 
   // Today: the decisions card lists both, approvals first.
   await page.goto('/');

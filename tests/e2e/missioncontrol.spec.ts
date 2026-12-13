@@ -5,7 +5,16 @@
 // rate-limit states are shown by answering the page's requests in the test (fixtures replace the app's
 // /dev-preview/tv page, open question 7).
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import pg from 'pg';
 import { PASSWORD } from './users';
+import { E2E_DB } from '../../playwright.config';
+
+/** Other specs (automations, payments, the client portal) leave real open inbox items, which the TV shows too. */
+async function expireOtherInboxItems() {
+  const c = new pg.Client({ connectionString: E2E_DB });
+  await c.connect();
+  try { await c.query(`update core.inbox_items set status = 'expired' where status = 'open' and dedupe_key not like 'missioncontrol:%'`); } finally { await c.end(); }
+}
 
 const ASK_MORE = 'I have a question, explain more';
 
@@ -36,6 +45,7 @@ test('the inbox: tasks, questions by client, one-tap, "I have a question" and ty
   const phone = info.project.name === 'phone';
   const p = info.project.name; // answered ids are permanent, so each project uses its own
   await login(page, 'admin@e2e.test');
+  await expireOtherInboxItems();
   const token = await grokToken(page);
   const yesterday = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
   await grokPush(page.request, token, 'tasks', {
@@ -114,7 +124,8 @@ test('the inbox: tasks, questions by client, one-tap, "I have a question" and ty
   await page.getByTestId(`button-send-own-${p}-typed`).click();
   expect((await typed).postDataJSON().answer).toBe('  110 inch, matte  ');
   await expect(card(page, `${p}-typed`)).toHaveCount(0);
-  await expect(page.getByTestId('status-empty')).toContainText('No open questions');
+  // This test's questions are all answered (other specs may leave their own open items on the TV).
+  await expect(page.locator(`[data-testid^="card-question-${p}-"]`)).toHaveCount(0);
 
   // MC-035: older questions: a collapsible block on the phone, a grid switch on the TV.
   await page.getByTestId('button-toggle-older').click();
