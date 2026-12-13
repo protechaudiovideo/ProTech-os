@@ -132,6 +132,10 @@
     {
       "path": "/api/jobs/dtools-move",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/jobs/accounting-qbo-sync",
+      "schedule": "*/10 * * * *"
     }
   ]
 }

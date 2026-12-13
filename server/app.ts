@@ -42,6 +42,7 @@ import { businessRulesRoutes } from './rules/routes';
 import { calendarRoutes, integrationAdminRoutes, integrationWebhookRoutes } from './integrations/routes';
 import { lifecycleRoutes } from './lifecycle';
 import { moneyRoutes } from './money';
+import { accountingRoutes } from './accounting';
 import { serviceRoutes } from './service';
 import { neededRoutes, purchasingRoutes, purchasingWebhookRoutes } from './purchasing';
 import { inboxRoutes } from './inbox/routes';
@@ -156,6 +157,8 @@ export function createApp(db: Db) {
   api.use('/lifecycle', requireUser, lifecycleRoutes(db));
   // Money (plan 5.7, closeout 5.3) and the service desk (plan 5.8): docs/features/money-service.md.
   api.use('/money', requireUser, moneyRoutes(db));
+  // QuickBooks accounting sync (Finance → Accounting): docs/features/accounting.md.
+  api.use('/accounting', requireUser, accountingRoutes(db));
   api.use('/service', requireUser, serviceRoutes(db));
   api.use('/business-rules', requireUser, businessRulesRoutes(db));
   api.use('/inbox', requireUser, inboxRoutes(db));
