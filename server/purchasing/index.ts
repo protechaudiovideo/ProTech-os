@@ -1,6 +1,7 @@
 // Purchasing module (plan 5.4; docs/features/purchasing.md). Importing this registers its MCP tools, scheduled
 // jobs and the job summary's "orders" count.
 import './tools';
+import './return-tools';
 import './watch';
 import './lifecycle-wiring';
 

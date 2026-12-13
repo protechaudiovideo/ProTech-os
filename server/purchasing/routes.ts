@@ -10,7 +10,8 @@ import { z } from 'zod';
 import { items as projectItems } from '@shared/schema/projects';
 import {
   jobFlags, purchaseOrders, purchaseRequests, purchaseReturns, purchaseShipments, purchasingSettings, vendorEmails,
-  DEFAULT_PURCHASING_SETTINGS, PURCHASE_ORDER_STATUSES, RETURN_METHODS, RETURN_STATUSES, type PurchaseReturn,
+  DEFAULT_PURCHASING_SETTINGS, OPEN_RETURN_STATUSES, PURCHASE_ORDER_STATUSES, RETURN_METHODS, RETURN_PREFERRED_METHODS, RETURN_REASON_KINDS, RETURN_SOURCES,
+  RETURN_STATUSES, automationFirings, files, type PurchaseReturn,
 } from '@shared/schema';
 import type { Db } from '../db';
 import { env } from '../env';
@@ -36,6 +37,9 @@ import { decidePaymentRun, latestRuns, proposePaymentRun } from './payments';
 import { settlePaymentRunItem, settlePurchaseItem } from '../inbox/purchasing';
 import { actorFrom } from '../inbox/store';
 import { checkInstallDateMoves, clearDateMoved, purchasingToday } from './watch';
+import {
+  fullReturnView, getReturnRow, markShipped, requestReturn, resendReturn, returnPushKey, returnView, RETURN_PUSH_RULE, searchOrdered, shipFromFor,
+} from './returns';
 
 const view = requireModule('purchasing', 'view');
 const edit = requireModule('purchasing', 'edit');
@@ -377,8 +381,77 @@ export function purchasingRoutes(db: Db) {
   r.get('/returns', view, async (req, res) => {
     const p = currentPrincipal(req);
     const all = req.query.all === '1';
-    const rows = await db.select().from(purchaseReturns).where(all ? undefined : inArray(purchaseReturns.status, ['open', 'label_ready', 'sent', 'refund_pending'])).orderBy(asc(purchaseReturns.windowEndsOn), desc(purchaseReturns.createdAt)).limit(300);
-    res.json({ items: rows.map((x) => returnView(p, x)) });
+    const rows = await db.select().from(purchaseReturns).where(all ? undefined : inArray(purchaseReturns.status, [...OPEN_RETURN_STATUSES]))
+      .orderBy(sql`${purchaseReturns.status} = 'requested' desc`, asc(purchaseReturns.windowEndsOn), desc(purchaseReturns.createdAt)).limit(300);
+    // The GrokBot hand-off and the label of each, in two queries.
+    const keys = rows.filter((x) => x.requestedAt).map((x) => returnPushKey(x));
+    const firings = keys.length ? await db.select().from(automationFirings).where(and(eq(automationFirings.rule, RETURN_PUSH_RULE), inArray(automationFirings.dedupeKey, keys))) : [];
+    const labelIds = rows.map((x) => x.labelFileId).filter((x): x is string => !!x);
+    const labels = labelIds.length ? await db.select({ id: files.id, filename: files.filename, contentType: files.contentType }).from(files).where(inArray(files.id, labelIds)) : [];
+    res.json({
+      items: rows.map((x) => {
+        const f = x.requestedAt ? firings.find((y) => y.dedupeKey === returnPushKey(x)) : undefined;
+        const l = labels.find((y) => y.id === x.labelFileId);
+        return returnView(p, x, {
+          handoff: f ? { status: f.status, held: f.status === 'held' ? String(f.detail?.heldReason ?? 'held') : null, sentAt: f.sentAt?.toISOString() ?? null, error: f.error } : null,
+          label: l ? { ...l, url: `/api/files/${l.id}` } : null,
+        });
+      }),
+    });
+  });
+
+  // ----- Request a return (Ben, Dec 13): search what we ordered, ask, GrokBot (Remy) brings back the label -----
+
+  r.get('/returns/search', view, async (req, res) => {
+    const q = z.object({ q: z.string().max(200).default('') }).parse(req.query);
+    res.json({ items: await searchOrdered(db, q.q) });
+  });
+
+  r.post('/returns/request', edit, async (req, res) => {
+    const p = currentPrincipal(req);
+    const b = parseBody(z.object({
+      source: z.enum(RETURN_SOURCES),
+      sourceId: z.string().trim().max(80).nullable().optional(),
+      itemName: z.string().trim().max(300).nullable().optional(),
+      vendor: z.string().trim().max(120).nullable().optional(),
+      orderNumber: z.string().trim().max(120).nullable().optional(),
+      quantity: z.number().int().min(1).max(10_000).default(1),
+      reasonKind: z.enum(RETURN_REASON_KINDS),
+      reasonNote: z.string().trim().max(1000).nullable().optional(),
+      preferredMethod: z.enum(RETURN_PREFERRED_METHODS).default('remy_decides'),
+      notes: z.string().trim().max(2000).nullable().optional(),
+      photoFileIds: z.array(z.string().uuid()).max(10).optional(),
+    }).refine((x) => x.source === 'free' || !!x.sourceId, { message: 'Pick what to return.', path: ['sourceId'] })
+      .refine((x) => x.reasonKind !== 'other' || !!x.reasonNote, { message: 'Say why it goes back.', path: ['reasonNote'] }), req);
+    const row = await requestReturn(db, b, p);
+    await audit(db, req, { module: 'purchasing', action: 'return.requested', entity: 'purchase_return', entityId: row.id, after: { itemName: row.itemName, source: b.source, sourceId: b.sourceId ?? null, quantity: row.quantity, reasonKind: b.reasonKind } });
+    res.status(201).json(await fullReturnView(db, p, row));
+  });
+
+  r.get('/returns/:id', view, async (req, res) => {
+    const p = currentPrincipal(req);
+    const row = await getReturnRow(db, uuidParam.parse(req.params.id));
+    const order = row.orderId ? await getOrderRow(db, row.orderId).catch(() => null) : null;
+    res.json({
+      ...(await fullReturnView(db, p, row)),
+      shipFrom: await shipFromFor(db, row),
+      order: order ? { id: order.id, number: order.number, vendor: order.vendor, vendorOrderNumber: order.vendorOrderNumber, poName: order.poName, title: order.customerName ?? order.poName } : null,
+    });
+  });
+
+  r.post('/returns/:id/shipped', edit, async (req, res) => {
+    const p = currentPrincipal(req);
+    const b = parseBody(z.object({ trackingNumber: z.string().trim().max(40).nullable().optional(), carrier: z.string().trim().max(40).nullable().optional() }), req);
+    const row = await markShipped(db, uuidParam.parse(req.params.id), actorOf(p), { trackingNumber: b.trackingNumber || null, carrier: b.carrier || null });
+    await audit(db, req, { module: 'purchasing', action: 'return.shipped', entity: 'purchase_return', entityId: row.id, after: { trackingNumber: row.trackingNumber } });
+    res.json(await fullReturnView(db, p, row));
+  });
+
+  r.post('/returns/:id/resend', edit, async (req, res) => {
+    const p = currentPrincipal(req);
+    const row = await resendReturn(db, uuidParam.parse(req.params.id));
+    await audit(db, req, { module: 'purchasing', action: 'return.resent', entity: 'purchase_return', entityId: row.id });
+    res.json(await fullReturnView(db, p, row));
   });
 
   r.post('/returns', edit, async (req, res) => {
@@ -452,20 +525,18 @@ export function purchasingRoutes(db: Db) {
       unquotedAutoLimitCents: z.number().int().min(0).max(10_000_000),
       namedItemNoticeLimitCents: z.number().int().min(0).max(10_000_000),
       claimMinutes: z.number().int().min(5).max(24 * 60),
+      returnLabelWaitMinutes: z.number().int().min(5).max(7 * 24 * 60).optional(),
     }), req);
     const before = await getPurchasingSettings(db);
-    await db.insert(purchasingSettings).values({ id: 'default', value: b, updatedByName: p.name }).onConflictDoUpdate({ target: purchasingSettings.id, set: { value: b, updatedByName: p.name, updatedAt: new Date() } });
-    await audit(db, req, { module: 'purchasing', action: 'settings.updated', before, after: b });
+    const value = { ...b, returnLabelWaitMinutes: b.returnLabelWaitMinutes ?? before.returnLabelWaitMinutes };
+    await db.insert(purchasingSettings).values({ id: 'default', value, updatedByName: p.name }).onConflictDoUpdate({ target: purchasingSettings.id, set: { value, updatedByName: p.name, updatedAt: new Date() } });
+    await audit(db, req, { module: 'purchasing', action: 'settings.updated', before, after: value });
     res.json({ value: await getPurchasingSettings(db), defaults: DEFAULT_PURCHASING_SETTINGS });
   });
 
   return r;
 }
 
-function returnView(p: Principal, x: PurchaseReturn) {
-  const money = p.isAdmin;
-  return { ...x, refundExpectedCents: money ? x.refundExpectedCents : null, refundReceivedCents: money ? x.refundReceivedCents : null, refundHidden: !money };
-}
 
 /**
  * A technician (or anyone with Projects edit) flags a job line as needed (D-39: technicians have no purchasing).

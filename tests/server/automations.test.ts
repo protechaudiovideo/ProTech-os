@@ -508,7 +508,7 @@ describe('AUT-001..005, AUT-050 the Automations page and its scheduled runs', ()
     const page = (await asBen.get('/api/automations')).body;
     expect(page.rules.map((r: { key: string }) => r.key)).toEqual([...AUTOMATION_RULE_KEYS]);
     expect(Object.fromEntries(page.rules.map((r: { key: string; enabled: boolean }) => [r.key, r.enabled]))).toEqual({
-      proposal_accepted: true, order_approved_grokbot: false, courier_check: true, recheck: true, missing_tomorrow: true, labor_hours: true,
+      proposal_accepted: true, order_approved_grokbot: false, courier_check: true, recheck: true, missing_tomorrow: true, labor_hours: true, return_requested_grokbot: false,
     });
     expect(page.rules.find((r: { key: string }) => r.key === 'recheck').timing).toMatchObject({ days: 2, label: '2 days before the first install day' });
     expect(page).toMatchObject({ canEdit: true, outboundEnabled: false });

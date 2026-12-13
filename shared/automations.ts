@@ -4,7 +4,7 @@
 // GrokBot push) starts off and is also held while OUTBOUND_ENABLED is not true.
 // Shared by the server (which enforces the switches) and the Automations page (which only shows them).
 
-export const AUTOMATION_RULE_KEYS = ['proposal_accepted', 'order_approved_grokbot', 'courier_check', 'recheck', 'missing_tomorrow', 'labor_hours'] as const;
+export const AUTOMATION_RULE_KEYS = ['proposal_accepted', 'order_approved_grokbot', 'courier_check', 'recheck', 'missing_tomorrow', 'labor_hours', 'return_requested_grokbot'] as const;
 export type AutomationRuleKey = (typeof AUTOMATION_RULE_KEYS)[number];
 export const isAutomationRuleKey = (v: unknown): v is AutomationRuleKey => typeof v === 'string' && (AUTOMATION_RULE_KEYS as readonly string[]).includes(v);
 
@@ -67,6 +67,12 @@ export const AUTOMATION_RULES: readonly AutomationRuleDef[] = [
     when: 'A job’s clocked hours reach 80%, then 100%, of its budgeted hours',
     then: 'Tell the admins and project managers once at each step (again if the budget changes). Hours only, never pay or cost.',
     defaultEnabled: true, outbound: false, runs: 'frequent', timing: { kind: 'fixed', text: '80% and 100% of the budgeted hours' },
+  },
+  {
+    key: 'return_requested_grokbot', title: 'Return requested: tell GrokBot',
+    when: 'Someone requests a return on Purchasing → Returns',
+    then: 'Push a short note to GrokBot (item, quantity, vendor, order number, reason) so Remy claims it with returns_ready / return_claim, gets the return label on the vendor’s site and reports it back with return_report_label. ProTech OS never logs into vendor sites itself.',
+    defaultEnabled: false, outbound: true, runs: 'event', timing: null,
   },
 ];
 
