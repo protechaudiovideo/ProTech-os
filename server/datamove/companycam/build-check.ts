@@ -64,3 +64,40 @@ export async function logCompanyCamCheck(db: Db, opts: { budgetMs?: number; log?
   log(`${client.calls} CompanyCam call(s), paced at ${tuning.perMinute} a minute.`);
   return whole ? 'done' : 'partial';
 }
+
+/**
+ * Vercel runs no cron jobs on preview deployments, so on the rehearsal preview the CompanyCam copy only moves while
+ * someone keeps its page open. Each preview build carries a run that Ben started (import or verify) forward for a
+ * time budget, then prints where it stands (counts only). It never starts a run by itself. Read-only on CompanyCam.
+ */
+export async function continueCompanyCamMove(db: Db, opts: { budgetMs?: number; log?: (m: string) => void } = {}): Promise<'skipped' | 'idle' | 'done' | 'partial'> {
+  const log = opts.log ?? ((m: string) => console.log(`CompanyCam move: ${m}`));
+  if (!(await companyCamToken(db))) return 'skipped';
+  const { overview, tickWithLease } = await import('./move');
+  const say = async (when: string) => {
+    const o = await overview(db);
+    const r = o.run;
+    const p = o.photos, pr = o.projects;
+    log(`${when}: run ${r ? `${r.mode} ${r.status}${r.phaseLabel ? ` (${r.phaseLabel})` : ''}${r.error ? `: ${r.error.slice(0, 200)}` : ''}` : 'none'}; `
+      + `projects ${pr.total} (matched ${pr.matched}, resolved ${pr.resolved}, need review ${pr.needsReview}, skipped ${pr.skipped}, done ${pr.done}, verified ${pr.verified}, counts differ ${pr.mismatched}); `
+      + `photos copied ${p.copied}${pr.expectedPhotos !== null ? ` of ${pr.expectedPhotos}` : ''}, skipped ${p.skipped}, failed ${p.failed}, waiting ${p.pending}, `
+      + `${(p.bytes / 1e9).toFixed(2)} GB; ${o.progress.photosPerMinute ?? '-'} a minute${o.progress.etaMinutes !== null ? `, about ${o.progress.etaMinutes} min left` : ''}`);
+    return r;
+  };
+  const first = await say('before');
+  if (first?.status !== 'running') return 'idle';
+  const end = Date.now() + (opts.budgetMs ?? 30 * 60_000);
+  let ticks = 0;
+  while (Date.now() < end - 5_000) {
+    const r = await tickWithLease(db, { budgetMs: Math.min(240_000, Math.max(10_000, end - Date.now() - 5_000)) });
+    ticks++;
+    if (ticks % 3 === 0) await say(`after ${ticks} ticks`);
+    if (!r.run || r.run.status !== 'running') {
+      await say('finished');
+      return 'done';
+    }
+    if (/another|waiting|lease/i.test(r.message)) await new Promise((res) => setTimeout(res, 2_000));
+  }
+  await say('time is up for this build');
+  return 'partial';
+}

@@ -44,6 +44,9 @@ if (usesRehearsalDatabase()) {
     // CompanyCam: counts only (projects, photos, matched / unmatched), when a CompanyCam token is set here. Read-only.
     const { logCompanyCamCheck } = await import('../server/datamove/companycam/build-check');
     await logCompanyCamCheck(db).catch((err: unknown) => console.error(`CompanyCam check: stopped (${err instanceof Error ? err.message : String(err)})`));
+    // Crons do not run on previews: each preview build carries a CompanyCam copy Ben started forward (~30 min).
+    const { continueCompanyCamMove } = await import('../server/datamove/companycam/build-check');
+    await continueCompanyCamMove(db).catch((err: unknown) => console.error(`CompanyCam move: stopped (${err instanceof Error ? err.message : String(err)})`));
   } catch (err) {
     console.error(`Rehearsal copy: stopped (${err instanceof Error ? err.message : String(err)}); Admin → Data move can carry on.`);
   }

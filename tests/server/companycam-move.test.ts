@@ -11,7 +11,7 @@ import { runJob } from '../../server/platform/jobs';
 import { setCompanyCamFetch, tuning } from '../../server/datamove/companycam/client';
 import { FAKE_TOKEN, FakeCompanyCam, imageBytes, type FakeData, type FakePhoto } from '../../server/datamove/companycam/fake';
 import { startRun, tick, tickWithLease } from '../../server/datamove/companycam/move';
-import { logCompanyCamCheck } from '../../server/datamove/companycam/build-check';
+import { continueCompanyCamMove, logCompanyCamCheck } from '../../server/datamove/companycam/build-check';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
 const store = vi.hoisted(() => ({ photos: new Map<string, any>(), failOnce: new Set<string>(), saves: 0 }));
@@ -458,6 +458,19 @@ describe('CCM-005, CCM-060, CCM-061 job, bots, build log', () => {
     await startRun(db, 'dry_run', { id: benId, name: 'Ben' });
     await db.execute(sql`insert into datamove.lease (name, holder, expires_at) values ('companycam-move', 'someone', now() + interval '1 minute')`);
     expect((await tickWithLease(db)).message).toMatch(/Another call/);
+  });
+
+  it('a preview build carries a started import forward and prints counts; it never starts one itself', async () => {
+    const lines: string[] = [];
+    const log = (m: string) => lines.push(m);
+    expect(await continueCompanyCamMove(db, { log })).toBe('skipped'); // no token
+    await connectFake();
+    expect(await continueCompanyCamMove(db, { log })).toBe('idle');
+    expect(await db.select().from(companycamRuns)).toHaveLength(0);
+    await startRun(db, 'import', { id: benId, name: 'Ben' });
+    expect(await continueCompanyCamMove(db, { log, budgetMs: 120_000 })).toBe('done');
+    expect(lines.at(-1)).toMatch(/^finished: run import done; projects \d+ .*photos copied [1-9]\d* /);
+    expect(lines.join('\n')).not.toMatch(/Smith|Garcia|@/); // counts only
   });
 
   it('companycam_move_status is for admins and shows counts, never names', async () => {
