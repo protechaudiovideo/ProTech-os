@@ -2,6 +2,7 @@
 // and its matching checked without anyone signing in. Only when a CompanyCam token is set (COMPANYCAM_ACCESS_TOKEN,
 // or pasted on this preview's Integrations card). Read-only: GET calls to CompanyCam and reads of ProTech OS; nothing
 // is written anywhere. Counts only: no project, customer or people names.
+import { sql } from 'drizzle-orm';
 import type { Db } from '../../db';
 import { CompanyCamClient, PER_PAGE, tuning } from './client';
 import { companyCamToken } from './connection';
@@ -82,6 +83,10 @@ export async function continueCompanyCamMove(db: Db, opts: { budgetMs?: number; 
       + `projects ${pr.total} (matched ${pr.matched}, resolved ${pr.resolved}, need review ${pr.needsReview}, skipped ${pr.skipped}, done ${pr.done}, verified ${pr.verified}, counts differ ${pr.mismatched}); `
       + `photos copied ${p.copied}${pr.expectedPhotos !== null ? ` of ${pr.expectedPhotos}` : ''}, skipped ${p.skipped}, failed ${p.failed}, waiting ${p.pending}, `
       + `${(p.bytes / 1e9).toFixed(2)} GB; ${o.progress.photosPerMinute ?? '-'} a minute${o.progress.etaMinutes !== null ? `, about ${o.progress.etaMinutes} min left` : ''}`);
+    // Why photos failed, grouped (reasons only: no names or ids).
+    const reasons = (await db.execute(sql`select left(regexp_replace(coalesce(last_error, 'unknown'), '[0-9a-f-]{8,}|[0-9]{3,}', '#', 'g'), 120) as why, count(*)::int as n
+      from datamove.companycam_photos where status = 'failed' group by 1 order by 2 desc limit 6`)).rows as Array<{ why: string; n: number }>;
+    if (reasons.length) log(`failed photos by reason: ${reasons.map((x) => `${x.n} × ${x.why}`).join(' | ')}`);
     return r;
   };
   const first = await say('before');
