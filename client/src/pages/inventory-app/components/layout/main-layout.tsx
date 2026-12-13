@@ -164,7 +164,7 @@ export function MainLayout({ children }: MainLayoutProps) {
   const isViewer = user?.role === "viewer";
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-dvh bg-background flex flex-col">
       {/* ProTech OS (plan 5.11): the app's second sidebar and phone header became the shared module tabs; the
           locations are on the Inventory page. */}
       <ModuleTabs
@@ -290,7 +290,7 @@ export function MainLayout({ children }: MainLayoutProps) {
             transition={{ duration: 0.2 }}
             className="lg:hidden fixed left-4 right-4 z-[60] flex items-center justify-center gap-3"
             style={{
-              bottom: mobileKeyboardInset > 0 ? mobileKeyboardInset + 12 : 36,
+              bottom: mobileKeyboardInset > 0 ? mobileKeyboardInset + 12 : 'calc(36px + env(safe-area-inset-bottom))',
               transition: "bottom 160ms ease-out",
             }}
           >

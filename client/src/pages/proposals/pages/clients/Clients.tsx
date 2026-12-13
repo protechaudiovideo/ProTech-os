@@ -101,7 +101,7 @@ export default function Clients() {
         </div>
       ) : (
         <div className="card table-wrap">
-          <table className="table">
+          <table className="table" data-phone-cards>
             <thead>
               <tr>
                 <th>Client</th>
@@ -138,7 +138,7 @@ export default function Clients() {
                         {!c.email && !c.phone && <span className="muted">—</span>}
                       </div>
                     </td>
-                    <td className="small" style={{ maxWidth: 240 }}>
+                    <td className="small" style={{ maxWidth: 240 }} data-phone="meta">
                       {c.address ? (
                         <span className="row" style={{ gap: 4, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
                           <MapPin size={13} aria-hidden style={{ marginTop: 3, flex: 'none' }} />
@@ -148,14 +148,14 @@ export default function Clients() {
                         <span className="muted">—</span>
                       )}
                     </td>
-                    <td className="r num">
+                    <td className="r num" data-phone="hide">
                       <Link to={`/opportunities?stage=all`}>{s.opps}</Link>
                     </td>
-                    <td className="r num">
+                    <td className="r num" data-phone="hide">
                       {s.projects}
                       {s.active > 0 && <span className="xs muted"> ({s.active} active)</span>}
                     </td>
-                    <td className="r">
+                    <td className="r" data-phone="end">
                       <Button size="s" variant="ghost" icon={<Pencil aria-hidden />} onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`}>
                         Edit
                       </Button>

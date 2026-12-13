@@ -166,7 +166,7 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
       </Button>
 
       <Dialog open={documentsOpen} onOpenChange={setDocumentsOpen}>
-        <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto p-0">
+        <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto p-0">
           <DialogHeader className="sr-only">
             <DialogTitle>Project documents</DialogTitle>
             <DialogDescription>View and manage files attached to this project.</DialogDescription>
@@ -253,7 +253,7 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
         <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete this document?</AlertDialogTitle><AlertDialogDescription>{deleteTarget?.fileName} will be permanently removed from this project.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)} disabled={deleteMutation.isPending}>{deleteMutation.isPending ? "Deleting…" : "Delete document"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
       </AlertDialog>
       <Dialog open={Boolean(preview)} onOpenChange={(open) => !open && setPreview(null)}>
-        <DialogContent className="flex h-[92vh] w-[calc(100%-1.5rem)] max-w-6xl flex-col gap-0 overflow-hidden p-0">
+        <DialogContent className="flex h-[92dvh] w-[calc(100%-1.5rem)] max-w-6xl flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-3 border-b px-4 py-3 pr-12">
             <div className="min-w-0">
               <DialogTitle className="truncate text-sm font-medium">{preview?.fileName}</DialogTitle>

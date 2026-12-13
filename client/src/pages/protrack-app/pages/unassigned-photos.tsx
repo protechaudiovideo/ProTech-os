@@ -417,8 +417,8 @@ export default function UnassignedPhotos() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="sticky top-14 z-10 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <div className="min-h-dvh bg-background">
+      <header className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Link href="/">
@@ -523,7 +523,7 @@ export default function UnassignedPhotos() {
       </main>
 
       {/* Floating action buttons */}
-      {!selectionMode && <div className="fixed bottom-6 right-6 z-[9999] flex gap-3">
+      {!selectionMode && <div className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-6 z-[9999] flex gap-3">
         {/* Gallery upload button */}
         <Button
           onClick={handleGalleryClick}
@@ -671,7 +671,7 @@ export default function UnassignedPhotos() {
       </Dialog>
 
       <Dialog open={!!enlargedPhoto} onOpenChange={(open) => !open && setEnlargedPhoto(null)}>
-        <DialogContent className="max-w-[90vw] max-h-[90vh] p-0 overflow-hidden bg-black/95 border-0">
+        <DialogContent className="max-w-[90vw] max-h-[90dvh] p-0 overflow-hidden bg-black/95 border-0">
           {enlargedPhoto && (
             <div className="relative w-full h-full flex items-center justify-center">
               <Button
@@ -686,7 +686,7 @@ export default function UnassignedPhotos() {
               <img
                 src={getPhotoUrl(enlargedPhoto.photoUrl)}
                 alt="Enlarged photo"
-                className="max-w-full max-h-[85vh] object-contain"
+                className="max-w-full max-h-[85dvh] object-contain"
                 data-testid="img-enlarged-photo"
               />
               {enlargedPhoto.unassignedPhoto && (

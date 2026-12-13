@@ -65,7 +65,7 @@ export function IntegrationsPage() {
         title="Integrations"
         description="Phone, meetings, calendar, Slack and the Plaud recorder. Each stays off until its keys are added and you switch it on. Nothing is sent anywhere unless sending (OUTBOUND_ENABLED) is on too."
       />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {(data?.items ?? []).map((i) => <IntegrationCard key={i.key} item={i} slackKinds={data!.slackKinds} />)}
         <ClientPortalCard />
       </div>
@@ -190,7 +190,7 @@ function SlackSection({ item, kinds }: { item: Integration; kinds: ListResponse[
   });
   return (
     <div className="space-y-2">
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {kinds.map((k) => (
           <div key={k.key} className="space-y-1">
             <Label htmlFor={`slack-${k.key}`} className="text-xs">{k.label}</Label>
@@ -233,7 +233,7 @@ function CalendarSection({ item }: { item: Integration }) {
           <div className="space-y-1"><Label htmlFor="cal-title" className="text-xs">Title</Label><Input id="cal-title" placeholder="Security Install (UniFi) - Ari Shahdadi" value={form.title} onChange={set('title')} /></div>
           <div className="space-y-1"><Label htmlFor="cal-desc" className="text-xs">Description (type, name, phone)</Label><Textarea id="cal-desc" rows={3} placeholder={'Project\nAri Shahdadi\n(610) 555-0142'} value={form.description} onChange={set('description')} /></div>
           <div className="space-y-1"><Label htmlFor="cal-loc" className="text-xs">Address</Label><Input id="cal-loc" placeholder="43 Blue Stone Dr, Chadds Ford, PA 19317" value={form.location} onChange={set('location')} /></div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="space-y-1"><Label htmlFor="cal-start" className="text-xs">Starts</Label><Input id="cal-start" type="datetime-local" required value={form.start} onChange={set('start')} data-testid="input-cal-start" /></div>
             <div className="space-y-1"><Label htmlFor="cal-end" className="text-xs">Ends</Label><Input id="cal-end" type="datetime-local" required value={form.end} onChange={set('end')} data-testid="input-cal-end" /></div>
           </div>

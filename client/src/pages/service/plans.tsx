@@ -60,7 +60,7 @@ export function PlansPage() {
             <Card key={p.id} data-testid={`card-plan-${p.id}`}>
               <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                 <div className="min-w-0">
-                  <Link href={`/customers/${p.customerId}`} className="font-medium hover:underline">{p.customerName}</Link>
+                  <Link href={`/customers/${p.customerId}`} className="font-medium hover:underline touch:inline-flex touch:items-center">{p.customerName}</Link>
                   <div className="text-xs text-muted-foreground">{planTier(p.tier)?.name ?? p.tier} · {p.billingPeriod === 'annual' ? 'yearly' : 'monthly'}{p.priceCents != null ? ` · ${usd(p.priceCents)}` : ''} · since {longDay(p.startDate)}{p.siteName ? ` · ${p.siteName}` : ''}</div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

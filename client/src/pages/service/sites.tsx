@@ -33,7 +33,7 @@ export function SitesPage() {
       {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.sites.length === 0 ? (
         <Card><CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-sites">No sites yet. They are added at a job’s closeout (Closeout → Add to the service register).</CardContent></Card>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {data.sites.map((s) => (
             <Link key={s.id} href={`/service/sites/${s.id}`} data-testid={`card-site-${s.id}`}>
               <Card className="hover-elevate h-full"><CardContent className="space-y-1 py-4 text-sm">
@@ -104,7 +104,7 @@ export function SiteDetailPage({ id }: { id: string }) {
           {site.ovrcUrl && <Button variant="outline" asChild><a href={site.ovrcUrl} target="_blank" rel="noreferrer" data-testid="link-ovrc">Open in OvrC <ExternalLink /></a></Button>}
           {perm.works && <Button onClick={() => setAdding(true)} data-testid="button-add-equipment"><Plus /> Add equipment</Button>}
         </div>} />
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card>
             <CardHeader className="pb-3"><CardTitle className="text-base">Equipment</CardTitle></CardHeader>
@@ -158,7 +158,7 @@ export function SiteDetailPage({ id }: { id: string }) {
               {data.jobs.length === 0 && <p className="text-muted-foreground">No jobs.</p>}
               {data.jobs.map((j) => (
                 <div key={j.id}>
-                  <Link href={`/projects/${j.id}`} className="font-medium hover:underline">{j.name}</Link>
+                  <Link href={`/projects/${j.id}`} className="font-medium hover:underline touch:inline-flex touch:items-center">{j.name}</Link>
                   <div className="flex gap-3 text-xs">
                     <a href={`/projects/${j.id}?tab=logins`} className="flex items-center gap-1 text-primary hover:underline"><KeyRound className="size-3" /> {j.logins} login{j.logins === 1 ? '' : 's'}</a>
                     <Link href={`/rack-builder/jobs/${j.id}`} className="flex items-center gap-1 text-primary hover:underline"><Server className="size-3" /> {j.racks} rack{j.racks === 1 ? '' : 's'}</Link>
@@ -191,7 +191,7 @@ function AddEquipmentDialog({ siteId, onClose }: { siteId: string; onClose: () =
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader><DialogTitle>Add equipment</DialogTitle></DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {field('name', 'Item', { 'data-testid': 'input-equipment-name' })}{field('location', 'Where')}{field('brand', 'Brand')}{field('model', 'Model')}
           {field('serial', 'Serial', { 'data-testid': 'input-equipment-serial' })}{field('mac', 'MAC')}{field('ip', 'IP')}{field('warrantyUntil', 'Warranty until', { type: 'date' })}
         </div>

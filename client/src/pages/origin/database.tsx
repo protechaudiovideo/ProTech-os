@@ -517,7 +517,7 @@ function FormModal({ title, open, onClose, children }: {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.6)" }} onClick={onClose}>
       <div
-        className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-lg"
+        className="w-full max-w-2xl max-h-[85dvh] overflow-y-auto rounded-lg"
         style={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--foreground)/0.12)" }}
         onClick={e => e.stopPropagation()}
       >

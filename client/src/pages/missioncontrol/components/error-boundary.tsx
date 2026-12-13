@@ -39,7 +39,7 @@ export class ErrorBoundary extends Component<Props, { error: Error | null }> {
     const { error } = this.state;
     if (error === null) return this.props.children;
     return (
-      <div className="flex min-h-[60vh] w-full items-center justify-center p-6" data-testid="mc-error-fallback">
+      <div className="flex min-h-[60dvh] w-full items-center justify-center p-6" data-testid="mc-error-fallback">
         <div className="w-full max-w-lg text-center">
           <h1 className="text-xl font-semibold">Something went wrong</h1>
           <p className="mt-2 text-sm text-muted-foreground">This part of the app hit an error. The rest of the app is still running.</p>

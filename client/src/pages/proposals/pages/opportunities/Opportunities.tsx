@@ -10,6 +10,7 @@ import { Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, Pag
 import { errorMessage } from '../../lib/api';
 import { quoteTotal } from '../../lib/metrics';
 import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
+import { useTabStrip } from '@/components/page-chrome';
 import './opportunities.css';
 
 type View = 'board' | 'list';
@@ -154,9 +155,15 @@ function Board({ stages, opportunities, onOpen }: { stages: OpportunityStage[]; 
   const { run } = useCommand();
   const toast = useToast();
   const [dragOver, setDragOver] = useState<OpportunityStage | null>(null);
+  // Phones show one stage at a time (UI-035): the picked stage (first one with opportunities until you pick),
+  // which follows an opportunity you move.
+  const [pick, setPick] = useState<OpportunityStage | null>(null);
+  const picked = (pick && stages.includes(pick) ? pick : null) ?? stages.find((s) => opportunities.some((o) => o.stage === s)) ?? stages[0];
+  const strip = useTabStrip(picked);
   const move = async (id: string, stage: OpportunityStage) => {
     try {
       await run({ type: 'opportunity.stage', opportunityId: id, stage });
+      setPick(stage);
       toast.show({ kind: 'success', message: `Moved to ${STAGE_LABELS[stage]}` });
     } catch (e) {
       toast.show({ kind: 'error', message: errorMessage(e) });
@@ -175,13 +182,23 @@ function Board({ stages, opportunities, onOpen }: { stages: OpportunityStage[]; 
     void move(id, stage);
   };
   return (
+    <>
+    {stages.length > 1 && (
+      <div ref={strip.ref} {...strip.attrs} className="tab-strip no-scrollbar board-pick" role="tablist" aria-label="Stage">
+        {stages.map((s) => (
+          <button key={s} type="button" role="tab" aria-selected={s === picked} className="board-pick-chip" onClick={() => setPick(s)}>
+            {STAGE_LABELS[s]} <span className="num">{opportunities.filter((o) => o.stage === s).length}</span>
+          </button>
+        ))}
+      </div>
+    )}
     <div className="board" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(240px, 1fr))` }}>
       {stages.map((s) => {
         const list = opportunities.filter((o) => o.stage === s);
         return (
           <section
             key={s}
-            className={`board-col ${dragOver === s ? 'drag-over' : ''}`}
+            className={`board-col ${dragOver === s ? 'drag-over' : ''} ${s === picked ? '' : 'board-col-off'}`}
             aria-label={`${STAGE_LABELS[s]} stage`}
             onDragOver={(e) => {
               if (s === 'won') return;
@@ -207,6 +224,7 @@ function Board({ stages, opportunities, onOpen }: { stages: OpportunityStage[]; 
         );
       })}
     </div>
+    </>
   );
 }
 

@@ -93,7 +93,7 @@ export function CustomersPage() {
               {items.map((c) => (
                 <TableRow key={c.id} className="cursor-pointer" onClick={() => navigate(`/customers/${c.id}`)} data-testid={`row-customer-${c.id}`}>
                   <TableCell>
-                    <Link href={`/customers/${c.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{c.displayName}</Link>
+                    <Link href={`/customers/${c.id}`} className="font-medium hover:underline touch:inline-flex touch:items-center" onClick={(e) => e.stopPropagation()}>{c.displayName}</Link>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                       {c.kind === 'commercial' ? <Building2 className="size-3" /> : <Home className="size-3" />}
                       <span>{c.kind === 'commercial' ? 'Commercial' : 'Residential'}</span>
@@ -173,7 +173,7 @@ function CustomerDialog({ open, onOpenChange, onSaved, existing }: { open: boole
             <DialogTitle>{existing ? 'Edit customer' : 'New customer'}</DialogTitle>
             <DialogDescription>{existing ? 'Changes are saved to ProTech OS only.' : 'For someone not in D-Tools yet. Customers from D-Tools arrive on their own.'}</DialogDescription>
           </DialogHeader>
-          <div className="my-4 grid gap-3 sm:grid-cols-2">
+          <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {error && <p className="text-sm text-destructive sm:col-span-2">{error}</p>}
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="c-name">Name</Label><Input id="c-name" required value={form.displayName} onChange={set('displayName')} placeholder="e.g. Smith Residence" data-testid="input-customer-name" /></div>
             <div className="space-y-1.5">
@@ -272,7 +272,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
       )}
       <HubNav tabs={hubTabs(user?.access as Record<string, string> | undefined, hub?.tabs)} tab={tab} onTab={setTab} />
       {tab === 'overview' && (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <div className="space-y-4 lg:col-span-2">
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
@@ -339,7 +339,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                       <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                       <div className="flex-1">
                         <div className="flex flex-wrap items-center gap-1.5 font-medium">{p.label ?? 'Address'} {p.isBilling && <Badge variant="outline">Billing</Badge>}</div>
-                        <a className="text-muted-foreground hover:underline" target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${encodeURIComponent(fullAddress(p))}`}>{fullAddress(p)}</a>
+                        <a className="text-muted-foreground hover:underline touch:inline-flex touch:items-center" target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${encodeURIComponent(fullAddress(p))}`}>{fullAddress(p)}</a>
                       </div>
                       {canEdit(level) && !p.dtoolsKey && (
                         <Button variant="ghost" size="icon" aria-label="Remove address" onClick={() => del(`/api/crm/properties/${p.id}`).then(refresh, fail)}><Trash2 /></Button>
@@ -449,7 +449,7 @@ function PropertyDialog({ open, onOpenChange, customerId, onSaved }: { open: boo
       <DialogContent>
         <form onSubmit={submit}>
           <DialogHeader><DialogTitle>Add an address</DialogTitle><DialogDescription>A home, office or job site for this customer.</DialogDescription></DialogHeader>
-          <div className="my-4 grid gap-3 sm:grid-cols-2">
+          <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {error && <p className="text-sm text-destructive sm:col-span-2">{error}</p>}
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="p-label">Label</Label><Input id="p-label" value={form.label} onChange={set('label')} placeholder="e.g. Shore house" /></div>
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="p-a1">Street</Label><Input id="p-a1" required value={form.address1} onChange={set('address1')} data-testid="input-property-address" /></div>
@@ -489,7 +489,7 @@ function ContactDialog({ open, onOpenChange, customerId, onSaved }: { open: bool
       <DialogContent>
         <form onSubmit={submit}>
           <DialogHeader><DialogTitle>Add a contact</DialogTitle><DialogDescription>Someone else at this customer: a spouse, office manager or builder.</DialogDescription></DialogHeader>
-          <div className="my-4 grid gap-3 sm:grid-cols-2">
+          <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {error && <p className="text-sm text-destructive sm:col-span-2">{error}</p>}
             <div className="space-y-1.5"><Label htmlFor="ct-name">Name</Label><Input id="ct-name" required value={form.name} onChange={set('name')} data-testid="input-contact-name" /></div>
             <div className="space-y-1.5"><Label htmlFor="ct-role">Role</Label><Input id="ct-role" value={form.role} onChange={set('role')} /></div>
@@ -535,7 +535,7 @@ function Timeline({ customerId }: { customerId: string }) {
   });
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div className="lg:col-span-2">
         <div className="mb-3 flex items-center justify-between gap-2">
           <Select value={kind} onValueChange={setKind}>

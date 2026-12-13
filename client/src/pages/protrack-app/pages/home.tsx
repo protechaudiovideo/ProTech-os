@@ -635,7 +635,7 @@ export default function Home() {
   }, [packages]);
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-dvh bg-background">
 
         <main className="container mx-auto px-4 py-6 space-y-6 pb-20">
           <PageHeader
@@ -1273,7 +1273,7 @@ export default function Home() {
 
       {/* Sticky floating bottom navigation bar - rendered in portal to be above sheet */}
       {!isPhotoDialogOpen && !showAddPackage && !showDeleteConfirm && createPortal(
-        <div className={`protrack-portal fixed bottom-[46px] z-[200] safe-area-pb pointer-events-auto sm:hidden ${
+        <div className={`protrack-portal fixed bottom-[calc(46px+env(safe-area-inset-bottom))] z-[200] safe-area-pb pointer-events-auto sm:hidden ${
           (detailOpen && selectedPackage) || selectionMode
             ? 'right-4'
             : 'left-1/2 -translate-x-1/2'

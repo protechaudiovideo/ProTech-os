@@ -262,7 +262,7 @@ export default function Home() {
   return (
     <>
       <RefreshProgressBar isActive={refreshing} />
-      <div className="flex min-h-screen flex-col items-center p-4 sm:p-6">
+      <div className="flex min-h-dvh flex-col items-center p-4 sm:p-6">
         <div className="flex w-full max-w-7xl flex-col gap-6">
           <div>
             <PageHeader

@@ -73,7 +73,7 @@ export function MobilePicker({
         <DrawerHeader className="pb-2">
           <DrawerTitle>{title}</DrawerTitle>
         </DrawerHeader>
-        <div className="max-h-[50vh] overflow-y-auto pb-8">
+        <div className="max-h-[50dvh] overflow-y-auto pb-8">
           {options.map((opt) => {
             const isSelected = value?.toLowerCase() === opt.value.toLowerCase();
             return (

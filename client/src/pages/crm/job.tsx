@@ -17,6 +17,7 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { JOB_LINK_LABELS, type JobLinkModule } from '@shared/job-links';
 import { NotFoundPage, PageHeader } from '../main';
+import { TabStripNav } from '@/components/page-chrome';
 import { CrmNav, day, DToolsTag, money, type Project } from './common';
 import { ProjectStatus } from './customers';
 import { CloseoutTab, InvoicesTab, LaborTab } from './job-money';
@@ -121,7 +122,7 @@ export function JobHubPage({ id }: { id: string }) {
       />
       <CrmNav />
       {life && <StageBar jobId={id} view={life} />}
-      <nav className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Job sections">
+      <TabStripNav activeKey={tab} className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Job sections">
         {tabs.filter((t) => t.show).map((t) => (
           <button
             key={t.key}
@@ -133,7 +134,7 @@ export function JobHubPage({ id }: { id: string }) {
             {t.label}{t.count != null && t.key !== 'overview' ? <span className="ml-1.5 text-xs text-muted-foreground">{t.count}</span> : null}
           </button>
         ))}
-      </nav>
+      </TabStripNav>
       {tab === 'overview' && <Overview p={p} s={s} seesMoney={seesMoney} access={access} life={life} />}
       {tab === 'readiness' && life && <ReadinessTab jobId={id} view={life} />}
       {tab === 'equipment' && <EquipmentTab id={id} reconciled={s?.equipment} />}
@@ -152,7 +153,7 @@ export function JobHubPage({ id }: { id: string }) {
 
 function Overview({ p, s, seesMoney, access, life }: { p: Project; s?: Summary; seesMoney: boolean; access?: Record<string, string>; life?: LifecycleView }) {
   const rows: Array<[string, React.ReactNode]> = [
-    ['Customer', p.customerId ? <Link href={`/customers/${p.customerId}`} className="hover:underline" data-testid="link-job-customer">{p.customerName}</Link> : '—'],
+    ['Customer', p.customerId ? <Link href={`/customers/${p.customerId}`} className="hover:underline touch:inline-flex touch:items-center" data-testid="link-job-customer">{p.customerName}</Link> : '—'],
     ['Address', s?.address ?? '—'],
     ['Status', <ProjectStatus status={p.status} />],
     ['D-Tools stage', [p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).join(' · ') || '—'],
@@ -163,11 +164,11 @@ function Overview({ p, s, seesMoney, access, life }: { p: Project; s?: Summary; 
   ];
   const linked = s ? (Object.keys(s.links) as JobLinkModule[]).filter((m) => s.links[m].length && has(access, m)) : [];
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Card className="lg:col-span-2">
         <CardHeader className="flex flex-row items-center gap-2 space-y-0 pb-3"><CardTitle className="text-base">Job</CardTitle><DToolsTag show={!!p.dtoolsId} /></CardHeader>
         <CardContent>
-          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             {rows.map(([k, v]) => (
               <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="mt-0.5 break-words">{v}</dd></div>
             ))}
@@ -356,7 +357,7 @@ function DocumentsTab({ id }: { id: string }) {
   const { data, isLoading } = useQuery<Documents>({ queryKey: [`/api/jobs/${id}/documents`] });
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {data.sign && (
         <Card>
           <CardHeader className="pb-3"><CardTitle className="text-base">Sign documents</CardTitle></CardHeader>

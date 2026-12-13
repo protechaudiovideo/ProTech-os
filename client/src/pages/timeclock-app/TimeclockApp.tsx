@@ -33,7 +33,7 @@ const NotFound = lazy(() => import("@/pages/timeclock-app/pages/not-found"));
 
 function PageLoader() {
   return (
-    <div className="flex items-center justify-center min-h-[60vh]">
+    <div className="flex items-center justify-center min-h-[60dvh]">
       <div className="space-y-4 text-center">
         <Skeleton className="h-10 w-10 rounded-full mx-auto" />
         <Skeleton className="h-3 w-24 mx-auto" />
@@ -50,7 +50,7 @@ function AppContent() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[60vh] w-full items-center justify-center">
+      <div className="flex min-h-[60dvh] w-full items-center justify-center">
         <div className="space-y-4 text-center">
           <Skeleton className="h-12 w-12 rounded-full mx-auto" />
           <Skeleton className="h-4 w-32" />
@@ -63,7 +63,7 @@ function AppContent() {
     // ProTech OS: people sign in to ProTech OS (D-07). Reaching here means the worker was archived or their
     // Timeclock sign-in was turned off on the Timeclock Users page.
     return (
-      <div className="flex min-h-[60vh] items-center justify-center p-4">
+      <div className="flex min-h-[60dvh] items-center justify-center p-4">
         <Card className="max-w-md w-full">
           <CardContent className="py-8 text-center space-y-2">
             <p className="font-medium" data-testid="text-timeclock-no-access">Timeclock is turned off for your account.</p>

@@ -58,7 +58,7 @@ export function OrdersPage() {
         <Card><CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-orders">No orders here yet. Prepare them from To order.</CardContent></Card>
       ) : (
         <>
-          <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6" data-testid="board-orders">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3 xl:grid-cols-6" data-testid="board-orders">
             {COLUMNS.map((c) => {
               const list = items.filter((o) => c.statuses.includes(o.status));
               return (
@@ -72,7 +72,7 @@ export function OrdersPage() {
           {others.length > 0 && (
             <div className="mt-6">
               <h2 className="mb-2 text-sm font-medium">Not going ahead</h2>
-              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{others.map((o) => <OrderCard key={o.id} o={o} showStatus />)}</div>
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">{others.map((o) => <OrderCard key={o.id} o={o} showStatus />)}</div>
             </div>
           )}
         </>
@@ -185,7 +185,7 @@ export function OrderDetailPage({ id }: { id: string }) {
         </Card>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card>
             <CardHeader className="pb-2"><CardTitle className="text-base">Lines</CardTitle></CardHeader>
@@ -234,7 +234,7 @@ export function OrderDetailPage({ id }: { id: string }) {
             <Card data-testid="card-proof">
               <CardHeader className="pb-2"><CardTitle className="text-base">Proof from GrokBot</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">
-                <dl className="grid gap-3 sm:grid-cols-3">
+                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <Row k="Vendor order number" testId="text-vendor-order-number">{o.vendorOrderNumber ?? '—'}</Row>
                   <Row k="Ship method">{o.shipMethod ?? '—'}</Row>
                   <Row k="Placed">{o.placedByName ?? '—'} · {when(o.placedAt)}</Row>

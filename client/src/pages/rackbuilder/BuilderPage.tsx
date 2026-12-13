@@ -327,7 +327,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
         {summaryOpen && <div className="border-t p-3">{summary}</div>}
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_300px]">
         <aside className="hidden lg:block"><Card className="sticky top-2 max-h-[calc(100dvh-8rem)] overflow-y-auto p-3">{devicePanel}</Card></aside>
         <main className="min-w-0">
           <Elevation doc={doc} specs={specs} selectedId={selected} problemIds={problemIds} armed={!!armed} halfArmed={armedDevice?.width === 'half'}

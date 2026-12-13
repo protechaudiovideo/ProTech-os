@@ -793,7 +793,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                     </fieldset>
 
                     {!readOnly && (
-                      <div className="fixed bottom-0 left-0 right-0 p-4 bg-background border-t sm:left-auto sm:w-full sm:max-w-lg">
+                      <div className="fixed bottom-0 left-0 right-0 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-background border-t sm:left-auto sm:w-full sm:max-w-lg">
                         <Button 
                           type="submit" 
                           className="w-full gap-2"

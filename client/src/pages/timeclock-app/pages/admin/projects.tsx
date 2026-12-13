@@ -574,7 +574,7 @@ function ProjectHoursDialog({ project, onClose }: { project: Project | null; onC
 
   return (
     <Dialog open={!!project} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-x-hidden overflow-y-auto">
+      <DialogContent className="max-h-[85dvh] max-w-2xl overflow-x-hidden overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="break-words [overflow-wrap:anywhere]" data-testid="text-hours-project-name">
             Hours for {project?.clientName || project?.name}

@@ -209,13 +209,13 @@ function ScheduleDialog({ jobId, view, onClose }: { jobId: string; view: Lifecyc
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto">
         <DialogHeader><DialogTitle>Install dates and crew</DialogTitle><DialogDescription>The crew sees this job on their phone’s “My day”.</DialogDescription></DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1"><Label htmlFor="install-start">First install day</Label><Input id="install-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} data-testid="input-install-start" /></div>
           <div className="space-y-1"><Label htmlFor="install-end">Last install day</Label><Input id="install-end" type="date" value={end} onChange={(e) => setEnd(e.target.value)} data-testid="input-install-end" /></div>
         </div>
         <div className="space-y-1">
           <Label>Crew</Label>
-          <div className="grid max-h-48 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 max-h-48 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
             {people.map((u) => (
               <label key={u.id} className="flex items-center gap-2 text-sm">
                 <Checkbox checked={crew.includes(u.id)} onCheckedChange={(c) => setCrew((x) => (c ? [...x, u.id] : x.filter((v) => v !== u.id)))} data-testid={`check-crew-${u.id}`} />
@@ -275,7 +275,7 @@ export function ReadinessTab({ jobId, view }: { jobId: string; view: LifecycleVi
     try { await post(`/api/lifecycle/jobs/${jobId}/kickoff/${key}`, { done }); await refresh(); } catch (err) { fail(err); }
   };
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
         <Card data-testid="card-readiness">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
@@ -619,7 +619,7 @@ export function DailyReportsTab({ jobId, view }: { jobId: string; view: Lifecycl
   const { data } = useQuery<{ reports: Report[]; purchaseRequests: Array<{ id: string; description: string; quantity: number; status: string; requestedByName: string | null }> | null }>({ queryKey: [`/api/lifecycle/jobs/${jobId}/daily-reports`] });
   const [writing, setWriting] = useState(false);
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
         {view.permissions.field && !writing && <Button onClick={() => setWriting(true)} data-testid="button-new-report"><Plus /> Today’s daily report</Button>}
         {writing && <DailyReportForm jobId={jobId} onDone={() => setWriting(false)} />}

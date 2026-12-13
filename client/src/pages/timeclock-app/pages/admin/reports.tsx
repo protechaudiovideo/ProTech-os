@@ -1181,7 +1181,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
         <DialogContent
           role={deleteConfirm ? "alertdialog" : "dialog"}
           className={cn(
-            "w-[calc(100vw-2rem)] max-w-md min-w-0 grid-cols-[minmax(0,1fr)] max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg p-4 sm:w-full sm:max-h-[92vh] sm:p-6",
+            "w-[calc(100vw-2rem)] max-w-md min-w-0 grid-cols-[minmax(0,1fr)] max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg p-4 sm:w-full sm:max-h-[92dvh] sm:p-6",
             deleteConfirm && "[&>button:last-child]:hidden"
           )}
           onInteractOutside={(event) => {

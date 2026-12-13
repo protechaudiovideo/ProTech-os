@@ -32,7 +32,7 @@
 }
 
 /* The transcript, turn by turn (speaker and time above each turn). */
-.fl-root .cns-segments { list-style: none; margin: 0; padding: 4px 18px 14px; max-height: 78vh; overflow-y: auto; }
+.fl-root .cns-segments { list-style: none; margin: 0; padding: 4px 18px 14px; max-height: 78dvh; overflow-y: auto; }
 .fl-root .cns-segments li { padding: 10px 0; border-bottom: 1px dashed var(--fl-line, #e4e1da); }
 .fl-root .cns-segments li:last-child { border-bottom: 0; }
 .fl-root .cns-segments p { font-size: var(--fl-text-s, 14px); margin: 4px 0 0; overflow-wrap: anywhere; }

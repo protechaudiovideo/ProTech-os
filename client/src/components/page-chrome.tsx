@@ -6,7 +6,8 @@
 //    inside its own strip (never the page). Rarely used pages (settings, audit logs, admin) go in a menu at the
 //    end of the row instead of being top-level tabs.
 //  - PageHeader is the page's only title: no brand bars, welcome heroes or eyebrows above it.
-import type { ComponentType, ReactNode } from 'react';
+import { type ComponentType, type ReactNode, useEffect, useRef, useState } from 'react';
+import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import {
@@ -46,6 +47,77 @@ export interface ModuleTab {
   /** Group heading inside the "More" menu. */
   group?: string;
   hidden?: boolean;
+}
+
+/**
+ * A sideways-scrolling tab strip (phones, UI-032): fades the edge that has more tabs behind it, and keeps the
+ * current tab scrolled into view. Nothing happens while every tab fits (desktop).
+ */
+export function useTabStrip(key?: unknown) {
+  const ref = useRef<HTMLElement | null>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  // Bring the current tab into view when it changes, and again whenever the strip or its tabs change size
+  // (tabs, fonts and actions that load later), until the person scrolls the strip themselves.
+  const pending = useRef(true);
+  const reveal = useRef(() => {});
+  reveal.current = () => {
+    const el = ref.current;
+    if (!el || !pending.current || el.scrollWidth <= el.clientWidth + 2) return;
+    if (!window.matchMedia('(max-width: 767px), (pointer: coarse)').matches) return; // desktop keeps its tabs as they are
+    const current = el.querySelector<HTMLElement>('[aria-current="page"], [aria-selected="true"], [data-state="active"]');
+    if (!current) return;
+    const box = el.getBoundingClientRect();
+    const r = current.getBoundingClientRect();
+    if (r.left < box.left + 40 || r.right > box.right - 40) el.scrollLeft += r.left - box.left - (box.width - r.width) / 2;
+  };
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const left = el.scrollLeft > 2;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+      setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
+    };
+    const resized = () => { update(); reveal.current(); };
+    const mine = () => { pending.current = false; };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    el.addEventListener('pointerdown', mine, { passive: true });
+    el.addEventListener('wheel', mine, { passive: true });
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resized);
+    ro?.observe(el);
+    for (const child of Array.from(el.children)) ro?.observe(child);
+    const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
+      for (const child of Array.from(el.children)) ro?.observe(child);
+      resized();
+    });
+    mo?.observe(el, { childList: true });
+    return () => {
+      el.removeEventListener('scroll', update);
+      el.removeEventListener('pointerdown', mine);
+      el.removeEventListener('wheel', mine);
+      ro?.disconnect();
+      mo?.disconnect();
+    };
+  }, []);
+  useEffect(() => {
+    pending.current = true;
+    reveal.current();
+  }, [key]);
+  return {
+    ref: (node: HTMLElement | null) => { ref.current = node; },
+    attrs: { 'data-fade-left': edges.left || undefined, 'data-fade-right': edges.right || undefined } as Record<string, true | undefined>,
+  };
+}
+
+/** A `<nav>` tab row that scrolls sideways with the edge fade and keeps `activeKey`'s tab in view (UI-032). */
+export function TabStripNav({ activeKey, className, children, ...rest }: { activeKey?: unknown; className?: string; children: ReactNode } & Omit<React.ComponentProps<'nav'>, 'ref'>) {
+  const strip = useTabStrip(activeKey);
+  return (
+    <nav ref={strip.ref} {...strip.attrs} {...rest} className={cn('tab-strip', className)}>
+      {children}
+    </nav>
+  );
 }
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -93,6 +165,7 @@ export function ModuleTabs({
   const shown = tabs.filter((t) => !t.hidden);
   const extra = more.filter((t) => !t.hidden);
   const activeExtra = extra.find((t) => isTabActive(t, location));
+  const nav = useTabStrip(location);
   const groups: Array<{ group?: string; items: ModuleTab[] }> = [];
   for (const t of extra) {
     const last = groups[groups.length - 1];
@@ -108,7 +181,7 @@ export function ModuleTabs({
       )}
       data-module-tabs
     >
-      <nav className="no-scrollbar -mb-px flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" aria-label={label}>
+      <nav ref={nav.ref} {...nav.attrs} className="tab-strip no-scrollbar -mb-px flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" aria-label={label}>
         {shown.map((t) => {
           const active = isTabActive(t, location);
           return (

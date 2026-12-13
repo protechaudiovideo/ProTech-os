@@ -41,7 +41,7 @@
   list-style: none;
   margin: 0;
   padding: 6px 18px 16px;
-  max-height: 78vh;
+  max-height: 78dvh;
   overflow-y: auto;
 }
 .fl-root .segments li {
@@ -184,6 +184,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .fl-root .segments {
-    max-height: 50vh;
+    max-height: 50dvh;
   }
 }

@@ -109,7 +109,7 @@ export default function Templates() {
       <PageHeader title="Templates" description="Start a new document with fields already in place."
         actions={<Button onClick={() => setCreateOpen(true)} data-testid="button-new-template"><Plus className="mr-2 h-4 w-4" />Template from document</Button>} />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? (
-        <div className="grid gap-3 md:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}</div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}</div>
       ) : !q.data?.length ? (
         <EmptyState icon={<LayoutTemplate className="h-5 w-5" />} title="No templates yet" description="Prepare a document once — fields, roles and order — then save it here."
           action={<Button onClick={() => setCreateOpen(true)}>Create from a document</Button>} />
@@ -118,7 +118,7 @@ export default function Templates() {
           {Object.entries(groups).map(([cat, list]) => (
             <section key={cat}>
               <h2 className="mb-3 text-sm font-semibold text-muted-foreground">{cat}</h2>
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {list!.map((t) => (
                   <div key={t.id} className="flex items-center gap-4 rounded-xl border bg-card p-5" data-testid={`card-template-${t.id}`}>
                     <div className="min-w-0 flex-1">

@@ -149,7 +149,7 @@ function DocumentView({ doc }: { doc: Document }) {
         {doc.finalHash && <p className="mt-3 flex items-center gap-2 break-all font-mono text-[11px] text-muted-foreground"><FileCheck2 className="h-3.5 w-3.5 shrink-0" />SHA-256 {doc.finalHash}</p>}
       </section>
 
-      <div className="grid gap-10 lg:grid-cols-[1fr_300px]">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_300px]">
         <div className="min-w-0">
           <PdfPages url={doc.pdfUrl} overlay={(page) => doc.status === "Completed" ? null : (
             <>

@@ -310,7 +310,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                     e.stopPropagation();
                     navigator.clipboard.writeText(pkg.trackingNumber).catch(() => {});
                   }}
-                  className="inline-flex min-w-0 items-center gap-1 font-mono text-primary hover:underline"
+                  className="inline-flex min-w-0 touch:min-w-16 items-center gap-1 font-mono text-primary hover:underline"
                   title={pkg.trackingNumber}
                   data-testid={`link-tracking-${pkg.id}`}
                 >

@@ -63,7 +63,7 @@ export function ProjectsPage() {
       </div>
       <Card>
         <CardContent className="p-0">
-          <Table>
+          <Table data-phone-cards>
             <TableHeader>
               <TableRow>
                 <TableHead>Project</TableHead>
@@ -79,9 +79,9 @@ export function ProjectsPage() {
                     <div className="font-medium">{p.number ? `${p.number} · ` : ''}{p.name}</div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><ProjectStatus status={p.status} />{p.stage && <span className="rounded border px-1.5 py-0.5 lg:hidden" data-testid={`text-project-stage-${p.id}`}>{p.stage}</span>}{p.projectManager && <span>{p.projectManager}</span>}</div>
                   </TableCell>
-                  <TableCell className="hidden text-sm md:table-cell">{p.customerName ?? '—'}</TableCell>
-                  <TableCell className="hidden text-sm lg:table-cell">{p.stage ?? '—'}</TableCell>
-                  <TableCell className="text-right text-sm">{money(p.priceCents)}</TableCell>
+                  <TableCell className="hidden text-sm md:table-cell" data-phone="sub">{p.customerName ?? '—'}</TableCell>
+                  <TableCell className="hidden text-sm lg:table-cell" data-phone="end2">{p.stage ?? '—'}</TableCell>
+                  <TableCell className="text-right text-sm" data-phone="end">{money(p.priceCents)}</TableCell>
                 </TableRow>
               ))}
               {!isLoading && items.length === 0 && <TableRow><TableCell colSpan={4} className="py-10 text-center text-sm text-muted-foreground">No projects{query ? ' match' : ''}.</TableCell></TableRow>}
@@ -168,7 +168,7 @@ export function ProductsPage() {
                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           {rackSummary(p) && <span data-testid={`text-rack-${p.id}`}>Rack: {rackSummary(p)}</span>}
                           {showCost && (
-                            <button className="text-primary hover:underline" onClick={() => setDetails(p)} data-testid={`button-edit-product-${p.id}`}>Edit</button>
+                            <button className="text-primary hover:underline touch:px-2" onClick={() => setDetails(p)} data-testid={`button-edit-product-${p.id}`}>Edit</button>
                           )}
                           {showCost && (
                             <button className="text-primary hover:underline" onClick={() => setEditing(p)} data-testid={`button-edit-rack-${p.id}`}>{rackSummary(p) ? 'Edit rack size' : 'Add rack size'}</button>
@@ -295,7 +295,7 @@ function ProductDialog({ product, onClose, onSaved }: { product: Product | null;
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{product ? 'Edit product' : 'New product'}</DialogTitle>
           <DialogDescription>

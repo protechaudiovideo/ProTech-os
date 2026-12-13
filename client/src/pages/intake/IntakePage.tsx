@@ -138,7 +138,7 @@ export function IntakePage() {
             {intake && (
               <div className="customer-link" data-testid="text-intake-customer">
                 {intake.customerId ? <>Customer: <Link href={`/customers/${intake.customerId}`}>{intake.customerName}</Link></> : 'No customer linked'}
-                {canEdit && <> · <a href="#" onClick={(e) => { e.preventDefault(); open('customer'); }} data-testid="link-intake-customer">{intake.customerId ? 'Change' : 'Link one'}</a></>}
+                {canEdit && <> · <a href="#" className="touch:inline-flex touch:items-center" onClick={(e) => { e.preventDefault(); open('customer'); }} data-testid="link-intake-customer">{intake.customerId ? 'Change' : 'Link one'}</a></>}
               </div>
             )}
           </div>

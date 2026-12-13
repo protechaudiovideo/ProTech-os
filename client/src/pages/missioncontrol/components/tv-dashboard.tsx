@@ -782,7 +782,7 @@ function Skeleton() {
       {[0, 1, 2, 3, 4].map((i) => (
         <div key={i} className="mc-skel h-12 rounded-lg" />
       ))}
-      <div className="grid gap-6 pt-4 md:grid-cols-2 2xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 pt-4 md:grid-cols-2 2xl:grid-cols-3">
         {[0, 1, 2].map((i) => (
           <div key={i} className="mc-skel h-64 rounded-2xl" />
         ))}

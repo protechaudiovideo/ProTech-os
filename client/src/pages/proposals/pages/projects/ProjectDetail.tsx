@@ -281,7 +281,7 @@ function Bom({ project }: { project: Project }) {
         <EmptyState title="No included lines" />
       ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table" data-phone-cards>
             <thead>
               <tr>
                 <th>Item</th>
@@ -305,9 +305,9 @@ function Bom({ project }: { project: Project }) {
                       </div>
                     </div>
                   </td>
-                  <td className="small">{l.location || <span className="muted">—</span>}</td>
-                  <td className="small">{l.system || <span className="muted">—</span>}</td>
-                  <td className="r num">
+                  <td className="small" data-phone="meta" data-label="Room">{l.location || <span className="muted">—</span>}</td>
+                  <td className="small" data-phone="hide">{l.system || <span className="muted">—</span>}</td>
+                  <td className="r num" data-phone="end">
                     {l.quantity}
                     {l.kind === 'labor' ? ' h' : ''}
                   </td>
