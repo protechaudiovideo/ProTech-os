@@ -5,7 +5,7 @@
 // "held" with the reason, so Ben can send it himself. Each level is prepared once per milestone.
 import { and, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
 import { customers, invoiceMilestones, invoiceReminders, invoices, invoiceSchedules, moneySettings } from '@shared/schema';
-import { DEFAULT_MONEY_SETTINGS, fillTemplate, moneySettingsSchema, REMINDER_DAYS, daysOverdue, type MoneySettings } from '@shared/money';
+import { BUSINESS_FROM_EMAIL, DEFAULT_MONEY_SETTINGS, fillTemplate, moneySettingsSchema, REMINDER_DAYS, daysOverdue, type MoneySettings } from '@shared/money';
 import type { Db } from '../db';
 import { env, outboundEnabled } from '../env';
 import { emailSender } from '../platform/email';
@@ -24,7 +24,8 @@ function payLinkFor(token: string) {
 export async function getMoneySettings(db: Db): Promise<MoneySettings> {
   const [row] = await db.select().from(moneySettings).where(eq(moneySettings.key, 'reminders'));
   const parsed = moneySettingsSchema.safeParse({ ...DEFAULT_MONEY_SETTINGS, ...((row?.value as object) ?? {}) });
-  return parsed.success ? parsed.data : DEFAULT_MONEY_SETTINGS;
+  const out = parsed.success ? parsed.data : DEFAULT_MONEY_SETTINGS;
+  return { ...out, fromEmail: out.fromEmail || BUSINESS_FROM_EMAIL };
 }
 
 export async function saveMoneySettings(db: Db, value: MoneySettings, userId: string) {

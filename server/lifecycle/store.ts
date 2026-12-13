@@ -6,6 +6,7 @@ import { commSettingsSchema, DEFAULT_COMM_SETTINGS, DEFAULT_SUNDRIES, sundriesTe
 import { zonedMidnight, zonedParts } from '@shared/autosms/format';
 import type { Db } from '../db';
 import { notFound } from '../lib/http';
+import { BUSINESS_FROM_EMAIL } from '@shared/money';
 
 export const TIME_ZONE = 'America/New_York';
 
@@ -91,10 +92,11 @@ export async function saveSetting(db: Db, key: string, value: unknown, userId: s
 /** Client message settings; every kind is off unless an admin turned it on. A bad stored value falls back. */
 export async function getCommSettings(db: Db): Promise<CommSettings> {
   const raw = await setting(db, 'comms');
-  if (!raw) return DEFAULT_COMM_SETTINGS;
+  if (!raw) return { ...DEFAULT_COMM_SETTINGS, fromEmail: BUSINESS_FROM_EMAIL };
   const merged = { ...DEFAULT_COMM_SETTINGS, ...(raw as object), kinds: { ...DEFAULT_COMM_SETTINGS.kinds, ...((raw as { kinds?: object }).kinds ?? {}) } };
   const parsed = commSettingsSchema.safeParse(merged);
-  return parsed.success ? parsed.data : DEFAULT_COMM_SETTINGS;
+  const out = parsed.success ? parsed.data : DEFAULT_COMM_SETTINGS;
+  return { ...out, fromEmail: out.fromEmail || BUSINESS_FROM_EMAIL };
 }
 
 export async function getSundriesTemplate(db: Db): Promise<string[]> {

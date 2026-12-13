@@ -123,6 +123,9 @@ export const moneySettingsSchema = z.object({
   reminderBody: z.string().trim().min(1).max(4000),
 });
 export type MoneySettings = z.infer<typeof moneySettingsSchema>;
+/** Ben, Dec 13: "the invoices should come from Ben at protechaudiovideo.com". Used wherever no send-from address is set. */
+export const BUSINESS_FROM_EMAIL = 'ben@protechaudiovideo.com';
+
 export const DEFAULT_MONEY_SETTINGS: MoneySettings = {
   remindersToClient: false,
   fromEmail: '',

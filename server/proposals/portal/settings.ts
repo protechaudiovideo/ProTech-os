@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { clientPortalSettings, type ClientPortalSettings } from '@shared/schema';
 import type { Db } from '../../db';
 import { env, outboundEnabled } from '../../env';
+import { BUSINESS_FROM_EMAIL } from '@shared/money';
 
 export const DEFAULT_PROPOSAL_MESSAGE =
   'Hi {firstName},\n\nThank you for your time. Your proposal for {title} is ready. You can look it over on your phone or computer, choose any options, and accept and sign right on the page.\n\nAny questions, just reply or give me a call.\n\nBen\nProTech Audio & Video';
@@ -18,7 +19,7 @@ export async function getPortalSettings(db: Db): Promise<PortalSettings> {
     id: 'default', emailEnabled: false, smsEnabled: false, fromEmail: '', fromName: 'ProTech Audio & Video', replyTo: '', remindAfterDays: null, remindMax: 2,
     proposalMessage: '', changeOrderMessage: '', updatedById: null, updatedAt: null,
   };
-  return { ...base, proposalMessage: base.proposalMessage || DEFAULT_PROPOSAL_MESSAGE, changeOrderMessage: base.changeOrderMessage || DEFAULT_CHANGE_ORDER_MESSAGE };
+  return { ...base, fromEmail: base.fromEmail || BUSINESS_FROM_EMAIL, proposalMessage: base.proposalMessage || DEFAULT_PROPOSAL_MESSAGE, changeOrderMessage: base.changeOrderMessage || DEFAULT_CHANGE_ORDER_MESSAGE };
 }
 
 export interface SettingsPatch {
