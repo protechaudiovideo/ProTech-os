@@ -40,7 +40,8 @@ function PdfPage({ pdf, pageNumber, width, overlay }: { pdf: PdfDoc; pageNumber:
   );
 }
 
-export function PdfPages({ url, overlay, maxWidth = 860 }: { url: string; overlay?: (page: number) => ReactNode; maxWidth?: number }) {
+/** `withCredentials: false` for addresses that may redirect to a signed storage URL on another host (Files). */
+export function PdfPages({ url, overlay, maxWidth = 860, withCredentials = true }: { url: string; overlay?: (page: number) => ReactNode; maxWidth?: number; withCredentials?: boolean }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [pdf, setPdf] = useState<PdfDoc | null>(null);
@@ -58,10 +59,10 @@ export function PdfPages({ url, overlay, maxWidth = 860 }: { url: string; overla
   useEffect(() => {
     let cancelled = false;
     setPdf(null); setError(null);
-    const task = pdfjs.getDocument({ url, withCredentials: true });
+    const task = pdfjs.getDocument({ url, withCredentials });
     task.promise.then((d) => { if (!cancelled) setPdf(d); }).catch((e: Error) => { if (!cancelled) setError(e.message || "Could not load the document."); });
     return () => { cancelled = true; task.destroy(); };
-  }, [url, attempt]);
+  }, [url, attempt, withCredentials]);
 
   return (
     <div ref={wrapRef} className="w-full">

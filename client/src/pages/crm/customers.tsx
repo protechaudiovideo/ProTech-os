@@ -1,7 +1,7 @@
 // Customers list, new-customer form and the customer page. The customer page is the hub (plan 5.11, CRM-HUB-xxx):
 // Overview, Jobs, Proposals, Documents, Messages, Service and Timeline tabs, with quick actions (customer-hub.tsx).
 import { formatPhone, formatPhoneInput } from '@shared/phone';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, ClipboardList, Copy, Home, Link2, Mail, MapPin, Phone, Plus, Search, Trash2, UserRound } from 'lucide-react';
@@ -29,6 +29,9 @@ import { useSeesFinances } from '../money/common';
 import {
   DocumentsTab, HUB_TABS, HubNav, hubTabs, JobsTab, MessagesTab, ProposalsTab, QuickActions, ServiceTab, type HubCounts, type HubTab,
 } from './customer-hub';
+
+// Files (docs/features/files.md): loaded when the tab is opened.
+const FilesTab = lazy(() => import('@/pages/drive/FilesTab'));
 
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong.');
 
@@ -382,6 +385,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
       {tab === 'photos' && <CustomerPhotosTab customerId={id} customerName={c.displayName} />}
       {tab === 'proposals' && <ProposalsTab customerId={id} />}
       {tab === 'documents' && <DocumentsTab customerId={id} />}
+      {tab === 'files' && <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}><FilesTab at={`customer:${id}`} /></Suspense>}
       {tab === 'messages' && <MessagesTab customerId={id} />}
       {tab === 'service' && <ServiceTab customerId={id} customerName={c.displayName} />}
       {tab === 'timeline' && <Timeline customerId={id} />}

@@ -3,7 +3,7 @@
 // and Documents (Sign and intakes), with links into each module. The URL stays /projects/:id.
 // The job lifecycle (plan 5.3, 5.5, 5.6; LIF-xxx) adds the stage bar, schedule, client messages and the
 // Readiness, Change orders, Daily reports and Logins tabs (job-lifecycle.tsx).
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert, ClipboardList, ExternalLink, Server, Speaker } from 'lucide-react';
@@ -25,6 +25,9 @@ import { JobPhotosTab } from '../photos/tabs';
 import { CameraButton, usePhotoAccess } from '../photos/components';
 import { ChangeOrdersTab, CommsCard, DailyReportsTab, errorText, LoginsTab, ReadinessTab, ScheduleCard, StageBar, useLifecycle, type LifecycleView } from './job-lifecycle';
 
+// Files (docs/features/files.md): loaded when the tab is opened.
+const FilesTab = lazy(() => import('@/pages/drive/FilesTab'));
+
 interface Summary {
   id: string; name: string; number: string | null; status: string; projectManager: string | null;
   stage: { label: string | null };
@@ -44,8 +47,8 @@ interface TimeEntry { id: string; worker: string | null; clockIn: string; clockO
 interface PackageRow { id: string; trackingNumber: string; carrier: string; name: string | null; status: string; estimatedDelivery: string | null; actualDelivery: string | null; deliveryLocation: string | null; items: string[] }
 interface Documents { sign: Array<{ id: string; title: string; status: string; updatedAt: string }> | null; intakes: Array<{ id: string; name: string; updatedAt: string }> | null }
 
-type Tab = 'overview' | 'photos' | 'readiness' | 'equipment' | 'change-orders' | 'reports' | 'logins' | 'time' | 'packages' | 'documents' | 'invoices' | 'labor' | 'closeout';
-const TABS: Tab[] = ['overview', 'photos', 'readiness', 'equipment', 'change-orders', 'reports', 'logins', 'time', 'packages', 'documents', 'invoices', 'labor', 'closeout'];
+type Tab = 'overview' | 'photos' | 'readiness' | 'equipment' | 'change-orders' | 'reports' | 'logins' | 'time' | 'packages' | 'documents' | 'files' | 'invoices' | 'labor' | 'closeout';
+const TABS: Tab[] = ['overview', 'photos', 'readiness', 'equipment', 'change-orders', 'reports', 'logins', 'time', 'packages', 'documents', 'files', 'invoices', 'labor', 'closeout'];
 
 /** Where each module's record opens. */
 export function moduleHref(m: JobLinkModule, id: string) {
@@ -95,6 +98,8 @@ export function JobHubPage({ id }: { id: string }) {
     { key: 'labor', label: 'Labor', show: !!life && (life.permissions.runsJobs || !!user?.isAdmin || has(access, 'balances')) },
     { key: 'closeout', label: 'Closeout', show: !!life && (life.permissions.field || life.permissions.runsJobs) },
     { key: 'documents', label: 'Documents', count: s ? (s.counts.signDocuments ?? 0) + (s.counts.intakes ?? 0) : undefined, show: has(access, 'sign') || has(access, 'intake') },
+    // Files (docs/features/files.md): the job's folder, the same browser as the Files module.
+    { key: 'files', label: 'Files', show: has(access, 'drive') },
   ];
   const seesMoney = !!user?.isAdmin || has(access, 'proposals');
   const startIntake = async () => {
@@ -152,6 +157,7 @@ export function JobHubPage({ id }: { id: string }) {
       {tab === 'time' && <TimeTab id={id} />}
       {tab === 'packages' && <PackagesTab id={id} />}
       {tab === 'documents' && <DocumentsTab id={id} />}
+      {tab === 'files' && <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}><FilesTab at={`job:${id}`} /></Suspense>}
       {tab === 'invoices' && <InvoicesTab jobId={id} />}
       {tab === 'labor' && <LaborTab jobId={id} />}
       {tab === 'closeout' && <CloseoutTab jobId={id} />}

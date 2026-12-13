@@ -19,8 +19,8 @@ import { cn } from '@/lib/utils';
 import { day, dateTime, money } from './common';
 import { TakePhotosDialogButton } from '../photos/components';
 
-export type HubTab = 'overview' | 'jobs' | 'photos' | 'proposals' | 'documents' | 'messages' | 'service' | 'timeline';
-export const HUB_TABS: HubTab[] = ['overview', 'jobs', 'photos', 'proposals', 'documents', 'messages', 'service', 'timeline'];
+export type HubTab = 'overview' | 'jobs' | 'photos' | 'proposals' | 'documents' | 'files' | 'messages' | 'service' | 'timeline';
+export const HUB_TABS: HubTab[] = ['overview', 'jobs', 'photos', 'proposals', 'documents', 'files', 'messages', 'service', 'timeline'];
 
 export interface HubCounts { customerId: string; tabs: { jobs: number; proposals: number | null; documents: number | null; messages: number | null; service: number | null; photos?: number | null } }
 
@@ -46,6 +46,8 @@ export function hubTabs(access: Access, counts: HubCounts['tabs'] | undefined) {
     { key: 'photos' as const, label: 'Photos', count: counts?.photos, show: canOpen(access, 'photos') },
     { key: 'proposals' as const, label: 'Proposals', count: counts?.proposals, show: canOpen(access, 'proposals') },
     { key: 'documents' as const, label: 'Documents', count: counts?.documents, show: canOpen(access, 'sign') || canOpen(access, 'intake') },
+    // Files (docs/features/files.md): the customer's folder, the same browser as the Files module.
+    { key: 'files' as const, label: 'Files', show: canOpen(access, 'drive') },
     { key: 'messages' as const, label: 'Messages', count: counts?.messages, show: canOpen(access, 'autosms') },
     { key: 'service' as const, label: 'Service', count: counts?.service, show: canOpen(access, 'service') },
     { key: 'timeline' as const, label: 'Timeline', show: true },

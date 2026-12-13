@@ -51,6 +51,7 @@ import { inboxRoutes } from './inbox/routes';
 import { todayRoutes } from './today/routes';
 import { automationsRoutes } from './automations';
 import { photosRoutes } from './photos';
+import { driveRoutes } from './drive';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -179,6 +180,8 @@ export function createApp(db: Db) {
   api.use('/automations', requireUser, automationsRoutes(db));
   // Photos (CompanyCam-lite): job and customer photos, markup, captions, tags (docs/features/photos.md).
   api.use('/photos', requireUser, photosRoutes(db));
+  // Files (docs/features/files.md): company folders and a folder for every customer and job.
+  api.use('/drive', requireUser, driveRoutes(db));
   api.use('/inbox', requireUser, inboxRoutes(db));
   api.use('/today', requireUser, todayRoutes(db));
   api.use('/crm', requireUser, crmRoutes(db), pipelineRoutes(db), crmAdminRoutes(db), customerLinkRoutes(db));

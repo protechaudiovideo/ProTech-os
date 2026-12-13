@@ -20,3 +20,4 @@ export * from './client-portal';
 export * from './accounting';
 export * from './photos';
 export * from './companycam-move';
+export * from './drive';
