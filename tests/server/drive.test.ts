@@ -331,14 +331,20 @@ describe('Files: trash', () => {
 describe('Files: documents other modules keep', () => {
   it('shows Sign PDFs, job documents, change-order photos and recordings in the right folder, read-only, each behind its module', async () => {
     const storage = getStorage();
-    await storage.put('sign/agreements/test-customer.pdf', pdf('customer agreement'), 'application/pdf');
-    await storage.put('sign/agreements/test-co.pdf', pdf('change order'), 'application/pdf');
-    await storage.put('sign/agreements/test-co-final.pdf', pdf('change order signed'), 'application/pdf');
-    await storage.put('projects/project-documents/p1/floor.pdf', pdf('floor plan'), 'application/pdf');
+    // Local test storage keeps files between runs and never overwrites: fresh keys each run.
+    const run = Date.now().toString(36);
+    const kCustomer = `sign/agreements/${run}-customer.pdf`;
+    const kCo = `sign/agreements/${run}-co.pdf`;
+    const kCoFinal = `sign/agreements/${run}-co-final.pdf`;
+    const kFloor = `project-documents/${run}/floor.pdf`;
+    await storage.put(kCustomer, pdf('customer agreement'), 'application/pdf');
+    await storage.put(kCo, pdf('change order'), 'application/pdf');
+    await storage.put(kCoFinal, pdf('change order signed'), 'application/pdf');
+    await storage.put(`projects/${kFloor}`, pdf('floor plan'), 'application/pdf');
     const [d1] = (await db.execute(sql`insert into sign.documents (title, status, original_key, original_hash, prepared_key, prepared_hash, page_count, customer_id)
-      values ('Design agreement', 'Sent', 'sign/agreements/test-customer.pdf', 'h', 'sign/agreements/test-customer.pdf', 'h', 1, ${customerId}) returning id`)).rows as Row[];
+      values ('Design agreement', 'Sent', ${kCustomer}, 'h', ${kCustomer}, 'h', 1, ${customerId}) returning id`)).rows as Row[];
     const [d2] = (await db.execute(sql`insert into sign.documents (title, status, original_key, original_hash, prepared_key, prepared_hash, final_key, final_hash, page_count, customer_id)
-      values ('Change order 1: Theater', 'Completed', 'sign/agreements/test-co.pdf', 'h', 'sign/agreements/test-co.pdf', 'h', 'sign/agreements/test-co-final.pdf', 'h', 1, ${customerId}) returning id`)).rows as Row[];
+      values ('Change order 1: Theater', 'Completed', ${kCo}, 'h', ${kCo}, 'h', ${kCoFinal}, 'h', 1, ${customerId}) returning id`)).rows as Row[];
     await db.execute(sql`insert into sign.documents (title, status, original_key, original_hash, prepared_key, prepared_hash, page_count, customer_id)
       values ('Voided copy', 'Voided', 'k', 'h', 'k', 'h', 1, ${customerId})`);
     const [co] = (await db.execute(sql`insert into core.change_orders (job_id, seq, status) values (${jobId}, 1, 'sent') returning id`)).rows as Row[];
@@ -346,7 +352,7 @@ describe('Files: documents other modules keep', () => {
       values ('change_order', ${String(co!.id)}, ${co!.id}, ${jobId}, ${customerId}, 'Change order 1', ${d2!.id})`);
     const [pp] = (await db.execute(sql`insert into projects.projects (name, core_project_id) values ('Theater materials', ${jobId}) returning id`)).rows as Row[];
     const [pd] = (await db.execute(sql`insert into projects.project_documents (project_id, file_name, storage_key, category, mime_type, file_size)
-      values (${pp!.id}, 'Floor plan.pdf', 'project-documents/p1/floor.pdf', 'Floor Plan', 'application/pdf', 20) returning id`)).rows as Row[];
+      values (${pp!.id}, 'Floor plan.pdf', ${kFloor}, 'Floor Plan', 'application/pdf', 20) returning id`)).rows as Row[];
     const photo = (await admin.post('/api/files?module=projects&entity=change_order_item').set('Content-Type', 'image/png').set('X-Filename', 'wall.png')
       .send(Buffer.from('89504e470d0a1a0a0000', 'hex'))).body;
     await db.execute(sql`insert into core.change_order_items (change_order_id, job_id, kind, description, source, photo_file_id)
