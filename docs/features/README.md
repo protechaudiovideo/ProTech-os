@@ -37,6 +37,7 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Photos: CompanyCam-lite, take, mark up, caption, tag and organize job photos (Ben, Dec 13) | [photos.md](photos.md) | PHO | 36 | 2 | 0 |
 | CompanyCam move: every CompanyCam photo into ProTech OS (Ben, Dec 13) | [companycam-move.md](companycam-move.md) | CCM | 47 | 1 | 0 |
 | Files: company folders and a folder for every customer and job (Ben, Dec 13) | [files.md](files.md) | FIL | 29 | 2 | 0 |
-| **Total** | | | **1,670** | | **125** |
+| Parking tickets: photograph, read with Claude, Ben approves, Penny (GrokBot) pays on the PPA site (Ben, Dec 13) | [parking-tickets.md](parking-tickets.md) | PKT | 49 | 6 | 0 |
+| **Total** | | | **1,719** | | **125** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.
