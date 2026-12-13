@@ -84,6 +84,9 @@ export const packages = pgTable("packages", {
   isArchived: boolean("is_archived").default(false),
   processedLocation: varchar("processed_location").$type<ProcessedLocation>(),
   processedBy: varchar("processed_by").references(() => users.id, { onDelete: 'set null' }),
+  // ProTech OS (Ben, Dec 13): a return going back to a vendor (outbound). Kept out of the receiving feed (lists,
+  // counts, Today, delivery notifications) and shown on ProTrack's Returns tab; linked from purchasing.returns.package_id.
+  isReturn: boolean("is_return").notNull().default(false),
   lastUpdated: timestamp("last_updated").defaultNow(),
   createdAt: timestamp("created_at").defaultNow(),
 }, (t) => [
