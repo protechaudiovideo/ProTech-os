@@ -117,8 +117,13 @@ export function packageName(lines: Array<{ itemName: string; quantity: number }>
 }
 
 async function protrackOwner(db: Db, order: PurchaseOrder): Promise<string | null> {
-  if (order.createdById) {
-    const p = await loadPrincipal(db, order.createdById);
+  return protrackOwnerFor(db, order.createdById);
+}
+
+/** The ProTrack user who owns a package purchasing adds: the person behind it, else a ProTrack admin, else anyone. */
+export async function protrackOwnerFor(db: Db, userId: string | null | undefined): Promise<string | null> {
+  if (userId) {
+    const p = await loadPrincipal(db, userId);
     if (p) return (await protrackUserFor(p)).id;
   }
   const [admin] = await db.select({ id: protrackUsers.id }).from(protrackUsers).where(eq(protrackUsers.role, 'admin')).limit(1);

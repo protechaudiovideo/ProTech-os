@@ -136,6 +136,9 @@ test('the on-the-go screens fit a phone: no sideways scroll, nothing off the edg
   await check(page, '/proposals/clients', title(page));
   await check(page, '/proposals/projects', title(page));
   await check(page, '/purchasing', title(page));
+  // Returns (Ben, Dec 13): the "Request a return" box, and ProTrack's Returns section.
+  await check(page, '/purchasing/returns', async () => { await title(page, 'Returns')(); await expect(page.getByTestId('card-request-return')).toBeVisible(); });
+  await check(page, '/protrack/returns', async () => { await expect(page.getByTestId('text-returns-title')).toBeVisible(); });
   await check(page, '/protrack', title(page));
   await check(page, '/inventory', title(page));
   await check(page, '/jobs', title(page));

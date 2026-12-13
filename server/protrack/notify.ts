@@ -195,6 +195,8 @@ export async function sendPickedUpStatusNotification(notification: {
  */
 export async function sendPackageStatusNotification(_userId: string, pkg: Package, oldStatus?: string): Promise<void> {
   if (oldStatus !== undefined && oldStatus === pkg.status) return;
+  // A return going back to a vendor is not a delivery for receiving (Ben, Dec 13): no delivery message.
+  if (pkg.isReturn) return;
   if (pkg.status === 'out_for_delivery' || pkg.status === 'delivered') {
     await sendSlackNotification({
       packageName: pkg.name || `${pkg.carrier.charAt(0).toUpperCase() + pkg.carrier.slice(1).toLowerCase()} Package`,

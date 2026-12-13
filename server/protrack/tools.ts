@@ -11,7 +11,7 @@
 //  - Process, pick-up and photo rules come from the same check the app's screens use (transitions.ts, A-TRK-08).
 //  - scan_email asks the email-check job for a scan (it starts within a minute) with the app's 5-minute cooldown.
 //  - Outputs go through the app's redaction (safeOutput, TRK-113).
-import { and, asc, desc, eq, gt, ilike, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, or, sql, type SQL } from "drizzle-orm";
 import { z, type ZodRawShape } from "zod";
 import {
   packages, labels, trackingEvents, users, appSettings, auditLogs, unassignedPhotos, carrierEnum, packageStatusEnum,
@@ -229,7 +229,8 @@ export async function operateProtrack(tool: string, args: any, actor: string): P
       { name: "app_settings", access: "notification and photo booleans only" },
     ] };
     case "list_packages": {
-      const conditions = [];
+      // Returns going back to vendors are not receiving packages (ProTrack's Returns tab lists them).
+      const conditions: Array<SQL | undefined> = [eq(packages.isReturn, false)];
       if (args.status !== undefined) conditions.push(eq(packages.status, args.status));
       if (args.archived !== undefined) conditions.push(eq(packages.isArchived, args.archived));
       if (args.search) conditions.push(or(ilike(packages.name, `%${args.search}%`), ilike(packages.trackingNumber, `%${args.search}%`)));

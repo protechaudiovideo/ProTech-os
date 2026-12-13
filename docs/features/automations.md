@@ -16,6 +16,7 @@ Status: built. `S` = server test (`tests/server/automations.test.ts`), `B` = bro
 | Recheck deliveries | First install day is *recheck days* away (business rules, 2) and ordered lines have not arrived | Ben and the project managers told to recheck | on | every morning |
 | Missing for tomorrow | The day before the first install day, equipment still short | Ben and the project managers told, plus an inbox item | on | every morning |
 | Labor hours warning | Clocked hours reach 80%, then 100%, of the budgeted hours | Admins and project managers told once per step (again if the budget changes) | on | every 15 minutes |
+| Return requested: tell GrokBot | Someone requests a return on Purchasing → Returns | Short push to GrokBot's webhook: Remy takes it with `returns_ready` / `return_claim` and reports the label (purchasing.md PUR-140) | **off** | when it happens |
 
 ## Features
 
@@ -48,7 +49,8 @@ Status: built. `S` = server test (`tests/server/automations.test.ts`), `B` = bro
 | AUT-040 | **Labor hours warning**: when a job's clocked hours (MNY-050) reach 80%, then 100%, of its budgeted hours (typed in, else the proposal's hours, MNY-057), admins and project managers are told once per step. Hours only. | Ben: "labor hours" | `server/automations/labor.ts` | S "80% then 100%…" |
 | AUT-041 | The budget is part of the dedupe key: changing it re-arms both steps (a bigger budget → silent until 80% of the new one). | "re-armed if the budget changes" | `laborKey` | S |
 | AUT-042 | Passing both steps at once sends one warning (100%); 80% is recorded as covered by it. Switched off, nothing. | No double alert | same | S "passing both steps at once…" |
-| AUT-050 | Scheduled runs, authenticated with the cron secret like every job: `automations-daily` (11:07 UTC = 6:07 AM EST / 7:07 AM EDT: timing reminders plus everything below) and `automations-frequent` (every 15 minutes: labor warnings, the GrokBot outbox, retrying failed job set-ups). Both in `vercel.json`. | Plan §5 scheduled jobs | `server/automations/jobs.ts` | S "the scheduled runs are registered…" |
+| AUT-025 | **Return requested → GrokBot**: the same hold, once-per-request and outbox rules as the order push, for requested returns (`type: return_requested`; claim with `returns_ready` / `return_claim`). Details in purchasing.md PUR-140. | Ben, Dec 13: returns through GrokBot | `server/automations/grokbot-returns.ts` | S `purchasing-returns.test.ts` |
+| AUT-050 | Scheduled runs, authenticated with the cron secret like every job: `automations-daily` (11:07 UTC = 6:07 AM EST / 7:07 AM EDT: timing reminders plus everything below) and `automations-frequent` (every 15 minutes: labor warnings, the GrokBot outboxes for orders and returns, the late return-label check, retrying failed job set-ups). Both in `vercel.json`. | Plan §5 scheduled jobs | `server/automations/jobs.ts` | S "the scheduled runs are registered…" |
 | AUT-051 | No automation ever throws into the code that triggered it (acceptance, approval, cron): errors are caught, logged and shown on the page as Failed with a short reason (never a database query or its values). A crashed run's half-done firing can be retried after 10 minutes. | Hard rule | `runSafely`, `errorText`, `claimFiring` | S "a failure is recorded…" |
 
 ## Decisions made for Ben

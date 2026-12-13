@@ -35,9 +35,23 @@ export const PURCHASE_ORDER_STATUSES = [
 ] as const;
 export type PurchaseOrderStatus = (typeof PURCHASE_ORDER_STATUSES)[number];
 
-export const RETURN_STATUSES = ['open', 'label_ready', 'sent', 'refund_pending', 'refunded', 'closed'] as const;
+/**
+ * requested = asked in ProTech OS and handed to GrokBot (Remy), waiting for the label; failed = GrokBot could not get
+ * a label (a person takes over or sends it again). The others are the tracker's statuses (PUR-101).
+ */
+export const RETURN_STATUSES = ['requested', 'open', 'label_ready', 'sent', 'refund_pending', 'refunded', 'closed', 'failed'] as const;
 export type ReturnStatus = (typeof RETURN_STATUSES)[number];
+/** Returns still in play (not refunded or closed): the duplicate guard and the default list. */
+export const OPEN_RETURN_STATUSES = ['requested', 'open', 'label_ready', 'sent', 'refund_pending', 'failed'] as const;
 export const RETURN_METHODS = ['ship_back', 'drop_off', 'vendor_pickup', 'rma_replacement', 'keep'] as const;
+/** Why it goes back (the "Request a return" box). */
+export const RETURN_REASON_KINDS = ['wrong_item', 'damaged', 'not_needed', 'defective', 'other'] as const;
+export type ReturnReasonKind = (typeof RETURN_REASON_KINDS)[number];
+/** How Ben would like it to go back: a method, or "Remy decides". */
+export const RETURN_PREFERRED_METHODS = ['remy_decides', ...RETURN_METHODS] as const;
+/** What the request was picked from: a purchasing order line, a Projects equipment line, a ProTrack package, or typed in. */
+export const RETURN_SOURCES = ['order_line', 'project_item', 'package', 'free'] as const;
+export type ReturnSource = (typeof RETURN_SOURCES)[number];
 
 export const jobFlags = purchasing.table('job_flags', {
   /** projects.projects.id (the job's materials list). */
@@ -280,10 +294,56 @@ export const purchaseReturns = purchasing.table(
     refundCheckedByName: text('refund_checked_by_name'),
     notes: text('notes'),
     createdByName: text('created_by_name'),
+    // ----- Request a return (Ben, Dec 13): asked here, GrokBot (Remy) gets the label on the vendor's site -----
+    /** What the request was picked from (null for returns made before requests existed). */
+    source: text('source').$type<ReturnSource>(),
+    orderLineId: uuid('order_line_id'),
+    /** projects.items.id when picked from a job's equipment line. */
+    projectItemId: text('project_item_id'),
+    /** The vendor's order number (or the PO / invoice number on a job line), for GrokBot. */
+    orderNumber: text('order_number'),
+    orderDate: date('order_date'),
+    poName: text('po_name'),
+    reasonKind: text('reason_kind').$type<ReturnReasonKind>(),
+    /** remy_decides or one of RETURN_METHODS. */
+    preferredMethod: text('preferred_method'),
+    /** Where it ships from; null = the business rules' primary address (NextFab). */
+    shipFrom: jsonb('ship_from').$type<ShipToAddress | null>(),
+    photoFileIds: jsonb('photo_file_ids').$type<string[]>().notNull().default([]),
+    requestedById: uuid('requested_by_id'),
+    requestedAt: timestamp('requested_at', { withTimezone: true }),
+    /** GrokBot's claim: who (token id or user id) and until when. */
+    claimedBy: text('claimed_by'),
+    claimedByName: text('claimed_by_name'),
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    claimExpiresAt: timestamp('claim_expires_at', { withTimezone: true }),
+    labelReportedAt: timestamp('label_reported_at', { withTimezone: true }),
+    labelReportedByName: text('label_reported_by_name'),
+    /** Drop-off or pickup instructions from the vendor ("drop at any UPS store"). */
+    instructions: text('instructions'),
+    carrier: text('carrier'),
+    trackingNumber: text('tracking_number'),
+    /** The ProTrack package (protrack.packages.id) that follows the return to the vendor. */
+    packageId: text('package_id'),
+    failureReason: text('failure_reason'),
+    failedAt: timestamp('failed_at', { withTimezone: true }),
+    shippedAt: timestamp('shipped_at', { withTimezone: true }),
+    shippedByName: text('shipped_by_name'),
+    /** The carrier delivered it back to the vendor. */
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    /** Ben was told the label is late (once per request). */
+    waitingNotifiedAt: timestamp('waiting_notified_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('purchase_returns_status_idx').on(t.status)],
+  (t) => [
+    index('purchase_returns_status_idx').on(t.status),
+    index('purchase_returns_order_idx').on(t.orderId),
+    index('purchase_returns_package_idx').on(t.packageId),
+    // One open return per order line at a time (the duplicate guard).
+    uniqueIndex('purchase_returns_line_open_unique').on(t.orderLineId)
+      .where(sql`${t.orderLineId} is not null and ${t.status} in ('requested', 'open', 'label_ready', 'sent', 'refund_pending', 'failed')`),
+  ],
 );
 
 export interface PaymentRunLine {
@@ -327,6 +387,8 @@ export interface PurchasingSettingsValue {
   namedItemNoticeLimitCents: number;
   /** How long GrokBot's claim on an order lasts (minutes). */
   claimMinutes: number;
+  /** Ben hears once when a requested return has no label after this many minutes. */
+  returnLabelWaitMinutes: number;
 }
 
 export const DEFAULT_PURCHASING_SETTINGS: PurchasingSettingsValue = {
@@ -334,6 +396,7 @@ export const DEFAULT_PURCHASING_SETTINGS: PurchasingSettingsValue = {
   unquotedAutoLimitCents: 10_000,
   namedItemNoticeLimitCents: 50_000,
   claimMinutes: 60,
+  returnLabelWaitMinutes: 30,
 };
 
 export const purchasingSettings = purchasing.table('settings', {

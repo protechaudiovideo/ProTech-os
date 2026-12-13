@@ -38,7 +38,7 @@ export async function packagesToday(db: Db, day: string): Promise<PackageRow[]> 
   const rows = (await db.execute(sql`
     select id, coalesce(nullif(name, ''), description, 'Package') as name, tracking_number, carrier, status, po_number, estimated_delivery, current_location
     from protrack.packages
-    where coalesce(is_archived, false) = false and status not in ('processed', 'canceled')
+    where coalesce(is_archived, false) = false and is_return = false and status not in ('processed', 'canceled')
       and (${easternDay('estimated_delivery')} = ${day}::date or ${easternDay('actual_delivery')} = ${day}::date or status = 'out_for_delivery')
     order by status = 'delivered', estimated_delivery nulls last limit 50`)).rows as Row[];
   return rows.map(pkg);
@@ -48,7 +48,7 @@ export async function packagesToday(db: Db, day: string): Promise<PackageRow[]> 
 export async function packageExceptions(db: Db): Promise<PackageRow[]> {
   const rows = (await db.execute(sql`
     select id, coalesce(nullif(name, ''), description, 'Package') as name, tracking_number, carrier, status, po_number, estimated_delivery, current_location
-    from protrack.packages where coalesce(is_archived, false) = false and status = 'exception'
+    from protrack.packages where coalesce(is_archived, false) = false and is_return = false and status = 'exception'
     order by last_updated desc nulls last limit 50`)).rows as Row[];
   return rows.map(pkg);
 }

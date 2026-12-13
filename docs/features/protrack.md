@@ -800,6 +800,40 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Where:** `client/index.html`, `client/public/*`, `client/src/hooks/use-mobile.tsx`.
 - **Proof:** phone-width screenshots.
 
+### Returns going back to vendors (ProTech OS, Ben Dec 13)
+
+Ben: "add a returns section to the package tracker as a place for the returns to be tracked instead of going into the main receiving feed." Built with Purchasing's "Request a return" (docs/features/purchasing.md PUR-130..PUR-147). Server tests in `tests/server/purchasing-returns.test.ts`, browser tests in `tests/e2e/returns.spec.ts` (desktop and phone).
+
+#### TRK-118 Return packages
+- **What:** `packages.is_return` (migration `0042_returns_requests`, default false: every existing package stays a delivery) marks a package going back to a vendor. Purchasing makes one when a return is marked dropped off / shipped with a tracking number, or when GrokBot (Remy) reports a carrier and tracking number with the label: search by tracking number first (one package per number), named after the item only, the vendor as the delivery location, the RMA (else the PO name) in the P.O. field. The purchase return links it (`purchasing.returns.package_id`).
+- **Why:** Ben, Dec 13.
+- **Where:** `shared/schema/protrack.ts`, `server/purchasing/returns.ts` `ensureReturnPackage`.
+- **Proof:** server test "a base64 label moves the return to Label ready…"; browser test "type an item, request a return…".
+
+#### TRK-119 Returns tab
+- **What:** ProTrack → **Returns** (`/protrack/returns`, next to Packages and Received photos): each return package with the item, vendor, RMA, carrier and tracking number, where the carrier has it (Label created → In transit → Delivered to vendor, or Carrier problem), days since drop-off, and the purchase return's status ("Sent back", "Waiting for refund", "Refunded"…). Never an amount. Tapping one opens the purchase return for people with Purchasing view; for others, or for a package marked as a return by hand, it opens the package. Phone-friendly (one column, full-width rows).
+- **Why:** Ben, Dec 13.
+- **Where:** `GET /api/protrack/packages/returns` (`server/protrack/routes.ts`), `client/src/pages/protrack-app/pages/returns.tsx`, `ProtrackApp.tsx`.
+- **Proof:** server test (the tab lists it; a technician gets no link and no amounts); browser test (desktop and phone), `mobile.spec.ts`.
+
+#### TRK-120 Kept out of receiving
+- **What:** Return packages are left out of the receiving feed: the package list, Active list, Processed list and the Active/Processed/Canceled counts (`storage.getPackages`, `getActivePackages`, `getProcessedPackagesPage`, `getPackageStatusCounts`), Today's packages due and carrier problems (`server/today/sources.ts`), the "out for delivery" and "delivered" notifications, the Projects module's P.O. lookup, and the bot's `protrack_list_packages`. So nothing asks anyone to check them in, stage them or photograph them as received.
+- **Why:** "instead of going into the main receiving feed".
+- **Where:** `server/protrack/storage.ts`, `notify.ts`, `tools.ts`, `server/today/sources.ts`.
+- **Proof:** server tests "a base64 label…" and "a person marks it dropped off…" (not in lists or counts, no delivery notification); browser test (not on Packages).
+
+#### TRK-121 Followed until the vendor has it
+- **What:** The carrier refresh (Refresh all and the background job) still follows return packages (`getPackages({ includeReturns: true })`). When one becomes Delivered (carrier or a person), the purchase return becomes "Waiting for refund" with the delivery time, once.
+- **Why:** Ben's brief: "a delivered event on a return updates the return to delivered to vendor, waiting for refund".
+- **Where:** `storage.updatePackage` → `onReturnPackageDelivered` → `server/purchasing/returns.ts` `returnPackageDelivered`.
+- **Proof:** server test "a person marks it dropped off…".
+
+#### TRK-122 "This is a return" by hand
+- **What:** In a package's detail, **This is a return** (ProTrack edit) moves it to the Returns tab; **Not a return: back to Packages** moves it back. Audited.
+- **Why:** Packages already in ProTrack (an Amazon return label scanned from email) can be moved.
+- **Where:** `POST /api/protrack/packages/:id/return`, `package-detail.tsx` (`button-toggle-return`).
+- **Proof:** server test "a package marked as a return by hand…".
+
 ## MCP tools
 
 All 35 tools, exact names (`server/mcp-tools.ts:83-119`, logic in `server/mcp-operations.ts`).
@@ -1066,3 +1100,8 @@ copy) is never overwritten: the app's row is reported as a conflict.
 | TRK-115 Theme (changed: ProTech OS theme) | not done: screenshot comparison |
 | TRK-116 Eastern time | rules: TRK-116 |
 | TRK-117 Phone-friendly | browser: every test runs on the phone project too |
+| TRK-118 Return packages (new) | `purchasing-returns.test.ts`: a base64 label…; browser `returns.spec.ts` |
+| TRK-119 Returns tab (new) | `purchasing-returns.test.ts`: a base64 label…; browser `returns.spec.ts`, `mobile.spec.ts` |
+| TRK-120 Kept out of receiving (new) | `purchasing-returns.test.ts`: a base64 label…, a person marks it dropped off…; browser `returns.spec.ts` |
+| TRK-121 Followed until the vendor has it (new) | `purchasing-returns.test.ts`: a person marks it dropped off… |
+| TRK-122 "This is a return" by hand (new) | `purchasing-returns.test.ts`: a package marked as a return by hand… |

@@ -2,6 +2,7 @@
 // this module registers the rules' listeners (proposal accepted, order approved) and their scheduled runs.
 import './acceptance';
 import './grokbot';
+import './grokbot-returns';
 import './jobs';
 
 export { automationsRoutes } from './routes';

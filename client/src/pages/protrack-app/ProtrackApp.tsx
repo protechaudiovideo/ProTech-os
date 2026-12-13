@@ -10,7 +10,7 @@ import { TooltipProvider } from "@/pages/protrack-app/components/ui/tooltip";
 import { ThemeProvider } from "@/pages/protrack-app/components/theme-provider";
 import { PhotoDialogProvider } from "@/pages/protrack-app/contexts/photo-dialog-context";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
-import { Camera, ClipboardList, Package, Settings as SettingsIcon } from "lucide-react";
+import { Camera, ClipboardList, Package, Settings as SettingsIcon, Undo2 } from "lucide-react";
 import { ModuleTabs } from "@/components/page-chrome";
 import "./protrack-app.css";
 
@@ -18,6 +18,7 @@ const Home = lazy(() => import("@/pages/protrack-app/pages/home"));
 const Settings = lazy(() => import("@/pages/protrack-app/pages/settings"));
 const UnassignedPhotos = lazy(() => import("@/pages/protrack-app/pages/unassigned-photos"));
 const AuditLogsPage = lazy(() => import("@/pages/protrack-app/pages/audit-logs"));
+const ReturnsPage = lazy(() => import("@/pages/protrack-app/pages/returns"));
 const NotFound = lazy(() => import("@/pages/protrack-app/pages/not-found"));
 
 function PageLoader() {
@@ -71,6 +72,7 @@ function Router() {
         label="ProTrack sections"
         tabs={[
           { href: "/", label: "Packages", icon: Package, testId: "tab-packages" },
+          { href: "/returns", label: "Returns", icon: Undo2, testId: "tab-returns" },
           { href: "/photos", label: "Received photos", icon: Camera, testId: "tab-photos" },
         ]}
         more={[
@@ -85,6 +87,7 @@ function Router() {
           <Route path="/settings" component={Settings} />
           <Route path="/photos" component={UnassignedPhotos} />
           <Route path="/audit-logs" component={AuditLogsPage} />
+          <Route path="/returns" component={ReturnsPage} />
           <Route component={NotFound} />
         </Switch>
     </Suspense>

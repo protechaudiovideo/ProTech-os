@@ -104,7 +104,7 @@ interface Detail extends Order {
   events: Array<{ id: string; kind: string; actorKind: string; actorName: string | null; summary: string; createdAt: string }>;
   shipments: Array<{ id: string; trackingNumber: string; carrier: string; status: string; estimatedDelivery: string | null; lastEvent: string | null; packageId: string | null; source: string }>;
   emails: Array<{ id: string; receivedAt: string; fromAddress: string | null; subject: string | null; kind: string; orderNumbers: string[]; totalCents: number | null; tracking: Array<{ number: string; carrier: string }>; bodyText: string | null }>;
-  returns: Array<{ id: string; itemName: string; quantity: number; status: string; windowEndsOn: string | null }>;
+  returns: Array<{ id: string; itemName: string; quantity: number; status: string; statusLabel?: string; windowEndsOn: string | null; labelFileId: string | null; rmaNumber: string | null }>;
 }
 
 const Row = ({ k, children, testId }: { k: string; children: React.ReactNode; testId?: string }) => (
@@ -336,7 +336,13 @@ export function OrderDetailPage({ id }: { id: string }) {
             </CardHeader>
             <CardContent className="text-sm">
               {o.returns.length === 0 ? <p className="text-muted-foreground">None.</p> : (
-                <ul className="space-y-1">{o.returns.map((r) => <li key={r.id}>{r.quantity} × {r.itemName} · {r.status.replace(/_/g, ' ')}{r.windowEndsOn ? ` · window ends ${day(r.windowEndsOn)}` : ''}</li>)}</ul>
+                <ul className="space-y-1">{o.returns.map((r) => (
+                  <li key={r.id} data-testid={`order-return-${r.id}`}>
+                    <Link href={`/purchasing/returns/${r.id}`} className="text-primary hover:underline">{r.quantity} × {r.itemName}</Link>
+                    {' · '}{r.statusLabel ?? r.status.replace(/_/g, ' ')}{r.rmaNumber ? ` · RMA ${r.rmaNumber}` : ''}{r.windowEndsOn ? ` · window ends ${day(r.windowEndsOn)}` : ''}
+                    {r.labelFileId && <> · <a href={`/api/files/${r.labelFileId}`} target="_blank" rel="noreferrer" className="text-primary hover:underline" data-testid={`link-order-return-label-${r.id}`}>Open the label</a></>}
+                  </li>
+                ))}</ul>
               )}
             </CardContent>
           </Card>

@@ -7,7 +7,7 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | App | File | ID prefix | Features | MCP tools | Open questions |
 | --- | --- | --- | --- | --- | --- |
 | ProTech Projects | [projects.md](projects.md) | PRJ | 125 | 76 | 10 |
-| ProTrack | [protrack.md](protrack.md) | TRK | 117 | 35 | 12 |
+| ProTrack | [protrack.md](protrack.md) | TRK | 122 | 35 | 12 |
 | ProTech Inventory | [inventory.md](inventory.md) | INV | 93 | 80 | 9 |
 | Timeclock Pro | [timeclock.md](timeclock.md) | TCK | 110 | 32 | 12 |
 | Auto SMS | [auto-sms.md](auto-sms.md) | SMS | 67 | – | 12 |
@@ -24,13 +24,13 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Integrations (new, plan 5.12) | [integrations.md](integrations.md) | INTG | 32 | 1 | 3 |
 | One look across ProTech OS (plan 5.11) | [design-system.md](design-system.md) | UI | 24 | – | 0 |
 | Job lifecycle, readiness, change orders, daily report (plan 5.3, 5.5, 5.6) | [lifecycle.md](lifecycle.md) | LIF | 45 | 3 | 0 |
-| Purchasing and the GrokBot connector (plan 5.4) | [purchasing.md](purchasing.md) | PUR | 51 | 7 | 0 |
+| Purchasing and the GrokBot connector (plan 5.4; request a return, Ben Dec 13) | [purchasing.md](purchasing.md) | PUR | 67 | 13 | 0 |
 | Today, approvals inbox, notifications, search (plan 5.2) | [today-inbox.md](today-inbox.md) | TOD | 37 | 4 | 2 |
 | Money, service desk and closeout (plan 5.7, 5.8, closeout in 5.3) | [money-service.md](money-service.md) | MNY, SVC | 53 | 4 | 0 |
 | Proposals toward replacing D-Tools (plan 5.9, D-36) | [proposals-dtools-replacement.md](proposals-dtools-replacement.md) | FLD (100+) | 25 | 2 | 0 |
 | Consultations: recording → transcript → draft proposal (wave 4B, D-43) | [consultations.md](consultations.md) | CNS | 40 | 3 | 0 |
 | D-Tools move-out (D-43) | [dtools-move.md](dtools-move.md) | DTM | 32 | 1 | 0 |
-| Automations: proposal accepted → job set up, order approved → GrokBot, timing reminders, labor hours (Ben, Dec 13) | [automations.md](automations.md) | AUT | 29 | – | 0 |
+| Automations: proposal accepted → job set up, order approved → GrokBot, return requested → GrokBot, timing reminders, labor hours (Ben, Dec 13) | [automations.md](automations.md) | AUT | 30 | – | 0 |
 | Payments and invoicing: invoices issued by ProTech OS, card and ACH through Stripe, the payments ledger, progress invoicing | [payments.md](payments.md) | PAY | 46 | – | 0 |
 | Client portal: send, accept, sign and pay proposals and change orders | [client-portal.md](client-portal.md) | CLP | 36 | – | 0 |
 | Accounting: QuickBooks Online sync (Ben, Dec 13) | [accounting.md](accounting.md) | ACC | 45 | – | 3 |
@@ -38,6 +38,6 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | CompanyCam move: every CompanyCam photo into ProTech OS (Ben, Dec 13) | [companycam-move.md](companycam-move.md) | CCM | 47 | 1 | 0 |
 | Files: company folders and a folder for every customer and job (Ben, Dec 13) | [files.md](files.md) | FIL | 29 | 2 | 0 |
 | Parking tickets: photograph, read with Claude, Ben approves, Penny (GrokBot) pays on the PPA site (Ben, Dec 13) | [parking-tickets.md](parking-tickets.md) | PKT | 49 | 6 | 0 |
-| **Total** | | | **1,719** | | **125** |
+| **Total** | | | **1,746** | | **125** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.

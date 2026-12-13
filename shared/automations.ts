@@ -4,7 +4,7 @@
 // GrokBot push) starts off and is also held while OUTBOUND_ENABLED is not true.
 // Shared by the server (which enforces the switches) and the Automations page (which only shows them).
 
-export const AUTOMATION_RULE_KEYS = ['proposal_accepted', 'order_approved_grokbot', 'courier_check', 'recheck', 'missing_tomorrow', 'labor_hours', 'parking_ticket_grokbot'] as const;
+export const AUTOMATION_RULE_KEYS = ['proposal_accepted', 'order_approved_grokbot', 'courier_check', 'recheck', 'missing_tomorrow', 'labor_hours', 'parking_ticket_grokbot', 'return_requested_grokbot'] as const;
 export type AutomationRuleKey = (typeof AUTOMATION_RULE_KEYS)[number];
 export const isAutomationRuleKey = (v: unknown): v is AutomationRuleKey => typeof v === 'string' && (AUTOMATION_RULE_KEYS as readonly string[]).includes(v);
 
@@ -72,6 +72,12 @@ export const AUTOMATION_RULES: readonly AutomationRuleDef[] = [
     key: 'parking_ticket_grokbot', title: 'Parking ticket ready: tell Penny',
     when: 'A parking ticket becomes Ready to pay (Ben approved it, or it is under the auto-pay limit)',
     then: 'Push a short note to GrokBot (ticket number, plate, amount, due date) so Penny claims it with parking_tickets_ready / parking_ticket_claim and pays it on the PPA site. ProTech OS never pays a ticket itself and keeps no card.',
+    defaultEnabled: false, outbound: true, runs: 'event', timing: null,
+  },
+  {
+    key: 'return_requested_grokbot', title: 'Return requested: tell GrokBot',
+    when: 'Someone requests a return on Purchasing → Returns',
+    then: 'Push a short note to GrokBot (item, quantity, vendor, order number, reason) so Remy claims it with returns_ready / return_claim, gets the return label on the vendor’s site and reports it back with return_report_label. ProTech OS never logs into vendor sites itself.',
     defaultEnabled: false, outbound: true, runs: 'event', timing: null,
   },
 ];

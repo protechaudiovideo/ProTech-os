@@ -47,6 +47,21 @@ export interface PackageStatusCounts {
   canceled: number;
 }
 
+/**
+ * Returns going back to a vendor (packages.is_return, Ben Dec 13) are kept out of the receiving feed: the package
+ * lists, counts and the Projects lookup below leave them out; ProTrack's Returns tab reads getReturnPackages().
+ * The carrier refresh still follows them (getPackages({ includeReturns: true })).
+ */
+const notReturn = eq(packages.isReturn, false);
+
+type ReturnDeliveredListener = (pkg: Package) => Promise<void> | void;
+const returnDeliveredListeners = new Set<ReturnDeliveredListener>();
+/** Purchasing listens here: a return package the carrier delivered marks the return "delivered to the vendor". */
+export function onReturnPackageDelivered(fn: ReturnDeliveredListener): () => void {
+  returnDeliveredListeners.add(fn);
+  return () => returnDeliveredListeners.delete(fn);
+}
+
 export class DatabaseStorage {
   // User operations
   async getUser(id: string): Promise<User | undefined> {
@@ -100,20 +115,25 @@ export class DatabaseStorage {
   }
 
   // Package operations (shared across all users)
-  async getPackages(): Promise<Package[]> {
-    return db.select().from(packages).orderBy(desc(packages.createdAt), asc(packages.id));
+  async getPackages(opts: { includeReturns?: boolean } = {}): Promise<Package[]> {
+    return db.select().from(packages).where(opts.includeReturns ? undefined : notReturn).orderBy(desc(packages.createdAt), asc(packages.id));
   }
 
   async getActivePackages(): Promise<Package[]> {
     return db
       .select()
       .from(packages)
-      .where(ne(packages.status, 'processed'))
+      .where(and(ne(packages.status, 'processed'), notReturn))
       .orderBy(desc(packages.createdAt), asc(packages.id));
   }
 
+  /** ProTrack's Returns tab: every return package, newest first. */
+  async getReturnPackages(): Promise<Package[]> {
+    return db.select().from(packages).where(eq(packages.isReturn, true)).orderBy(desc(packages.createdAt), asc(packages.id));
+  }
+
   async getProcessedPackagesPage(filters: ProcessedPackageFilters): Promise<{ packages: Package[]; total: number }> {
-    const conditions: SQL[] = [eq(packages.status, 'processed')];
+    const conditions: SQL[] = [eq(packages.status, 'processed'), notReturn];
 
     if (filters.search) {
       const searchPattern = `%${filters.search}%`;
@@ -166,6 +186,7 @@ export class DatabaseStorage {
         total: sql<number>`count(*)::int`,
       })
       .from(packages)
+      .where(notReturn)
       .groupBy(packages.status);
 
     const counts: PackageStatusCounts = { deployed: 0, processed: 0, canceled: 0 };
@@ -204,6 +225,15 @@ export class DatabaseStorage {
       .set({ ...updates, lastUpdated: new Date() })
       .where(eq(packages.id, id))
       .returning();
+    if (updated?.isReturn && updates.status === 'delivered') {
+      for (const fn of returnDeliveredListeners) {
+        try {
+          await fn(updated);
+        } catch (err) {
+          console.error('[protrack] return delivered listener failed', err instanceof Error ? err.message : err);
+        }
+      }
+    }
     return updated;
   }
 
