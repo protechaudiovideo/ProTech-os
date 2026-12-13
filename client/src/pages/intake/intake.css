@@ -22,7 +22,7 @@
 .intake h1, .intake h2, .intake h3, .intake p, .intake ul { margin: 0; padding: 0; }
 .intake .tnum, .intake .nav-num, .intake .nav-check, .intake .q-num, .intake .progress { font-variant-numeric: tabular-nums; }
 /* The shell header is 3.5rem tall; the section list sits under it. */
-.intake .sidebar { top: 3.5rem !important; height: calc(100svh - 3.5rem) !important; }
+.intake .sidebar { top: calc(3.5rem + env(safe-area-inset-top)) !important; height: calc(100svh - 3.5rem - env(safe-area-inset-top)) !important; }
 .intake .app {
   position: relative;
   z-index: 1;
@@ -113,6 +113,7 @@
 .intake .nav-num { font-size: 12px; color: var(--ink-3); min-width: 18px; }
 .intake .nav-label { font-size: 13px; flex: 1; line-height: 1.3; }
 .intake .nav-check { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+@media (max-width: 767px) { .intake .nav-check { font-size: 12px; } }
 .intake .nav-section.active .nav-num, .intake .nav-section.active .nav-check { color: hsl(var(--accent-foreground)); }
 
 .intake .sidebar-footer {

@@ -143,7 +143,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <NotificationBell />
           </div>
         </header>
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <main data-shell-main className="flex-1 p-4 sm:p-6">{children}</main>
       </SidebarInset>
     </SidebarProvider>
   );
@@ -247,7 +247,7 @@ function GlobalSearch() {
         data-testid="input-search"
       />
       {open && q.trim().length >= 2 && (
-        <div id="global-search-results" role="listbox" className="absolute left-0 right-0 top-11 z-30 max-h-[70vh] overflow-y-auto rounded-md border bg-popover text-popover-foreground shadow-md" data-testid="search-results">
+        <div id="global-search-results" role="listbox" className="absolute left-0 right-0 top-11 z-30 max-h-[70dvh] overflow-y-auto rounded-md border bg-popover text-popover-foreground shadow-md" data-testid="search-results">
           {groups.length === 0 ? (
             <p className="px-3 py-2 text-sm text-muted-foreground">{isFetching || debounced !== q.trim() ? 'Searching…' : 'No matches.'}</p>
           ) : (
