@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { NotFoundPage, PageHeader } from '../main';
 import { canManage, CrmNav, day, DToolsTag, money, Pager, useCrmLevel, useDebounced, type Paged, type Project } from './common';
 import { ProjectStatus } from './customers';
+import { PROJECT_STAGES } from '@shared/project-stages';
 
 interface ProjectRow { id: string; name: string; number: string | null; status: string; stage: string | null; priceCents: number | null; projectManager: string | null; customerId: string | null; customerName: string | null }
 
@@ -22,16 +23,24 @@ export function ProjectsPage() {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<'active' | 'completed' | 'archived' | 'all'>('active');
   const [page, setPage] = useState(1);
+  const [stage, setStage] = useState('');
   const query = useDebounced(q.trim());
   const params = new URLSearchParams({ status, page: String(page) });
   if (query) params.set('q', query);
-  const { data, isLoading } = useQuery<Paged<ProjectRow>>({ queryKey: [`/api/crm/projects?${params}`] });
+  if (stage) params.set('stage', stage);
+  const { data, isLoading } = useQuery<Paged<ProjectRow> & { stageCounts?: Array<{ stage: string | null; n: number }> }>({ queryKey: [`/api/crm/projects?${params}`] });
+  // Stage chips in D-Tools order (Deposit Paid … Completed), then any other stage words D-Tools sent.
+  const counts = new Map((data?.stageCounts ?? []).map((c) => [(c.stage ?? '').trim(), c.n]));
+  const countFor = (st: string) => [...counts].filter(([k]) => k.toLowerCase() === st.toLowerCase()).reduce((t, [, n]) => t + n, 0);
+  const others = [...counts.keys()].filter((k) => k && !PROJECT_STAGES.some((st) => st.toLowerCase() === k.toLowerCase()));
+  const allCount = [...counts.values()].reduce((t, n) => t + n, 0);
+  const chips = [...PROJECT_STAGES.filter((st) => countFor(st) > 0 || stage === st), ...others];
   const items = data?.items ?? [];
   return (
     <>
     <CrmNav top />
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="D-Tools projects" description="Each D-Tools project is a job: open it to see its equipment, time, packages and documents." />
+      <PageHeader title="D-Tools projects" description="Each project is a job, sorted by its stage as in D-Tools (Deposit Paid to Completed): open it to see its equipment, time, packages and documents." />
       <div className="mb-4 flex flex-wrap gap-2">
         <div className="relative min-w-56 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -43,6 +52,14 @@ export function ProjectsPage() {
             <SelectItem value="active">Active</SelectItem><SelectItem value="completed">Completed</SelectItem><SelectItem value="archived">Archived</SelectItem><SelectItem value="all">All</SelectItem>
           </SelectContent>
         </Select>
+      </div>
+      <div className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Project stage" data-testid="group-project-stage">
+        <Button size="sm" variant={stage === '' ? 'default' : 'outline'} onClick={() => { setStage(''); setPage(1); }} data-testid="chip-stage-all">All ({allCount})</Button>
+        {chips.map((st) => (
+          <Button key={st} size="sm" variant={stage.toLowerCase() === st.toLowerCase() ? 'default' : 'outline'} className="shrink-0" onClick={() => { setStage(st); setPage(1); }} data-testid={`chip-stage-${st.toLowerCase().replace(/\s+/g, '-')}`}>
+            {st} ({countFor(st)})
+          </Button>
+        ))}
       </div>
       <Card>
         <CardContent className="p-0">
@@ -60,7 +77,7 @@ export function ProjectsPage() {
                 <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/projects/${p.id}`)} data-testid={`row-project-${p.id}`}>
                   <TableCell>
                     <div className="font-medium">{p.number ? `${p.number} · ` : ''}{p.name}</div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground"><ProjectStatus status={p.status} />{p.projectManager && <span>{p.projectManager}</span>}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><ProjectStatus status={p.status} />{p.stage && <span className="rounded border px-1.5 py-0.5 lg:hidden" data-testid={`text-project-stage-${p.id}`}>{p.stage}</span>}{p.projectManager && <span>{p.projectManager}</span>}</div>
                   </TableCell>
                   <TableCell className="hidden text-sm md:table-cell">{p.customerName ?? '—'}</TableCell>
                   <TableCell className="hidden text-sm lg:table-cell">{p.stage ?? '—'}</TableCell>

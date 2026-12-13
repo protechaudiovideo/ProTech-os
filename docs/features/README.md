@@ -23,7 +23,7 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Platform spine (new, Phase 7) | [platform-spine.md](platform-spine.md) | SPN | 32 | 5 | 0 |
 | Integrations (new, plan 5.12) | [integrations.md](integrations.md) | INTG | 32 | 1 | 3 |
 | One look across ProTech OS (plan 5.11) | [design-system.md](design-system.md) | UI | 24 | – | 0 |
-| Job lifecycle, readiness, change orders, daily report (plan 5.3, 5.5, 5.6) | [lifecycle.md](lifecycle.md) | LIF | 42 | 3 | 0 |
+| Job lifecycle, readiness, change orders, daily report (plan 5.3, 5.5, 5.6) | [lifecycle.md](lifecycle.md) | LIF | 45 | 3 | 0 |
 | Purchasing and the GrokBot connector (plan 5.4) | [purchasing.md](purchasing.md) | PUR | 51 | 7 | 0 |
 | Today, approvals inbox, notifications, search (plan 5.2) | [today-inbox.md](today-inbox.md) | TOD | 37 | 4 | 2 |
 | Money, service desk and closeout (plan 5.7, 5.8, closeout in 5.3) | [money-service.md](money-service.md) | MNY, SVC | 53 | 4 | 0 |
@@ -31,6 +31,6 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Consultations: recording → transcript → draft proposal (wave 4B, D-43) | [consultations.md](consultations.md) | CNS | 40 | 3 | 0 |
 | D-Tools move-out (D-43) | [dtools-move.md](dtools-move.md) | DTM | 32 | 1 | 0 |
 | Automations: proposal accepted → job set up, order approved → GrokBot, timing reminders, labor hours (Ben, Dec 13) | [automations.md](automations.md) | AUT | 29 | – | 0 |
-| **Total** | | | **1,428** | | **122** |
+| **Total** | | | **1,431** | | **122** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.

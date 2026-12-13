@@ -9,6 +9,7 @@ import { contacts, customers, followUps, leads, products, projects, properties, 
 import type { Db } from '../db';
 import { badRequest, notFound, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal, requireModule } from '../access/middleware';
+import { PROJECT_STAGES } from '@shared/project-stages';
 import { audit } from '../core/audit';
 import { visibleCustomer } from './visible';
 import { addTimeline, TIMELINE_KINDS } from './timeline';
@@ -249,20 +250,27 @@ export function crmRoutes(db: Db) {
   });
 
   r.get('/projects', view, async (req, res) => {
-    const q = z.object({ q: z.string().trim().max(100).optional(), status: z.enum(['active', 'completed', 'archived', 'all']).default('active'), page: z.coerce.number().int().min(1).default(1) }).parse(req.query);
+    const q = z.object({ q: z.string().trim().max(100).optional(), status: z.enum(['active', 'completed', 'archived', 'all']).default('active'), stage: z.string().trim().max(60).optional(), page: z.coerce.number().int().min(1).default(1) }).parse(req.query);
     const conds = [];
     if (q.status !== 'all') conds.push(eq(projects.status, q.status));
     if (q.q) {
       const like = `%${q.q.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
       conds.push(or(ilike(projects.name, like), ilike(projects.number, like), ilike(customers.displayName, like)));
     }
+    // Counts per project stage (D-Tools' stages, shared/project-stages.ts) before the stage filter, for the stage chips.
+    const stageCounts = (await db.select({ stage: projects.dtoolsStage, n: sql<number>`count(*)::int` }).from(projects).leftJoin(customers, eq(projects.customerId, customers.id))
+      .where(conds.length ? and(...conds) : undefined).groupBy(projects.dtoolsStage)).map((r) => ({ stage: r.stage, n: Number(r.n) }));
+    if (q.stage === 'none') conds.push(sql`coalesce(${projects.dtoolsStage}, '') = ''`);
+    else if (q.stage) conds.push(sql`lower(${projects.dtoolsStage}) = lower(${q.stage})`);
     const where = conds.length ? and(...conds) : undefined;
+    // Sorted like D-Tools: by project stage (Deposit Paid … Completed), newest first within a stage.
+    const stageOrder = sql.join(PROJECT_STAGES.map((st, i) => sql`when lower(${projects.dtoolsStage}) = ${st.toLowerCase()} then ${i}`), sql` `);
     const items = await db
       .select({ id: projects.id, name: projects.name, number: projects.number, status: projects.status, stage: projects.dtoolsStage, priceCents: projects.priceCents, projectManager: projects.projectManager, customerId: projects.customerId, customerName: customers.displayName })
       .from(projects).leftJoin(customers, eq(projects.customerId, customers.id)).where(where)
-      .orderBy(desc(projects.dtoolsCreatedAt), desc(projects.createdAt)).limit(PAGE).offset((q.page - 1) * PAGE);
+      .orderBy(sql`case ${stageOrder} else ${PROJECT_STAGES.length} end`, desc(projects.dtoolsCreatedAt), desc(projects.createdAt)).limit(PAGE).offset((q.page - 1) * PAGE);
     const [{ total }] = (await db.select({ total: sql<number>`count(*)::int` }).from(projects).leftJoin(customers, eq(projects.customerId, customers.id)).where(where)) as [{ total: number }];
-    res.json({ items: items.map(priceFor(currentPrincipal(req))), total, page: q.page, pageSize: PAGE });
+    res.json({ items: items.map(priceFor(currentPrincipal(req))), total, page: q.page, pageSize: PAGE, stageCounts });
   });
 
   r.get('/products', view, async (req, res) => {

@@ -10,7 +10,8 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { eq, sql } from 'drizzle-orm';
-import { intakes, users } from '@shared/schema';
+import { intakes, projects, users } from '@shared/schema';
+import { PROJECT_STAGES } from '@shared/project-stages';
 import { atLeast } from '@shared/modules';
 import {
   approvesChangeOrders, CO_ITEM_KINDS, commSettingsSchema, dailyReportSchema, isFieldUser, isKickoffKey, isStageKey, MANUAL_STAGES, runsJobs, seesMoney,
@@ -125,6 +126,20 @@ export function lifecycleRoutes(db: Db) {
       crewUserIds: body.crewUserIds ? [...new Set(body.crewUserIds)] : row.crewUserIds,
     }));
     await audit(db, req, { module: 'crm', action: 'job.schedule_updated', entity: 'job', entityId: job.id, before: { installStart: before.installStart, installEnd: before.installEnd, crew: before.crewUserIds }, after: { installStart: after.installStart, installEnd: after.installEnd, crew: after.crewUserIds } });
+    res.json(await computeLifecycle(db, job.id, p));
+  });
+
+  /** Project stage in D-Tools' words (Deposit Paid … Completed); a project manager moves the job (D-Tools order). */
+  r.put('/jobs/:id/project-stage', async (req, res) => {
+    const p = currentPrincipal(req);
+    need(runsJobs(p) && canWrite(p), 'Only a project manager or an admin can move a job to another stage.');
+    const job = await jobParam(db, req);
+    const body = parseBody(z.object({ stage: z.enum(PROJECT_STAGES) }), req);
+    await db.update(projects).set({ dtoolsStage: body.stage, updatedAt: new Date() }).where(eq(projects.id, job.id));
+    await audit(db, req, { module: 'crm', action: 'job.stage_changed', entity: 'job', entityId: job.id, before: { stage: job.dtoolsStage }, after: { stage: body.stage } });
+    if (job.customerId && job.dtoolsStage !== body.stage) {
+      await addTimeline(db, { customerId: job.customerId, kind: 'project', occurredAt: new Date(), module: 'crm', projectId: job.id, sourceRef: `job-stage:${job.id}:${body.stage}:${Date.now()}`, title: `${job.name}: ${body.stage}` }).catch(() => undefined);
+    }
     res.json(await computeLifecycle(db, job.id, p));
   });
 

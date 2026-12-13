@@ -10,6 +10,7 @@ import {
 import type { JobLifecycle } from '@shared/schema';
 import type { Db } from '../db';
 import { getJobSummary, type JobSummary } from '../spine/summary';
+import { PROJECT_STAGES, STAGE_REACHES } from '@shared/project-stages';
 import { computeReadiness, type Readiness } from './readiness';
 import { getLifecycle, jobOr404, localDate, prettyDate, type JobRef } from './store';
 
@@ -21,6 +22,8 @@ export interface Racks { count: number; locked: number }
 
 export interface LifecycleView {
   jobId: string;
+  /** Project stage in D-Tools' words (Deposit Paid … Completed), shared/project-stages.ts. */
+  projectStage: string | null;
   stages: StageState[];
   current: { key: StageKey; label: string } | null;
   /** Why the job cannot move past its current stage. */
@@ -139,16 +142,24 @@ export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promis
   ];
   const canRun = who ? runsJobs(who) : false;
 
-  const stages: StageState[] = STAGES.map((s) => {
+  // The job's project stage (D-Tools' words, shared/project-stages.ts): a job already at "Installation" or
+  // "Completed" shows every step up to there as done, instead of asking again for what was settled before.
+  const reached = PROJECT_STAGES.find((x) => x.toLowerCase() === (facts.job.dtoolsStage ?? '').trim().toLowerCase());
+  const reachIdx = reached ? STAGES.findIndex((x) => x.key === STAGE_REACHES[reached]) : -1;
+  const byStage = (i: number) => (i <= reachIdx ? `Project stage: ${reached}` : null);
+
+  const stages: StageState[] = STAGES.map((s, i) => {
     const confirmed = life.stageConfirmations[s.key];
     if (s.key === 'ready') {
       if (confirmed) return { key: s.key, label: s.label, done: true, how: 'manual', detail: `Marked ready by ${byLine(confirmed)}`, blockers: [], canConfirm: false };
+      if (byStage(i)) return { key: s.key, label: s.label, done: true, how: 'auto', detail: byStage(i), blockers: [], canConfirm: false };
       return { key: s.key, label: s.label, done: false, how: null, detail: null, blockers: readyBlockers.length ? readyBlockers : ['A project manager marks the job ready.'], canConfirm: canRun && readyBlockers.length === 0 };
     }
     const own = auto(s.key, facts);
     const more = extra.get(s.key) ?? null;
     const a = own?.done ? own : more?.done ? more : (own ?? more);
     if (a?.done) return { key: s.key, label: s.label, done: true, how: 'auto', detail: a.detail ?? null, blockers: [], canConfirm: false };
+    if (byStage(i)) return { key: s.key, label: s.label, done: true, how: 'auto', detail: byStage(i), blockers: [], canConfirm: false };
     if (confirmed) return { key: s.key, label: s.label, done: true, how: 'manual', detail: `Confirmed by ${byLine(confirmed)}`, blockers: [], canConfirm: false };
     const manual = MANUAL_STAGES.includes(s.key);
     const blockers = a?.blockers ?? [`Waiting for a person to confirm “${s.label}”.`];
@@ -174,7 +185,7 @@ export async function computeLifecycle(db: Db, jobId: string, who?: Who): Promis
     : [];
 
   return {
-    jobId, stages, current, blocking, kickoff, kickoffDone, readyBlockers,
+    jobId, projectStage: facts.job.dtoolsStage, stages, current, blocking, kickoff, kickoffDone, readyBlockers,
     schedule: { installStart: life.installStart, installEnd: life.installEnd, crew, bookings },
     racks,
   };

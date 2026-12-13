@@ -15,6 +15,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PROJECT_STAGES } from '@shared/project-stages';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, del, patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -26,7 +28,7 @@ export interface Permissions { runsJobs: boolean; field: boolean; money: boolean
 interface StageState { key: string; label: string; done: boolean; how: 'auto' | 'manual' | null; detail: string | null; blockers: string[]; canConfirm: boolean }
 interface KickoffState { key: string; label: string; done: boolean; how: 'auto' | 'manual' | null; detail: string | null }
 export interface LifecycleView {
-  jobId: string; stages: StageState[]; current: { key: string; label: string } | null; blocking: string[];
+  jobId: string; projectStage: string | null; stages: StageState[]; current: { key: string; label: string } | null; blocking: string[];
   kickoff: KickoffState[]; kickoffDone: boolean; readyBlockers: string[];
   schedule: { installStart: string | null; installEnd: string | null; crew: Array<{ id: string; name: string }>; bookings: Array<{ id: string; title: string; startsAt: string }> };
   racks: { count: number; locked: number };
@@ -94,9 +96,22 @@ export function StageBar({ jobId, view }: { jobId: string; view: LifecycleView }
     <Card className="mb-5" data-testid="card-stage-bar">
       <CardContent className="space-y-3 py-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-sm">
-            <span className="text-muted-foreground">Stage: </span>
-            <span className="font-semibold" data-testid="text-current-stage">{view.current?.label ?? 'Service'}</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground">Project stage:</span>
+              {view.permissions.runsJobs ? (
+                <Select value={view.projectStage ?? ''} onValueChange={(v) => act(() => put(`/api/lifecycle/jobs/${jobId}/project-stage`, { stage: v }))} disabled={busy}>
+                  <SelectTrigger className="h-9 w-48" aria-label="Project stage" data-testid="select-project-stage"><SelectValue placeholder="Pick a stage" /></SelectTrigger>
+                  <SelectContent>{PROJECT_STAGES.map((st) => <SelectItem key={st} value={st}>{st}</SelectItem>)}</SelectContent>
+                </Select>
+              ) : (
+                <span className="font-semibold" data-testid="text-project-stage">{view.projectStage ?? '—'}</span>
+              )}
+            </div>
+            <div>
+              <span className="text-muted-foreground">Next step: </span>
+              <span className="font-semibold" data-testid="text-current-stage">{view.current?.label ?? 'Service'}</span>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {current?.canConfirm && (

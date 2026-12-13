@@ -89,6 +89,9 @@ Nothing here sends, orders or pays anything. Client messages are prepared only; 
 | LIF-100 | MCP `change_order_add_item` (crm:write): scope changes from call/text summaries onto the draft, deduped by `sourceRef`, no prices or credits. | §5.5 bot summaries | `server/lifecycle/tools.ts` | S |
 | LIF-101 | MCP `job_lifecycle_get` (crm:read): stage, blockers, kickoff, schedule, readiness. No prices. | Bots read the app's state | same | S |
 | LIF-102 | MCP `daily_report_list` (crm:read). | "my main bot could check that report" | same | S |
+| LIF-110 | **Project stages as in D-Tools** (Ben, Dec 13): Deposit Paid → Project Scheduled → Prewire → Installation → Programming → Finishing Touches → Completed (read from his account). Stored on the job (`dtools_stage`; the D-Tools sync fills it until the cut over). The stage bar shows "Project stage" and the next step; a job at a stage shows the lifecycle steps up to it as done ("Project stage: Installation"), so finished D-Tools jobs are not asked again for kickoff or readiness. | "It didn't categorize them … I want it as close to my D-Tools experience as possible" | `shared/project-stages.ts`, `server/lifecycle/stages.ts` | S `project-stages.test.ts` |
+| LIF-111 | A project manager or admin moves a job's stage from the job page (picker in the stage bar); audited, on the customer timeline. Technicians cannot. | Stages move after the cut over | `PUT /api/lifecycle/jobs/:id/project-stage`, `job-lifecycle.tsx` | S |
+| LIF-112 | The projects list (Customers → D-Tools projects) sorts by project stage in D-Tools order, newest first within a stage, with stage chips and counts ("Deposit Paid (6)", "Completed (38)") and a stage label on each row on phones. | D-Tools' project list | `GET /api/crm/projects?stage=`, `catalog.tsx` | S |
 
 ## Notes and decisions made for Ben
 
