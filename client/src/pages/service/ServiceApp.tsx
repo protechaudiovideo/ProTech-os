@@ -95,7 +95,7 @@ function TicketsPage() {
                 <TableBody>
                   {data.tickets.map((t) => (
                     <TableRow key={t.id} data-testid={`row-ticket-${t.number}`}>
-                      <TableCell><Link href={`/service/tickets/${t.id}`} className="font-medium hover:underline">{t.title}</Link>
+                      <TableCell><Link href={`/service/tickets/${t.id}`} className="font-medium hover:underline touch:inline-flex touch:items-center">{t.title}</Link>
                         <div className="mt-0.5 flex gap-1"><Chip tone={PRIORITY_TONE[t.priority]}>{PRIORITY_LABELS[t.priority]}</Chip><Chip>{CHANNEL_LABELS[t.channel] ?? t.channel}</Chip></div></TableCell>
                       <TableCell className="text-sm">{t.customerName ?? <span className="text-muted-foreground">Unknown caller</span>}<div className="text-xs text-muted-foreground">{t.siteName}</div></TableCell>
                       <TableCell><Chip tone={STATUS_TONE[t.status]}>{TICKET_STATUS_LABELS[t.status]}</Chip>{t.scheduledFor && <div className="mt-0.5 text-xs text-muted-foreground">{shortDay(t.scheduledFor)}</div>}</TableCell>
@@ -198,10 +198,10 @@ function TicketPage({ id }: { id: string }) {
         description={`Ticket ${t.number} · ${t.customerName ?? 'Unknown caller'} · opened ${longDay(t.createdAt)}${t.createdVia === 'bot' ? ' by a bot' : t.createdByName ? ` by ${t.createdByName}` : ''}`}
         actions={<div className="flex flex-wrap gap-1.5"><Chip tone={STATUS_TONE[t.status]} testId="text-ticket-status">{TICKET_STATUS_LABELS[t.status]}</Chip><Chip tone={COVERAGE_TONE[t.coverage]} testId="text-ticket-coverage">{COVERAGE_LABELS[t.coverage]}</Chip></div>}
       />
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card>
-            <CardContent className="grid gap-3 py-4 text-sm sm:grid-cols-2">
+            <CardContent className="grid grid-cols-1 gap-3 py-4 text-sm sm:grid-cols-2">
               <div className="grid gap-1"><Label className="text-xs">Status</Label>
                 <select className={nativeSelect} value={t.status} disabled={!perm.works} onChange={(e) => save({ status: e.target.value })} data-testid="select-ticket-status-detail">
                   {TICKET_STATUSES.map((s) => <option key={s} value={s}>{TICKET_STATUS_LABELS[s]}</option>)}</select></div>
@@ -244,7 +244,7 @@ function TicketPage({ id }: { id: string }) {
                 ))}
               </div>
               {perm.works && (
-                <div className="grid gap-2 rounded-md bg-muted/40 p-3 sm:grid-cols-[1fr_6rem_1fr_auto] sm:items-end">
+                <div className="grid grid-cols-1 gap-2 rounded-md bg-muted/40 p-3 sm:grid-cols-[1fr_6rem_1fr_auto] sm:items-end">
                   <div className="grid gap-1"><Label className="text-xs" htmlFor="log-kind">Work</Label>
                     <select id="log-kind" className={nativeSelect} value={log.kind} onChange={(e) => setLog({ ...log, kind: e.target.value as WorkKind, free: e.target.value === 'remote_fix' })}>{WORK_KINDS.map((k) => <option key={k} value={k}>{WORK_KIND_LABELS[k]}</option>)}</select></div>
                   <div className="grid gap-1"><Label className="text-xs" htmlFor="log-min">Minutes</Label><Input id="log-min" className="h-9" type="number" min={1} value={log.minutes} onChange={(e) => setLog({ ...log, minutes: e.target.value })} data-testid="input-log-minutes" /></div>
@@ -264,7 +264,7 @@ function TicketPage({ id }: { id: string }) {
           <Card>
             <CardHeader className="pb-3"><CardTitle className="text-base">Client</CardTitle></CardHeader>
             <CardContent className="space-y-2 text-sm">
-              {t.customerId ? <Link href={`/customers/${t.customerId}`} className="font-medium hover:underline">{t.customerName}</Link> : <div className="text-muted-foreground">Not matched to a customer</div>}
+              {t.customerId ? <Link href={`/customers/${t.customerId}`} className="font-medium hover:underline touch:inline-flex touch:items-center">{t.customerName}</Link> : <div className="text-muted-foreground">Not matched to a customer</div>}
               {(t.contactName || t.contactPhone || t.contactEmail) && <div className="text-muted-foreground">{[t.contactName, t.contactPhone, t.contactEmail].filter(Boolean).join(' · ')}</div>}
               <div data-testid="text-ticket-plan">{t.plan ? <Chip tone="good">{planTier(t.plan.tier)?.name ?? t.plan.tier} plan</Chip> : <Chip tone="warn">No service plan</Chip>}</div>
               {t.siteId && <Link href={`/service/sites/${t.siteId}`} className="flex items-center gap-1 text-primary hover:underline"><MapPin className="size-3.5" /> {t.siteName} (equipment)</Link>}

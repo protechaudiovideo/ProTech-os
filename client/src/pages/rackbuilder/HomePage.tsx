@@ -62,7 +62,7 @@ export default function HomePage() {
           <Card key={job.id} data-testid={`group-job-${job.id}`}>
             <div className="flex flex-wrap items-start justify-between gap-2 border-b px-4 py-3">
               <div className="min-w-0">
-                <Link href={`/jobs/${job.id}`} className="font-semibold hover:underline" data-testid={`link-job-${job.id}`}>{job.name}</Link>
+                <Link href={`/jobs/${job.id}`} className="font-semibold hover:underline touch:inline-flex touch:items-center" data-testid={`link-job-${job.id}`}>{job.name}</Link>
                 <p className="text-sm text-muted-foreground">{[job.customerName, job.number, job.address].filter(Boolean).join(' · ')}</p>
               </div>
               <Button variant="outline" size="sm" onClick={() => navigate(`/jobs/${job.id}`)}>Open job</Button>

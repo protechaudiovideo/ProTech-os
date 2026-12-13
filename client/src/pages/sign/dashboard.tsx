@@ -35,7 +35,7 @@ export default function Dashboard() {
             ))}
           </div>
 
-          <div className="mt-8 grid gap-8 lg:grid-cols-[1.4fr_1fr]">
+          <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1.4fr_1fr]">
             <section>
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-sm font-semibold">Recent documents</h2>
@@ -71,7 +71,7 @@ export default function Dashboard() {
                       <li key={a.id} className="relative" data-testid={`activity-${a.id}`}>
                         <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-primary ring-4 ring-background" />
                         <div className="text-sm"><span className="font-medium">{a.actor}</span> <span className="text-muted-foreground">{a.action}</span></div>
-                        <Link href={`/sign/documents/${a.documentId}`} className="text-sm text-foreground/80 underline-offset-2 hover:underline">{a.documentTitle}</Link>
+                        <Link href={`/sign/documents/${a.documentId}`} className="text-sm text-foreground/80 underline-offset-2 hover:underline touch:inline-flex touch:items-center">{a.documentTitle}</Link>
                         <div className="text-xs text-muted-foreground">{fmtAgo(a.createdAt)}</div>
                       </li>
                     ))}
