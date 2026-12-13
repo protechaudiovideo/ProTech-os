@@ -224,7 +224,7 @@ export default function Overview() {
             <EmptyState icon={<FileText size={22} />} title="No proposals yet" />
           ) : (
             <div className="table-wrap">
-              <table className="table">
+              <table className="table" data-phone-cards>
                 <thead>
                   <tr>
                     <th>Proposal</th>
@@ -248,11 +248,11 @@ export default function Overview() {
                       <td className="truncate" style={{ maxWidth: 200 }}>
                         {idx.clientOfOpportunity(q.opportunityId)?.name ?? '—'}
                       </td>
-                      <td>
+                      <td data-phone="end2">
                         <QuoteStatusBadge status={q.status} expired={isQuoteExpired(q, ws.today)} />
                       </td>
-                      <td className="num">{formatDateOnly(q.expiresOn)}</td>
-                      <td className="r">
+                      <td className="num" data-phone="hide">{formatDateOnly(q.expiresOn)}</td>
+                      <td className="r" data-phone="end">
                         <Money cents={quoteTotal(q)} />
                       </td>
                     </tr>

@@ -114,7 +114,7 @@ export default function QuotesDirectory() {
         </div>
       ) : (
         <div className="card table-wrap">
-          <table className="table">
+          <table className="table" data-phone-cards>
             <thead>
               <tr>
                 <th>Proposal</th>
@@ -137,12 +137,12 @@ export default function QuotesDirectory() {
                       {quote.importedFrom === 'dtools' ? ' · from D-Tools' : ''}
                     </div>
                   </td>
-                  <td>{client?.name ?? '—'}</td>
-                  <td>
+                  <td className="small">{client?.name ?? '—'}</td>
+                  <td data-phone="end2">
                     <QuoteStatusBadge status={quote.status} expired={expired} />
                   </td>
-                  <td className="num">{formatDateOnly(quote.expiresOn)}</td>
-                  <td className="r">
+                  <td className="num" data-phone="hide">{formatDateOnly(quote.expiresOn)}</td>
+                  <td className="r" data-phone="end">
                     <Money cents={total} />
                   </td>
                 </tr>

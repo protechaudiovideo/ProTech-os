@@ -63,7 +63,7 @@ export default function Projects() {
         </div>
       ) : (
         <div className="card table-wrap">
-          <table className="table">
+          <table className="table" data-phone-cards>
             <thead>
               <tr>
                 <th>Project</th>
@@ -89,15 +89,15 @@ export default function Projects() {
                         {p.name}
                       </div>
                     </td>
-                    <td>{idx.clients.get(p.clientId)?.name}</td>
-                    <td>
+                    <td className="small">{idx.clients.get(p.clientId)?.name}</td>
+                    <td data-phone="end2">
                       <ProjectStatusBadge status={p.status} />
                     </td>
-                    <td className="r">
+                    <td className="r" data-phone="end">
                       <Money cents={p.contractCents} />
                       {p.contractCents !== p.baseContractCents && <div className="xs muted">base {formatCents(p.baseContractCents)}</div>}
                     </td>
-                    <td>
+                    <td data-phone="hide">
                       <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
                         <div className="progress grow" aria-hidden>
                           <span style={{ width: `${prog.percent}%` }} />
@@ -107,7 +107,7 @@ export default function Projects() {
                         </span>
                       </div>
                     </td>
-                    <td className="small">
+                    <td className="small" data-phone="meta">
                       {nt ? (
                         <span>
                           {nt.title}{' '}
