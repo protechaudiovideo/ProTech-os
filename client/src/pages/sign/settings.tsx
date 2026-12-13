@@ -74,7 +74,7 @@ export default function SettingsPage() {
           <form onSubmit={submit} className="space-y-10">
             <section className="space-y-5">
               <h2 className="text-sm font-semibold">Business &amp; sender</h2>
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 {field("businessName", "Business name", { maxLength: 150, required: true })}
                 {field("senderName", "Sender name", { maxLength: 150, required: true })}
               </div>
@@ -88,14 +88,14 @@ export default function SettingsPage() {
             </section>
             <section className="space-y-5">
               <h2 className="text-sm font-semibold">Defaults</h2>
-              <div className="grid gap-5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 {field("reminderDays", "Reminder every (days)", { type: "number", min: 0, max: 30 }, "0 turns automatic reminders off.")}
                 {field("expirationDays", "Links expire after (days)", { type: "number", min: 1, max: 365 })}
               </div>
             </section>
             <section className="space-y-5">
               <h2 className="text-sm font-semibold">Branding on signing pages</h2>
-              <div className="grid gap-5 sm:grid-cols-[1fr_200px]">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-[1fr_200px]">
                 {field("logoUrl", "Logo URL", { type: "url", placeholder: "https://" })}
                 <div className="space-y-2">
                   <Label htmlFor="brandColor">Brand color</Label>

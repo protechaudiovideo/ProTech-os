@@ -179,7 +179,7 @@ function AppCard({ app, blocked, what }: { app: App; blocked: boolean; what: str
               </div>
             )}
             {(people.length > 0 || customers.length > 0) && (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <UnmatchedList title="People not matched" hint="No ProTech OS user has this email. Add the person in Admin → Users (or tell the build which user it is), then run again." rows={people} csv={`/api/admin/datamove/runs/${run.id}/unmatched.csv?kind=person`} testid={`unmatched-people-${app.key}`} />
                 <UnmatchedList title="Customers not matched" hint="No single D-Tools customer matches. Their rows are listed for review." rows={customers} csv={`/api/admin/datamove/runs/${run.id}/unmatched.csv?kind=customer`} testid={`unmatched-customers-${app.key}`} />
               </div>

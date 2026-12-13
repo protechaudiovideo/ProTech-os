@@ -72,7 +72,7 @@ export default function Documents() {
           <ul className="divide-y">
             {rows.map((d) => (
               <li key={d.id}>
-                <Link href={`/sign/documents/${d.id}`} className="grid gap-2 px-5 py-4 hover:bg-secondary/40 md:grid-cols-[1fr_200px_140px_120px] md:items-center md:gap-4" data-testid={`row-document-${d.id}`}>
+                <Link href={`/sign/documents/${d.id}`} className="grid grid-cols-1 gap-2 px-5 py-4 hover:bg-secondary/40 md:grid-cols-[1fr_200px_140px_120px] md:items-center md:gap-4" data-testid={`row-document-${d.id}`}>
                   <div className="min-w-0">
                     <div className="truncate font-medium">{d.title}</div>
                     <div className="text-xs text-muted-foreground">{d.pageCount} {d.pageCount === 1 ? "page" : "pages"} · {d.fields.length} fields</div>

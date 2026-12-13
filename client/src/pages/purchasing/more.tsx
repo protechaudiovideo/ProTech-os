@@ -78,7 +78,7 @@ function ReturnCard({ r, canEdit, admin }: { r: Ret; canEdit: boolean; admin: bo
             <Chip tone={r.status === 'refunded' || r.status === 'closed' ? 'good' : 'muted'} testId={`return-status-${r.id}`}>{RETURN_STATUS[r.status] ?? r.status}</Chip>
           </div>
         </div>
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <div className="grid gap-1"><Label className="text-xs">Status</Label>
             <select className={nativeSelect} value={r.status} disabled={!canEdit} onChange={(e) => save({ status: e.target.value })} data-testid={`select-return-status-${r.id}`}>
               {Object.entries(RETURN_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -208,7 +208,7 @@ export function InboxPage() {
                   </div>
                   <Chip>{e.vendor ?? 'Vendor not recognised'}</Chip>
                 </div>
-                <dl className="grid gap-2 text-xs sm:grid-cols-4">
+                <dl className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-4">
                   <div><dt className="text-muted-foreground">Kind</dt><dd>{e.kind}</dd></div>
                   <div><dt className="text-muted-foreground">Order numbers</dt><dd data-testid={`email-numbers-${e.id}`}>{e.orderNumbers.join(', ') || '—'}</dd></div>
                   <div><dt className="text-muted-foreground">PO name</dt><dd>{e.poName ?? '—'}</dd></div>
@@ -311,7 +311,7 @@ export function SettingsPage() {
       <PageHeader title="Purchasing settings" description="Limits the purchase rules use. Vendor routing, ship-to, PO naming, order timing and the card split are in Admin → Business rules." />
       {!f ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <Card>
-          <CardContent className="grid gap-4 py-5 sm:grid-cols-2">
+          <CardContent className="grid grid-cols-1 gap-4 py-5 sm:grid-cols-2">
             <div className="grid gap-1.5"><Label htmlFor="s-tol">Placed total may be over the approved total by (%)</Label><Input id="s-tol" type="number" min={0} max={50} value={f.tol} onChange={set('tol')} data-testid="input-setting-tolerance" /></div>
             <div className="grid gap-1.5"><Label htmlFor="s-unq">Necessary parts not in the scope approve themselves up to ($)</Label><Input id="s-unq" type="number" min={0} value={f.unq} onChange={set('unq')} /></div>
             <div className="grid gap-1.5"><Label htmlFor="s-named">Named items approve themselves, with a notice to Ben, under ($)</Label><Input id="s-named" type="number" min={0} value={f.named} onChange={set('named')} /></div>

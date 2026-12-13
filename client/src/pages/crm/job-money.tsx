@@ -80,7 +80,7 @@ function ScheduleSetup({ jobId, view, onDone }: { jobId: string; view: InvoicesV
   return (
     <Card data-testid="card-invoice-setup">
       <CardHeader className="pb-3"><CardTitle className="text-base">Set up invoicing</CardTitle></CardHeader>
-      <CardContent className="grid gap-3 text-sm sm:grid-cols-3">
+      <CardContent className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
         <div className="grid gap-1.5">
           <Label htmlFor="inv-terms">Payment terms</Label>
           <select id="inv-terms" className={nativeSelect} value={terms} onChange={(e) => setTerms(e.target.value)} data-testid="select-invoice-terms">
@@ -122,7 +122,7 @@ function MilestoneCard({ jobId, m, checks, approve }: { jobId: string; m: Milest
           </div>
         </div>
         {!m.invoicedAt && checks && (
-          <ul className="grid gap-1 sm:grid-cols-2" data-testid={`list-checks-${m.seq}`}>
+          <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2" data-testid={`list-checks-${m.seq}`}>
             {checks.map((c) => (
               <li key={c.key} className="flex items-start gap-1.5 text-xs">
                 {c.ok ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-green-600" /> : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" />}
@@ -253,7 +253,7 @@ export function LaborTab({ jobId }: { jobId: string }) {
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   const pct = data.usedPercent ?? 0;
   return (
-    <div className="grid gap-4 lg:grid-cols-3" data-testid="tab-labor">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3" data-testid="tab-labor">
       <Card className="lg:col-span-2">
         <CardHeader className="pb-3"><CardTitle className="text-base">Budget vs clocked hours</CardTitle></CardHeader>
         <CardContent className="space-y-4 text-sm">
@@ -314,7 +314,7 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
   const runs = data.permissions.runsJobs;
   const step = (k: string) => data.steps.find((s) => s.key === k)!;
   return (
-    <div className="grid gap-4 lg:grid-cols-3" data-testid="tab-closeout">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3" data-testid="tab-closeout">
       <div className="space-y-4 lg:col-span-2">
         <Card>
           <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><ListChecks className="size-4" /> Installed, line by line</CardTitle></CardHeader>

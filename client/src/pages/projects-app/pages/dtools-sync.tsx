@@ -297,7 +297,7 @@ function AutomaticImportPanel({ configured }: { configured: boolean }) {
           </Alert>
         )}
 
-        <div className="grid gap-3 text-sm sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
           <div className="rounded-md bg-muted/50 p-3">
             <p className="text-muted-foreground">Last check</p>
             <p className="mt-1 font-medium">{formatDateTime(status.lastCheckedAt)}</p>

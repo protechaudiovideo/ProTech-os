@@ -52,7 +52,7 @@ export function DToolsPage() {
     <CrmNav top />
     <div className="mx-auto max-w-6xl">
       <PageHeader title="D-Tools and review" description="ProTech OS only reads from D-Tools. Nothing is ever changed there." />
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-1">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base"><PlugZap className="size-4" /> Connection</CardTitle>

@@ -61,7 +61,7 @@ function Invoices() {
           ['Due in 30 days', String(data.due.length - overdue.length), 'stat-due'], ['Reminders held', String(data.heldReminders), 'stat-held'],
         ].map(([k, v, id]) => <Card key={id}><CardContent className="py-3"><div className="text-xs text-muted-foreground">{k}</div><div className="mt-0.5 text-lg font-semibold tabular-nums" data-testid={id}>{v}</div></CardContent></Card>)}
       </div>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card>
             <CardHeader className="pb-3"><CardTitle className="text-base">Due and overdue</CardTitle></CardHeader>

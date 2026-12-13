@@ -95,7 +95,7 @@ export function TodaySection() {
         description={data ? `${data.greeting} · ${longDate(data.date)}` : ' '}
       />
       {isLoading ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}
         </div>
       ) : error || !data ? (
@@ -103,7 +103,7 @@ export function TodaySection() {
       ) : data.cards.length === 0 ? (
         <Card><CardContent className="py-6 text-sm text-muted-foreground" data-testid="text-today-nothing">Nothing needs you today. Your apps are below.</CardContent></Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="grid-today" data-role={data.role}>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="grid-today" data-role={data.role}>
           {data.cards.map((c) => <TodayCardView key={c.id} card={c} />)}
         </div>
       )}

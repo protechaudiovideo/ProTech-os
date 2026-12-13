@@ -157,7 +157,7 @@ export default function Reports() {
             </CardContent>
           </Card>
         ) : itemsLoading ? (
-          <div className="grid gap-6 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {[1, 2, 3, 4].map((i) => (
               <Card key={i}>
                 <CardHeader>
@@ -198,7 +198,7 @@ export default function Reports() {
               </CardContent>
             </Card>
 
-            <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">

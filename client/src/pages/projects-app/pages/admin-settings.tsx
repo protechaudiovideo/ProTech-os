@@ -290,7 +290,7 @@ export default function AdminSettings() {
               </p>
             </div>
             {featureSettingsLoading ? (
-              <div className="grid gap-4 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {[1, 2, 3, 4, 5, 6].map((item) => <Skeleton key={item} className="h-24 w-full" />)}
               </div>
             ) : featureSettingsError || !featureSettings?.features ? (
