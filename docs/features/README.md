@@ -26,10 +26,11 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Job lifecycle, readiness, change orders, daily report (plan 5.3, 5.5, 5.6) | [lifecycle.md](lifecycle.md) | LIF | 42 | 3 | 0 |
 | Purchasing and the GrokBot connector (plan 5.4) | [purchasing.md](purchasing.md) | PUR | 51 | 7 | 0 |
 | Today, approvals inbox, notifications, search (plan 5.2) | [today-inbox.md](today-inbox.md) | TOD | 37 | 4 | 2 |
-| Money, service desk and closeout (plan 5.7, 5.8, closeout in 5.3) | [money-service.md](money-service.md) | MNY, SVC | 51 | 4 | 0 |
+| Money, service desk and closeout (plan 5.7, 5.8, closeout in 5.3) | [money-service.md](money-service.md) | MNY, SVC | 53 | 4 | 0 |
 | Proposals toward replacing D-Tools (plan 5.9, D-36) | [proposals-dtools-replacement.md](proposals-dtools-replacement.md) | FLD (100+) | 25 | 2 | 0 |
 | Consultations: recording → transcript → draft proposal (wave 4B, D-43) | [consultations.md](consultations.md) | CNS | 40 | 3 | 0 |
 | D-Tools move-out (D-43) | [dtools-move.md](dtools-move.md) | DTM | 31 | 1 | 0 |
-| **Total** | | | **1,396** | | **122** |
+| Automations: proposal accepted → job set up, order approved → GrokBot, timing reminders, labor hours (Ben, Dec 13) | [automations.md](automations.md) | AUT | 29 | – | 0 |
+| **Total** | | | **1,427** | | **122** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.
