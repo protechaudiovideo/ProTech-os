@@ -6,6 +6,7 @@ import { NotFoundPage } from '../main';
 import { ToOrderPage } from './to-order';
 import { OrderDetailPage, OrdersPage } from './orders';
 import { InboxPage, PaymentRunPage, ReturnsPage, SettingsPage } from './more';
+import { ReturnDetailPage } from './returns';
 
 export default function PurchasingApp() {
   const { user } = useAuth();
@@ -15,6 +16,7 @@ export default function PurchasingApp() {
       <Route path="/purchasing/orders" component={OrdersPage} />
       <Route path="/purchasing/orders/:id">{(p) => <OrderDetailPage key={p.id} id={p.id} />}</Route>
       <Route path="/purchasing/returns" component={ReturnsPage} />
+      <Route path="/purchasing/returns/:id">{(p) => <ReturnDetailPage key={p.id} id={p.id} />}</Route>
       <Route path="/purchasing/inbox" component={InboxPage} />
       {user?.isAdmin && <Route path="/purchasing/payment-run" component={PaymentRunPage} />}
       {user?.isAdmin && <Route path="/purchasing/settings" component={SettingsPage} />}
