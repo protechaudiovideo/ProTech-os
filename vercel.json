@@ -148,6 +148,10 @@
     {
       "path": "/api/jobs/accounting-qbo-sync",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/jobs/drive-trash",
+      "schedule": "29 8 * * *"
     }
   ]
 }

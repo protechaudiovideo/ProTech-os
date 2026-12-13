@@ -49,6 +49,7 @@ import { neededRoutes, purchasingRoutes, purchasingWebhookRoutes } from './purch
 import { inboxRoutes } from './inbox/routes';
 import { todayRoutes } from './today/routes';
 import { automationsRoutes } from './automations';
+import { driveRoutes } from './drive';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -173,6 +174,8 @@ export function createApp(db: Db) {
   api.use('/business-rules', requireUser, businessRulesRoutes(db));
   // Automations (Ben, Dec 13): the rules' switches, timing and recent activity.
   api.use('/automations', requireUser, automationsRoutes(db));
+  // Files (docs/features/files.md): company folders and a folder for every customer and job.
+  api.use('/drive', requireUser, driveRoutes(db));
   api.use('/inbox', requireUser, inboxRoutes(db));
   api.use('/today', requireUser, todayRoutes(db));
   api.use('/crm', requireUser, crmRoutes(db), pipelineRoutes(db), crmAdminRoutes(db), customerLinkRoutes(db));
