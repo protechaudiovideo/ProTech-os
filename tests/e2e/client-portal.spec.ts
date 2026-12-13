@@ -1,0 +1,215 @@
+// Client portal (docs/features/client-portal.md), desktop and phone: Send to client (held while sending is off),
+// the client's proposal page with options that change the total, accept and sign inline with ProTech Sign, the
+// deposit (invoicing is not built in this branch, so the page falls back to the deposit instructions), the job's
+// portal page, and a change order accepted and signed, or declined with a reason. Nothing is emailed or paid.
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { PASSWORD } from './users';
+
+async function login(page: Page, email: string) {
+  await page.goto('/login');
+  await page.getByTestId('input-email').fill(email);
+  await page.getByTestId('input-password').fill(PASSWORD);
+  await page.getByTestId('button-sign-in').click();
+  await expect(page.getByTestId('grid-modules')).toBeVisible();
+}
+
+async function call(page: Page, method: string, path: string, body?: unknown) {
+  return page.evaluate(async ([m, p, b]) => {
+    const r = await fetch(p as string, { method: m as string, headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined });
+    const text = await r.text();
+    return { status: r.status, body: text ? JSON.parse(text) : null };
+  }, [method, path, body] as const);
+}
+
+async function noSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+}
+
+/** A client's own browser: no ProTech OS login, same device type as the test project. */
+async function clientPage(browser: Browser, page: Page) {
+  const ctx = await browser.newContext({ viewport: page.viewportSize() ?? undefined, isMobile: (page.viewportSize()?.width ?? 1000) < 600, hasTouch: (page.viewportSize()?.width ?? 1000) < 600 });
+  return ctx.newPage();
+}
+
+async function signHere(client: Page, name: string, what: RegExp) {
+  await client.getByTestId('input-signer-name').fill(name);
+  await client.getByTestId('button-add-signature').click();
+  await client.getByTestId('tab-type').click();
+  await client.getByTestId('button-apply-signature').click();
+  await expect(client.getByTestId('button-change-signature')).toBeVisible();
+  await client.getByTestId('checkbox-consent').click();
+  const button = client.getByTestId('button-sign-accept');
+  await expect(button).toHaveText(what);
+  await button.click();
+}
+
+const line = (o: Record<string, unknown>) => ({ quantity: 1, costCents: 0, laborHours: 0, ...o });
+
+async function newProposal(page: Page, run: string) {
+  const customerName = `Kim Home ${run}`;
+  const made = await call(page, 'POST', '/api/crm/customers', { displayName: customerName, email: `kim-${run}@example.test`, property: { address1: '5 Pine Rd', city: 'Media', state: 'PA', postalCode: '19063' } });
+  expect(made.status).toBe(201);
+  const customerId = made.body.id ?? made.body.customer?.id;
+  const p = await call(page, 'POST', '/api/proposals/os/proposals', { customerId, name: `Kim family room ${run}`, crew: 'with_alman', paymentTermsKey: 'standard' });
+  expect(p.status).toBe(201);
+  const quoteId = p.body.quoteId as string;
+  const ws = (await call(page, 'GET', '/api/proposals/workspace')).body;
+  const lines = [
+    line({ id: 'ln_tv', name: '77 inch OLED TV', manufacturer: 'LG', model: 'OLED77', priceCents: 300_000, costCents: 220_000, laborHours: 2, location: 'Family room', system: 'Video', description: 'Wall mounted above the fireplace.' }),
+    line({ id: 'ln_arc', name: 'Sonos Arc soundbar', manufacturer: 'Sonos', model: 'ARC', priceCents: 99_900, laborHours: 1, location: 'Family room', system: 'Audio', optional: true, selected: false, description: 'Dolby Atmos sound for movies.' }),
+    line({ id: 'ln_urc', name: 'URC remote', priceCents: 50_000, location: 'Family room', system: 'Control', optional: true, selected: true, optionGroup: 'Remote' }),
+    line({ id: 'ln_c4', name: 'Control4 remote', priceCents: 80_000, location: 'Family room', system: 'Control', optional: true, selected: false, optionGroup: 'Remote' }),
+  ];
+  expect((await call(page, 'POST', '/api/proposals/workspace', { command: { type: 'quote.save', quoteId, patch: { lines } }, revision: ws.revision })).status).toBe(200);
+  expect((await call(page, 'POST', `/api/proposals/os/quotes/${quoteId}/apply-rules`, {})).status).toBe(200);
+  return { quoteId, customerName };
+}
+
+test('a proposal: Send to client (held) → the client ticks options, accepts and signs → deposit → their portal', async ({ page, browser }, info) => {
+  test.setTimeout(240_000);
+  const run = `${info.project.name}-${Date.now().toString(36)}`;
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await login(page, 'pm@e2e.test');
+  const { quoteId } = await newProposal(page, run);
+
+  let link = '';
+  await test.step('Send to client from the Pricing & client tab: held while sending is off', async () => {
+    await page.goto(`/proposals/quotes/${quoteId}?tab=protech`);
+    await expect(page.getByTestId('card-send-client')).toBeVisible();
+    await page.getByTestId('button-open-send-client').click();
+    await expect(page.getByTestId('text-held-warning')).toContainText('Client email is switched off');
+    await expect(page.getByTestId('input-send-message')).toHaveValue(/\{firstName\}/);
+    await page.getByTestId('button-send-client').click();
+    await expect(page.getByTestId('client-send-status')).toBeVisible();
+    await expect(page.getByTestId('badge-held').first()).toBeVisible();
+    link = await page.getByTestId('text-send-link').innerText();
+    expect(link).toMatch(/\/portal\/[A-Za-z0-9_-]{43}\/proposals\/pub_/);
+    await noSidewaysScroll(page);
+  });
+
+  const client = await clientPage(browser, page);
+  const clientErrors: string[] = [];
+  client.on('pageerror', (e) => clientErrors.push(e.message));
+  await test.step('the client reads it and ticks options: the total follows', async () => {
+    await client.goto(new URL(link).pathname);
+    await expect(client.getByTestId('text-proposal-title')).toContainText('Kim family room');
+    await expect(client.getByTestId('badge-proposal-state')).toHaveText('Ready for you');
+    await expect(client.getByTestId('card-included')).toContainText('77 inch OLED TV');
+    await expect(client.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    const before = await client.getByTestId('text-total').innerText();
+    await client.getByRole('checkbox', { name: /Sonos Arc soundbar/ }).click();
+    await client.getByRole('radio', { name: /Control4 remote/ }).click();
+    await expect(client.getByTestId('text-total-updated')).toBeVisible();
+    const after = await client.getByTestId('text-total').innerText();
+    expect(Number(after.replace(/[^0-9.]/g, ''))).toBeGreaterThan(Number(before.replace(/[^0-9.]/g, '')) + 999 + 300);
+    await expect(client.getByTestId('bar-accept')).toBeVisible();
+    await noSidewaysScroll(client);
+  });
+
+  await test.step('accept and sign inline (typed signature, consent) → accepted, with the deposit', async () => {
+    await client.getByTestId('button-review-sign').click();
+    await signHere(client, 'Kim Lee', /Accept and sign the proposal/);
+    await expect(client.getByTestId('card-accepted')).toBeVisible({ timeout: 30_000 });
+    await expect(client.getByTestId('text-accepted')).toContainText('signed by Kim Lee');
+    await expect(client.getByTestId('card-included')).toContainText('Sonos Arc soundbar');
+    // Invoicing (the payments build) is not in this branch: paying falls back to the deposit instructions.
+    await client.getByTestId('button-pay-deposit').click();
+    await expect(client.getByTestId('text-pay-message')).toContainText('deposit instructions');
+    await expect(client.getByTestId('text-deposit-instructions')).toBeVisible();
+    await noSidewaysScroll(client);
+  });
+
+  await test.step('the job’s portal page lists the accepted proposal and the signed document', async () => {
+    await client.getByTestId('button-portal-back').click();
+    await expect(client.getByTestId('card-portal-proposals')).toContainText('Accepted');
+    await expect(client.getByTestId('card-portal-signed')).toContainText('Kim family room');
+    await expect(client.getByTestId('card-portal-invoices')).toContainText('No invoices yet');
+    await noSidewaysScroll(client);
+  });
+
+  await test.step('back in ProTech OS: opened, viewed and accepted', async () => {
+    await page.reload();
+    await expect(page.getByTestId('badge-opened')).toBeVisible();
+    await expect(page.getByTestId('badge-accepted')).toContainText('Kim Lee');
+  });
+  expect(errors).toEqual([]);
+  expect(clientErrors).toEqual([]);
+  await client.context().close();
+});
+
+test('a change order: Ben sends it, the client sees the new contract total, signs it; another is declined with a reason', async ({ page, browser }, info) => {
+  test.setTimeout(240_000);
+  const run = `${info.project.name}-co-${Date.now().toString(36)}`;
+  await login(page, 'admin@e2e.test');
+  const { quoteId } = await newProposal(page, run);
+  const job = await call(page, 'POST', `/api/proposals/os/quotes/${quoteId}/job`, {});
+  const jobId = job.body.coreProjectId as string;
+  expect((await call(page, 'POST', `/api/lifecycle/jobs/${jobId}/change-orders/items`, { kind: 'equipment', description: 'Second subwoofer', quantity: 1, unitPriceCents: 150_000 })).status).toBe(201);
+  expect((await call(page, 'POST', `/api/lifecycle/jobs/${jobId}/change-orders/items`, { kind: 'labor', description: 'Run wire to the sub', technicians: 2, hours: 1 })).status).toBe(201);
+
+  let link = '';
+  await test.step('“Approve and send to client” on the job (copy the link; nothing is emailed)', async () => {
+    await page.goto(`/projects/${jobId}?tab=change-orders`);
+    await page.getByTestId('button-send-client-change-order-1').click();
+    await page.getByTestId('button-copy-portal-link').click();
+    link = await page.getByTestId('text-portal-link').innerText();
+    expect(link).toMatch(/\/portal\/[A-Za-z0-9_-]{43}\/change-orders\/[0-9a-f-]{36}$/);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('status-change-order-1')).toHaveText('Sent to client');
+    await noSidewaysScroll(page);
+  });
+
+  const client = await clientPage(browser, page);
+  await test.step('the client sees what changes and the price difference, and signs', async () => {
+    await client.goto(new URL(link).pathname);
+    await expect(client.getByTestId('text-co-title')).toContainText('Change order 1');
+    await expect(client.getByTestId('card-co-lines')).toContainText('Second subwoofer');
+    await expect(client.getByTestId('text-co-total')).toContainText('$1,750.00');
+    await expect(client.getByTestId('card-co-contract')).toContainText('This change order');
+    await noSidewaysScroll(client);
+    await signHere(client, 'Kim Lee', /Accept and sign the change order/);
+    await expect(client.getByTestId('card-co-accepted')).toBeVisible({ timeout: 30_000 });
+    await expect(client.getByTestId('button-pay-co')).toBeVisible();
+    await client.getByTestId('button-pay-co').click();
+    await expect(client.getByTestId('text-co-message')).toContainText('not available yet');
+  });
+
+  await test.step('change order 2 is declined with a reason; Ben sees it on the job', async () => {
+    expect((await call(page, 'POST', `/api/lifecycle/jobs/${jobId}/change-orders/items`, { kind: 'equipment', description: 'Outdoor speakers', quantity: 2, unitPriceCents: 40_000 })).status).toBe(201);
+    await page.reload();
+    await page.getByTestId('button-send-client-change-order-2').click();
+    await page.getByTestId('button-copy-portal-link').click();
+    const link2 = await page.getByTestId('text-portal-link').innerText();
+    await page.keyboard.press('Escape');
+    await client.goto(new URL(link2).pathname);
+    await client.getByTestId('button-decline-co').click();
+    await client.getByTestId('input-decline-reason').fill('Maybe next spring.');
+    await client.getByTestId('button-confirm-decline').click();
+    await expect(client.getByTestId('card-co-declined')).toContainText('Maybe next spring.');
+    await client.getByTestId('button-portal-back').click();
+    await expect(client.getByTestId('card-portal-change-orders')).toContainText('Declined');
+    await expect(client.getByTestId('card-portal-change-orders')).toContainText('Accepted');
+    await noSidewaysScroll(client);
+    await page.reload();
+    await expect(page.getByTestId('client-status-change-order-2')).toContainText('Declined');
+    await expect(page.getByTestId('client-status-change-order-2')).toContainText('Maybe next spring.');
+    await expect(page.getByTestId('client-status-change-order-1')).toContainText('Accepted by Kim Lee');
+  });
+  await client.context().close();
+});
+
+test('an unknown or replaced portal link says so; the settings card shows email held', async ({ page, browser }) => {
+  const client = await clientPage(browser, page);
+  await client.goto(`/portal/${'A'.repeat(43)}`);
+  await expect(client.getByTestId('text-portal-invalid')).toContainText('not active');
+  await noSidewaysScroll(client);
+  await client.context().close();
+  await login(page, 'admin@e2e.test');
+  await page.goto('/admin/integrations');
+  await expect(page.getByTestId('card-client-portal')).toBeVisible();
+  await expect(page.getByTestId('badge-client-email-held')).toBeVisible();
+  await expect(page.getByTestId('switch-client-email')).toHaveAttribute('aria-checked', 'false');
+  await noSidewaysScroll(page);
+});

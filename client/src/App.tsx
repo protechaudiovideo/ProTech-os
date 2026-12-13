@@ -54,6 +54,7 @@ const BalancesApp = lazy(() => import('@/pages/balances/BalancesApp'));
 const ServiceApp = lazy(() => import('@/pages/service/ServiceApp'));
 const InvoicesPage = lazy(() => import('@/pages/money/invoices').then((m) => ({ default: m.InvoicesPage })));
 const PurchasingApp = lazy(() => import('@/pages/purchasing/PurchasingApp'));
+const PortalApp = lazy(() => import('@/pages/portal/PortalApp'));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
 const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
@@ -62,6 +63,9 @@ function Routes() {
   // The customer's private link page needs no login.
   const customerLink = /^\/c\/([A-Za-z0-9_-]{20,})$/.exec(location);
   if (customerLink) return <CustomerLinkPage token={customerLink[1]!} />;
+  // The client portal (one private link per job): proposals, change orders, invoices. No login.
+  const portal = /^\/portal\/([A-Za-z0-9_-]{43})(\/|$)/.exec(location);
+  if (portal) return <Suspense fallback={loadingProposals}><PortalApp token={portal[1]!} /></Suspense>;
   // A client's private intake link (D-15) also needs no login.
   const intakeLink = /^\/i\/([A-Za-z0-9_-]{20,})$/.exec(location);
   if (intakeLink) return <IntakeClientPage token={intakeLink[1]!} />;

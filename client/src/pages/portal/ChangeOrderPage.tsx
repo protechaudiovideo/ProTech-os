@@ -1,0 +1,145 @@
+// One change order on the client's portal (CLP-050..058): what changes, the price difference and the new contract
+// total; accept and sign, or decline with a reason; then pay.
+import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocation } from 'wouter';
+import { AlertTriangle, ArrowLeft, CheckCircle2, CreditCard, XCircle } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { ApiError, post } from '@/lib/api';
+import { AcceptAndSign } from './AcceptAndSign';
+import { base, day, usd, usdSigned, type ChangeOrderDetail } from './api';
+import { CO_STATE, PortalError } from './PortalHome';
+
+export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
+  const key = `${base(token)}/change-orders/${id}`;
+  const qc = useQueryClient();
+  const [, navigate] = useLocation();
+  const { data, error, isLoading } = useQuery<ChangeOrderDetail>({ queryKey: [key], retry: false });
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => { void post(`${key}/view`).catch(() => undefined); }, [key]);
+
+  if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (error || !data) return <PortalError error={error} />;
+  const state = CO_STATE[data.state];
+  const canAct = data.state === 'open' || data.state === 'signing';
+  const refresh = async () => { await qc.invalidateQueries({ queryKey: [key] }); await qc.invalidateQueries({ queryKey: [base(token)] }); };
+
+  const decline = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await post(`${key}/decline`, { reason });
+      setDeclining(false);
+      await refresh();
+    } catch (e) {
+      setMessage(e instanceof ApiError ? e.message : 'This could not be sent. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pay = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const r = await post<{ payUrl: string }>(`${key}/pay`);
+      window.location.assign(r.payUrl);
+    } catch (e) {
+      setMessage(e instanceof ApiError ? e.message : 'Payment could not start. Please try again.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <Button variant="ghost" size="sm" className="-ml-2 h-10" onClick={() => navigate(`/portal/${token}`)} data-testid="button-portal-back"><ArrowLeft /> Your project</Button>
+      <section className="overflow-hidden rounded-xl border bg-background">
+        <div className="h-2 bg-primary" />
+        <div className="space-y-2 p-5">
+          <div className="flex flex-wrap items-center gap-2"><Badge variant={state.tone} data-testid="badge-co-state">{state.label}</Badge><span className="text-xs text-muted-foreground">{data.jobName}</span></div>
+          <h1 className="text-2xl font-semibold leading-tight tracking-tight" data-testid="text-co-title">{data.title}</h1>
+          <p className="text-3xl font-semibold tabular-nums" data-testid="text-co-total">{usdSigned(data.totalCents)}</p>
+          <p className="text-sm text-muted-foreground">{data.totalCents < 0 ? 'A credit on your project.' : 'Added to your project.'}</p>
+        </div>
+      </section>
+
+      {data.state === 'accepted' && (
+        <Card className="border-primary/40" data-testid="card-co-accepted">
+          <CardContent className="space-y-3 py-5">
+            <p className="flex items-start gap-2 font-medium"><CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" /> Accepted{data.signedBy ? ` and signed by ${data.signedBy}` : ''}{data.acceptedAt ? ` on ${day(data.acceptedAt)}` : ''}. Thank you!</p>
+            {data.payment && (data.payment.paid
+              ? <p className="text-sm" data-testid="text-co-paid">Paid. Thank you!</p>
+              : <Button className="h-12 w-full text-base sm:w-auto" disabled={busy} onClick={() => void pay()} data-testid="button-pay-co"><CreditCard /> Pay {usd(data.totalCents)} by card or bank</Button>)}
+          </CardContent>
+        </Card>
+      )}
+      {data.state === 'declined' && (
+        <Card data-testid="card-co-declined"><CardContent className="flex items-start gap-2 py-4 text-sm"><XCircle className="mt-0.5 size-4 shrink-0" /> You declined this change order{data.declinedAt ? ` on ${day(data.declinedAt)}` : ''}{data.declineReason ? `: “${data.declineReason}”` : ''}. ProTech will follow up.</CardContent></Card>
+      )}
+      {data.state === 'withdrawn' && data.reason && (
+        <Card><CardContent className="flex items-start gap-2 py-4 text-sm"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" /> {data.reason}</CardContent></Card>
+      )}
+      {message && <p className="text-sm text-amber-700 dark:text-amber-400" role="status" data-testid="text-co-message">{message}</p>}
+
+      <Card data-testid="card-co-lines">
+        <CardHeader className="pb-1"><CardTitle className="text-base">What changes</CardTitle></CardHeader>
+        <CardContent>
+          <ul className="divide-y">
+            {data.lines.map((l, n) => (
+              <li key={n} className="flex justify-between gap-3 py-3 text-sm">
+                <span className="min-w-0"><span className="block font-medium">{l.description}</span><span className="block text-xs text-muted-foreground">{[l.kindLabel, l.detail].filter(Boolean).join(' · ')}</span></span>
+                <span className="shrink-0 tabular-nums">{l.amountCents < 0 ? `−${usd(-l.amountCents)}` : usd(l.amountCents)}</span>
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+
+      <Card data-testid="card-co-contract">
+        <CardHeader className="pb-2"><CardTitle className="text-base">Your contract</CardTitle></CardHeader>
+        <CardContent className="space-y-1.5 text-sm">
+          {data.contractBeforeCents != null && <div className="flex justify-between"><span>Contract before this change</span><span className="tabular-nums">{usd(data.contractBeforeCents)}</span></div>}
+          <div className="flex justify-between"><span>This change order</span><span className="tabular-nums">{usdSigned(data.totalCents)}</span></div>
+          {data.newContractCents != null && <div className="flex justify-between border-t pt-2 text-base font-semibold"><span>New contract total</span><span className="tabular-nums" data-testid="text-new-contract">{usd(data.newContractCents)}</span></div>}
+          {data.totalCents > 0 && <p className="pt-1 text-xs text-muted-foreground">The change-order amount is due when you accept it.</p>}
+        </CardContent>
+      </Card>
+
+      {canAct && (
+        <Card id="accept" className="scroll-mt-20" data-testid="card-co-accept">
+          <CardHeader className="pb-2"><CardTitle className="text-base">Accept and sign</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <AcceptAndSign
+              what="change order"
+              defaultName={data.signerDefault}
+              summary={<>You are accepting <strong>{data.title}</strong>: <strong className="tabular-nums">{usdSigned(data.totalCents)}</strong>{data.newContractCents != null ? <>, making your contract <strong className="tabular-nums">{usd(data.newContractCents)}</strong></> : null}.</>}
+              onAccept={async (signerName) => (await post<{ signToken: string | null }>(`${key}/accept`, { signerName })).signToken}
+              onSigned={async () => { await refresh(); window.scrollTo(0, 0); }}
+            />
+            <div className="border-t pt-4">
+              {!declining ? (
+                <Button variant="outline" className="h-11 w-full sm:w-auto" onClick={() => setDeclining(true)} data-testid="button-decline-co">Decline this change order</Button>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="decline-reason">Tell us why, so we can adjust it</Label>
+                  <Textarea id="decline-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} rows={3} className="text-base" data-testid="input-decline-reason" />
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="destructive" className="h-11" disabled={busy || !reason.trim()} onClick={() => void decline()} data-testid="button-confirm-decline">Decline</Button>
+                    <Button variant="ghost" className="h-11" onClick={() => setDeclining(false)}>Cancel</Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
