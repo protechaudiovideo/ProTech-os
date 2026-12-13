@@ -33,6 +33,7 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Automations: proposal accepted → job set up, order approved → GrokBot, timing reminders, labor hours (Ben, Dec 13) | [automations.md](automations.md) | AUT | 29 | – | 0 |
 | Payments and invoicing: invoices issued by ProTech OS, card and ACH through Stripe, the payments ledger, progress invoicing | [payments.md](payments.md) | PAY | 46 | – | 0 |
 | Client portal: send, accept, sign and pay proposals and change orders | [client-portal.md](client-portal.md) | CLP | 36 | – | 0 |
-| **Total** | | | **1,513** | | **122** |
+| Accounting: QuickBooks Online sync (Ben, Dec 13) | [accounting.md](accounting.md) | ACC | 45 | – | 3 |
+| **Total** | | | **1,558** | | **125** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.

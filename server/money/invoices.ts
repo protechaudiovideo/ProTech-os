@@ -270,7 +270,12 @@ export async function markSent(db: Db, inv: Invoice, via: 'email' | 'marked', ac
   return row!;
 }
 
-export async function voidInvoice(db: Db, id: string, reason: string, userId: string): Promise<Invoice> {
+/** Listeners told when an invoice is voided in ProTech OS (QuickBooks voids its copy). Never throw into the caller. */
+type VoidListener = (db: Db, invoiceId: string, reason: string) => Promise<void> | void;
+const voidListeners: VoidListener[] = [];
+export const onInvoiceVoided = (l: VoidListener) => { voidListeners.push(l); };
+
+export async function voidInvoice(db: Db, id: string, reason: string, userId: string | null, opts: { fromQuickBooks?: boolean } = {}): Promise<Invoice> {
   const inv = await loadInvoice(db, id);
   if (inv.status === 'void') return inv;
   if (inv.paidCents > 0 || inv.pendingCents > 0) throw conflict('Payments were made on this invoice; refund them before voiding it.', 'has_payments');
@@ -282,6 +287,8 @@ export async function voidInvoice(db: Db, id: string, reason: string, userId: st
   }
   await settleInboxByKey(db, invoiceSendKey(id), 'Voided', undefined, 'declined').catch(() => undefined);
   if (inv.customerId) await addTimeline(db, { customerId: inv.customerId, projectId: inv.jobId, kind: 'note', module: 'money', sourceRef: `invoice-void:${id}`, title: `Invoice ${inv.number} voided`, body: reason, actorUserId: userId });
+  // A void read from QuickBooks is not sent back there.
+  if (!opts.fromQuickBooks) for (const l of voidListeners) { try { await l(db, id, reason); } catch (err) { console.error('invoice void listener failed', err); } }
   return row!;
 }
 

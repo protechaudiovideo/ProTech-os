@@ -144,6 +144,10 @@
     {
       "path": "/api/jobs/automations-frequent",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/jobs/accounting-qbo-sync",
+      "schedule": "*/10 * * * *"
     }
   ]
 }

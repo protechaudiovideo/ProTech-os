@@ -1,8 +1,11 @@
-// QuickBooks Online, read only (plan 5.7; MNY-040..MNY-044). Off until QBO_CLIENT_ID and QBO_CLIENT_SECRET are set
-// and an admin connects the company (OAuth, on the Invoices page). Once connected, an hourly job reads invoices and
-// payments into core.qbo_invoices and marks a milestone paid when the QuickBooks invoice with its invoice number has
-// no balance left. Nothing is ever written to QuickBooks (creating invoices and bills is the next step, not built).
-// Tokens are sealed with DATA_ENCRYPTION_KEY. Tests hand in a fake fetch; nothing in tests reaches Intuit.
+// QuickBooks Online connection (plan 5.7; MNY-040..MNY-044, ACC-001..ACC-005). Off until QBO_CLIENT_ID and
+// QBO_CLIENT_SECRET are set and an admin connects the company (OAuth, on the Invoices or Accounting page). Once
+// connected, an hourly job reads invoices and payments into core.qbo_invoices and marks a milestone paid when the
+// QuickBooks invoice with its invoice number has no balance left. This file never writes to QuickBooks: the
+// accounting sync (server/accounting, behind its own "Send to QuickBooks" switch and OUTBOUND_ENABLED) does, using
+// qboAuth() and qboFetch() from here. Tokens are sealed with DATA_ENCRYPTION_KEY; refreshes follow Intuit's OAuth 2.0
+// flow (the refresh token rotates and the newest one is always stored) under a row lock so two refreshes never race.
+// Tests hand in a fake fetch; nothing in tests reaches Intuit.
 import { randomBytes } from 'node:crypto';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { invoiceMilestones, qboConnection, qboInvoices } from '@shared/schema';
@@ -18,10 +21,22 @@ let fetchImpl: FetchLike = (u, i) => fetch(u, { ...i, signal: AbortSignal.timeou
 export function setQboFetch(f: FetchLike | null) {
   fetchImpl = f ?? ((u, i) => fetch(u, { ...i, signal: AbortSignal.timeout(30_000) }));
 }
+/** The fetch every QuickBooks call goes through (the accounting sync uses it too, so tests fake one thing). */
+export const qboFetch: FetchLike = (u, i) => fetchImpl(u, i);
+
+/** Current minor version of the Accounting API v3 (Intuit retired 1–74 in 2025). */
+export const QBO_MINOR_VERSION = '75';
+
+/** QuickBooks no longer accepts the saved authorization (revoked, expired after 100 days, or the app was removed). */
+export class QboAuthError extends Error {
+  constructor(message: string, public reconnect: boolean) {
+    super(message);
+  }
+}
 
 const AUTH_URL = 'https://appcenter.intuit.com/connect/oauth2';
 const TOKEN_URL = 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer';
-const apiBase = () => (env().QBO_ENVIRONMENT === 'sandbox' ? 'https://sandbox-quickbooks.api.intuit.com' : 'https://quickbooks.api.intuit.com');
+export const qboApiBase = () => (env().QBO_ENVIRONMENT === 'sandbox' ? 'https://sandbox-quickbooks.api.intuit.com' : 'https://quickbooks.api.intuit.com');
 const ID = 'default';
 
 interface Tokens { accessToken: string; refreshToken: string; accessExpiresAt: number }
@@ -49,8 +64,8 @@ export async function qboStatus(db: Db) {
   const connected = !missing.length && !!c?.sealedTokens && !c.disconnectedAt;
   return {
     state: missing.length ? 'needs_keys' as const : connected ? 'connected' as const : 'not_connected' as const,
-    label: missing.length ? `Off — add ${missing.join(' and ')} in settings to turn on` : connected ? 'Connected (read only)' : 'Not connected — an admin connects the company',
-    missing, realmId: connected ? c!.realmId : null, connectedAt: connected ? c!.connectedAt : null,
+    label: missing.length ? `Off — add ${missing.join(' and ')} in settings to turn on` : connected ? 'Connected' : 'Not connected — an admin connects the company',
+    missing, realmId: connected ? c!.realmId : null, connectedAt: connected ? c!.connectedAt : null, sandbox: env().QBO_ENVIRONMENT === 'sandbox',
     lastSyncAt: c?.lastSyncAt ?? null, lastSyncStatus: c?.lastSyncStatus ?? null, lastSyncDetail: c?.lastSyncDetail ?? null,
     writes: false,
   };
@@ -77,8 +92,12 @@ async function tokenCall(body: Record<string, string>): Promise<Tokens> {
     headers: { Authorization: basicAuth(), 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
     body: new URLSearchParams(body).toString(),
   });
-  const data = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number };
-  if (!res.ok || !data.access_token || !data.refresh_token) throw badRequest(`QuickBooks refused the sign-in (${res.status}).`, 'qbo_auth');
+  const data = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string };
+  if (data.error === 'invalid_grant') throw new QboAuthError('QuickBooks no longer accepts the saved sign-in. An admin connects QuickBooks again.', true);
+  if (!res.ok || !data.access_token || !data.refresh_token) {
+    if (body.grant_type === 'refresh_token' && (res.status === 400 || res.status === 401)) throw new QboAuthError(`QuickBooks refused the sign-in refresh (${res.status}). An admin connects QuickBooks again.`, true);
+    throw badRequest(`QuickBooks refused the sign-in (${res.status}).`, 'qbo_auth');
+  }
   return { accessToken: data.access_token, refreshToken: data.refresh_token, accessExpiresAt: Date.now() + (data.expires_in ?? 3600) * 1000 };
 }
 
@@ -96,24 +115,38 @@ export async function qboDisconnect(db: Db) {
   await db.update(qboConnection).set({ sealedTokens: null, disconnectedAt: new Date(), updatedAt: new Date() }).where(eq(qboConnection.id, ID));
 }
 
-async function accessToken(db: Db): Promise<{ token: string; realmId: string } | null> {
+/**
+ * A usable access token for the connected company, refreshed within a minute of expiry (or when `force`, after
+ * QuickBooks answered 401). The refresh runs under a row lock and re-reads the row first, so concurrent callers
+ * reuse a token another caller just rotated instead of spending the refresh token twice. Null when not connected.
+ */
+export async function qboAuth(db: Db, opts: { force?: boolean } = {}): Promise<{ token: string; realmId: string } | null> {
   const c = await connection(db);
   if (!c?.sealedTokens || c.disconnectedAt || !c.realmId) return null;
-  let t = unseal<Tokens | null>(c.sealedTokens, null);
-  if (!t) return null;
-  if (t.accessExpiresAt - Date.now() < 60_000) {
-    t = await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refreshToken });
-    await db.update(qboConnection).set({ sealedTokens: seal(t), updatedAt: new Date() }).where(eq(qboConnection.id, ID));
-  }
-  return { token: t.accessToken, realmId: c.realmId };
+  const t = unseal<Tokens | null>(c.sealedTokens, null);
+  if (!t) throw new QboAuthError('The saved QuickBooks sign-in cannot be read with the current DATA_ENCRYPTION_KEY. An admin connects QuickBooks again.', true);
+  if (!opts.force && t.accessExpiresAt - Date.now() >= 60_000) return { token: t.accessToken, realmId: c.realmId };
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(qboConnection).where(eq(qboConnection.id, ID)).for('update');
+    if (!row?.sealedTokens || row.disconnectedAt || !row.realmId) return null;
+    const cur = unseal<Tokens | null>(row.sealedTokens, null);
+    if (!cur) throw new QboAuthError('The saved QuickBooks sign-in cannot be read with the current DATA_ENCRYPTION_KEY. An admin connects QuickBooks again.', true);
+    // Someone else refreshed while we waited for the lock.
+    if (row.sealedTokens !== c.sealedTokens && cur.accessExpiresAt - Date.now() >= 60_000) return { token: cur.accessToken, realmId: row.realmId };
+    const next = await tokenCall({ grant_type: 'refresh_token', refresh_token: cur.refreshToken });
+    await tx.update(qboConnection).set({ sealedTokens: seal(next), updatedAt: new Date() }).where(eq(qboConnection.id, ID));
+    return { token: next.accessToken, realmId: row.realmId };
+  });
 }
+
+const accessToken = (db: Db) => qboAuth(db);
 
 async function query<T>(auth: { token: string; realmId: string }, entity: string, since: Date | null): Promise<T[]> {
   const where = since ? ` WHERE MetaData.LastUpdatedTime > '${since.toISOString()}'` : '';
   const out: T[] = [];
   for (let start = 1; start < 10_000; start += 500) {
     const sqlText = `SELECT * FROM ${entity}${where} STARTPOSITION ${start} MAXRESULTS 500`;
-    const res = await fetchImpl(`${apiBase()}/v3/company/${encodeURIComponent(auth.realmId)}/query?query=${encodeURIComponent(sqlText)}&minorversion=73`, {
+    const res = await fetchImpl(`${qboApiBase()}/v3/company/${encodeURIComponent(auth.realmId)}/query?query=${encodeURIComponent(sqlText)}&minorversion=${QBO_MINOR_VERSION}`, {
       method: 'GET', headers: { Authorization: `Bearer ${auth.token}`, Accept: 'application/json' },
     });
     if (!res.ok) throw new Error(`QuickBooks answered ${res.status} for ${entity}.`);

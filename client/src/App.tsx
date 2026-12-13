@@ -54,6 +54,7 @@ const MissionControlDeviceLink = lazy(() => import('@/pages/missioncontrol/devic
 const BalancesApp = lazy(() => import('@/pages/balances/BalancesApp'));
 const ServiceApp = lazy(() => import('@/pages/service/ServiceApp'));
 const InvoicesPage = lazy(() => import('@/pages/money/invoices').then((m) => ({ default: m.InvoicesPage })));
+const AccountingPage = lazy(() => import('@/pages/money/accounting').then((m) => ({ default: m.AccountingPage })));
 const PurchasingApp = lazy(() => import('@/pages/purchasing/PurchasingApp'));
 const PaymentsPage = lazy(() => import('@/pages/money/payments').then((m) => ({ default: m.PaymentsPage })));
 const InvoiceDetailPage = lazy(() => import('@/pages/money/invoice-detail').then((m) => ({ default: m.InvoiceDetailPage })));
@@ -180,6 +181,7 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/invoices"><Suspense fallback={loadingProposals}><InvoicesPage /></Suspense></Route>}
         {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/invoices/:id">{(p) => <Suspense fallback={loadingProposals}><InvoiceDetailPage key={p.id} id={p.id} /></Suspense>}</Route>}
         {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/payments"><Suspense fallback={loadingProposals}><PaymentsPage /></Suspense></Route>}
+        {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/accounting"><Suspense fallback={loadingProposals}><AccountingPage /></Suspense></Route>}
         <Route path="/m/purchasing"><Redirect to="/purchasing" /></Route>
         {(user.access.purchasing ?? 'none') !== 'none' && <Route path="/purchasing/*?"><Suspense fallback={loadingProposals}><PurchasingApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>

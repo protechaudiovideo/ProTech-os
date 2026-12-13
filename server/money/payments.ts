@@ -219,6 +219,8 @@ export async function sendReceipt(db: Db, paymentId: string): Promise<{ state: s
 export interface ManualPaymentInput {
   invoiceId?: string | null; milestoneId?: string | null; amountCents: number; method: PaymentMethodValue; receivedOn?: string | null;
   reference?: string | null; note?: string | null; userId: string | null;
+  /** 'quickbooks' for a payment the accounting sync read from QuickBooks (never sent back there). Default 'manual'. */
+  provider?: 'manual' | 'quickbooks';
 }
 
 /** A check, cash, wire (or a card taken elsewhere) recorded by a person (MNY-024 goes through here too). */
@@ -251,7 +253,7 @@ export async function recordManualPayment(db: Db, input: ManualPaymentInput): Pr
   const detail = `${PAYMENT_METHOD_LABELS[input.method]}${ref ? ` ${ref}` : ''}`;
   const receivedAt = input.receivedOn ? new Date(`${input.receivedOn}T17:00:00Z`) : new Date();
   const [row] = await db.insert(payments).values({
-    invoiceId, milestoneId: milestone?.id ?? null, jobId, customerId, method: input.method, status: 'succeeded', provider: 'manual', providerRef: ref,
+    invoiceId, milestoneId: milestone?.id ?? null, jobId, customerId, method: input.method, status: 'succeeded', provider: input.provider ?? 'manual', providerRef: ref,
     amountCents: input.amountCents, appliedCents: input.amountCents, feeCents: 0, methodDetail: detail, note: input.note?.trim() || null,
     receivedAt, settledAt: receivedAt, recordedById: input.userId,
   }).returning();

@@ -46,7 +46,7 @@ function Invoices() {
   const { data, isLoading } = useQuery<Overview>({ queryKey: ['/api/money/overview'] });
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('qbo');
-    if (q === 'connected') toast({ title: 'QuickBooks connected (read only)' });
+    if (q === 'connected') toast({ title: 'QuickBooks connected' });
     if (q === 'failed') toast({ title: 'QuickBooks did not connect', description: 'Try Connect again.', variant: 'destructive' });
   }, [toast]);
   if (isLoading || !data) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
@@ -122,7 +122,7 @@ function Invoices() {
             <CardContent className="space-y-2 text-sm">
               <Chip tone={data.qbo.state === 'connected' ? 'good' : 'muted'} testId="text-qbo-state">{data.qbo.label}</Chip>
               {data.qbo.lastSyncAt && <p className="text-xs text-muted-foreground">Last read {longDay(data.qbo.lastSyncAt)}: {data.qbo.lastSyncDetail}</p>}
-              <p className="text-xs text-muted-foreground">Reads invoices and payments only, and marks a milestone paid when its QuickBooks invoice has no balance. Nothing is written to QuickBooks.</p>
+              <p className="text-xs text-muted-foreground">Marks a milestone paid when its QuickBooks invoice has no balance. Sending invoices and payments to QuickBooks is set up on <Link href="/accounting" className="underline" data-testid="link-accounting">Accounting</Link>.</p>
               {admin && data.qbo.state === 'not_connected' && <Button size="sm" onClick={async () => { const r = await act(() => post<{ url: string }>('/api/money/qbo/connect'), null); if (r) window.location.assign(r.url); }} data-testid="button-qbo-connect">Connect QuickBooks</Button>}
               {admin && data.qbo.state === 'connected' && (
                 <div className="flex gap-2">
