@@ -1,0 +1,118 @@
+# CompanyCam move — feature list
+
+New in ProTech OS (Ben, Dec 13: *"connect to our CompanyCam and transfer every single photo … so we can cancel that subscription … do it the most efficiently with the least amount of usage, and get it done quickly."*). Copies every CompanyCam photo onto the right customer and job in ProTech OS's own Photos module (the Photos build, `server/photos/*`), modelled on the D-Tools move-out ([dtools-move.md](dtools-move.md)). IDs: **CCM-xxx**.
+
+Status: built. `S` = server test `tests/server/companycam-move.test.ts` (a fake CompanyCam, `server/datamove/companycam/fake.ts`, answers every call; the Photos module's `savePhoto`/`photoExists` are an in-memory store); `B` = browser test `tests/e2e/companycam-move.spec.ts` (desktop and phone; the e2e server uses the same fake with `COMPANYCAM_FAKE=1`).
+
+**Read-only on CompanyCam.** Only GET (and HEAD / a one-byte range read for image sizes). Nothing is created, changed or deleted in CompanyCam, and nothing in ProTech OS is deleted. Photos are written only through `savePhoto` / `photoExists` in `server/photos/api.ts` (the contract shared with the Photos build; this branch carries a stub that throws until the Photos build is merged). No image is resized, re-encoded or looked at on the server; no model is involved anywhere.
+
+## How Ben uses it
+
+1. **Get a token in CompanyCam** (web, as an admin or manager): open **app.companycam.com/access_tokens** (CompanyCam's newer screen is **app.companycam.com/access-keys → "New Personal Access Token"**), make a token named "ProTech OS", pick **Read Only** if asked, copy it. CompanyCam's API needs the **Pro, Premium or Elite** plan.
+2. **Admin → Integrations → CompanyCam**: paste it, **Connect**. ProTech OS checks it with one call and shows **"Connected as <company>"**. The token is stored encrypted and never shown again.
+3. **Admin → Data move → CompanyCam → Dry run**: counts projects, photos, people and tags, estimates the size, and matches each CompanyCam project to a customer (and job). Nothing is copied.
+4. **Needs you**: projects with no single match. Pick the customer (and job), **Keep as its own customer**, or **Skip**.
+5. **Import**: copies the photos. It keeps going while the page is open and every minute on the server, shows projects done, photos copied / skipped / failed, size, speed and time left, retries failures, and ends by checking CompanyCam's count for every project against ProTech OS's.
+6. When every project says **Counts match** (and nothing is in "Photos not copied"), CompanyCam can be cancelled. Import again any time before that: it only copies what is missing.
+
+## Features
+
+| ID | Feature | Why | Code | Test |
+| --- | --- | --- | --- | --- |
+| CCM-001 | **Integrations card "CompanyCam"**: paste an access token; it is tested with `GET /company` and `GET /users/current`; the card shows "Connected as <company>" and whose token it is (last four characters) | Ben does not touch Vercel; he sees at once that the token works | `client/src/pages/admin/companycam-card.tsx`, `server/datamove/companycam/connection.ts` `connect` | S "tests and seals a pasted token…", B "paste a token…" |
+| CCM-002 | The token is sealed with `DATA_ENCRYPTION_KEY` (refused without it), never returned by an API, logged, put in the audit log or sent anywhere but CompanyCam's API host | Hard rule: secrets stay secret (INTG-050 pattern) | `connection.ts`, `server/lib/seal.ts` | S, B |
+| CCM-003 | `COMPANYCAM_ACCESS_TOKEN` in the settings wins over a pasted token (the card then says so) | For a preview without the card | `companyCamToken`, `connectionState` | S (build check) |
+| CCM-004 | **Disconnect**; a run cannot start without a token, and a running one stops if the token goes | Plain messages instead of failures | `disconnect`, `startRun`, `tick` | S, B |
+| CCM-005 | Every-minute job `companycam-move` continues a running run (about 45 s a call); the open page does the same (20 s calls); one lease (`datamove.lease` "companycam-move") so two calls never overlap; a run with no progress for 10 minutes is replaced by the next start | Vercel's 300 s limit; previews have no scheduled jobs | `server/datamove/companycam/jobs.ts`, `move.ts` `tickWithLease`, `vercel.json` | S "the every-minute job continues a run…" |
+| CCM-006 | Admins only (signed in; bot tokens and other roles refused) | Data moves are Ben's | `routes.ts` `requireAdmin`, `App.tsx` | S "is admins only…", B "non-admins cannot open…" |
+| CCM-007 | Only GET/HEAD; the token goes to `api.companycam.com` only — image files are read from CompanyCam's image links without it; image links must be https | Read-only; no leaking the token to another host | `client.ts` `request`, `download` | S (the fake refuses anything else and refuses a token on the image host) |
+| CCM-008 | **Rate limits**: calls are paced at 200 a minute (CompanyCam allows 240 GET a minute per token), shared by every parallel worker; a 429 waits for `Retry-After` (every worker pauses), a wait longer than the call pauses the run until it is over (nothing is sent meanwhile); near `X-RateLimit-Remaining: 0` it waits for `X-RateLimit-Reset`; 5xx and network errors retry with backoff | "least usage"; CompanyCam's documented limits | `client.ts` `pace`, `backoff`, `move.ts` `notBefore` | S "waits when CompanyCam says 429…", "a Retry-After longer than the call…" |
+| CCM-010 | **Dry run** (read-only on CompanyCam; copies no photos): company, people, every active project (archived included), photos per project (walking each project's pages), tags | "counts projects, photos, users" | `move.ts` `companyPhase`, `usersPhase`, `projectsPhase`, `countPhase`, `dryRunReport` | S "counts projects, photos and users…", B |
+| CCM-011 | **Size estimate**: CompanyCam does not report sizes, so up to 30 originals (two per project) are sized with HEAD (else a one-byte range read) and the average is multiplied by the photo count | "estimated total size … else sample" | `client.ts` `size`, `countPhase` | S, B |
+| CCM-012 | The dry run lists the image sizes CompanyCam sends (e.g. original, web, thumbnail, and any marked-up kind) and photos still processing, so the first real run settles what the documentation leaves open | The v2 docs show only original/web/thumbnail | `countPhase`, report notes | S, B |
+| CCM-013 | The dry run saves each project's facts and match (for the review list); it writes no photo | The review list needs them | `upsertProject` | S |
+| CCM-020 | **Matching, address first**: house number + street (`addressKey`: "12 Orchard Ln." = "12 Orchard Lane"), narrowed by ZIP (or town) when that leaves someone; one customer there = matched | Ben: "by address, then name"; the CRM matcher's normalisation | `match.ts` `MatchIndex.match` | S "counts projects… matches projects" |
+| CCM-021 | Several customers at the address: the project's name settles it when it names one of them; otherwise Ben picks | Duplexes, family members | `match` | S "several customers at an address are settled by the project name" |
+| CCM-022 | The job: the customer's only job at that address, else the job named like the project; otherwise the photos go on the customer (no job guessed) | A wrong job is worse than none | `jobFor` | S |
+| CCM-023 | **Then the name**: a job with exactly the project's name; else a customer whose name (or company name) is the project's name, with or without words like "Residence", "Project", "Install" or a " - …" suffix | CompanyCam projects are often named "Smith Residence" | `match`, `strippedName` | S ("Lakeview Dental - Waiting room TV") |
+| CCM-024 | **Then the contact**: the project's contact email, phone (`normPhone`) or name + address through the CRM matcher | Same rules as every import | `match` → `server/crm/matching.ts` `matchCustomer` | S |
+| CCM-025 | No match or several: the project goes on **Needs you** with the possible customers as one-tap buttons (and a customer with the project's last name as a suggestion) | One clear match links, otherwise Ben decides (plan §3) | `upsertProject`, review card | S, B |
+| CCM-026 | Settled matches and Ben's decisions are kept on later runs; only projects still waiting are matched again (a customer added since is found) | Re-runs never undo Ben's picks | `upsertProject` | S |
+| CCM-027 | **Pick customer**: search by name or address; the customer's jobs are listed (no money); a job of another customer is refused | Ben picks where the photos go | `GET …/customers`, `resolveProject` | S "review: pick a customer and job…", B |
+| CCM-028 | **Keep as its own customer**: a customer made from the project (contact name, else project name; email, phone; source "companycam"), with the site address as a property and a timeline note | Projects for people not in ProTech OS yet | `customerFromProject` | S, B |
+| CCM-029 | **Skip** (its photos are not copied) or put back on the review list; a project whose photos are already copied cannot be moved or skipped (409: move the photos in Photos) | No half-moved projects | `resolveProject` | S "…a copied one cannot be moved" |
+| CCM-030 | **Import**: people → projects (+ matching) → tags → photos → retry → verify | One button | `move.ts` `PHASES` | S "copies every photo…" |
+| CCM-031 | Who took each photo: CompanyCam people are matched to ProTech OS accounts by email (`takenByUserId`); the CompanyCam name is always kept (`takenByName`) | Former technicians have no account | `usersPhase`, `processPhoto` | S |
+| CCM-032 | **Tags read by tag**, not per photo: the tag list, then each tag's photos (`GET /photos?tag_ids[]=`), 100 a call. The filter is checked once on two photos' own tags; if CompanyCam ignores it, tags are read per photo instead | Saves one call per photo | `tagsPhase` | S "copies every photo…" (2 tag calls in all), "reads tags per photo when CompanyCam ignores the tag filter" |
+| CCM-033 | Projects are read page by page (100 photos a page, `X-Next-Cursor`; offset pages if CompanyCam sends no cursor); pages from several small projects fill one batch so the workers stay busy | Speed without extra calls | `photosPhase`, `client.ts` `cursorPage` | S "pages through big projects…" |
+| CCM-034 | **Bounded parallel downloads**: 1–8 at once (default 6), chosen on the page; each worker holds one photo's files at a time (memory-bounded); files over 80 MB are refused; a cut-short download (fewer bytes than `Content-Length`) fails and is retried | "6–8 parallel downloads, configurable"; Vercel memory | `pool`, `copyAll`, `client.ts` `download`, `readCapped` | S |
+| CCM-035 | Per photo: deleted in CompanyCam or marked a duplicate → skipped; `photoExists('companycam', 'companycam:photo:<id>')` → counted "already here", **not downloaded**; otherwise the **original** plus CompanyCam's own **web** and **thumbnail** sizes and any **marked-up** version it lists, then `savePhoto`. Still processing in CompanyCam → retried later | "never re-downloads stored photos"; "no server-side resizing" | `processPhoto`, `renditions` | S "a photo already in Photos is not downloaded", "is idempotent…" |
+| CCM-036 | Carried over: captured time, who took it, coordinates (0,0 dropped), tags, description → caption, comments (author, text, time) and CompanyCam's ids, link, internal flag, image kinds and checksum result → `extra`; the project's customer and job | Nothing worth keeping is lost | `processPhoto` | S |
+| CCM-037 | **Comments** switch (on by default): reading them costs one CompanyCam call per photo; off makes the copy faster | Ben chooses speed vs. comments | page switch, `options.comments` | S "pages through…" (off) |
+| CCM-038 | **Resume exactly**: a cursor per project page, moved on only when every photo on that page is settled (copied, skipped or recorded as failed), in order; a call that stops midway reads that page again and skips its stored photos without downloading | "a run resumes exactly where it stopped" | `photosPhase` | S "resumes exactly where a stopped call left off…" |
+| CCM-039 | Time budget: every call starts at least one photo, stops taking new ones at its budget, and lets downloads in flight finish (each has its own time limit; the lease outlives the budget by two minutes) | Vercel function limits | `pool`, `tickWithLease` | S |
+| CCM-040 | An image link that no longer works (401/403/404/410) is refreshed once (`GET /photos/<id>`) before the photo counts as failed | CompanyCam's links can change | `processPhoto` | S "records failures, retries them later with fresh links…" |
+| CCM-041 | **Failed photos retry later**: the reason is kept; the retry step tries again after 1, 2, 4, 8 minutes, up to 5 tries per import (reading the photo afresh each time); **Import** again tries every failed photo once more; "Photos not copied" lists them with the reason | "Failed photos retry later" | `retryPhase`, `startRun`, `GET …/failed`, failed card | S, B |
+| CCM-042 | **Stop**; Import again carries on from the cursors | Ben can pause | `stopRun` | S |
+| CCM-043 | MD5 check: CompanyCam's `hash` is compared with the downloaded original; a difference is counted and kept on the photo (the docs do not say which size the hash is of, so it does not fail the photo) | Catches corrupt downloads without guessing | `processPhoto` | S (`md5Matches: true`) |
+| CCM-045 | **Verify** (end of every import, and "Check counts again"): walks every copied project's photos in CompanyCam, copies any not here (e.g. taken since), and records CompanyCam's count and ProTech OS's; the page shows "Counts match" or "n of m" per project and how many still differ | "a final verify pass compares per-project photo counts" | `verifyPhase` | S "compares CompanyCam's photos per project…", B |
+| CCM-046 | A record per photo (`datamove.companycam_photos`: status, Photos id, bytes, tags, tries, reason) and per project (`datamove.companycam_projects`: match, cursor, counts, verify) | Idempotency, progress, retries | `shared/schema/companycam-move.ts` | S |
+| CCM-050 | **Admin → Data move → CompanyCam** (a third Data move tab): Dry run, Import, Stop, downloads at once, comments on/off, the connection | One place for the move | `client/src/pages/admin/companycam-move.tsx`, `datamove-tabs.tsx` | B |
+| CCM-051 | **Progress**: projects done of projects to copy, photos copied (of CompanyCam's count), skipped, failed, stored size, speed (photos a minute) and time left, the steps, this run's counts (CompanyCam calls, image downloads, slow-downs, checksum differences) | "Progress: projects done, photos copied/skipped/failed, bytes, rate, ETA" | `progress`, progress card | B |
+| CCM-052 | The page keeps a running run moving while it is open (pausing 10 s when CompanyCam asks to slow down, while failed photos wait, or when another call holds the lease) | Previews have no scheduled jobs | page `useEffect`, `POST …/tick` | B |
+| CCM-053 | Dry run card: projects (archived), photos, people and tags, size estimate, how many matched by themselves and how many wait, notes | Ben sees the size of the job first | dry run card | B |
+| CCM-054 | Needs you card with one-tap suggested customers, Pick customer (dialog), Keep as its own customer, Skip | — | review card, `PickDialog` | B |
+| CCM-055 | Projects card: copied-or-to-copy / skipped / all, search by name or street, where each project goes (customer link and job, how it matched), copied of CompanyCam's count, "Counts match", Change and Skip while nothing is copied | — | projects card | B |
+| CCM-056 | Phone first: cards stack, the dialog is full width and scrolls, no sideways scroll, controls reach 40 px (UI-030..038) | Ben runs it from his phone | the page, `mobile.spec.ts` rules | B (phone project) |
+| CCM-060 | MCP `companycam_move_status` (read, `crm:read` token of an admin): connected or not, the latest run and its counts, the dry run's totals, projects and photos counts, rate and time left. Counts only: no names | "MCP tool (admin, counts only)" | `server/datamove/companycam/jobs.ts` | S "companycam_move_status is for admins…" |
+| CCM-061 | **Build-log check** on the rehearsal preview (when a CompanyCam token is set there): projects (archived), people, how projects would match (by address / name / contact, with a job, several, none), photos (counted within four minutes, "at least" otherwise), image kinds, calls made. Read-only, nothing written, no names | Check the move without signing in | `server/datamove/companycam/build-check.ts`, `scripts/migrate.ts` | S "the preview build prints counts only…" |
+
+## Data (migration `0038_companycam_move.sql`)
+
+- `datamove.companycam_connection`: one row: sealed token, last four characters, company id and name, the token's CompanyCam user, when checked, who connected.
+- `datamove.companycam_runs`: mode (dry_run / import / verify), status (running / done / failed / stopped), phase, cursor, run state (CompanyCam people → ProTech OS accounts, tag list and mode, a pause CompanyCam asked for), options (downloads at once, comments), counts, dry-run report, error, ticks, who and when.
+- `datamove.companycam_projects`: CompanyCam id (unique), name, address, contact, archived; decision (matched / needs_review / resolved / new_customer / skipped), how, customer, job, candidates, note, who decided; CompanyCam photo count; import state, photo cursor, pages and photos seen; verify state, cursor, CompanyCam count, ProTech OS count.
+- `datamove.companycam_photos`: CompanyCam id (unique), project, status (pending / copied / skipped / failed), Photos id, bytes, tags, tries, last reason, next try, checksum match.
+
+## CompanyCam API (from its documentation, read Dec 13 2026)
+
+Source: `https://companycam.readme.io` (Core API v2, via `docs.companycam.com`) and `https://developers.companycam.com` (the newer Public API). CompanyCam calls v2 "legacy": its readme says it is deprecated "early 2027", its developer portal says it "remains supported until September 2027". The move needs it for days, not years, so v2 is used as briefed.
+
+- **Base** `https://api.companycam.com/v2`; **auth** `Authorization: Bearer <token>`. Tokens: app.companycam.com/access_tokens ("directly generating an access token") or OAuth. API access is on the Pro, Premium and Elite plans. The developer portal's Personal Access Tokens (app.companycam.com/access-keys, Read Only or Read & Write; managers and admins can make them, standard users only if the company allows) "call the API as yourself"; whether such a token is accepted by v2 is not stated — the Connect check answers it at once.
+- **Rate limits**: per token, GET 240 a minute (POST/PUT/PATCH/DELETE share 100 a minute). Over it: 429 with `Retry-After` (seconds), `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (unix time).
+- `GET /company` (id, name, status, address, logo), `GET /users/current`, `GET /users` (page, per_page; id, email_address, first_name, last_name, status…).
+- `GET /projects` (page, per_page, query, modified_since, `status=active` excludes deleted ones; sorted by recent activity) → id, name, status, archived, address {street_address_1, street_address_2, city, state, postal_code, country}, coordinates, primary_contact {name, email, phone_number}, notepad, project_url, created_at, updated_at (unix seconds).
+- `GET /projects/{id}/photos` and `GET /photos` (also `project_ids`, `tag_ids`, `user_ids`, `group_ids`, `start_date`/`end_date`): `per_page` default 50, **max 100**; offset `page` or cursor `after` from `X-Next-Cursor` (empty when done), `X-Has-Next`; newest captured first.
+- **Photo**: id, company_id, creator_id, creator_type, creator_name, project_id, processing_status (pending / processing / processed / processing_error / duplicate), status (active / deleted), coordinates {lat, lon}, **uris** [{type, uri, url}] (documented example: original, web, thumbnail), hash (MD5), description, internal, photo_url, captured_at, created_at, updated_at.
+- `GET /photos/{id}`, `GET /photos/{id}/tags` (id, display_value, value), `GET /photos/{id}/comments` (id, creator_name, content, status, created_at), `GET /tags`.
+
+**Not certain from the documentation (the dry run and the build log show the real answers):**
+1. **Marked-up photos**: v2 documents only `original`, `web`, `thumbnail` in `uris`. The move also takes any kind named like `original_annotation` / `annotation` / `…annotat…` as the marked-up version; the dry run lists every kind CompanyCam actually sends. (The newer Public API has an `annotations` summary per photo but no file link for it.)
+2. **How arrays are sent** (`tag_ids`): sent as `tag_ids[]=…` (Rails style); the move checks the filter works and falls back to per-photo tags if not (CCM-032).
+3. Whether **archived** projects come with `status=active` (assumed yes: "archived" is a separate flag). The dry run shows the archived count.
+4. Whether **image downloads** count against the 240-a-minute API limit (they are on a separate host; assumed not, and 429s from it are honoured anyway).
+5. Whether `hash` is of the original (assumed; a difference is shown, not treated as a failure).
+6. Offset paging of projects while the crew keeps using CompanyCam: projects move as they get activity; the list is read quickly (100 a call) and every import reads it again, and the final check counts per project, so nothing is missed in the end.
+
+## Cost and speed
+
+Per 100 photos: 1 call for the page (+ 100 calls for comments when switched on) + 3–4 image downloads per photo; tags cost one call per 100 tagged photos. Paced at 200 calls a minute, so **with comments about 200 photos a minute (about 12,000 an hour); without comments the speed is set by downloads** (6–8 at once). Nothing is downloaded twice, no image is processed on the server, and nothing is sent to a model.
+
+## Decisions made for Ben
+
+- **CompanyCam API v2** (as briefed), not the newer Public API: v2's access tokens are documented and work today; the move is done long before v2 is switched off. The client is one file (`client.ts`), so switching later is local.
+- **Photos land on the customer, and on a job only when one is clear** (the only job at the address, or the job with the project's name); a wrong job is worse than none.
+- **Projects waiting on the review list are not copied** until Ben decides; everything else goes ahead.
+- **CompanyCam duplicates and deleted photos are skipped** (counted as skipped, with the reason).
+- **Comments are on by default**: one extra CompanyCam call per photo. Switch them off on the page for a faster copy.
+- **A project whose photos are copied cannot be re-matched here**: the photos are then moved in Photos.
+- **Downloads at once default to 6** (the page offers 1–8).
+
+## Before going live
+
+1. Merge with the Photos build (its `server/photos/api.ts` replaces the stub here) and run `tests/server/companycam-move.test.ts` and `tests/e2e/companycam-move.spec.ts` again.
+2. Make sure `DATA_ENCRYPTION_KEY` is set in production (the card refuses to save a token without it) and `BLOB_READ_WRITE_TOKEN` (Photos stores the files in Blob).
+3. Ben makes a Read Only token in CompanyCam (above) and pastes it on Admin → Integrations → CompanyCam — first on the rehearsal preview: its build log then prints the counts and matching (CCM-061).
+4. Run the **dry run**, read its notes (image kinds: is a marked-up kind listed?), settle **Needs you**, then **Import**. Keep the page open on a computer for speed; the every-minute job carries on otherwise.
+5. Check Blob storage usage against the dry run's size estimate before the full import.
+6. Cancel CompanyCam only when every project shows **Counts match** and "Photos not copied" is empty (or each remaining one is understood).

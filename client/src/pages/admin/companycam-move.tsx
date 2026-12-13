@@ -1,4 +1,4 @@
-// Admin → Data move → CompanyCam (docs/features/companycam-move.md CCM-050..CCM-058): move every CompanyCam photo into
+// Admin → Data move → CompanyCam (docs/features/companycam-move.md CCM-050..CCM-056): move every CompanyCam photo into
 // ProTech OS. Dry run first (counts, size, how projects match customers), settle the review list, then Import; the
 // page keeps a running import moving while it is open and the server's every-minute job does the rest. CompanyCam is
 // only read; nothing is deleted there or here.

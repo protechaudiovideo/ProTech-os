@@ -162,7 +162,7 @@ describe('CCM-001..004 the connection', () => {
   });
 });
 
-describe('CCM-010..014 dry run and matching', () => {
+describe('CCM-010..029 dry run, matching and review', () => {
   it('counts projects, photos and users, estimates the size, matches projects, and reads only', async () => {
     await connectFake();
     const run = await runAll('dry_run');
@@ -490,7 +490,7 @@ describe('CCM-005, CCM-060, CCM-061 job, bots, build log', () => {
   });
 });
 
-describe('CCM-051 the matcher', () => {
+describe('CCM-021 the matcher', () => {
   it('several customers at an address are settled by the project name', async () => {
     fake.data.projects = [{ id: 'p-x', name: 'Bob Twin', address: { street_address_1: '9 Twin Oaks Dr', postal_code: '19380' } }];
     fake.data.photos = [];
