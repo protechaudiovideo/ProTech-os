@@ -194,8 +194,12 @@ test('Database page: browse, search, add, edit and delete (ORG-049, ORG-050, ORG
   await page.locator('[data-testid="input-model-name"]:visible').fill(name);
   await page.locator('[data-testid="input-power-watts"]:visible').fill('50');
   await page.locator('[data-testid="button-submit"]:visible').click();
-  await page.getByTestId('input-search-speakers').fill(name);
-  await expect(items).toHaveCount(1);
+  // After a save the page shows its loading screen and rebuilds the search box (as in the app),
+  // so a search typed while it reloads can be lost: type it again until the new speaker shows.
+  await expect(async () => {
+    await page.getByTestId('input-search-speakers').fill(name);
+    await expect(items).toHaveCount(1, { timeout: 1000 });
+  }).toPass();
   await items.first().getByTestId('button-edit').click();
   await page.locator('[data-testid="input-series"]:visible').fill('Lab');
   await page.locator('[data-testid="button-submit"]:visible').click();
