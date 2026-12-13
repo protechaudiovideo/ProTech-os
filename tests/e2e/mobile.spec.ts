@@ -143,6 +143,9 @@ test('the on-the-go screens fit a phone: no sideways scroll, nothing off the edg
   await check(page, '/sign', title(page));
   await check(page, '/sign/documents', title(page));
   await check(page, '/service', title(page));
+  // Files (docs/features/files.md): the module and a job's folder.
+  await check(page, '/files', title(page));
+  await check(page, `/files/job/${job.id}`, title(page));
 
   await test.step('search', async () => {
     await page.goto('/customers');

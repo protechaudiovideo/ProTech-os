@@ -1,0 +1,143 @@
+// The Files module (docs/features/files.md): /files, /files/customers, /files/folder|customer|job/<id>, /files/trash,
+// with search by name across every folder the person may see.
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'wouter';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { previewKind, type DriveSearchHit, type DriveTrashEntry } from '@shared/drive';
+import { PageHeader } from '@/components/page-chrome';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { useAuth } from '@/hooks/use-auth';
+import { useToast } from '@/hooks/use-toast';
+import { del, post } from '@/lib/api';
+import {
+  DriveBrowser, errorText, FileIcon, formatDate, formatSize, pathFor, PreviewDialog, useInvalidateDrive, type Previewable,
+} from './DriveBrowser';
+import { Folder } from 'lucide-react';
+
+/** /files/job/<id> → job:<id> */
+export function atFromPath(path: string): string | null {
+  if (path === '/files' || path === '/files/') return 'root';
+  if (path === '/files/customers') return 'customers';
+  const m = /^\/files\/(folder|customer|job)\/([0-9a-f-]{36})\/?$/i.exec(path);
+  return m ? `${m[1]}:${m[2]!.toLowerCase()}` : null;
+}
+
+export default function DriveApp() {
+  const [location, navigate] = useLocation();
+  const [q, setQ] = useState('');
+  const trash = location === '/files/trash';
+  const at = atFromPath(location);
+  useEffect(() => { setQ(''); }, [location]);
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHeader
+        title="Files"
+        description="Company folders, and a folder for every customer and job."
+        actions={
+          <>
+            <div className="relative w-full sm:w-72">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files and folders" className="pl-8" aria-label="Search files and folders" data-testid="input-drive-search" />
+            </div>
+            {!trash && <Button variant="outline" asChild><Link href="/files/trash" data-testid="link-drive-trash"><Trash2 /> Trash</Link></Button>}
+          </>
+        }
+      />
+      {q.trim().length >= 2 ? (
+        <SearchResults q={q.trim()} onNavigate={(a) => navigate(pathFor(a))} />
+      ) : trash ? (
+        <TrashView />
+      ) : at ? (
+        <DriveBrowser at={at} onNavigate={(a) => navigate(pathFor(a))} />
+      ) : (
+        <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">That folder does not exist. <Link href="/files" className="text-primary hover:underline">Back to Files</Link></CardContent></Card>
+      )}
+    </div>
+  );
+}
+
+function SearchResults({ q, onNavigate }: { q: string; onNavigate: (at: string) => void }) {
+  const [debounced, setDebounced] = useState(q);
+  const [preview, setPreview] = useState<Previewable | null>(null);
+  useEffect(() => { const t = setTimeout(() => setDebounced(q), 200); return () => clearTimeout(t); }, [q]);
+  const { data, isFetching } = useQuery<{ hits: DriveSearchHit[] }>({ queryKey: [`/api/drive/search?q=${encodeURIComponent(debounced)}`] });
+  const hits = data?.hits ?? [];
+  const open = (h: DriveSearchHit) => {
+    if (h.type === 'folder' || !h.url) return onNavigate(h.at);
+    if (h.contentType && previewKind(h.contentType)) setPreview({ name: h.name, contentType: h.contentType, url: h.url, size: h.size });
+    else window.location.href = `${h.url}?download=1`;
+  };
+  return (
+    <div data-testid="drive-search-results">
+      <p className="mb-2 text-sm text-muted-foreground">{isFetching && !data ? 'Searching…' : `${hits.length} result${hits.length === 1 ? '' : 's'} for “${debounced}”`}</p>
+      {hits.length > 0 && (
+        <div className="divide-y rounded-lg border bg-card">
+          {hits.map((h) => (
+            <div key={`${h.type}:${h.id ?? h.at}`} className="flex items-center gap-2 px-3 py-1.5" data-testid="drive-search-hit" data-name={h.name}>
+              <button type="button" onClick={() => open(h)} className="flex min-h-10 min-w-0 flex-1 items-center gap-3 text-left">
+                {h.type === 'folder' ? <Folder className="size-5 shrink-0 text-primary" /> : <FileIcon type={h.contentType ?? ''} className="size-5" />}
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium">{h.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{[h.where, formatSize(h.size)].filter(Boolean).join(' · ')}</span>
+                </span>
+              </button>
+              {h.type === 'file' && <Button variant="ghost" size="sm" onClick={() => onNavigate(h.at)} data-testid="button-hit-folder">Show folder</Button>}
+            </div>
+          ))}
+        </div>
+      )}
+      <PreviewDialog file={preview} onClose={() => setPreview(null)} />
+    </div>
+  );
+}
+
+function TrashView() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const invalidate = useInvalidateDrive();
+  const { data, isLoading } = useQuery<{ entries: DriveTrashEntry[] }>({ queryKey: ['/api/drive/trash'] });
+  const manage = (user?.access as Record<string, string> | undefined)?.drive === 'manage';
+  const act = async (fn: () => Promise<unknown>, done: string) => {
+    try { await fn(); await invalidate(); toast({ title: done }); } catch (err) { toast({ title: 'That did not work', description: errorText(err), variant: 'destructive' }); }
+  };
+  const entries = data?.entries ?? [];
+  return (
+    <div data-testid="drive-trash">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Button variant="ghost" asChild><Link href="/files"><ArrowLeft /> Files</Link></Button>
+        <p className="flex-1 text-sm text-muted-foreground">Things in the trash are deleted for good after 30 days.</p>
+        {user?.isAdmin && entries.length > 0 && (
+          <Button variant="outline" onClick={() => { if (window.confirm('Delete everything in the trash for good? This cannot be undone.')) void act(() => post('/api/drive/trash/empty'), 'Trash emptied'); }} data-testid="button-empty-trash">Empty trash</Button>
+        )}
+      </div>
+      {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !entries.length ? (
+        <Card><CardContent className="py-8 text-center text-sm text-muted-foreground" data-testid="drive-trash-empty">The trash is empty.</CardContent></Card>
+      ) : (
+        <div className="divide-y rounded-lg border bg-card">
+          {entries.map((e) => (
+            <div key={`${e.type}:${e.id}`} className="flex flex-wrap items-center gap-2 px-3 py-2" data-testid="drive-trash-row" data-name={e.name}>
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                {e.type === 'folder' ? <Folder className="size-5 shrink-0 text-primary" /> : <FileIcon type={e.contentType ?? ''} className="size-5" />}
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium">{e.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {[e.where, formatSize(e.size), `Trashed ${formatDate(e.deletedAt)}${e.deletedByName ? ` by ${e.deletedByName}` : ''}`, `gone after ${formatDate(e.purgeOn)}`].filter(Boolean).join(' · ')}
+                  </span>
+                </span>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => act(() => post(`/api/drive/${e.type === 'file' ? 'files' : 'folders'}/${e.id}/restore`), `${e.name} restored`)} data-testid="button-restore"><RotateCcw /> Restore</Button>
+                {manage && (
+                  <Button variant="ghost" size="sm" className="text-destructive" onClick={() => { if (window.confirm(`Delete ${e.name} for good?`)) void act(() => del(`/api/drive/${e.type === 'file' ? 'files' : 'folders'}/${e.id}`), `${e.name} deleted`); }} data-testid="button-delete-forever">Delete</Button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
