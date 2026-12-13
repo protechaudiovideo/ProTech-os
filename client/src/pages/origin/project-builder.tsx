@@ -36,7 +36,7 @@ const cardHeaderStyle: React.CSSProperties = {
 };
 
 /** The shared field box (components/ui/input): label above, a 36px rounded box with the input border. */
-const fieldBox = "flex h-9 w-full items-center rounded-md border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow]";
+const fieldBox = "flex h-9 touch:h-10 w-full items-center rounded-md border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow]";
 const fieldLabel = "mb-1.5 block text-sm font-medium leading-none";
 
 function QuasarField({ label, children, className = "" }: { label: string; children: React.ReactNode; className?: string }) {
@@ -1341,7 +1341,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                 />
               ) : (
                 <QuasarField label="Watts" className="flex-1 sm:flex-none sm:w-[110px] min-w-0">
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 max-sm:w-full max-sm:min-w-0">
                     <input
                       type="number"
                       min="1"
@@ -1358,8 +1358,9 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                       onClick={() => setValue(`zones.${zIndex}.speakerGroups.${gIndex}.longWireRun`, !watchLongWire)}
                       data-testid="button-long-wire"
                       aria-pressed={!!watchLongWire}
+                      data-tap="inline"
                       className={cn(
-                        "shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-none transition-colors",
+                        "shrink-0 rounded border px-1.5 py-0.5 touch:h-8 touch:px-2 text-[10px] font-semibold leading-none transition-colors",
                         watchLongWire ? "border-[hsl(var(--o-rust))] bg-[hsl(var(--o-rust))] text-white" : "border-input text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -1371,7 +1372,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
 
               <div className="w-[84px] sm:w-[96px] shrink-0 flex flex-col">
                 <span className={fieldLabel}>Mode</span>
-                <div className="flex h-9 overflow-hidden rounded-md border border-input shadow-xs">
+                <div className="flex h-9 touch:h-10 overflow-hidden rounded-md border border-input shadow-xs">
                   <button
                     type="button"
                     disabled={!!spk && !spk.hasLowZ}
@@ -1401,7 +1402,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                 </div>
               </div>
 
-              <div className="flex h-9 shrink-0 items-center gap-0">
+              <div className="flex h-9 touch:h-10 shrink-0 items-center gap-0">
                 {watchSpeakerId && (
                   <SpeakerSpecsPopover speakerId={watchSpeakerId} speakerName={spk?.name || ""} />
                 )}
