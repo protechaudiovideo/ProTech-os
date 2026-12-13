@@ -17,6 +17,7 @@ import { ApiError, del, patch, post, put } from '@/lib/api';
 import { PageHeader } from '../main';
 import { AdminNav } from './nav';
 import { ClientPortalCard } from './client-portal-card';
+import { CompanyCamCard } from './companycam-card';
 
 interface EventRow { id: string; kind: string; status: string; summary: string; createdAt: string }
 interface KeyState { source: 'settings' | 'pasted' | null; hint: string | null }
@@ -68,6 +69,7 @@ export function IntegrationsPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {(data?.items ?? []).map((i) => <IntegrationCard key={i.key} item={i} slackKinds={data!.slackKinds} />)}
         <ClientPortalCard />
+        <CompanyCamCard />
       </div>
     </div>
     </>

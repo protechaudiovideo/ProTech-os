@@ -151,7 +151,7 @@ export function demoData(): FakeData {
     users: [{ id: 'u-1', first_name: 'Ben', last_name: 'Owner', email_address: 'admin@e2e.test' }, { id: 'u-2', first_name: 'Mike', last_name: 'Tech', email_address: 'mike@protech.test' }],
     tags: [{ id: 't-1', display_value: 'Rough-in' }, { id: 't-2', display_value: 'Finished' }],
     projects: [
-      { id: 'p-1', name: 'Hartley Residence', address: { street_address_1: '12 Orchard Lane', city: 'Chadds Ford', state: 'PA', postal_code: '19317' }, primary_contact: { name: 'Dana Hartley', email: 'dana@hartley.test' } },
+      { id: 'p-1', name: 'Theater', address: { street_address_1: '12 Oak St.', city: 'Bryn Mawr', state: 'PA', postal_code: '19010' }, primary_contact: { name: 'Jane Smith', email: 'jane@smith.example' } },
       { id: 'p-2', name: 'Lakeview Dental - Waiting room TV', address: { street_address_1: '400 Lake Rd', city: 'Media', state: 'PA', postal_code: '19063' } },
       { id: 'p-3', name: 'Mystery shed', archived: true },
     ],
