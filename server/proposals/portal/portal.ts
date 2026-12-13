@@ -11,6 +11,7 @@ import { getJobSummary } from '../../spine/summary';
 import { invoicePayUrl } from '../../money/invoices-api';
 import { sharedProposalsFor } from '../os/client-link';
 import { os } from '../os/context';
+import { readAsset } from '../services/assets';
 import { portalChangeOrder } from './change-order';
 
 type Row = Record<string, unknown>;
@@ -120,4 +121,21 @@ export async function invoicePay(db: Db, portal: ClientPortal, invoiceId: string
   } catch {
     throw conflict('Online payment is not available yet. Please use the payment instructions on your invoice.', 'payments_unavailable');
   }
+}
+
+/**
+ * An image of one of this job's proposals (line pictures and covers uploaded in Proposals live at /api/assets/<id>,
+ * which needs a login): served only when a proposal on this portal shows it.
+ */
+export async function portalAsset(db: Db, portal: ClientPortal, assetId: string) {
+  const { ctx, tenantId } = await os();
+  const docs = await db.select({ refId: clientDocuments.refId }).from(clientDocuments).where(and(eq(clientDocuments.jobId, portal.jobId), eq(clientDocuments.kind, 'proposal')));
+  const needle = `/api/assets/${assetId}`;
+  let shown = false;
+  for (const d of docs) {
+    const r = await ctx.db.prepare('SELECT 1 AS ok FROM publications WHERE tenant_id = ? AND quote_id = ? AND shared_at IS NOT NULL AND document LIKE ? LIMIT 1').get(tenantId, d.refId, `%${needle}%`) as Row | undefined;
+    if (r) { shown = true; break; }
+  }
+  if (!shown) throw notFound('Image not found.');
+  return readAsset(ctx, tenantId, assetId);
 }

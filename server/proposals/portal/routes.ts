@@ -19,7 +19,7 @@ import { AppError } from '../http/errors';
 import { os } from '../os/context';
 import { acceptChangeOrder, declineChangeOrder, payChangeOrder, portalChangeOrder, sendChangeOrder, viewChangeOrder } from './change-order';
 import { documentStatus, findDocument } from './documents';
-import { invoicePay, portalOverview, signedPdf, touchPortal } from './portal';
+import { invoicePay, portalAsset, portalOverview, signedPdf, touchPortal } from './portal';
 import { acceptProposal, portalProposal, priceProposal, proposalDeposit, recipientsFor, sendProposal, sendView, viewProposal } from './proposal';
 import { channelStatus, getPortalSettings, savePortalSettings } from './settings';
 import { portalFor, portalForToken, portalLinkForJob, portalUrl } from './tokens';
@@ -228,6 +228,14 @@ export function publicPortalRoutes(db: Db) {
 
   r.post('/:token/invoices/:id/pay', async (req, res) => {
     res.json(await invoicePay(db, await portal(req), idParam(req.params.id)));
+  });
+
+  r.get('/:token/assets/:id', async (req, res) => {
+    const id = z.string().regex(/^[A-Za-z0-9_-]{6,80}$/).parse(req.params.id);
+    const a = await portalAsset(db, await portal(req), id);
+    res.setHeader('Content-Type', a.contentType);
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
+    res.end(a.bytes);
   });
 
   r.get('/:token/signed/:id', async (req, res) => {

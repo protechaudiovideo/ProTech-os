@@ -438,6 +438,8 @@ describe('CLP-040..046 the portal link', () => {
     expect((await request(app).post(`/api/public/portal/${token}/change-orders/${co!.id}/accept`).send({ signerName: 'Jane Smith' })).status).toBe(404);
     expect((await request(app).get(`/api/public/portal/${token}/signed/${co!.id}`)).status).toBe(404);
     expect((await request(app).post(`/api/public/portal/${token}/invoices/inv_99/pay`).send({})).status).toBe(404);
+    // Proposal images are served only when one of this portal's proposals shows them.
+    expect((await request(app).get(`/api/public/portal/${token}/assets/as_notshown123`)).status).toBe(404);
 
     // A new link stops the old one at once (managers only).
     const jobId = (await db.select().from(clientDocuments).where(eq(clientDocuments.refId, quoteId)))[0]!.jobId;
