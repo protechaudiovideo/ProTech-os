@@ -20,6 +20,7 @@ import { intakeRoutes, publicIntakeRoutes } from './intake/routes';
 import { publicSignRoutes, signRoutes } from './sign/routes';
 import { proposalsRoutes } from './proposals';
 import { proposalsOsRoutes, publicProposalRoutes } from './proposals/os/routes';
+import { clientPortalRoutes, publicPortalRoutes } from './proposals/portal/routes';
 import { consultationRoutes, plaudAdminRoutes, plaudWebhookRoutes } from './proposals/consultations/routes';
 import { projectsRoutes } from './projects';
 import { inventoryRoutes } from './inventory';
@@ -50,6 +51,7 @@ import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
 import './sign/jobs';
+import './proposals/portal/jobs';
 import './proposals/tools';
 import './proposals/consultations/mcp';
 import './proposals/consultations/today';
@@ -114,6 +116,8 @@ export function createApp(db: Db) {
   api.use('/public/origin', publicOriginRoutes(db));
   // A client's proposals on their private customer page (plan 5.9): view, sign with Sign, deposit.
   api.use('/public/customer-link', publicProposalRoutes(db));
+  // The client portal (docs/features/client-portal.md): one link per job with proposals, change orders and invoices.
+  api.use('/public/portal', publicPortalRoutes(db));
   api.use('/public', publicCustomerRoutes(db), publicIntakeRoutes(db));
   api.use('/auth/google', googleRoutes(db));
   api.use('/auth', authRoutes(db));
@@ -132,6 +136,7 @@ export function createApp(db: Db) {
   // Consultations (wave 4B): recording → transcript → draft proposal by Claude from the catalog.
   api.use('/proposals/os/consultations', requireUser, consultationRoutes(db));
   api.use('/proposals/os', requireUser, proposalsOsRoutes(db));
+  api.use('/client-portal', requireUser, clientPortalRoutes(db));
   api.use('/proposals', requireUser, proposalsRoutes());
   api.use('/projects', requireUser, projectsRoutes());
   api.use('/inventory', requireUser, inventoryRoutes());
