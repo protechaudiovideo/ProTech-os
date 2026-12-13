@@ -66,7 +66,13 @@ function termsMilestones(rules: BusinessRules, terms: 'standard' | 'wholeHome') 
 export async function createMilestoneSchedule(db: Db, jobId: string, input: ScheduleInput): Promise<{ schedule: InvoiceSchedule; milestones: InvoiceMilestone[] }> {
   const job = await jobOr404(db, jobId);
   const existing = await db.select().from(invoiceMilestones).where(and(eq(invoiceMilestones.jobId, jobId), isNull(invoiceMilestones.archivedAt)));
-  if (existing.some((m) => m.invoicedAt || m.paidAt)) throw conflict('Part of this schedule is already invoiced or paid, so it cannot be rebuilt. Change one milestone at a time instead.', 'schedule_locked');
+  // The acceptance hand-off may run more than once (proposals, automations, payments): building the same schedule
+  // from the accepted proposal again by the system returns the one already there.
+  if (input.terms === 'proposal' && input.userId === null && !input.milestones?.length && input.totalCents == null && existing.length) {
+    const [current] = await db.select().from(invoiceSchedules).where(eq(invoiceSchedules.jobId, jobId));
+    if (current?.terms === 'proposal') return { schedule: current, milestones: existing.sort((a, b) => a.seq - b.seq) };
+  }
+  if (existing.some((m) => m.invoicedAt || m.paidAt || m.invoiceNumber)) throw conflict('Part of this schedule is already invoiced or paid, so it cannot be rebuilt. Change one milestone at a time instead.', 'schedule_locked');
 
   const rules = await getBusinessRules(db);
   const proposal = await proposalFacts(db, jobId);
@@ -105,7 +111,8 @@ export async function createMilestoneSchedule(db: Db, jobId: string, input: Sche
 
   return db.transaction(async (tx) => {
     if (existing.length) await tx.update(invoiceMilestones).set({ archivedAt: new Date(), updatedAt: new Date() }).where(and(eq(invoiceMilestones.jobId, jobId), isNull(invoiceMilestones.archivedAt)));
-    const values = { terms, termsName: name, totalCents, totalSource, acceptedOn, updatedById: input.userId, updatedAt: new Date() };
+    // Schedules the system builds on acceptance invoice by themselves (PAY-040); ones a person types in start off.
+    const values = { terms, termsName: name, totalCents, totalSource, acceptedOn, updatedById: input.userId, updatedAt: new Date(), ...(input.userId === null ? { autoInvoice: true } : {}) };
     const [schedule] = await tx.insert(invoiceSchedules).values({ jobId: job.id, ...values, createdById: input.userId })
       .onConflictDoUpdate({ target: invoiceSchedules.jobId, set: values }).returning();
     const milestones = await tx.insert(invoiceMilestones).values(ms.map((m, i) => ({

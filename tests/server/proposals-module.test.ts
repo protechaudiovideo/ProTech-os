@@ -136,9 +136,12 @@ describe('Proposals and the CRM', () => {
     const [customer] = await db.select().from(customers).where(eq(customers.email, 'timeline@example.com'));
     const events = await db.select().from(timelineEvents).where(eq(timelineEvents.customerId, customer!.id));
     // The "Proposal accepted" automation (AUT-010) then sets the job up, which the timeline records too.
-    expect(events.map((e) => e.title).sort()).toEqual(['Proposal Q-1001 v1 accepted: job created', 'Proposal Q-1001 v1 approved', 'Proposal Q-1001 v1: fixed copy saved']);
+    // Payments (PAY) then issues the deposit invoice, which the timeline records under money.
+    const proposalEvents = events.filter((e) => e.module === 'proposals');
+    expect(proposalEvents.map((e) => e.title).sort()).toEqual(['Proposal Q-1001 v1 accepted: job created', 'Proposal Q-1001 v1 approved', 'Proposal Q-1001 v1: fixed copy saved']);
+    expect(events.filter((e) => e.module !== 'proposals').map((e) => e.title)).toEqual([expect.stringMatching(/^Invoice INV-\d+: Deposit/)]);
     expect(events.find((e) => e.title.endsWith('approved'))!.body).toBe('Approval reported by Sam Timeline, recorded by Pat Manager.');
-    expect(events.every((e) => e.module === 'proposals' && e.kind === (e.title.endsWith('job created') ? 'project' : 'proposal'))).toBe(true);
+    expect(proposalEvents.every((e) => e.kind === (e.title.endsWith('job created') ? 'project' : 'proposal'))).toBe(true);
   });
 });
 

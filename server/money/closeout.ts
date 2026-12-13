@@ -24,6 +24,7 @@ import { activePlan } from '../service/plans';
 import { ensureSiteForJob, installedLines, syncRegisterFromJob } from '../service/sites';
 import { finalMilestone, getSchedule, updateMilestone } from './milestones';
 import { renderClientGuidePdf } from './guide-pdf';
+import { runInvoiceAutomation } from './automation';
 
 type Row = Record<string, unknown>;
 const s = (v: unknown) => (v == null || v === '' ? null : String(v));
@@ -128,6 +129,8 @@ export async function triggerFinalInvoice(db: Db, jobId: string, by: { userId: s
   const today = localDate();
   if (fm && !fm.invoicedAt && !fm.triggeredAt) await updateMilestone(db, fm.id, { triggeredAt: today });
   await saveCloseout(db, jobId, { finalInvoice: { ...mark(by, override), milestoneId: fm?.id ?? null } });
+  // Schedules that invoice by themselves issue the final invoice now (PAY-042).
+  await runInvoiceAutomation(db, { jobId, today }).catch((err) => console.error('final invoice automation failed', err instanceof Error ? err.message : err));
   const job = await jobOr404(db, jobId);
   await notify(db, {
     userIds: await adminIds(db), module: 'crm', kind: 'final_invoice_due',

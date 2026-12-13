@@ -52,17 +52,30 @@ export async function requestInvoiceApproval(db: Db, milestone: InvoiceMilestone
   return invoiceHandler(db, { milestone, ...names, amountCents: milestone.amountCents });
 }
 
-/** Ben's answer (the Invoices tab now; the inbox once wired). */
+type ApprovedListener = (db: Db, milestone: InvoiceMilestone, userId: string) => Promise<void>;
+const approvedListeners: ApprovedListener[] = [];
+/** Runs after Ben approves a milestone (payments: its ProTech OS invoice, if any, is then emailed with its pay link). */
+export function onMilestoneApproved(fn: ApprovedListener) {
+  approvedListeners.push(fn);
+}
+
+/** Ben's answer (the Invoices tab or the inbox). Approving a milestone that has a ProTech OS invoice sends that invoice. */
 export async function decideInvoiceApproval(db: Db, id: string, decision: 'approve' | 'decline', userId: string, note: string | null) {
   const m = await loadMilestone(db, id);
   if (m.approvalStatus !== 'pending') throw conflict('This invoice is not waiting for approval.', 'not_pending');
-  return updateMilestone(db, id, decision === 'approve'
+  const row = await updateMilestone(db, id, decision === 'approve'
     ? { approvalStatus: 'approved', approvedAt: new Date(), approvedById: userId, approvalNote: note }
     : { approvalStatus: 'declined', approvedAt: null, approvedById: userId, approvalNote: note });
+  if (decision === 'approve') {
+    for (const fn of approvedListeners) {
+      try { await fn(db, row, userId); } catch (err) { console.error('invoice approval listener failed', err); }
+    }
+  }
+  return loadMilestone(db, id);
 }
 
 /** Records a payment (by a person, or matched from QuickBooks) and posts "payment received" to Slack (gated). */
-export async function recordPayment(db: Db, m: InvoiceMilestone, input: { paidOn?: string | null; amountCents?: number | null; ref?: string | null; source: 'manual' | 'qbo'; actorUserId: string | null }) {
+export async function recordPayment(db: Db, m: InvoiceMilestone, input: { paidOn?: string | null; amountCents?: number | null; ref?: string | null; source: 'manual' | 'qbo' | 'stripe'; actorUserId: string | null }) {
   if (m.paidAt) return m;
   const paidAt = input.paidOn ? new Date(`${input.paidOn}T17:00:00Z`) : new Date();
   const row = await updateMilestone(db, m.id, { paidAt, paidCents: input.amountCents ?? m.amountCents, paidSource: input.source, paymentRef: input.ref ?? null });
@@ -70,7 +83,7 @@ export async function recordPayment(db: Db, m: InvoiceMilestone, input: { paidOn
   if (j?.customer_id) {
     await addTimeline(db, {
       customerId: String(j.customer_id), projectId: m.jobId, kind: 'note', module: 'money', sourceRef: `payment:${m.id}`,
-      title: `Payment received: ${m.label}`, body: `${String(j.name)}${m.invoiceNumber ? `, invoice ${m.invoiceNumber}` : ''}${input.source === 'qbo' ? ' (from QuickBooks)' : ''}`,
+      title: `Payment received: ${m.label}`, body: `${String(j.name)}${m.invoiceNumber ? `, invoice ${m.invoiceNumber}` : ''}${input.source === 'qbo' ? ' (from QuickBooks)' : input.source === 'stripe' ? ' (paid online)' : ''}`,
       actorUserId: input.actorUserId,
     });
   }

@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Circle, ExternalLink, FileText, ListChecks, Plus, Receipt, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Circle, Copy, ExternalLink, FileText, ListChecks, Plus, Receipt, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { MILESTONE_STATUS_LABELS, type MilestoneStatus } from '@shared/money';
 import { PLAN_TIERS } from '@shared/service';
 import { Chip, longDay, MILESTONE_TONE, nativeSelect, shortDay, todayYmd, useAct, usd } from '../money/common';
+import { BillingCard, useCopy } from '../money/billing';
 
 // ---------- Invoices (MNY-010..025) ----------
 
@@ -27,9 +28,10 @@ interface Milestone {
   invoiceNumber: string | null; invoiceUrl: string | null; invoicedAt: string | null; paidAt: string | null; paidCents: number | null; paidSource: string | null; paymentRef: string | null;
   reminders: Array<{ level: number; status: string; detail: string | null }>;
 }
+interface IssuedInvoice { id: string; number: string; status: string; balanceCents: number; pendingCents: number; sendState: string; sendDetail: string | null; payUrl: string }
 interface InvoicesView {
   schedule: { terms: string; termsName: string; totalCents: number; totalSource: string; acceptedOn: string | null } | null;
-  milestones: Milestone[]; checks: Record<string, Check[]>;
+  milestones: Milestone[]; checks: Record<string, Check[]>; protechInvoices?: Record<string, IssuedInvoice>;
   sources: { proposalCents: number | null; proposalNames: string[]; proposalHasSchedule: boolean; dtoolsCents: number | null };
   permissions: { finances: boolean; approve: boolean };
 }
@@ -44,6 +46,7 @@ export function InvoicesTab({ jobId }: { jobId: string }) {
   const invoiced = data.milestones.filter((m) => m.invoicedAt).reduce((t, m) => t + m.amountCents, 0);
   return (
     <div className="space-y-4" data-testid="tab-invoices">
+      <BillingCard jobId={jobId} />
       {!data.schedule || setup ? (
         <ScheduleSetup jobId={jobId} view={data} onDone={() => setSetup(false)} />
       ) : (
@@ -57,8 +60,8 @@ export function InvoicesTab({ jobId }: { jobId: string }) {
           </CardContent>
         </Card>
       )}
-      {data.schedule && !setup && data.milestones.map((m) => <MilestoneCard key={m.id} jobId={jobId} m={m} checks={data.checks[m.id]} approve={data.permissions.approve} />)}
-      <p className="text-xs text-muted-foreground">D-Tools or QuickBooks still makes and sends the invoice. Record its number here once Ben has approved it; payments come in from QuickBooks when it is connected.</p>
+      {data.schedule && !setup && data.milestones.map((m) => <MilestoneCard key={m.id} jobId={jobId} m={m} checks={data.checks[m.id]} approve={data.permissions.approve} issued={data.protechInvoices?.[m.id] ?? null} />)}
+      <p className="text-xs text-muted-foreground">ProTech OS issues each milestone’s invoice (INV-…) with a pay link for the client, card or bank. An invoice already sent from D-Tools or QuickBooks can still be recorded by its number.</p>
     </div>
   );
 }
@@ -103,8 +106,9 @@ function ScheduleSetup({ jobId, view, onDone }: { jobId: string; view: InvoicesV
   );
 }
 
-function MilestoneCard({ jobId, m, checks, approve }: { jobId: string; m: Milestone; checks?: Check[]; approve: boolean }) {
+function MilestoneCard({ jobId, m, checks, approve, issued }: { jobId: string; m: Milestone; checks?: Check[]; approve: boolean; issued: IssuedInvoice | null }) {
   const act = useAct();
+  const copy = useCopy();
   const [dialog, setDialog] = useState<null | 'invoiced' | 'paid' | 'edit'>(null);
   const failed = (checks ?? []).filter((c) => !c.ok);
   return (
@@ -132,13 +136,20 @@ function MilestoneCard({ jobId, m, checks, approve }: { jobId: string; m: Milest
           </ul>
         )}
         {m.approvalStatus === 'pending' && <div className="text-xs text-amber-700 dark:text-amber-400" data-testid={`text-approval-${m.seq}`}>Waiting for Ben’s approval.</div>}
-        {m.approvalStatus === 'approved' && !m.invoicedAt && <div className="text-xs text-green-700 dark:text-green-400" data-testid={`text-approval-${m.seq}`}>Approved by Ben: send it from D-Tools or QuickBooks, then record the number.</div>}
+        {m.approvalStatus === 'approved' && !m.invoicedAt && <div className="text-xs text-green-700 dark:text-green-400" data-testid={`text-approval-${m.seq}`}>{issued ? 'Approved by Ben.' : 'Approved by Ben: issue the invoice here, or record the number of one sent from D-Tools or QuickBooks.'}</div>}
         {m.approvalStatus === 'declined' && <div className="text-xs text-red-700 dark:text-red-400">Sent back{m.approvalNote ? `: ${m.approvalNote}` : ''}.</div>}
         {m.invoicedAt && (
           <div className="text-xs text-muted-foreground">
             Invoice <span className="font-medium text-foreground" data-testid={`text-invoice-number-${m.seq}`}>{m.invoiceNumber}</span>
             {m.invoiceUrl && <a href={m.invoiceUrl} target="_blank" rel="noreferrer" className="ml-1 inline-flex items-center gap-0.5 text-primary hover:underline">open <ExternalLink className="size-3" /></a>}
             {m.paidAt ? ` · paid ${longDay(m.paidAt)}${m.paidSource === 'qbo' ? ' (QuickBooks)' : ''}${m.paymentRef ? ` · ${m.paymentRef}` : ''}` : ''}
+          </div>
+        )}
+        {issued && (
+          <div className="flex flex-wrap items-center gap-2 text-xs" data-testid={`text-protech-invoice-${m.seq}`}>
+            <Link href={`/invoices/${issued.id}`} className="font-medium text-primary hover:underline">Invoice {issued.number}</Link>
+            <span className="text-muted-foreground">{issued.status === 'paid' ? 'paid' : `${usd(issued.balanceCents)} open`}{issued.pendingCents > 0 ? ` · ${usd(issued.pendingCents)} clearing` : ''}{issued.sendState === 'held' ? ` · not emailed${issued.sendDetail ? `: ${issued.sendDetail}` : ''}` : issued.sendState === 'awaiting_approval' ? ' · waiting for Ben to send' : issued.sendState === 'sent' ? ' · sent' : ''}</span>
+            {issued.status !== 'paid' && issued.status !== 'void' && <button type="button" className="inline-flex min-h-8 items-center gap-1 text-primary hover:underline" onClick={() => void copy(issued.payUrl)}><Copy className="size-3" /> pay link</button>}
           </div>
         )}
         {m.reminders.length > 0 && (
@@ -156,7 +167,8 @@ function MilestoneCard({ jobId, m, checks, approve }: { jobId: string; m: Milest
               <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/money/milestones/${m.id}/decide`, { decision: 'decline', note: window.prompt('Why send it back?') ?? undefined }), 'Sent back')}>Send back</Button>
             </>
           )}
-          {!m.invoicedAt && (m.approvalStatus === 'approved' || approve) && <Button size="sm" variant="outline" onClick={() => setDialog('invoiced')} data-testid={`button-record-invoice-${m.seq}`}><Receipt /> Record invoice</Button>}
+          {!issued && !m.invoicedAt && !m.paidAt && <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/money/milestones/${m.id}/issue`), 'Invoice issued')} data-testid={`button-issue-invoice-${m.seq}`}><FileText /> Issue invoice now</Button>}
+          {!issued && !m.invoicedAt && (m.approvalStatus === 'approved' || approve) && <Button size="sm" variant="outline" onClick={() => setDialog('invoiced')} data-testid={`button-record-invoice-${m.seq}`}><Receipt /> Record a D-Tools invoice</Button>}
           {!m.paidAt && <Button size="sm" variant="outline" onClick={() => setDialog('paid')} data-testid={`button-mark-paid-${m.seq}`}>Mark paid</Button>}
           {!m.invoicedAt && <Button size="sm" variant="ghost" onClick={() => setDialog('edit')} data-testid={`button-edit-milestone-${m.seq}`}>Change date or amount</Button>}
           {m.paidAt && approve && <Button size="sm" variant="ghost" onClick={() => act(() => del(`/api/money/milestones/${m.id}/paid`), 'Payment undone')}>Undo payment</Button>}

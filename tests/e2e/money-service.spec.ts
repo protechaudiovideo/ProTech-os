@@ -46,7 +46,7 @@ test('an admin sets up the job’s invoices; the pre-send check catches a missin
   await expect(page.getByTestId('text-page-title')).toHaveText('Invoices');
   await expect(page.getByTestId('table-invoice-jobs')).toContainText('Theater');
   await expect(page.getByTestId('text-qbo-state')).toContainText('Off — add QBO_CLIENT_ID');
-  await expect(page.getByTestId('text-stripe')).toContainText('prepared only');
+  await expect(page.getByTestId('text-stripe')).toContainText('Test mode'); // the e2e server runs a fake Stripe (PAYMENTS_FAKE_STRIPE)
   await noSideScroll(page);
 });
 

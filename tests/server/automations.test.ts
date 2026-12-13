@@ -147,7 +147,7 @@ describe('AUT-010..016 proposal accepted → job set up', () => {
     for (const u of [ben, mike]) {
       const n = await notesFor(u.id, 'automation_proposal_accepted');
       expect(n).toHaveLength(1);
-      expect(n[0]!.body).toMatch(/deposit invoice sent to Ben for approval/);
+      expect(n[0]!.body).toMatch(/deposit invoice (sent to Ben for approval|already waiting for Ben)/);
       expect(n[0]!.body).not.toMatch(/\$/);
     }
     expect(await notesFor(jules.id, 'automation_proposal_accepted')).toHaveLength(0);

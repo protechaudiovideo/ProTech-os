@@ -79,8 +79,18 @@ const schema = z.object({
   /** Where Intuit sends the admin back after connecting; defaults to APP_URL + /api/money/qbo/callback. */
   QBO_REDIRECT_URI: z.string().url().optional(),
   QBO_ENVIRONMENT: z.enum(['production', 'sandbox']).default('production'),
-  /** Stripe: service-plan billing is prepared only; nothing is charged even with a key (plan 5.7). */
+  /** Stripe (docs/features/payments.md): client invoice payments by card and bank (ACH). Test keys (sk_test_/pk_test_)
+   *  work as they are; live keys (sk_live_/pk_live_) are refused until an admin switches "Live payments" on and
+   *  OUTBOUND_ENABLED=true. Service-plan billing is still prepared only. */
   STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_PUBLISHABLE_KEY: z.string().optional(),
+  /** Signing secret of the Stripe webhook endpoint /api/webhooks/stripe (whsec_…). Events without a valid signature are refused. */
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  /** Fieldline's older test-only key names; used when the STRIPE_* keys above are not set. */
+  STRIPE_TEST_SECRET_KEY: z.string().optional(),
+  STRIPE_TEST_PUBLISHABLE_KEY: z.string().optional(),
+  /** Tests and local runs only (ignored in production): a fake Stripe inside the server, so pay pages work with no network. */
+  PAYMENTS_FAKE_STRIPE: z.enum(['1', '0', '']).optional(),
   /** UniFi Site Manager API key (read-only device health on client sites). */
   UNIFI_SITE_MANAGER_API_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),

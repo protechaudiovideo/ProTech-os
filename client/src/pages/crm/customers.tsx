@@ -23,6 +23,8 @@ import {
   type Contact, type Customer, type CustomerRow, type Lead, type Paged, type Project, type Property, type Stage, type TimelineItem,
 } from './common';
 import { LeadDialog, NewLeadDialog } from './pipeline';
+import { BillingCard } from '../money/billing';
+import { useSeesFinances } from '../money/common';
 import {
   DocumentsTab, HUB_TABS, HubNav, hubTabs, JobsTab, MessagesTab, ProposalsTab, QuickActions, ServiceTab, type HubCounts, type HubTab,
 } from './customer-hub';
@@ -224,6 +226,8 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const [, navigate] = useLocation();
   const intakeEdit = ['edit', 'manage'].includes((user?.access as Record<string, string> | undefined)?.intake ?? 'none');
   const { data: hub } = useQuery<HubCounts>({ queryKey: [`/api/crm/customers/${id}/hub`] });
+  // Invoices, payments and balance (docs/features/payments.md PAY-061): admins and Account Balances users only.
+  const finances = useSeesFinances();
   // ?tab=jobs etc. opens a tab directly.
   const [tab, setTabState] = useState<HubTab>(() => {
     const t = new URLSearchParams(window.location.search).get('tab') as HubTab | null;
@@ -311,6 +315,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                   ))}
                 </CardContent>
               </Card>
+              {finances && <BillingCard customerId={id} />}
             </div>
             <div className="space-y-4">
               <Card>
