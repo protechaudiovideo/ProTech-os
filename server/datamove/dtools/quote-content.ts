@@ -11,7 +11,7 @@ import { formatDToolsScope } from '@shared/projects/dtools-scope-format';
 import type { DtLineItem, DtQuote } from './shapes';
 
 export type ImportedLine = QuoteLine & { dtoolsCatalogId?: string | null };
-export type ImportedQuoteStatus = 'presented' | 'accepted' | 'declined';
+export type ImportedQuoteStatus = 'open' | 'presented' | 'accepted' | 'declined';
 
 export interface BuiltQuote {
   content: QuoteContent & { lines: ImportedLine[] };
@@ -42,6 +42,9 @@ export function importedQuoteStatus(q: Pick<DtQuote, 'state' | 'systemState' | '
   const s = `${q.state ?? ''} ${q.systemState ?? ''}`.toLowerCase();
   if (/declin|reject|lost|cancel|void/.test(s)) return 'declined';
   if (q.acceptedDate || /accept|won|approved|signed/.test(s)) return 'accepted';
+  // D-Tools: state "Sent" / system "Presented" went to the client; "Draft" and "In Progress" (system "Open") never did.
+  if (/sent|present/.test(s)) return 'presented';
+  if (/draft|in progress|open/.test(s)) return 'open';
   return 'presented';
 }
 
@@ -138,7 +141,7 @@ function scheduleFrom(q: DtQuote, notes: string[]): Milestone[] {
  * discountId points at the quote's discount list, and items inside a package that ignores its items' labor carry none.
  */
 /** Bumped when the rebuild changes, so the next import reads every quote built by an older version again. */
-export const QUOTE_BUILDER_VERSION = 7;
+export const QUOTE_BUILDER_VERSION = 8;
 
 export interface QuoteReading {
   options: 'selected' | 'excluded';

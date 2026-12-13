@@ -52,16 +52,19 @@ export const LIMITS = {
   urlMax: 2_000,
 } as const;
 
-export const OPPORTUNITY_STAGES = ['new', 'discovery', 'estimating', 'proposal', 'on_hold', 'won', 'lost'] as const;
+// D-Tools' own opportunity stages (Ben, Dec 13: "as close to my D-Tools experience as possible"): Quoting,
+// Proposals Sent, Revisions, On Hold, Won, Lost. The stored keys stay the same; only the names follow D-Tools.
+export const OPPORTUNITY_STAGES = ['new', 'discovery', 'estimating', 'proposal', 'revisions', 'on_hold', 'won', 'lost'] as const;
 export type OpportunityStage = (typeof OPPORTUNITY_STAGES)[number];
-export const OPEN_STAGES: readonly OpportunityStage[] = ['new', 'discovery', 'estimating', 'proposal', 'on_hold'];
-export const ACTIVE_STAGES: readonly OpportunityStage[] = ['new', 'discovery', 'estimating', 'proposal'];
+export const OPEN_STAGES: readonly OpportunityStage[] = ['new', 'discovery', 'estimating', 'proposal', 'revisions', 'on_hold'];
+export const ACTIVE_STAGES: readonly OpportunityStage[] = ['new', 'discovery', 'estimating', 'proposal', 'revisions'];
 export const STAGE_LABELS: Record<OpportunityStage, string> = {
   new: 'New lead',
   discovery: 'Discovery',
-  estimating: 'Estimating',
-  proposal: 'Proposal',
-  on_hold: 'On hold',
+  estimating: 'Quoting',
+  proposal: 'Proposals Sent',
+  revisions: 'Revisions',
+  on_hold: 'On Hold',
   won: 'Won',
   lost: 'Lost',
 };
@@ -69,7 +72,8 @@ export const STAGE_LABELS: Record<OpportunityStage, string> = {
 export const QUOTE_STATUSES = ['open', 'presented', 'accepted', 'declined'] as const;
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
 export const QUOTE_STATUS_LABELS: Record<QuoteStatus, string> = {
-  open: 'Open',
+  // D-Tools' words: a quote that was never sent is a Draft (D-Tools also calls a sent one "Presented").
+  open: 'Draft',
   presented: 'Presented',
   accepted: 'Accepted',
   declined: 'Declined',

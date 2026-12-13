@@ -450,15 +450,20 @@ async function equipmentStep(ctx: StepCtx): Promise<StepResult> {
 // opportunities → Proposals opportunities
 // ---------------------------------------------------------------------------------------------------------------
 
-/** D-Tools stage words → a Proposals stage. The D-Tools words are kept in the notes. */
+/** Raised when the stage mapping changes, so the next import re-sorts opportunities D-Tools has not touched. */
+export const OPPORTUNITY_STAGES_VERSION = 2;
+
+/** D-Tools stage words → a Proposals stage (named as in D-Tools: Quoting, Proposals Sent, Revisions, On Hold, Won,
+ * Lost). The D-Tools words are kept in the notes. */
 export function opportunityStage(o: Pick<DtOpportunity, 'stage' | 'stageGroup' | 'systemState' | 'isArchived' | 'actualCloseDate'>): OpportunityStage {
   const s = `${o.stageGroup ?? ''} ${o.stage ?? ''} ${o.systemState ?? ''}`.toLowerCase();
   if (/\blost\b|declin|dead|cancel|no go|reject/.test(s)) return 'lost';
   if (/\bwon\b|closed won|contract|converted|\bproject\b/.test(s)) return 'won';
   if (o.isArchived) return 'lost';
   if (/hold|pause|waiting/.test(s)) return 'on_hold';
-  if (/proposal|quote|present|sent|negotiat|pending/.test(s)) return 'proposal';
-  if (/estimat|design|scope|pricing/.test(s)) return 'estimating';
+  if (/revis/.test(s)) return 'revisions';
+  if (/proposal|quote\b|present|sent|negotiat|pending/.test(s)) return 'proposal';
+  if (/quoting|estimat|design|scope|pricing/.test(s)) return 'estimating';
   if (/discover|consult|qualif|site|walk|meeting|contact/.test(s)) return 'discovery';
   return 'new';
 }
@@ -531,7 +536,8 @@ async function opportunitiesStep(ctx: StepCtx): Promise<StepResult> {
     const label = [o.number, o.name, o.clientName ? `for ${o.clientName}` : ''].filter(Boolean).join(' ');
     const record = await getRecord(ctx.db, 'opportunity', o.id);
     const modified = when(o.modifiedDate);
-    if (record?.localId && record.status !== 'needs_review' && record.dtoolsModifiedAt && modified && record.dtoolsModifiedAt >= modified) {
+    const mappedBy = (record?.raw as { protechStages?: number } | null | undefined)?.protechStages ?? 1;
+    if (record?.localId && record.status !== 'needs_review' && mappedBy === OPPORTUNITY_STAGES_VERSION && record.dtoolsModifiedAt && modified && record.dtoolsModifiedAt >= modified) {
       ctx.bump('skipped'); // unchanged in D-Tools since the last run
       return;
     }
@@ -579,7 +585,7 @@ async function opportunitiesStep(ctx: StepCtx): Promise<StepResult> {
       return localId;
     });
     ctx.bump(existing ? 'updated' : 'created');
-    await putRecord(ctx, 'opportunity', o.id, { label, status: existing ? 'updated' : 'created', localId: out.selectedId ?? localId, localRev: String(out.revision), raw: o, modifiedAt: modified, note: null, review: null });
+    await putRecord(ctx, 'opportunity', o.id, { label, status: existing ? 'updated' : 'created', localId: out.selectedId ?? localId, localRev: String(out.revision), raw: { ...o, protechStages: OPPORTUNITY_STAGES_VERSION }, modifiedAt: modified, note: null, review: null });
   });
 }
 

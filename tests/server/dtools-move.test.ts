@@ -319,7 +319,10 @@ describe('DTM-020 quote content (pure)', () => {
   it('maps quote states and reports a total that does not match D-Tools', () => {
     expect(importedQuoteStatus({ state: 'Accepted', systemState: null, acceptedDate: null })).toBe('accepted');
     expect(importedQuoteStatus({ state: 'Declined', systemState: null, acceptedDate: null })).toBe('declined');
-    expect(importedQuoteStatus({ state: 'Draft', systemState: null, acceptedDate: null })).toBe('presented');
+    // D-Tools' own words (read from the real account, Dec 13): Draft and In Progress (system "Open") were never sent.
+    expect(importedQuoteStatus({ state: 'Draft', systemState: 'Open', acceptedDate: null })).toBe('open');
+    expect(importedQuoteStatus({ state: 'In Progress', systemState: 'Open', acceptedDate: null })).toBe('open');
+    expect(importedQuoteStatus({ state: 'Sent', systemState: 'Presented', acceptedDate: null })).toBe('presented');
     const off = buildImportedQuote(quoteDetail.parse({ ...(F.quoteDetails['q-won'] as object), price: 9999 }), { opportunityName: 'x' });
     expect(off.notes.join(' ')).toMatch(/D-Tools total \$9,999.00, rebuilt here \$2,424.00/);
     expect(off.notes.join(' ')).toMatch(/equipment \$2,299.00, labor \$125.00 for 1 h/);
@@ -397,6 +400,10 @@ describe('DTM-020 quote content (pure)', () => {
     const s = (stage: string, extra: object = {}) => opportunityStage({ stage, stageGroup: null, systemState: null, isArchived: false, actualCloseDate: null, ...extra });
     expect([s('Won'), s('Lost'), s('On hold'), s('Proposal sent'), s('Design'), s('Site visit'), s('New'), s('New', { isArchived: true })])
       .toEqual(['won', 'lost', 'on_hold', 'proposal', 'estimating', 'discovery', 'new', 'lost']);
+    // Ben's D-Tools stages: Quoting (group In Progress), Proposals Sent, Revisions, On Hold, Won, Lost.
+    expect([s('Quoting', { stageGroup: 'In Progress', systemState: 'Open' }), s('Proposals Sent', { systemState: 'Open' }), s('Revisions', { systemState: 'Open' }),
+      s('On Hold', { systemState: 'On Hold' }), s('Won', { stageGroup: 'Completed', systemState: 'Won' }), s('Lost', { stageGroup: 'Completed', systemState: 'Lost' })])
+      .toEqual(['estimating', 'proposal', 'revisions', 'on_hold', 'won', 'lost']);
   });
 });
 

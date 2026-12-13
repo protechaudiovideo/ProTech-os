@@ -5,7 +5,7 @@
 import type { Db } from '../../db';
 import { dtools, dtoolsConfigured } from '../../integrations/dtools';
 import { sql } from 'drizzle-orm';
-import { latestRun, needsReview, startMove, tickWithLease } from './move';
+import { latestRun, needsReview, OPPORTUNITY_STAGES_VERSION, startMove, tickWithLease } from './move';
 import { isDToolsCutOver } from './cutover';
 import { buildImportedQuote, describeReading, QUOTE_BUILDER_VERSION, QUOTE_READINGS } from './quote-content';
 import { quoteDetail } from './shapes';
@@ -90,11 +90,12 @@ export async function refreshStaleQuotes(db: Db, opts: { budgetMs?: number; log?
   const last = await latestRun(db, 'import');
   if (!last) return 'skipped';
   const stale = await db.execute<{ n: number }>(sql`select count(*)::int as n from datamove.dtools_records
-    where kind = 'quote' and coalesce((raw->>'builder')::int, 1) <> ${QUOTE_BUILDER_VERSION}`);
+    where (kind = 'quote' and coalesce((raw->>'builder')::int, 1) <> ${QUOTE_BUILDER_VERSION})
+       or (kind = 'opportunity' and local_id is not null and coalesce((raw->>'protechStages')::int, 1) <> ${OPPORTUNITY_STAGES_VERSION})`);
   const n = Number(stale.rows[0]?.n ?? 0);
   if (!n && last.status !== 'running') return 'up to date';
   if (last.status !== 'running') {
-    log(`${n} quote(s) were built by an older rebuild; importing again (read-only on D-Tools).`);
+    log(`${n} quote(s) or opportunit(ies) were read by an older import; importing again (read-only on D-Tools).`);
     await startMove(db, 'import', { id: null, name: 'Preview build' });
   } else log('carrying on the running import.');
   const end = Date.now() + (opts.budgetMs ?? 15 * 60_000);

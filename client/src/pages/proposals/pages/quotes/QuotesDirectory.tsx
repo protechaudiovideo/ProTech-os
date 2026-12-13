@@ -9,7 +9,7 @@ import { formatCents } from '@shared/proposals/money';
 import { QuoteStatusBadge } from '../../components/StatusBadges';
 import { Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, PageHeader, Segmented, Select } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
-import { isQuoteExpired, quoteTotal } from '../../lib/metrics';
+import { isQuoteExpired, latestVersions, presentedAwaiting, quoteTotal, versionKey } from '../../lib/metrics';
 import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
 
 type Filter = 'all' | QuoteStatus;
@@ -23,6 +23,9 @@ export default function QuotesDirectory() {
   const [filter, setFilter] = useState<Filter>((QUOTE_STATUSES as readonly string[]).includes(initial ?? '') ? (initial as QuoteStatus) : 'all');
   const [sort, setSort] = useState<Sort>('newest');
   const [q, setQ] = useState('');
+  // Like D-Tools: one row per proposal (its latest version) unless older versions are asked for.
+  const [allVersions, setAllVersions] = useState(false);
+  const waitingOnly = params.get('waiting') === '1';
   const creating = params.get('new') === '1';
   const [forCustomer, setForCustomer] = useState(params.get('customer') === '1');
   const setCreating = (open: boolean) => {
@@ -39,8 +42,11 @@ export default function QuotesDirectory() {
       }),
     [ws, idx],
   );
+  const latest = useMemo(() => latestVersions(ws.quotes), [ws]);
+  const waiting = useMemo(() => new Set(presentedAwaiting(ws).list.map((x) => x.id)), [ws]);
+  const shownRows = rows.filter((r) => (waitingOnly ? waiting.has(r.quote.id) : allVersions || r.quote.version === latest.get(versionKey(r.quote))));
   const needle = q.trim().toLowerCase();
-  const list = rows
+  const list = shownRows
     .filter((r) => filter === 'all' || r.quote.status === filter)
     .filter((r) => !needle || [r.quote.title, r.quote.number, r.client?.name ?? ''].some((f) => f.toLowerCase().includes(needle)))
     .sort((a, b) => {
@@ -48,7 +54,7 @@ export default function QuotesDirectory() {
       if (sort === 'expiry') return (a.quote.expiresOn || '9999').localeCompare(b.quote.expiresOn || '9999');
       return b.quote.createdAt.localeCompare(a.quote.createdAt);
     });
-  const count = (f: Filter) => rows.filter((r) => f === 'all' || r.quote.status === f).length;
+  const count = (f: Filter) => shownRows.filter((r) => f === 'all' || r.quote.status === f).length;
   const shownValue = list.reduce((a, r) => a + r.total, 0);
 
   return (
@@ -75,6 +81,16 @@ export default function QuotesDirectory() {
           options={[{ id: 'all' as Filter, label: `All (${count('all')})` }, ...QUOTE_STATUSES.map((s) => ({ id: s as Filter, label: `${QUOTE_STATUS_LABELS[s]} (${count(s)})` }))]}
         />
         <div className="row">
+          {waitingOnly ? (
+            <Button onClick={() => { params.delete('waiting'); setParams(params, { replace: true }); }} data-testid="button-show-all-proposals">
+              Waiting on the client only · show all
+            </Button>
+          ) : (
+            <label className="row small" style={{ gap: 6 }}>
+              <input type="checkbox" checked={allVersions} onChange={(e) => setAllVersions(e.target.checked)} data-testid="checkbox-all-versions" />
+              Older versions too
+            </label>
+          )}
           <div className="input-affix" style={{ minWidth: 240 }}>
             <Search size={15} className="affix" aria-hidden />
             <Input aria-label="Search proposals" placeholder="Title, number or client" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -165,7 +181,7 @@ function NewProposalDialog({ onClose }: { onClose: () => void }) {
       open
       onOpenChange={(o) => !o && onClose()}
       title="New proposal"
-      description="Creates an Open draft. Opportunities in New lead or Discovery move to Estimating."
+      description="Creates a Draft. Opportunities in New lead or Discovery move to Quoting."
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>

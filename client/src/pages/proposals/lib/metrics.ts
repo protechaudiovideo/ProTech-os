@@ -1,5 +1,5 @@
 import { calculateQuote } from '@shared/proposals/calc';
-import { ACTIVE_STAGES, OPPORTUNITY_STAGES, type OpportunityStage } from '@shared/proposals/constants';
+import { ACTIVE_STAGES, OPEN_STAGES, OPPORTUNITY_STAGES, type OpportunityStage } from '@shared/proposals/constants';
 import { compareDateOnly } from '@shared/proposals/dates';
 import type { Project, Quote, Task, Workspace } from '@shared/proposals/schemas';
 
@@ -27,8 +27,23 @@ export function pipeline(ws: Workspace) {
   return { activeCount: active.length, activeBudgetCents: active.reduce((a, o) => a + o.budgetCents, 0), byStage };
 }
 
+/** One proposal's versions share its number (Q-77 v1…v7, as in D-Tools). */
+export const versionKey = (q: Pick<Quote, 'opportunityId' | 'number'>) => `${q.opportunityId}|${q.number}`;
+export function latestVersions(quotes: readonly Quote[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const q of quotes) m.set(versionKey(q), Math.max(m.get(versionKey(q)) ?? 0, q.version));
+  return m;
+}
+
+/**
+ * Presented proposals still waiting on the client, counted the way D-Tools does: only the latest version of each
+ * proposal, and only while the opportunity is open (a Sent quote on a Won or Lost opportunity, or an
+ * older version that was replaced, is not waiting on anyone).
+ */
 export function presentedAwaiting(ws: Workspace) {
-  const list = ws.quotes.filter((q) => q.status === 'presented');
+  const open = new Set(ws.opportunities.filter((o) => (OPEN_STAGES as readonly string[]).includes(o.stage)).map((o) => o.id));
+  const latest = latestVersions(ws.quotes);
+  const list = ws.quotes.filter((q) => q.status === 'presented' && open.has(q.opportunityId) && q.version === latest.get(versionKey(q)));
   return { count: list.length, valueCents: list.reduce((a, q) => a + quoteTotal(q), 0), list };
 }
 

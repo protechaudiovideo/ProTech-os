@@ -64,7 +64,7 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
     await page.getByLabel('Opportunity name').fill(`E2E TEST opportunity ${run}`);
     await page.getByLabel('Budget (USD, optional)').fill('12,500');
     await page.getByRole('button', { name: 'Create opportunity' }).click();
-    await expect(page.getByRole('dialog').getByText('Proposals').first()).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('Proposals', { exact: true }).first()).toBeVisible();
     const w = (await api(page, '/api/workspace')).body;
     ids.opportunity = w.opportunities.find((o: { name: string }) => o.name === `E2E TEST opportunity ${run}`).id;
     expect(ids.opportunity).toBeTruthy();
@@ -410,7 +410,7 @@ test('FLD-021: proposal directory: search, expired highlight, sort, status filte
   const status = page.getByRole('group', { name: 'Status filter' });
   await status.getByRole('button', { name: /^Presented/ }).click();
   await expect(page.getByText('No proposals match')).toBeVisible();
-  await status.getByRole('button', { name: /^Open/ }).click();
+  await status.getByRole('button', { name: /^Draft/ }).click();
   await expect(rows).toHaveCount(2);
 
   await page.getByRole('button', { name: 'New proposal' }).first().click();

@@ -77,7 +77,7 @@ export default function Opportunities() {
             onChange={setFilter}
             options={[
               { id: 'active', label: `Active (${counts('active')})` },
-              { id: 'on_hold', label: `On hold (${counts('on_hold')})` },
+              { id: 'on_hold', label: `On Hold (${counts('on_hold')})` },
               { id: 'won', label: `Won (${counts('won')})` },
               { id: 'lost', label: `Lost (${counts('lost')})` },
               { id: 'all', label: `All (${counts('all')})` },
@@ -351,7 +351,7 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
       open={open}
       onOpenChange={onOpenChange}
       title="New opportunity"
-      description="Starts as a New lead. Creating a proposal moves it to Estimating."
+      description="Starts as a New lead. Creating a proposal moves it to Quoting."
       footer={
         <>
           <Button onClick={() => onOpenChange(false)}>Cancel</Button>

@@ -91,7 +91,7 @@ export default function Overview() {
             </span>
           </div>
         </Link>
-        <Link to="/quotes?status=presented" className="card kpi">
+        <Link to="/quotes?status=presented&waiting=1" className="card kpi">
           <div className="stat">
             <span className="stat-label">Awaiting decision</span>
             <span className="stat-value">{formatCents(waiting.valueCents, { whole: true })}</span>
@@ -127,7 +127,7 @@ export default function Overview() {
           </div>
           <ArrowRight aria-hidden />
         </Link>
-        <Link className={`card action-card ${waiting.count ? '' : 'is-empty'}`} to="/quotes?status=presented">
+        <Link className={`card action-card ${waiting.count ? '' : 'is-empty'}`} to="/quotes?status=presented&waiting=1">
           <Hourglass aria-hidden />
           <div className="grow">
             <div className="eyebrow">Review waiting proposals</div>
