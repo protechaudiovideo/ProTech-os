@@ -41,6 +41,9 @@ if (usesRehearsalDatabase()) {
     await refreshStaleQuotes(db).catch((err: unknown) => console.error(`D-Tools quote check: import stopped (${err instanceof Error ? err.message : String(err)})`));
     await logDToolsQuoteCheck(db).catch((err: unknown) => console.error(`D-Tools quote check: stopped (${err instanceof Error ? err.message : String(err)})`));
     await logDToolsStatusTally(db).catch((err: unknown) => console.error(`D-Tools statuses: stopped (${err instanceof Error ? err.message : String(err)})`));
+    // CompanyCam: counts only (projects, photos, matched / unmatched), when a CompanyCam token is set here. Read-only.
+    const { logCompanyCamCheck } = await import('../server/datamove/companycam/build-check');
+    await logCompanyCamCheck(db).catch((err: unknown) => console.error(`CompanyCam check: stopped (${err instanceof Error ? err.message : String(err)})`));
   } catch (err) {
     console.error(`Rehearsal copy: stopped (${err instanceof Error ? err.message : String(err)}); Admin → Data move can carry on.`);
   }

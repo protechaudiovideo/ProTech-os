@@ -93,6 +93,13 @@ const schema = z.object({
   PAYMENTS_FAKE_STRIPE: z.enum(['1', '0', '']).optional(),
   /** UniFi Site Manager API key (read-only device health on client sites). */
   UNIFI_SITE_MANAGER_API_KEY: z.string().optional(),
+  // CompanyCam move (docs/features/companycam-move.md). The token is normally pasted on Admin → Integrations (sealed);
+  // this setting wins when both are set. Read-only use: CompanyCam is never written to.
+  COMPANYCAM_ACCESS_TOKEN: z.string().optional(),
+  /** Another CompanyCam API address (tests); defaults to https://api.companycam.com/v2. */
+  COMPANYCAM_API_BASE: z.string().optional(),
+  /** Tests and local runs only (ignored in production): an in-process fake CompanyCam. */
+  COMPANYCAM_FAKE: z.enum(['1', '0', '']).optional(),
   VAPID_SUBJECT: z.string().default('mailto:admin@protechaudiovideo.com'),
   /** Turns on sends to outside services (push). Off unless Ben switches it on (plan §1). */
   OUTBOUND_ENABLED: z.enum(['true', 'false']).default('false'),
