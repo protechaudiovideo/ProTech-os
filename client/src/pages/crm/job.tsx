@@ -6,7 +6,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, CircleAlert, ClipboardList, ExternalLink, Server, Speaker } from 'lucide-react';
+import { CheckCircle2, CircleAlert, ClipboardList, ExternalLink, Server, Speaker, Ticket } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -128,6 +128,9 @@ export function JobHubPage({ id }: { id: string }) {
               <Button variant="outline" asChild><Link href={`/calculator?job=${id}`} data-testid="link-design-speakers"><Speaker /> Design speakers</Link></Button>
             )}
             {photoAccess.take && <CameraButton target={{ jobId: id, customerId: p.customerId ?? null, label: p.name }} onAdded={() => setTab('photos')} />}
+            {['edit', 'manage'].includes(access?.parkingtickets ?? 'none') && (
+              <Button variant="outline" asChild><Link href={`/parking-tickets/new?jobId=${id}`} data-testid="link-job-parking-ticket"><Ticket /> Parking ticket</Link></Button>
+            )}
             {life?.permissions.intake && <Button variant="outline" onClick={startIntake} data-testid="button-start-intake"><ClipboardList /> Start site intake</Button>}
           </>
         }

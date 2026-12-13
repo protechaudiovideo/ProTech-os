@@ -68,6 +68,8 @@ const PortalApp = lazy(() => import('@/pages/portal/PortalApp'));
 const PhotosPage = lazy(() => import('@/pages/photos/PhotosPage').then((m) => ({ default: m.PhotosPage })));
 // Files (docs/features/files.md): company folders and a folder for every customer and job.
 const DriveApp = lazy(() => import('@/pages/drive/DriveApp'));
+// Parking tickets (docs/features/parking-tickets.md): photograph, read with Claude, Ben approves, Penny pays.
+const ParkingApp = lazy(() => import('@/pages/parking/ParkingApp'));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
 const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
@@ -192,6 +194,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {crm && (user.access.photos ?? 'none') !== 'none' && <Route path="/photos"><Suspense fallback={loadingProposals}><PhotosPage /></Suspense></Route>}
         <Route path="/m/drive"><Redirect to="/files" /></Route>
         {(user.access.drive ?? 'none') !== 'none' && <Route path="/files/*?"><Suspense fallback={loadingProposals}><DriveApp /></Suspense></Route>}
+        <Route path="/m/parkingtickets"><Redirect to="/parking-tickets" /></Route>
+        {(user.access.parkingtickets ?? 'none') !== 'none' && <Route path="/parking-tickets/*?"><Suspense fallback={loadingProposals}><ParkingApp /></Suspense></Route>}
         <Route path="/m/purchasing"><Redirect to="/purchasing" /></Route>
         {(user.access.purchasing ?? 'none') !== 'none' && <Route path="/purchasing/*?"><Suspense fallback={loadingProposals}><PurchasingApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>

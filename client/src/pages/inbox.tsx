@@ -138,7 +138,14 @@ function InboxCard({ item, canAnswer, focused }: { item: InboxItemView; canAnswe
             <span className="text-muted-foreground">{item.answeredBy ? ` · ${item.answeredBy}` : ''}{item.answeredAt ? ` · ${ago(item.answeredAt)}` : ''}</span>
           </p>
         ) : canAnswer ? (
-          approval ? (
+          approval && item.type === 'parking_ticket' ? (
+            // A parking ticket (docs/features/parking-tickets.md): pay it, dispute it, or don't pay it.
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => answer.mutate({ answer: 'Approve', outcome: 'approved' })} disabled={answer.isPending} data-testid={`button-approve-${item.id}`}><Check /> Approve</Button>
+              <Button size="sm" variant="outline" onClick={() => answer.mutate({ answer: 'Dispute', outcome: 'declined' })} disabled={answer.isPending} data-testid={`button-dispute-${item.id}`}>Dispute</Button>
+              <Button size="sm" variant="outline" onClick={() => answer.mutate({ answer: "Don't pay", outcome: 'declined' })} disabled={answer.isPending} data-testid={`button-decline-${item.id}`}><X /> Don’t pay</Button>
+            </div>
+          ) : approval ? (
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => answer.mutate({ outcome: 'approved' })} disabled={answer.isPending} data-testid={`button-approve-${item.id}`}><Check /> Approve</Button>
               <Button size="sm" variant="outline" onClick={() => answer.mutate({ outcome: 'declined' })} disabled={answer.isPending} data-testid={`button-decline-${item.id}`}><X /> Decline</Button>

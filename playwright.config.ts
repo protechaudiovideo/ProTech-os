@@ -55,6 +55,8 @@ export default defineConfig({
       // CompanyCam move: an in-process fake CompanyCam (server/datamove/companycam/fake.ts); the real one is never called.
       COMPANYCAM_FAKE: '1',
       COMPANYCAM_ACCESS_TOKEN: '',
+      // Parking tickets: a fixed fake reads ticket photos (server/parking/reader.ts); Claude is never called.
+      PARKING_TICKETS_FAKE_READER: '1',
     },
   },
 });

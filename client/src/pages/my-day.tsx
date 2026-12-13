@@ -4,12 +4,13 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, CheckCircle2, Clock, ExternalLink, MapPin, NotebookPen, Phone } from 'lucide-react';
+import { Camera, CheckCircle2, Clock, ExternalLink, MapPin, NotebookPen, Phone, Ticket } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { PageHeader } from '@/components/page-chrome';
+import { useAuth } from '@/hooks/use-auth';
 import { AddChangeDialog, DailyReportForm, errorText, LoginsList, PullList, ReadinessLines, SundriesCard, type Readiness } from './crm/job-lifecycle';
 
 interface DayJob {
@@ -24,10 +25,17 @@ interface MyDay { date: string; jobs: DayJob[]; upcoming: Array<{ id: string; na
 const longDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
 export function MyDayPage() {
+  const { user } = useAuth();
   const { data, isLoading } = useQuery<MyDay>({ queryKey: ['/api/lifecycle/my-day'] });
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="My day" description={data ? longDate(data.date) : 'Today’s job'} />
+      <PageHeader
+        title="My day"
+        description={data ? longDate(data.date) : 'Today’s job'}
+        actions={['edit', 'manage'].includes(user?.access.parkingtickets ?? 'none')
+          ? <Button variant="outline" asChild><Link href="/parking-tickets/new" data-testid="link-myday-parking-ticket"><Ticket /> Parking ticket</Link></Button>
+          : undefined}
+      />
       {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-6">
           {data.jobs.length === 0 && (
