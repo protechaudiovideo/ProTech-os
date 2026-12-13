@@ -22,6 +22,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { ApiError, patch, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '../main';
+import { useTabStrip } from '@/components/page-chrome';
 import { canEdit, CrmNav, day, money, today, useCrmLevel, useDebounced, type CustomerRow, type FollowUp, type Lead, type Paged, type Stage } from './common';
 
 /** The stages shown as their own column by default (plan 5.11); the rest share the "Other stages" column. */
@@ -40,9 +41,11 @@ export function PipelinePage() {
   const [open, setOpen] = useState<Lead | null>(null);
   const { data: stages = [] } = useQuery<Stage[]>({ queryKey: ['/api/crm/stages'] });
   const { data: leads = [], isLoading } = useQuery<Lead[]>({ queryKey: [`/api/crm/leads?status=${status}&owner=${owner}`] });
+  // Phones show one stage at a time (UI-035): the picked stage, which follows a lead you move.
+  const [pick, setPick] = useState('lead');
   const move = useMutation({
     mutationFn: ({ id, stage }: { id: string; stage: string }) => patch(`/api/crm/leads/${id}`, { stage }),
-    onSuccess: () => refreshCrm(qc),
+    onSuccess: (_d, v) => { setPick(v.stage); return refreshCrm(qc); },
     onError: (err) => toast({ title: 'Not moved', description: errorText(err), variant: 'destructive' }),
   });
   const due = today();
@@ -63,6 +66,8 @@ export function PipelinePage() {
         ...stages.filter((t) => PRIMARY_STAGES.includes(t.key)).map((t) => ({ id: t.key, label: t.label, keys: [t.key] })),
         ...(folded.length ? [{ id: 'other', label: 'Other stages', keys: folded }] : []),
       ];
+  const picked = columns.find((c) => c.keys.includes(pick)) ?? columns[0];
+  const strip = useTabStrip(picked?.id);
 
   return (
     <>
@@ -88,13 +93,29 @@ export function PipelinePage() {
         </label>
       </div>
       {!isLoading && leads.length === 0 && <p className="mb-4 text-sm text-muted-foreground">No {status} leads{owner === 'me' ? ' of yours' : ''}.</p>}
-      <div className="flex gap-3 overflow-x-auto pb-4" data-testid="board-pipeline">
+      <div ref={strip.ref} {...strip.attrs} className="tab-strip no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 md:hidden" role="tablist" aria-label="Stage" data-testid="stage-picker">
+        {columns.map((col) => {
+          const n = leads.filter((l) => col.keys.includes(l.stage)).length;
+          const on = col.id === picked?.id;
+          return (
+            <button
+              key={col.id} type="button" role="tab" aria-selected={on}
+              onClick={() => setPick(col.keys[0]!)}
+              className={cn('flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm', on ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-muted-foreground')}
+              data-testid={`button-stage-pick-${col.id}`}
+            >
+              {col.label}<span className={cn('tabular-nums', on ? 'opacity-90' : 'text-xs')}>{n}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex gap-3 overflow-x-auto pb-4 max-md:overflow-visible" data-testid="board-pipeline">
         {columns.map((col) => {
           const inCol = leads.filter((l) => col.keys.includes(l.stage));
           const total = inCol.reduce((n, l) => n + (l.estimatedValueCents ?? 0), 0);
           const other = col.keys.length > 1;
           return (
-            <section key={col.id} className="flex w-64 shrink-0 flex-col rounded-lg bg-muted/50 p-2" data-testid={`column-${col.id}`} aria-label={col.label}>
+            <section key={col.id} className={cn('flex w-64 shrink-0 flex-col rounded-lg bg-muted/50 p-2 max-md:w-full', col.id !== picked?.id && 'max-md:hidden')} data-testid={`column-${col.id}`} aria-label={col.label}>
               <header className="mb-2 px-1">
                 <div className="flex items-center justify-between gap-2 text-sm font-medium">
                   <span>{col.label}{col.optional && <span className="ml-1 text-xs font-normal text-muted-foreground">(optional)</span>}</span>
@@ -104,6 +125,7 @@ export function PipelinePage() {
                 {total > 0 && <div className="text-xs text-muted-foreground">{money(total)}</div>}
               </header>
               <div className="space-y-2">
+                {inCol.length === 0 && <p className="px-1 py-6 text-center text-sm text-muted-foreground md:hidden">No leads at this stage.</p>}
                 {inCol.map((l) => {
                   const late = l.nextFollowUp && l.nextFollowUp < due;
                   const isToday = l.nextFollowUp === due;
@@ -215,7 +237,7 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
             <DialogTitle>New lead{customer ? ` for ${customer.displayName}` : ''}</DialogTitle>
             <DialogDescription>Nothing is sent to the customer.</DialogDescription>
           </DialogHeader>
-          <div className="my-4 grid gap-3 sm:grid-cols-2">
+          <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {error && <p className="text-sm text-destructive sm:col-span-2" data-testid="text-lead-error">{error}</p>}
             {!customer && (
               <div className="space-y-2 sm:col-span-2">
@@ -246,7 +268,7 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
                     </div>
                   )
                 ) : (
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <Input required value={f.newName} onChange={set('newName')} placeholder="Customer name" aria-label="Customer name" className="sm:col-span-2" data-testid="input-lead-customer-name" />
                     <Input type="tel" value={f.newPhone} onChange={(e) => setF({ ...f, newPhone: formatPhoneInput(e.target.value) })} placeholder="Phone" aria-label="Phone" />
                     <Input type="email" value={f.newEmail} onChange={set('newEmail')} placeholder="Email" aria-label="Email" />
@@ -334,7 +356,7 @@ export function LeadDialog({ lead, onClose }: { lead: Lead; onClose: () => void 
           </DialogDescription>
         </DialogHeader>
         {error && <p className="text-sm text-destructive">{error}</p>}
-        <fieldset disabled={!editable} className="grid gap-3 sm:grid-cols-2">
+        <fieldset disabled={!editable} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ld-title">Title</Label><Input id="ld-title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></div>
           <div className="space-y-1.5">
             <Label>Stage</Label>
