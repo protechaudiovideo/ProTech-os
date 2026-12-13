@@ -9,6 +9,7 @@ import { ArrowDownLeft, ArrowUpRight, ExternalLink, FileText, LifeBuoy, Plus, Se
 import { formatPhone } from '@shared/phone';
 import { STAGE_LABELS, type OpportunityStage } from '@shared/proposals/constants';
 import { CHANNEL_LABELS, PRIORITY_LABELS, TICKET_STATUS_LABELS, planTier, type TicketChannel, type TicketPriority, type TicketStatus } from '@shared/service';
+import { TabStripNav } from '@/components/page-chrome';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -50,7 +51,7 @@ export function hubTabs(access: Access, counts: HubCounts['tabs'] | undefined) {
 
 export function HubNav({ tabs, tab, onTab }: { tabs: ReturnType<typeof hubTabs>; tab: HubTab; onTab: (t: HubTab) => void }) {
   return (
-    <nav className="no-scrollbar -mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Customer sections">
+    <TabStripNav activeKey={tab} className="no-scrollbar -mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Customer sections">
       {tabs.filter((t) => t.show).map((t) => (
         <button
           key={t.key}
@@ -62,7 +63,7 @@ export function HubNav({ tabs, tab, onTab }: { tabs: ReturnType<typeof hubTabs>;
           {t.label}{'count' in t && t.count != null ? <span className="ml-1.5 text-xs text-muted-foreground">{t.count}</span> : null}
         </button>
       ))}
-    </nav>
+    </TabStripNav>
   );
 }
 
@@ -182,7 +183,7 @@ export function ProposalsTab({ customerId }: { customerId: string }) {
   if (isLoading || !data) return <Loading />;
   if (!data.opportunities.length && !data.projects.length) return <Empty text="No proposals for this customer yet." testId="text-no-proposals" />;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Card>
         <CardHeader className="pb-3"><CardTitle className="text-base">Opportunities and proposals</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm">
@@ -227,7 +228,7 @@ export function DocumentsTab({ customerId }: { customerId: string }) {
   const { data, isLoading } = useQuery<HubDocuments>({ queryKey: [`/api/crm/customers/${customerId}/documents`] });
   if (isLoading || !data) return <Loading />;
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {data.sign && (
         <Card>
           <CardHeader className="pb-3"><CardTitle className="text-base">Sign documents</CardTitle></CardHeader>
@@ -308,7 +309,7 @@ export function ServiceTab({ customerId, customerName }: { customerId: string; c
   const plans = (p?.plans ?? []).filter((x) => x.customerId === customerId);
   const active = plans.find((x) => x.status === 'active');
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Card className="lg:col-span-2">
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
           <CardTitle className="text-base">Tickets</CardTitle>

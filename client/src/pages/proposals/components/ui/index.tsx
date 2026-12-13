@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { formatCents } from '@shared/proposals/money';
 import { ApiError, errorMessage } from '../../lib/api';
+import { useTabStrip } from '@/components/page-chrome';
 
 export { useToast, ToastProvider } from './Toast';
 
@@ -364,8 +365,10 @@ export function ProductThumb({ src, alt, size = 'm' }: { src?: string; alt: stri
 }
 
 export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs: { id: T; label: ReactNode }[]; value: T; onChange: (t: T) => void; label: string }) {
+  // Phones: the row scrolls sideways with an edge fade and keeps the open tab in view (UI-032).
+  const strip = useTabStrip(value);
   return (
-    <div className="tabs" role="tablist" aria-label={label}>
+    <div ref={strip.ref} {...strip.attrs} className="tabs tab-strip" role="tablist" aria-label={label}>
       {tabs.map((t, i) => (
         <button
           key={t.id}
