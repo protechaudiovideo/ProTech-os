@@ -264,7 +264,10 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
   });
 
   it('FLD-119 offline approval + "Create project" also creates the job and equipment list (once)', async () => {
-    const { customerId, pm } = await setup();
+    const { customerId, pm, ben } = await setup();
+    // With the "proposal accepted" automation on (the default), recording approval already makes the project
+    // (tests/server/automations.test.ts, AUT-010); switched off, the button does it, as here.
+    expect((await ben.put('/api/automations/proposal_accepted').send({ enabled: false })).status).toBe(200);
     const { quoteId } = (await pm.post('/api/proposals/os/proposals').send({ customerId, name: 'Smith theater' })).body;
     await saveLines(pm, quoteId);
     await pm.post(`/api/proposals/os/quotes/${quoteId}/apply-rules`).send({});

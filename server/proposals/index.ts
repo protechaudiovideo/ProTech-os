@@ -17,6 +17,7 @@ import { createLogger } from './log';
 import { ensureTenant, PROTECH_TENANT } from './services/tenants';
 import { linkClientsToCustomers } from './customers';
 import { handOffProject } from './os/handoff';
+import { emitQuoteAccepted } from './os/accepted';
 
 let context: AppContext | undefined;
 let app: Hono<any> | undefined;
@@ -128,6 +129,11 @@ export function proposalsRoutes(): Router {
             await handOffProject(ctx, tenantId, selectedId, { method: 'offline_acceptance', actorName: p.name }).catch((e) =>
               ctx.log.warn('proposals.handoff_failed', { projectId: selectedId, message: e instanceof Error ? e.message : String(e) }));
           }
+        }
+        // AUT-010: recording a client's approval (offline acceptance) sets the job up when the automation is on.
+        if (/^\/proposals\/[^/]+\/accept$/.test(req.path)) {
+          const accepted = JSON.parse(await response.clone().text()) as { quoteId?: string; replayed?: boolean };
+          if (accepted.quoteId) await emitQuoteAccepted({ quoteId: accepted.quoteId, method: 'offline_acceptance', actorName: p.name });
         }
       }
       res.status(response.status);

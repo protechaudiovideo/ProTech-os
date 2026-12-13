@@ -32,7 +32,8 @@ export interface AttemptResult {
 
 /**
  * Up to three attempts, 10 seconds each, 500 ms then 1,000 ms apart; retries only network errors, timeouts, 429 and
- * 5xx; refuses redirects. Response bodies and exception text are never kept (MC-027).
+ * 5xx; refuses redirects. Response bodies and exception text are never kept (MC-027). The automations' order push
+ * (AUT-021) makes a single attempt inline and leaves retries to its outbox (`attempts: 1`).
  */
 export async function postToWebhook(
   payload: object,
@@ -40,9 +41,11 @@ export async function postToWebhook(
     beforeAttempt?: (attempt: number) => Promise<void> | void;
     afterAttempt?: (result: AttemptResult) => Promise<void>;
   } = {},
+  opts: { attempts?: number } = {},
 ): Promise<boolean> {
   const { GROK_WEBHOOK_URL: url, GROK_WEBHOOK_KEY: key } = env();
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  const attempts = Math.max(1, Math.min(3, opts.attempts ?? 3));
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     await hooks.beforeAttempt?.(attempt);
     let httpStatus: number | null = null;
     let error: string | null = null;
@@ -62,7 +65,7 @@ export async function postToWebhook(
     }
     await hooks.afterAttempt?.({ httpStatus, error });
     if (!error) return true;
-    if (attempt === 3 || (httpStatus !== null && httpStatus !== 429 && httpStatus < 500)) break;
+    if (attempt === attempts || (httpStatus !== null && httpStatus !== 429 && httpStatus < 500)) break;
     await new Promise((resolve) => setTimeout(resolve, attempt * 500));
   }
   return false;

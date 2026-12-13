@@ -81,3 +81,33 @@ export async function getAcceptedPaymentSchedule(db: Db, coreProjectId: string):
     paymentSchedule: JSON.parse(String(r.milestones ?? '[]')) as AcceptedMilestone[],
   };
 }
+
+// ---------- A proposal was just accepted (AUT-010) ----------
+// Called right after a quote becomes Accepted (offline approval recorded in Proposals, or the client's ProTech Sign
+// signature), whether or not its project exists yet. The automations module (server/automations/acceptance.ts)
+// listens here to set the job up. Listener errors are logged, never thrown: acceptance itself is already saved.
+
+export interface QuoteAcceptedEvent {
+  quoteId: string;
+  method: 'offline_acceptance' | 'e_signature';
+  actorName: string;
+  signerName?: string;
+}
+
+type QuoteListener = (e: QuoteAcceptedEvent) => Promise<void> | void;
+const quoteListeners = new Set<QuoteListener>();
+
+export function onQuoteAccepted(fn: QuoteListener): () => void {
+  quoteListeners.add(fn);
+  return () => quoteListeners.delete(fn);
+}
+
+export async function emitQuoteAccepted(e: QuoteAcceptedEvent): Promise<void> {
+  for (const fn of quoteListeners) {
+    try {
+      await fn(e);
+    } catch (err) {
+      console.error('[proposals] onQuoteAccepted listener failed', err instanceof Error ? err.message : err);
+    }
+  }
+}

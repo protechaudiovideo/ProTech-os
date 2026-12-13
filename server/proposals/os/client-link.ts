@@ -32,6 +32,7 @@ import { stripeSetup } from '../services/payments/config';
 import { createPaymentRequest, startCheckout } from '../services/payments/service';
 import { fieldlinePrincipal, os, systemPrincipal } from './context';
 import { handOffProject } from './handoff';
+import { emitQuoteAccepted } from './accepted';
 import { ACCEPTANCE_FIELDS, proposalPdf } from './pdf';
 import { IMPORTED_READ_ONLY } from '../services/quotes';
 
@@ -227,6 +228,8 @@ export async function syncSignatures(filter: { documentId?: string; customerId?:
       if (project) await handOffProject(ctx, tenantId, project.id, { method: 'e_signature', actorName: 'Client e-signature', signerName: String(s.signer_name) });
       await ctx.db.prepare("UPDATE signature_requests SET status = 'accepted' WHERE id = ?").run(String(s.id));
       accepted++;
+      // AUT-010: the job set-up automation (deposit invoice for Ben, notifications); never throws.
+      await emitQuoteAccepted({ quoteId: String(s.quote_id), method: 'e_signature', actorName: 'Client e-signature', signerName: String(s.signer_name) });
     } catch (err) {
       // A stale copy (the proposal changed after sharing) cannot be accepted: the person sees it on the proposal.
       const code = (err as { code?: string }).code;
