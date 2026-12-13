@@ -1,10 +1,13 @@
 // Labor variance (plan 5.7 "labor variance and job costing"; MNY-050..MNY-053): budgeted hours vs the hours
 // clocked in Timeclock on the job's linked Timeclock projects. The budget is typed in, or taken from the accepted
-// proposal's labor lines (D-Tools does not send labor hours to ProTech OS yet). Hours only: no pay rates or costs.
+// proposal's labor lines: a ProTech OS proposal's project, else (MNY-057) the accepted D-Tools quotes the D-Tools
+// move-out imported and linked to the job, whose labor lines carry hours as their quantity. Hours only: no pay
+// rates or costs. The automations warn at 80% and 100% of the budget (AUT-040).
 import { eq, sql } from 'drizzle-orm';
 import { jobBudgets } from '@shared/schema';
 import { laborVariance, type LaborVariance } from '@shared/money';
 import type { Db } from '../db';
+import { calculateQuote } from '@shared/proposals/calc';
 import { proposalFacts } from './milestones';
 
 type Row = Record<string, unknown>;
@@ -12,9 +15,37 @@ type Row = Record<string, unknown>;
 /** Worked hours of a closed entry: clock-out minus clock-in minus breaks. */
 const HOURS_SQL = sql`greatest(0, extract(epoch from (te.clock_out_time - te.clock_in_time)) / 3600.0 - coalesce(te.break_minutes, 0) / 60.0)`;
 
+/**
+ * Accepted D-Tools quotes imported into Proposals and linked to the job (DTM-024: their opportunity carries the job),
+ * for jobs with no ProTech OS proposal project. Their hours: labor lines' quantity plus equipment lines' labor hours.
+ */
+export async function importedQuoteHours(db: Db, jobId: string): Promise<number | null> {
+  const rows = (await db.execute(sql`select q.content from proposals.quotes q join proposals.opportunities o on o.id = q.opportunity_id and o.tenant_id = q.tenant_id
+    where o.core_project_id = ${jobId} and q.status = 'accepted' and q.source = 'dtools'`)).rows as Row[];
+  let hours = 0;
+  let any = false;
+  for (const r of rows) {
+    try {
+      hours += calculateQuote(JSON.parse(String(r.content ?? '{}'))).hours;
+      any = true;
+    } catch { /* unreadable content: no hours from it */ }
+  }
+  return any ? Math.round(hours * 100) / 100 : null;
+}
+
+/** The hours the accepted proposal(s) budget for the job, and where they come from. */
+export async function proposalLaborHours(db: Db, jobId: string): Promise<{ hours: number | null; from: 'protech' | 'dtools' | null }> {
+  const facts = await proposalFacts(db, jobId);
+  if (facts?.laborHours != null) return { hours: facts.laborHours, from: 'protech' };
+  const imported = await importedQuoteHours(db, jobId);
+  return imported != null ? { hours: imported, from: 'dtools' } : { hours: null, from: null };
+}
+
 export interface LaborView extends LaborVariance {
   budgetSource: 'manual' | 'proposal' | null;
   proposalHours: number | null;
+  /** Where the proposal hours come from: a ProTech OS proposal, or accepted D-Tools quotes imported by the move-out. */
+  proposalHoursFrom: 'protech' | 'dtools' | null;
   note: string | null;
   byWorker: Array<{ name: string; hours: number }>;
   byType: Array<{ type: string; hours: number }>;
@@ -24,7 +55,7 @@ export interface LaborView extends LaborVariance {
 
 export async function jobLabor(db: Db, jobId: string): Promise<LaborView> {
   const [budget] = await db.select().from(jobBudgets).where(eq(jobBudgets.jobId, jobId));
-  const proposal = await proposalFacts(db, jobId);
+  const proposal = await proposalLaborHours(db, jobId);
   const [linked] = (await db.execute(sql`select count(*)::int as n from timeclock.projects where core_project_id = ${jobId}`)).rows as Row[];
   const rows = (await db.execute(sql`select coalesce(nullif(u.display_name, ''), u.first_name || ' ' || u.last_name, 'Unknown') as worker, te.location_type, sum(${HOURS_SQL}) as hours
     from timeclock.time_entries te join timeclock.projects p on p.id = te.project_id left join timeclock.users u on u.id = te.user_id
@@ -38,11 +69,12 @@ export async function jobLabor(db: Db, jobId: string): Promise<LaborView> {
   };
   const actual = rows.reduce((t, r) => t + Number(r.hours ?? 0), 0);
   const manual = budget?.budgetHours != null ? Number(budget.budgetHours) : null;
-  const budgetHours = manual ?? proposal?.laborHours ?? null;
+  const budgetHours = manual ?? proposal.hours ?? null;
   return {
     ...laborVariance(budgetHours, actual),
-    budgetSource: manual != null ? 'manual' : proposal?.laborHours != null ? 'proposal' : null,
-    proposalHours: proposal?.laborHours ?? null,
+    budgetSource: manual != null ? 'manual' : proposal.hours != null ? 'proposal' : null,
+    proposalHours: proposal.hours,
+    proposalHoursFrom: proposal.from,
     note: budget?.note ?? null,
     byWorker: sum((r) => String(r.worker)).map((x) => ({ name: x.k, hours: x.hours })),
     byType: sum((r) => String(r.location_type)).map((x) => ({ type: x.k, hours: x.hours })),
@@ -72,7 +104,9 @@ export async function laborOverview(db: Db) {
   const jobs = (await db.execute(sql`select distinct j.id, j.name from core.projects j
     where j.status <> 'archived' and (exists (select 1 from core.job_budgets b where b.job_id = j.id)
       or exists (select 1 from timeclock.projects p where p.core_project_id = j.id)
-      or exists (select 1 from proposals.projects pp where pp.core_project_id = j.id)) order by j.name limit 200`)).rows as Row[];
+      or exists (select 1 from proposals.projects pp where pp.core_project_id = j.id)
+      or exists (select 1 from proposals.opportunities po join proposals.quotes pq on pq.opportunity_id = po.id where po.core_project_id = j.id and pq.status = 'accepted' and pq.source = 'dtools'))
+    order by j.name limit 200`)).rows as Row[];
   const out = [];
   for (const j of jobs) {
     const l = await jobLabor(db, String(j.id));

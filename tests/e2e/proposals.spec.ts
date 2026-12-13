@@ -177,7 +177,7 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
     await page.keyboard.press('Escape');
   });
 
-  await test.step('5. mark presented, record offline approval, create the project', async () => {
+  await test.step('5. mark presented, record offline approval; the project is created by the "Proposal accepted" automation', async () => {
     await page.getByRole('button', { name: /Mark as presented/ }).first().click();
     await page.getByRole('dialog').getByRole('button', { name: 'Mark presented' }).click();
     const status = async () => (await api(page, '/api/workspace')).body.quotes.find((q: { id: string }) => q.id === ids.quote).status;
@@ -190,9 +190,8 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
     await dlg.getByLabel(/This records approval already received outside/).check();
     await dlg.getByRole('button', { name: 'Record approval' }).click();
     await expect.poll(status).toBe('accepted');
-    await page.reload();
-    await page.getByRole('button', { name: 'Create project' }).first().click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Create project' }).click();
+    // AUT-010: with the automation on (the default) recording approval makes the project; "Create project" is only
+    // needed with it switched off (tests/server/proposals-dtools.test.ts FLD-119).
     await expect.poll(async () => (await api(page, '/api/workspace')).body.projects.some((p: { quoteId: string }) => p.quoteId === ids.quote)).toBe(true);
     const w = (await api(page, '/api/workspace')).body;
     ids.project = w.projects.find((p: { quoteId: string }) => p.quoteId === ids.quote).id;

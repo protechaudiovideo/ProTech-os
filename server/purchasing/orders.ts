@@ -248,6 +248,25 @@ export async function requestPurchaseApproval(db: Db, order: PurchaseOrder): Pro
   return { status: 'pending', notified };
 }
 
+// ---------- Order approved (AUT-020) ----------
+// Called once an order becomes Approved (by the purchase rules or by Ben). The automations module listens here to
+// tell GrokBot right away. Listener errors are logged, never thrown: the approval is already saved.
+type ApprovedListener = (db: Db, order: PurchaseOrder) => Promise<void> | void;
+const approvedListeners = new Set<ApprovedListener>();
+export function onOrderApproved(fn: ApprovedListener): () => void {
+  approvedListeners.add(fn);
+  return () => approvedListeners.delete(fn);
+}
+async function emitOrderApproved(db: Db, order: PurchaseOrder) {
+  for (const fn of approvedListeners) {
+    try {
+      await fn(db, order);
+    } catch (err) {
+      console.error('[purchasing] onOrderApproved listener failed', err instanceof Error ? err.message : err);
+    }
+  }
+}
+
 /** Runs the approval rules on a prepared order: approved (ready for GrokBot) or waiting for Ben. */
 export async function submitOrder(db: Db, orderId: string, actor: Actor, extraReasons: string[] = []): Promise<PurchaseOrder> {
   const order = await getOrderRow(db, orderId);
@@ -265,6 +284,7 @@ export async function submitOrder(db: Db, orderId: string, actor: Actor, extraRe
     if (result.notice) {
       await notify(db, { userIds: await purchasingRecipients(db), module: 'purchasing', kind: 'purchase_notice', title: `FYI: ${orderTitle(row!)} was approved`, body: 'Named items under the notice limit.', url: `/purchasing/orders/${orderId}`, dedupeKey: `purchasing:notice:${orderId}` });
     }
+    await emitOrderApproved(db, row!);
     return row!;
   }
   const [row] = await db.update(purchaseOrders).set({ status: 'needs_approval', approvalReasons: result.reasons, approvalNotice: false, approvedAt: null, approvedByName: null, approvedAuto: false, updatedAt: now, ...clearClaim })
@@ -288,6 +308,8 @@ export async function decidePurchaseApproval(db: Db, orderId: string, decision: 
   if (decision === 'decline') {
     // The lines go back on the to-order list.
     await db.update(purchaseRequests).set({ status: 'open', orderId: null, updatedAt: now }).where(eq(purchaseRequests.orderId, orderId));
+  } else {
+    await emitOrderApproved(db, row);
   }
   return row;
 }

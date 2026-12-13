@@ -239,6 +239,13 @@
       "when": 1797176467283,
       "tag": "0033_dtools_stages",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797179861744,
+      "tag": "0034_automations",
+      "breakpoints": true
     }
   ]
 }

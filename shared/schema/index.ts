@@ -15,3 +15,4 @@ export * from './inbox';
 export * from './money';
 export * from './service';
 export * from './dtools-move';
+export * from './automations';

@@ -241,7 +241,7 @@ function EditMilestoneDialog({ m, onClose }: { m: Milestone; onClose: () => void
 // ---------- Labor (MNY-050) ----------
 
 interface Labor {
-  budgetHours: number | null; actualHours: number; varianceHours: number | null; usedPercent: number | null; budgetSource: string | null; proposalHours: number | null; note: string | null;
+  budgetHours: number | null; actualHours: number; varianceHours: number | null; usedPercent: number | null; budgetSource: string | null; proposalHours: number | null; proposalHoursFrom?: 'protech' | 'dtools' | null; note: string | null;
   byWorker: Array<{ name: string; hours: number }>; byType: Array<{ type: string; hours: number }>; openEntries: number; linkedProjects: number;
 }
 const TYPE_LABELS: Record<string, string> = { 'on-site': 'On site', 'service-call': 'Service call', consultation: 'Consultation', warehouse: 'Warehouse', remote: 'Remote', drive: 'Drive' };
@@ -259,7 +259,7 @@ export function LaborTab({ jobId }: { jobId: string }) {
         <CardContent className="space-y-4 text-sm">
           <div className="grid grid-cols-3 gap-3">
             <div><div className="text-xs text-muted-foreground">Budget</div><div className="text-lg font-semibold tabular-nums" data-testid="text-labor-budget">{data.budgetHours != null ? `${data.budgetHours} h` : '—'}</div>
-              <div className="text-xs text-muted-foreground">{data.budgetSource === 'manual' ? 'Set by hand' : data.budgetSource === 'proposal' ? 'From the proposal' : 'Not set'}</div></div>
+              <div className="text-xs text-muted-foreground">{data.budgetSource === 'manual' ? 'Set by hand' : data.budgetSource === 'proposal' ? (data.proposalHoursFrom === 'dtools' ? 'From the D-Tools quote' : 'From the proposal') : 'Not set'}</div></div>
             <div><div className="text-xs text-muted-foreground">Clocked</div><div className="text-lg font-semibold tabular-nums" data-testid="text-labor-actual">{data.actualHours} h</div></div>
             <div><div className="text-xs text-muted-foreground">Variance</div><div className={cn('text-lg font-semibold tabular-nums', (data.varianceHours ?? 0) > 0 ? 'text-red-700 dark:text-red-400' : 'text-green-700 dark:text-green-400')} data-testid="text-labor-variance">{data.varianceHours != null ? `${data.varianceHours > 0 ? '+' : ''}${data.varianceHours} h` : '—'}</div></div>
           </div>
@@ -271,6 +271,7 @@ export function LaborTab({ jobId }: { jobId: string }) {
           )}
           {data.linkedProjects === 0 && <p className="text-xs text-amber-700 dark:text-amber-400">No Timeclock project is linked to this job yet, so no hours count here. Link one from Timeclock → Projects.</p>}
           {data.openEntries > 0 && <p className="text-xs text-muted-foreground">{data.openEntries} clock-in{data.openEntries === 1 ? ' is' : 's are'} still open and not counted yet.</p>}
+          {data.budgetHours != null && <p className="text-xs text-muted-foreground" data-testid="text-labor-warnings">Ben and the project managers are told at 80% and at 100% of the budget (Automations).</p>}
           <div className="flex flex-wrap items-end gap-2">
             <div className="grid gap-1.5"><Label htmlFor="labor-budget">Budgeted hours</Label><Input id="labor-budget" className="w-36" type="number" min={0} step="0.5" placeholder={data.budgetHours != null ? String(data.budgetHours) : 'e.g. 40'} value={budget} onChange={(e) => setBudget(e.target.value)} data-testid="input-labor-budget" /></div>
             <Button size="sm" disabled={!budget.trim()} onClick={async () => { if (await act(() => put(`/api/money/jobs/${jobId}/labor/budget`, { budgetHours: Number(budget) }), 'Budget saved')) setBudget(''); }} data-testid="button-save-budget">Save</Button>

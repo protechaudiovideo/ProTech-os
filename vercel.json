@@ -132,6 +132,14 @@
     {
       "path": "/api/jobs/dtools-move",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/jobs/automations-daily",
+      "schedule": "7 11 * * *"
+    },
+    {
+      "path": "/api/jobs/automations-frequent",
+      "schedule": "*/15 * * * *"
     }
   ]
 }
