@@ -1,0 +1,180 @@
+// Phone usability (docs/features/design-system.md UI-030..UI-039): the screens Ben uses on the go, at an
+// iPhone-sized 375 px width, with long D-Tools-style names. Each page must not scroll sideways, must not put
+// anything past the right edge (outside a strip that scrolls on purpose), must not zoom on input focus (inputs at
+// 16 px or more) and must not have a button or link under 32 px. Phone project only; the data it makes carries
+// the run tag so reruns and the desktop project never collide.
+import { expect, test, type Page } from '@playwright/test';
+import { PASSWORD } from './users';
+
+test.use({ viewport: { width: 375, height: 812 } });
+test.skip(({ isMobile }) => !isMobile, 'phone layouts only');
+
+// Controls that may stay under 32 px, each with its reason. Keep this list short.
+const SMALL_OK: Array<{ match: RegExp; why: string }> = [];
+
+async function login(page: Page) {
+  await page.goto('/login');
+  await page.getByTestId('input-email').fill('admin@e2e.test');
+  await page.getByTestId('input-password').fill(PASSWORD);
+  await page.getByTestId('button-sign-in').click();
+  await expect(page.getByTestId('grid-modules')).toBeVisible();
+}
+
+interface PhoneReport { sideScroll: number; offRight: string[]; smallInputs: string[]; smallTaps: string[] }
+
+/** What the page looks like to a thumb, measured in the browser. */
+async function measure(page: Page): Promise<PhoneReport> {
+  return page.evaluate(() => {
+    const W = document.documentElement.clientWidth;
+    const shown = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && !el.closest('[aria-hidden="true"], [inert]');
+    };
+    const name = (el: Element) => {
+      const id = el.getAttribute('data-testid') ?? el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 40);
+      const r = el.getBoundingClientRect();
+      return `${el.tagName.toLowerCase()} "${id}" ${Math.round(r.width)}x${Math.round(r.height)}`;
+    };
+    // Inside something that scrolls (or clips) sideways on purpose: a tab strip, a stage bar.
+    const inScroller = (el: Element) => {
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const s = getComputedStyle(p);
+        if (['auto', 'scroll', 'hidden', 'clip'].includes(s.overflowX) && p.scrollWidth > p.clientWidth) return true;
+      }
+      return false;
+    };
+    const all = [...document.querySelectorAll('body *')].filter(shown);
+    const offRight = all.filter((el) => el.getBoundingClientRect().right > W + 2 && !inScroller(el)).map(name);
+    const smallInputs = [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]), textarea, select')]
+      .filter(shown).filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).map(name);
+    // Buttons and links; checkboxes, switches and radios are tapped through their row label instead.
+    const taps = [...document.querySelectorAll('button, a[href], [role=button], [role=tab]')]
+      .filter(shown).filter((el) => !['checkbox', 'switch', 'radio'].includes(el.getAttribute('role') ?? ''));
+    const smallTaps = taps.filter((el) => { const r = el.getBoundingClientRect(); return r.width < 32 || r.height < 32; }).map(name);
+    return { sideScroll: document.documentElement.scrollWidth - W, offRight: [...new Set(offRight)].slice(0, 10), smallInputs, smallTaps: [...new Set(smallTaps)] };
+  });
+}
+
+async function check(page: Page, path: string, ready: () => Promise<void>) {
+  await test.step(path, async () => {
+    await page.goto(path);
+    await ready();
+    await page.waitForLoadState('networkidle').catch(() => {});
+    const r = await measure(page);
+    const small = r.smallTaps.filter((t) => !SMALL_OK.some((ok) => ok.match.test(t)));
+    expect.soft(r.sideScroll, `${path}: the page scrolls sideways`).toBeLessThanOrEqual(1);
+    expect.soft(r.offRight, `${path}: past the right edge`).toEqual([]);
+    expect.soft(r.smallInputs, `${path}: inputs under 16px zoom the page on focus`).toEqual([]);
+    expect.soft(small, `${path}: buttons or links under 32px`).toEqual([]);
+  });
+}
+
+const title = (page: Page, text?: string | RegExp) => async () => {
+  const h1 = page.getByRole('heading', { level: 1 }).first();
+  await expect(h1).toBeVisible();
+  if (text) await expect(h1).toHaveText(text);
+};
+
+test('the on-the-go screens fit a phone: no sideways scroll, nothing off the edge, no zoom, big enough to tap', async ({ page }, info) => {
+  test.setTimeout(240_000);
+  const tag = `${info.project.name}${info.retry ? `-r${info.retry}` : ''}-${Date.now().toString(36)}`;
+  await login(page);
+  const origin = new URL(page.url()).origin;
+  const h = { Origin: origin };
+
+  // Long names, as D-Tools has them (40–60 characters).
+  const customerName = `Hadley-Whitmore Residence – Lower Level Theater ${tag}`;
+  const customer = await page.request.post('/api/crm/customers', {
+    headers: h,
+    data: { displayName: customerName, email: `phone-${tag}@example.test`, phone: '(610) 555-0142', property: { label: 'Main house', address1: '1450 Old Gulph Road, Carriage House Entrance', city: 'Villanova', state: 'PA', postalCode: '19085' } },
+  });
+  expect(customer.status()).toBe(201);
+  const customerId = (await customer.json()).id as string;
+  const lead = await page.request.post('/api/crm/leads', {
+    headers: h,
+    data: { customerId, title: `Whole-home audio, lower level theater and outdoor speakers ${tag}`, stage: 'discovery_call', estimatedValueCents: 4_850_000, followUp: { dueOn: new Date().toLocaleDateString('en-CA') } },
+  });
+  expect(lead.status()).toBe(201);
+
+  // Proposals: a client, an opportunity and a draft proposal with long names.
+  await page.goto('/proposals/overview');
+  const proposalsApi = (path: string, body?: unknown) => page.evaluate(async ([p, b]) => {
+    const r = await fetch(p, { method: b ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined });
+    return { status: r.status, body: await r.json() };
+  }, [`/api/proposals${path}`, body] as const);
+  const command = async (cmd: object) => {
+    const revision = (await proposalsApi('/workspace')).body.revision;
+    const r = await proposalsApi('/workspace', { command: cmd, revision });
+    expect(r.status, JSON.stringify(r.body).slice(0, 300)).toBe(200);
+    return r.body.selectedId as string;
+  };
+  const clientId = await command({ type: 'client.save', client: { name: customerName, contact: 'Alexandra Featherstonehaugh-Whitmore', email: `phone-${tag}@example.test`, phone: '(610) 555-0142', address: '1450 Old Gulph Road, Carriage House Entrance, Villanova, PA 19085' } });
+  const opportunityId = await command({ type: 'opportunity.create', clientId, name: `Lower level theater, whole-home audio and network ${tag}`, budgetCents: 4_850_000 });
+  const quoteId = await command({ type: 'quote.create', opportunityId, title: `Lower level theater and whole-home audio proposal ${tag}` });
+
+  // The seeded D-Tools job (tests/e2e/prepare-db.ts).
+  const jobs = await (await page.request.get('/api/crm/projects?status=all&q=Theater')).json() as { items: Array<{ id: string; name: string }> };
+  const job = jobs.items.find((j) => j.name === 'Theater')!;
+  expect(job).toBeTruthy();
+
+  await check(page, '/', title(page, 'Today'));
+  await check(page, '/inbox', title(page));
+  await check(page, '/notifications', title(page));
+  await check(page, '/customers', title(page, 'Customers'));
+  await check(page, `/customers/${customerId}`, title(page, customerName));
+  await check(page, `/projects/${job.id}`, title(page, 'Theater'));
+  await check(page, '/pipeline', async () => {
+    await title(page, 'Pipeline')();
+    await expect(page.getByTestId('stage-picker')).toBeVisible();
+  });
+  await check(page, '/projects', title(page));
+  await check(page, '/proposals/overview', title(page));
+  await check(page, '/proposals/opportunities', title(page));
+  await check(page, '/proposals/quotes', title(page));
+  await check(page, `/proposals/quotes/${quoteId}`, title(page));
+  await check(page, '/proposals/clients', title(page));
+  await check(page, '/proposals/projects', title(page));
+  await check(page, '/purchasing', title(page));
+  await check(page, '/protrack', title(page));
+  await check(page, '/inventory', title(page));
+  await check(page, '/jobs', title(page));
+  await check(page, '/timeclock', title(page));
+  await check(page, '/sign', title(page));
+  await check(page, '/sign/documents', title(page));
+  await check(page, '/service', title(page));
+
+  await test.step('search', async () => {
+    await page.goto('/customers');
+    await page.getByTestId('input-search').fill('Hadley-Whitmore');
+    await expect(page.getByTestId('search-results')).toBeVisible();
+    const r = await measure(page);
+    expect.soft(r.sideScroll).toBeLessThanOrEqual(1);
+    expect.soft(r.offRight).toEqual([]);
+    expect.soft(r.smallTaps.filter((t) => !SMALL_OK.some((ok) => ok.match.test(t)))).toEqual([]);
+  });
+});
+
+test('boards show one stage at a time on a phone, and the stage follows a card you move', async ({ page }, info) => {
+  const tag = `${info.project.name}-${Date.now().toString(36)}`;
+  await login(page);
+  const origin = new URL(page.url()).origin;
+  const lead = await page.request.post('/api/crm/leads', {
+    headers: { Origin: origin },
+    data: { newCustomer: { displayName: `Brandywine Valley Country Club Clubhouse ${tag}` }, title: `Clubhouse ballroom distributed audio ${tag}`, stage: 'lead' },
+  });
+  expect(lead.status()).toBe(201);
+  await page.goto('/pipeline');
+  const card = page.locator('[data-testid^="card-lead-"]', { hasText: tag });
+  await expect(card).toBeVisible();
+  // Only the picked stage's column shows; the others are a tap away in the picker.
+  await expect(page.getByTestId('column-lead')).toBeVisible();
+  await expect(page.getByTestId('column-discovery_call')).toBeHidden();
+  await card.locator('[data-testid^="button-next-stage-"]').click();
+  await expect(page.getByTestId('column-discovery_call')).toBeVisible();
+  await expect(page.getByTestId('column-lead')).toBeHidden();
+  await expect(page.getByTestId('column-discovery_call').locator('[data-testid^="card-lead-"]', { hasText: tag })).toBeVisible();
+  await page.getByTestId('button-stage-pick-lead').click();
+  await expect(page.getByTestId('column-lead')).toBeVisible();
+  await expect(card).toBeHidden();
+});
