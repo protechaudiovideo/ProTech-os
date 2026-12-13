@@ -1,0 +1,295 @@
+// /api/photos (docs/features/photos.md). Every route checks Photos and Customers access on the server; images are
+// served only through here (no public file URLs). Uploads arrive already resized by the browser.
+import { Router, raw, type Request } from 'express';
+import { and, eq, inArray } from 'drizzle-orm';
+import { z } from 'zod';
+import { customers, files, photos, projects } from '@shared/schema';
+import { markupSchema, tagsSchema, uploadMetaSchema, PHOTO_TYPES } from '@shared/photos';
+import type { Db } from '../db';
+import { currentPrincipal } from '../access/middleware';
+import { audit } from '../core/audit';
+import { badRequest, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
+import { getStorage, MAX_UPLOAD_BYTES, saveFile } from '../platform/files';
+import { removeFiles, savePhoto } from './api';
+import {
+  assertSee, assertTake, canDeletePhotos, canTakePhotos, canEditPhoto, countPhotos, facets, fileFor, filterConditions, listPhotos, loadEditable, loadVisible,
+  photoWithNames, pickerJobs, type PhotoFilters,
+} from './service';
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const filtersQuery = z.object({
+  jobId: z.string().uuid().optional(), customerId: z.string().uuid().optional(), noJob: z.enum(['1', 'true']).optional(),
+  tag: z.string().trim().max(80).optional(), takenById: z.string().uuid().optional(), from: day.optional(), to: day.optional(),
+  q: z.string().trim().max(100).optional(), deleted: z.enum(['1', 'true']).optional(),
+});
+const toFilters = (q: z.infer<typeof filtersQuery>): PhotoFilters => ({
+  jobId: q.jobId, customerId: q.customerId, noJob: !!q.noJob, tag: q.tag?.toLowerCase() || undefined, takenById: q.takenById,
+  from: q.from, to: q.to, q: q.q || undefined, deleted: !!q.deleted,
+});
+
+const IMAGE_TYPES = new Set<string>(PHOTO_TYPES);
+
+/** Splits a framed body (shared/photos.ts frameHeader): the JSON details, then each part's bytes. */
+function readFrame(req: Request) {
+  const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  if (buf.length < 4) throw badRequest('The upload is empty.', 'empty');
+  const len = buf.readUInt32BE(0);
+  if (len > 64_000 || 4 + len > buf.length) throw badRequest('The upload is malformed.', 'bad_frame');
+  let meta: unknown;
+  try { meta = JSON.parse(buf.subarray(4, 4 + len).toString('utf8')); } catch { throw badRequest('The upload is malformed.', 'bad_frame'); }
+  return { meta, rest: buf.subarray(4 + len) };
+}
+
+function splitParts(rest: Buffer, parts: Array<{ name: string; type: string; size: number }>) {
+  const total = parts.reduce((s, p) => s + p.size, 0);
+  if (total !== rest.length) throw badRequest('The upload was cut off. Try again.', 'bad_frame');
+  const out: Record<string, { data: Buffer; contentType: string }> = {};
+  let at = 0;
+  for (const p of parts) {
+    const type = p.type.split(';')[0]!.trim().toLowerCase();
+    if (!IMAGE_TYPES.has(type)) throw badRequest('Only photos can be uploaded here.', 'bad_type');
+    out[p.name] = { data: rest.subarray(at, at + p.size), contentType: type };
+    at += p.size;
+  }
+  return out;
+}
+
+const byName = (req: Request) => {
+  const p = currentPrincipal(req);
+  return p.via === 'token' && p.tokenName ? `${p.name} (${p.tokenName})` : p.name;
+};
+
+export function photosRoutes(db: Db) {
+  const r = Router();
+  const frame = raw({ type: () => true, limit: MAX_UPLOAD_BYTES });
+
+  // PHO-050: the timeline and the Photos page (filters, search, newest first).
+  r.get('/', async (req, res) => {
+    const q = filtersQuery.extend({ limit: z.coerce.number().int().min(1).max(200).default(60), offset: z.coerce.number().int().min(0).default(0), order: z.enum(['newest', 'oldest']).default('newest') }).parse(req.query);
+    const p = currentPrincipal(req);
+    const out = await listPhotos(db, p, toFilters(q), { limit: q.limit, offset: q.offset, order: q.order });
+    res.json({ ...out, limit: q.limit, offset: q.offset, permissions: { take: canTakePhotos(p), delete: canDeletePhotos(p) } });
+  });
+
+  r.get('/facets', async (req, res) => {
+    const q = z.object({ customerId: z.string().uuid().optional() }).parse(req.query);
+    res.json(await facets(db, currentPrincipal(req), q));
+  });
+
+  r.get('/count', async (req, res) => {
+    const q = z.object({ jobId: z.string().uuid().optional(), customerId: z.string().uuid().optional() }).parse(req.query);
+    assertSee(currentPrincipal(req));
+    res.json({ count: await countPhotos(db, q) });
+  });
+
+  // PHO-021: the job picker of "Take photos" (recent jobs on top).
+  r.get('/jobs', async (req, res) => {
+    const q = z.object({ q: z.string().trim().max(100).optional(), customerId: z.string().uuid().optional() }).parse(req.query);
+    res.json({ jobs: await pickerJobs(db, currentPrincipal(req), q.q || undefined, q.customerId) });
+  });
+
+  // PHO-010..015: one photo with all its copies, made in the browser. Idempotent per clientId, so a retry after the
+  // signal drops never stores a photo twice.
+  r.post('/upload', frame, async (req, res) => {
+    const p = currentPrincipal(req);
+    assertTake(p);
+    const { meta: rawMeta, rest } = readFrame(req);
+    const parsed = uploadMetaSchema.safeParse(rawMeta);
+    if (!parsed.success) throw badRequest('The photo details are not valid.', 'invalid_body');
+    const meta = parsed.data;
+    const parts = splitParts(rest, meta.parts);
+    if (!parts.original) throw badRequest('The photo is missing.', 'empty');
+    let customerId = meta.customerId;
+    if (meta.jobId) {
+      const [job] = await db.select({ customerId: projects.customerId }).from(projects).where(eq(projects.id, meta.jobId));
+      if (!job) throw notFound('That job was not found.');
+      customerId = job.customerId;
+    } else {
+      if (!customerId) throw badRequest('Choose a job or a customer for the photo.', 'no_target');
+      const [c] = await db.select({ id: customers.id }).from(customers).where(eq(customers.id, customerId));
+      if (!c) throw notFound('That customer was not found.');
+    }
+    const now = Date.now();
+    let takenAt = meta.takenAt ? new Date(meta.takenAt) : new Date(now);
+    if (takenAt.getTime() > now + 86_400_000 || takenAt.getFullYear() < 1990) takenAt = new Date(now);
+    const out = await savePhoto(db, {
+      jobId: meta.jobId, customerId, takenAt, takenByUserId: p.userId, takenByName: byName(req),
+      caption: meta.caption ?? null, tags: meta.tags ?? [], lat: meta.lat ?? null, lng: meta.lng ?? null,
+      source: 'app', sourceRef: `app:upload:${meta.clientId}`,
+      original: parts.original, display: parts.display ?? null, thumbnail: parts.thumbnail ?? null, annotated: null,
+      extra: meta.filename ? { filename: meta.filename } : {},
+    });
+    if (out.created) await audit(db, req, { module: 'photos', action: 'photo.uploaded', entity: 'photo', entityId: out.photoId, after: { jobId: meta.jobId, customerId, size: rest.length } });
+    const [row] = await db.select().from(photos).where(eq(photos.id, out.photoId));
+    res.status(out.created ? 201 : 200).json({ created: out.created, photo: await photoWithNames(db, p, row!) });
+  });
+
+  // PHO-061: download several as one zip, streamed (originals, plus the marked-up copy where there is one).
+  r.get('/zip', async (req, res) => {
+    const p = currentPrincipal(req);
+    assertSee(p);
+    const q = z.object({ ids: z.string().max(40_000).optional(), jobId: z.string().uuid().optional(), customerId: z.string().uuid().optional() }).parse(req.query);
+    const ids = q.ids ? q.ids.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    if (ids.some((i) => !uuidParam.safeParse(i).success)) throw badRequest('Bad photo id.');
+    if (!ids.length && !q.jobId && !q.customerId) throw badRequest('Choose photos to download.');
+    const rows = await db.select({ photo: photos, jobName: projects.name, customerName: customers.displayName }).from(photos)
+      .leftJoin(projects, eq(projects.id, photos.jobId)).leftJoin(customers, eq(customers.id, photos.customerId))
+      .where(and(...filterConditions({ ids: ids.length ? ids : undefined, jobId: q.jobId, customerId: q.customerId })))
+      .orderBy(photos.takenAt).limit(501);
+    if (!rows.length) throw notFound('No photos to download.');
+    if (rows.length > 500) throw badRequest('Download at most 500 photos at a time.', 'too_many');
+    const keys = new Map((await db.select({ id: files.id, key: files.storageKey, type: files.contentType }).from(files)
+      .where(inArray(files.id, rows.flatMap((x) => [x.photo.originalFileId, x.photo.annotatedFileId]).filter((x): x is string => !!x)))).map((f) => [f.id, f]));
+    // archiver 8 exports ZipArchive and ships no types (as Sign uses it).
+    // @ts-expect-error no type declarations for archiver 8
+    const { ZipArchive } = (await import('archiver')) as { ZipArchive: new (o: object) => import('node:stream').Transform & { append(data: Buffer | string, o: { name: string; date?: Date }): void; finalize(): Promise<void> } };
+    const label = rows[0]!.jobName && rows.every((x) => x.photo.jobId === rows[0]!.photo.jobId) ? rows[0]!.jobName : rows[0]!.customerName && rows.every((x) => x.photo.customerId === rows[0]!.photo.customerId) ? rows[0]!.customerName : 'ProTech photos';
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName(label!)}.zip"; filename*=UTF-8''${encodeURIComponent(`${label} photos.zip`)}`);
+    const archive = new ZipArchive({ zlib: { level: 0 } }); // JPEGs do not compress; store them
+    archive.on('error', () => res.destroy());
+    archive.pipe(res);
+    const used = new Set<string>();
+    const csv = [['file', 'taken', 'by', 'caption', 'tags', 'job', 'customer', 'latitude', 'longitude'].join(',')];
+    for (const { photo: ph, jobName, customerName } of rows) {
+      if (res.destroyed) break;
+      const folder = safeName(jobName ?? customerName ?? 'Photos');
+      const when = localStamp(ph.takenAt);
+      const base = uniqueName(used, `${folder}/${when}${ph.caption ? ` ${safeName(ph.caption).slice(0, 60)}` : ''}`);
+      for (const [fileId, suffix] of [[ph.originalFileId, ''], [ph.annotatedFileId, ' (marked up)']] as const) {
+        const f = fileId ? keys.get(fileId) : undefined;
+        if (!f) continue;
+        const data = await getStorage().get(f.key);
+        if (!data) continue;
+        const name = `${base}${suffix}.${f.type === 'image/png' ? 'png' : f.type === 'image/heic' ? 'heic' : 'jpg'}`;
+        archive.append(data, { name, date: ph.takenAt });
+        if (!suffix) csv.push([name, ph.takenAt.toISOString(), ph.takenByName ?? '', ph.caption ?? '', ph.tags.join(' '), jobName ?? '', customerName ?? '', ph.lat ?? '', ph.lng ?? ''].map(csvCell).join(','));
+      }
+    }
+    archive.append(csv.join('\r\n') + '\r\n', { name: 'photos.csv' });
+    await audit(db, req, { module: 'photos', action: 'photo.downloaded', after: { count: rows.length, jobId: q.jobId, customerId: q.customerId } });
+    await archive.finalize();
+  });
+
+  // PHO-062: move photos to another job (or to the customer with no job).
+  r.post('/move', async (req, res) => {
+    const p = currentPrincipal(req);
+    assertTake(p);
+    const body = parseBody(z.object({ ids: z.array(z.string().uuid()).min(1).max(500), jobId: z.string().uuid().nullable(), customerId: z.string().uuid().nullable().optional() }), req);
+    let customerId = body.customerId ?? null;
+    if (body.jobId) {
+      const [job] = await db.select({ customerId: projects.customerId }).from(projects).where(eq(projects.id, body.jobId));
+      if (!job) throw notFound('That job was not found.');
+      customerId = job.customerId;
+    } else if (!customerId) throw badRequest('Choose a job or a customer.');
+    const rows = await db.select().from(photos).where(inArray(photos.id, body.ids));
+    if (rows.length !== new Set(body.ids).size) throw notFound('A photo was not found.');
+    if (rows.some((x) => !canEditPhoto(p, x))) throw forbidden('You can only move your own photos.');
+    await db.update(photos).set({ jobId: body.jobId, customerId, updatedAt: new Date(), updatedById: p.userId }).where(inArray(photos.id, body.ids));
+    await audit(db, req, { module: 'photos', action: 'photo.moved', after: { ids: body.ids, jobId: body.jobId, customerId }, before: rows.map((x) => ({ id: x.id, jobId: x.jobId, customerId: x.customerId })) });
+    res.json({ moved: rows.length });
+  });
+
+  r.get('/:id', async (req, res) => {
+    const p = currentPrincipal(req);
+    const row = await loadVisible(db, p, uuidParam.parse(req.params.id));
+    res.json(await photoWithNames(db, p, row));
+  });
+
+  // PHO-030: caption and tags, edited inline.
+  r.patch('/:id', async (req, res) => {
+    const p = currentPrincipal(req);
+    const row = await loadEditable(db, p, uuidParam.parse(req.params.id));
+    const body = parseBody(z.object({ caption: z.string().max(2000).nullable().optional(), tags: tagsSchema.optional() }), req);
+    const set: Partial<typeof photos.$inferInsert> = { updatedAt: new Date(), updatedById: p.userId };
+    if (body.caption !== undefined) set.caption = body.caption?.trim() || null;
+    if (body.tags !== undefined) set.tags = body.tags;
+    const [updated] = await db.update(photos).set(set).where(eq(photos.id, row.id)).returning();
+    await audit(db, req, { module: 'photos', action: 'photo.updated', entity: 'photo', entityId: row.id, before: { caption: row.caption, tags: row.tags }, after: { caption: updated!.caption, tags: updated!.tags } });
+    res.json(await photoWithNames(db, p, updated!));
+  });
+
+  // PHO-031..035: save the drawing (vector JSON) and its flattened render; the original is never changed.
+  r.put('/:id/markup', frame, async (req, res) => {
+    const p = currentPrincipal(req);
+    const row = await loadEditable(db, p, uuidParam.parse(req.params.id));
+    const { meta, rest } = readFrame(req);
+    const parsed = z.object({ markup: markupSchema, parts: z.array(z.object({ name: z.literal('annotated'), type: z.string().max(60), size: z.number().int().min(1) })).length(1) }).safeParse(meta);
+    if (!parsed.success) throw badRequest('The drawing is not valid.', 'invalid_body');
+    const { annotated } = splitParts(rest, parsed.data.parts);
+    const file = await saveFile(db, { module: 'photos', filename: `${row.id}-annotated.jpg`, contentType: annotated!.contentType, data: annotated!.data, entity: 'photo', entityId: row.id, uploadedById: p.userId });
+    const [updated] = await db.update(photos).set({ markup: parsed.data.markup, annotatedFileId: file.id, markupUpdatedAt: new Date(), markupById: p.userId, updatedAt: new Date(), updatedById: p.userId })
+      .where(eq(photos.id, row.id)).returning();
+    await removeFiles(db, [row.annotatedFileId]);
+    await audit(db, req, { module: 'photos', action: 'photo.marked_up', entity: 'photo', entityId: row.id, after: { shapes: parsed.data.markup.shapes.length } });
+    res.json(await photoWithNames(db, p, updated!));
+  });
+
+  r.delete('/:id/markup', async (req, res) => {
+    const p = currentPrincipal(req);
+    const row = await loadEditable(db, p, uuidParam.parse(req.params.id));
+    const [updated] = await db.update(photos).set({ markup: null, annotatedFileId: null, markupUpdatedAt: new Date(), markupById: p.userId, updatedAt: new Date(), updatedById: p.userId })
+      .where(eq(photos.id, row.id)).returning();
+    await removeFiles(db, [row.annotatedFileId]);
+    await audit(db, req, { module: 'photos', action: 'photo.markup_cleared', entity: 'photo', entityId: row.id });
+    res.json(await photoWithNames(db, p, updated!));
+  });
+
+  // PHO-044: soft delete and restore, admins only.
+  r.delete('/:id', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (!canDeletePhotos(p)) throw forbidden('Only admins delete photos.');
+    const row = await loadVisible(db, p, uuidParam.parse(req.params.id));
+    if (!row.deletedAt) await db.update(photos).set({ deletedAt: new Date(), deletedById: p.userId, updatedAt: new Date() }).where(eq(photos.id, row.id));
+    await audit(db, req, { module: 'photos', action: 'photo.deleted', entity: 'photo', entityId: row.id });
+    res.json({ ok: true });
+  });
+
+  r.post('/:id/restore', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (!canDeletePhotos(p)) throw forbidden('Only admins restore photos.');
+    const row = await loadVisible(db, p, uuidParam.parse(req.params.id));
+    const [updated] = await db.update(photos).set({ deletedAt: null, deletedById: null, updatedAt: new Date() }).where(eq(photos.id, row.id)).returning();
+    await audit(db, req, { module: 'photos', action: 'photo.restored', entity: 'photo', entityId: row.id });
+    res.json(await photoWithNames(db, p, updated!));
+  });
+
+  // The image files, through the server with the same checks (no public URLs). Copies never change in place (a new
+  // markup is a new file and a new ?v=), so the browser may keep them.
+  r.get('/:id/image/:variant', async (req, res) => {
+    const p = currentPrincipal(req);
+    const variant = z.enum(['thumb', 'display', 'original', 'annotated']).parse(req.params.variant);
+    const row = await loadVisible(db, p, uuidParam.parse(req.params.id));
+    const fileId = fileFor(row, variant);
+    if (!fileId) throw notFound('This photo has no marked-up copy.');
+    const [f] = await db.select().from(files).where(eq(files.id, fileId));
+    const data = f ? await getStorage().get(f.storageKey) : null;
+    if (!f || !data) throw notFound('The photo is missing from storage.');
+    res.setHeader('Content-Type', f.contentType);
+    res.setHeader('Content-Length', String(data.length));
+    res.setHeader('Cache-Control', 'private, max-age=604800');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (req.query.download === '1') res.setHeader('Content-Disposition', `attachment; filename="${safeName(row.caption || 'photo')}-${variant}.${f.contentType === 'image/png' ? 'png' : 'jpg'}"`);
+    res.end(data);
+  });
+
+  return r;
+}
+
+const safeName = (s: string) => s.replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim() || 'photo';
+const csvCell = (v: unknown) => { const s = String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+function localStamp(d: Date) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(d).map((x) => [x.type, x.value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}.${parts.minute}`;
+}
+
+function uniqueName(used: Set<string>, base: string) {
+  let name = base;
+  for (let i = 2; used.has(name.toLowerCase()); i++) name = `${base} (${i})`;
+  used.add(name.toLowerCase());
+  return name;
+}
+

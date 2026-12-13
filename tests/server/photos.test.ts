@@ -1,0 +1,320 @@
+// Photos (docs/features/photos.md, PHO-xxx): savePhoto's contract with the CompanyCam importer, uploads from the
+// app (idempotent per clientId), who may see and change what (technician scope), markup that never touches the
+// original, soft delete and restore, the zip download, filters, moving photos and the bot tools.
+import { beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { randomUUID } from 'node:crypto';
+import JSZip from 'jszip';
+import sharp from 'sharp';
+import { eq, sql } from 'drizzle-orm';
+import { customers, files, photos, projects, userPermissionOverrides } from '@shared/schema';
+import { frameHeader } from '@shared/photos';
+import { imageSize, photoExists, savePhoto } from '../../server/photos/api';
+import { parseExif } from '../../client/src/pages/photos/exif';
+import { app, createUser, db, loggedIn, resetDb } from './helpers';
+
+type Agent = Awaited<ReturnType<typeof loggedIn>>;
+
+const jpeg = (w: number, h: number, color = { r: 200, g: 40, b: 40 }) => sharp({ create: { width: w, height: h, channels: 3, background: color } }).jpeg({ quality: 80 }).toBuffer();
+
+beforeEach(async () => {
+  await resetDb();
+});
+
+async function setup() {
+  const admin = await createUser({ email: 'ben@example.com', role: 'admin', name: 'Ben Admin' });
+  const pm = await createUser({ email: 'mike@example.com', role: 'project_manager', name: 'Mike Manager' });
+  const tech = await createUser({ email: 'jules@example.com', role: 'technician', name: 'Jules Tech' });
+  const tech2 = await createUser({ email: 'alman@example.com', role: 'technician', name: 'Alman Tech' });
+  const va = await createUser({ email: 'val@example.com', role: 'virtual_assistant', name: 'Val Assistant' });
+  const [c] = await db.insert(customers).values({ displayName: 'Emil Smith' }).returning();
+  const [c2] = await db.insert(customers).values({ displayName: 'Rosa Diaz' }).returning();
+  const [j] = await db.insert(projects).values({ customerId: c!.id, name: 'Kitchen and theater', number: 'P-68', priceCents: 2_500_000 }).returning();
+  const [j2] = await db.insert(projects).values({ customerId: c!.id, name: 'Patio speakers', number: 'P-69' }).returning();
+  const [j3] = await db.insert(projects).values({ customerId: c2!.id, name: 'Office rack', number: 'P-70' }).returning();
+  return {
+    admin, pm, tech, tech2, va, customer: c!, customer2: c2!, job: j!, job2: j2!, job3: j3!,
+    ben: await loggedIn('ben@example.com'), mike: await loggedIn('mike@example.com'), jules: await loggedIn('jules@example.com'),
+    alman: await loggedIn('alman@example.com'), val: await loggedIn('val@example.com'),
+  };
+}
+
+async function upload(a: Agent, meta: Record<string, unknown>, parts?: Array<{ name: string; data: Buffer; type?: string }>) {
+  const ps = parts ?? [
+    { name: 'original', data: await jpeg(1200, 900) },
+    { name: 'display', data: await jpeg(800, 600) },
+    { name: 'thumbnail', data: await jpeg(400, 300) },
+  ];
+  const body = Buffer.concat([
+    Buffer.from(frameHeader({ clientId: randomUUID(), jobId: null, customerId: null, takenAt: null, ...meta, parts: ps.map((p) => ({ name: p.name, type: p.type ?? 'image/jpeg', size: p.data.length })) })),
+    ...ps.map((p) => p.data),
+  ]);
+  return a.post('/api/photos/upload').set('Content-Type', 'application/octet-stream').send(body);
+}
+
+const binary = (res: request.Response, cb: (err: Error | null, body: Buffer) => void) => {
+  const chunks: Buffer[] = [];
+  res.on('data', (c: Buffer) => chunks.push(c));
+  res.on('end', () => cb(null, Buffer.concat(chunks)));
+};
+
+describe('PHO-001..004 savePhoto (the importer contract)', () => {
+  it('stores the files and the row once per (source, sourceRef), fills the job’s customer and reads the size', async () => {
+    const s = await setup();
+    const original = await jpeg(640, 480);
+    const input = {
+      jobId: s.job.id, customerId: null, takenAt: new Date('2025-06-01T14:30:00Z'), takenByName: 'Jules (CompanyCam)',
+      caption: 'Rack before', tags: ['Rack', 'before', 'rack'], lat: 40.1, lng: -75.2, source: 'companycam' as const, sourceRef: 'companycam:photo:123',
+      original: { data: original, contentType: 'image/jpeg' }, thumbnail: { data: await jpeg(200, 150), contentType: 'image/jpeg' }, extra: { comments: ['Nice'] },
+    };
+    expect(await photoExists(db, 'companycam', 'companycam:photo:123')).toBe(false);
+    const first = await savePhoto(db, input);
+    expect(first.created).toBe(true);
+    const filesAfterFirst = (await db.select().from(files)).length;
+    const second = await savePhoto(db, input);
+    expect(second).toEqual({ photoId: first.photoId, created: false });
+    expect((await db.select().from(files)).length).toBe(filesAfterFirst);
+    expect(await photoExists(db, 'companycam', 'companycam:photo:123')).toBe(true);
+    // Concurrent calls still store one photo.
+    const [a, b] = await Promise.all([savePhoto(db, { ...input, sourceRef: 'companycam:photo:124' }), savePhoto(db, { ...input, sourceRef: 'companycam:photo:124' })]);
+    expect(a.photoId).toBe(b.photoId);
+    expect([a.created, b.created].filter(Boolean)).toHaveLength(1);
+    expect((await db.select().from(photos).where(eq(photos.sourceRef, 'companycam:photo:124')))).toHaveLength(1);
+
+    const [row] = await db.select().from(photos).where(eq(photos.id, first.photoId));
+    expect(row).toMatchObject({ customerId: s.customer.id, width: 640, height: 480, tags: ['rack', 'before'], caption: 'Rack before', source: 'companycam', takenByName: 'Jules (CompanyCam)' });
+    expect(row!.displayFileId).toBeNull();
+    expect(row!.thumbFileId).not.toBeNull();
+    // A customer photo with no job.
+    const loose = await savePhoto(db, { ...input, jobId: null, customerId: s.customer2.id, sourceRef: null });
+    expect(loose.created).toBe(true);
+    await expect(savePhoto(db, { ...input, jobId: randomUUID(), sourceRef: 'x' })).rejects.toThrow(/job/);
+    expect(imageSize(Buffer.from('nope'))).toBeNull();
+  });
+});
+
+describe('PHO-010..015 uploads from the app', () => {
+  it('a technician uploads a photo with its copies; a retry with the same clientId does not store it twice', async () => {
+    const s = await setup();
+    const clientId = randomUUID();
+    const meta = { clientId, jobId: s.job.id, takenAt: '2026-12-10T15:04:05.000Z', lat: 40.0, lng: -75.0, caption: 'Rough-in' };
+    const first = await upload(s.jules, meta);
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect(first.body.photo).toMatchObject({ jobId: s.job.id, jobName: 'Kitchen and theater', customerId: s.customer.id, customerName: 'Emil Smith', takenByName: 'Jules Tech', caption: 'Rough-in', width: 1200, height: 900, canEdit: true, source: 'app' });
+    expect(JSON.stringify(first.body)).not.toMatch(/price|cents/i);
+    const again = await upload(s.jules, meta);
+    expect(again.status).toBe(200);
+    expect(again.body.photo.id).toBe(first.body.photo.id);
+    expect((await db.select().from(photos))).toHaveLength(1);
+
+    // The copies are served through the server, each with the right size.
+    const id = first.body.photo.id;
+    for (const [variant, width] of [['thumb', 400], ['display', 800], ['original', 1200]] as const) {
+      const img = await s.mike.get(`/api/photos/${id}/image/${variant}`).buffer(true).parse(binary);
+      expect(img.status).toBe(200);
+      expect(img.headers['content-type']).toBe('image/jpeg');
+      expect(imageSize(img.body as Buffer)!.width).toBe(width);
+    }
+    expect((await s.mike.get(`/api/photos/${id}/image/annotated`)).status).toBe(404);
+    // Not signed in: nothing.
+    expect((await request(app).get(`/api/photos/${id}/image/thumb`)).status).toBe(401);
+
+    // A photo with no EXIF time is dated now; one needs a job or a customer; only images.
+    const now = await upload(s.jules, { customerId: s.customer2.id });
+    expect(now.status).toBe(201);
+    expect(Math.abs(new Date(now.body.photo.takenAt).getTime() - Date.now())).toBeLessThan(60_000);
+    expect(now.body.photo.jobId).toBeNull();
+    expect((await upload(s.jules, {})).status).toBe(400);
+    expect((await upload(s.jules, { jobId: s.job.id }, [{ name: 'original', data: Buffer.from('%PDF-1.4'), type: 'application/pdf' }])).status).toBe(400);
+    const cut = Buffer.concat([Buffer.from(frameHeader({ clientId: randomUUID(), jobId: s.job.id, customerId: null, takenAt: null, parts: [{ name: 'original', type: 'image/jpeg', size: 5000 }] })), Buffer.alloc(100)]);
+    expect((await s.jules.post('/api/photos/upload').set('Content-Type', 'application/octet-stream').send(cut)).status).toBe(400);
+  });
+});
+
+describe('PHO-040..045 permissions', () => {
+  it('technicians take and see photos and edit only their own; project managers edit all; only admins delete and restore', async () => {
+    const s = await setup();
+    const mine = (await upload(s.jules, { jobId: s.job.id, caption: 'Mine' })).body.photo;
+    const theirs = (await upload(s.alman, { jobId: s.job.id, caption: 'Alman’s' })).body.photo;
+
+    // Virtual assistants (Photos view) see but do not add.
+    expect((await s.val.get(`/api/photos?jobId=${s.job.id}`)).body.total).toBe(2);
+    expect((await upload(s.val, { jobId: s.job.id })).status).toBe(403);
+    expect((await s.val.patch(`/api/photos/${mine.id}`).send({ caption: 'x' })).status).toBe(403);
+
+    // Technicians: their own caption and tags, not someone else's.
+    const list = (await s.jules.get(`/api/photos?jobId=${s.job.id}`)).body;
+    expect(list.photos.find((p: { id: string }) => p.id === mine.id).canEdit).toBe(true);
+    expect(list.photos.find((p: { id: string }) => p.id === theirs.id).canEdit).toBe(false);
+    expect(list.permissions).toEqual({ take: true, delete: false });
+    const edited = await s.jules.patch(`/api/photos/${mine.id}`).send({ caption: 'Mine, edited', tags: ['Rack', ' rack ', 'Before'] });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({ caption: 'Mine, edited', tags: ['rack', 'before'] });
+    expect((await s.jules.patch(`/api/photos/${theirs.id}`).send({ caption: 'nope' })).status).toBe(403);
+    expect((await s.jules.delete(`/api/photos/${mine.id}`)).status).toBe(403);
+    // Project managers edit everyone's, but do not delete.
+    expect((await s.mike.patch(`/api/photos/${theirs.id}`).send({ caption: 'Checked by Mike' })).status).toBe(200);
+    expect((await s.mike.delete(`/api/photos/${theirs.id}`)).status).toBe(403);
+
+    // A technician whose Customers access is taken away cannot see jobs, so not their photos either.
+    await db.insert(userPermissionOverrides).values({ userId: s.tech.id, module: 'crm', level: 'none' });
+    const blocked = await loggedIn('jules@example.com');
+    expect((await blocked.get(`/api/photos?jobId=${s.job.id}`)).status).toBe(403);
+    expect((await blocked.get(`/api/photos/${mine.id}/image/thumb`)).status).toBe(403);
+    expect((await upload(blocked, { jobId: s.job.id })).status).toBe(403);
+    // Photos "none" hides them as well.
+    await db.insert(userPermissionOverrides).values({ userId: s.tech2.id, module: 'photos', level: 'none' });
+    expect((await (await loggedIn('alman@example.com')).get('/api/photos')).status).toBe(403);
+
+    // Soft delete: gone for everyone else, admins see it under "deleted" and restore it.
+    expect((await s.ben.delete(`/api/photos/${theirs.id}`)).status).toBe(200);
+    expect((await s.mike.get(`/api/photos?jobId=${s.job.id}`)).body.total).toBe(1);
+    expect((await s.mike.get(`/api/photos/${theirs.id}`)).status).toBe(404);
+    expect((await s.mike.get(`/api/photos/${theirs.id}/image/thumb`)).status).toBe(404);
+    expect((await s.mike.get('/api/photos?deleted=1')).status).toBe(403);
+    const deleted = (await s.ben.get('/api/photos?deleted=1')).body;
+    expect(deleted.photos.map((p: { id: string }) => p.id)).toEqual([theirs.id]);
+    expect(deleted.photos[0].deletedAt).not.toBeNull();
+    expect((await s.ben.patch(`/api/photos/${theirs.id}`).send({ caption: 'x' })).status).toBe(403);
+    expect((await s.ben.post(`/api/photos/${theirs.id}/restore`)).status).toBe(200);
+    expect((await s.mike.get(`/api/photos?jobId=${s.job.id}`)).body.total).toBe(2);
+    expect((await s.jules.post(`/api/photos/${theirs.id}/restore`)).status).toBe(403);
+    // The files stay (soft delete).
+    expect((await db.select().from(files).where(eq(files.module, 'photos'))).length).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('PHO-031..035 markup', () => {
+  it('saves the drawing and a flattened copy, keeps the original as it was, replaces and clears the drawing', async () => {
+    const s = await setup();
+    const original = await jpeg(1200, 900, { r: 10, g: 120, b: 10 });
+    const photo = (await upload(s.jules, { jobId: s.job.id }, [{ name: 'original', data: original }])).body.photo;
+    const markup = { v: 1, shapes: [
+      { t: 'pen', c: '#ef4444', w: 0.008, pts: [0.1, 0.1, 0.2, 0.25, 0.3, 0.3] },
+      { t: 'arrow', c: '#facc15', w: 0.008, x1: 0.5, y1: 0.5, x2: 0.7, y2: 0.6 },
+      { t: 'text', c: '#ffffff', w: 0.008, x: 0.2, y: 0.8, text: 'Rack here' },
+    ] };
+    const save = async (a: Agent, m: unknown, data: Buffer) => a.put(`/api/photos/${photo.id}/markup`).set('Content-Type', 'application/octet-stream')
+      .send(Buffer.concat([Buffer.from(frameHeader({ markup: m, parts: [{ name: 'annotated', type: 'image/jpeg', size: data.length }] })), data]));
+    const render1 = await jpeg(1200, 900, { r: 250, g: 0, b: 0 });
+    expect((await save(s.alman, markup, render1)).status).toBe(403); // not his photo
+    const saved = await save(s.jules, markup, render1);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body.hasMarkup).toBe(true);
+    expect(saved.body.markup).toEqual(markup);
+    expect(saved.body.urls.annotated).toMatch(/\/annotated\?v=/);
+    const orig = await s.jules.get(`/api/photos/${photo.id}/image/original`).buffer(true).parse(binary);
+    expect(Buffer.compare(orig.body as Buffer, original)).toBe(0);
+    const ann = await s.jules.get(`/api/photos/${photo.id}/image/annotated`).buffer(true).parse(binary);
+    expect(Buffer.compare(ann.body as Buffer, render1)).toBe(0);
+
+    // Edited again: a new file, the old render removed; a bad drawing is refused.
+    const render2 = await jpeg(1200, 900, { r: 0, g: 0, b: 250 });
+    const again = await save(s.mike, { v: 1, shapes: [markup.shapes[0]] }, render2);
+    expect(again.status).toBe(200);
+    expect(again.body.urls.annotated).not.toBe(saved.body.urls.annotated);
+    expect((await db.select().from(files).where(eq(files.entityId, photo.id)))).toHaveLength(2); // original + one render
+    expect((await save(s.jules, { v: 1, shapes: [{ t: 'blob' }] }, render2)).status).toBe(400);
+
+    const cleared = await s.jules.delete(`/api/photos/${photo.id}/markup`);
+    expect(cleared.body).toMatchObject({ hasMarkup: false, markup: null });
+    expect((await db.select().from(files).where(eq(files.entityId, photo.id)))).toHaveLength(1);
+    const after = await s.jules.get(`/api/photos/${photo.id}/image/original`).buffer(true).parse(binary);
+    expect(Buffer.compare(after.body as Buffer, original)).toBe(0);
+  });
+});
+
+describe('PHO-050..062 timeline, filters, zip and move', () => {
+  it('filters by job, customer, tag, person, date and caption; streams a zip; moves photos between jobs', async () => {
+    const s = await setup();
+    const a = (await upload(s.jules, { jobId: s.job.id, takenAt: '2026-12-01T15:00:00.000Z', caption: 'Rack before drywall', tags: ['rack', 'before'] })).body.photo;
+    const b = (await upload(s.alman, { jobId: s.job.id, takenAt: '2026-12-05T15:00:00.000Z', caption: 'Speaker cut-ins', tags: ['speakers'] })).body.photo;
+    const c = (await upload(s.jules, { jobId: s.job2.id, takenAt: '2026-12-06T02:00:00.000Z', caption: 'Patio wiring' })).body.photo; // Dec 5 evening in Eastern time
+    const d = (await upload(s.mike, { jobId: s.job3.id, takenAt: '2026-12-07T15:00:00.000Z' })).body.photo;
+    const ids = (q: string) => s.mike.get(`/api/photos${q}`).then((r) => { expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body.photos.map((p: { id: string }) => p.id); });
+
+    expect(await ids('')).toEqual([d.id, c.id, b.id, a.id]); // newest first
+    expect(await ids(`?jobId=${s.job.id}`)).toEqual([b.id, a.id]);
+    expect(await ids(`?customerId=${s.customer.id}`)).toEqual([c.id, b.id, a.id]);
+    expect(await ids('?tag=Rack')).toEqual([a.id]);
+    expect(await ids(`?takenById=${s.tech.id}`)).toEqual([c.id, a.id]);
+    expect(await ids('?from=2026-12-05&to=2026-12-05')).toEqual([c.id, b.id]);
+    expect(await ids('?q=drywall')).toEqual([a.id]);
+    expect(await ids('?q=speakers')).toEqual([b.id]); // tags are searched too
+    expect(await ids('?limit=2&offset=2')).toEqual([b.id, a.id]);
+
+    const f = (await s.mike.get(`/api/photos/facets?customerId=${s.customer.id}`)).body;
+    expect(f.jobs.map((j: { name: string }) => j.name).sort()).toEqual(['Kitchen and theater', 'Patio speakers']);
+    expect(f.tags).toEqual(expect.arrayContaining([{ tag: 'rack', count: 1 }]));
+    expect(f.people.map((x: { name: string }) => x.name).sort()).toEqual(['Alman Tech', 'Jules Tech']);
+    expect((await s.mike.get(`/api/photos/count?jobId=${s.job.id}`)).body.count).toBe(2);
+
+    // The zip: originals named by job and time, with a CSV of captions.
+    const zipRes = await s.jules.get(`/api/photos/zip?ids=${a.id},${b.id}`).buffer(true).parse(binary);
+    expect(zipRes.status).toBe(200);
+    expect(zipRes.headers['content-type']).toBe('application/zip');
+    const zip = await JSZip.loadAsync(zipRes.body as Buffer);
+    const names = Object.keys(zip.files).sort();
+    expect(names).toEqual(['Kitchen and theater/2026-12-01 10.00 Rack before drywall.jpg', 'Kitchen and theater/2026-12-05 10.00 Speaker cut-ins.jpg', 'photos.csv']);
+    expect(await zip.file('photos.csv')!.async('string')).toContain('Rack before drywall');
+    const whole = await JSZip.loadAsync((await s.jules.get(`/api/photos/zip?jobId=${s.job.id}`).buffer(true).parse(binary)).body as Buffer);
+    expect(Object.keys(whole.files)).toHaveLength(3);
+    expect((await s.jules.get('/api/photos/zip?ids=nope')).status).toBe(400);
+
+    // Move: a technician moves his own photo to another job (the customer follows); not someone else's.
+    expect((await s.jules.post('/api/photos/move').send({ ids: [a.id], jobId: s.job3.id })).status).toBe(200);
+    const [moved] = await db.select().from(photos).where(eq(photos.id, a.id));
+    expect(moved).toMatchObject({ jobId: s.job3.id, customerId: s.customer2.id });
+    expect((await s.jules.post('/api/photos/move').send({ ids: [b.id], jobId: s.job3.id })).status).toBe(403);
+    expect((await s.mike.post('/api/photos/move').send({ ids: [b.id, d.id], jobId: null, customerId: s.customer.id })).status).toBe(200);
+    expect(await ids(`?customerId=${s.customer.id}&noJob=1`)).toEqual([d.id, b.id]);
+  });
+
+  it('the job picker lists the person’s recent jobs first, and searches', async () => {
+    const s = await setup();
+    await upload(s.jules, { jobId: s.job3.id });
+    const jobs = (await s.jules.get('/api/photos/jobs')).body.jobs;
+    expect(jobs[0]).toMatchObject({ id: s.job3.id, recent: true, customerName: 'Rosa Diaz' });
+    expect(jobs.filter((j: { id: string }) => j.id === s.job3.id)).toHaveLength(1);
+    expect((await s.jules.get('/api/photos/jobs?q=patio')).body.jobs.map((j: { name: string }) => j.name)).toEqual(['Patio speakers']);
+    expect((await s.val.get('/api/photos/jobs')).status).toBe(403);
+    expect(JSON.stringify(jobs)).not.toMatch(/price/i);
+  });
+});
+
+describe('PHO-070..071 bot tools', () => {
+  it('photos_list reads a job’s photos and photos_add_caption writes a caption', async () => {
+    const s = await setup();
+    const photo = (await upload(s.jules, { jobId: s.job.id, caption: 'Panel' })).body.photo;
+    const tokenRes = await s.ben.post('/api/admin/tokens').send({ name: 'GrokBot', userId: s.admin.id, scopes: ['photos:read', 'photos:write', 'crm:read'] });
+    expect(tokenRes.status).toBe(201);
+    const t = tokenRes.body.token as string;
+    const call = (name: string, body: object) => request(app).post(`/api/agent/tools/${name}`).set('Authorization', `Bearer ${t}`).send(body);
+    const listed = await call('photos_list', { jobId: s.job.id });
+    expect(listed.status, JSON.stringify(listed.body)).toBe(200);
+    expect(listed.body.result.photos[0]).toMatchObject({ id: photo.id, caption: 'Panel', takenBy: 'Jules Tech', job: 'Kitchen and theater' });
+    const cap = await call('photos_add_caption', { photoId: photo.id, caption: 'Labelled by the bot', append: true });
+    expect(cap.status, JSON.stringify(cap.body)).toBe(200);
+    expect(cap.body.result.caption).toBe('Panel\nLabelled by the bot');
+    // A read-only token cannot write.
+    const ro = (await s.ben.post('/api/admin/tokens').send({ name: 'Reader', userId: s.admin.id, scopes: ['photos:read', 'crm:read'] })).body.token as string;
+    expect((await request(app).post('/api/agent/tools/photos_add_caption').set('Authorization', `Bearer ${ro}`).send({ photoId: photo.id, caption: 'x' })).status).toBe(403);
+    const audits = await db.execute(sql`select action from core.audit_log where module = 'photos'`);
+    expect(audits.rows.map((r) => r.action)).toEqual(expect.arrayContaining(['photo.uploaded', 'tool.photos_add_caption']));
+  });
+});
+
+describe('PHO-011 EXIF time and GPS (read in the browser before resizing)', () => {
+  it('reads DateTimeOriginal with its offset and the GPS position, and copes with photos without EXIF', async () => {
+    const withExif = await sharp({ create: { width: 64, height: 48, channels: 3, background: { r: 1, g: 2, b: 3 } } })
+      .withExif({ IFD0: { Make: 'Test' }, IFD2: { DateTimeOriginal: '2026:12:01 09:30:00', OffsetTimeOriginal: '-05:00' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '40/1 2/1 30/1', GPSLongitudeRef: 'W', GPSLongitude: '75/1 18/1 0/1' } })
+      .jpeg().toBuffer();
+    const info = parseExif(new DataView(withExif.buffer, withExif.byteOffset, withExif.byteLength));
+    expect(info.takenAt?.toISOString()).toBe('2026-12-01T14:30:00.000Z');
+    expect(info.lat).toBeCloseTo(40.0417, 3);
+    expect(info.lng).toBeCloseTo(-75.3, 3);
+    const plain = await jpeg(10, 10);
+    expect(parseExif(new DataView(plain.buffer, plain.byteOffset, plain.byteLength))).toEqual({ takenAt: null, lat: null, lng: null });
+    expect(parseExif(new DataView(new ArrayBuffer(3)))).toEqual({ takenAt: null, lat: null, lng: null });
+  });
+});

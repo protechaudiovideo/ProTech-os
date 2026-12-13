@@ -17,11 +17,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 import { day, dateTime, money } from './common';
+import { TakePhotosDialogButton } from '../photos/components';
 
-export type HubTab = 'overview' | 'jobs' | 'proposals' | 'documents' | 'messages' | 'service' | 'timeline';
-export const HUB_TABS: HubTab[] = ['overview', 'jobs', 'proposals', 'documents', 'messages', 'service', 'timeline'];
+export type HubTab = 'overview' | 'jobs' | 'photos' | 'proposals' | 'documents' | 'messages' | 'service' | 'timeline';
+export const HUB_TABS: HubTab[] = ['overview', 'jobs', 'photos', 'proposals', 'documents', 'messages', 'service', 'timeline'];
 
-export interface HubCounts { customerId: string; tabs: { jobs: number; proposals: number | null; documents: number | null; messages: number | null; service: number | null } }
+export interface HubCounts { customerId: string; tabs: { jobs: number; proposals: number | null; documents: number | null; messages: number | null; service: number | null; photos?: number | null } }
 
 interface HubJob {
   id: string; name: string; number: string | null; status: string; projectManager: string | null; dtoolsStage: string | null;
@@ -41,6 +42,8 @@ export function hubTabs(access: Access, counts: HubCounts['tabs'] | undefined) {
   return [
     { key: 'overview' as const, label: 'Overview', show: true },
     { key: 'jobs' as const, label: 'Jobs', count: counts?.jobs, show: true },
+    // Photos (docs/features/photos.md): Photos "view" and Customers "view".
+    { key: 'photos' as const, label: 'Photos', count: counts?.photos, show: canOpen(access, 'photos') },
     { key: 'proposals' as const, label: 'Proposals', count: counts?.proposals, show: canOpen(access, 'proposals') },
     { key: 'documents' as const, label: 'Documents', count: counts?.documents, show: canOpen(access, 'sign') || canOpen(access, 'intake') },
     { key: 'messages' as const, label: 'Messages', count: counts?.messages, show: canOpen(access, 'autosms') },
@@ -98,6 +101,7 @@ export function QuickActions({ customerId, customerName }: { customerId: string;
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      {canWork(access, 'photos') && <TakePhotosDialogButton customer={{ id: customerId, name: customerName }} variant="outline" />}
       {canWork(access, 'service') && (
         <Button variant="outline" asChild>
           <Link href={`/service?new=1&customerId=${customerId}&customerName=${encodeURIComponent(customerName)}`} data-testid="button-customer-new-ticket"><LifeBuoy /> New service ticket</Link>
