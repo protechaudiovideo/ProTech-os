@@ -23,6 +23,7 @@ import { ProductsPage, ProjectDetailPage, ProjectsPage } from '@/pages/crm/catal
 import { DToolsPage } from '@/pages/crm/dtools';
 import { JobLinksPage } from '@/pages/crm/job-links';
 import { BusinessRulesPage } from '@/pages/admin/business-rules';
+import { AutomationsPage } from '@/pages/admin/automations';
 import { IntakePage } from '@/pages/intake/IntakePage';
 import { IntakeClientPage } from '@/pages/intake/IntakeClientPage';
 import { SignLayout } from '@/pages/sign/layout';
@@ -180,6 +181,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {user.isAdmin && <Route path="/admin/data-move/dtools" component={DToolsMovePage} />}
         {user.isAdmin && <Route path="/admin/business-rules" component={BusinessRulesPage} />}
         {user.isAdmin && <Route path="/admin/integrations" component={IntegrationsPage} />}
+        {/* Automations: admins switch rules; project managers (Projects manage) can read them. */}
+        {(user.isAdmin || user.access.projects === 'manage') && <Route path="/admin/automations" component={AutomationsPage} />}
         {crm && (user.isAdmin || ['edit', 'manage'].includes(user.access.projects ?? 'none')) && <Route path="/my-day" component={MyDayPage} />}
         {crm && (user.isAdmin || user.access.projects === 'manage') && <Route path="/job-settings" component={JobSettingsPage} />}
         <Route component={NotFoundPage} />

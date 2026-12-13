@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Bell, CalendarCheck, CheckSquare, Receipt, ChevronsUpDown, DatabaseZap, KeyRound, ListChecks, Plug, LayoutGrid, LogOut, Moon, Scale, Search, Shield, Sun, Sunrise, UserCog, Users,
+  Bell, CalendarCheck, CheckSquare, Receipt, ChevronsUpDown, DatabaseZap, KeyRound, ListChecks, Plug, LayoutGrid, LogOut, Moon, Scale, Search, Shield, Sun, Sunrise, UserCog, Users, Workflow,
 } from 'lucide-react';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -36,6 +36,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   // The approvals inbox follows the Mission Control permission (TOD-014).
   const inboxUser = !!user && (user.access.missioncontrol ?? 'none') !== 'none';
   const finances = !!user && (user.isAdmin || ((user.access as Record<string, string>).balances ?? 'none') !== 'none');
+  // Project managers read the Automations page (admins reach it under Admin).
+  const managerUser = !!user && !user.isAdmin && (user.access as Record<string, string>).projects === 'manage';
   const [location] = useLocation();
   const { data: allModules = [] } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
   // Origin and KGEAR show as one "Speaker & amp calculator" entry (plan 5.11).
@@ -65,6 +67,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <SidebarMenuItem>
                     <SidebarMenuButton asChild isActive={location === '/my-day'} tooltip="My day">
                       <Link href="/my-day" data-testid="nav-my-day"><CalendarCheck /><span>My day</span></Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
+                {managerUser && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton asChild isActive={location === '/admin/automations'} tooltip="Automations">
+                      <Link href="/admin/automations" data-testid="nav-automations"><Workflow /><span>Automations</span></Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 )}
@@ -114,6 +123,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     { href: '/admin/tokens', label: 'Bot tokens', icon: KeyRound },
                     { href: '/admin/data-move', label: 'Data move', icon: DatabaseZap },
                     { href: '/admin/business-rules', label: 'Business rules', icon: Scale },
+                    { href: '/admin/automations', label: 'Automations', icon: Workflow },
                     { href: '/admin/integrations', label: 'Integrations', icon: Plug },
                     { href: '/job-settings', label: 'Job settings', icon: ListChecks },
                   ].map((i) => (
