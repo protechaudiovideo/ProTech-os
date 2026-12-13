@@ -21,6 +21,8 @@ import { TabStripNav } from '@/components/page-chrome';
 import { CrmNav, day, DToolsTag, money, type Project } from './common';
 import { ProjectStatus } from './customers';
 import { CloseoutTab, InvoicesTab, LaborTab } from './job-money';
+import { JobPhotosTab } from '../photos/tabs';
+import { CameraButton, usePhotoAccess } from '../photos/components';
 import { ChangeOrdersTab, CommsCard, DailyReportsTab, errorText, LoginsTab, ReadinessTab, ScheduleCard, StageBar, useLifecycle, type LifecycleView } from './job-lifecycle';
 
 interface Summary {
@@ -42,8 +44,8 @@ interface TimeEntry { id: string; worker: string | null; clockIn: string; clockO
 interface PackageRow { id: string; trackingNumber: string; carrier: string; name: string | null; status: string; estimatedDelivery: string | null; actualDelivery: string | null; deliveryLocation: string | null; items: string[] }
 interface Documents { sign: Array<{ id: string; title: string; status: string; updatedAt: string }> | null; intakes: Array<{ id: string; name: string; updatedAt: string }> | null }
 
-type Tab = 'overview' | 'readiness' | 'equipment' | 'change-orders' | 'reports' | 'logins' | 'time' | 'packages' | 'documents' | 'invoices' | 'labor' | 'closeout';
-const TABS: Tab[] = ['overview', 'readiness', 'equipment', 'change-orders', 'reports', 'logins', 'time', 'packages', 'documents', 'invoices', 'labor', 'closeout'];
+type Tab = 'overview' | 'photos' | 'readiness' | 'equipment' | 'change-orders' | 'reports' | 'logins' | 'time' | 'packages' | 'documents' | 'invoices' | 'labor' | 'closeout';
+const TABS: Tab[] = ['overview', 'photos', 'readiness', 'equipment', 'change-orders', 'reports', 'logins', 'time', 'packages', 'documents', 'invoices', 'labor', 'closeout'];
 
 /** Where each module's record opens. */
 export function moduleHref(m: JobLinkModule, id: string) {
@@ -65,6 +67,9 @@ export function JobHubPage({ id }: { id: string }) {
   const { data: p, error, isLoading } = useQuery<Project>({ queryKey: [`/api/crm/projects/${id}`] });
   const { data: s } = useQuery<Summary>({ queryKey: [`/api/jobs/${id}/summary`] });
   const { data: life } = useLifecycle(id);
+  // Photos (docs/features/photos.md): a Photos tab and a camera button in the header.
+  const photoAccess = usePhotoAccess();
+  const { data: photoCount } = useQuery<{ count: number }>({ queryKey: [`/api/photos/count?jobId=${id}`], enabled: photoAccess.see });
   // ?tab=change-orders etc. (notifications link straight to a tab).
   const [tab, setTab] = useState<Tab>(() => {
     const t = new URLSearchParams(window.location.search).get('tab') as Tab | null;
@@ -76,6 +81,7 @@ export function JobHubPage({ id }: { id: string }) {
   if (isLoading || !p) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
   const tabs: Array<{ key: Tab; label: string; count?: number | null; show: boolean }> = [
     { key: 'overview', label: 'Overview', show: true },
+    { key: 'photos', label: 'Photos', count: photoCount?.count, show: photoAccess.see },
     { key: 'readiness', label: 'Readiness', show: !!life && (life.permissions.field || life.permissions.runsJobs) },
     { key: 'equipment', label: 'Equipment', count: s?.counts.equipmentLines, show: has(access, 'projects') },
     { key: 'change-orders', label: 'Change orders', count: s?.counts.changeOrderLines, show: !!life && (life.permissions.field || life.permissions.runsJobs || life.permissions.money) },
@@ -116,6 +122,7 @@ export function JobHubPage({ id }: { id: string }) {
             {(['origin', 'kgear'] as const).some((m) => ['edit', 'manage'].includes(access?.[m] ?? 'none')) && (
               <Button variant="outline" asChild><Link href={`/calculator?job=${id}`} data-testid="link-design-speakers"><Speaker /> Design speakers</Link></Button>
             )}
+            {photoAccess.take && <CameraButton target={{ jobId: id, customerId: p.customerId ?? null, label: p.name }} onAdded={() => setTab('photos')} />}
             {life?.permissions.intake && <Button variant="outline" onClick={startIntake} data-testid="button-start-intake"><ClipboardList /> Start site intake</Button>}
           </>
         }
@@ -136,6 +143,7 @@ export function JobHubPage({ id }: { id: string }) {
         ))}
       </TabStripNav>
       {tab === 'overview' && <Overview p={p} s={s} seesMoney={seesMoney} access={access} life={life} />}
+      {tab === 'photos' && <JobPhotosTab jobId={id} jobName={p.name} customerId={p.customerId ?? null} />}
       {tab === 'readiness' && life && <ReadinessTab jobId={id} view={life} />}
       {tab === 'equipment' && <EquipmentTab id={id} reconciled={s?.equipment} />}
       {tab === 'change-orders' && <ChangeOrdersTab jobId={id} />}

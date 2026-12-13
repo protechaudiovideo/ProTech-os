@@ -148,9 +148,14 @@ export async function facets(db: Db, p: Principal, f: Pick<PhotoFilters, 'custom
 }
 
 /** Jobs for the "Take photos" picker: recent ones for this person first, then active jobs; or a search. */
-export async function pickerJobs(db: Db, p: Principal, q?: string) {
+export async function pickerJobs(db: Db, p: Principal, q?: string, customerId?: string) {
   assertTake(p);
   const cols = sql`p.id, p.name, p.number, p.customer_id, c.display_name as customer_name`;
+  if (customerId) {
+    const rows = (await db.execute(sql`select ${cols} from core.projects p left join core.customers c on c.id = p.customer_id
+      where p.customer_id = ${customerId}::uuid order by (p.status = 'active') desc, p.updated_at desc limit 100`)).rows;
+    return rows.map((r) => pickerRow(r, false));
+  }
   if (q) {
     const like = `%${q.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
     const rows = (await db.execute(sql`select ${cols} from core.projects p left join core.customers c on c.id = p.customer_id

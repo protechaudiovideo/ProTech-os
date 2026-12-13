@@ -10,6 +10,7 @@ import { eq, sql } from 'drizzle-orm';
 import { customers, files, photos, projects, userPermissionOverrides } from '@shared/schema';
 import { frameHeader } from '@shared/photos';
 import { imageSize, photoExists, savePhoto } from '../../server/photos/api';
+import { parseExif } from '../../client/src/pages/photos/exif';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedIn>>;
@@ -300,5 +301,20 @@ describe('PHO-070..071 bot tools', () => {
     expect((await request(app).post('/api/agent/tools/photos_add_caption').set('Authorization', `Bearer ${ro}`).send({ photoId: photo.id, caption: 'x' })).status).toBe(403);
     const audits = await db.execute(sql`select action from core.audit_log where module = 'photos'`);
     expect(audits.rows.map((r) => r.action)).toEqual(expect.arrayContaining(['photo.uploaded', 'tool.photos_add_caption']));
+  });
+});
+
+describe('PHO-011 EXIF time and GPS (read in the browser before resizing)', () => {
+  it('reads DateTimeOriginal with its offset and the GPS position, and copes with photos without EXIF', async () => {
+    const withExif = await sharp({ create: { width: 64, height: 48, channels: 3, background: { r: 1, g: 2, b: 3 } } })
+      .withExif({ IFD0: { Make: 'Test' }, IFD2: { DateTimeOriginal: '2026:12:01 09:30:00', OffsetTimeOriginal: '-05:00' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '40/1 2/1 30/1', GPSLongitudeRef: 'W', GPSLongitude: '75/1 18/1 0/1' } })
+      .jpeg().toBuffer();
+    const info = parseExif(new DataView(withExif.buffer, withExif.byteOffset, withExif.byteLength));
+    expect(info.takenAt?.toISOString()).toBe('2026-12-01T14:30:00.000Z');
+    expect(info.lat).toBeCloseTo(40.0417, 3);
+    expect(info.lng).toBeCloseTo(-75.3, 3);
+    const plain = await jpeg(10, 10);
+    expect(parseExif(new DataView(plain.buffer, plain.byteOffset, plain.byteLength))).toEqual({ takenAt: null, lat: null, lng: null });
+    expect(parseExif(new DataView(new ArrayBuffer(3)))).toEqual({ takenAt: null, lat: null, lng: null });
   });
 });

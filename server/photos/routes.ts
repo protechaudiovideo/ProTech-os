@@ -84,8 +84,8 @@ export function photosRoutes(db: Db) {
 
   // PHO-021: the job picker of "Take photos" (recent jobs on top).
   r.get('/jobs', async (req, res) => {
-    const q = z.object({ q: z.string().trim().max(100).optional() }).parse(req.query);
-    res.json({ jobs: await pickerJobs(db, currentPrincipal(req), q.q || undefined) });
+    const q = z.object({ q: z.string().trim().max(100).optional(), customerId: z.string().uuid().optional() }).parse(req.query);
+    res.json({ jobs: await pickerJobs(db, currentPrincipal(req), q.q || undefined, q.customerId) });
   });
 
   // PHO-010..015: one photo with all its copies, made in the browser. Idempotent per clientId, so a retry after the

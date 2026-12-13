@@ -38,6 +38,7 @@ import SignPage from '@/pages/sign/sign';
 import CalculatorApp, { calculatorRedirect } from '@/pages/calculator/CalculatorApp';
 import { lazy, Suspense } from 'react';
 import { BrandLogo } from '@/components/brand-logo';
+import { UploadDock } from '@/pages/photos/components';
 
 // Proposals (Fieldline) is large (editor, Stripe, drag and drop): loaded when first opened.
 const ProposalsApp = lazy(() => import('@/pages/proposals/ProposalsApp'));
@@ -63,6 +64,7 @@ const PayPage = lazy(() => import('@/pages/pay/PayPage').then((m) => ({ default:
 const ReceiptPage = lazy(() => import('@/pages/pay/PayPage').then((m) => ({ default: m.ReceiptPage })));
 const PrintableInvoice = lazy(() => import('@/pages/pay/PayPage').then((m) => ({ default: m.PrintableInvoice })));
 const PortalApp = lazy(() => import('@/pages/portal/PortalApp'));
+const PhotosPage = lazy(() => import('@/pages/photos/PhotosPage').then((m) => ({ default: m.PhotosPage })));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
 const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
@@ -182,6 +184,9 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/invoices/:id">{(p) => <Suspense fallback={loadingProposals}><InvoiceDetailPage key={p.id} id={p.id} /></Suspense>}</Route>}
         {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/payments"><Suspense fallback={loadingProposals}><PaymentsPage /></Suspense></Route>}
         {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/accounting"><Suspense fallback={loadingProposals}><AccountingPage /></Suspense></Route>}
+        {/* Photos (CompanyCam-lite, docs/features/photos.md): Photos and Customers "view". */}
+        <Route path="/m/photos"><Redirect to="/photos" /></Route>
+        {crm && (user.access.photos ?? 'none') !== 'none' && <Route path="/photos"><Suspense fallback={loadingProposals}><PhotosPage /></Suspense></Route>}
         <Route path="/m/purchasing"><Redirect to="/purchasing" /></Route>
         {(user.access.purchasing ?? 'none') !== 'none' && <Route path="/purchasing/*?"><Suspense fallback={loadingProposals}><PurchasingApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
@@ -211,6 +216,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {crm && (user.isAdmin || user.access.projects === 'manage') && <Route path="/job-settings" component={JobSettingsPage} />}
         <Route component={NotFoundPage} />
       </Switch>
+      {/* Photos waiting to upload (kept on the device until they are sent). */}
+      {crm && (user.access.photos ?? 'none') !== 'none' && <UploadDock />}
     </AppShell>
   );
 }

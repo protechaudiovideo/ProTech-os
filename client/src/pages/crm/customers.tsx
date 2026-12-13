@@ -24,6 +24,7 @@ import {
 } from './common';
 import { LeadDialog, NewLeadDialog } from './pipeline';
 import { BillingCard } from '../money/billing';
+import { CustomerPhotosTab } from '../photos/tabs';
 import { useSeesFinances } from '../money/common';
 import {
   DocumentsTab, HUB_TABS, HubNav, hubTabs, JobsTab, MessagesTab, ProposalsTab, QuickActions, ServiceTab, type HubCounts, type HubTab,
@@ -226,6 +227,8 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const [, navigate] = useLocation();
   const intakeEdit = ['edit', 'manage'].includes((user?.access as Record<string, string> | undefined)?.intake ?? 'none');
   const { data: hub } = useQuery<HubCounts>({ queryKey: [`/api/crm/customers/${id}/hub`] });
+  const seesPhotos = ((user?.access as Record<string, string> | undefined)?.photos ?? 'none') !== 'none';
+  const { data: photoCount } = useQuery<{ count: number }>({ queryKey: [`/api/photos/count?customerId=${id}`], enabled: seesPhotos });
   // Invoices, payments and balance (docs/features/payments.md PAY-061): admins and Account Balances users only.
   const finances = useSeesFinances();
   // ?tab=jobs etc. opens a tab directly.
@@ -270,7 +273,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
       {fromDtools && (
         <p className="mb-4 flex items-center gap-2 text-xs text-muted-foreground"><DToolsTag show /> Name, contact details, addresses and projects come from D-Tools{c.dtoolsSyncedAt ? ` (last checked ${dateTime(c.dtoolsSyncedAt)})` : ''}. Change them in D-Tools; notes can be added here.</p>
       )}
-      <HubNav tabs={hubTabs(user?.access as Record<string, string> | undefined, hub?.tabs)} tab={tab} onTab={setTab} />
+      <HubNav tabs={hubTabs(user?.access as Record<string, string> | undefined, hub?.tabs && { ...hub.tabs, photos: photoCount?.count ?? null })} tab={tab} onTab={setTab} />
       {tab === 'overview' && (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <div className="space-y-4 lg:col-span-2">
@@ -376,6 +379,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
           </div>
       )}
       {tab === 'jobs' && <JobsTab customerId={id} />}
+      {tab === 'photos' && <CustomerPhotosTab customerId={id} customerName={c.displayName} />}
       {tab === 'proposals' && <ProposalsTab customerId={id} />}
       {tab === 'documents' && <DocumentsTab customerId={id} />}
       {tab === 'messages' && <MessagesTab customerId={id} />}
