@@ -45,6 +45,10 @@ export default defineConfig({
       // Integrations page: a placeholder Slack token so Slack can show "Connected". OUTBOUND_ENABLED is off, so a
       // test message is held and Slack is never called.
       SLACK_BOT_TOKEN: 'xoxb-e2e-placeholder-not-a-token',
+      // Payments (docs/features/payments.md): a fake Stripe inside the server, so the pay page works with no network
+      // and no money; real Stripe keys from the shell are ignored.
+      PAYMENTS_FAKE_STRIPE: '1',
+      STRIPE_SECRET_KEY: '', STRIPE_PUBLISHABLE_KEY: '', STRIPE_TEST_SECRET_KEY: '', STRIPE_TEST_PUBLISHABLE_KEY: '',
       // Consultations: never reach Claude or Deepgram from e2e, even if the shell has keys.
       ANTHROPIC_API_KEY: '',
       DEEPGRAM_API_KEY: '',

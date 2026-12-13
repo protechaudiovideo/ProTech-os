@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Bell, CalendarCheck, CheckSquare, Receipt, ChevronsUpDown, DatabaseZap, KeyRound, ListChecks, Plug, LayoutGrid, LogOut, Moon, Scale, Search, Shield, Sun, Sunrise, UserCog, Users,
+  Bell, CalendarCheck, CheckSquare, Receipt, Banknote, ChevronsUpDown, DatabaseZap, KeyRound, ListChecks, Plug, LayoutGrid, LogOut, Moon, Scale, Search, Shield, Sun, Sunrise, UserCog, Users,
 } from 'lucide-react';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -93,8 +93,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                     ))}
                     {invoices && (
                       <SidebarMenuItem>
-                        <SidebarMenuButton asChild isActive={location === '/invoices'} tooltip="Invoices">
+                        <SidebarMenuButton asChild isActive={location === '/invoices' || location.startsWith('/invoices/')} tooltip="Invoices">
                           <Link href="/invoices" data-testid="nav-invoices"><Receipt /><span>Invoices</span></Link>
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    )}
+                    {invoices && (
+                      <SidebarMenuItem>
+                        <SidebarMenuButton asChild isActive={location === '/payments'} tooltip="Payments">
+                          <Link href="/payments" data-testid="nav-payments"><Banknote /><span>Payments</span></Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                     )}

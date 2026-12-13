@@ -54,6 +54,12 @@ const BalancesApp = lazy(() => import('@/pages/balances/BalancesApp'));
 const ServiceApp = lazy(() => import('@/pages/service/ServiceApp'));
 const InvoicesPage = lazy(() => import('@/pages/money/invoices').then((m) => ({ default: m.InvoicesPage })));
 const PurchasingApp = lazy(() => import('@/pages/purchasing/PurchasingApp'));
+const PaymentsPage = lazy(() => import('@/pages/money/payments').then((m) => ({ default: m.PaymentsPage })));
+const InvoiceDetailPage = lazy(() => import('@/pages/money/invoice-detail').then((m) => ({ default: m.InvoiceDetailPage })));
+// The client's pay page (docs/features/payments.md): Stripe's fields load only here.
+const PayPage = lazy(() => import('@/pages/pay/PayPage').then((m) => ({ default: m.PayPage })));
+const ReceiptPage = lazy(() => import('@/pages/pay/PayPage').then((m) => ({ default: m.ReceiptPage })));
+const PrintableInvoice = lazy(() => import('@/pages/pay/PayPage').then((m) => ({ default: m.PrintableInvoice })));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
 const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
@@ -62,6 +68,16 @@ function Routes() {
   // The customer's private link page needs no login.
   const customerLink = /^\/c\/([A-Za-z0-9_-]{20,})$/.exec(location);
   if (customerLink) return <CustomerLinkPage token={customerLink[1]!} />;
+  // A client's invoice and pay page (private link, no login): /pay/<token>, its receipt and its printable invoice.
+  const payLink = /^\/pay\/([A-Za-z0-9_-]{40,60})(?:\/(invoice|receipt\/([0-9a-f-]{36})))?\/?$/.exec(location);
+  if (payLink) {
+    const [, token, sub, receiptId] = payLink;
+    return (
+      <Suspense fallback={loadingProposals}>
+        {receiptId ? <ReceiptPage token={token!} paymentId={receiptId} /> : sub === 'invoice' ? <PrintableInvoice token={token!} /> : <PayPage token={token!} />}
+      </Suspense>
+    );
+  }
   // A client's private intake link (D-15) also needs no login.
   const intakeLink = /^\/i\/([A-Za-z0-9_-]{20,})$/.exec(location);
   if (intakeLink) return <IntakeClientPage token={intakeLink[1]!} />;
@@ -157,6 +173,8 @@ function SignedInRoutes({ location }: { location: string }) {
         <Route path="/m/service"><Redirect to="/service" /></Route>
         {(user.access.service ?? 'none') !== 'none' && <Route path="/service/*?"><Suspense fallback={loadingProposals}><ServiceApp /></Suspense></Route>}
         {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/invoices"><Suspense fallback={loadingProposals}><InvoicesPage /></Suspense></Route>}
+        {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/invoices/:id">{(p) => <Suspense fallback={loadingProposals}><InvoiceDetailPage key={p.id} id={p.id} /></Suspense>}</Route>}
+        {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/payments"><Suspense fallback={loadingProposals}><PaymentsPage /></Suspense></Route>}
         <Route path="/m/purchasing"><Redirect to="/purchasing" /></Route>
         {(user.access.purchasing ?? 'none') !== 'none' && <Route path="/purchasing/*?"><Suspense fallback={loadingProposals}><PurchasingApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>

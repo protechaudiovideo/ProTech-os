@@ -19,6 +19,7 @@ import { post, put } from '@/lib/api';
 import { MILESTONE_STATUS_LABELS, type MilestoneStatus, type MoneySettings } from '@shared/money';
 import { NotFoundPage } from '../main';
 import { Chip, longDay, MILESTONE_TONE, shortDay, useAct, useSeesFinances, usd } from './common';
+import { InvoiceChip, type InvoiceRow } from './billing';
 
 interface Overview {
   jobs: Array<{ jobId: string; jobName: string; customerName: string | null; terms: string; totalCents: number; invoicedCents: number; paidCents: number; outstandingCents: number; milestones: number; paidMilestones: number }>;
@@ -54,7 +55,7 @@ function Invoices() {
   const admin = !!user?.isAdmin;
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Invoices" description="Milestone invoices across jobs: what is due, what is overdue and what has been paid. D-Tools or QuickBooks still makes each invoice." />
+      <PageHeader title="Invoices" description="Invoices issued by ProTech OS and milestone invoices across jobs: what is due, what is overdue and what has been paid." />
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           ['Invoiced, not paid', usd(outstanding), 'stat-outstanding'], ['Overdue', `${overdue.length} (${usd(overdue.reduce((t, d) => t + d.amountCents, 0))})`, 'stat-overdue'],
@@ -63,6 +64,7 @@ function Invoices() {
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
+          <IssuedInvoices />
           <Card>
             <CardHeader className="pb-3"><CardTitle className="text-base">Due and overdue</CardTitle></CardHeader>
             <CardContent className="space-y-2 text-sm" data-testid="list-invoices-due">
@@ -132,7 +134,7 @@ function Invoices() {
           </Card>
           <Card>
             <CardHeader className="pb-3"><CardTitle className="text-base">Stripe</CardTitle></CardHeader>
-            <CardContent className="text-sm text-muted-foreground" data-testid="text-stripe">{data.stripe.label}</CardContent>
+            <CardContent className="space-y-2 text-sm text-muted-foreground"><p data-testid="text-stripe">{data.stripe.label}</p><Link href="/payments" className="inline-flex min-h-10 items-center text-primary hover:underline" data-testid="link-payments">Payments and payment settings</Link></CardContent>
           </Card>
           <Card>
             <CardHeader className="pb-3"><CardTitle className="text-base">Recent payments</CardTitle></CardHeader>
@@ -163,8 +165,38 @@ function ReminderSettings({ admin }: { admin: boolean }) {
         <div className="grid gap-1.5"><Label htmlFor="rem-from">Send from</Label><Input id="rem-from" disabled={!admin} value={draft.fromEmail} onChange={(e) => setDraft({ ...draft, fromEmail: e.target.value })} placeholder="billing@…" /></div>
         <div className="grid gap-1.5"><Label htmlFor="rem-subject">Subject</Label><Input id="rem-subject" disabled={!admin} value={draft.reminderSubject} onChange={(e) => setDraft({ ...draft, reminderSubject: e.target.value })} /></div>
         <div className="grid gap-1.5"><Label htmlFor="rem-body">Message</Label><Textarea id="rem-body" rows={6} disabled={!admin} value={draft.reminderBody} onChange={(e) => setDraft({ ...draft, reminderBody: e.target.value })} /></div>
-        <p className="text-xs text-muted-foreground">Placeholders: {'{firstName} {job} {invoice} {amount} {dueDate} {days}'}</p>
+        <p className="text-xs text-muted-foreground">Placeholders: {'{firstName} {job} {invoice} {amount} {dueDate} {days} {payLink}'}. Invoices from ProTech OS get their pay link added when the message has no {'{payLink}'}.</p>
         {admin && <Button size="sm" onClick={() => act(() => put('/api/money/settings', draft), 'Saved')} data-testid="button-save-reminders">Save</Button>}
+      </CardContent>
+    </Card>
+  );
+}
+
+interface IssuedList { invoices: InvoiceRow[] }
+
+/** Invoices issued by ProTech OS (docs/features/payments.md PAY-001): open ones first; all on request. */
+function IssuedInvoices() {
+  const [all, setAll] = useState(false);
+  const [q, setQ] = useState('');
+  const { data } = useQuery<IssuedList>({ queryKey: [`/api/money/invoices?status=${all ? '' : 'open'}&q=${encodeURIComponent(q)}`] });
+  return (
+    <Card data-testid="card-issued-invoices">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
+        <CardTitle className="text-base">Invoices from ProTech OS</CardTitle>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="h-9 w-40" data-testid="input-invoice-search" />
+          <Button size="sm" variant={all ? 'outline' : 'secondary'} className="min-h-9" onClick={() => setAll(!all)} data-testid="button-invoices-all">{all ? 'Open only' : 'Show all'}</Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm" data-testid="list-issued-invoices">
+        {!data && <p className="text-muted-foreground">Loading…</p>}
+        {data && data.invoices.length === 0 && <p className="text-muted-foreground">{all ? 'No invoices yet.' : 'No open invoices.'}</p>}
+        {data?.invoices.map((i) => (
+          <Link key={i.id} href={`/invoices/${i.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 hover:bg-accent/50" data-testid={`row-issued-${i.number}`}>
+            <div className="min-w-0"><div className="font-medium">{i.number} · {i.customerName ?? i.jobName ?? 'Client'}</div><div className="text-xs text-muted-foreground">{i.kindLabel} · {i.label}{i.dueDate ? ` · due ${shortDay(i.dueDate)}` : ''}</div></div>
+            <div className="flex items-center gap-2"><span className="tabular-nums">{usd(i.status === 'paid' ? i.amountCents : i.balanceCents)}</span><InvoiceChip inv={i} /></div>
+          </Link>
+        ))}
       </CardContent>
     </Card>
   );
