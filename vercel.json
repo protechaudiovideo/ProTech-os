@@ -138,6 +138,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/jobs/companycam-move",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/jobs/automations-daily",
       "schedule": "7 11 * * *"
     },

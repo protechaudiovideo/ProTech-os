@@ -13,6 +13,7 @@ import { RolesPage } from '@/pages/admin/roles';
 import { TokensPage } from '@/pages/admin/tokens';
 import { DataMovePage } from '@/pages/admin/datamove';
 import { DToolsMovePage } from '@/pages/admin/dtools-move';
+import { CompanyCamMovePage } from '@/pages/admin/companycam-move';
 import { IntegrationsPage } from '@/pages/admin/integrations';
 import { MyDayPage } from '@/pages/my-day';
 import { JobSettingsPage } from '@/pages/job-settings';
@@ -208,6 +209,7 @@ function SignedInRoutes({ location }: { location: string }) {
         {user.isAdmin && <Route path="/admin/tokens" component={TokensPage} />}
         {user.isAdmin && <Route path="/admin/data-move" component={DataMovePage} />}
         {user.isAdmin && <Route path="/admin/data-move/dtools" component={DToolsMovePage} />}
+        {user.isAdmin && <Route path="/admin/data-move/companycam" component={CompanyCamMovePage} />}
         {user.isAdmin && <Route path="/admin/business-rules" component={BusinessRulesPage} />}
         {user.isAdmin && <Route path="/admin/integrations" component={IntegrationsPage} />}
         {/* Automations: admins switch rules; project managers (Projects manage) can read them. */}

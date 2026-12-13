@@ -52,6 +52,9 @@ export default defineConfig({
       // Consultations: never reach Claude or Deepgram from e2e, even if the shell has keys.
       ANTHROPIC_API_KEY: '',
       DEEPGRAM_API_KEY: '',
+      // CompanyCam move: an in-process fake CompanyCam (server/datamove/companycam/fake.ts); the real one is never called.
+      COMPANYCAM_FAKE: '1',
+      COMPANYCAM_ACCESS_TOKEN: '',
     },
   },
 });

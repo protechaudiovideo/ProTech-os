@@ -19,3 +19,4 @@ export * from './automations';
 export * from './client-portal';
 export * from './accounting';
 export * from './photos';
+export * from './companycam-move';

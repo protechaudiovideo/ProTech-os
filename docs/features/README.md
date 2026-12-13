@@ -35,6 +35,7 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Client portal: send, accept, sign and pay proposals and change orders | [client-portal.md](client-portal.md) | CLP | 36 | – | 0 |
 | Accounting: QuickBooks Online sync (Ben, Dec 13) | [accounting.md](accounting.md) | ACC | 45 | – | 3 |
 | Photos: CompanyCam-lite, take, mark up, caption, tag and organize job photos (Ben, Dec 13) | [photos.md](photos.md) | PHO | 36 | 2 | 0 |
-| **Total** | | | **1,594** | | **125** |
+| CompanyCam move: every CompanyCam photo into ProTech OS (Ben, Dec 13) | [companycam-move.md](companycam-move.md) | CCM | 47 | 1 | 0 |
+| **Total** | | | **1,641** | | **125** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.

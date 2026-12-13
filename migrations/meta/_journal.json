@@ -274,6 +274,13 @@
       "when": 1797185263534,
       "tag": "0038_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797191160797,
+      "tag": "0039_companycam_move",
+      "breakpoints": true
     }
   ]
 }

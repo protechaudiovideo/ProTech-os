@@ -34,6 +34,7 @@ import { missionControlRoutes, publicMissionControlRoutes } from './missioncontr
 import { deviceGuard } from './missioncontrol/devices';
 import { datamoveRoutes } from './datamove/routes';
 import { dtoolsMoveRoutes } from './datamove/dtools/routes';
+import { companyCamMoveRoutes } from './datamove/companycam/routes';
 import { balancesRoutes } from './balances/routes';
 import { datamoveFileRoutes } from './datamove/files/admin';
 import { importRoutes } from './datamove/files/import';
@@ -66,6 +67,7 @@ import './autosms/jobs';
 import './missioncontrol/jobs';
 import './datamove/jobs';
 import './datamove/dtools/jobs';
+import './datamove/companycam/jobs';
 import './balances/jobs';
 import './spine/jobs';
 import './spine/tools';
@@ -130,6 +132,7 @@ export function createApp(db: Db) {
   api.use('/auth', authRoutes(db));
   api.use('/admin/datamove/files', datamoveFileRoutes(db));
   api.use('/admin/datamove/dtools', dtoolsMoveRoutes(db));
+  api.use('/admin/datamove/companycam', companyCamMoveRoutes(db));
   api.use('/admin/datamove', datamoveRoutes(db));
   api.use('/admin/integrations/plaud', plaudAdminRoutes(db));
   api.use('/admin/integrations', integrationAdminRoutes(db));
