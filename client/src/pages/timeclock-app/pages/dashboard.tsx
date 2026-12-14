@@ -105,26 +105,28 @@ export default function Dashboard({ user }: DashboardProps) {
   }
 
   return (
-    <div className="p-3 md:p-6 flex flex-col items-center md:justify-center md:min-h-[60dvh]">
+    <div className="px-4 pt-3 md:p-6 flex flex-col items-center md:justify-center md:min-h-[60dvh]">
       {/* ProTech OS (D-41): the app's "Welcome back" greeting was removed; the shell shows who is signed in.
-          UI-022: the clock-in card has the shared page title like every other page. */}
-      <PageHeader
-        className="mb-3 w-full max-w-md"
-        title={activeShift ? "On the clock" : "Clock in"}
-        // Clocked in, the title says it all; no subtitle keeps Clock out on the first phone screen.
-        description={activeShift ? undefined : "Pick the job and clock in, or record a day you forgot."}
-      />
-      {activeShift && <ClockStatusBanner activeShift={activeShift} />}
+          UI-022: the clock-in card has the shared page title like every other page. D-47 clean-up: a status line
+          under the title says where the person stands (Clocked out, or Clocked In since 7:42 AM with the job). */}
+      <PageHeader className="mb-1 w-full max-w-md" title={activeShift ? "On the clock" : "Clock in"} />
+      {activeShift ? <ClockStatusBanner activeShift={activeShift} /> : (
+        <p className="mb-3 flex w-full max-w-md items-center gap-1.5 text-[13px] leading-[18px] text-ink-muted" data-testid="text-clock-status">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-ink-muted/50" aria-hidden="true" />
+          <span className="font-semibold">Clocked out</span>
+          <span>· {new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}</span>
+        </p>
+      )}
 
       <div className="w-full max-w-md space-y-3">
         {pendingRequests.length > 0 && (
-          <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 flex items-center gap-3" data-testid="banner-pending-request">
-            <Clock className="h-5 w-5 text-amber-500 shrink-0" />
+          <div className="flex items-center gap-2.5 rounded-xl bg-warn-soft px-3 py-2" data-testid="banner-pending-request">
+            <Clock className="h-4 w-4 shrink-0 text-warn" />
             <div className="min-w-0">
-              <p className="text-sm font-medium">
+              <p className="text-[13px] font-semibold leading-[18px] text-ink">
                 {pendingRequests.length === 1 ? "Time Change Pending" : `${pendingRequests.length} Time Changes Pending`}
               </p>
-              <p className="text-xs text-muted-foreground truncate">
+              <p className="truncate text-[12px] leading-4 text-ink-muted">
                 {pendingRequests.length === 1
                   ? `Request for ${new Date(pendingRequests[0].requestedClockInTime).toLocaleString("en-US", {
                       weekday: "short",
@@ -155,17 +157,16 @@ export default function Dashboard({ user }: DashboardProps) {
               onOpenLeave={() => setLeaveOpen(true)}
               onClockIn={(data) => clockInMutation.mutate(data)}
               isLoading={clockInMutation.isPending}
-              headerAction={
-                <div className="flex items-center gap-2">
+              footerAction={
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
-                      className="gap-1.5 text-muted-foreground"
+                      className="gap-1.5 px-2 text-brand [&_svg]:size-3.5"
                       data-testid="button-time-change-menu"
                     >
-                      <Clock className="h-3.5 w-3.5" />
+                      <Clock />
                       Time Change
                     </Button>
                   </DropdownMenuTrigger>
@@ -195,7 +196,6 @@ export default function Dashboard({ user }: DashboardProps) {
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-                </div>
               }
             />
         )}
@@ -204,7 +204,8 @@ export default function Dashboard({ user }: DashboardProps) {
 
       <FloatingNav activeTab="clock-in" isAdmin={user.role === "admin"} canViewReports={user.role === "project_manager"} />
       
-      <div className="h-28" />
+      {/* Room to scroll the card clear of the floating phone tab bar. */}
+      <div className="h-20" />
 
       {lateClockInDialogOpen && (
         <Suspense fallback={null}>

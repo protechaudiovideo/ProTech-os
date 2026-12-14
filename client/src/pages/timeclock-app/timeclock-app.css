@@ -35,3 +35,19 @@
   border: 0.5px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
 }
+
+/* D-47 clean-up across the module: cards are flat surfaces with a hairline edge (no drop shadow, no hover lift, no
+   2px outlines), and their padding is 16px on phones rather than 24px, so pages read compact and Apple-like. */
+.timeclock-app .bg-card {
+  border-width: 1px;
+  border-color: hsl(var(--line));
+  box-shadow: var(--elev-card);
+}
+.timeclock-app .bg-card:hover { box-shadow: var(--elev-card); }
+@media (max-width: 767px) {
+  .timeclock-app .bg-card > .p-6 { padding: 1rem; }
+  .timeclock-app .bg-card > .p-6.pt-0 { padding-top: 0; }
+}
+/* Page titles: the design system's title weight and tracking. */
+.timeclock-app main h1.text-2xl { letter-spacing: -0.02em; }
+.timeclock-app .bg-card .bg-card { box-shadow: none; }

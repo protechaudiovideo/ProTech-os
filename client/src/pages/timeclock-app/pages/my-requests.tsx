@@ -96,7 +96,7 @@ export default function MyRequests() {
   }
 
   return (
-    <div className="container max-w-2xl mx-auto p-6 space-y-6">
+    <div className="container max-w-2xl mx-auto p-4 md:p-6 space-y-4 md:space-y-6">
       <div className="flex items-start gap-4">
         <Link href="/">
           <Button variant="ghost" size="icon" data-testid="button-back-home">
@@ -114,7 +114,7 @@ export default function MyRequests() {
       {totalRequests === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
-            <Clock className="h-12 w-12 text-muted-foreground/50 mb-4" />
+            <Clock className="h-8 w-8 text-muted-foreground/50 mb-3" />
             <p className="text-lg font-medium text-muted-foreground">No pending requests</p>
             <p className="text-sm text-muted-foreground/70 mt-1">
               You don't have any pending time requests

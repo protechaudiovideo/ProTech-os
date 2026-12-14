@@ -864,7 +864,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
           ) : filteredEntries.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-8 md:py-12">
-                <FileBarChart className="h-10 w-10 md:h-12 md:w-12 text-muted-foreground/50 mb-3 md:mb-4" />
+                <FileBarChart className="h-8 w-8 text-muted-foreground/50 mb-3" />
                 <h3 className="text-base md:text-lg font-medium mb-1">No entries found</h3>
                 <p className="text-muted-foreground text-xs md:text-sm text-center">
                   No time entries for this period

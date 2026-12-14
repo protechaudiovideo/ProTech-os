@@ -31,9 +31,9 @@ interface ProjectSelectorProps {
 function ProjectDetails({ project }: { project: Project }) {
   return (
     <div className="min-w-0">
-      <div className="truncate text-sm font-medium">{project.clientName || project.name}</div>
+      <div className="truncate text-[14px] font-medium leading-5 text-ink">{project.clientName || project.name}</div>
       {project.address && (
-        <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+        <div className="flex items-center gap-1 text-[12px] leading-4 text-ink-muted">
           <MapPin className="h-3 w-3 shrink-0" />
           <span className="truncate">{project.address}</span>
         </div>
@@ -109,8 +109,8 @@ export function ProjectSelector({
             setOpen(false);
           }}
           className={cn(
-            "w-full border-b p-2.5 text-left text-sm transition-colors hover:bg-muted/50",
-            !value && "bg-primary/10 font-medium",
+            "w-full border-b border-line px-3 py-2 text-left text-sm transition-colors hover:bg-surface-sunk",
+            !value && "bg-brand-soft font-medium text-brand-ink",
           )}
           data-testid={`${testIdPrefix}-clear`}
         >
@@ -126,8 +126,8 @@ export function ProjectSelector({
             onClick={() => selectProject(project)}
             aria-pressed={isSelected}
             className={cn(
-              "flex w-full items-start justify-between gap-2 border-b p-2.5 text-left transition-colors last:border-b-0 hover:bg-muted/50",
-              isSelected && "bg-primary/10 ring-1 ring-inset ring-primary/30",
+              "flex w-full items-start justify-between gap-2 border-b border-line px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-surface-sunk",
+              isSelected && "bg-brand-soft",
             )}
             data-testid={`${testIdPrefix}-${project.id}`}
           >
@@ -140,7 +140,7 @@ export function ProjectSelector({
         <button
           type="button"
           onClick={() => onAddProject(search.trim())}
-          className="flex w-full items-center gap-2 p-2.5 text-left text-sm font-medium text-primary transition-colors hover:bg-muted/50"
+          className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-brand transition-colors hover:bg-surface-sunk"
           data-testid={addTestId || `${testIdPrefix}-add`}
         >
           <Plus className="h-4 w-4" />
@@ -148,7 +148,7 @@ export function ProjectSelector({
         </button>
       )}
       {choices.length === 0 && !(onAddProject && normalizedSearch) && (
-        <div className="p-3 text-center text-sm text-muted-foreground">{emptyMessage}</div>
+        <div className="p-3 text-center text-[13px] text-ink-muted">{emptyMessage}</div>
       )}
     </>
   );
@@ -156,7 +156,7 @@ export function ProjectSelector({
   const picker = (
     <div className="space-y-2">
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
         <Input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -165,7 +165,7 @@ export function ProjectSelector({
           data-testid={searchTestId || `${testIdPrefix}-search`}
         />
       </div>
-      <div className={cn("overflow-y-auto rounded-md border", collapseOnSelect ? "max-h-24 sm:max-h-40" : "max-h-40")}>{options}</div>
+      <div className={cn("overflow-y-auto rounded-lg border border-line bg-surface", collapseOnSelect ? "max-h-24 sm:max-h-40" : "max-h-40")}>{options}</div>
     </div>
   );
 
@@ -196,7 +196,7 @@ export function ProjectSelector({
   return (
     <div className={cn("space-y-2", className)}>
       {selected && (
-        <div className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-primary/40 bg-primary/10 p-2.5" data-testid={`${testIdPrefix}-selected`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-soft px-3 py-2" data-testid={`${testIdPrefix}-selected`}>
           <ProjectDetails project={selected} />
           {collapseOnSelect ? (
             <Button

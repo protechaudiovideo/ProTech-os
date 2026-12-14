@@ -150,7 +150,7 @@ export default function AdminProjects() {
   const archivedCount = projects.filter(p => p.status === "archived").length;
 
   return (
-    <div className="min-w-0 p-4 md:p-6 space-y-6" data-testid="projects-page">
+    <div className="min-w-0 p-4 md:p-6 space-y-4 md:space-y-6" data-testid="projects-page">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="font-heading text-2xl font-semibold tracking-tight">Projects</h1>

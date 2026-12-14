@@ -59,7 +59,7 @@ export default function Timesheet({ user }: TimesheetProps) {
   };
 
   return (
-    <div className="p-4 md:p-6 space-y-6">
+    <div className="p-4 md:p-6 space-y-4 md:space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="font-heading text-2xl font-semibold tracking-tight">Timesheet</h1>

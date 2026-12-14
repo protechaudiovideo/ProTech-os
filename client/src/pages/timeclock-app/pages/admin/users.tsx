@@ -447,7 +447,7 @@ export default function AdminUsers() {
   };
 
   return (
-    <div className="p-4 md:p-6 space-y-6">
+    <div className="p-4 md:p-6 space-y-4 md:space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="font-heading text-2xl font-semibold tracking-tight">Users</h1>
@@ -606,7 +606,7 @@ export default function AdminUsers() {
       ) : displayedUsers.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
-            <Users className="h-12 w-12 text-muted-foreground/50 mb-4" />
+            <Users className="h-8 w-8 text-muted-foreground/50 mb-3" />
             <h3 className="text-lg font-medium mb-1">No users found</h3>
             <p className="text-muted-foreground text-sm text-center">
               {search ? "Try adjusting your search" : "Add your first user to get started"}

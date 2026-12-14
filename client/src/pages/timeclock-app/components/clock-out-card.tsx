@@ -1,5 +1,4 @@
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -106,15 +105,11 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
   const isBreakPending = startBreakMutation.isPending || endBreakMutation.isPending;
   const busy = !!isLoading || isBreakPending || switchMutation.isPending;
 
+  // D-47 clean-up: one flat surface under the status line; Switch activity, a note row, Take a Break and Clock Out
+  // side by side, then PTO / Sick and Time Change in a small bottom row.
   return (
-    <Card className="border-2 border-destructive/20" data-testid="card-clock-out">
-      <CardHeader className="p-4 pb-2">
-        <CardTitle className="flex items-center gap-2 text-lg">
-          <Clock className="h-5 w-5" />
-          Current Shift
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3 p-4 pt-0">
+    <div className="rounded-xl border border-line bg-surface p-4 shadow-card" data-testid="card-clock-out">
+      <div className="space-y-3">
         <SwitchActivity
           key={activeShift.id}
           activeShift={activeShift}
@@ -124,14 +119,8 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
           switching={switchMutation.isPending}
           onSwitch={data => switchMutation.mutate(data)}
         />
-        {onOpenLeave && (
-          <Button type="button" variant="outline" size="sm" className="min-h-11 gap-2 border-sky-300 bg-sky-100 text-sky-900 hover:bg-sky-200 hover:border-sky-400 dark:border-sky-500 dark:bg-sky-900 dark:text-sky-100 dark:hover:bg-sky-800" onClick={onOpenLeave} data-testid="button-location-leave">
-            <CalendarPlus className="h-4 w-4" />
-            PTO / Sick
-          </Button>
-        )}
-        <div className="space-y-2">
-          <Label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm">
+        <div>
+          <Label className="flex min-h-9 w-fit cursor-pointer items-center gap-2 text-[14px] font-normal text-ink">
             <Checkbox
               checked={showNotes}
               disabled={busy}
@@ -143,65 +132,77 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
             />
             Add a note
           </Label>
-          {showNotes && <>
-          <p className="text-xs text-muted-foreground">Saved with this activity when you switch or clock out.</p>
+          {showNotes && <div className="space-y-1">
+          <p className="text-[12px] leading-4 text-ink-muted">Saved with this activity when you switch or clock out.</p>
           <Textarea
             id="clock-out-notes"
             aria-label="Notes for this activity"
             placeholder="Add any notes about this shift..."
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            className="resize-none h-20"
+            className="h-16 resize-none"
             data-testid="input-clock-out-notes"
             disabled={busy}
           />
-          </>}
+          </div>}
         </div>
-        
-        <Button
-          variant={isOnBreak ? "default" : "outline"}
-          className="w-full h-10 gap-2"
-          onClick={handleBreakToggle}
-          disabled={busy}
-          data-testid="button-break-toggle"
-        >
-          {isOnBreak ? (
-            <>
-              <Play className="h-4 w-4" />
-              {isBreakPending ? "Resuming..." : "Resume Work"}
-            </>
-          ) : (
-            <>
-              <Coffee className="h-4 w-4" />
-              {isBreakPending ? "Starting Break..." : "Take a Break"}
-            </>
-          )}
-        </Button>
-        
-        <Button
-          variant="destructive"
-          className="w-full h-10"
-          onClick={() => onClockOut(notes || undefined)}
-          disabled={busy}
-          data-testid="button-clock-out"
-        >
-          {isLoading ? "Clocking Out..." : "Clock Out"}
-        </Button>
 
-        <div className="flex items-center justify-center gap-2">
+        <div className="grid grid-cols-2 gap-2">
+          <Button
+            variant={isOnBreak ? "default" : "outline"}
+            size="lg"
+            className="min-w-0 gap-1.5 px-3"
+            onClick={handleBreakToggle}
+            disabled={busy}
+            data-testid="button-break-toggle"
+          >
+            {isOnBreak ? (
+              <>
+                <Play />
+                {isBreakPending ? "Resuming..." : "Resume Work"}
+              </>
+            ) : (
+              <>
+                <Coffee />
+                {isBreakPending ? "Starting Break..." : "Take a Break"}
+              </>
+            )}
+          </Button>
+
+          <Button
+            variant="destructive"
+            size="lg"
+            className="min-w-0 px-3"
+            onClick={() => onClockOut(notes || undefined)}
+            disabled={busy}
+            data-testid="button-clock-out"
+          >
+            {isLoading ? "Clocking Out..." : "Clock Out"}
+          </Button>
+        </div>
+      </div>
+
+      <div className="-mx-4 -mb-2 mt-3 flex items-center justify-between gap-2 border-t border-line px-2 pt-1.5">
+        {onOpenLeave ? (
+          <Button type="button" variant="ghost" size="sm" className="gap-1.5 px-2 text-brand [&_svg]:size-3.5" onClick={onOpenLeave} data-testid="button-location-leave">
+            <CalendarPlus />
+            PTO / Sick
+          </Button>
+        ) : <span />}
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              className="w-full h-9 text-muted-foreground text-xs gap-1.5"
+              size="sm"
+              className="gap-1.5 px-2 text-brand [&_svg]:size-3.5"
               data-testid="button-time-change-menu"
               disabled={busy}
             >
-              <Clock className="h-3.5 w-3.5" />
+              <Clock />
               Time Change
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="center" className="z-[200]">
+          <DropdownMenuContent align="end" className="z-[200]">
             <DropdownMenuItem
               onSelect={() => setLateClockInDialogOpen(true)}
               data-testid="menu-item-adjust-clock-in"
@@ -225,8 +226,7 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        </div>
-      </CardContent>
+      </div>
 
       <ClockOutRequestDialog
         open={clockOutRequestDialogOpen}
@@ -255,6 +255,6 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
         open={recordDayDialogOpen}
         onOpenChange={setRecordDayDialogOpen}
       />
-    </Card>
+    </div>
   );
 }
