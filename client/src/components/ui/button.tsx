@@ -5,7 +5,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { GlassLayer, useGlassHost } from '@/components/ui/glass';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-[15px] font-semibold tracking-[-0.01em] transition-[background-color,box-shadow,filter] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0' +
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-[14px] font-semibold tracking-[-0.01em] transition-[background-color,box-shadow,filter] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0' +
     ' hover-elevate active-elevate-2',
   {
     variants: {
@@ -26,7 +26,7 @@ const buttonVariants = cva(
         // @replit changed sizes
         default: 'min-h-9 px-4 py-2',
         sm: 'min-h-8 rounded-lg px-3 text-[13px]',
-        lg: 'min-h-11 rounded-lg px-8 text-base',
+        lg: 'min-h-10 rounded-lg px-6 text-[15px]',
         icon: 'h-9 w-9',
       },
     },

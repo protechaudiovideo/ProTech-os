@@ -393,7 +393,7 @@ button, a[href], [role="tab"], [role="menuitem"] { transition: background-color 
 .skeleton-shimmer { background: linear-gradient(90deg, hsl(var(--muted)) 25%, hsl(var(--secondary)) 50%, hsl(var(--muted)) 75%); background-size: 200% 100%; animation: shimmer 1.6s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @media (pointer: coarse) {
-  .tb-btn { min-width: 40px; min-height: 40px; }
+  .tb-btn { min-width: 34px; min-height: 34px; }
   .seg > button, .nav-pill { min-height: 36px; }
 }
 /* ---- phone layer ---- */
@@ -419,28 +419,28 @@ html { background: hsl(var(--background)); }
   .page-title { font-size: 23px; }
 }
 @media (pointer: coarse) {
-  .mobile-sheet button, .mobile-sheet [role="button"] { min-height: 40px; }
+  .mobile-sheet button, .mobile-sheet [role="button"] { min-height: 36px; }
 }
 /* ---- phone pass (docs/features/design-system.md UI-030..UI-039) ----
    Everything below only applies on touch screens (pointer: coarse) or below md (768px), so desktop with a mouse
    keeps its layout. Rules are unlayered on purpose: they beat Tailwind's utilities (h-7, min-h-8, text-[10px]). */
 
-/* UI-030 Tap targets: every button, link-like control and tab is at least 40px on touch screens. Running-text
+/* UI-030 Tap targets: every button, link-like control and tab is at least 34px on touch screens (D-47: smaller, cleaner). Running-text
    links (display: inline) are not affected (min-height does not apply to inline boxes). Checkboxes, switches and
    radios keep their size: their row label is the target. `data-tap="inline"` opts a control out, and
    `data-tap-native` a whole screen that was designed for phones with its own sizes (ProTrack), which gets 32px. */
 @media (pointer: coarse) {
   :where(button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], summary, select, a[href]):not([role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [data-tap="inline"], [data-tap-native] *) {
-    min-height: 40px;
+    min-height: 34px;
   }
   /* Width only where it is set by class (icon buttons such as size-8 or h-9 w-9): a min-width on any other flex
      item would let it shrink below its text. */
   :where(button, [role="button"], [role="tab"], a[href]):is([class*="size-"], [class^="w-"], [class*=" w-"]):not([role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [data-tap="inline"], [data-tap-native] *) {
-    min-width: 40px;
+    min-width: 34px;
   }
   /* Icon-only buttons without a size class (an svg alone, or with a screen-reader label). */
   :where(button, [role="button"], a[href]):is(:has(> svg:only-child), :has(> svg:first-child + .sr-only:last-child)):not([role="checkbox"], [role="switch"], [role="radio"], [data-tap="inline"], [data-tap-native] *) {
-    min-width: 40px; flex-shrink: 0;
+    min-width: 34px; flex-shrink: 0;
   }
   /* Screens designed for phones with their own, tighter layout (ProTrack): 32px, so rows stay compact. */
   [data-tap-native] :where(button, [role="button"], [role="tab"], [role="combobox"], a[href]):not([role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [data-tap="inline"]) {
@@ -506,7 +506,7 @@ html { background: hsl(var(--background)); }
    display utility (flex, block) still wins. */
 @layer components {
   @media (max-width: 767px) {
-    table[data-phone-cards] td a[href] { display: inline-flex; align-items: center; column-gap: 0.3em; min-height: 40px; }
+    table[data-phone-cards] td a[href] { display: inline-flex; align-items: center; column-gap: 0.3em; min-height: 36px; }
   }
 }
 
@@ -535,10 +535,10 @@ html { background: hsl(var(--background)); }
 }
 
 /* Liquid Glass (D-46, docs/design-system/README.md "Glass", components/ui/glass.tsx).
-   A glass button is at least the `tap` size (44px) on touch screens: the glass is the target, and the rule above
+   A glass button is at least 36px tall on touch screens (D-47: Ben wants smaller buttons): the glass is the target, and the rule above
    (UI-030) would otherwise hold it at 40px. Opt out as before with data-tap="inline". */
 @media (pointer: coarse) {
-  [data-glass-button]:not([data-tap="inline"]) { min-height: 44px; }
+  [data-glass-button]:not([data-tap="inline"]) { min-height: 36px; }
 }
 /* Inputs stay solid on a glass surface (a field in a dialog or a sheet): the glass is around them, not in them. */
 [data-glass-surface] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), textarea, [role="combobox"]:is(button)) {
