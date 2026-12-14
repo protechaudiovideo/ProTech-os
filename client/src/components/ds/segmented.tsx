@@ -1,8 +1,15 @@
 // Segmented (docs/design-system/component-Segmented.md): switches between two to four views of the same list
 // (Active / Delivered / Returns, Cards / List). Lives under the page title, full width on phones. More than four
 // options, or options that are different places: use the page's tabs or a filter sheet instead.
+//
+// Liquid Glass (D-46): the selection travels as the kit's glass lens (GlassLens). Each option is a button with
+// aria-pressed; inside it, a presentational part carries role="radio" (the lens's contract: inside a button it is not
+// a control of its own) and, on the selected option, the flat highlight the lens settles into. Without WebGL2 or with
+// reduced motion the highlight simply moves.
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { GlassLens } from '@/components/liquid-glass/glass-lens';
+import { useGlassHost } from '@/components/ui/glass';
 
 export interface SegmentedOption<T extends string = string> {
   value: T;
@@ -28,13 +35,17 @@ export function Segmented<T extends string = string>({ options, value, onChange,
   if (import.meta.env.DEV && (options.length < 2 || options.length > 4)) {
     console.warn('Segmented: use 2 to 4 options; more than four belong in tabs or a filter sheet.');
   }
+  const { on: glass, ref: root, covered } = useGlassHost<HTMLDivElement>(true);
   return (
     <div
+      ref={root}
       role="group"
       aria-label={rest['aria-label']}
-      className={cn('inline-flex gap-[2px] rounded-xl bg-surface-sunk p-[3px]', fill && 'max-md:flex max-md:w-full', className)}
+      data-glass-host={glass ? '' : undefined}
+      className={cn('relative isolate inline-flex gap-[2px] rounded-xl bg-surface-sunk p-[3px]', fill && 'max-md:flex max-md:w-full', className)}
       data-testid={testId}
     >
+      {glass && <GlassLens value={value} orientation="horizontal" disabled={covered} />}
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -45,13 +56,20 @@ export function Segmented<T extends string = string>({ options, value, onChange,
             onClick={() => onChange(o.value)}
             data-testid={o.testId}
             className={cn(
-              'inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-4 text-[13px] font-medium leading-[18px]',
+              'inline-flex min-h-[38px] flex-1 items-stretch whitespace-nowrap rounded-lg p-0 text-[13px] font-medium leading-[18px]',
               'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
-              on ? 'bg-surface text-ink shadow-card dark:bg-line' : 'text-ink-muted hover:text-ink',
+              on ? 'text-ink' : 'text-ink-muted hover:text-ink',
+              // While the lens travels the selected label reads as unselected under the clear glass.
+              on && '[[data-glass-traveling]_&]:text-ink-muted',
             )}
           >
-            {o.label}
-            {o.count != null && <span className={cn('tabular-nums', on ? 'text-ink-muted' : 'opacity-80')}>{o.count}</span>}
+            <span role="radio" aria-checked={on} className="relative flex flex-1 items-center justify-center gap-1.5 rounded-[inherit] px-4">
+              {on && <span aria-hidden data-glass-highlight="" className="absolute inset-0 rounded-[inherit] bg-surface shadow-card dark:bg-line [[data-glass-moving]_&]:opacity-0" />}
+              <span className="relative z-20 inline-flex items-center gap-1.5">
+                {o.label}
+                {o.count != null && <span className={cn('tabular-nums', on ? 'text-ink-muted' : 'opacity-80')}>{o.count}</span>}
+              </span>
+            </span>
           </button>
         );
       })}

@@ -10,10 +10,15 @@
 //
 // The latest page to register wins; the button goes away when the page unmounts. `Fab` is the plain button, for the
 // /design showcase or a page that places its own.
+//
+// Liquid Glass (D-46): the button is tinted glass in the brand blue (the kit's GlassLayer on our own button or link),
+// that holds still (it floats over the list, and swelling glass melts into glass passing under it); a press scales
+// it as before. Without WebGL2 it keeps its solid CSS look.
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { GlassLayer, useGlassHost } from '@/components/ui/glass';
 
 export interface FabOptions {
   /** The action, read out and shown as the tooltip ("Add package"). */
@@ -28,9 +33,17 @@ export interface FabOptions {
 const fabClass = 'flex size-14 items-center justify-center rounded-full bg-brand text-on-brand shadow-sheet hover:bg-brand-hover active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-transform';
 
 export function Fab({ label, icon: Icon = Plus, onClick, href, testId = 'button-fab', className }: FabOptions & { className?: string }) {
-  const inner = <Icon className="size-6" />;
-  if (href) return <Link href={href} aria-label={label} title={label} className={cn(fabClass, className)} data-testid={testId} onClick={onClick}>{inner}</Link>;
-  return <button type="button" aria-label={label} title={label} className={cn(fabClass, className)} data-testid={testId} onClick={onClick}>{inner}</button>;
+  const glass = useGlassHost<HTMLElement>(true);
+  const inner = (
+    <>
+      {/* It floats over the list: it does not swell, so buttons passing under it never melt into it. */}
+      {glass.on && <GlassLayer material="tinted" swell={false} pull={false} disabled={glass.covered} />}
+      <Icon className="size-6" />
+    </>
+  );
+  const host = { 'data-glass-host': glass.on ? '' : undefined, className: cn(fabClass, className) };
+  if (href) return <Link ref={glass.ref as (el: HTMLAnchorElement | null) => void} href={href} aria-label={label} title={label} {...host} data-testid={testId} onClick={onClick}>{inner}</Link>;
+  return <button ref={glass.ref as (el: HTMLButtonElement | null) => void} type="button" aria-label={label} title={label} {...host} data-testid={testId} onClick={onClick}>{inner}</button>;
 }
 
 type Registry = { set: (id: string, opts: FabOptions | null) => void; current: FabOptions | null };
@@ -81,6 +94,8 @@ export function FabOutlet() {
   return (
     <div
       className="fixed z-30 md:hidden"
+      // Sheets and menus that open over the button picture the page under it, not the button's own glass.
+      data-glass-skip=""
       style={{ right: 'max(16px, env(safe-area-inset-right))', bottom: 'calc(16px + var(--shell-bottom-inset) + var(--shell-fab-lift))' }}
       data-testid="fab-outlet"
     >

@@ -2,6 +2,7 @@ import * as React from 'react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { cn } from '@/lib/utils';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
+import { GlassSurfaceLayer, surfaceHostProps, useGlassHost } from '@/components/ui/glass';
 
 const Popover = PopoverPrimitive.Root;
 
@@ -12,12 +13,14 @@ const PopoverAnchor = PopoverPrimitive.Anchor;
 const PopoverContent = React.forwardRef<
   React.ElementRef<typeof PopoverPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>
->(({ className, align = 'center', sideOffset = 4, ...props }, ref) => {
+>(({ className, align = 'center', sideOffset = 4, children, style, ...props }, ref) => {
   const layers = useOverlayLayers();
+  // Liquid Glass (D-46): the popover is the frosted glass surface.
+  const { on, ref: setRef } = useGlassHost<HTMLDivElement>(true, ref);
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
-        ref={ref}
+        ref={setRef}
         align={align}
         sideOffset={sideOffset}
         className={cn(
@@ -26,8 +29,12 @@ const PopoverContent = React.forwardRef<
           layers.menu,
           className,
         )}
+        {...surfaceHostProps(on, style)}
         {...props}
-      />
+      >
+        {on && <GlassSurfaceLayer />}
+        {children}
+      </PopoverPrimitive.Content>
     </PopoverPrimitive.Portal>
   );
 });
