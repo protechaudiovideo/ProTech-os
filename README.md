@@ -4,6 +4,8 @@ One CRM for ProTech Audio & Video, built around the customer. See `PROTECH_OS_PL
 
 ## Demo updates
 
+[Open the ProTech OS demo](https://protech-os-demo.vercel.app). This is the shared demo address for every release. Older phase links in the project notes are historical.
+
 Claude and Codex share one demo branch, `claude/phase-5`. Check for other changes before pushing. After typechecking and checking the affected screens, push completed work to that branch and verify the Vercel preview deployment. For UI changes that need no database work, start the commit subject with `[ui-only] ` so the preview skips migrations and rehearsal imports.
 
-Use the team's shared demo address for testing. Check which deployment it serves before announcing an update. Keep `main` separate for approved production releases.
+Before announcing an update, verify that Vercel lists the shared demo address on the new deployment. Keep `main` separate for approved production releases.
