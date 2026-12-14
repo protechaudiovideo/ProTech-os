@@ -51,7 +51,7 @@ async function measure(page: Page): Promise<PhoneReport> {
     // Buttons and links; checkboxes, switches and radios are tapped through their row label instead.
     const taps = [...document.querySelectorAll('button, a[href], [role=button], [role=tab]')]
       .filter(shown).filter((el) => !['checkbox', 'switch', 'radio'].includes(el.getAttribute('role') ?? ''));
-    const smallTaps = taps.filter((el) => { const r = el.getBoundingClientRect(); return r.width < 32 || r.height < 32; }).map(name);
+    const smallTaps = taps.filter((el) => { const r = el.getBoundingClientRect(); return r.width < 31.5 || r.height < 31.5; }).map(name); // half a pixel for sub-pixel layout
     return { sideScroll: document.documentElement.scrollWidth - W, offRight: [...new Set(offRight)].slice(0, 10), smallInputs, smallTaps: [...new Set(smallTaps)] };
   });
 }
