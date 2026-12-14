@@ -49,11 +49,11 @@ export function GroupNote({ children, className, testId }: { children: ReactNode
 }
 
 /**
- * A page's row of secondary actions under its title: one line that scrolls sideways on phones (instead of wrapping
- * into stacks of big buttons), wrapping on desktop. The buttons inside are drawn small and solid.
+ * A page's row of secondary actions under its title: small solid buttons that wrap onto a second line when they
+ * don't fit (instead of stacks of big buttons). They never scroll off screen, so every action stays visible (D-48).
  */
 export const actionRow = cn(
-  'no-scrollbar -mx-4 mb-4 flex items-center gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:overflow-visible md:px-0',
+  'mb-4 flex flex-wrap items-center gap-1.5',
   '[&>*]:shrink-0 [&_:is(a,button)]:min-h-8 [&_:is(a,button)]:rounded-lg [&_:is(a,button)]:px-3 [&_:is(a,button)]:py-1 [&_:is(a,button)]:text-[13px] [&_svg]:size-3.5',
 );
 
