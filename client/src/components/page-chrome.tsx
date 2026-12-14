@@ -2,15 +2,18 @@
 // actions (PageHeader), and one row of underline section tabs (ModuleTabs), modelled on the Customers pages.
 // The shell owns identity, theme, user and search; a module owns only its tabs and its content.
 //
-//  - ModuleTabs sits at the top of a module, right under the shell header. On phones the row scrolls sideways
-//    inside its own strip (never the page). Rarely used pages (settings, audit logs, admin) go in a menu at the
-//    end of the row instead of being top-level tabs.
+//  - ModuleTabs sits at the top of a module, right under the shell header, on desktop. On phones (D-48) it becomes
+//    the floating bar at the bottom of the screen in place of the OS tabs. Rarely used pages (settings, audit logs,
+//    admin) go in a menu at the end of the row (the bar's More) instead of being top-level tabs.
 //  - PageHeader (components/ds/page-header.tsx, re-exported here) is the page's only title: no brand bars, welcome
 //    heroes or eyebrows above it.
-import { type ComponentType, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ComponentType, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
-import { ChevronDown, MoreHorizontal } from 'lucide-react';
+import { ChevronDown, MoreHorizontal, Settings } from 'lucide-react';
+import { useAppBarClaim, useAppBarContext } from '@/shell/app-bar';
+import { BarGlass, BarItemBody, BarStrip, HomeButton, barItemClass } from '@/shell/PhoneNav';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -113,18 +116,32 @@ export function isTabActive(tab: ModuleTab, location: string) {
 
 const tabClass = (active: boolean) =>
   cn(
-    'flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium outline-offset-[-3px]',
-    active ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+    // D-48: a compact underline row, 13px labels and 14px icons; the current tab is ink with a 2px brand underline.
+    'relative flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium outline-offset-[-3px] transition-colors',
+    'after:pointer-events-none after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full',
+    active ? 'text-foreground after:bg-primary' : 'text-muted-foreground hover:text-foreground after:bg-transparent',
   );
 
-/**
- * Underline section tabs. `more` items go in a menu at the end of the row (label `moreLabel`, or ⋯ when
- * omitted); the menu shows as active while one of its pages is open. `bleed` stretches the row edge to edge
- * under the shell header (the shell's main area has p-4 / sm:p-6). `end` sits at the right end (status chips).
- */
 /** A link component other than wouter's (Proposals runs its own react-router inside the shell). */
-export type TabLinkComponent = ComponentType<{ href: string; className?: string; children?: ReactNode; 'aria-current'?: 'page'; 'data-testid'?: string }>;
+export type TabLinkComponent = ComponentType<{
+  href: string; className?: string; children?: ReactNode; 'aria-current'?: 'page'; 'data-testid'?: string;
+  role?: string; 'aria-selected'?: boolean; 'aria-label'?: string;
+}>;
 
+/** How many places the phone bar has for an app's sections, the More item included (D-48). */
+const BAR_SLOTS = 5;
+
+/**
+ * Section tabs. `more` items go in a menu at the end of the row (label `moreLabel`, or ⋯ when omitted); the menu
+ * shows as active while one of its pages is open. `bleed` stretches the row edge to edge under the shell header (the
+ * shell's main area has p-4 / sm:p-6). `end` sits at the right end (status chips, a page's actions).
+ *
+ * On phones (D-48) the first ModuleTabs on an app's page becomes the floating bar at the bottom of the screen: its
+ * tabs replace the OS tabs there (shell/app-bar.tsx, shell/PhoneNav.tsx), same labels, links and test ids. The bar
+ * shows up to five places: when there are more, the first four tabs stay and the rest join the `more` pages behind
+ * the bar's More item. Only `end` stays at the top of the page. A second ModuleTabs on a page, and the tabs of an OS
+ * page (Inbox), stay in the page as a row.
+ */
 export function ModuleTabs({
   tabs, more = [], moreLabel, moreAriaLabel, moreTestId = 'tab-more', label, end, bleed = false, className, location: locationOverride, linkComponent,
 }: {
@@ -149,27 +166,45 @@ export function ModuleTabs({
   const extra = more.filter((t) => !t.hidden);
   const activeExtra = extra.find((t) => isTabActive(t, location));
   const nav = useTabStrip(location);
-  const groups: Array<{ group?: string; items: ModuleTab[] }> = [];
-  for (const t of extra) {
-    const last = groups[groups.length - 1];
-    if (last && last.group === t.group) last.items.push(t);
-    else groups.push({ group: t.group, items: [t] });
+  const bar = useAppBarContext();
+  const id = useId();
+  const inBar = useAppBarClaim(id, label, !!bar && bar.phone && !!bar.slot && !bar.osPage);
+
+  if (inBar && bar?.slot) {
+    return (
+      <>
+        {end && (
+          <div className={cn('flex min-h-10 min-w-0 items-center justify-end gap-2', bleed ? '-mx-4 -mt-4 mb-3 bg-background px-4 sm:-mx-6 sm:-mt-6 sm:px-6' : 'mb-3', className)} data-module-tabs="end">
+            {end}
+          </div>
+        )}
+        {createPortal(
+          <AppBar
+            tabs={shown} more={extra} moreLabel={moreLabel} moreAriaLabel={moreAriaLabel} moreTestId={moreTestId} label={label}
+            location={location} TabLink={TabLink} morph={bar.store.morph}
+          />,
+          bar.slot,
+        )}
+      </>
+    );
   }
+
+  const groups = groupTabs(extra);
   return (
     <div
       className={cn(
-        'flex min-w-0 items-center border-b',
+        'flex min-w-0 items-center border-b border-border/70',
         bleed ? '-mx-4 -mt-4 mb-5 bg-background px-2 sm:-mx-6 sm:-mt-6 sm:px-4' : 'mb-5',
         className,
       )}
       data-module-tabs
     >
-      <nav ref={nav.ref} {...nav.attrs} className="tab-strip no-scrollbar -mb-px flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" aria-label={label}>
+      <nav ref={nav.ref} {...nav.attrs} className="tab-strip no-scrollbar -mb-px flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto" aria-label={label}>
         {shown.map((t) => {
           const active = isTabActive(t, location);
           return (
             <TabLink key={t.href} href={t.href} className={cn('module-tab', tabClass(active))} aria-current={active ? 'page' : undefined} data-testid={t.testId ?? `tab-${slug(t.label)}`}>
-              {t.icon && <t.icon className="size-4" />}
+              {t.icon && <t.icon className="size-3.5" />}
               {t.label}
             </TabLink>
           );
@@ -190,26 +225,103 @@ export function ModuleTabs({
                 <MoreHorizontal className="size-4" />
               )}
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-52">
-              {groups.map((g, i) => (
-                <div key={`${g.group ?? ''}-${i}`}>
-                  {i > 0 && <DropdownMenuSeparator />}
-                  {g.group && <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{g.group}</DropdownMenuLabel>}
-                  {g.items.map((t) => (
-                    <DropdownMenuItem key={t.href} asChild className={cn(isTabActive(t, location) && 'bg-accent text-accent-foreground')}>
-                      <TabLink href={t.href} data-testid={t.testId ?? `tab-${slug(t.label)}`}>
-                        {t.icon && <t.icon className="size-4" />}
-                        {t.label}
-                      </TabLink>
-                    </DropdownMenuItem>
-                  ))}
-                </div>
-              ))}
-            </DropdownMenuContent>
+            <MoreMenuContent groups={groups} location={location} TabLink={TabLink} />
           </DropdownMenu>
         )}
       </nav>
       {end && <div className="flex shrink-0 items-center pl-3">{end}</div>}
+    </div>
+  );
+}
+
+type TabGroup = { group?: string; items: ModuleTab[] };
+
+function groupTabs(items: ModuleTab[]): TabGroup[] {
+  const groups: TabGroup[] = [];
+  for (const t of items) {
+    const last = groups[groups.length - 1];
+    if (last && last.group === t.group) last.items.push(t);
+    else groups.push({ group: t.group, items: [t] });
+  }
+  return groups;
+}
+
+function MoreMenuContent({ groups, location, TabLink, side, className }: { groups: TabGroup[]; location: string; TabLink: TabLinkComponent; side?: 'top' | 'bottom'; className?: string }) {
+  return (
+    <DropdownMenuContent align="end" side={side} sideOffset={side === 'top' ? 12 : undefined} className={cn('min-w-52', className)}>
+      {groups.map((g, i) => (
+        <div key={`${g.group ?? ''}-${i}`}>
+          {i > 0 && <DropdownMenuSeparator />}
+          {g.group && <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{g.group}</DropdownMenuLabel>}
+          {g.items.map((t) => (
+            <DropdownMenuItem key={t.href} asChild className={cn(isTabActive(t, location) && 'bg-accent text-accent-foreground')}>
+              <TabLink href={t.href} aria-current={isTabActive(t, location) ? 'page' : undefined} data-testid={t.testId ?? `tab-${slug(t.label)}`}>
+                {t.icon && <t.icon className="size-4" />}
+                {t.label}
+              </TabLink>
+            </DropdownMenuItem>
+          ))}
+        </div>
+      ))}
+    </DropdownMenuContent>
+  );
+}
+
+/**
+ * An app's sections in the phone bar (D-48): the round Home button, then the app's tabs in the glass pill, the
+ * current one under the lens, and More (the overflow and the app's rarely used pages) at the end.
+ */
+function AppBar({ tabs, more, moreLabel, moreAriaLabel, moreTestId, label, location, TabLink, morph }: {
+  tabs: ModuleTab[]; more: ModuleTab[]; moreLabel?: string; moreAriaLabel?: string; moreTestId: string; label: string;
+  location: string; TabLink: TabLinkComponent; morph: boolean;
+}) {
+  const fits = more.length === 0 ? tabs.length <= BAR_SLOTS : tabs.length < BAR_SLOTS;
+  const inPill = fits ? tabs : tabs.slice(0, BAR_SLOTS - 1);
+  const overflow = fits ? [] : tabs.slice(BAR_SLOTS - 1);
+  const menu = [...(overflow.length ? [{ items: overflow }] : []), ...groupTabs(more)];
+  const current = inPill.find((t) => isTabActive(t, location));
+  const menuActive = !current && [...overflow, ...more].some((t) => isTabActive(t, location));
+  const value = current ? current.href : menuActive ? '(more)' : null;
+  const moreText = moreLabel ?? 'More';
+  const MoreIcon = /settings/i.test(moreText) ? Settings : MoreHorizontal;
+  return (
+    <div className={cn('flex min-w-0 flex-1 items-center gap-2', morph && 'nav-morph')} data-app-bar={label}>
+      <HomeButton />
+      <BarGlass className="min-w-0 flex-1 p-[3px]">
+        <BarStrip value={value} label={label}>
+          {inPill.map((t) => {
+            const on = t === current;
+            return (
+              <TabLink
+                key={t.href}
+                href={t.href}
+                role="tab"
+                aria-selected={on}
+                aria-current={on ? 'page' : undefined}
+                aria-label={t.label}
+                className={barItemClass(on)}
+                data-testid={t.testId ?? `tab-${slug(t.label)}`}
+              >
+                <BarItemBody on={on} icon={t.icon} label={t.label} />
+              </TabLink>
+            );
+          })}
+          {menu.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                role="tab"
+                aria-selected={menuActive}
+                className={barItemClass(menuActive)}
+                aria-label={moreAriaLabel ?? moreLabel ?? 'More sections'}
+                data-testid={moreTestId}
+              >
+                <BarItemBody on={menuActive} icon={tabs.some((t) => t.icon) ? MoreIcon : undefined} label={moreText} />
+              </DropdownMenuTrigger>
+              <MoreMenuContent groups={menu} location={location} TabLink={TabLink} side="top" className="min-w-56" />
+            </DropdownMenu>
+          )}
+        </BarStrip>
+      </BarGlass>
     </div>
   );
 }

@@ -1272,7 +1272,7 @@ export default function Home() {
 
       {/* Sticky floating bottom navigation bar - rendered in portal to be above sheet */}
       {!isPhotoDialogOpen && !showAddPackage && !showDeleteConfirm && createPortal(
-        <div data-floating-bar className={`protrack-portal fixed bottom-[max(calc(46px+env(safe-area-inset-bottom)),calc(12px+var(--shell-bottom-inset)))] z-[200] safe-area-pb pointer-events-auto sm:hidden ${
+        <div data-floating-bar className={`protrack-portal fixed bottom-[var(--shell-accessory-bottom)] z-[200] safe-area-pb pointer-events-auto sm:hidden ${
           (detailOpen && selectedPackage) || selectionMode
             ? 'right-4'
             : 'left-1/2 -translate-x-1/2'

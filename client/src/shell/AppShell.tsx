@@ -1,8 +1,9 @@
 // The ProTech OS shell (plan §5): sidebar with only the modules this person may open, global
-// search, notifications, light/dark switch and the account menu. On phones (below md) a bottom tab bar is the main
-// way around, the sidebar stays a drawer behind the header's menu button, and a page's + button floats above the
-// bar (D-45: PhoneNav.tsx, components/ds/fab.tsx). What a person can open comes from one model (nav-model.ts).
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+// search, notifications, light/dark switch and the account menu. On phones (below md) a floating bottom bar is the
+// main way around, the sidebar stays a drawer behind the header's menu button, and a page's + button floats above the
+// bar (D-45: PhoneNav.tsx, components/ds/fab.tsx). Inside an app the bar shows the app's sections and the header
+// names the app (D-48: app-bar.tsx). What a person can open comes from one model (nav-model.ts).
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, CheckSquare, ChevronsUpDown, LogOut, Moon, Search, Sun, UserCog } from 'lucide-react';
@@ -21,8 +22,10 @@ import { useTheme, type ThemeChoice } from '@/hooks/use-theme';
 import { post } from '@/lib/api';
 import type { ModuleWithLevel } from '@/lib/types';
 import { ModuleIcon } from './ModuleIcon';
-import { buildNav, isNavActive, phoneTabs, type NavItem } from './nav-model';
+import { buildNav, currentModule, isNavActive, isOsPage, phoneTabs, type NavItem } from './nav-model';
 import { BottomTabBar } from './PhoneNav';
+import { AppBarProvider, AppBarStore } from './app-bar';
+import { useIsPhone } from '@/components/ds/use-phone';
 import { FabOutlet, FabProvider } from '@/components/ds/fab';
 import { BrandLogo } from '@/components/brand-logo';
 import { cn } from '@/lib/utils';
@@ -37,8 +40,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   const groups = user ? buildNav(user, allModules) : [];
   const tabs = user ? phoneTabs(user) : [];
   const inboxUser = !!user && (user.access.missioncontrol ?? 'none') !== 'none';
+  // The phone bar's state (D-48): which app's tabs hold it, and the slot they are drawn into.
+  const [store] = useState(() => new AppBarStore());
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const phone = useIsPhone();
+  const osPage = isOsPage(location);
+  const bar = useMemo(() => ({ store, slot: tabs.length > 0 ? slot : null, phone, osPage }), [store, slot, tabs.length, phone, osPage]);
+  const app = osPage ? null : currentModule(groups, location);
 
   return (
+    <AppBarProvider value={bar}>
     <FabProvider>
       <SidebarProvider>
         <Sidebar collapsible="icon" data-testid="sidebar">
@@ -77,6 +88,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         <SidebarInset className="min-w-0">
           <header data-shell-header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-4">
             <SidebarTrigger data-testid="button-sidebar-toggle" />
+            {/* Phones: the app you are in, by name (its sections are in the bottom bar). */}
+            {app && (
+              <span className="flex min-w-0 max-w-[34%] shrink-0 items-center gap-1.5 text-[15px] font-semibold leading-5 md:hidden" data-testid="text-app-title">
+                <span className="truncate">{app.label}</span>
+              </span>
+            )}
             <GlobalSearch />
             <div className="ml-auto flex items-center gap-1">
               <ThemeMenu />
@@ -86,10 +103,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           <main data-shell-main className="flex-1 p-4 sm:p-6">{children}</main>
         </SidebarInset>
         {/* Phones: the bottom tab bar and the page's + button (both md:hidden). */}
-        {tabs.length > 0 && <BottomTabBar tabs={tabs} location={location} inboxUser={inboxUser} />}
+        {tabs.length > 0 && <BottomTabBar tabs={tabs} location={location} inboxUser={inboxUser} store={store} slotRef={setSlot} />}
         <FabOutlet />
       </SidebarProvider>
     </FabProvider>
+    </AppBarProvider>
   );
 }
 
