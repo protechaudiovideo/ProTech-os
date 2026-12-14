@@ -547,6 +547,7 @@ function CaptionField({ photo, onChanged }: { photo: PhotoView; onChanged: (p: P
         placeholder="Add a caption" aria-label="Caption"
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void save(); } }}
         className="block w-full resize-none rounded-xl bg-surface-sunk/70 px-3 py-2 text-base leading-[22px] text-ink outline-none placeholder:text-ink-muted focus:ring-2 focus:ring-brand/40 md:text-[14px]"
+        style={{ outline: 'none' }}
         data-testid="input-photo-caption"
       />
       {saving && <span className="absolute right-2 top-2 text-[11px] text-ink-muted">Saving…</span>}
@@ -593,7 +594,7 @@ function TagChips({ photo, onChanged, autoFocus }: { photo: PhotoView; onChanged
             <input
               ref={input} value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setTimeout(() => setFocused(false), 150)}
               placeholder="Add tag" maxLength={40} aria-label="Add a tag" enterKeyHint="done"
-              className="h-6 w-[5.5rem] min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted md:text-[13px]" style={{ width: `${Math.max(5.5, text.length * 0.6 + 1.5)}rem`, maxWidth: '12rem' }}
+              className="h-6 w-[5.5rem] min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted md:text-[13px]" style={{ width: `${Math.max(5.5, text.length * 0.6 + 1.5)}rem`, maxWidth: '12rem', outline: 'none' }}
               data-testid="input-photo-tag"
             />
             {text.trim() && <button type="submit" className="h-5 rounded-full bg-brand px-2 text-[12px] font-semibold text-white" data-testid="button-add-tag">Add</button>}
