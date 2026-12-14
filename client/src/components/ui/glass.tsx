@@ -98,14 +98,12 @@ export function useGlassHost<T extends Element>(wanted: boolean, forwarded?: Rea
  * and keeps its CSS look until the modal closes: it is dimmed and inert anyway, and glass buttons that overlap on the
  * screen melt into one body (the kit's cohesion) even when one lies under the modal and one on it.
  */
-let coverVersion = 0;
 const coverListeners = new Set<() => void>();
 let coverObserver: MutationObserver | null = null;
 function subscribeCover(listener: () => void) {
   coverListeners.add(listener);
   if (!coverObserver && typeof MutationObserver !== 'undefined') {
     coverObserver = new MutationObserver(() => {
-      coverVersion++;
       for (const l of coverListeners) l();
     });
     coverObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-aria-hidden'] });
@@ -114,11 +112,16 @@ function subscribeCover(listener: () => void) {
     coverListeners.delete(listener);
   };
 }
-/** True while `node` lies under an open modal. */
+/** True while `node` lies under an open modal. Only glass that is on (`node` given) listens. */
 export function useUnderModal(node: Element | null): boolean {
-  const version = React.useSyncExternalStore(subscribeCover, () => coverVersion, () => 0);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  return React.useMemo(() => !!node?.closest('[data-aria-hidden]'), [node, version]);
+  const [covered, setCovered] = React.useState(false);
+  React.useEffect(() => {
+    if (!node) return setCovered(false);
+    const check = () => setCovered(!!node.closest('[data-aria-hidden]'));
+    check();
+    return subscribeCover(check);
+  }, [node]);
+  return covered;
 }
 
 /**
