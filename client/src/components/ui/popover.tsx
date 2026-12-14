@@ -3,6 +3,7 @@ import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { cn } from '@/lib/utils';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
 import { GlassSurfaceLayer, surfaceHostProps, useGlassHost } from '@/components/ui/glass';
+import { menuSurfaceClass } from '@/components/ui/kit-styles';
 
 const Popover = PopoverPrimitive.Root;
 
@@ -24,8 +25,9 @@ const PopoverContent = React.forwardRef<
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          // Design system (D-45): a card with 12px corners, a hairline edge and one soft shadow.
-          'z-50 w-72 rounded-lg border bg-popover p-4 text-popover-foreground shadow-md outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 origin-[--radix-popover-content-transform-origin]',
+          // Design system: the same floating surface as menus and select lists (kit-styles menuSurfaceClass).
+          'z-50 w-72 p-4 text-[14px] origin-[--radix-popover-content-transform-origin]',
+          menuSurfaceClass,
           layers.menu,
           className,
         )}

@@ -447,7 +447,7 @@ html { background: hsl(var(--background)); }
     min-height: 32px;
   }
   [data-tap-native] :where(button, [role="button"], a[href]):is(:has(> svg:only-child), :has(> svg:first-child + .sr-only:last-child), [class*="size-"], [class*=" w-"], [class^="w-"]):not([role="checkbox"], [role="switch"], [role="radio"], [data-tap="inline"]) {
-    min-width: 32px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+    min-width: 32px; flex-shrink: 0;
   }
   /* ...and min-height must not let a control shrink below its content in a column that is short of room. */
   :where([class*="flex-col"]) > :where(button, [role="button"], a[href]) { flex-shrink: 0; }
@@ -499,6 +499,17 @@ html { background: hsl(var(--background)); }
     top: calc(var(--vv-top, 0px) + var(--vv-height, 100dvh) / 2);
     max-height: calc(var(--vv-height, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     overflow-y: auto; overscroll-behavior: contain;
+  }
+}
+
+/* UI-030 (cont.) [data-tap-native] icon buttons centre their icon. In a layer, so a button's own display utilities
+   (hidden, sm:inline-flex) still win: every kit Button carries [&_svg]:size-4, so the size- match above takes in
+   whole buttons too, and an unlayered display here would show buttons a screen hides on phones. */
+@layer components {
+  @media (pointer: coarse) {
+    [data-tap-native] :where(button, [role="button"], a[href]):is(:has(> svg:only-child), :has(> svg:first-child + .sr-only:last-child), [class*="size-"], [class*=" w-"], [class^="w-"]):not([role="checkbox"], [role="switch"], [role="radio"], [data-tap="inline"]) {
+      display: inline-flex; align-items: center; justify-content: center;
+    }
   }
 }
 
