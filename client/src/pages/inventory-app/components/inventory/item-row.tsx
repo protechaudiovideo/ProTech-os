@@ -1,14 +1,14 @@
 import { useState, useRef, useEffect, memo } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Button } from "@/pages/inventory-app/components/ui/button";
-import { Badge } from "@/pages/inventory-app/components/ui/badge";
-import { Input } from "@/pages/inventory-app/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/pages/inventory-app/components/ui/dropdown-menu";
+} from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,7 +18,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/pages/inventory-app/components/ui/alert-dialog";
+} from "@/components/ui/alert-dialog";
 import {
   Minus,
   Plus,
@@ -35,7 +35,7 @@ import {
 import { useSetSelectMode } from "@/pages/inventory-app/lib/selection-context";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { queryClient, apiRequest } from "@/pages/inventory-app/lib/queryClient";
-import { useToast } from "@/pages/inventory-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { useLongPress } from "@/pages/inventory-app/hooks/use-long-press";
 import { useTouchDrag } from "@/pages/inventory-app/hooks/use-touch-drag";
 import { cn } from "@/pages/inventory-app/lib/utils";

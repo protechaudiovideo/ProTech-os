@@ -1,8 +1,8 @@
 import { useState, useEffect, memo } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Pencil, Trash2, MoreVertical, GripVertical } from "lucide-react";
-import { Badge } from "@/pages/inventory-app/components/ui/badge";
-import { Button } from "@/pages/inventory-app/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +10,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/pages/inventory-app/components/ui/dialog";
+} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,20 +20,20 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/pages/inventory-app/components/ui/alert-dialog";
+} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/pages/inventory-app/components/ui/dropdown-menu";
-import { Input } from "@/pages/inventory-app/components/ui/input";
-import { Label } from "@/pages/inventory-app/components/ui/label";
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { ItemRow } from "./item-row";
 import { cn } from "@/pages/inventory-app/lib/utils";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { apiRequest, queryClient } from "@/pages/inventory-app/lib/queryClient";
-import { useToast } from "@/pages/inventory-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import type { Item } from "@shared/schema/inventory";
 
 interface GroupedItemRowProps {

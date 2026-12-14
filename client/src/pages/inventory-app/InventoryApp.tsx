@@ -4,9 +4,8 @@
 import { Switch, Route, Redirect, Router as WouterRouter, useLocation } from "wouter";
 import { queryClient } from "@/pages/inventory-app/lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { TooltipProvider } from "@/pages/inventory-app/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/pages/inventory-app/lib/auth";
-import { ThemeProvider } from "@/pages/inventory-app/lib/theme";
 import { EditModalProvider } from "@/pages/inventory-app/lib/edit-modal-context";
 import { DragDropProvider } from "@/pages/inventory-app/lib/drag-drop";
 import { SelectionProvider } from "@/pages/inventory-app/lib/selection-context";
@@ -217,8 +216,7 @@ export const INVENTORY_BASE = "/inventory";
 export default function InventoryApp() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
-        <TooltipProvider>
+      <TooltipProvider>
           <AuthProvider>
             <NavigationDirectionProvider>
               <EditModalProvider>
@@ -238,8 +236,7 @@ export default function InventoryApp() {
               </EditModalProvider>
             </NavigationDirectionProvider>
           </AuthProvider>
-        </TooltipProvider>
-      </ThemeProvider>
+      </TooltipProvider>
     </QueryClientProvider>
   );
 }

@@ -7,21 +7,21 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
-} from "@/pages/inventory-app/components/ui/dialog";
-import { Button } from "@/pages/inventory-app/components/ui/button";
-import { Input } from "@/pages/inventory-app/components/ui/input";
-import { Label } from "@/pages/inventory-app/components/ui/label";
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/inventory-app/components/ui/select";
-import { RadioGroup, RadioGroupItem } from "@/pages/inventory-app/components/ui/radio-group";
+} from "@/components/ui/select";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Loader2, Package, Minus, Plus } from "lucide-react";
 import { queryClient, apiRequest } from "@/pages/inventory-app/lib/queryClient";
-import { useToast } from "@/pages/inventory-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import type { Item, ConsumableStatus } from "@shared/schema/inventory";
 
 interface BatchEditModalProps {

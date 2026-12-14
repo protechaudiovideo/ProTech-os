@@ -6,20 +6,20 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
-} from "@/pages/inventory-app/components/ui/dialog";
-import { Button } from "@/pages/inventory-app/components/ui/button";
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/inventory-app/components/ui/select";
-import { Label } from "@/pages/inventory-app/components/ui/label";
-import { Input } from "@/pages/inventory-app/components/ui/input";
+} from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { Loader2, ArrowRight, MapPin, Folder, Layers, Hash, Minus, Plus } from "lucide-react";
 import { queryClient, apiRequest, inventoryFetch } from "@/pages/inventory-app/lib/queryClient";
-import { useToast } from "@/pages/inventory-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import type { Location, Folder as FolderType, FolderGroup, Item } from "@shared/schema/inventory";
 
 interface MoveItemsModalProps {

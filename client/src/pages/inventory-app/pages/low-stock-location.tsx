@@ -1,10 +1,10 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useParams, useLocation } from "wouter";
-import { Card, CardContent } from "@/pages/inventory-app/components/ui/card";
-import { Button } from "@/pages/inventory-app/components/ui/button";
-import { Badge } from "@/pages/inventory-app/components/ui/badge";
-import { Skeleton } from "@/pages/inventory-app/components/ui/skeleton";
-import { Progress } from "@/pages/inventory-app/components/ui/progress";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Progress } from "@/components/ui/progress";
 import {
   Package,
   ChevronLeft,
@@ -17,7 +17,7 @@ import type { Item, Location, Folder } from "@shared/schema/inventory";
 import { useMemo } from "react";
 import { getFolderIcon } from "@/pages/inventory-app/components/inventory/add-folder-modal";
 import { apiRequest, queryClient } from "@/pages/inventory-app/lib/queryClient";
-import { useToast } from "@/pages/inventory-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 
 interface LowStockItemWithContext extends Item {
   folderName: string;

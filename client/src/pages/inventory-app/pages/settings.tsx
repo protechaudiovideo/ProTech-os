@@ -1,9 +1,9 @@
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/pages/inventory-app/components/ui/card";
-import { Button } from "@/pages/inventory-app/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Users, Shield, Download } from "lucide-react";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { inventoryFetch } from "@/pages/inventory-app/lib/queryClient";
-import { useToast } from "@/pages/inventory-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 
 // Cut list A1/A2/A3/A9 (Ben, Dec 14 2026) removed the Slack, SMS (ClickSend), Product Catalog, Lock Timeout
 // and user-editor cards: alerts are ProTech OS notifications, editing follows the Inventory role, and people

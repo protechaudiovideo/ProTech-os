@@ -11,14 +11,14 @@ import { EditItemModal } from "@/pages/inventory-app/components/inventory/edit-i
 import { EditFolderModal } from "@/pages/inventory-app/components/inventory/edit-folder-modal";
 import { AddGroupModal } from "@/pages/inventory-app/components/inventory/add-group-modal";
 import { EditLocationModal } from "@/pages/inventory-app/components/inventory/edit-location-modal";
-import { Popover, PopoverContent, PopoverTrigger } from "@/pages/inventory-app/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/pages/inventory-app/components/ui/dropdown-menu";
-import { Input } from "@/pages/inventory-app/components/ui/input";
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,12 +28,12 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/pages/inventory-app/components/ui/alert-dialog";
-import { Button } from "@/pages/inventory-app/components/ui/button";
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import { useSwipeBack } from "@/pages/inventory-app/hooks/use-swipe-back";
-import { Card, CardContent } from "@/pages/inventory-app/components/ui/card";
-import { Skeleton } from "@/pages/inventory-app/components/ui/skeleton";
-import { Badge } from "@/pages/inventory-app/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -41,7 +41,7 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from "@/pages/inventory-app/components/ui/breadcrumb";
+} from "@/components/ui/breadcrumb";
 import {
   Folder,
   Plus,
@@ -74,7 +74,7 @@ import { useEditModalReporter } from "@/pages/inventory-app/lib/edit-modal-conte
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { useDragDrop } from "@/pages/inventory-app/lib/drag-drop";
 import { queryClient, apiRequest } from "@/pages/inventory-app/lib/queryClient";
-import { useToast } from "@/pages/inventory-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/pages/inventory-app/lib/utils";
 import { useSelection } from "@/pages/inventory-app/lib/selection-context";
 import { useAddAction } from "@/pages/inventory-app/lib/add-action-context";

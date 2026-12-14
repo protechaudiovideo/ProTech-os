@@ -7,14 +7,14 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/pages/inventory-app/components/ui/dialog";
-import { Button } from "@/pages/inventory-app/components/ui/button";
-import { Card, CardContent } from "@/pages/inventory-app/components/ui/card";
-import { Input } from "@/pages/inventory-app/components/ui/input";
-import { Label } from "@/pages/inventory-app/components/ui/label";
-import { Badge } from "@/pages/inventory-app/components/ui/badge";
-import { Skeleton } from "@/pages/inventory-app/components/ui/skeleton";
-import { useToast } from "@/pages/inventory-app/hooks/use-toast";
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest, inventoryFetch, inventoryUrl } from "@/pages/inventory-app/lib/queryClient";
 import {
   ScanLine,

@@ -8,17 +8,17 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/pages/inventory-app/components/ui/dialog";
-import { Button } from "@/pages/inventory-app/components/ui/button";
-import { Input } from "@/pages/inventory-app/components/ui/input";
-import { Label } from "@/pages/inventory-app/components/ui/label";
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/inventory-app/components/ui/select";
+} from "@/components/ui/select";
 import {
   Form,
   FormControl,
@@ -26,11 +26,11 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from "@/pages/inventory-app/components/ui/form";
+} from "@/components/ui/form";
 import { Loader2, X, Plus, Camera, ImageIcon } from "lucide-react";
-import { Badge } from "@/pages/inventory-app/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { queryClient, apiRequest, inventoryFetch, inventoryUrl } from "@/pages/inventory-app/lib/queryClient";
-import { useToast } from "@/pages/inventory-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { useEditModalReporter } from "@/pages/inventory-app/lib/edit-modal-context";
 import type { Item, FolderGroup } from "@shared/schema/inventory";
 

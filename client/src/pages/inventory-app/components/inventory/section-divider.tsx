@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { GripVertical, Pencil, Trash2, MoreVertical, Check, X } from "lucide-react";
-import { Button } from "@/pages/inventory-app/components/ui/button";
-import { Input } from "@/pages/inventory-app/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,18 +13,18 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/pages/inventory-app/components/ui/alert-dialog";
+} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/pages/inventory-app/components/ui/dropdown-menu";
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/pages/inventory-app/lib/utils";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { useSelection } from "@/pages/inventory-app/lib/selection-context";
 import { apiRequest, queryClient } from "@/pages/inventory-app/lib/queryClient";
-import { useToast } from "@/pages/inventory-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { useTouchDrag } from "@/pages/inventory-app/hooks/use-touch-drag";
 import type { FolderSection } from "@shared/schema/inventory";
 

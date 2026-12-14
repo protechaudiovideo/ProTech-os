@@ -6,25 +6,25 @@ import { GroupedItemRow } from "@/pages/inventory-app/components/inventory/group
 import { ReservedItemRow } from "@/pages/inventory-app/components/inventory/reserved-item-row";
 import { EditItemModal } from "@/pages/inventory-app/components/inventory/edit-item-modal";
 import { BatchEditModal } from "@/pages/inventory-app/components/inventory/batch-edit-modal";
-import { Input } from "@/pages/inventory-app/components/ui/input";
-import { Button } from "@/pages/inventory-app/components/ui/button";
-import { Badge } from "@/pages/inventory-app/components/ui/badge";
-import { Card, CardContent } from "@/pages/inventory-app/components/ui/card";
-import { Skeleton } from "@/pages/inventory-app/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/inventory-app/components/ui/select";
+} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "@/pages/inventory-app/components/ui/sheet";
+} from "@/components/ui/sheet";
 import {
   Search,
   Filter,
