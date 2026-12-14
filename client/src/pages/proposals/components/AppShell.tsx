@@ -110,8 +110,8 @@ export function AppShell() {
             <Button variant="ghost" size="s" iconOnly aria-label="Search (Command K)" title="Search proposals (Ctrl/Cmd K)" onClick={() => setPaletteOpen(true)} icon={<Search aria-hidden />} />
             <Menu
               trigger={
-                <Button variant="primary" size="s" icon={<Plus aria-hidden />}>
-                  New
+                <Button variant="primary" size="s" icon={<Plus aria-hidden />} aria-label="New" title="New opportunity, proposal, client or transcript">
+                  <span className="fl-new-label">New</span>
                 </Button>
               }
               items={[

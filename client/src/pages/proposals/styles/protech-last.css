@@ -132,8 +132,8 @@
   --btn-bg: hsl(var(--destructive) / 0.2);
 }
 .fl-root .btn-signal {
-  --btn-bg: var(--fl-signal);
-  --btn-ink: #1d1203;
+  --btn-bg: hsl(var(--warn));
+  --btn-ink: hsl(var(--surface));
 }
 .fl-root .btn-ghost {
   --btn-bg: transparent;
@@ -148,4 +148,119 @@
 }
 .fl-root .btn-l {
   font-size: 16px;
+}
+
+/* ---------- The ProTech OS design system inside Proposals (D-45 redesign) ----------
+   Proposals' pages use the shared design-system components (client/src/components/ds: PageHeader, Segmented,
+   ListGroup/ListRow, StatusBadge, EmptyState). Fieldline styles bare elements inside .fl-root (h1–h4 sizes, link
+   colours, button fonts, list indents, focus corners), which would beat those components' Tailwind classes. Inside a
+   .fl-ds wrapper (and the shared PageHeader) exactly those properties are rolled back to the app's own
+   (revert-layer); Fieldline's own .btn buttons and links placed there keep their look. */
+.fl-root :is(.fl-ds, [data-page-header]) :is(h1, h2, h3, h4) {
+  margin: revert-layer;
+  font-family: revert-layer;
+  font-size: revert-layer;
+  font-weight: revert-layer;
+  line-height: revert-layer;
+  letter-spacing: revert-layer;
+}
+.fl-root :is(.fl-ds, [data-page-header]) :is(ul, ol) {
+  list-style: revert-layer;
+  margin: revert-layer;
+  padding: revert-layer;
+}
+.fl-root :is(.fl-ds, [data-page-header]) button:not(.btn) {
+  font: revert-layer;
+  color: revert-layer;
+}
+/* The shared primary Button takes its colours from the global .btn-primary class (client/src/index.css). */
+.fl-root :is(.fl-ds, [data-page-header]) button.btn-primary:not(.btn) {
+  color: hsl(var(--primary-foreground));
+}
+.fl-root .fl-ds a:not(.btn),
+.fl-root .fl-ds a:not(.btn):hover {
+  color: revert-layer;
+  text-decoration-thickness: revert-layer;
+  text-underline-offset: revert-layer;
+}
+.fl-root :is(.fl-ds, [data-page-header]) :is(a, button):not(.btn):focus-visible {
+  outline: revert-layer;
+  outline-offset: revert-layer;
+  border-radius: revert-layer;
+}
+
+/* Segmented controls (Fieldline's .seg) look like the shared Segmented: a sunk pill track, 13px labels. */
+.fl-root .seg {
+  background: hsl(var(--surface-sunk));
+  border: 0;
+  border-radius: 12px;
+  padding: 3px;
+  gap: 2px;
+}
+.fl-root .seg button {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  color: hsl(var(--ink-muted));
+}
+.fl-root .seg button:hover {
+  color: hsl(var(--ink));
+}
+.fl-root .seg button[aria-pressed='true'] {
+  background: hsl(var(--surface));
+  color: hsl(var(--ink));
+  box-shadow: var(--elev-card);
+}
+.dark .fl-root .seg button[aria-pressed='true'] {
+  background: hsl(var(--line));
+}
+
+/* Cards and tables on the tokens: surface, hairlines, 12px corners; table heads in the small muted style. */
+.fl-root .table th {
+  font-size: 13px;
+  color: hsl(var(--ink-muted));
+}
+.fl-root .money {
+  font-family: var(--app-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* An expired, unaccepted proposal's table row: a soft red ground (its "Expired" badge says why). */
+.fl-root .table tr.is-expired {
+  background: hsl(var(--danger-soft) / 0.6);
+}
+
+/* The tab row's actions: on phones the "New" menu is an icon (the page's + button does the page's own new action). */
+@media (max-width: 639px) {
+  .fl-root .fl-new-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+
+/* The Overview's recent proposals on phones: rows straight inside their card, without a second frame. */
+.fl-root .overview-rows ul {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* The shared PageHeader inside Proposals: the page's stack already spaces it. Its headline numbers are in the
+   `title` style (20/26 semibold); restated here because the number's colour class currently replaces its size class
+   in components/ds/page-header.tsx (tailwind-merge treats text-title and text-ink as the same kind). */
+.fl-root [data-page-header] {
+  margin-bottom: 0;
+}
+.fl-root [data-page-header] [role='group'] > * > span:first-child {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
