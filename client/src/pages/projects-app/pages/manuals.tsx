@@ -374,7 +374,7 @@ export default function Manuals() {
   }, [showFloatingBar]);
 
   return (
-    <div className={cn("p-4 md:p-6 max-w-4xl mx-auto space-y-5", isEditMode ? "pb-44" : "pb-28")} data-testid="page-manuals">
+    <div className={cn("p-4 md:p-6 max-w-4xl mx-auto space-y-5", isEditMode ? "pb-44 md:pb-44" : "pb-28 md:pb-28")} data-testid="page-manuals">
       <div>
         <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">Product Manuals</h1>
         <p className="text-muted-foreground mt-1">

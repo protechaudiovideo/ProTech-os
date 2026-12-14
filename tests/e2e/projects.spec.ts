@@ -485,8 +485,14 @@ test('D-51: product manuals are grouped by type with a one-row filter; a manual 
   // Small plain icons (16px), and the pencil button never covers the last row once scrolled to the end.
   const icon = page.getByTestId(`card-manual-${made.upBody.id}`).locator('svg').first();
   expect((await icon.boundingBox())!.width).toBeLessThanOrEqual(16.5);
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const rows = page.locator('[data-testid^="card-manual-"]');
+  // Scroll whatever scrolls the page (the window on phones, the shell's main area on desktop) to its end.
+  await rows.last().evaluate((el) => {
+    let p = el.parentElement;
+    while (p && !(p.scrollHeight > p.clientHeight && /(auto|scroll)/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+    (p ?? document.scrollingElement!).scrollTop = 1e9;
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
   const last = await rows.last().boundingBox();
   const fab = await page.getByTestId('button-toggle-edit-mode').boundingBox();
   expect(last!.y + last!.height).toBeLessThanOrEqual(fab!.y + 1);
