@@ -210,14 +210,14 @@ export default function AdminRequests() {
   }
 
   return (
-    <div className="container max-w-4xl mx-auto p-6 space-y-6">
-      <div className="flex items-start gap-4">
+    <div className="container max-w-4xl mx-auto px-4 pt-3 md:p-6 space-y-3 md:space-y-4">
+      <div className="flex items-start gap-1">
         <Link href="/">
-          <Button variant="ghost" size="icon" data-testid="button-back-home">
-            <ArrowLeft className="h-5 w-5" />
+          <Button variant="ghost" size="icon" className="-ml-2 mt-0.5 h-9 w-9 text-brand" aria-label="Back to Clock in" data-testid="button-back-home">
+            <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
-        <div>
+        <div className="min-w-0">
           <h1 className="font-heading text-2xl font-semibold tracking-tight">Time Requests</h1>
           <p className="text-muted-foreground mt-1">
             Review and approve clock-in and clock-out requests from technicians
@@ -227,51 +227,48 @@ export default function AdminRequests() {
 
       <Tabs defaultValue="clock-in" className="w-full">
         <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="clock-in" className="gap-2" data-testid="tab-clock-in-requests">
-            <LogIn className="h-4 w-4" />
+          <TabsTrigger value="clock-in" className="gap-1.5" data-testid="tab-clock-in-requests">
+            <LogIn className="h-3.5 w-3.5" />
             Clock-In ({clockInRequests.length})
           </TabsTrigger>
-          <TabsTrigger value="clock-out" className="gap-2" data-testid="tab-clock-out-requests">
-            <LogOut className="h-4 w-4" />
+          <TabsTrigger value="clock-out" className="gap-1.5" data-testid="tab-clock-out-requests">
+            <LogOut className="h-3.5 w-3.5" />
             Clock-Out ({clockOutRequests.length})
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="clock-in" className="space-y-4 mt-4">
+        <TabsContent value="clock-in" className="space-y-2 mt-3">
           {clockInRequests.length === 0 ? (
             <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12">
-                <Clock className="h-12 w-12 text-muted-foreground/50 mb-4" />
-                <p className="text-lg font-medium text-muted-foreground">No pending clock-in requests</p>
+              <CardContent className="flex flex-col items-center justify-center py-8">
+                <Clock className="h-8 w-8 text-muted-foreground/50 mb-3" />
+                <p className="text-[15px] font-medium text-muted-foreground">No pending clock-in requests</p>
                 <p className="text-sm text-muted-foreground/70 mt-1">
                   Clock-in requests from technicians will appear here
                 </p>
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-2">
               {clockInRequests.map((request) => {
                 const LocationIcon = locationIcons[request.locationType as LocationType] || Clock;
                 return (
                   <Card key={request.id} className="overflow-hidden" data-testid={`card-request-${request.id}`}>
                     <CardContent className="p-0">
                       <div className="flex flex-col sm:flex-row">
-                        <div className="flex-1 p-4 space-y-3">
-                          <div className="flex items-start justify-between gap-4">
-                            <div className="flex items-center gap-3">
-                              <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                                <User className="h-5 w-5 text-primary" />
-                              </div>
+                        <div className="flex-1 p-3 space-y-1.5">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex min-w-0 items-center gap-3">
                               <div>
-                                <div className="font-semibold">
+                                <div className="text-[15px] font-semibold leading-5 [overflow-wrap:anywhere]">
                                   {request.user?.displayName || request.user?.username || "Unknown User"}
                                 </div>
-                                <div className="text-sm text-muted-foreground">
+                                <div className="text-[12px] leading-4 text-muted-foreground">
                                   Submitted {formatRelativeTime(request.createdAt)}
                                 </div>
                               </div>
                             </div>
-                            <Badge variant="outline" className="shrink-0">
+                            <Badge variant="outline" className="shrink-0 border-0 bg-warn-soft text-warn">
                               Pending
                             </Badge>
                           </div>
@@ -282,9 +279,9 @@ export default function AdminRequests() {
                             </Badge>
                           )}
 
-                          <div className="flex flex-wrap items-center gap-4 text-sm">
-                            <div className="flex items-center gap-2">
-                              <Clock className="h-4 w-4 text-muted-foreground" />
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-[18px]">
+                            <div className="flex items-center gap-1.5">
+                              <Clock className="h-3.5 w-3.5 text-muted-foreground" />
                               <span className="font-medium">
                                 {request.requestedClockOutTime
                                   ? `${formatDateTime(request.requestedClockInTime)} — ${formatDateTime(request.requestedClockOutTime)}`
@@ -292,12 +289,12 @@ export default function AdminRequests() {
                               </span>
                             </div>
                             {request.requestedClockOutTime && request.breakMinutes != null && request.breakMinutes > 0 && (
-                              <div className="flex items-center gap-2 text-muted-foreground">
+                              <div className="flex items-center gap-1.5 text-muted-foreground">
                                 <span>{request.breakMinutes} min break</span>
                               </div>
                             )}
-                            <div className="flex items-center gap-2">
-                              <LocationIcon className="h-4 w-4 text-muted-foreground" />
+                            <div className="flex items-center gap-1.5">
+                              <LocationIcon className="h-3.5 w-3.5 text-muted-foreground" />
                               <span>{locationLabels[request.locationType as LocationType]}</span>
                               {request.project && (
                                 <span className="text-muted-foreground">
@@ -308,23 +305,23 @@ export default function AdminRequests() {
                           </div>
 
                           {request.address && (
-                            <div className="flex items-start gap-2 text-sm text-muted-foreground">
-                              <MapPin className="h-4 w-4 shrink-0 mt-0.5" />
+                            <div className="flex items-start gap-1.5 text-[12px] leading-4 text-muted-foreground">
+                              <MapPin className="h-3 w-3 shrink-0 mt-0.5" />
                               <span className="break-words">{request.address}</span>
                             </div>
                           )}
 
                           {request.notes && (
-                            <div className="bg-muted/50 rounded-md p-3 text-sm">
-                              <span className="font-medium">Notes:</span> {request.notes}
+                            <div className="text-[13px] leading-[18px] text-muted-foreground">
+                              <span className="font-medium text-foreground">Notes:</span> {request.notes}
                             </div>
                           )}
                         </div>
 
-                        <div className="flex sm:flex-col gap-2 p-4 bg-muted/30 sm:border-l justify-end">
+                        <div className="flex sm:flex-col gap-2 px-3 pb-3 sm:p-3 sm:border-l sm:border-line justify-end">
                           <Button
                             size="sm"
-                            className="gap-2"
+                            className="flex-1 gap-1.5 sm:flex-none"
                             onClick={() => approveClockInMutation.mutate(request.id)}
                             disabled={approveClockInMutation.isPending}
                             data-testid={`button-approve-${request.id}`}
@@ -339,7 +336,7 @@ export default function AdminRequests() {
                           <Button
                             size="sm"
                             variant="outline"
-                            className="gap-2"
+                            className="flex-1 gap-1.5 sm:flex-none"
                             onClick={() => handleReject(request.id, "clock-in")}
                             disabled={isRejectPending}
                             data-testid={`button-reject-${request.id}`}
@@ -357,75 +354,72 @@ export default function AdminRequests() {
           )}
         </TabsContent>
 
-        <TabsContent value="clock-out" className="space-y-4 mt-4">
+        <TabsContent value="clock-out" className="space-y-2 mt-3">
           {clockOutRequests.length === 0 ? (
             <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12">
-                <Clock className="h-12 w-12 text-muted-foreground/50 mb-4" />
-                <p className="text-lg font-medium text-muted-foreground">No pending clock-out requests</p>
+              <CardContent className="flex flex-col items-center justify-center py-8">
+                <Clock className="h-8 w-8 text-muted-foreground/50 mb-3" />
+                <p className="text-[15px] font-medium text-muted-foreground">No pending clock-out requests</p>
                 <p className="text-sm text-muted-foreground/70 mt-1">
                   Clock-out change requests from technicians will appear here
                 </p>
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-2">
               {clockOutRequests.map((request) => (
                 <Card key={request.id} className="overflow-hidden" data-testid={`card-clock-out-request-${request.id}`}>
                   <CardContent className="p-0">
                     <div className="flex flex-col sm:flex-row">
-                      <div className="flex-1 p-4 space-y-3">
+                      <div className="flex-1 p-3 space-y-1.5">
                         <div className="flex items-start justify-between gap-4">
                           <div className="flex items-center gap-3">
-                            <div className="h-10 w-10 rounded-full bg-orange-500/10 flex items-center justify-center">
-                              <User className="h-5 w-5 text-orange-500" />
-                            </div>
                             <div>
-                              <div className="font-semibold">
+                              <div className="text-[15px] font-semibold leading-5 [overflow-wrap:anywhere]">
                                 {request.user?.displayName || request.user?.username || "Unknown User"}
                               </div>
-                              <div className="text-sm text-muted-foreground">
+                              <div className="text-[12px] leading-4 text-muted-foreground">
                                 Submitted {formatRelativeTime(request.createdAt)}
                               </div>
                             </div>
                           </div>
-                          <Badge variant="outline" className="shrink-0">
+                          <Badge variant="outline" className="shrink-0 border-0 bg-warn-soft text-warn">
                             Pending
                           </Badge>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-4 text-sm">
-                          <div className="flex items-center gap-2">
-                            <Clock className="h-4 w-4 text-muted-foreground" />
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] leading-[18px]">
+                          <div className="flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5 text-muted-foreground" />
                             <span className="font-medium">
                               Requested: {formatDateTime(request.requestedClockOutTime)}
                             </span>
                           </div>
                           {request.originalClockOutTime && (
-                            <div className="flex items-center gap-2 text-muted-foreground">
+                            <div className="flex items-center gap-1.5 text-muted-foreground">
                               <span>Original: {formatDateTime(request.originalClockOutTime)}</span>
                             </div>
                           )}
                         </div>
 
                         {request.address && (
-                          <div className="flex items-start gap-2 text-sm text-muted-foreground">
-                            <MapPin className="h-4 w-4 shrink-0 mt-0.5" />
+                          <div className="flex items-start gap-1.5 text-[12px] leading-4 text-muted-foreground">
+                            <MapPin className="h-3 w-3 shrink-0 mt-0.5" />
                             <span className="break-words">{request.address}</span>
                           </div>
                         )}
 
                         {request.notes && (
-                          <div className="bg-muted/50 rounded-md p-3 text-sm">
-                            <span className="font-medium">Notes:</span> {request.notes}
+                          <div className="text-[13px] leading-[18px] text-muted-foreground">
+                            <span className="font-medium text-foreground">Notes:</span> {request.notes}
                           </div>
                         )}
                       </div>
 
-                      <div className="flex sm:flex-col gap-2 p-4 bg-muted/30 sm:border-l justify-end">
+                      <div className="flex sm:flex-col gap-2 px-3 pb-3 sm:p-3 sm:border-l sm:border-line justify-end">
                         <Button
                           size="sm"
-                          className="gap-2"
+                          className="flex-1 gap-1.5 sm:flex-none"
                           onClick={() => approveClockOutMutation.mutate(request.id)}
                           disabled={approveClockOutMutation.isPending}
                           data-testid={`button-approve-clock-out-${request.id}`}
@@ -440,7 +434,7 @@ export default function AdminRequests() {
                         <Button
                           size="sm"
                           variant="outline"
-                          className="gap-2"
+                          className="flex-1 gap-1.5 sm:flex-none"
                           onClick={() => handleReject(request.id, "clock-out")}
                           disabled={isRejectPending}
                           data-testid={`button-reject-clock-out-${request.id}`}

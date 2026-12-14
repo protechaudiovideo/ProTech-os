@@ -156,9 +156,9 @@ const SearchGroupedRow = memo(function SearchGroupedRow({
   const availableItems = items.filter((item) => !item.isReserved);
   
   return (
-    <div className="space-y-1">
+    <div className="py-0.5">
       {availableItems.length > 0 && (
-        <div className="rounded-lg border border-dashed border-muted-foreground/30 p-1">
+        <div>
           <GroupedItemRow
             groupName={groupName}
             groupId={items.find((item) => !item.isReserved)?.groupId || undefined}
@@ -330,14 +330,12 @@ export default function SearchPage() {
   return (
     <>
       <div className="flex-1 overflow-y-auto pb-20 lg:pb-6">
-        <div className="p-4 lg:p-6 space-y-4">
+        <div className="px-4 pt-3 pb-4 lg:p-6 space-y-4">
           {/* Search Header */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h1 className="font-heading text-2xl font-semibold tracking-tight">Search Inventory</h1>
-            </div>
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <h1 className="font-heading text-xl font-semibold tracking-tight shrink-0">Search Inventory</h1>
 
-            <div className="flex justify-end gap-2">
               <div className="relative hidden flex-1 items-center lg:flex">
                 <Search className="absolute left-3 w-4 h-4 text-muted-foreground pointer-events-none" />
                 <Input
@@ -345,7 +343,7 @@ export default function SearchPage() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search items, tags, locations..."
-                  className="pl-10 pr-10 h-10 w-full"
+                  className="pl-10 pr-10 h-9 w-full"
                   data-testid="input-search"
                 />
                 {query && (
@@ -362,10 +360,10 @@ export default function SearchPage() {
 
               <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="outline" size="icon" className="h-10 w-10 relative" data-testid="button-filters">
+                  <Button variant="ghost" size="icon" className="ml-auto h-8 w-8 min-h-0 relative text-muted-foreground" data-testid="button-filters">
                     <Filter className="w-4 h-4" />
                     {hasFilters && (
-                      <span className="absolute -top-1 -right-1 w-3 h-3 bg-primary rounded-full" />
+                      <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-primary rounded-full" />
                     )}
                   </Button>
                 </SheetTrigger>
@@ -489,45 +487,45 @@ export default function SearchPage() {
           )}
 
           {!isLoading && results && results.length > 0 && (
-            <div className="space-y-4">
-              <p className="text-sm text-muted-foreground">
+            <div className="space-y-5">
+              <p className="text-xs text-muted-foreground">
                 {results.length} {results.length === 1 ? "result" : "results"} in {groupedResults.length} {groupedResults.length === 1 ? "location" : "locations"}
               </p>
               
               {groupedResults.map((locationGroup) => (
                 <div 
                   key={locationGroup.locationId} 
-                  className="space-y-2"
+                  className="space-y-1"
                   style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 200px' }}
                 >
                   {/* Location Header */}
                   <Link href={`/location/${locationGroup.locationSlug}`}>
-                    <div className="flex items-center gap-2 py-2 text-sm font-medium text-primary cursor-pointer hover-elevate rounded-md px-2 -mx-2">
-                      <MapPin className="w-4 h-4" />
+                    <div className="flex items-center gap-1.5 py-1.5 text-base font-semibold cursor-pointer hover:bg-muted/50 rounded-lg px-3">
+                      <MapPin className="w-4 h-4 text-primary" />
                       <span>{locationGroup.locationName}</span>
-                      <ChevronRight className="w-4 h-4 ml-auto" />
+                      <ChevronRight className="w-4 h-4 ml-auto text-muted-foreground/70" />
                     </div>
                   </Link>
                   
                   {/* Folders within location */}
-                  <div className="space-y-3 pl-2 border-l-2 border-muted ml-2">
+                  <div className="space-y-3">
                     {locationGroup.folders.map((folderGroup) => (
-                      <div key={folderGroup.folderId} className="space-y-1">
+                      <div key={folderGroup.folderId} className="space-y-0.5">
                         {/* Folder Header */}
                         <Link href={`/location/${locationGroup.locationSlug}/${folderGroup.folderSlug}`}>
-                          <div className="flex items-center gap-2 py-1.5 text-sm text-muted-foreground cursor-pointer hover-elevate rounded-md px-2 -mx-2">
+                          <div className="flex items-center gap-1.5 pt-1 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground cursor-pointer hover:text-foreground rounded-md px-3">
                             <Folder className="w-3.5 h-3.5" />
-                            <span>{folderGroup.folderName}</span>
-                            <Badge variant="secondary" className="ml-auto text-xs">
+                            <span className="min-w-0 break-words">{folderGroup.folderName}</span>
+                            <span className="ml-auto shrink-0 normal-case tracking-normal tabular-nums">
                               {folderGroup.reservedQuantity > 0
                                 ? `${folderGroup.availableQuantity} available, ${folderGroup.reservedQuantity} reserved`
                                 : folderGroup.groupedItems.size + folderGroup.ungroupedItems.length}
-                            </Badge>
+                            </span>
                           </div>
                         </Link>
                         
                         {/* Items within folder - using memoized wrapper components */}
-                        <div className="space-y-1">
+                        <div className="rounded-xl bg-card divide-y divide-border/60 px-1 py-0.5">
                           {/* Render groups first */}
                           {Array.from(folderGroup.groupedItems.entries()).map(([groupName, items]) => (
                             <SearchGroupedRow
@@ -570,11 +568,9 @@ export default function SearchPage() {
 
           {!isLoading && (!results || results.length === 0) && (
             <Card>
-              <CardContent className="p-8 text-center">
-                <div className="w-16 h-16 rounded-full bg-muted mx-auto flex items-center justify-center mb-4">
-                  <Package className="w-8 h-8 text-muted-foreground" />
-                </div>
-                <h3 className="font-medium text-lg">No items found</h3>
+              <CardContent className="px-4 py-6 text-center">
+                <Package className="w-4 h-4 text-muted-foreground mx-auto mb-2" />
+                <h3 className="font-medium text-sm">No items found</h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   {debouncedQuery
                     ? `No results for "${debouncedQuery}"`

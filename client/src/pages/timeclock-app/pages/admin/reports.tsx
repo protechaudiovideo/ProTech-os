@@ -660,7 +660,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   ];
 
   return (
-    <div ref={reportsPage} tabIndex={-1} className="w-full min-w-0 p-4 md:p-6 space-y-4 md:space-y-6" data-testid="reports-page">
+    <div ref={reportsPage} tabIndex={-1} className="w-full min-w-0 px-4 pt-3 md:p-6 space-y-3 md:space-y-4" data-testid="reports-page">
       <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -676,8 +676,8 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
               onSubmit={(data) => manualEntryMutation.mutate(data)}
               isLoading={manualEntryMutation.isPending}
               triggerButton={
-                <Button variant="outline" size="sm" className="gap-1.5" data-testid="button-admin-add-entry">
-                  <Plus className="h-4 w-4" />
+                <Button variant="secondary" size="sm" className="gap-1.5 [&_svg]:size-3.5" data-testid="button-admin-add-entry">
+                  <Plus />
                   <span className="hidden sm:inline">Add</span> Entry
                 </Button>
               }
@@ -685,12 +685,12 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
             <Button 
               variant="outline" 
               size="sm"
-              className="gap-1.5"
+              className="gap-1.5 [&_svg]:size-3.5"
               onClick={handleExportCSV}
               disabled={completedEntries.length === 0}
               data-testid="button-export-csv"
             >
-              <Download className="h-4 w-4" />
+              <Download />
               <span className="hidden sm:inline">Export</span> CSV
             </Button>
           </div>
@@ -699,8 +699,10 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
         <div className="flex min-w-0 flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3">
           <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 sm:gap-2">
             <Button 
-              variant="outline" 
+              variant="ghost" 
               size="icon" 
+              className="h-9 w-9 text-brand"
+              aria-label="Previous period"
               onClick={handlePreviousPeriod}
               data-testid="button-prev-period"
             >
@@ -711,10 +713,11 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
               <PopoverTrigger asChild>
                 <Button 
                   variant="outline" 
-                  className="w-full min-w-0 justify-center gap-1 px-2 text-xs sm:text-sm sm:gap-2"
+                  size="sm"
+                  className="w-full min-w-0 justify-center gap-1.5 px-2 tabular-nums [&_svg]:size-3.5"
                   data-testid="button-date-picker"
                 >
-                  <CalendarIcon className="h-4 w-4" />
+                  <CalendarIcon />
                   <span className="min-w-0 whitespace-normal font-medium">
                     {formatDate(periodStart)} — {formatDate(periodEndFriday)}
                   </span>
@@ -747,15 +750,17 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
             </Popover>
             
             <Button 
-              variant="outline" 
+              variant="ghost" 
               size="icon" 
+              className="h-9 w-9 text-brand"
+              aria-label="Next period"
               onClick={handleNextPeriod}
               data-testid="button-next-period"
             >
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
-          <div className="flex min-w-0 flex-col sm:flex-row sm:flex-wrap gap-2">
+          <div className="grid min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <Select value={selectedUser} onValueChange={setSelectedUser}>
               <SelectTrigger className="w-full sm:w-[160px]" data-testid="select-user-filter">
                 <SelectValue placeholder="All workers" />
@@ -826,32 +831,33 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
       {entriesLoading ? (
         <Skeleton className="h-24" />
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5 md:gap-4" data-testid="report-summary">
-          {stats.map((stat) => {
+        // D-48 clean-up: one slim panel of numbers (four to a row on phones) instead of eight boxed tiles.
+        <div className="grid grid-cols-2 lg:grid-cols-8 overflow-hidden rounded-xl border border-line bg-surface" data-testid="report-summary">
+          {stats.map((stat, index) => {
             const Icon = stat.icon;
             return (
-              <Card 
+              <div
                 key={stat.label} 
-                className="min-w-0"
+                className={`min-w-0 px-3 py-1.5 md:px-4 md:py-3 ${index % 2 === 1 ? "border-l border-line" : ""} ${index >= 2 ? "border-t border-line" : ""} lg:border-t-0 ${index > 0 ? "lg:border-l" : ""}`}
                 data-testid={`card-report-stat-${stat.label.toLowerCase().replace(/\s/g, '-')}`}
               >
-                <CardContent className="p-2 md:p-4">
-                  <div className="flex items-center gap-1 mb-0.5 md:mb-2">
-                    <Icon className={`h-3 w-3 shrink-0 md:h-4 md:w-4 ${stat.className}`} />
-                    <span className="text-xs leading-4 md:text-xs font-medium text-muted-foreground md:tracking-wider truncate">
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-center gap-1">
+                    <Icon className={`h-3 w-3 shrink-0 ${stat.className}`} />
+                    <span className="truncate text-[12px] font-medium leading-4 text-muted-foreground">
                       {stat.label}
                     </span>
                   </div>
-                  <div className="text-base leading-5 md:text-2xl font-bold tabular-nums [overflow-wrap:anywhere]">
+                  <div className="text-[15px] font-semibold leading-5 tabular-nums md:text-xl">
                     {stat.value}
                   </div>
-                  {stat.subtitle && (
-                    <div className="text-[10px] leading-tight md:text-xs text-muted-foreground mt-0.5">
-                      {stat.subtitle}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+                </div>
+                {stat.subtitle && (
+                  <div className="text-[11px] leading-tight md:text-xs text-muted-foreground">
+                    {stat.subtitle}
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
@@ -864,7 +870,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
           ) : filteredEntries.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-8 md:py-12">
-                <FileBarChart className="h-10 w-10 md:h-12 md:w-12 text-muted-foreground/50 mb-3 md:mb-4" />
+                <FileBarChart className="h-8 w-8 text-muted-foreground/50 mb-3" />
                 <h3 className="text-base md:text-lg font-medium mb-1">No entries found</h3>
                 <p className="text-muted-foreground text-xs md:text-sm text-center">
                   No time entries for this period
@@ -872,38 +878,38 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-4 md:space-y-6">
+            <div className="space-y-3 md:space-y-6">
               {weeklyData.map((week, weekIdx) => {
                 const weekLabel = `${week.weekStart.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} — ${week.weekEnd.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`;
                 const weekBillableDrive = week.driveMinutes - week.driveExcluded;
                 return (
                   <div key={weekIdx} data-testid={`section-week-${weekIdx}`}>
                     <div className="mb-2 md:mb-3">
-                      <h3 className="text-sm md:text-base font-semibold mb-1.5 md:mb-2">Week {weekIdx + 1}: {weekLabel}</h3>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 md:gap-2 [&>div]:min-w-0 [&>div]:flex [&>div]:flex-wrap [&>div]:items-baseline [&>div]:justify-between [&>div]:gap-x-1 [&>div>div:nth-child(n+3)]:w-full md:[&>div]:block" data-testid={`week-summary-${weekIdx}`}>
-                        <div className="rounded-lg border bg-card p-2 md:p-2.5">
-                          <div className="text-xs font-medium text-muted-foreground">Total</div>
-                          <div className="text-sm md:text-base font-bold tabular-nums">{formatHours(week.totalMinutes)}</div>
+                      <h3 className="mb-1.5 px-1 text-[13px] font-semibold leading-[18px] md:text-base md:mb-2">Week {weekIdx + 1}: {weekLabel}</h3>
+                      <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-line bg-surface sm:grid-cols-4 [&>div]:min-w-0 [&>div]:flex [&>div]:flex-wrap [&>div]:items-baseline [&>div]:justify-between [&>div]:gap-x-2 [&>div>div:nth-child(n+3)]:w-full sm:[&>div]:block [&>div:nth-child(even)]:border-l [&>div:nth-child(n+3)]:border-t [&>div]:border-line sm:[&>div:nth-child(n+2)]:border-l sm:[&>div:nth-child(n+3)]:border-t-0" data-testid={`week-summary-${weekIdx}`}>
+                        <div className="px-3 py-1.5 md:p-2.5">
+                          <div className="text-[11px] leading-4 font-medium text-muted-foreground">Total</div>
+                          <div className="text-[14px] leading-5 md:text-base font-semibold tabular-nums">{formatHours(week.totalMinutes)}</div>
                         </div>
-                        <div className="rounded-lg border bg-card p-2 md:p-2.5">
-                          <div className="text-xs font-medium text-muted-foreground">Regular</div>
-                          <div className="text-sm md:text-base font-bold tabular-nums text-green-600 dark:text-green-500">{formatHours(week.billableMinutes - week.overtimeMinutes)}</div>
+                        <div className="px-3 py-1.5 md:p-2.5">
+                          <div className="text-[11px] leading-4 font-medium text-muted-foreground">Regular</div>
+                          <div className="text-[14px] leading-5 md:text-base font-semibold tabular-nums text-ok">{formatHours(week.billableMinutes - week.overtimeMinutes)}</div>
                           {week.driveExcluded > 0 && (
                             <div className="text-[9px] text-muted-foreground">{formatHours(week.driveExcluded)} drive excluded</div>
                           )}
                         </div>
-                        <div className="rounded-lg border bg-card p-2 md:p-2.5">
-                          <div className="text-xs font-medium text-muted-foreground">Overtime</div>
-                          <div className={`text-sm md:text-base font-bold tabular-nums ${week.overtimeMinutes > 0 ? 'text-orange-600 dark:text-orange-500' : 'text-muted-foreground'}`}>
+                        <div className="px-3 py-1.5 md:p-2.5">
+                          <div className="text-[11px] leading-4 font-medium text-muted-foreground">Overtime</div>
+                          <div className={`text-[14px] leading-5 md:text-base font-semibold tabular-nums ${week.overtimeMinutes > 0 ? 'text-warn' : 'text-muted-foreground'}`}>
                             {week.overtimeMinutes > 0 ? formatHours(week.overtimeMinutes) : '0 min'}
                           </div>
                           {week.overtimeMinutes > 0 && (
                             <div className="text-[9px] text-muted-foreground">over 40hrs (1.5x)</div>
                           )}
                         </div>
-                        <div className="rounded-lg border bg-card p-2 md:p-2.5">
-                          <div className="text-xs font-medium text-muted-foreground">Drive</div>
-                          <div className="text-sm md:text-base font-bold tabular-nums">{formatHours(week.driveMinutes)}</div>
+                        <div className="px-3 py-1.5 md:p-2.5">
+                          <div className="text-[11px] leading-4 font-medium text-muted-foreground">Drive</div>
+                          <div className="text-[14px] leading-5 md:text-base font-semibold tabular-nums">{formatHours(week.driveMinutes)}</div>
                           {weekBillableDrive > 0 && (
                             <div className="text-[9px] text-muted-foreground">{formatHours(weekBillableDrive)} billable</div>
                           )}
@@ -917,16 +923,16 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                         const dayCollapsed = collapsedDays.has(day.key);
                         const dayLabel = day.date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
                         return (
-                          <div key={day.key} className="rounded-lg border overflow-hidden" data-testid={`section-day-${day.key}`}>
+                          <div key={day.key} className="rounded-lg border border-line bg-surface overflow-hidden" data-testid={`section-day-${day.key}`}>
                             <button
                               type="button"
                               onClick={() => toggleDay(day.key)}
-                              className="w-full flex items-center justify-between gap-3 px-3 py-2.5 bg-muted/40 hover:bg-muted/70 transition-colors text-left"
+                              className="w-full flex min-h-9 items-center justify-between gap-3 px-3 py-1.5 bg-surface-sunk/60 hover:bg-surface-sunk transition-colors text-left"
                               data-testid={`button-toggle-day-${day.key}`}
                             >
                               <div className="flex items-center gap-2 min-w-0">
-                                <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", dayCollapsed && "-rotate-90")} />
-                                <span className="font-semibold text-sm truncate">{dayLabel}</span>
+                                <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", dayCollapsed && "-rotate-90")} />
+                                <span className="font-semibold text-[13px] truncate">{dayLabel}</span>
                               </div>
                               <div className="flex items-center gap-2 shrink-0 text-xs">
                                 <span className="text-muted-foreground hidden sm:inline">
@@ -944,12 +950,12 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                             {!dayCollapsed && (
                               <>
                                 {/* Mobile Card View */}
-                                <div className="md:hidden divide-y border-t">
+                                <div className="md:hidden divide-y divide-line border-t border-line">
                                   {day.entries.map((entry) => (
-                                    <div key={entry.id} className="p-3" data-testid={`card-report-entry-${entry.id}`}>
-                                      <div className="flex items-start justify-between gap-2 mb-2">
+                                    <div key={entry.id} className="px-3 py-2" data-testid={`card-report-entry-${entry.id}`}>
+                                      <div className="flex items-start justify-between gap-2 mb-1">
                                         <div className="min-w-0">
-                                          <div className="font-medium text-sm truncate">
+                                          <div className="font-medium text-[14px] leading-5 [overflow-wrap:anywhere]">
                                             {workerLabel(entry.user || users.find(u => u.id === entry.userId))}
                                           </div>
                                           <div className="text-xs text-muted-foreground tabular-nums">

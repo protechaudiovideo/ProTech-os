@@ -21,6 +21,7 @@ import { MODULE_HOME } from '@/lib/module-home';
 import { navModules } from '@/lib/module-nav';
 import { PageHeader } from '@/components/page-chrome';
 import { TodaySection } from './today';
+import { Group } from './grouped';
 
 const LEVEL_LABEL = { view: 'View', edit: 'Edit', manage: 'Manage', none: '' } as const;
 
@@ -41,24 +42,26 @@ function AllApps() {
   const { data: allModules = [], isLoading } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
   const modules = navModules(allModules); // Origin and KGEAR: one "Speaker & amp calculator" card
   return (
-    <section className="mt-8" aria-labelledby="all-apps">
-      <h2 id="all-apps" className="mb-3 font-heading text-sm font-semibold uppercase tracking-wide text-muted-foreground">All apps</h2>
+    <section className="mt-6" aria-labelledby="all-apps">
+      <h2 id="all-apps" className="mb-1.5 px-1 text-small font-semibold text-ink-muted">All apps</h2>
       {isLoading ? null : modules.length === 0 ? (
-        <Card><CardContent className="py-6 text-center text-sm text-muted-foreground">You don’t have access to any modules yet. Ask an admin.</CardContent></Card>
+        <p className="rounded-xl border border-line bg-surface px-4 py-3 text-center text-small text-ink-muted">You don’t have access to any modules yet. Ask an admin.</p>
       ) : (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" data-testid="grid-modules">
+        <div data-glass-off="" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3 lg:grid-cols-4" data-testid="grid-modules">
           {modules.map((m) => (
             <Link
               key={m.key}
               href={MODULE_HOME[m.key]?.href ?? `/m/${m.key}`}
-              className="hover-elevate flex min-w-0 items-center gap-2.5 rounded-md border bg-card px-3 py-2.5"
+              className="flex min-h-11 min-w-0 items-center gap-2.5 bg-surface px-3 py-2 hover:bg-surface-sunk/60 active:bg-surface-sunk"
               title={`${m.description} (${LEVEL_LABEL[m.level]})`}
               data-testid={`card-module-${m.key}`}
             >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground"><ModuleIcon name={m.icon} className="size-4" /></span>
-              <span className="truncate text-sm font-medium">{m.name}</span>
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand-ink"><ModuleIcon name={m.icon} className="size-4" /></span>
+              <span className="min-w-0 break-words text-[14px] font-medium leading-[18px] text-ink">{m.name}</span>
             </Link>
           ))}
+          {/* Fills the last row's gap so the hairline grid stays even. */}
+          {modules.length % 2 === 1 && <span aria-hidden className="bg-surface sm:hidden" />}
         </div>
       )}
     </section>
@@ -93,35 +96,32 @@ export function NotificationsPage() {
   const readAll = useMutation({ mutationFn: () => post('/api/notifications/read-all'), onSuccess: refresh });
   const items = data?.items ?? [];
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-3xl [&>*+*]:mt-5">
       <PageHeader
+        className="mb-0"
         title="Notifications"
-        actions={data?.unread ? <Button variant="outline" onClick={() => readAll.mutate()} data-testid="button-read-all">Mark all read</Button> : null}
+        actions={data?.unread ? <Button size="sm" variant="outline" onClick={() => readAll.mutate()} data-testid="button-read-all">Mark all read</Button> : null}
       />
       <PushCard />
       <PreferencesCard />
-      <Card className="mt-4">
-        <CardContent className="divide-y p-0">
-          {items.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">Nothing yet.</p>}
-          {items.map((n) => (
-            <div key={n.id} className="flex gap-3 p-4" data-testid={`row-notification-${n.id}`}>
-              <span className={`mt-1.5 size-2 shrink-0 rounded-full ${n.readAt ? 'bg-transparent' : 'bg-primary'}`} />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-medium">{n.title}</span>
-                  <span className="text-xs text-muted-foreground">{getModule(n.module)?.name ?? 'ProTech OS'} · {new Date(n.createdAt).toLocaleString()}</span>
-                </div>
-                {n.body && <p className="text-sm text-muted-foreground">{n.body}</p>}
-              </div>
-              {n.url && (
-                <Button variant="ghost" size="sm" asChild onClick={() => !n.readAt && post(`/api/notifications/${n.id}/read`).then(refresh)}>
-                  <Link href={n.url}>Open</Link>
-                </Button>
-              )}
+      <Group>
+        {items.length === 0 && <p className="px-4 py-6 text-center text-small text-ink-muted">Nothing yet.</p>}
+        {items.map((n) => (
+          <div key={n.id} className="flex items-start gap-3 px-4 py-3" data-testid={`row-notification-${n.id}`}>
+            <span className={`mt-[7px] size-2 shrink-0 rounded-full ${n.readAt ? 'bg-transparent' : 'bg-brand'}`} />
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-[15px] font-medium leading-[22px] text-ink">{n.title}</p>
+              {n.body && <p className="break-words text-small text-ink">{n.body}</p>}
+              <p className="mt-0.5 text-[12px] leading-4 text-ink-muted">{getModule(n.module)?.name ?? 'ProTech OS'} · {new Date(n.createdAt).toLocaleString()}</p>
             </div>
-          ))}
-        </CardContent>
-      </Card>
+            {n.url && (
+              <Button variant="ghost" size="sm" className="-mr-2 shrink-0 text-brand" asChild onClick={() => !n.readAt && post(`/api/notifications/${n.id}/read`).then(refresh)}>
+                <Link href={n.url}>Open</Link>
+              </Button>
+            )}
+          </div>
+        ))}
+      </Group>
     </div>
   );
 }
@@ -138,30 +138,32 @@ function PreferencesCard() {
   });
   if (!data?.categories.length) return null;
   return (
-    <Card className="mt-4" data-testid="card-notification-preferences">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">What to tell me</CardTitle>
-        <CardDescription>Turn a kind of notice off, or choose whether it also goes to your phone.</CardDescription>
-      </CardHeader>
-      <CardContent className="divide-y p-0">
+    <section data-testid="card-notification-preferences">
+      <div className="px-1 pb-1.5">
+        <h2 className="text-small font-semibold text-ink-muted">What to tell me</h2>
+        <p className="text-[12px] leading-4 text-ink-muted">Turn a kind of notice off, or choose whether it also goes to your phone.</p>
+      </div>
+      <div data-glass-off="" className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
         {data.categories.map((c) => (
-          <div key={c.category} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 py-3" data-testid={`row-pref-${c.category}`}>
+          <div key={c.category} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2.5" data-testid={`row-pref-${c.category}`}>
             <div className="min-w-0 flex-1 basis-48">
-              <p className="text-sm font-medium">{c.label}</p>
-              <p className="text-xs text-muted-foreground">{c.description}</p>
+              <p className="text-[15px] font-medium leading-5 text-ink">{c.label}</p>
+              <p className="text-[12px] leading-4 text-ink-muted">{c.description}</p>
             </div>
-            <label className="flex items-center gap-2 text-sm">
-              <Switch checked={c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, inApp: v })} data-testid={`switch-pref-app-${c.category}`} />
-              In the app
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <Switch checked={c.inApp && c.push} disabled={!c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, push: v })} data-testid={`switch-pref-push-${c.category}`} />
-              Phone
-            </label>
+            <div className="flex items-center gap-4">
+              <label className="flex items-center gap-2 text-small text-ink">
+                <Switch checked={c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, inApp: v })} data-testid={`switch-pref-app-${c.category}`} />
+                In the app
+              </label>
+              <label className="flex items-center gap-2 text-small text-ink">
+                <Switch checked={c.inApp && c.push} disabled={!c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, push: v })} data-testid={`switch-pref-push-${c.category}`} />
+                Phone
+              </label>
+            </div>
           </div>
         ))}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -194,15 +196,15 @@ function PushCard() {
     toast({ title: 'Test sent' });
   }
   return (
-    <Card>
-      <CardContent className="flex flex-wrap items-center gap-3 py-4">
-        <Smartphone className="size-5 text-muted-foreground" />
-        <p className="flex-1 text-sm" data-testid="text-push-status">{status ? PUSH_TEXT[status] : 'Checking this device…'}</p>
+    <div data-glass-off="" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-4 py-2.5">
+      <Smartphone className="size-4 shrink-0 text-ink-muted" />
+      <p className="min-w-0 flex-1 basis-40 text-small text-ink" data-testid="text-push-status">{status ? PUSH_TEXT[status] : 'Checking this device…'}</p>
+      <div className="flex items-center gap-1">
         {status === 'off' && <Button size="sm" onClick={() => run(enablePush)} data-testid="button-push-on"><BellRing /> Turn on</Button>}
         {status === 'on' && <Button size="sm" variant="outline" onClick={() => run(disablePush)}>Turn off</Button>}
-        <Button size="sm" variant="ghost" onClick={test} data-testid="button-push-test">Send me a test</Button>
-      </CardContent>
-    </Card>
+        <Button size="sm" variant="ghost" className="text-brand" onClick={test} data-testid="button-push-test">Send me a test</Button>
+      </div>
+    </div>
   );
 }
 

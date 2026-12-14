@@ -12,7 +12,7 @@ import { CHANNEL_LABELS, PRIORITY_LABELS, TICKET_STATUS_LABELS, planTier, type T
 import { TabStripNav } from '@/components/page-chrome';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from './light-card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
@@ -123,7 +123,7 @@ const Loading = () => <p className="text-sm text-muted-foreground">Loading…</p
 function CountLink({ href, label, value, testId }: { href: string; label: string; value: number | null; testId: string }) {
   if (value === null) return null;
   return (
-    <Link href={href} className="rounded-md border px-2 py-1 text-xs hover:bg-accent" data-testid={testId}>
+    <Link href={href} className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-surface-sunk px-2.5 text-[12px] hover:text-ink" data-testid={testId}>
       <span className="text-muted-foreground">{label}</span> <span className="font-semibold tabular-nums">{value}</span>
     </Link>
   );
@@ -137,7 +137,7 @@ export function JobsTab({ customerId }: { customerId: string }) {
     <div className="space-y-3">
       {data.jobs.map((j) => (
         <Card key={j.id} data-testid={`hub-job-${j.id}`}>
-          <CardContent className="space-y-3 py-4">
+          <CardContent className="space-y-2.5 py-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <Link href={`/projects/${j.id}`} className="font-medium text-primary hover:underline" data-testid={`link-hub-job-${j.id}`}>{j.name}</Link>
@@ -153,11 +153,11 @@ export function JobsTab({ customerId }: { customerId: string }) {
               </div>
             </div>
             {j.stage && (
-              <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+              <div className="h-1 overflow-hidden rounded-full bg-surface-sunk" aria-hidden>
                 <div className="h-full rounded-full bg-primary" style={{ width: `${Math.round((j.stage.done / Math.max(1, j.stage.total)) * 100)}%` }} />
               </div>
             )}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               <CountLink href={`/projects/${j.id}?tab=equipment`} label="Equipment" value={j.counts.equipmentLines} testId={`count-equipment-${j.id}`} />
               <CountLink href={`/rack-builder/jobs/${j.id}`} label="Racks" value={j.counts.racks} testId={`count-racks-${j.id}`} />
               <CountLink href={`/projects/${j.id}?tab=packages`} label="Packages" value={j.counts.packages} testId={`count-packages-${j.id}`} />

@@ -135,7 +135,7 @@ export default function Clients() {
                             <Phone size={13} aria-hidden /> {formatPhone(c.phone)}
                           </a>
                         ) : null}
-                        {!c.email && !c.phone && <span className="muted">—</span>}
+                        {!c.email && !c.phone && <span className="muted dash">—</span>}
                       </div>
                     </td>
                     <td className="small" style={{ maxWidth: 240 }} data-phone="meta">
@@ -145,7 +145,7 @@ export default function Clients() {
                           <span className="prewrap">{c.address}</span>
                         </span>
                       ) : (
-                        <span className="muted">—</span>
+                        <span className="muted dash">—</span>
                       )}
                     </td>
                     <td className="r num" data-phone="hide">

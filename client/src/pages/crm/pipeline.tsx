@@ -5,7 +5,7 @@ import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CalendarClock, Check, MoreHorizontal, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent } from './light-card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,6 +23,7 @@ import { ApiError, patch, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '../main';
 import { useTabStrip } from '@/components/page-chrome';
+import { FilterSwitch, filterBar } from '../grouped';
 import { canEdit, CrmNav, day, money, today, useCrmLevel, useDebounced, type CustomerRow, type FollowUp, type Lead, type Paged, type Stage } from './common';
 
 /** The stages shown as their own column by default (plan 5.11); the rest share the "Other stages" column. */
@@ -76,18 +77,12 @@ export function PipelinePage() {
       <PageHeader
         title="Pipeline"
         description="Every lead at its stage, from first call to closeout."
-        actions={canEdit(level) ? <Button onClick={() => setAdding(true)} data-testid="button-new-lead"><Plus /> New lead</Button> : null}
+        actions={canEdit(level) ? <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-lead"><Plus /> New lead</Button> : null}
       />
-      <div className="mb-4 flex flex-wrap gap-2">
-        <Select value={owner} onValueChange={(v) => setOwner(v as typeof owner)}>
-          <SelectTrigger className="w-40" aria-label="Owner"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="all">Everyone's leads</SelectItem><SelectItem value="me">My leads</SelectItem></SelectContent>
-        </Select>
-        <Select value={status} onValueChange={(v) => setStatus(v as typeof status)}>
-          <SelectTrigger className="w-32" aria-label="Status"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="open">Open</SelectItem><SelectItem value="won">Won</SelectItem><SelectItem value="lost">Lost</SelectItem></SelectContent>
-        </Select>
-        <label className="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
+      <div className={cn(filterBar, 'mb-3')}>
+        <FilterSwitch label="Owner" value={owner} onChange={setOwner} options={[{ value: 'all', label: "Everyone's leads" }, { value: 'me', label: 'My leads' }]} />
+        <FilterSwitch label="Status" value={status} onChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'won', label: 'Won' }, { value: 'lost', label: 'Lost' }]} />
+        <label className="flex min-h-8 shrink-0 items-center gap-2 whitespace-nowrap pl-1 text-[13px] text-ink-muted md:ml-auto">
           <Switch checked={allStages} onCheckedChange={toggleAll} data-testid="switch-all-stages" />
           All stages
         </label>
@@ -101,10 +96,10 @@ export function PipelinePage() {
             <button
               key={col.id} type="button" role="tab" aria-selected={on}
               onClick={() => setPick(col.keys[0]!)}
-              className={cn('flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm', on ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-muted-foreground')}
+              className={cn('flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', on ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted')}
               data-testid={`button-stage-pick-${col.id}`}
             >
-              {col.label}<span className={cn('tabular-nums', on ? 'opacity-90' : 'text-xs')}>{n}</span>
+              {col.label}<span className="tabular-nums opacity-80">{n}</span>
             </button>
           );
         })}
@@ -115,9 +110,9 @@ export function PipelinePage() {
           const total = inCol.reduce((n, l) => n + (l.estimatedValueCents ?? 0), 0);
           const other = col.keys.length > 1;
           return (
-            <section key={col.id} className={cn('flex w-64 shrink-0 flex-col rounded-lg bg-muted/50 p-2 max-md:w-full', col.id !== picked?.id && 'max-md:hidden')} data-testid={`column-${col.id}`} aria-label={col.label}>
-              <header className="mb-2 px-1">
-                <div className="flex items-center justify-between gap-2 text-sm font-medium">
+            <section key={col.id} className={cn('flex w-64 shrink-0 flex-col rounded-xl bg-surface-sunk/70 p-2 max-md:w-full max-md:bg-transparent max-md:p-0', col.id !== picked?.id && 'max-md:hidden')} data-testid={`column-${col.id}`} aria-label={col.label}>
+              <header className="mb-1.5 px-1">
+                <div className="flex items-center justify-between gap-2 text-small font-semibold text-ink-muted">
                   <span>{col.label}{col.optional && <span className="ml-1 text-xs font-normal text-muted-foreground">(optional)</span>}</span>
                   <span className="text-xs text-muted-foreground">{inCol.length}</span>
                 </div>
@@ -132,11 +127,11 @@ export function PipelinePage() {
                   const meta = [l.estimatedValueCents != null ? money(l.estimatedValueCents) : null, l.ownerName].filter(Boolean).join(' · ');
                   const next = nextStage(l.stage);
                   return (
-                    <Card key={l.id} className="shadow-none" data-testid={`card-lead-${l.id}`}>
-                      <CardContent className="space-y-2 p-3">
+                    <Card key={l.id} data-testid={`card-lead-${l.id}`}>
+                      <CardContent className="space-y-1.5 px-3 py-2.5">
                         <button className="block w-full text-left" onClick={() => setOpen(l)}>
-                          <span className="block text-sm font-medium leading-snug hover:underline">{l.title}</span>
-                          <span className="block text-xs text-muted-foreground">{l.customerName ?? '—'}</span>
+                          <span className="block text-[15px] font-semibold leading-5 hover:underline">{l.title}</span>
+                          <span className="block text-small text-ink-muted">{l.customerName ?? '—'}</span>
                         </button>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                           {other && <Badge variant="secondary" className="font-normal">{stageLabel(l.stage)}</Badge>}
@@ -153,7 +148,7 @@ export function PipelinePage() {
                           <div className="flex items-center gap-1">
                             {next ? (
                               <Button
-                                variant="outline" size="sm" className="h-8 min-w-0 flex-1 justify-start text-xs"
+                                variant="secondary" size="sm" className="min-w-0 flex-1 justify-start text-[13px]"
                                 disabled={move.isPending}
                                 onClick={() => move.mutate({ id: l.id, stage: next })}
                                 data-testid={`button-next-stage-${l.id}`}
@@ -437,38 +432,32 @@ export function FollowUpsPage() {
     <CrmNav top />
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Follow-ups" description="Reminders on leads. You get one notification a day for anything due." />
-      <div className="mb-4 flex flex-wrap gap-2">
-        <Select value={scope} onValueChange={(v) => setScope(v as typeof scope)}>
-          <SelectTrigger className="w-36" aria-label="Whose"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="mine">Mine</SelectItem><SelectItem value="all">Everyone's</SelectItem></SelectContent>
-        </Select>
-        <Select value={status} onValueChange={(v) => setStatus(v as typeof status)}>
-          <SelectTrigger className="w-32" aria-label="Status"><SelectValue /></SelectTrigger>
-          <SelectContent><SelectItem value="open">To do</SelectItem><SelectItem value="done">Done</SelectItem></SelectContent>
-        </Select>
+      <div className={cn(filterBar, 'mb-4')}>
+        <FilterSwitch label="Whose" value={scope} onChange={setScope} options={[{ value: 'mine', label: 'Mine' }, { value: 'all', label: "Everyone's" }]} />
+        <FilterSwitch label="Status" value={status} onChange={setStatus} options={[{ value: 'open', label: 'To do' }, { value: 'done', label: 'Done' }]} />
       </div>
       {!isLoading && rows.length === 0 && <Card><CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-follow-ups">Nothing {status === 'open' ? 'to follow up on' : 'done yet'}.</CardContent></Card>}
-      <div className="space-y-5">
+      <div className="space-y-4">
         {groups.filter((g) => g.items.length).map((g) => (
           <section key={g.label}>
-            <h2 className={cn('mb-2 text-sm font-medium', g.label === 'Overdue' && 'text-destructive')}>{g.label} <span className="text-muted-foreground">({g.items.length})</span></h2>
+            <h2 className={cn('px-1 pb-1.5 text-small font-semibold', g.label === 'Overdue' ? 'text-danger' : 'text-ink-muted')}>{g.label} <span className="font-normal text-ink-muted">({g.items.length})</span></h2>
             <Card>
               <CardContent className="divide-y p-0">
                 {g.items.map((f) => (
-                  <div key={f.id} className="flex items-start gap-3 px-4 py-3" data-testid={`row-follow-up-${f.id}`}>
+                  <div key={f.id} className="flex items-start gap-3 px-4 py-2.5" data-testid={`row-follow-up-${f.id}`}>
                     {canEdit(level) && (
-                      <Button variant="outline" size="icon" className="mt-0.5 size-7 shrink-0" aria-label={f.doneAt ? 'Mark not done' : 'Mark done'} onClick={() => done.mutate(f)} data-testid={`button-done-${f.id}`}>
+                      <Button variant="outline" size="icon" className="size-8 shrink-0 rounded-full" aria-label={f.doneAt ? 'Mark not done' : 'Mark done'} onClick={() => done.mutate(f)} data-testid={`button-done-${f.id}`}>
                         {f.doneAt ? <Check /> : null}
                       </Button>
                     )}
                     <div className="min-w-0 flex-1 text-sm">
-                      <div className="font-medium">{f.note || f.leadTitle}</div>
-                      <div className="text-xs text-muted-foreground">
+                      <div className="text-[15px] font-medium leading-[22px]">{f.note || f.leadTitle}</div>
+                      <div className="text-small text-ink-muted">
                         {f.customerId ? <Link href={`/customers/${f.customerId}`} className="hover:underline">{f.customerName}</Link> : f.customerName} · {f.leadTitle}
                         {scope === 'all' && f.assigneeName ? ` · ${f.assigneeName}` : ''}
                       </div>
                     </div>
-                    <Badge variant={f.dueOn < t && !f.doneAt ? 'destructive' : 'outline'} className="shrink-0">{day(f.dueOn)}</Badge>
+                    <span className={cn('shrink-0 pt-0.5 text-small tabular-nums', f.dueOn < t && !f.doneAt ? 'font-medium text-danger' : 'text-ink-muted')}>{day(f.dueOn)}</span>
                   </div>
                 ))}
               </CardContent>

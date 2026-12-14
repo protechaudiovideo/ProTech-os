@@ -12,6 +12,7 @@ import { cn } from "@/pages/timeclock-app/lib/utils";
 import { reverseGeocode } from "@/pages/timeclock-app/lib/geocoding";
 import { AddressAutocomplete } from "@/pages/timeclock-app/components/address-autocomplete";
 import { ProjectSelector } from "@/pages/timeclock-app/components/project-selector";
+import { LocationChoice, LocationChoices } from "@/pages/timeclock-app/components/location-choices";
 import { apiRequest, queryClient } from "@/pages/timeclock-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { type Project, type LocationType } from "@shared/schema/timeclock";
@@ -219,44 +220,24 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
                   <FormLabel className="font-semibold">
                     Location Type <span className="text-destructive">*</span>
                   </FormLabel>
-                  <div className="grid grid-cols-2 gap-2 mt-2">
-                    {locationOptions.filter(option => !remoteOnly || option.type === "remote").map((option) => {
-                      const Icon = option.icon;
-                      const isSelected = field.value === option.type;
-                      return (
-                        <button
-                          key={option.type}
-                          type="button"
-                          onClick={() => {
-                            field.onChange(option.type);
-                            if (option.type !== "on-site" && option.type !== "service-call" && option.type !== "consultation") {
-                              form.setValue("projectId", undefined);
-                               form.setValue("address", "");
-                            }
-                          }}
-                          className={cn(
-                            "flex min-w-0 min-h-11 items-center justify-center gap-2 px-2 py-2 rounded-md border-2 transition-all text-center",
-                            "hover-elevate active-elevate-2",
-                            isSelected
-                              ? "border-primary bg-primary/5"
-                              : "border-border hover:border-muted-foreground/30"
-                          )}
-                          data-testid={`button-request-location-${option.type}`}
-                        >
-                          <Icon className={cn(
-                            "h-5 w-5",
-                            isSelected ? "text-primary" : "text-muted-foreground"
-                          )} />
-                          <span className={cn(
-                            "font-medium text-xs",
-                            isSelected ? "text-primary" : "text-foreground"
-                          )}>
-                            {option.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <LocationChoices label="Location type" className="mt-1.5">
+                    {locationOptions.filter(option => !remoteOnly || option.type === "remote").map((option) => (
+                      <LocationChoice
+                        key={option.type}
+                        icon={option.icon}
+                        label={option.label}
+                        selected={field.value === option.type}
+                        onClick={() => {
+                          field.onChange(option.type);
+                          if (option.type !== "on-site" && option.type !== "service-call" && option.type !== "consultation") {
+                            form.setValue("projectId", undefined);
+                            form.setValue("address", "");
+                          }
+                        }}
+                        data-testid={`button-request-location-${option.type}`}
+                      />
+                    ))}
+                  </LocationChoices>
                   <FormMessage />
                 </FormItem>
               )}

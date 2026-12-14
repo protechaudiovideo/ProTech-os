@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Clock, ArrowLeft, LogIn, LogOut, Loader2, CheckCircle, XCircle, AlertCircle } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/page-chrome";
+import { SectionLabel } from "@/pages/timeclock-app/components/location-choices";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import type { ClockInRequest, ClockOutRequest } from "@shared/schema/timeclock";
@@ -36,21 +38,21 @@ function getStatusBadge(status: string) {
   switch (status) {
     case "pending":
       return (
-        <Badge variant="outline" className="gap-1">
+        <Badge variant="outline" className="shrink-0 gap-1 border-0 bg-warn-soft text-warn">
           <AlertCircle className="h-3 w-3" />
           Pending
         </Badge>
       );
     case "approved":
       return (
-        <Badge variant="default" className="gap-1 bg-green-600">
+        <Badge variant="outline" className="shrink-0 gap-1 border-0 bg-ok-soft text-ok">
           <CheckCircle className="h-3 w-3" />
           Approved
         </Badge>
       );
     case "rejected":
       return (
-        <Badge variant="destructive" className="gap-1">
+        <Badge variant="outline" className="shrink-0 gap-1 border-0 bg-danger-soft text-danger">
           <XCircle className="h-3 w-3" />
           Rejected
         </Badge>
@@ -96,134 +98,103 @@ export default function MyRequests() {
   }
 
   return (
-    <div className="container max-w-2xl mx-auto p-6 space-y-6">
-      <div className="flex items-start gap-4">
+    <div className="container max-w-2xl mx-auto px-4 pt-3 md:p-6 space-y-4">
+      {/* D-48 clean-up: a back button beside the shared page title, then grouped lists instead of a card per request. */}
+      <div className="flex items-start gap-1">
         <Link href="/">
-          <Button variant="ghost" size="icon" data-testid="button-back-home">
-            <ArrowLeft className="h-5 w-5" />
+          <Button variant="ghost" size="icon" className="-ml-2 mt-0.5 h-9 w-9 text-brand" aria-label="Back to Clock in" data-testid="button-back-home">
+            <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
-        <div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight">My Requests</h1>
-          <p className="text-muted-foreground mt-1">
-            View your pending time change requests
-          </p>
-        </div>
+        <PageHeader className="mb-0 min-w-0" title="My Requests" description="View your pending time change requests" />
       </div>
 
       {totalRequests === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <Clock className="h-12 w-12 text-muted-foreground/50 mb-4" />
-            <p className="text-lg font-medium text-muted-foreground">No pending requests</p>
-            <p className="text-sm text-muted-foreground/70 mt-1">
-              You don't have any pending time requests
-            </p>
-          </CardContent>
-        </Card>
+        <div className="flex flex-col items-center justify-center rounded-xl border border-line bg-surface py-8 text-center">
+          <Clock className="mb-2 h-5 w-5 text-ink-muted/60" />
+          <p className="text-[15px] font-medium text-ink-muted">No pending requests</p>
+          <p className="mt-0.5 text-[13px] text-ink-muted/80">
+            You don't have any pending time requests
+          </p>
+        </div>
       ) : (
-        <div className="space-y-4">
+        <section>
+          <SectionLabel className="px-1">Pending</SectionLabel>
+          <div className="overflow-hidden rounded-xl border border-line bg-surface">
           {hasClockInRequests && pendingClockIn.map((request) => (
-            <Card key={request.id} data-testid={`card-my-clock-in-request-${request.id}`}>
-              <CardContent className="p-4 space-y-3">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                      <LogIn className="h-5 w-5 text-primary" />
-                    </div>
-                    <div>
-                      <div className="font-semibold">
-                        {request.timeEntryId ? "Clock-In Adjustment" : "Clock-In Request"}
-                      </div>
-                      <div className="text-sm text-muted-foreground">
-                        Submitted {formatRelativeTime(request.createdAt)}
-                      </div>
-                    </div>
-                  </div>
-                  {getStatusBadge(request.status)}
+            <div key={request.id} className="space-y-1 border-b border-line px-3 py-2.5 last:border-b-0" data-testid={`card-my-clock-in-request-${request.id}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold leading-5 text-ink">
+                  <LogIn className="h-3.5 w-3.5 shrink-0 text-brand" />
+                  {request.timeEntryId ? "Clock-In Adjustment" : "Clock-In Request"}
                 </div>
-
-                <div className="flex items-center gap-2 text-sm">
-                  <Clock className="h-4 w-4 text-muted-foreground" />
-                  <span className="font-medium">
-                    Requested: {formatDateTime(request.requestedClockInTime)}
-                  </span>
+                {getStatusBadge(request.status)}
+              </div>
+              <div className="text-[13px] leading-[18px] text-ink">
+                Requested: {formatDateTime(request.requestedClockInTime)}
+              </div>
+              <div className="text-[12px] leading-4 text-ink-muted">
+                Submitted {formatRelativeTime(request.createdAt)}
+              </div>
+              {request.notes && (
+                <div className="text-[12px] leading-4 text-ink-muted">
+                  <span className="font-medium text-ink">Notes:</span> {request.notes}
                 </div>
-
-                {request.notes && (
-                  <div className="bg-muted/50 rounded-md p-3 text-sm">
-                    <span className="font-medium">Notes:</span> {request.notes}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+              )}
+            </div>
           ))}
 
           {pendingClockOut.map((request) => (
-            <Card key={request.id} data-testid={`card-my-clock-out-request-${request.id}`}>
-              <CardContent className="p-4 space-y-3">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-full bg-orange-500/10 flex items-center justify-center">
-                      <LogOut className="h-5 w-5 text-orange-500" />
-                    </div>
-                    <div>
-                      <div className="font-semibold">Clock-Out Request</div>
-                      <div className="text-sm text-muted-foreground">
-                        Submitted {formatRelativeTime(request.createdAt)}
-                      </div>
-                    </div>
-                  </div>
-                  {getStatusBadge(request.status)}
+            <div key={request.id} className="space-y-1 border-b border-line px-3 py-2.5 last:border-b-0" data-testid={`card-my-clock-out-request-${request.id}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold leading-5 text-ink">
+                  <LogOut className="h-3.5 w-3.5 shrink-0 text-warn" />
+                  Clock-Out Request
                 </div>
-
-                <div className="flex flex-wrap items-center gap-4 text-sm">
-                  <div className="flex items-center gap-2">
-                    <Clock className="h-4 w-4 text-muted-foreground" />
-                    <span className="font-medium">
-                      Requested: {formatDateTime(request.requestedClockOutTime)}
-                    </span>
-                  </div>
-                  {request.originalClockOutTime && (
-                    <div className="text-muted-foreground">
-                      Original: {formatDateTime(request.originalClockOutTime)}
-                    </div>
-                  )}
-                </div>
-
-                {request.notes && (
-                  <div className="bg-muted/50 rounded-md p-3 text-sm">
-                    <span className="font-medium">Notes:</span> {request.notes}
-                  </div>
+                {getStatusBadge(request.status)}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 text-[13px] leading-[18px]">
+                <span className="text-ink">Requested: {formatDateTime(request.requestedClockOutTime)}</span>
+                {request.originalClockOutTime && (
+                  <span className="text-ink-muted">Original: {formatDateTime(request.originalClockOutTime)}</span>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+              <div className="text-[12px] leading-4 text-ink-muted">
+                Submitted {formatRelativeTime(request.createdAt)}
+              </div>
+              {request.notes && (
+                <div className="text-[12px] leading-4 text-ink-muted">
+                  <span className="font-medium text-ink">Notes:</span> {request.notes}
+                </div>
+              )}
+            </div>
           ))}
-        </div>
+          </div>
+        </section>
       )}
 
       {decided.length > 0 && (
-        <div className="space-y-3" data-testid="section-recent-decisions">
-          <h2 className="text-lg font-semibold">Recent decisions</h2>
+        <section data-testid="section-recent-decisions">
+          <h2 className="mb-1.5 px-1 text-[12px] font-medium leading-4 text-ink-muted">Recent decisions</h2>
+          <div className="overflow-hidden rounded-xl border border-line bg-surface">
           {decided.map((r) => (
-            <Card key={r.id} data-testid={`card-my-decided-request-${r.id}`}>
-              <CardContent className="p-4 space-y-2">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <div className="font-semibold">{r.kind}</div>
-                    <div className="text-sm text-muted-foreground">Requested: {formatDateTime(r.requested)}</div>
-                  </div>
-                  {getStatusBadge(r.status)}
+            <div key={r.id} className="space-y-1 border-b border-line px-3 py-2.5 last:border-b-0" data-testid={`card-my-decided-request-${r.id}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-semibold leading-5 text-ink">{r.kind}</div>
+                  <div className="text-[13px] leading-[18px] text-ink-muted">Requested: {formatDateTime(r.requested)}</div>
                 </div>
-                {r.status === "rejected" && r.reason && (
-                  <div className="bg-muted/50 rounded-md p-3 text-sm" data-testid={`text-rejection-reason-${r.id}`}>
-                    <span className="font-medium">Reason:</span> {r.reason}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                {getStatusBadge(r.status)}
+              </div>
+              {r.status === "rejected" && r.reason && (
+                <div className="text-[12px] leading-4 text-ink-muted" data-testid={`text-rejection-reason-${r.id}`}>
+                  <span className="font-medium text-ink">Reason:</span> {r.reason}
+                </div>
+              )}
+            </div>
           ))}
-        </div>
+          </div>
+        </section>
       )}
     </div>
   );

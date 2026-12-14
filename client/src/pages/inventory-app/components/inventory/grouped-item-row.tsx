@@ -247,10 +247,10 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
   };
 
   return (
-    <div className="space-y-1">
+    <div>
       <div
         className={cn(
-          "flex items-center gap-2 w-full px-3 min-h-[36px] rounded-md transition-colors",
+          "flex items-center gap-2 w-full px-3 min-h-[40px] rounded-lg transition-colors",
           "hover:bg-muted/50",
           isDropTarget && "bg-primary/10 ring-1 ring-primary",
           isDragTarget && "bg-primary/20 border-primary/50"
@@ -311,7 +311,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
             <ChevronRight className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
           )}
 
-          <span className="flex-1 font-semibold text-sm truncate">
+          <span className="flex-1 font-semibold text-sm break-words line-clamp-2">
             {groupName}
           </span>
         </button>
@@ -332,7 +332,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
                 onClick={(e) => e.stopPropagation()}
                 data-testid={`button-group-menu-${groupName.replace(/\s+/g, '-').toLowerCase()}`}
               >
-                <MoreVertical className="w-4 h-4" />
+                <MoreVertical className="w-4 h-4 text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -357,7 +357,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
       </div>
 
       {expanded && (
-        <div className="space-y-1">
+        <div className="ml-6 border-l border-border/60 pl-1">
           {safeItems.map((item) => (
             <div
               key={item.id}

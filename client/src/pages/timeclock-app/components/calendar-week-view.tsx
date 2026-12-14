@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Calendar, Clock, MapPin, ChevronLeft, ChevronRight, CalendarDays, CalendarClock } from "lucide-react";
 import { format, parseISO, isSameDay, addDays, addWeeks, startOfDay, startOfWeek } from "date-fns";
 import { useState, useEffect } from "react";
+import { Segment, Segmented } from "@/pages/timeclock-app/components/segmented";
 
 interface CalendarEvent {
   id: string;
@@ -118,50 +119,42 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
   const weekEndDate = addDays(calendarWeekStart, 6);
 
   return (
-    <Card className="p-4 md:p-6" data-testid="card-calendar">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-        <div className="flex items-center gap-2">
-          <Calendar className="h-5 w-5 text-primary" />
-          <h2 className="text-lg font-semibold">Google Calendar</h2>
+    <Card className="p-3 md:p-6" data-testid="card-calendar">
+      {/* D-48 clean-up: one row with the title and a small Week / Day segmented control, one slim row to move. */}
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Calendar className="h-4 w-4 shrink-0 text-brand" />
+          <h2 className="truncate text-[15px] font-semibold leading-5">Google Calendar</h2>
         </div>
-        
-        <div className="flex items-center border rounded-md">
-          <Button 
-            variant={viewMode === "weekly" ? "secondary" : "ghost"} 
-            size="sm"
-            onClick={() => setViewMode("weekly")}
-            className="rounded-r-none"
-            data-testid="button-view-weekly"
-          >
-            <CalendarDays className="h-4 w-4 sm:mr-1" />
-            <span className="hidden sm:inline">Week</span>
-          </Button>
-          <Button 
-            variant={viewMode === "daily" ? "secondary" : "ghost"} 
-            size="sm"
-            onClick={() => setViewMode("daily")}
-            className="rounded-l-none"
-            data-testid="button-view-daily"
-          >
-            <CalendarClock className="h-4 w-4 sm:mr-1" />
-            <span className="hidden sm:inline">Day</span>
-          </Button>
-        </div>
+        <Segmented label="Calendar view" className="shrink-0">
+          <Segment active={viewMode === "weekly"} onClick={() => setViewMode("weekly")} data-testid="button-view-weekly">
+            <CalendarDays />
+            Week
+          </Segment>
+          <Segment active={viewMode === "daily"} onClick={() => setViewMode("daily")} data-testid="button-view-daily">
+            <CalendarClock />
+            Day
+          </Segment>
+        </Segmented>
       </div>
 
-      <div className="flex items-center justify-between gap-2 mb-4">
-        <div className="flex items-center gap-1 sm:gap-2">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-0.5">
           <Button 
-            variant="outline" 
+            variant="ghost" 
             size="icon"
+            className="h-8 w-8 text-brand"
+            aria-label={viewMode === "weekly" ? "Previous week" : "Previous day"}
             onClick={viewMode === "weekly" ? handlePreviousWeek : handlePreviousDay}
             data-testid="button-calendar-prev"
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <Button 
-            variant="outline" 
+            variant="ghost" 
             size="icon"
+            className="h-8 w-8 text-brand"
+            aria-label={viewMode === "weekly" ? "Next week" : "Next day"}
             onClick={viewMode === "weekly" ? handleNextWeek : handleNextDay}
             data-testid="button-calendar-next"
           >
@@ -170,6 +163,7 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
           <Button 
             variant="ghost" 
             size="sm"
+            className="px-2 text-brand"
             onClick={handleToday}
             data-testid="button-calendar-today"
           >
@@ -177,7 +171,7 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
           </Button>
         </div>
         
-        <div className="text-xs sm:text-sm font-medium text-right" data-testid="text-calendar-range">
+        <div className="text-[13px] font-medium text-right text-ink-muted tabular-nums" data-testid="text-calendar-range">
           {viewMode === "weekly" ? (
             <>
               {format(calendarWeekStart, 'MMM d')} — {format(weekEndDate, 'MMM d, yyyy')}
@@ -239,7 +233,7 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
             })}
           </div>
 
-          <div className="md:hidden space-y-2 overflow-hidden">
+          <div className="md:hidden -mx-3 -mb-3 overflow-hidden border-t border-line">
             {days.map((day) => {
               const dayEvents = getEventsForDay(day);
               const isToday = isSameDay(day, new Date());
@@ -247,46 +241,44 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
               return (
                 <div 
                   key={day.toISOString()} 
-                  className={`p-3 rounded-md border cursor-pointer transition-colors hover-elevate overflow-hidden ${
-                    isToday ? 'bg-primary/5 border-primary/20' : 'bg-muted/30 border-transparent'
+                  className={`flex cursor-pointer items-center gap-3 overflow-hidden border-b border-line px-3 py-2 transition-colors last:border-b-0 hover:bg-surface-sunk ${
+                    isToday ? 'bg-brand-soft/60' : ''
                   }`}
                   onClick={() => handleDayClick(day)}
                   data-testid={`calendar-day-mobile-${format(day, 'yyyy-MM-dd')}`}
                 >
-                  <div className="flex items-center gap-3">
-                    <div className={`text-center flex-shrink-0 w-12 ${isToday ? 'text-primary' : ''}`}>
-                      <div className="text-xs font-medium text-muted-foreground">
-                        {format(day, 'EEE')}
-                      </div>
-                      <div className="text-xl font-bold">
-                        {format(day, 'd')}
-                      </div>
+                  <div className={`w-9 flex-shrink-0 text-center ${isToday ? 'text-brand' : 'text-ink'}`}>
+                    <div className="text-[11px] font-medium leading-4 text-ink-muted">
+                      {format(day, 'EEE')}
                     </div>
-                    <div className="flex-1 min-w-0 overflow-hidden">
-                      {dayEvents.length > 0 ? (
-                        <div className="space-y-1">
-                          {dayEvents.slice(0, 2).map((event) => (
-                            <div key={event.id} className="text-sm truncate">
-                              {!event.allDay && (
-                                <span className="text-muted-foreground text-xs mr-1">
-                                  {format(parseISO(event.start), 'h:mma')}
-                                </span>
-                              )}
-                              <span className="font-medium">{event.title}</span>
-                            </div>
-                          ))}
-                          {dayEvents.length > 2 && (
-                            <div className="text-xs text-muted-foreground">
-                              +{dayEvents.length - 2} more
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="text-sm text-muted-foreground">No events</span>
-                      )}
+                    <div className="text-[17px] font-semibold leading-[22px]">
+                      {format(day, 'd')}
                     </div>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
                   </div>
+                  <div className="min-w-0 flex-1 overflow-hidden">
+                    {dayEvents.length > 0 ? (
+                      <div className="space-y-0.5">
+                        {dayEvents.slice(0, 2).map((event) => (
+                          <div key={event.id} className="truncate text-[14px] leading-5">
+                            {!event.allDay && (
+                              <span className="mr-1 text-[12px] tabular-nums text-ink-muted">
+                                {format(parseISO(event.start), 'h:mma')}
+                              </span>
+                            )}
+                            <span className="font-medium text-ink">{event.title}</span>
+                          </div>
+                        ))}
+                        {dayEvents.length > 2 && (
+                          <div className="text-[12px] text-ink-muted">
+                            +{dayEvents.length - 2} more
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-[13px] text-ink-muted">No events</span>
+                    )}
+                  </div>
+                  <ChevronRight className="h-3.5 w-3.5 flex-shrink-0 text-ink-muted" />
                 </div>
               );
             })}
@@ -301,32 +293,32 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
 
 function DailyView({ day, events }: { day: Date; events: CalendarEvent[] }) {
   return (
-    <div className="space-y-3 overflow-hidden" data-testid="calendar-daily-view">
+    <div className="overflow-hidden rounded-lg border border-line" data-testid="calendar-daily-view">
       {events.length === 0 ? (
-        <div className="text-center py-8 text-muted-foreground">
-          <Calendar className="h-12 w-12 mx-auto mb-2 opacity-50" />
+        <div className="py-6 text-center text-[13px] text-ink-muted">
+          <Calendar className="mx-auto mb-1.5 h-5 w-5 opacity-50" />
           <p>No events scheduled for this day</p>
         </div>
       ) : (
         events.map((event) => (
           <div 
             key={event.id}
-            className="p-4 rounded-lg border bg-muted/30 overflow-hidden"
+            className="overflow-hidden border-b border-line px-3 py-2.5 last:border-b-0"
             data-testid={`daily-event-${event.id}`}
           >
-            <h4 className="font-semibold truncate">{event.title}</h4>
+            <h4 className="text-[14px] font-semibold leading-5 [overflow-wrap:anywhere]">{event.title}</h4>
             {event.calendarName && (
               <span className="text-xs text-muted-foreground">{event.calendarName}</span>
             )}
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 mt-2 text-sm text-muted-foreground">
+            <div className="mt-0.5 flex flex-col gap-0.5 text-[12px] leading-4 text-ink-muted sm:flex-row sm:items-center sm:gap-4">
               {!event.allDay ? (
                 <span className="flex items-center gap-1 flex-shrink-0">
-                  <Clock className="h-4 w-4 flex-shrink-0" />
+                  <Clock className="h-3 w-3 flex-shrink-0" />
                   {format(parseISO(event.start), 'h:mm a')} - {format(parseISO(event.end), 'h:mm a')}
                 </span>
               ) : (
                 <span className="flex items-center gap-1 flex-shrink-0">
-                  <Clock className="h-4 w-4 flex-shrink-0" />
+                  <Clock className="h-3 w-3 flex-shrink-0" />
                   All day
                 </span>
               )}
@@ -339,13 +331,13 @@ function DailyView({ day, events }: { day: Date; events: CalendarEvent[] }) {
                   onClick={(e) => e.stopPropagation()}
                   data-testid={`link-location-${event.id}`}
                 >
-                  <MapPin className="h-4 w-4 flex-shrink-0" />
+                  <MapPin className="h-3 w-3 flex-shrink-0" />
                   <span className="truncate">{event.location}</span>
                 </a>
               )}
             </div>
             {event.description && (
-              <p className="mt-2 text-sm text-muted-foreground line-clamp-2">
+              <p className="mt-1 text-[12px] leading-4 text-ink-muted line-clamp-2">
                 {event.description}
               </p>
             )}

@@ -85,34 +85,40 @@ export function SummaryCards({ entries, driveTimeAllowance = 45 }: SummaryCardsP
     },
   ];
 
+  // D-48 clean-up: one slim panel, the week's work hours on one line, then each kind of time in a tight grid.
+  const [total, ...kinds] = stats;
+  const TotalIcon = total.icon;
   return (
-    <div className="grid grid-cols-2 gap-4">
-      {stats.map((stat, index) => {
-        const Icon = stat.icon;
-        const isTotal = index === 0;
-        return (
-          <div
-            key={stat.label}
-            className={`${isTotal ? 'col-span-2 bg-muted/50 rounded-lg p-4' : 'p-2'}`}
-            data-testid={`stat-${stat.label.toLowerCase().replace(/\s/g, '-')}`}
-          >
-            <div className="flex items-center gap-2 mb-1">
-              <Icon className={`h-4 w-4 ${stat.className}`} />
-              <span className="text-xs font-medium text-muted-foreground">
-                {stat.label}
-              </span>
-            </div>
-            <div className={`font-bold tabular-nums ${isTotal ? 'text-3xl' : 'text-xl'}`}>
-              {stat.value}
-            </div>
-            {stat.subtitle && (
-              <div className="text-xs text-muted-foreground mt-0.5">
-                {stat.subtitle}
-              </div>
-            )}
+    <div className="overflow-hidden rounded-xl border border-line bg-surface">
+      <div className="flex items-center justify-between gap-3 px-3 py-2.5" data-testid={`stat-${total.label.toLowerCase().replace(/\s/g, '-')}`}>
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[13px] font-medium leading-[18px] text-ink">
+            <TotalIcon className={`h-3.5 w-3.5 ${total.className}`} />
+            {total.label}
           </div>
-        );
-      })}
+          {total.subtitle && <div className="text-[12px] leading-4 text-ink-muted">{total.subtitle}</div>}
+        </div>
+        <div className="shrink-0 text-[24px] font-semibold leading-7 tracking-[-0.02em] tabular-nums text-ink">{total.value}</div>
+      </div>
+      <div className="grid grid-cols-3 border-t border-line">
+        {kinds.map((stat, index) => {
+          const Icon = stat.icon;
+          return (
+            <div
+              key={stat.label}
+              className={`min-w-0 px-3 py-2 ${index % 3 !== 0 ? "border-l border-line" : ""} ${index >= 3 ? "border-t border-line" : ""}`}
+              data-testid={`stat-${stat.label.toLowerCase().replace(/\s/g, '-')}`}
+            >
+              <div className="flex min-w-0 items-center gap-1 text-[11px] font-medium leading-4 text-ink-muted">
+                <Icon className={`h-3 w-3 shrink-0 ${stat.className}`} />
+                <span className="truncate">{stat.label}</span>
+              </div>
+              <div className="text-[15px] font-semibold leading-5 tabular-nums text-ink">{stat.value}</div>
+              {stat.subtitle && <div className="text-[11px] leading-[14px] text-ink-muted">{stat.subtitle}</div>}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
