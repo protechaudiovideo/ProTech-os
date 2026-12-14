@@ -72,7 +72,11 @@ export function BarGlass({ children, className, testId, style, glassRef }: {
   );
 }
 
-/** The row of tabs inside the pill, with the lens that marks the current one. Options carry role="tab". */
+/**
+ * The row of tabs inside the pill, with the lens that marks the current one. Options carry role="tab". Every place
+ * in a bar is the same width (index.css [data-bar-strip]: equal columns as wide as the widest label), so the gaps
+ * between labels, and from the pill's edge to the first and last, are even.
+ */
 export function BarStrip({ value, label, children, className }: { value: string | null; label?: string; children: ReactNode; className?: string }) {
   const strip = useGlassHost<HTMLDivElement>(true);
   return (
@@ -82,7 +86,8 @@ export function BarStrip({ value, label, children, className }: { value: string 
       aria-label={label}
       aria-orientation="horizontal"
       data-glass-host={strip.on ? '' : undefined}
-      className={cn('relative isolate flex h-12 min-w-0 rounded-full', className)}
+      data-bar-strip=""
+      className={cn('relative isolate h-12 min-w-0 rounded-full', className)}
     >
       {strip.on && <GlassLens value={value} orientation="horizontal" disabled={strip.covered} />}
       {children}
@@ -92,16 +97,28 @@ export function BarStrip({ value, label, children, className }: { value: string 
 
 /**
  * One tab's look: the flat highlight the lens settles into, a 20px icon over an 11px label (an 11px label alone
- * when the app's sections have no icons). Every item is exactly 48px tall, in the OS bar and in every app's.
+ * when the app's sections have no icons). Every item is exactly 48px tall and at least 64px wide with 6px either side
+ * of its label, in the OS bar and in every app's; the bar's columns make the items of one bar the same width.
  */
-export const barItemClass = (on: boolean, fit: 'equal' | 'label' = 'equal') =>
+export const BAR_ITEM_MIN = 64;
+export const BAR_ITEM_PAD = 12;
+export const barItemClass = (on: boolean) =>
   cn(
-    'relative box-border flex h-12 flex-col items-center justify-center gap-0.5 rounded-full outline-offset-[-4px] select-none',
-    // The OS tabs are equal (64px, wider only for a long label); an app's sections take their label's width (and
-    // would only give way, cutting a label the bar then notices, if the row ever outgrew the screen).
-    fit === 'equal' ? 'min-w-16 shrink-0 px-1.5' : 'min-w-14 shrink px-2.5',
+    'relative box-border flex h-12 min-w-16 flex-col items-center justify-center gap-0.5 rounded-full px-1.5 outline-offset-[-4px] select-none',
     on ? 'text-brand-ink [[data-glass-traveling]_&]:text-ink' : 'text-ink',
   );
+
+/**
+ * An invisible copy of a label that sizes the bar's columns without taking a place (index.css [data-bar-sizer]):
+ * an app's sections that wait behind More, so the pill keeps its width when one of them comes into the bar.
+ */
+export function BarSizer({ label, withIcon }: { label: string; withIcon: boolean }) {
+  return (
+    <span aria-hidden data-bar-sizer="" className={cn('box-border block min-w-16 whitespace-nowrap px-1.5 text-[11px] leading-[14px]', withIcon ? 'font-medium' : 'font-semibold')}>
+      {label}
+    </span>
+  );
+}
 
 export function BarItemBody({ on, icon: Icon, label, count, countTestId }: { on: boolean; icon?: ComponentType<{ className?: string }>; label: string; count?: number; countTestId?: string }) {
   const n = count ?? 0;
@@ -180,16 +197,17 @@ export function labelCut(el: HTMLElement) {
 
 /**
  * How many of an app's places fit the phone bar without cutting a label short (D-50, D-51): at most six, the More
- * item included when there is one; down to two (one section and More) when even three would cut a label.
+ * item included when there is one; down to two (one section and More) when even three would cut a label. The places
+ * are equal columns as wide as the widest of the app's section labels (any of them can come into the bar), and More.
  */
 export function barPlaces(labels: string[], moreLabel: string, hasMore: boolean, withIcon: boolean, max = 6) {
   // The pill's inner width: the bar's column (16px sides, at most 448px), less the pill's edge (3px padding, 1px border).
   const width = typeof window === 'undefined' ? 320 : Math.min(window.innerWidth - 32, 448) - 8;
-  const need = (l: string) => Math.max(56, labelWidth(l, withIcon) + 20);
+  const need = (l: string) => Math.max(BAR_ITEM_MIN, labelWidth(l, withIcon) + BAR_ITEM_PAD);
   for (let k = Math.min(max, labels.length + (hasMore ? 1 : 0)); k >= 2; k--) {
     const all = !hasMore && k >= labels.length;
-    const shown = all ? labels : [...labels.slice(0, k - 1), moreLabel];
-    if (shown.reduce((sum, l) => sum + need(l), 0) <= width) return all ? labels.length : k - 1;
+    const column = Math.max(...(all ? labels : [...labels, moreLabel]).map(need));
+    if (k * column <= width) return all ? labels.length : k - 1;
   }
   return Math.min(1, labels.length);
 }
@@ -255,63 +273,105 @@ export function TabBarView({ fixed = true, className, tabs, current, counts }: T
 
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+/** A still, non-interactive copy of the bar's places: no ids, roles, links or test ids, no lens canvas. */
+function stillCopy(el: HTMLElement, prune?: (copy: HTMLElement) => void) {
+  const copy = el.cloneNode(true) as HTMLElement;
+  prune?.(copy);
+  for (const node of [copy, ...copy.querySelectorAll<HTMLElement>('*')]) {
+    for (const a of ['data-testid', 'id', 'role', 'aria-selected', 'aria-current', 'aria-label', 'aria-haspopup', 'aria-expanded', 'aria-controls', 'href', 'data-glass-host', 'data-app-bar', 'data-app-bar-slot', 'data-bar-row', 'tabindex']) node.removeAttribute(a);
+    // A Suspense boundary may have hidden the places already: the copy shows them as they were.
+    if (node.style?.display === 'none') node.style.removeProperty('display');
+  }
+  copy.querySelectorAll('canvas, [data-glass-lens], style').forEach((c) => c.remove());
+  copy.setAttribute('aria-hidden', 'true');
+  copy.setAttribute('inert', '');
+  return copy;
+}
+
 /**
  * The pill's width follows what it holds (Ben, Dec 14: "a really nice expand and contract animation to
  * increase/decrease the width of the nav bar depending on how much space it needs"). The places sit in a row of
  * their own width (never squeezed: labels keep their size), centred in the pill; the pill's width is that row's
  * measured width and moves to a new one with a spring-like ease (index.css .shell-pill), clipping the row at its
- * edges meanwhile, so nothing is scaled or squashed. When the bar changes hands (the OS tabs and an app, or two
- * apps; not between one app's sections) the old places fade out from a copy of them and the new ones fade in, one
- * after the other. Reduced motion: no width animation and no fades.
+ * edges meanwhile, so nothing is scaled or squashed.
+ *
+ * The bar changes only when it changes hands (store.handovers: the OS tabs and an app, or two apps), never between
+ * one app's sections (Ben, Dec 14: "it should change when switching between apps"). While the store holds the bar
+ * for an app whose tabs are gone for a moment (its next page or section is loading), a still copy of its places
+ * stays in the pill at the same width; it goes as soon as the app draws its tabs again (nothing moves), or turns into
+ * the fading copy of the morph when the bar does change hands. Then the old places fade out and the new ones fade in,
+ * one after the other. Reduced motion: no width animation and no fades.
  */
 function useBarMorph(store: AppBarStore) {
   const pill = useRef<HTMLDivElement | null>(null);
   const row = useRef<HTMLDivElement | null>(null);
+  const slot = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState<number | null>(null);
-  // The width: the row's own, measured as laid out (its places at their natural size), plus the pill's edge.
+  const measure = useRef(() => {});
+  // The width: the row's own, measured as laid out (its places at their natural size), plus the pill's edge. Kept as
+  // it is while the bar is held.
   useLayoutEffect(() => {
     const el = row.current;
     if (!el) return;
-    const measure = () => setWidth(Math.ceil(el.getBoundingClientRect().width) + 8);
-    measure();
+    // To the hundredth (not a whole pixel up): the pill's 4px edge then reads the same at the sides as at the top
+    // and bottom.
+    measure.current = () => { if (!store.holding()) setWidth(Math.ceil(el.getBoundingClientRect().width * 100) / 100 + 8); };
+    measure.current();
     if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(measure);
+    const ro = new ResizeObserver(() => measure.current());
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-  // Who holds the bar ("os" or the app's label). A change is decided once the commit is over: a page of the same
-  // app that releases and claims in one commit is no change.
+  }, [store]);
   useEffect(() => {
-    let before: string | null = null;
-    let snapshot: HTMLElement | null = null;
-    const holder = () => store.ownerLabel() ?? 'os';
-    let shown = holder();
+    let seen = store.handovers;
+    let pending = false;
+    let still: HTMLElement | null = null;
+    let before: HTMLElement | null = null;
     const timers: number[] = [];
     const unsubscribe = store.subscribe(() => {
-      if (before !== null) return;
-      before = shown;
-      // A copy of the places as they are now, before the new ones are drawn.
-      snapshot = row.current && row.current.childElementCount ? (row.current.cloneNode(true) as HTMLElement) : null;
+      // Held: keep a still copy of the app's places where they were (taken now, while they are still drawn).
+      if (store.holding() && !still && pill.current && slot.current?.firstElementChild) {
+        still = stillCopy(slot.current.firstElementChild as HTMLElement);
+        const box = document.createElement('div');
+        box.className = 'shell-pill-row';
+        box.setAttribute('data-bar-frozen', '');
+        box.setAttribute('aria-hidden', 'true');
+        box.setAttribute('inert', '');
+        box.appendChild(still);
+        still = box;
+        pill.current.appendChild(box);
+      }
+      if (pending) return;
+      pending = true;
+      // What the bar shows before this change, for the fade out: the still copy, or the OS tabs (an app's new places
+      // are already in the slot when it claims, so the slot is left out).
+      if (!still && row.current) {
+        before = stillCopy(row.current, (c) => c.querySelectorAll('[data-app-bar-slot] > *').forEach((n) => n.remove()));
+      }
+      // Decided once the commit is over: a page of the same app that releases and claims in one commit is no change.
       queueMicrotask(() => {
-        const now = holder();
-        const changed = now !== before;
+        pending = false;
+        const changed = store.handovers !== seen;
+        seen = store.handovers;
+        let ghost: HTMLElement | null = before;
         before = null;
-        shown = now;
-        const ghost = snapshot;
-        snapshot = null;
-        if (!changed || reducedMotion() || !pill.current || !row.current) return;
-        if (ghost) {
-          for (const el of [ghost, ...ghost.querySelectorAll('*')]) {
-            for (const a of ['data-testid', 'id', 'role', 'aria-selected', 'aria-current', 'aria-label', 'href', 'data-glass-host']) el.removeAttribute(a);
-          }
-          ghost.querySelectorAll('canvas, [data-glass-lens]').forEach((c) => c.remove());
-          ghost.setAttribute('aria-hidden', 'true');
-          ghost.setAttribute('inert', '');
-          ghost.setAttribute('data-bar-ghost', '');
-          ghost.removeAttribute('data-bar-row');
-          pill.current.appendChild(ghost);
-          timers.push(window.setTimeout(() => ghost.remove(), 260));
+        if (still && !store.holding()) {
+          if (changed) ghost = still;
+          else still.remove();
+          still = null;
         }
+        measure.current();
+        if (!changed || reducedMotion() || !pill.current || !row.current) {
+          if (ghost && ghost.isConnected) ghost.remove();
+          return;
+        }
+        if (ghost && ghost.childElementCount && ghost.textContent) {
+          ghost.removeAttribute('data-bar-frozen');
+          ghost.setAttribute('data-bar-ghost', '');
+          if (!ghost.isConnected) pill.current.appendChild(ghost);
+          const g = ghost;
+          timers.push(window.setTimeout(() => g.remove(), 260));
+        } else if (ghost?.isConnected) ghost.remove();
         const r = row.current;
         r.removeAttribute('data-bar-in');
         void r.offsetWidth; // restart the fade-in
@@ -319,9 +379,9 @@ function useBarMorph(store: AppBarStore) {
         timers.push(window.setTimeout(() => r.removeAttribute('data-bar-in'), 700));
       });
     });
-    return () => { unsubscribe(); timers.forEach(clearTimeout); };
+    return () => { unsubscribe(); timers.forEach(clearTimeout); still?.remove(); };
   }, [store]);
-  return { pill, row, width };
+  return { pill, row, slot, width };
 }
 
 /**
@@ -352,7 +412,7 @@ export function BottomTabBar({ tabs, location, inboxUser, store, slotRef }: {
       >
         <div ref={morph.row} data-bar-row="" className="shell-pill-row">
           {!taken && <OsStrip tabs={tabs} current={currentTab(tabs, location)} counts={counts} />}
-          <div ref={slotRef} data-app-bar-slot="" className="contents" />
+          <div ref={(el) => { morph.slot.current = el; slotRef(el); }} data-app-bar-slot="" className="contents" />
         </div>
       </BarGlass>
     </BarFrame>

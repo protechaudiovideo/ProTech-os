@@ -18,14 +18,17 @@ import NotFound from "@/pages/inventory-app/pages/not-found";
 import "./inventory-app.css";
 import { Loader2 } from "lucide-react";
 import React, { lazy, Suspense, useMemo } from "react";
+import { lazySection, usePreloadSections } from "@/lib/lazy-section";
 
-const HomePage = lazy(() => import("@/pages/inventory-app/pages/home"));
-const LocationPage = lazy(() => import("@/pages/inventory-app/pages/location"));
-const SearchPage = lazy(() => import("@/pages/inventory-app/pages/search"));
-const LogsPage = lazy(() => import("@/pages/inventory-app/pages/logs"));
-const SettingsPage = lazy(() => import("@/pages/inventory-app/pages/settings"));
-const LowStockPage = lazy(() => import("@/pages/inventory-app/pages/low-stock"));
-const LowStockLocationPage = lazy(() => import("@/pages/inventory-app/pages/low-stock-location"));
+const HomePage = lazySection(() => import("@/pages/inventory-app/pages/home"));
+const LocationPage = lazySection(() => import("@/pages/inventory-app/pages/location"));
+const SearchPage = lazySection(() => import("@/pages/inventory-app/pages/search"));
+const LogsPage = lazySection(() => import("@/pages/inventory-app/pages/logs"));
+const SettingsPage = lazySection(() => import("@/pages/inventory-app/pages/settings"));
+const LowStockPage = lazySection(() => import("@/pages/inventory-app/pages/low-stock"));
+const LowStockLocationPage = lazySection(() => import("@/pages/inventory-app/pages/low-stock-location"));
+/** Fetched in the background once the app is open, so moving between its sections never waits (lib/lazy-section.ts). */
+const SECTIONS = [HomePage, LocationPage, SearchPage, LogsPage, SettingsPage, LowStockPage, LowStockLocationPage];
 
 function LoadingScreen() {
   return (
@@ -122,6 +125,7 @@ function LazyFallback() {
 }
 
 function ProtectedRoutes() {
+  usePreloadSections(SECTIONS);
   const [location] = useLocation();
 
   const getPageKey = () => {

@@ -13,7 +13,7 @@ import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useAppBarClaim, useAppBarContext } from '@/shell/app-bar';
-import { BarItemBody, BarStrip, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
+import { BarItemBody, BarSizer, BarStrip, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -348,7 +348,7 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
                 aria-selected={on}
                 aria-current={on ? 'page' : undefined}
                 aria-label={t.label}
-                className={barItemClass(on, 'label')}
+                className={barItemClass(on)}
                 data-testid={t.testId ?? `tab-${slug(t.label)}`}
               >
                 <BarItemBody on={on} icon={t.icon} label={t.label} />
@@ -357,10 +357,10 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
           })}
           {menu.length > 0 && (
             // The lens travels between options with role="tab"; the menu button inside stays a button.
-            <div role="tab" aria-selected={menuActive} className="relative flex min-w-0 shrink">
+            <div role="tab" aria-selected={menuActive} className="relative flex min-w-0">
               <DropdownMenu>
                 <DropdownMenuTrigger
-                  className={cn(barItemClass(menuActive, 'label'), 'w-full')}
+                  className={cn(barItemClass(menuActive), 'w-full')}
                   aria-label={moreAriaLabel ?? moreText}
                   data-testid={moreTestId}
                 >
@@ -370,6 +370,8 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
               </DropdownMenu>
             </div>
           )}
+          {/* The sections behind More size the columns too: any of them can come into the bar. */}
+          {overflow.map((t) => <BarSizer key={t.href} label={t.label} withIcon={withIcon} />)}
         </BarStrip>
     </div>
   );

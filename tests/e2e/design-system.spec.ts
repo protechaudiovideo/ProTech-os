@@ -229,7 +229,8 @@ test('the bar sits in exactly the same place on every page, OS and app (Ben, Dec
   for (const path of pages) {
     await page.goto(path);
     const bar = page.getByTestId('bottom-tab-bar');
-    if (!(await bar.isVisible().catch(() => false))) continue;
+    // (A moment for the shell to draw it after the page loads.)
+    if (!(await bar.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) continue;
     await page.waitForTimeout(450); // the width's travel
     boxes[path] = await bar.evaluate((nav) => {
       const b = nav.getBoundingClientRect();
@@ -245,6 +246,92 @@ test('the bar sits in exactly the same place on every page, OS and app (Ben, Dec
       expect(Math.abs(b[k] - first[k]), `${path} ${k}`).toBeLessThanOrEqual(0.5);
     }
   }
+});
+
+/** Samples the bar every 30ms for `ms`: the pill's width, whether the OS tabs showed, and new fades or fading copies. */
+async function sampleBar(page: Page, ms = 1000) {
+  return page.evaluate((ms) => new Promise<{ widths: number[]; os: boolean; fades: number }>((resolve) => {
+    const widths = new Set<number>();
+    let os = false;
+    let fades = 0;
+    let fading = !!document.querySelector('[data-bar-ghost]');
+    const t0 = performance.now();
+    const tick = () => {
+      const nav = document.querySelector('[data-testid="bottom-tab-bar"]')!;
+      widths.add(Math.round(nav.querySelector('[data-tab-bar-pill]')!.getBoundingClientRect().width));
+      os ||= !!nav.querySelector('[data-testid^="tabbar-"]');
+      const now = !!nav.querySelector('[data-bar-ghost]');
+      if (now && !fading) fades++;
+      fading = now;
+      if (performance.now() - t0 < ms) setTimeout(tick, 30);
+      else resolve({ widths: [...widths], os, fades });
+    };
+    tick();
+  }), ms);
+}
+
+test('the bar changes only between apps: an app\'s sections keep its width and places, equal and evenly padded (Ben, Dec 14)', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone navigation');
+  await page.setViewportSize({ width: 393, height: 852 });
+  await login(page, 'admin@e2e.test');
+  const bar = page.getByTestId('bottom-tab-bar');
+  const go = (path: string) => page.evaluate((p) => { history.pushState(null, '', p); dispatchEvent(new PopStateEvent('popstate')); }, path);
+  const open = async (testId: string) => {
+    if (!(await bar.getByTestId(testId).isVisible())) {
+      await bar.locator('[aria-haspopup="menu"]').click();
+      await page.getByRole('menu').getByTestId(testId).click();
+    } else await bar.getByTestId(testId).click();
+  };
+  // Every place in a bar is the same width, and the pill's edge is the same 4px at the sides as at the top and bottom.
+  const evenness = () => bar.evaluate((nav) => {
+    const pill = nav.querySelector('[data-tab-bar-pill]')!.getBoundingClientRect();
+    const items = [...nav.querySelectorAll('[data-bar-row] [role="tablist"] > :is(a, div[role="tab"])')].map((e) => e.getBoundingClientRect());
+    const widths = items.map((r) => r.width);
+    return {
+      spread: Math.max(...widths) - Math.min(...widths),
+      sides: [items[0].left - pill.left, pill.right - items[items.length - 1].right, items[0].top - pill.top, pill.bottom - items[0].bottom].map((n) => Math.round(n * 2) / 2),
+    };
+  });
+  await expect.poll(async () => (await evenness()).sides).toEqual([4, 4, 4, 4]);
+  expect((await evenness()).spread).toBeLessThan(0.5);
+  // The OS tabs to an app, and one app to another: the bar morphs.
+  await bar.getByTestId('tabbar-clock').click();
+  await expect(bar.getByTestId('nav-clock-in')).toHaveAttribute('aria-current', 'page');
+  await page.waitForTimeout(800);
+  await go('/protrack');
+  const toApp = await sampleBar(page);
+  expect(toApp.fades, 'app to app morphs').toBe(1);
+  expect(toApp.os, 'straight from one app to the other').toBe(false);
+  await expect(bar.getByTestId('tab-packages')).toHaveAttribute('aria-current', 'page');
+  await expect.poll(async () => (await evenness()).sides).toEqual([4, 4, 4, 4]);
+  expect((await evenness()).spread).toBeLessThan(0.5);
+  // Within one app (sections whose code loads on demand, pages that remount): only the highlight moves.
+  const within: Array<[string, string, string]> = [
+    ['/protrack', 'tab-returns', '/protrack/returns'],
+    ['/protrack', 'tab-photos', '/protrack/photos'],
+    ['/inventory', 'nav-low stock', '/inventory/low-stock'],
+    ['/inventory', 'nav-search', '/inventory/?'],
+    ['/timeclock', 'nav-timesheets', '/timeclock/timesheet'],
+    ['/projects', 'tab-crm-pipeline', '/pipeline'],
+  ];
+  for (const [app, testId, url] of within) {
+    if (!page.url().includes(app)) {
+      await go(app);
+      await expect(bar.locator('[data-app-bar]')).toBeVisible();
+      await page.waitForTimeout(800);
+    }
+    await open(testId);
+    const s = await sampleBar(page);
+    await expect(page).toHaveURL(new RegExp(`${url}$`));
+    expect(s.widths, `${testId}: the pill keeps its width`).toHaveLength(1);
+    expect(s.os, `${testId}: no OS tabs in between`).toBe(false);
+    expect(s.fades, `${testId}: no morph`).toBe(0);
+    await expect(bar.getByTestId(testId)).toHaveAttribute('aria-current', 'page');
+  }
+  // Back to an OS page: the OS tabs, with a morph.
+  await page.getByTestId('button-sidebar-toggle').click();
+  await page.getByTestId('apps-panel').getByTestId('nav-inbox').click();
+  await expect(page.getByTestId('tabbar-inbox')).toHaveAttribute('aria-current', 'page');
 });
 
 /** A one-finger swipe on a touch screen, from one point to another in `steps` moves (Chrome's touch events). */

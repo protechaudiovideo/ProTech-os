@@ -4,6 +4,7 @@
 // and register pages (D-07); the theme switch uses the ProTech OS theme.
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { Suspense, lazy } from "react";
+import { lazySection, usePreloadSections } from "@/lib/lazy-section";
 import { queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -14,11 +15,13 @@ import { Camera, ClipboardList, Package, Settings as SettingsIcon, Undo2 } from 
 import { ModuleTabs } from "@/components/page-chrome";
 import "./protrack-app.css";
 
-const Home = lazy(() => import("@/pages/protrack-app/pages/home"));
-const Settings = lazy(() => import("@/pages/protrack-app/pages/settings"));
-const UnassignedPhotos = lazy(() => import("@/pages/protrack-app/pages/unassigned-photos"));
-const AuditLogsPage = lazy(() => import("@/pages/protrack-app/pages/audit-logs"));
-const ReturnsPage = lazy(() => import("@/pages/protrack-app/pages/returns"));
+const Home = lazySection(() => import("@/pages/protrack-app/pages/home"));
+const Settings = lazySection(() => import("@/pages/protrack-app/pages/settings"));
+const UnassignedPhotos = lazySection(() => import("@/pages/protrack-app/pages/unassigned-photos"));
+const AuditLogsPage = lazySection(() => import("@/pages/protrack-app/pages/audit-logs"));
+const ReturnsPage = lazySection(() => import("@/pages/protrack-app/pages/returns"));
+/** Fetched in the background once the app is open, so moving between its sections never waits (lib/lazy-section.ts). */
+const SECTIONS = [Home, Settings, UnassignedPhotos, AuditLogsPage, ReturnsPage];
 const NotFound = lazy(() => import("@/pages/protrack-app/pages/not-found"));
 
 function PageLoader() {
@@ -48,6 +51,7 @@ function PageLoader() {
 }
 
 function Router() {
+  usePreloadSections(SECTIONS);
   const { isAuthenticated, isLoading, user } = useAuth();
 
   if (isLoading) {

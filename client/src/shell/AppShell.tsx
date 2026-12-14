@@ -5,7 +5,7 @@
 // phones have the side panel: every app, the same list as the Apps page, swiped in from the left edge or opened with
 // the header's menu button (D-51: AppsPanel.tsx, AppDirectory.tsx). What a person can open comes from one model
 // (nav-model.ts).
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, CheckSquare, ChevronsUpDown, LogOut, Moon, Search, Sun, UserCog } from 'lucide-react';
@@ -48,8 +48,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const phone = useIsPhone();
   const osPage = isOsPage(location);
-  const bar = useMemo(() => ({ store, slot: tabs.length > 0 ? slot : null, phone, osPage }), [store, slot, tabs.length, phone, osPage]);
   const app = osPage ? null : currentModule(groups, location);
+  const appKey = app?.label;
+  const bar = useMemo(() => ({ store, slot: tabs.length > 0 ? slot : null, phone, osPage, app: appKey }), [store, slot, tabs.length, phone, osPage, appKey]);
+  // An OS page ends a hold on the bar at once (app-bar.tsx); another app's page lets that app take it over.
+  useLayoutEffect(() => { store.locate(osPage ? null : appKey); }, [store, osPage, appKey]);
 
   return (
     <AppBarProvider value={bar}>

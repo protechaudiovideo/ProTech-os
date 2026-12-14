@@ -3,6 +3,7 @@
 // module menu and bottom bar became the shared module tabs (plan 5.11). ProTech OS sign-in replaces its login and sign-up pages (D-07). The shell owns identity, theme and
 // sign-out, so the app's logo, theme switch and avatar were removed (D-41).
 import { lazy, Suspense } from "react";
+import { lazySection, usePreloadSections } from "@/lib/lazy-section";
 import { Switch, Route, Redirect, Router as WouterRouter } from "wouter";
 import { BarChart3, Calendar as CalendarIcon, ClipboardCheck, ClipboardList, Clock, FileBarChart, FileText, FolderKanban, Receipt, Settings as Settings2, Users } from "lucide-react";
 import { ModuleTabs } from "@/components/page-chrome";
@@ -19,16 +20,18 @@ import "./timeclock-app.css";
 
 import Dashboard from "@/pages/timeclock-app/pages/dashboard";
 
-const Timesheet = lazy(() => import("@/pages/timeclock-app/pages/timesheet"));
-const Calendar = lazy(() => import("@/pages/timeclock-app/pages/calendar"));
-const Settings = lazy(() => import("@/pages/timeclock-app/pages/settings"));
-const MyRequests = lazy(() => import("@/pages/timeclock-app/pages/my-requests"));
+const Timesheet = lazySection(() => import("@/pages/timeclock-app/pages/timesheet"));
+const Calendar = lazySection(() => import("@/pages/timeclock-app/pages/calendar"));
+const Settings = lazySection(() => import("@/pages/timeclock-app/pages/settings"));
+const MyRequests = lazySection(() => import("@/pages/timeclock-app/pages/my-requests"));
 const ReminderAction = lazy(() => import("@/pages/timeclock-app/pages/reminder"));
-const AdminProjects = lazy(() => import("@/pages/timeclock-app/pages/admin/projects"));
-const AdminReports = lazy(() => import("@/pages/timeclock-app/pages/admin/reports"));
-const AdminUsers = lazy(() => import("@/pages/timeclock-app/pages/admin/users"));
-const AdminRequests = lazy(() => import("@/pages/timeclock-app/pages/admin/requests"));
-const AdminPaychecks = lazy(() => import("@/pages/timeclock-app/pages/admin/paychecks"));
+const AdminProjects = lazySection(() => import("@/pages/timeclock-app/pages/admin/projects"));
+const AdminReports = lazySection(() => import("@/pages/timeclock-app/pages/admin/reports"));
+const AdminUsers = lazySection(() => import("@/pages/timeclock-app/pages/admin/users"));
+const AdminRequests = lazySection(() => import("@/pages/timeclock-app/pages/admin/requests"));
+const AdminPaychecks = lazySection(() => import("@/pages/timeclock-app/pages/admin/paychecks"));
+/** Fetched in the background once the app is open, so moving between its sections never waits (lib/lazy-section.ts). */
+const SECTIONS = [Timesheet, Calendar, Settings, MyRequests, AdminProjects, AdminReports, AdminUsers, AdminRequests, AdminPaychecks];
 const NotFound = lazy(() => import("@/pages/timeclock-app/pages/not-found"));
 
 function PageLoader() {
@@ -43,6 +46,7 @@ function PageLoader() {
 }
 
 function AppContent() {
+  usePreloadSections(SECTIONS);
   const { data: currentUser, isLoading } = useQuery<User | null>({
     queryKey: ["/api/auth/me"],
     retry: false,

@@ -570,9 +570,17 @@ html { background: hsl(var(--background)); }
    inside keep their size, the pill clips them at its edges meanwhile). */
 .shell-pill { display: flex; justify-content: center; overflow: hidden; max-width: 100%; transition: width .38s cubic-bezier(.32, 1.18, .4, 1); }
 .shell-pill-row { display: flex; height: 3rem; flex: none; width: max-content; max-width: calc(min(100vw - 32px, 448px) - 8px); }
+/* A bar's places are equal columns as wide as its widest label (and never under 64px), so the gaps between labels and
+   from the pill's edge to the first and last are even. Invisible sizers in a second, empty row give the columns the
+   width of the app's sections that wait behind More, so one coming into the bar never changes the pill's width. */
+[data-bar-strip] { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: 3rem; }
+[data-bar-strip] > :not([data-bar-sizer]) { grid-row: 1; }
+[data-bar-strip] > [data-bar-sizer] { grid-row: 2; grid-column: 1; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 /* The places the pill held a moment ago fade and shrink a little where they were; the new ones fade in after one
-   another (shell/PhoneNav.tsx useBarMorph). */
-[data-bar-ghost] { position: absolute; top: 3px; left: 50%; translate: -50% 0; pointer-events: none; z-index: 30; animation: bar-out .22s ease-in both; }
+   another (shell/PhoneNav.tsx useBarMorph). A still copy of an app's places stays in the same spot while the app's
+   next section loads. */
+:is([data-bar-ghost], [data-bar-frozen]) { position: absolute; top: 3px; left: 50%; translate: -50% 0; pointer-events: none; z-index: 30; }
+[data-bar-ghost] { animation: bar-out .22s ease-in both; }
 [data-bar-ghost] [data-glass-highlight] { display: none; }
 [data-bar-in] [role="tablist"] > :is(a, button, div[role="tab"]) > *, [data-bar-in] [role="tablist"] > :is(a, button, div[role="tab"]) > button > * { animation: bar-in .34s cubic-bezier(.2, .9, .3, 1.1) both; animation-delay: calc(90ms + var(--bar-i, 0) * 30ms); }
 [data-bar-in] [role="tablist"] > :nth-child(2) { --bar-i: 1; }

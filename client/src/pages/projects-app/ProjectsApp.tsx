@@ -6,6 +6,7 @@
 // ProTech OS sign-in, theme and user admin replace the app's landing, login, sign-up, theme toggle and
 // User Management pages (D-07).
 import { lazy, Suspense, type ReactNode } from "react";
+import { lazySection, usePreloadSections } from "@/lib/lazy-section";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Route, Router, Switch, useLocation } from "wouter";
 import { ModuleTabs } from "@/components/page-chrome";
@@ -20,11 +21,13 @@ import Dashboard from "@/pages/projects-app/pages/dashboard";
 import NotFound from "@/pages/projects-app/pages/not-found";
 import "./projects-app.css";
 
-const ProjectDetail = lazy(() => import("@/pages/projects-app/pages/project-detail"));
-const AdminSettings = lazy(() => import("@/pages/projects-app/pages/admin-settings"));
-const AdminAudit = lazy(() => import("@/pages/projects-app/pages/admin-audit"));
-const Reports = lazy(() => import("@/pages/projects-app/pages/reports"));
-const Manuals = lazy(() => import("@/pages/projects-app/pages/manuals"));
+const ProjectDetail = lazySection(() => import("@/pages/projects-app/pages/project-detail"));
+const AdminSettings = lazySection(() => import("@/pages/projects-app/pages/admin-settings"));
+const AdminAudit = lazySection(() => import("@/pages/projects-app/pages/admin-audit"));
+const Reports = lazySection(() => import("@/pages/projects-app/pages/reports"));
+const Manuals = lazySection(() => import("@/pages/projects-app/pages/manuals"));
+/** Fetched in the background once the app is open, so moving between its sections never waits (lib/lazy-section.ts). */
+const SECTIONS = [ProjectDetail, AdminSettings, AdminAudit, Reports, Manuals];
 
 export const PROJECTS_BASE = "/jobs";
 
@@ -40,6 +43,7 @@ function PageLoader() {
 }
 
 function Sections({ children }: { children: ReactNode }) {
+  usePreloadSections(SECTIONS);
   const [location] = useLocation();
   const { user } = useAuth();
   const { isEnabled, isReady } = useFeatureSettings();
