@@ -36,11 +36,6 @@ interface SavedConfig {
 const API_BASE = "/api/origin";
 
 // The shared card look (components/ui/card).
-const cardStyle: React.CSSProperties = {
-  background: "hsl(var(--card))",
-  borderRadius: "var(--radius)",
-  border: "1px solid hsl(var(--border))",
-};
 
 export default function Dashboard() {
   const { canEdit } = useOriginAccess();
@@ -107,15 +102,15 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="max-w-5xl space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-heading text-lg font-semibold" data-testid="text-origin-section">Saved designs</h2>
-          <p className="text-sm text-muted-foreground">
+          <h2 className="text-[15px] font-semibold text-ink" data-testid="text-origin-section">Saved designs</h2>
+          <p className="text-xs text-ink-muted">
             Your saved Origin designs and the job each is for. Open, duplicate, or start a new one.
           </p>
         </div>
-        <Button asChild className="shrink-0">
+        <Button asChild size="sm" className="shrink-0">
           <Link href={originPath("project-builder")} title="New design" data-testid="link-new-project">
             <Plus /> New design
           </Link>
@@ -123,71 +118,62 @@ export default function Dashboard() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-16 text-[hsl(var(--muted-foreground)/0.85)]">
-          <Loader2 className="w-6 h-6 animate-spin" />
+        <div className="flex items-center justify-center py-12 text-ink-muted">
+          <Loader2 className="size-5 animate-spin" />
         </div>
       ) : configs.length === 0 ? (
-        <div
-          className="flex flex-col items-center justify-center rounded py-20"
-          style={{
-            border: "1px dashed hsl(var(--foreground)/0.12)",
-            background: "hsl(var(--foreground)/0.02)",
-          }}
-        >
-          <FolderOpen className="w-10 h-10 text-[hsl(var(--muted-foreground)/0.7)] mb-3" strokeWidth={1} />
-          <p className="text-[hsl(var(--muted-foreground))] text-[14px] font-medium mb-1">
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-surface py-10 text-center">
+          <FolderOpen className="mb-2 size-6 text-ink-muted" strokeWidth={1.5} />
+          <p className="mb-0.5 text-sm font-medium text-ink">
             No saved projects yet
           </p>
-          <p className="text-[hsl(var(--muted-foreground)/0.7)] text-[12px] mb-4">
+          <p className="mb-3 text-xs text-ink-muted">
             Create your first speaker project to get started.
           </p>
-          <Link
-            href={originPath("project-builder")}
-            className="flex items-center gap-2 px-4 py-2 rounded text-[13px] font-medium text-[hsl(var(--primary-foreground))] transition-colors"
-            style={{ background: "hsl(var(--primary))" }}
-          >
-            <Plus className="w-4 h-4" />
-            New Project
-          </Link>
+          <Button asChild size="sm">
+            <Link href={originPath("project-builder")}>
+              <Plus />
+              New Project
+            </Link>
+          </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        /* One grouped list: the design (name, job, zones · speakers · date) opens on tap; Open, Duplicate and Delete sit
+           small at the right (wrapping under it on narrow phones). */
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
           {configs.map((config) => {
             const { zoneCount, speakerCount } = config;
             const updatedDate = new Date(config.updatedAt);
             const isDeleting = confirmDeleteId === config.id;
             const isDuplicating = duplicatingId === config.id;
+            const action = "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-sunk hover:text-ink disabled:opacity-40";
 
             return (
-              <div
+              <li
                 key={config.id}
                 data-testid={`card-project-${config.id}`}
-                className="group flex flex-col rounded transition-colors hover:border-[hsl(var(--primary)/0.3)]"
-                style={cardStyle}
+                className="group flex flex-wrap items-center gap-x-2 gap-y-1 py-2 pl-3.5 pr-2"
               >
                 <button
-                  className="flex-1 text-left p-4"
+                  className="min-w-0 flex-1 basis-56 text-left"
                   onClick={() => handleOpen(config)}
                 >
-                  <div className="mb-2 truncate text-sm font-semibold">
+                  <div className="break-words text-[14px] font-medium leading-[19px] text-ink">
                     {config.name}
                   </div>
                   {config.job && (
-                    <div className="mb-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" data-testid={`text-project-job-${config.id}`}>
-                      <Briefcase className="size-3.5 shrink-0" />
-                      <span className="truncate">Job: {jobLabel(config.job)}</span>
+                    <div className="flex min-w-0 items-center gap-1 text-xs text-ink-muted" data-testid={`text-project-job-${config.id}`}>
+                      <Briefcase className="size-3 shrink-0" />
+                      <span className="break-words">Job: {jobLabel(config.job)}</span>
                     </div>
                   )}
-
-                  <div className="flex items-center gap-3 text-[12px] text-[hsl(var(--muted-foreground))] mb-3">
+                  <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-ink-muted">
                     <span>{zoneCount} zone{zoneCount !== 1 ? "s" : ""}</span>
-                    <span className="text-[hsl(var(--muted-foreground)/0.45)]">·</span>
+                    <span aria-hidden>·</span>
                     <span>{speakerCount} speaker{speakerCount !== 1 ? "s" : ""}</span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 text-[11px] text-[hsl(var(--muted-foreground)/0.7)]">
-                    <Calendar className="w-3 h-3" />
-                    <span>
+                    <span aria-hidden>·</span>
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="size-3" />
                       {updatedDate.toLocaleDateString("en-US", {
                         month: "short",
                         day: "numeric",
@@ -197,49 +183,40 @@ export default function Dashboard() {
                   </div>
                 </button>
 
-                <div
-                  className="flex items-center gap-1 px-3 py-2.5"
-                  style={{ borderTop: "1px solid hsl(var(--foreground)/0.06)" }}
-                >
+                <div className="ml-auto flex shrink-0 items-center gap-0.5">
                   <button
                     onClick={() => handleOpen(config)}
                     data-testid={`button-open-project-${config.id}`}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-medium text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--foreground)/0.06)] transition-colors"
+                    className={action}
                   >
-                    <FolderOpen className="w-3.5 h-3.5" />
+                    <FolderOpen className="size-3.5" />
                     Open
                   </button>
                   {canEdit && <button
                     onClick={() => handleDuplicate(config.id)}
                     data-testid={`button-duplicate-project-${config.id}`}
                     disabled={isDuplicating}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] font-medium text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] hover:bg-[hsl(var(--foreground)/0.06)] transition-colors disabled:opacity-40"
+                    className={action}
                   >
                     {isDuplicating ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <Loader2 className="size-3.5 animate-spin" />
                     ) : (
-                      <Copy className="w-3.5 h-3.5" />
+                      <Copy className="size-3.5" />
                     )}
                     Duplicate
                   </button>}
-                  <div className="flex-1" />
                   {!canEdit ? null : isDeleting ? (
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-0.5">
                       <button
                         onClick={() => handleDelete(config.id)}
                         data-testid={`button-confirm-delete-project-${config.id}`}
-                        className="text-[11px] px-2 py-1 rounded font-medium"
-                        style={{
-                          background: "hsl(var(--o-red)/0.15)",
-                          color: "hsl(var(--o-red))",
-                          border: "1px solid hsl(var(--o-red)/0.3)",
-                        }}
+                        className="rounded-md bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive"
                       >
                         Delete
                       </button>
                       <button
                         onClick={() => setConfirmDeleteId(null)}
-                        className="text-[11px] px-2 py-1 rounded text-[hsl(var(--muted-foreground)/0.85)]"
+                        className="rounded-md px-2 py-1 text-xs text-ink-muted"
                       >
                         Cancel
                       </button>
@@ -248,16 +225,17 @@ export default function Dashboard() {
                     <button
                       onClick={() => setConfirmDeleteId(config.id)}
                       data-testid={`button-delete-project-${config.id}`}
-                      className="p-1.5 rounded text-[hsl(var(--muted-foreground)/0.7)] hover:text-[hsl(var(--o-red))] hover:bg-[hsl(var(--o-red)/0.08)] transition-colors opacity-0 group-hover:opacity-100"
+                      aria-label="Delete"
+                      className="rounded-md p-1.5 text-ink-muted transition-colors hover:bg-destructive/10 hover:text-destructive md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="size-3.5" />
                     </button>
                   )}
                 </div>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
 
       {toastMessage && (

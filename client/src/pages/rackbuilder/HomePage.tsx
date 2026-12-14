@@ -45,51 +45,52 @@ export default function HomePage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Rack Builder" description="Rack elevations for each job: build, lock for install and print."
-        actions={canEdit ? <Button onClick={() => setPicking({ mode: 'new' })} data-testid="button-new-rack"><Plus /> New rack</Button> : null} />
+        actions={canEdit ? <Button size="sm" onClick={() => setPicking({ mode: 'new' })} data-testid="button-new-rack"><Plus /> New rack</Button> : null} />
       <RackNav />
-      <div className="relative mb-4">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Job, customer, number or rack" className="pl-8" aria-label="Search racks" data-testid="input-rack-search" />
+      <div className="relative mb-3">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Job, customer, number or rack" className="h-9 pl-8 text-base md:text-sm" aria-label="Search racks" data-testid="input-rack-search" />
       </div>
       {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>}
       {empty && (
-        <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">
+        <Card className="border-line shadow-card"><CardContent className="py-8 text-center text-small text-ink-muted">
           {query ? 'No racks match.' : canEdit ? 'No racks yet. Tap “New rack” and pick the job.' : 'No racks yet.'}
         </CardContent></Card>
       )}
+      {/* Each job is a subtle section header (name, customer · number · address, Open job) over its racks as one grouped list. */}
       <div className="space-y-4">
         {data?.jobs.map(({ job, racks }) => (
-          <Card key={job.id} data-testid={`group-job-${job.id}`}>
-            <div className="flex flex-wrap items-start justify-between gap-2 border-b px-4 py-3">
+          <section key={job.id} data-testid={`group-job-${job.id}`}>
+            <div className="mb-1.5 flex items-start justify-between gap-2 px-1">
               <div className="min-w-0">
-                <Link href={`/jobs/${job.id}`} className="font-semibold hover:underline touch:inline-flex touch:items-center" data-testid={`link-job-${job.id}`}>{job.name}</Link>
-                <p className="text-sm text-muted-foreground">{[job.customerName, job.number, job.address].filter(Boolean).join(' · ')}</p>
+                <Link href={`/jobs/${job.id}`} className="text-[14px] font-semibold leading-[19px] text-ink hover:underline" data-testid={`link-job-${job.id}`}>{job.name}</Link>
+                <p className="text-xs text-ink-muted">{[job.customerName, job.number, job.address].filter(Boolean).join(' · ')}</p>
               </div>
-              <Button variant="outline" size="sm" onClick={() => navigate(`/jobs/${job.id}`)}>Open job</Button>
+              <Button variant="ghost" size="sm" className="-mr-2 -mt-1 shrink-0 px-2 text-brand" onClick={() => navigate(`/jobs/${job.id}`)}>Open job</Button>
             </div>
-            <div className="divide-y">{racks.map((r) => <RackRow key={r.id} rack={r} />)}</div>
-          </Card>
+            <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">{racks.map((r) => <RackRow key={r.id} rack={r} />)}</div>
+          </section>
         ))}
         {!!data?.unlinked.length && (
           <section>
-            <h2 className="mb-1 mt-6 text-base font-semibold">Not linked to a job</h2>
-            <p className="mb-3 text-sm text-muted-foreground">Racks made before jobs were in ProTech OS that could not be matched automatically.</p>
+            <h2 className="mt-6 px-1 text-small font-semibold text-ink-muted">Not linked to a job</h2>
+            <p className="mb-2 px-1 text-xs text-ink-muted">Racks made before jobs were in ProTech OS that could not be matched automatically.</p>
             <div className="space-y-3">
               {data.unlinked.map(({ project, racks }) => (
-                <Card key={project.id} data-testid={`group-unlinked-${project.id}`}>
-                  <div className="flex flex-wrap items-start justify-between gap-2 border-b px-4 py-3">
+                <section key={project.id} data-testid={`group-unlinked-${project.id}`}>
+                  <div className="mb-1.5 flex items-start justify-between gap-2 px-1">
                     <div className="min-w-0">
-                      <p className="font-semibold">{project.name}</p>
-                      <p className="text-sm text-muted-foreground">{[project.clientName, project.dtoolsProjectNumber, project.jobAddress].filter(Boolean).join(' · ')}</p>
+                      <p className="text-[14px] font-semibold leading-[19px]">{project.name}</p>
+                      <p className="text-xs text-ink-muted">{[project.clientName, project.dtoolsProjectNumber, project.jobAddress].filter(Boolean).join(' · ')}</p>
                     </div>
                     {canEdit && (
-                      <Button variant="outline" size="sm" onClick={() => setPicking({ mode: 'link', projectId: project.id, name: project.name })} data-testid={`button-link-${project.id}`}>
+                      <Button variant="ghost" size="sm" className="-mr-2 -mt-1 shrink-0 px-2 text-brand" onClick={() => setPicking({ mode: 'link', projectId: project.id, name: project.name })} data-testid={`button-link-${project.id}`}>
                         <Link2 /> Link to job
                       </Button>
                     )}
                   </div>
-                  <div className="divide-y">{racks.map((r) => <RackRow key={r.id} rack={r} />)}</div>
-                </Card>
+                  <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">{racks.map((r) => <RackRow key={r.id} rack={r} />)}</div>
+                </section>
               ))}
             </div>
           </section>

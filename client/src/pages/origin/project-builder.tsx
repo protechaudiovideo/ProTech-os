@@ -23,20 +23,21 @@ import { useOriginAccess } from "./lib/access";
 import { effectiveResult, rackTotals, swappedName, swappedPrice } from "./lib/effective-rack";
 import { loadColor } from "./lib/scale";
 
-// The shared card look (components/ui/card): rounded-lg, the theme border, the card background.
+// Cleaner (Ben, Dec 2026): the surface colour with a hairline and the soft card shadow, 12px corners, a tighter header.
 const cardStyle: React.CSSProperties = {
-  background: "hsl(var(--card))",
-  borderRadius: "var(--radius)",
-  border: "1px solid hsl(var(--border))",
+  background: "hsl(var(--surface))",
+  borderRadius: "12px",
+  border: "1px solid hsl(var(--line))",
+  boxShadow: "var(--elev-card)",
 };
 
 const cardHeaderStyle: React.CSSProperties = {
-  borderBottom: "1px solid hsl(var(--border))",
-  padding: "10px 16px",
+  borderBottom: "1px solid hsl(var(--line))",
+  padding: "8px 14px",
 };
 
 /** The shared field box (components/ui/input): label above, a 36px rounded box with the input border. */
-const fieldBox = "flex h-9 touch:h-10 w-full items-center rounded-md border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow]";
+const fieldBox = "flex h-9 w-full items-center rounded-lg border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow]";
 const fieldLabel = "mb-1.5 block text-sm font-medium leading-none";
 
 function QuasarField({ label, children, className = "" }: { label: string; children: React.ReactNode; className?: string }) {
