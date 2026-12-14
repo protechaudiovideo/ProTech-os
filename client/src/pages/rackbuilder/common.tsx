@@ -4,6 +4,7 @@ import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Lock, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { StatusBadge } from '@/components/ds';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -34,10 +35,10 @@ export function RackNav() {
 export function LockBadge({ locked, compact }: { locked: LockInfo | null; compact?: boolean }) {
   if (!locked) return null;
   return (
-    <span className="inline-flex items-center gap-1 rounded-[6px] bg-emerald-50 px-1.5 py-px text-[11px] font-medium text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200"
-      title={`Locked for install${locked.byName ? ` by ${locked.byName}` : ''} on ${shortDate(locked.at)}`} data-testid="badge-locked">
+    <StatusBadge tone="ok" dot={false}
+      title={`Locked for install${locked.byName ? ` by ${locked.byName}` : ''} on ${shortDate(locked.at)}`} testId="badge-locked">
       <Lock className="size-3" /> {compact ? 'Locked' : `Locked for install${locked.byName ? ` · ${locked.byName}` : ''} · ${shortDate(locked.at)}`}
-    </span>
+    </StatusBadge>
   );
 }
 

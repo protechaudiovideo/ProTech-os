@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useListContacts, getListContactsQueryKey, useSaveContact, useDeleteContact, ContactInputRole, type Contact, type ContactInputRole as Role } from "@/pages/sign/lib/api";
 import { Loader2, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -75,7 +76,7 @@ export default function Contacts() {
                 <div className="break-words text-[14px] font-medium leading-[19px] text-ink">{c.name}{c.company && <span className="font-normal text-ink-muted"> · {c.company}</span>}</div>
                 <div className="truncate text-xs text-ink-muted">{c.email}</div>
               </div>
-              <span className="hidden rounded-[6px] bg-surface-sunk px-1.5 py-px text-[11px] font-medium text-ink-muted sm:inline">{c.role}</span>
+              <Badge variant="secondary" className="hidden sm:inline-flex">{c.role}</Badge>
               <Button size="icon" variant="ghost" className="size-8 text-ink-muted" aria-label="Edit" onClick={() => { setErr(null); setForm({ id: c.id, name: c.name, email: c.email, role: c.role, company: c.company ?? "" }); }} data-testid={`button-edit-contact-${c.id}`}><Pencil /></Button>
               <Button size="icon" variant="ghost" className="size-8 text-ink-muted" aria-label="Delete" onClick={() => setToDelete(c)} data-testid={`button-delete-contact-${c.id}`}><Trash2 /></Button>
             </li>

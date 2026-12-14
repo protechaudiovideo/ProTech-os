@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -167,7 +167,7 @@ function AddEventForm({ onClose }: { onClose: () => void }) {
           />
         </div>
       </div>
-      <div className="flex justify-end gap-2">
+      <DialogFooter>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
         <Button
           onClick={() => createMutation.mutate()}
@@ -176,7 +176,7 @@ function AddEventForm({ onClose }: { onClose: () => void }) {
         >
           {createMutation.isPending ? "Creating..." : "Create & Parse"}
         </Button>
-      </div>
+      </DialogFooter>
     </div>
   );
 }

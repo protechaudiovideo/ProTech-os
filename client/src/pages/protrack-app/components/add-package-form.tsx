@@ -122,7 +122,7 @@ export function AddPackageForm({ open, onOpenChange }: AddPackageFormProps) {
       <DialogContent className="max-w-sm rounded-xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-heading">
-            <Package className="h-5 w-5" />
+            <Package className="h-4 w-4" />
             Add Package
           </DialogTitle>
           <DialogDescription>

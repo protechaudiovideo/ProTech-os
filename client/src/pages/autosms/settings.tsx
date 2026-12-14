@@ -41,7 +41,7 @@ import {
   Pencil,
   MessageSquare,
 } from "lucide-react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { apiRequest, queryClient } from "./lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { formatPhone } from "@shared/autosms/format";
@@ -848,7 +848,7 @@ function RuleForm({ rule, onClose }: { rule?: SchedulingRule; onClose: () => voi
         <Label>Active</Label>
       </div>
 
-      <div className="flex justify-end gap-2">
+      <DialogFooter>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
         <Button
           onClick={() => saveMutation.mutate()}
@@ -857,7 +857,7 @@ function RuleForm({ rule, onClose }: { rule?: SchedulingRule; onClose: () => voi
         >
           {saveMutation.isPending ? "Saving..." : rule ? "Update" : "Create"}
         </Button>
-      </div>
+      </DialogFooter>
     </div>
   );
 }

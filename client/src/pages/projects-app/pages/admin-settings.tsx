@@ -272,7 +272,7 @@ export default function AdminSettings() {
             <Card className="max-w-md" data-testid="card-protech-account">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <Lock className="h-5 w-5" />
+                  <Lock className="h-4 w-4" />
                   Change Password
                 </CardTitle>
                 <CardDescription>

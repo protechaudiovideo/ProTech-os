@@ -202,7 +202,7 @@ export default function Reports() {
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <Layers className="h-5 w-5" />
+                    <Layers className="h-4 w-4" />
                     Cost by Group
                   </CardTitle>
                   <CardDescription>
@@ -236,7 +236,7 @@ export default function Reports() {
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <Building2 className="h-5 w-5" />
+                    <Building2 className="h-4 w-4" />
                     Cost by Vendor
                   </CardTitle>
                   <CardDescription>
@@ -281,7 +281,7 @@ export default function Reports() {
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <BarChart3 className="h-5 w-5" />
+                    <BarChart3 className="h-4 w-4" />
                     Items by Status
                   </CardTitle>
                   <CardDescription>
@@ -316,7 +316,7 @@ export default function Reports() {
               <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <PieChartIcon className="h-5 w-5" />
+                    <PieChartIcon className="h-4 w-4" />
                     Pickup Status
                   </CardTitle>
                   <CardDescription>

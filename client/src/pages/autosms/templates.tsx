@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Plus,
@@ -231,7 +231,7 @@ function TemplateForm({
         </Button>
       )}
 
-      <div className="flex justify-end gap-2">
+      <DialogFooter>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
         <Button
           onClick={() => saveMutation.mutate()}
@@ -240,7 +240,7 @@ function TemplateForm({
         >
           {saveMutation.isPending ? "Saving..." : template ? "Update" : "Create"}
         </Button>
-      </div>
+      </DialogFooter>
     </div>
   );
 }

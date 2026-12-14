@@ -60,7 +60,7 @@ export default function ReturnsPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <span className="min-w-0 break-words font-medium">{r ? `${r.quantity > 1 ? `${r.quantity} × ` : ""}${r.itemName}` : p.name || "Return"}</span>
-                    <StatusBadge tone={step.tone} data-testid={`return-carrier-status-${p.id}`}>{step.label}</StatusBadge>
+                    <StatusBadge tone={step.tone} testId={`return-carrier-status-${p.id}`}>{step.label}</StatusBadge>
                   </div>
                   <div className="mt-0.5 break-words text-xs text-muted-foreground">
                     {[r?.vendor ?? p.deliveryLocation, r?.rmaNumber ? `RMA ${r.rmaNumber}` : null, `${p.carrier.toUpperCase()} ${p.trackingNumber}`].filter(Boolean).join(" · ")}

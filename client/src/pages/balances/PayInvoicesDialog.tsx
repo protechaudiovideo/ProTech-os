@@ -12,6 +12,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Loader2, ShieldAlert, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { StatusBadge } from '@/components/ds';
 import { ApiError } from '@/lib/api';
 import { formatCents, formatCentsOrDash } from '@shared/balances/money';
 import { sopPreselect } from '@shared/balances/sop';
@@ -133,7 +134,7 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
             <h2 id="pay-invoices-title" className="text-xl font-bold text-foreground">Pay invoices</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {site.name}
-              {forceDryRun && <span className="ml-2 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-400 font-medium" data-testid="badge-dry-run">Dry run</span>}
+              {forceDryRun && <StatusBadge tone="warn" className="ml-2" testId="badge-dry-run">Dry run</StatusBadge>}
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={submitting} className="text-muted-foreground transition-colors hover:text-foreground" aria-label="Close" data-testid="pay-dialog-close">
@@ -179,11 +180,11 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
                         </td>
                         <td className="px-3 py-2 font-mono text-foreground">
                           {inv.invoiceNumber}
-                          {isBlocked && <span className="ml-2 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-400 font-medium" data-testid={`blocked-${inv.invoiceNumber}`}>Payment unconfirmed — refresh first</span>}
+                          {isBlocked && <StatusBadge tone="warn" className="ml-2" testId={`blocked-${inv.invoiceNumber}`}>Payment unconfirmed — refresh first</StatusBadge>}
                         </td>
                         <td className={cn('px-3 py-2 text-xs', overdue ? 'font-medium text-destructive' : 'text-muted-foreground')}>
                           {inv.dueDate ?? '—'}
-                          {overdue && <span className="ml-2 inline-block rounded bg-destructive/15 px-1.5 py-0.5 text-xs text-destructive font-medium">Past due</span>}
+                          {overdue && <StatusBadge tone="danger" className="ml-2">Past due</StatusBadge>}
                         </td>
                         <td className="px-3 py-2 text-right font-mono tabular-nums text-foreground">{formatCentsOrDash(inv.balanceCents)}</td>
                       </tr>

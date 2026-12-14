@@ -94,7 +94,7 @@ export function MobilePicker({
                   {opt.label}
                 </span>
                 {isSelected && (
-                  <Check className="h-5 w-5 text-primary shrink-0" />
+                  <Check className="h-4 w-4 text-primary shrink-0" />
                 )}
               </button>
             );
