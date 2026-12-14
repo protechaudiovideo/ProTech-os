@@ -8,10 +8,9 @@ import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Briefcase, Camera, ChevronRight, Download, ExternalLink, File, FileImage, FileText, FileVideo, FileAudio, Folder, FolderInput, FolderPlus,
-  LayoutGrid, List, Lock, MoreVertical, Pencil, Trash2, Upload, Users, X,
+  LayoutGrid, List, Lock, MoreHorizontal, Pencil, Trash2, Upload, Users, X,
 } from 'lucide-react';
 import { previewKind, type DriveFileEntry, type DriveFolderEntry, type DriveLinkedEntry, type DriveListing } from '@shared/drive';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -208,28 +207,28 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra }: {
 
   return (
     <div className="relative min-w-0" {...dropHandlers} data-testid="drive-browser" data-at={data.at}>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <nav aria-label="Folder path" className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 text-sm" data-testid="drive-breadcrumbs">
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+        <nav aria-label="Folder path" className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 text-small" data-testid="drive-breadcrumbs">
           {crumbs.map((c, i) => (
             <span key={c.at} className="flex min-w-0 items-center gap-0.5">
               {i > 0 && <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />}
               {i === crumbs.length - 1 ? (
-                <span className="truncate font-medium" aria-current="page">{c.label}</span>
+                <span className="break-words font-semibold text-ink" aria-current="page">{c.label}</span>
               ) : (
-                <button type="button" onClick={() => onNavigate(c.at)} className="truncate rounded px-1 text-muted-foreground hover:bg-accent hover:text-foreground" data-testid={`crumb-${i}`}>{c.label}</button>
+                <button type="button" onClick={() => onNavigate(c.at)} className="break-words rounded px-1 text-brand hover:bg-brand-soft" data-testid={`crumb-${i}`}>{c.label}</button>
               )}
             </span>
           ))}
-          {data.adminsOnly && <Badge variant="outline" className="ml-2 gap-1"><Lock className="size-3" /> Admins only</Badge>}
+          {data.adminsOnly && <span className="ml-2 inline-flex items-center gap-1 text-xs text-ink-muted"><Lock className="size-3" /> Admins only</span>}
         </nav>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {toolbarExtra}
           {canUpload && data.kind !== 'customers' && (
             <>
-              <Button variant="outline" onClick={() => setNewFolder(true)} data-testid="button-drive-new-folder"><FolderPlus /> <span className="hidden sm:inline">New folder</span></Button>
+              <Button variant="outline" size="sm" onClick={() => setNewFolder(true)} aria-label="New folder" data-testid="button-drive-new-folder"><FolderPlus /> <span className="hidden sm:inline">New folder</span></Button>
               {/* Phones: straight to the camera (the Upload picker also offers it on iPhone). */}
-              <Button variant="outline" className="sm:hidden" onClick={() => cameraInput.current?.click()} aria-label="Take a photo" data-testid="button-drive-camera"><Camera /></Button>
-              <Button onClick={() => fileInput.current?.click()} data-testid="button-drive-upload"><Upload /> Upload</Button>
+              <Button variant="outline" size="sm" className="sm:hidden" onClick={() => cameraInput.current?.click()} aria-label="Take a photo" data-testid="button-drive-camera"><Camera /></Button>
+              <Button size="sm" onClick={() => fileInput.current?.click()} data-testid="button-drive-upload"><Upload /> Upload</Button>
               <input ref={fileInput} type="file" multiple className="hidden" data-testid="drive-upload-input" onChange={(e) => { if (e.target.files) startUploads(e.target.files); e.target.value = ''; }} />
               <input ref={cameraInput} type="file" accept="image/*,video/*" capture="environment" className="hidden" data-testid="drive-camera-input" onChange={(e) => { if (e.target.files) startUploads(e.target.files); e.target.value = ''; }} />
             </>
@@ -237,22 +236,22 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra }: {
         </div>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-2 flex items-center gap-1.5">
         {(data.kind === 'customers' || data.folders.length + data.files.length > 12) && (
-          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={data.kind === 'customers' ? 'Find a customer…' : 'Filter this folder…'} className="h-9 max-w-xs" data-testid="input-drive-filter" />
+          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={data.kind === 'customers' ? 'Find a customer…' : 'Filter this folder…'} className="h-8 min-w-0 flex-1 text-base sm:max-w-xs md:text-sm" data-testid="input-drive-filter" />
         )}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <Select value={sort} onValueChange={(v) => { setSort(v as SortKey); remember('drive:sort', v); }}>
-            <SelectTrigger className="h-9 w-[150px]" aria-label="Sort" data-testid="select-drive-sort"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="h-8 w-[132px] border-0 bg-surface-sunk text-[13px]" aria-label="Sort" data-testid="select-drive-sort"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="name">Name</SelectItem>
               <SelectItem value="modified">Last changed</SelectItem>
               <SelectItem value="size">Size</SelectItem>
             </SelectContent>
           </Select>
-          <div className="flex rounded-md border" role="group" aria-label="View">
-            <Button variant={view === 'list' ? 'secondary' : 'ghost'} size="icon" className="rounded-r-none" aria-label="List view" aria-pressed={view === 'list'} onClick={() => { setView('list'); remember('drive:view', 'list'); }} data-testid="button-drive-list-view"><List /></Button>
-            <Button variant={view === 'grid' ? 'secondary' : 'ghost'} size="icon" className="rounded-l-none" aria-label="Grid view" aria-pressed={view === 'grid'} onClick={() => { setView('grid'); remember('drive:view', 'grid'); }} data-testid="button-drive-grid-view"><LayoutGrid /></Button>
+          <div className="flex gap-0.5 rounded-lg bg-surface-sunk p-0.5" role="group" aria-label="View">
+            <Button variant="ghost" size="icon" className={cn('size-7 rounded-md [&_svg]:size-3.5', view === 'list' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted')} aria-label="List view" aria-pressed={view === 'list'} onClick={() => { setView('list'); remember('drive:view', 'list'); }} data-testid="button-drive-list-view"><List /></Button>
+            <Button variant="ghost" size="icon" className={cn('size-7 rounded-md [&_svg]:size-3.5', view === 'grid' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted')} aria-label="Grid view" aria-pressed={view === 'grid'} onClick={() => { setView('grid'); remember('drive:view', 'grid'); }} data-testid="button-drive-grid-view"><LayoutGrid /></Button>
           </div>
         </div>
       </div>
@@ -260,49 +259,49 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra }: {
       <UploadPanel uploads={uploads} onClear={() => setUploads((u) => u.filter((r) => r.status === 'uploading' || r.status === 'waiting'))} />
 
       {empty ? (
-        <Card className={cn(canUpload && 'border-dashed')}>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="drive-empty">
+        <Card className={cn('border-line shadow-card', canUpload && 'border-dashed')}>
+          <CardContent className="py-10 text-center text-small text-ink-muted" data-testid="drive-empty">
             {filter ? 'Nothing matches.' : canUpload ? <>This folder is empty. <span className="hidden md:inline">Drop files here or use </span><span className="md:hidden">Use </span>Upload.</> : 'This folder is empty.'}
           </CardContent>
         </Card>
       ) : view === 'list' ? (
-        <div className="divide-y rounded-lg border bg-card" data-testid="drive-list">
-          <div className="hidden grid-cols-[minmax(0,1fr)_8rem_6rem_2.5rem] gap-3 px-3 py-2 text-xs font-medium text-muted-foreground md:grid">
+        <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card" data-testid="drive-list">
+          <div className="hidden grid-cols-[minmax(0,1fr)_8rem_6rem_2.5rem] gap-3 px-3 py-2 text-xs font-medium text-ink-muted md:grid">
             <span>Name</span><span>Last changed</span><span className="text-right">Size</span><span />
           </div>
           {sortedFolders.map((f) => (
-            <Row key={f.at} name={f.name} kind="folder" onOpen={() => onNavigate(f.at)} icon={<FolderIcon kind={f.kind} className="size-5" />}
-              badge={f.adminsOnly ? <Badge variant="outline" className="gap-1"><Lock className="size-3" /> Admins only</Badge> : null}
+            <Row key={f.at} name={f.name} kind="folder" onOpen={() => onNavigate(f.at)} icon={<FolderIcon kind={f.kind} className="size-[18px]" />}
+              badge={f.adminsOnly ? <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-ink-muted"><Lock className="size-3" /> Admins only</span> : null}
               date={formatDate(f.updatedAt)} size=""
               menu={f.canEdit && f.id ? <FolderMenu f={f} canSetAdminsOnly={data.canSetAdminsOnly} onRename={() => setRename({ type: 'folder', id: f.id!, name: f.name })} onMove={() => setMove({ type: 'folder', id: f.id!, name: f.name })} onTrash={() => trash('folder', f.id!, f.name)} onAdminsOnly={() => toggleAdminsOnly(f)} /> : null} />
           ))}
           {sortedFiles.map((f) => (
-            <Row key={f.id} name={f.name} kind="file" onOpen={() => openFile(f)} icon={<FileIcon type={f.contentType} className="size-5" />}
+            <Row key={f.id} name={f.name} kind="file" onOpen={() => openFile(f)} icon={<FileIcon type={f.contentType} className="size-[18px]" />}
               date={formatDate(f.updatedAt)} size={formatSize(f.size)} meta={f.uploadedByName ? `Added by ${f.uploadedByName}` : undefined}
               menu={<FileMenu f={f} onPreview={previewKind(f.contentType) ? () => openFile(f) : undefined} onRename={() => setRename({ type: 'file', id: f.id, name: f.name })} onMove={() => setMove({ type: 'file', id: f.id, name: f.name })} onTrash={() => trash('file', f.id, f.name)} />} />
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" data-testid="drive-grid">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" data-testid="drive-grid">
           {sortedFolders.map((f) => (
-            <Tile key={f.at} name={f.name} kind="folder" onOpen={() => onNavigate(f.at)} visual={<FolderIcon kind={f.kind} className="size-10" />}
+            <Tile key={f.at} name={f.name} kind="folder" onOpen={() => onNavigate(f.at)} visual={<FolderIcon kind={f.kind} className="size-8" />}
               menu={f.canEdit && f.id ? <FolderMenu f={f} canSetAdminsOnly={data.canSetAdminsOnly} onRename={() => setRename({ type: 'folder', id: f.id!, name: f.name })} onMove={() => setMove({ type: 'folder', id: f.id!, name: f.name })} onTrash={() => trash('folder', f.id!, f.name)} onAdminsOnly={() => toggleAdminsOnly(f)} /> : null} />
           ))}
           {sortedFiles.map((f) => (
             <Tile key={f.id} name={f.name} kind="file" onOpen={() => openFile(f)} meta={formatSize(f.size)}
-              visual={previewKind(f.contentType) === 'image' && f.size < 15 * 1024 * 1024 ? <img src={f.url} alt="" loading="lazy" className="h-full w-full object-cover" /> : <FileIcon type={f.contentType} className="size-10" />}
+              visual={previewKind(f.contentType) === 'image' && f.size < 15 * 1024 * 1024 ? <img src={f.url} alt="" loading="lazy" className="h-full w-full object-cover" /> : <FileIcon type={f.contentType} className="size-8" />}
               menu={<FileMenu f={f} onPreview={previewKind(f.contentType) ? () => openFile(f) : undefined} onRename={() => setRename({ type: 'file', id: f.id, name: f.name })} onMove={() => setMove({ type: 'file', id: f.id, name: f.name })} onTrash={() => trash('file', f.id, f.name)} />} />
           ))}
         </div>
       )}
 
       {data.linked.length > 0 && !filter && (
-        <section className="mt-6" aria-label="From other modules" data-testid="drive-linked">
-          <h2 className="mb-2 text-sm font-semibold">From other modules <span className="font-normal text-muted-foreground">· read-only</span></h2>
-          <div className="divide-y rounded-lg border bg-card">
+        <section className="mt-5" aria-label="From other modules" data-testid="drive-linked">
+          <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">From other modules <span className="font-normal">· read-only</span></h2>
+          <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
             {data.linked.map((d) => (
-              <Row key={d.id} name={d.name} kind="linked" onOpen={() => openFile(d)} icon={<FileIcon type={d.contentType} className="size-5" />}
-                badge={<Badge variant="secondary" className="shrink-0" data-testid="badge-linked-source">From {d.source}</Badge>}
+              <Row key={d.id} name={d.name} kind="linked" onOpen={() => openFile(d)} icon={<FileIcon type={d.contentType} className="size-[18px]" />}
+                badge={<span className="shrink-0 rounded-[6px] bg-surface-sunk px-1.5 py-px text-[11px] font-medium text-ink-muted" data-testid="badge-linked-source">From {d.source}</span>}
                 date={formatDate(d.updatedAt)} size={formatSize(d.size)} meta={d.note ?? undefined}
                 menu={<LinkedMenu d={d} onPreview={previewKind(d.contentType) ? () => openFile(d) : undefined} />} />
             ))}
@@ -339,20 +338,20 @@ function Row({ name, kind, onOpen, icon, badge, date, size, meta, menu }: {
   name: string; kind: 'folder' | 'file' | 'linked'; onOpen: () => void; icon: ReactNode; badge?: ReactNode; date: string; size: string; meta?: string; menu: ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_2.5rem] items-center gap-3 px-3 py-1.5 md:grid-cols-[minmax(0,1fr)_8rem_6rem_2.5rem]" data-testid="drive-row" data-kind={kind} data-name={name}>
-      <button type="button" onClick={onOpen} className="flex min-h-10 min-w-0 items-center gap-3 text-left" data-testid={`open-${kind}`}>
+    <div className="grid grid-cols-[minmax(0,1fr)_2rem] items-center gap-2 py-1 pl-3 pr-1.5 hover:bg-surface-sunk/60 md:grid-cols-[minmax(0,1fr)_8rem_6rem_2rem] md:gap-3" data-testid="drive-row" data-kind={kind} data-name={name}>
+      <button type="button" onClick={onOpen} className="flex min-h-10 min-w-0 items-center gap-2.5 py-0.5 text-left" data-testid={`open-${kind}`}>
         {icon}
         <span className="min-w-0">
-          <span className="flex min-w-0 items-center gap-2"><span className="truncate text-sm font-medium">{name}</span>{badge}</span>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2"><span className="break-words text-[14px] font-medium leading-[19px] text-ink [overflow-wrap:anywhere]">{name}</span>{badge}</span>
           {(meta || date || size) && (
-            <span className="block truncate text-xs text-muted-foreground">
+            <span className="block truncate text-xs text-ink-muted">
               <span className="md:hidden">{[size, date].filter(Boolean).join(' · ')}{meta && (size || date) ? ' · ' : ''}</span>{meta}
             </span>
           )}
         </span>
       </button>
-      <span className="hidden text-sm text-muted-foreground md:block">{date}</span>
-      <span className="hidden text-right text-sm tabular-nums text-muted-foreground md:block">{size}</span>
+      <span className="hidden text-small text-ink-muted md:block">{date}</span>
+      <span className="hidden text-right text-small tabular-nums text-ink-muted md:block">{size}</span>
       <span className="flex justify-end">{menu}</span>
     </div>
   );
@@ -360,15 +359,15 @@ function Row({ name, kind, onOpen, icon, badge, date, size, meta, menu }: {
 
 function Tile({ name, kind, onOpen, visual, meta, menu }: { name: string; kind: 'folder' | 'file'; onOpen: () => void; visual: ReactNode; meta?: string; menu: ReactNode }) {
   return (
-    <div className="group relative min-w-0 overflow-hidden rounded-lg border bg-card" data-testid="drive-tile" data-kind={kind} data-name={name}>
+    <div className="group relative min-w-0 overflow-hidden rounded-xl border border-line bg-surface shadow-card" data-testid="drive-tile" data-kind={kind} data-name={name}>
       <button type="button" onClick={onOpen} className="block w-full text-left">
-        <span className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted/40">{visual}</span>
-        <span className="block px-2 pb-2 pt-1.5 pr-10">
-          <span className="block truncate text-sm font-medium">{name}</span>
-          {meta && <span className="block text-xs text-muted-foreground">{meta}</span>}
+        <span className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-surface-sunk">{visual}</span>
+        <span className="block px-2 pb-1.5 pt-1 pr-8">
+          <span className="block break-words text-[13px] font-medium leading-[18px] [overflow-wrap:anywhere]">{name}</span>
+          {meta && <span className="block text-xs text-ink-muted">{meta}</span>}
         </span>
       </button>
-      {menu && <span className="absolute bottom-1 right-1">{menu}</span>}
+      {menu && <span className="absolute bottom-0.5 right-0.5">{menu}</span>}
     </div>
   );
 }
@@ -376,7 +375,7 @@ function Tile({ name, kind, onOpen, visual, meta, menu }: { name: string; kind: 
 function MenuButton({ label }: { label: string }) {
   return (
     <DropdownMenuTrigger asChild>
-      <Button variant="ghost" size="icon" aria-label={label} data-testid="button-drive-menu"><MoreVertical /></Button>
+      <Button variant="ghost" size="icon" className="size-8 text-ink-muted" aria-label={label} data-testid="button-drive-menu"><MoreHorizontal /></Button>
     </DropdownMenuTrigger>
   );
 }

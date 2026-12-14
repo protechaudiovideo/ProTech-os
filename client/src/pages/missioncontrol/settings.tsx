@@ -5,11 +5,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Plus } from 'lucide-react';
 import type { DeviceLinkRow } from '@shared/missioncontrol/api';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge, type StatusTone } from '@/components/ds';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -19,11 +17,11 @@ import { ApiError, post } from '@/lib/api';
 import { PageHeader } from '../main';
 
 const KEY = ['/api/missioncontrol/devices'];
-const STATUS: Record<DeviceLinkRow['status'], { label: string; variant: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
-  waiting: { label: 'Not opened yet', variant: 'outline' },
-  active: { label: 'Signed in', variant: 'default' },
-  revoked: { label: 'Revoked', variant: 'secondary' },
-  expired: { label: 'Expired', variant: 'secondary' },
+const STATUS: Record<DeviceLinkRow['status'], { label: string; tone: StatusTone }> = {
+  waiting: { label: 'Not opened yet', tone: 'warn' },
+  active: { label: 'Signed in', tone: 'ok' },
+  revoked: { label: 'Revoked', tone: 'neutral' },
+  expired: { label: 'Expired', tone: 'neutral' },
 };
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : 'Never');
 
@@ -41,42 +39,32 @@ export default function MissionControlSettings() {
       <PageHeader
         title="Screens"
         description="A TV or wall screen signs in to Mission Control with its own link. It can open Mission Control and nothing else, stays signed in for 400 days while it is used, and you can revoke it at any time."
-        actions={<Button onClick={() => setCreating(true)} data-testid="button-new-device"><Plus /> Add a screen</Button>}
+        actions={<Button size="sm" onClick={() => setCreating(true)} data-testid="button-new-device"><Plus /> Add a screen</Button>}
       />
-      <Card>
-        <CardContent className="p-0">
-          {devices.length === 0 ? (
-            <p className="p-6 text-sm text-muted-foreground" data-testid="text-no-devices">No screens yet.</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow><TableHead>Screen</TableHead><TableHead>Created</TableHead><TableHead>Last used</TableHead><TableHead>Status</TableHead><TableHead /></TableRow>
-              </TableHeader>
-              <TableBody>
-                {devices.map((d) => (
-                  <TableRow key={d.id} data-testid={`row-device-${d.id}`}>
-                    <TableCell>
-                      <div className="font-medium" data-testid="text-device-name">{d.name}</div>
-                      {d.userAgent && <div className="max-w-xs truncate text-xs text-muted-foreground">{d.userAgent}</div>}
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      <div>{when(d.createdAt)}</div>
-                      {d.createdBy && <div className="text-xs text-muted-foreground">by {d.createdBy}</div>}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground" data-testid="text-device-last-used">{when(d.lastUsedAt)}</TableCell>
-                    <TableCell><Badge variant={STATUS[d.status].variant} data-testid="badge-device-status">{STATUS[d.status].label}</Badge></TableCell>
-                    <TableCell className="text-right">
-                      {(d.status === 'active' || d.status === 'waiting') && (
-                        <Button variant="outline" size="sm" onClick={() => setRevoking(d)} data-testid="button-revoke-device">Revoke</Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+      {/* One grouped list: the screen's name over its browser, then Created … by … · Last used …, its status and Revoke. */}
+      {devices.length === 0 ? (
+        <p className="rounded-xl border border-line bg-surface p-5 text-small text-ink-muted shadow-card" data-testid="text-no-devices">No screens yet.</p>
+      ) : (
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+          {devices.map((d) => (
+            <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pl-3.5 pr-2" data-testid={`row-device-${d.id}`}>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="break-words text-[14px] font-medium leading-[19px] text-ink" data-testid="text-device-name">{d.name}</span>
+                  <StatusBadge tone={STATUS[d.status].tone} className="px-1.5 py-px text-[11px]" testId="badge-device-status">{STATUS[d.status].label}</StatusBadge>
+                </div>
+                <div className="mt-0.5 text-xs text-ink-muted">
+                  Created {when(d.createdAt)}{d.createdBy && <> by {d.createdBy}</>} · Last used <span data-testid="text-device-last-used">{when(d.lastUsedAt)}</span>
+                </div>
+                {d.userAgent && <div className="truncate text-[11px] text-ink-muted/80">{d.userAgent}</div>}
+              </div>
+              {(d.status === 'active' || d.status === 'waiting') && (
+                <Button variant="destructive" size="sm" className="shrink-0" onClick={() => setRevoking(d)} data-testid="button-revoke-device">Revoke</Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {creating && <NewDeviceDialog onClose={() => setCreating(false)} onCreated={(d) => { setShown(d); void refresh(); }} />}
       <ShowLinkDialog link={shown} onClose={() => setShown(null)} />
       <AlertDialog open={!!revoking} onOpenChange={(v) => !v && setRevoking(null)}>

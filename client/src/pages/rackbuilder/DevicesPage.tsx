@@ -41,16 +41,16 @@ export default function DevicesPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Rack Builder" description="The devices you put in racks. Correct sizes matter: they drive the elevation and every check."
-        actions={<div className="flex gap-2">
-          {canManage && <Button variant="outline" onClick={() => setRules(true)} data-testid="button-rack-rules"><Settings2 /> Rack rules</Button>}
-          {canEdit && <Button onClick={() => setEditing('new')} data-testid="button-add-device"><Plus /> Add device</Button>}
+        actions={<div className="flex gap-1.5">
+          {canManage && <Button variant="outline" size="sm" onClick={() => setRules(true)} data-testid="button-rack-rules"><Settings2 /> Rack rules</Button>}
+          {canEdit && <Button size="sm" onClick={() => setEditing('new')} data-testid="button-add-device"><Plus /> Add device</Button>}
         </div>} />
       <RackNav />
-      <div className="relative mb-4">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Brand, model or category" className="pl-8" aria-label="Search devices" data-testid="input-device-search" />
+      <div className="relative mb-3">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Brand, model or category" className="h-9 pl-8 text-base md:text-sm" aria-label="Search devices" data-testid="input-device-search" />
       </div>
-      <Card>
+      <Card className="overflow-hidden rounded-xl border-line shadow-card">
         <CardContent className="p-0">
           <Table>
             <TableHeader>
@@ -69,13 +69,13 @@ export default function DevicesPage() {
                 <TableRow key={d.id} data-testid={`row-device-${d.id}`}>
                   <TableCell>
                     <button type="button" disabled={!canEdit} onClick={() => favorite.mutate(d)} aria-label={d.favorite ? 'Remove favorite' : 'Add favorite'} aria-pressed={d.favorite} data-testid={`button-favorite-${d.id}`}
-                      className="flex size-9 items-center justify-center rounded-md hover:bg-muted disabled:opacity-50">
+                      className="flex size-8 items-center justify-center rounded-md hover:bg-muted disabled:opacity-50">
                       <Star className={cn('size-4', d.favorite ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground')} />
                     </button>
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <span className={cn('h-8 w-1.5 shrink-0 rounded-full border', categoryTone(d.category))} aria-hidden />
+                      <span className={cn('h-7 w-1 shrink-0 rounded-full border', categoryTone(d.category))} aria-hidden />
                       <div className="min-w-0">
                         <p className="font-medium">{deviceName(d)}</p>
                         <p className="text-xs text-muted-foreground">{categoryLabel(d.category)}<span className="sm:hidden"> · {d.ru ? `${d.ru}U` : 'RU not set'}</span></p>
@@ -89,8 +89,8 @@ export default function DevicesPage() {
                   <TableCell>
                     {canEdit && (
                       <div className="flex justify-end gap-1">
-                        <Button size="icon" variant="ghost" onClick={() => setEditing(d)} aria-label={`Edit ${deviceName(d)}`} data-testid={`button-edit-${d.id}`}><Pencil /></Button>
-                        {canManage && <Button size="icon" variant="ghost" onClick={() => archive.mutate(d)} aria-label={`Remove ${deviceName(d)}`}><Archive /></Button>}
+                        <Button size="icon" variant="ghost" className="size-8 text-ink-muted" onClick={() => setEditing(d)} aria-label={`Edit ${deviceName(d)}`} data-testid={`button-edit-${d.id}`}><Pencil /></Button>
+                        {canManage && <Button size="icon" variant="ghost" className="size-8 text-ink-muted" onClick={() => archive.mutate(d)} aria-label={`Remove ${deviceName(d)}`}><Archive /></Button>}
                       </div>
                     )}
                   </TableCell>

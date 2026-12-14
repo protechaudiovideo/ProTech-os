@@ -195,7 +195,7 @@ function AmpUnitCard({ unit }: { unit: AmpUnit }) {
   const utilization = Math.round((unit.usedChannels / unit.totalChannels) * 100);
   const totalPower = unit.ampPowerPerChannel * unit.totalChannels;
   return (
-    <div className="rounded-lg border border-border bg-card p-3 space-y-2" data-testid="card-amp-unit">
+    <div className="rounded-xl border border-line bg-surface p-3 space-y-2" data-testid="card-amp-unit">
       <div className="flex items-center justify-between">
         <div>
           <span className="font-semibold text-foreground">{unit.ampName} #{unit.unitIndex}</span>
@@ -207,7 +207,7 @@ function AmpUnitCard({ unit }: { unit: AmpUnit }) {
       </div>
       <div className="grid gap-1">
         {unit.assignments.map((a, i) => (
-          <div key={i} className="flex items-center justify-between text-xs bg-muted/50 rounded px-2 py-1.5">
+          <div key={i} className="flex items-center justify-between text-xs bg-surface-sunk rounded-md px-2 py-1.5">
             <div>
               <span className="font-medium text-foreground">{a.speakerName}</span>
               <span className="text-muted-foreground ml-1">({a.speakerCount}×)</span>
@@ -463,8 +463,8 @@ function ProjectBuilderTab({
   }
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-3">
+    <div className="space-y-4">
+      <div className="space-y-2">
         {canSave ? (
           <>
             <div className="flex items-center gap-2">
@@ -499,12 +499,12 @@ function ProjectBuilderTab({
               </Button>
             </div>
             {showProjects && savedProjects.length > 0 && (
-              <div className="rounded-lg border border-border bg-card p-2 space-y-1" data-testid="list-projects">
+              <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface" data-testid="list-projects">
                 {savedProjects.map((p) => (
                   <div
                     key={p.id}
                     data-testid={`row-project-${p.id}`}
-                    className={`flex items-center justify-between rounded px-2 py-1.5 text-sm cursor-pointer hover:bg-muted/50 ${
+                    className={`flex items-center justify-between px-3 py-1.5 text-sm cursor-pointer hover:bg-surface-sunk/60 ${
                       currentProjectId === p.id ? "bg-muted/70" : ""
                     }`}
                   >
@@ -531,13 +531,13 @@ function ProjectBuilderTab({
             )}
           </>
         ) : (
-          <div className="rounded-lg border border-border bg-card/50 px-4 py-3 text-sm text-muted-foreground" data-testid="text-save-hint">
+          <div className="rounded-xl bg-surface-sunk px-3 py-2.5 text-small text-ink-muted" data-testid="text-save-hint">
             Your KGEAR access lets you calculate but not save or load projects.
           </div>
         )}
       </div>
       {zones.map((zone, zoneIdx) => (
-        <div key={zone.id} className="rounded-lg border border-border bg-card/50 p-4 space-y-4" data-testid={`card-zone-${zoneIdx}`}>
+        <div key={zone.id} className="rounded-xl border border-line bg-surface p-3 space-y-3 shadow-card" data-testid={`card-zone-${zoneIdx}`}>
           <div className="flex items-start gap-3">
             <div className="flex-1 space-y-3">
               <div className="flex items-center gap-2">
@@ -621,27 +621,27 @@ function ProjectBuilderTab({
         </div>
       ))}
 
-      <Button variant="outline" onClick={addZone} className="w-full" data-testid="button-add-zone">
+      <Button variant="outline" size="sm" onClick={addZone} className="w-full" data-testid="button-add-zone">
         + Add Zone
       </Button>
 
       <Button
         onClick={calculate}
         disabled={!hasValidInput || loading}
-        className="w-full bg-foreground text-background hover:bg-foreground/90"
+        className="w-full"
         data-testid="button-calculate"
       >
         {loading ? "Calculating..." : "Calculate Minimum Amplifiers"}
       </Button>
 
       {error && (
-        <div className="rounded-lg border border-red-300 bg-red-50 dark:border-red-700/50 dark:bg-red-950/40 p-4 text-center" data-testid="text-error">
+        <div className="rounded-xl bg-red-50 dark:bg-red-950/40 p-3 text-center" data-testid="text-error">
           <div className="text-sm text-red-800 dark:text-red-300">{error}</div>
         </div>
       )}
 
       {result && result.warnings.length > 0 && (
-        <div className="rounded-lg border border-yellow-300 bg-yellow-50 dark:border-yellow-700/50 dark:bg-yellow-950/40 p-4 space-y-2" data-testid="box-warnings">
+        <div className="rounded-xl bg-yellow-50 dark:bg-yellow-950/40 p-3 space-y-1.5" data-testid="box-warnings">
           <div className="text-sm font-medium text-yellow-700 dark:text-yellow-400">Warnings</div>
           {result.warnings.map((w, i) => (
             <div key={i} className="text-sm text-yellow-800 dark:text-yellow-300">
@@ -654,12 +654,12 @@ function ProjectBuilderTab({
       )}
 
       {result && result.totalAmps > 0 && (
-        <div className="space-y-6 pt-2">
-          <div className="rounded-lg border-2 border-emerald-300 bg-emerald-50 dark:border-emerald-700/50 dark:bg-emerald-950/40 p-4 text-center space-y-2" data-testid="box-minimum">
+        <div className="space-y-4 pt-1">
+          <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 p-3 text-center space-y-1.5" data-testid="box-minimum">
             <div className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
               Minimum Configuration
             </div>
-            <div className="text-4xl font-bold text-emerald-800 dark:text-emerald-300" data-testid="text-total-amps">
+            <div className="text-[28px] font-semibold leading-8 tabular-nums text-emerald-800 dark:text-emerald-300" data-testid="text-total-amps">
               {result.totalAmps} amp{result.totalAmps !== 1 ? "s" : ""}
             </div>
             <div className="flex flex-wrap justify-center gap-2">
@@ -671,33 +671,34 @@ function ProjectBuilderTab({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="tiles-summary">
-            <div className="rounded-lg border border-border bg-card p-3 text-center">
-              <div className="text-2xl font-bold text-foreground">{result.systemSummary.totalSpeakers}</div>
-              <div className="text-xs text-muted-foreground">Speakers</div>
+          {/* A slim stats row instead of four tiles. */}
+          <div className="grid grid-cols-4 divide-x divide-line rounded-xl border border-line bg-surface py-2 text-center shadow-card" data-testid="tiles-summary">
+            <div className="min-w-0 px-1">
+              <div className="text-[17px] font-semibold tabular-nums text-ink">{result.systemSummary.totalSpeakers}</div>
+              <div className="text-[11px] leading-[14px] text-ink-muted">Speakers</div>
             </div>
-            <div className="rounded-lg border border-border bg-card p-3 text-center">
-              <div className="text-2xl font-bold text-foreground">{result.systemSummary.totalZones}</div>
-              <div className="text-xs text-muted-foreground">Zones</div>
+            <div className="min-w-0 px-1">
+              <div className="text-[17px] font-semibold tabular-nums text-ink">{result.systemSummary.totalZones}</div>
+              <div className="text-[11px] leading-[14px] text-ink-muted">Zones</div>
             </div>
-            <div className="rounded-lg border border-border bg-card p-3 text-center">
-              <div className="text-2xl font-bold text-foreground">{(result.systemSummary.totalSystemPower / 1000).toFixed(1)}kW</div>
-              <div className="text-xs text-muted-foreground">System Power</div>
+            <div className="min-w-0 px-1">
+              <div className="text-[17px] font-semibold tabular-nums text-ink">{(result.systemSummary.totalSystemPower / 1000).toFixed(1)}kW</div>
+              <div className="text-[11px] leading-[14px] text-ink-muted">System Power</div>
             </div>
-            <div className="rounded-lg border border-border bg-card p-3 text-center">
-              <div className="text-2xl font-bold text-foreground">{result.systemSummary.channelUtilization}%</div>
-              <div className="text-xs text-muted-foreground">Ch. Utilization</div>
+            <div className="min-w-0 px-1">
+              <div className="text-[17px] font-semibold tabular-nums text-ink">{result.systemSummary.channelUtilization}%</div>
+              <div className="text-[11px] leading-[14px] text-ink-muted">Ch. Utilization</div>
             </div>
           </div>
 
-          <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-foreground">
+          <div className="space-y-2">
+            <h3 className="px-1 text-small font-semibold text-ink-muted">
               Zone Breakdown
             </h3>
             {result.zones.map((zone) => {
               const appInfo = applicationTypes[zone.appType];
               return (
-                <div key={zone.name} className="rounded-lg border border-border p-3 space-y-2" data-testid="card-zone-result">
+                <div key={zone.name} className="rounded-xl border border-line bg-surface p-3 space-y-2" data-testid="card-zone-result">
                   <div className="flex items-center justify-between">
                     <div className="font-semibold text-foreground">{zone.name}</div>
                     {appInfo && (
@@ -717,19 +718,19 @@ function ProjectBuilderTab({
                         <StatusBadge status={g.status} />
                       </div>
                       <div className="grid grid-cols-4 gap-2 text-center text-xs">
-                        <div className="rounded bg-black/5 dark:bg-white/5 p-1.5">
+                        <div className="rounded-md bg-black/5 dark:bg-white/5 px-1 py-1">
                           <div className="font-bold">{g.ampName}</div>
                           <div className="opacity-70">amplifier</div>
                         </div>
-                        <div className="rounded bg-black/5 dark:bg-white/5 p-1.5">
+                        <div className="rounded-md bg-black/5 dark:bg-white/5 px-1 py-1">
                           <div className="font-bold">{g.ampPowerPerChannel}W</div>
                           <div className="opacity-70">per channel</div>
                         </div>
-                        <div className="rounded bg-black/5 dark:bg-white/5 p-1.5">
+                        <div className="rounded-md bg-black/5 dark:bg-white/5 px-1 py-1">
                           <div className="font-bold">{g.channelsNeeded} ch</div>
                           <div className="opacity-70">{g.perChannel} spk/ch</div>
                         </div>
-                        <div className="rounded bg-black/5 dark:bg-white/5 p-1.5">
+                        <div className="rounded-md bg-black/5 dark:bg-white/5 px-1 py-1">
                           <div className="font-bold">{g.powerPerSpeaker}W</div>
                           <div className="opacity-70">{Math.round(g.powerRatio * 100)}% of {g.speakerRatedPower}W</div>
                         </div>
@@ -741,8 +742,8 @@ function ProjectBuilderTab({
             })}
           </div>
 
-          <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-foreground">
+          <div className="space-y-2">
+            <h3 className="px-1 text-small font-semibold text-ink-muted">
               Amplifier Rack
             </h3>
             <div className="space-y-2">
@@ -752,11 +753,11 @@ function ProjectBuilderTab({
             </div>
           </div>
 
-          <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-foreground">
+          <div className="space-y-2">
+            <h3 className="px-1 text-small font-semibold text-ink-muted">
               Shopping List
             </h3>
-            <div className="rounded-lg border border-border bg-card overflow-hidden">
+            <div className="rounded-xl border border-line bg-surface overflow-hidden">
               <table className="w-full text-sm" data-testid="table-shopping-list">
                 <thead>
                   <tr className="border-b border-border bg-muted/30">

@@ -86,18 +86,18 @@ function DocumentView({ doc }: { doc: Document }) {
 
   return (
     <div>
-      <Link href="/sign/documents" className="mb-6 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground" data-testid="link-back"><ArrowLeft className="h-4 w-4" />Documents</Link>
-      <div className="mb-8 flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
+      <Link href="/sign/documents" className="mb-3 inline-flex items-center gap-1 text-small font-medium text-brand" data-testid="link-back"><ArrowLeft className="h-4 w-4" />Documents</Link>
+      <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3"><StatusBadge status={doc.status} />{doc.expiresAt && active && <span className="text-xs text-muted-foreground">Expires {fmtDate(doc.expiresAt)}</span>}</div>
-          <h1 className="mt-3 font-heading text-2xl font-semibold tracking-tight" data-testid="text-document-title">{doc.title}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Sent {fmtDate(doc.sentAt)} · {doc.pageCount} pages{doc.completedAt && ` · Completed ${fmtDate(doc.completedAt)}`}</p>
+          <div className="flex flex-wrap items-center gap-2"><StatusBadge status={doc.status} />{doc.expiresAt && active && <span className="text-xs text-muted-foreground">Expires {fmtDate(doc.expiresAt)}</span>}</div>
+          <h1 className="mt-1.5 text-title text-ink" data-testid="text-document-title">{doc.title}</h1>
+          <p className="mt-1 text-small text-ink-muted">Sent {fmtDate(doc.sentAt)} · {doc.pageCount} pages{doc.completedAt && ` · Completed ${fmtDate(doc.completedAt)}`}</p>
         </div>
         {/* Buttons stay on one line: ProTech's title font is wider than Sign's and the title may wrap (side-by-side check). */}
-        <div className="flex flex-wrap gap-2 md:shrink-0 md:flex-nowrap">
-          {active && <Button variant="outline" onClick={() => run("remind")} disabled={action.isPending} data-testid="button-remind">{pending("remind") ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Bell className="mr-2 h-4 w-4" />}Remind</Button>}
+        <div className="flex flex-wrap gap-1.5 md:shrink-0 md:flex-nowrap">
+          {active && <Button variant="outline" size="sm" onClick={() => run("remind")} disabled={action.isPending} data-testid="button-remind">{pending("remind") ? <Loader2 className="animate-spin" /> : <Bell />}Remind</Button>}
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline" data-testid="button-downloads"><Download className="mr-2 h-4 w-4" />Download</Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><Button variant="outline" size="sm" data-testid="button-downloads"><Download />Download</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem asChild><a href={doc.pdfUrl} target="_blank" rel="noreferrer" data-testid="link-download-pdf">{doc.status === "Completed" ? "Signed PDF" : "Current PDF"}</a></DropdownMenuItem>
               <DropdownMenuItem asChild><a href={doc.originalUrl ?? `/api/sign/documents/${doc.id}/pdf?version=original`} target="_blank" rel="noreferrer" data-testid="link-download-original">Original file</a></DropdownMenuItem>
@@ -105,7 +105,7 @@ function DocumentView({ doc }: { doc: Document }) {
             </DropdownMenuContent>
           </DropdownMenu>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="More actions" data-testid="button-more"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><Button variant="outline" size="icon" className="size-8" aria-label="More actions" data-testid="button-more"><MoreHorizontal /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
               <DropdownMenuItem onClick={() => run("duplicate")} data-testid="menu-duplicate"><Files className="mr-2 h-4 w-4" />Duplicate as draft</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setTplOpen(true)} data-testid="menu-template"><LayoutTemplate className="mr-2 h-4 w-4" />Save as template</DropdownMenuItem>
@@ -117,29 +117,29 @@ function DocumentView({ doc }: { doc: Document }) {
         </div>
       </div>
 
-      {error && <p className="mb-6 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive" data-testid="text-action-error">{error}</p>}
+      {error && <p className="mb-4 rounded-lg bg-destructive/10 px-3 py-2.5 text-small text-destructive" data-testid="text-action-error">{error}</p>}
 
-      <section className="mb-10">
-        <h2 className="mb-3 text-sm font-semibold">Recipients {doc.sequential && <span className="font-normal text-muted-foreground">· signing in order</span>}</h2>
-        <ul className="divide-y rounded-xl border bg-card">
+      <section className="mb-6">
+        <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">Recipients {doc.sequential && <span className="font-normal">· signing in order</span>}</h2>
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
           {sorted.map((r) => {
             const idx = doc.recipients.findIndex((x) => x.id === r.id);
             const done = !!r.signedAt;
             return (
-              <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4" data-testid={`row-recipient-${r.id}`}>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-mono text-xs" style={{ background: colorFor(idx).bg, color: colorFor(idx).text }}>{doc.sequential ? r.order : idx + 1}</span>
+              <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pl-3.5 pr-2" data-testid={`row-recipient-${r.id}`}>
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full font-mono text-xs" style={{ background: colorFor(idx).bg, color: colorFor(idx).text }}>{doc.sequential ? r.order : idx + 1}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{r.name} <span className="font-normal text-muted-foreground">· {r.role}</span></div>
-                  <div className="truncate text-sm text-muted-foreground">{r.email}{r.requireCode && " · code required"}</div>
+                  <div className="break-words text-[14px] font-medium leading-[19px]">{r.name} <span className="font-normal text-ink-muted">· {r.role}</span></div>
+                  <div className="truncate text-xs text-ink-muted">{r.email}{r.requireCode && " · code required"}</div>
                 </div>
                 <div className="text-right">
                   <StatusBadge status={r.status ?? (done ? "Signed" : "Pending")} />
                   {r.signedAt && <div className="mt-1 font-mono text-[11px] text-muted-foreground">{fmtDate(r.signedAt, "MMM d, h:mm a")}</div>}
                 </div>
                 {active && !done && (
-                  <div className="flex gap-1">
-                    <Button size="sm" variant="ghost" onClick={() => run("remind", r.id)} disabled={action.isPending} data-testid={`button-remind-${r.id}`}>{pending("remind", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}<span className="ml-1.5 hidden sm:inline">Remind</span></Button>
-                    <Button size="sm" variant="ghost" onClick={() => run("link", r.id, r.name)} disabled={action.isPending} data-testid={`button-link-${r.id}`}>{pending("link", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}<span className="ml-1.5 hidden sm:inline">New link</span></Button>
+                  <div className="flex gap-0.5">
+                    <Button size="sm" variant="ghost" className="px-2 text-brand" onClick={() => run("remind", r.id)} disabled={action.isPending} data-testid={`button-remind-${r.id}`}>{pending("remind", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}<span className="ml-1.5 hidden sm:inline">Remind</span></Button>
+                    <Button size="sm" variant="ghost" className="px-2 text-brand" onClick={() => run("link", r.id, r.name)} disabled={action.isPending} data-testid={`button-link-${r.id}`}>{pending("link", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}<span className="ml-1.5 hidden sm:inline">New link</span></Button>
                   </div>
                 )}
               </li>
@@ -149,7 +149,7 @@ function DocumentView({ doc }: { doc: Document }) {
         {doc.finalHash && <p className="mt-3 flex items-center gap-2 break-all font-mono text-[11px] text-muted-foreground"><FileCheck2 className="h-3.5 w-3.5 shrink-0" />SHA-256 {doc.finalHash}</p>}
       </section>
 
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_300px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_300px]">
         <div className="min-w-0">
           <PdfPages url={doc.pdfUrl} overlay={(page) => doc.status === "Completed" ? null : (
             <>
@@ -166,12 +166,12 @@ function DocumentView({ doc }: { doc: Document }) {
           )} />
         </div>
         <aside>
-          <h2 className="mb-4 text-sm font-semibold">Audit history</h2>
+          <h2 className="mb-2 px-1 text-small font-semibold text-ink-muted">Audit history</h2>
           {audit.isLoading ? <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}</div> : audit.error ? <ErrorState error={audit.error} onRetry={() => audit.refetch()} /> : !audit.data?.length ? <p className="text-sm text-muted-foreground">No events recorded yet.</p> : (
-            <ol className="relative space-y-5 border-l pl-5">
+            <ol className="relative ml-1 space-y-3.5 border-l border-line pl-4">
               {audit.data.map((a) => (
                 <li key={a.id} className="relative" data-testid={`audit-${a.id}`}>
-                  <span className="absolute -left-[25px] top-1.5 h-2 w-2 rounded-full bg-primary ring-4 ring-background" />
+                  <span className="absolute -left-[20.5px] top-1.5 h-2 w-2 rounded-full bg-primary ring-4 ring-background" />
                   <div className="text-sm"><span className="font-medium">{a.actor}</span> <span className="text-muted-foreground">{a.action}</span></div>
                   {a.detail && <div className="text-xs text-muted-foreground">{a.detail}</div>}
                   <div className="font-mono text-[11px] text-muted-foreground" title={fmtDate(a.createdAt, "PPpp")}>{fmtAgo(a.createdAt)}</div>
@@ -179,7 +179,7 @@ function DocumentView({ doc }: { doc: Document }) {
               ))}
             </ol>
           )}
-          <h2 className="mb-4 mt-10 text-sm font-semibold">Email attempts</h2>
+          <h2 className="mb-1.5 mt-6 px-1 text-small font-semibold text-ink-muted">Email attempts</h2>
           <EmailEvents documentId={doc.id} limit={20} />
         </aside>
       </div>
