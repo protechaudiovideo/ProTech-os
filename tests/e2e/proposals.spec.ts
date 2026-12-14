@@ -469,15 +469,13 @@ test('FLD-033/FLD-034: preview of the saved proposal without the shell; agent in
   await expect(dlg.getByRole('button', { name: 'Copy instruction' })).toBeDisabled();
 });
 
-test('FLD-056: Proposal Studio links to the fictional example proposal, which creates no records', async ({ page }) => {
+test('FLD-056 removed (cut list A6): Proposal Studio has no example proposal', async ({ page }) => {
   await login(page, 'pm@e2e.test');
   await page.goto('/proposals/studio');
-  const revision = (await api(page, '/api/workspace')).body.revision;
-  await page.getByRole('link', { name: 'Example proposal' }).click();
-  await expect(page).toHaveURL(/\/proposals\/studio\/example$/);
-  await expect(page.getByRole('heading', { name: 'Example proposal', exact: true })).toBeVisible();
-  await expect(page.getByText('Example Client (fictional)').first()).toBeVisible();
-  expect((await api(page, '/api/workspace')).body.revision).toBe(revision);
+  await expect(page.getByRole('heading', { name: 'Proposal Studio' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Example proposal' })).toHaveCount(0);
+  await page.goto('/proposals/studio/example');
+  await expect(page.getByRole('heading', { name: 'Example proposal', exact: true })).toHaveCount(0);
 });
 
 test('FLD-060: agent connections: MCP address, tool list, and "Check agent API" with a real bot token', async ({ page }) => {

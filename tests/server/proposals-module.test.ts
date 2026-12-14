@@ -45,7 +45,10 @@ describe('Proposals module access', () => {
     expect(byAdmin.status).toBe(200);
 
     const state = await pm.get('/api/proposals/auth/state');
-    expect(state.body).toMatchObject({ authenticated: true, setupRequired: false, signupAllowed: false });
+    expect(state.body).toMatchObject({ authenticated: true });
+    // One workspace: no setup or sign-up state (cut list A6).
+    expect(state.body).not.toHaveProperty('setupRequired');
+    expect(state.body).not.toHaveProperty('signupAllowed');
   });
 
   it('D-01: admins manage labor rates; the team manages payment options and service plans', async () => {

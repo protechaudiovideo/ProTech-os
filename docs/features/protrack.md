@@ -18,9 +18,9 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 | `/` or `/landing` (logged out) | `client/src/pages/landing.tsx` | Login form (email, password). Link to register. |
 | `/register` (logged out) | `client/src/pages/register.tsx` | Sign-up form: first name, email, password, confirm password. |
 | `/` (logged in) | `client/src/pages/home.tsx` | Main dashboard. Sticky header: ProTrack logo, theme toggle, **Add Package**, sync button with "last email sync" time under it, user menu (Settings, Audit Logs for admins, Log out). Stats cards. Status tabs with counts: All (deployed), Pending, In Transit, Out for Delivery, Delivered, Exception, Processed, Canceled. Search box, carrier filter, label filter, grid/list toggle (desktop), select mode, CSV export. Package cards (grid) or rows (list). Bulk action bar. Dialogs: add package, process location, delete confirms. Package detail sheet. |
-| (sheet on `/`) | `client/src/components/package-detail.tsx` | Package detail: name, tracking number (copy, carrier link), carrier, status, progress tracker, estimated/actual delivery, P.O., delivery location, notes, labels, photos and camera, storage location and "Processed by", tracking history (toggle), delivery map, Cancel Order / Restore, mark picked up, process, delete. Full screen on phone. |
+| (sheet on `/`) | `client/src/components/package-detail.tsx` | Package detail: name, tracking number (copy, carrier link), carrier, status, progress tracker, estimated/actual delivery, P.O., delivery location, notes, labels, photos and camera, storage location and "Processed by", tracking history (toggle), delivery map (removed, cut list A4), Cancel Order / Restore, mark picked up, process, delete. Full screen on phone. |
 | `/photos` | `client/src/pages/unassigned-photos.tsx` | Photo gallery. Tabs: All (unassigned + photos already on packages) and Unlinked. Take/upload photos, assign to a package, delete, select many and bulk delete. |
-| `/settings` | `client/src/pages/settings.tsx` | Admins: Email Integration (Gmail), Amazon Orders (info card), Notifications (Slack toggles), Package Processing (photo requirement), User Management, MCP Integration. Everyone: Labels (list + manager). |
+| `/settings` | `client/src/pages/settings.tsx` | Admins: Email Integration (Gmail), Amazon Orders (info card; removed, cut list A4), Notifications (Slack toggles), Package Processing (photo requirement), User Management, MCP Integration. Everyone: Labels (list + manager). |
 | `/audit-logs` | `client/src/pages/audit-logs.tsx` | Admin only (others see a "not allowed" message). Activity log grouped by day (Today, Yesterday, date), filters: action group, user, start/end date, search; refresh button. |
 | any other path | `client/src/pages/not-found.tsx` | 404 page. |
 
@@ -62,7 +62,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 | Amazon.com cookie scraping | Legacy order sync (backend only) | — | Likely drop (see Open questions). |
 | Replit OIDC (`server/replitAuth.ts`) | Not used (dead file) | `ISSUER_URL`, `REPL_ID` | Drop. |
 | pdf-parse | Origin Acoustics invoice PDFs | — | Same library. |
-| Leaflet / OpenStreetMap tiles | Delivery map in package detail | — | Same. |
+| Leaflet / OpenStreetMap tiles | Delivery map in package detail | — | Removed with the map (cut list A4). |
 
 ## Features
 
@@ -212,6 +212,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-024 Package detail sheet
 - **What:** Shows all package fields, a 4-step progress stepper (Ordered → In Transit → Out for Delivery → Delivered; red on exception; compact bar on cards), tracking history (toggle), and an OpenStreetMap map of events that have coordinates (no carrier integration fills coordinates today, so it shows "No location data available").
+- **Status:** Changed (Ben, Dec 14 2026: cut list A4): the delivery map was removed; the rest of the sheet stays. Event coordinates are still stored and returned by the API and MCP tools.
 - **Why:** design_guidelines.md "Package Detail Modal", "Progress Tracker".
 - **Where:** `client/src/components/package-detail.tsx`, `client/src/components/progress-tracker.tsx`, `client/src/components/delivery-map.tsx`; `server/routes.ts:494` (`GET /api/packages/:id`), `:1202` (`GET /api/packages/:id/events`).
 - **Proof:** browser test opens detail and toggles history.
@@ -717,6 +718,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Proof:** role browser test.
 
 #### TRK-105 Amazon Orders card
+- **Status:** Removed (Ben, Dec 14 2026: cut list A4). An information card only; the Email Integration card above it already says whether Gmail is connected.
 - **What:** Information card: "Amazon orders are tracked via email notifications", shows whether Gmail is connected.
 - **Why:** replit.md "Amazon Order Tracking (Email-Based)".
 - **Where:** `client/src/components/amazon-connection-card.tsx`.
@@ -945,11 +947,12 @@ module tests refuse every request that is not to 127.0.0.1.
 | A-TRK-19 401 | Goes to the ProTech OS sign-in page. |
 | A-TRK-21 permissions | Mapped onto the ProTrack levels: edit may delete packages, labels and photos as the app's technicians could (a default for Ben); view cannot change anything. |
 | A-TRK-23 photo writes | Adding and removing a photo are single statements; linking a received photo is one locked transaction and is now audited ("Photo linked from received photos"). |
-| TRK-024 delivery map | Shown, as before, only when events have coordinates (no carrier gives them). Drawn as a plain plot with an "Open in OpenStreetMap" link instead of Leaflet tiles. |
+| TRK-024 delivery map | Removed (Ben, Dec 14 2026: cut list A4). It was shown only when events had coordinates, and no carrier gives them. |
+| TRK-105 Amazon Orders card | Removed (Ben, Dec 14 2026: cut list A4). Settings keeps Email Integration, Notifications, Package Processing and Labels. The unused `theme-toggle.tsx` copy was deleted too (cut list A9). |
 | TRK-108/109 external API | Only the Projects module calls it, over ProTrack's private 127.0.0.1 server with a per-process key (`server/protrack/projects-link.ts`); it is not reachable from outside. One joined label query instead of one per package. |
 | Projects ↔ ProTrack (PRJ-089–094) | Projects' package sync calls that private address instead of `protechtracker.replit.app` (`setTrackerEndpoint` in `server/projects/package-sync.ts`). The Projects "Track" button opens `/protrack`. Package sync stays off by default; switched on, opening a project, the truck button, `projects_sync_packages` and the new job `projects-package-sync` (every 30 minutes, the app's timer) all work. |
 | TRK-110–114 MCP | The one ProTech OS endpoint: tools `protrack_<name>` with the app's names, inputs, guards and redaction. ProTech OS bot tokens (`protrack:read` / `protrack:write`) replace ptmcp_ credentials; the app's admin-scope tools also need ProTrack manage. User-admin tools are dropped. Unknown extra arguments are dropped instead of refused. |
-| TRK-115/117 look | ProTech OS theme, fonts, light/dark switch and home-screen install. The app's header, cards, tabs, sheet and phone bottom bar are kept. The Slack and Amazon logos are drawn locally (no icon package). |
+| TRK-115/117 look | ProTech OS theme, fonts, light/dark switch and home-screen install. The app's header, cards, tabs, sheet and phone bottom bar are kept. The Slack and Google logos are drawn locally (no icon package). |
 
 ### Defaults for open questions (Ben did not answer)
 
@@ -1006,7 +1009,7 @@ copy) is never overwritten: the app's row is reported as a conflict.
 | TRK-021 Empty and loading states | not done: screenshot comparison (components unchanged) |
 | TRK-022 Phone bottom bar and gestures | browser (phone): dashboard… (long-press, bottom-bar Delete); photos are private… (bottom-bar Process); phone: the camera button slides out… |
 | TRK-023 Add a package | module: TRK-023; browser: a technician adds a package… |
-| TRK-024 Detail sheet | browser: a technician adds a package… (detail, first event; no map without coordinates) |
+| TRK-024 Detail sheet (changed: no map, cut list A4) | browser: a technician adds a package… (detail, first event; no delivery map) |
 | TRK-025 Rename and lock | module: TRK-025…030; TRK-063/086/089 (hand-edited name kept by a scan) |
 | TRK-026 Edit tracking number | module: TRK-025…030 |
 | TRK-027 Edit P.O. | module: TRK-025…030; the private lookup … filters by P.O. |
@@ -1087,7 +1090,7 @@ copy) is never overwritten: the app's row is reported as a conflict.
 | TRK-102 Notification switches | module: notifications…; browser: settings and the activity log by role |
 | TRK-103 Web push (changed: ProTech OS push) | module: routes are gone (push routes 404); `tests/server/platform.test.ts` (notifications and push) |
 | TRK-104 Settings by role | browser: settings and the activity log by role |
-| TRK-105 Amazon Orders card | browser: settings and the activity log by role |
+| TRK-105 Amazon Orders card (removed: cut list A4) | browser: settings and the activity log by role (no Amazon Orders card) |
 | TRK-106 Amazon cookie sync (dropped) | module: routes are gone |
 | TRK-107 Audit log | module: admins filter…; browser: settings and the activity log by role |
 | TRK-108 Lookup by P.O. (changed: private) | module: the private lookup answers only with the per-process key…; a Projects item picks up a ProTrack package's status in-process… |

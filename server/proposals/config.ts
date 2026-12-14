@@ -24,8 +24,6 @@ const envSchema = z.object({
   POSTGRES_URL: z.string().optional(),
   DATABASE_PATH: z.string().default('./data/pglite'),
   ASSET_STORAGE_DIR: z.string().default('./data/assets'),
-  SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
-  ALLOW_SIGNUP: boolish,
   TRUST_PROXY: boolish,
   BUSINESS_TIMEZONE: z.string().default('America/New_York'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
@@ -58,8 +56,6 @@ export interface AppConfig {
   /** PGlite data directory (local development) or ':memory:' (tests). */
   databasePath: string;
   assetDir: string;
-  sessionTtlDays: number;
-  allowSignup: boolean;
   trustProxy: boolean;
   timeZone: string;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
@@ -124,8 +120,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     databaseUrl: (e.DATABASE_URL || e.POSTGRES_URL || '').trim() || undefined,
     databasePath: e.DATABASE_PATH,
     assetDir: e.ASSET_STORAGE_DIR,
-    sessionTtlDays: e.SESSION_TTL_DAYS,
-    allowSignup: e.ALLOW_SIGNUP,
     trustProxy: e.TRUST_PROXY || !!env.VERCEL,
     timeZone: e.BUSINESS_TIMEZONE,
     logLevel: e.LOG_LEVEL,

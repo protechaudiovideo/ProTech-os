@@ -69,7 +69,7 @@ const option = z.object({
   value: short, sortOrder: z.number().int().min(0).max(10000).optional(),
   isActive: z.boolean().optional(), color: z.string().max(50).nullable().optional(),
 }).strict();
-type Definition = { name: string; method: string; path: string; scope: "read" | "write" | "settings" | "delete"; body: z.ZodObject<z.ZodRawShape>; confirm?: boolean; upload?: "document" | "manual" | "csv" | "excel"; binary?: boolean };
+type Definition = { name: string; method: string; path: string; scope: "read" | "write" | "settings" | "delete"; body: z.ZodObject<z.ZodRawShape>; confirm?: boolean; upload?: "document" | "manual"; binary?: boolean };
 const definitions: Definition[] = [];
 function tool(name: string, method: string, path: string, scope: Definition["scope"], body = empty, confirm = false, files: Pick<Definition, "upload" | "binary"> = {}) {
   definitions.push({ name, method, path, scope, body, confirm: confirm || method === "DELETE", ...files });
@@ -145,8 +145,7 @@ tool("upload_manual", "POST", "/api/manuals/upload", "write", z.object({ name: s
 tool("download_manual", "GET", "/api/manuals/:id/file", "read", empty, false, { binary: true });
 tool("download_manual_zip", "GET", "/api/manuals/download-zip", "read", empty, false, { binary: true });
 tool("migrate_manuals_to_cloud", "POST", "/api/manuals/migrate-to-cloud", "settings", empty, true);
-tool("import_csv", "POST", "/api/import/csv", "write", z.object({ projectName: short.optional() }).strict(), true, { upload: "csv" });
-tool("import_excel", "POST", "/api/import/excel", "write", empty, true, { upload: "excel" });
+// import_csv and import_excel went with the CSV / Excel job import (cut list A10).
 tool("export_project_csv", "GET", "/api/projects/:id/export/csv", "read", empty, false, { binary: true });
 tool("export_project_excel", "GET", "/api/projects/:id/export/excel", "read", empty, false, { binary: true });
 tool("list_admin_audit", "GET", "/api/admin/audit", "settings");
@@ -235,7 +234,7 @@ export function registerProjectsTools(getApp: () => Promise<Express>) {
       name: `projects_${def.name}`,
       module: "projects",
       access: def.method === "GET" ? "read" : "write",
-      description: `${def.name.replace(/_/g, " ")}. Requires projects:${def.method === "GET" ? "read" : "write"}. Existing role checks and feature gates apply.${def.confirm ? " Explicit confirmation required; may overwrite or delete data." : ""}${def.upload ? " Supply fileName and canonical base64 data in file; maximum 5 MiB. Imports are limited to 1000 rows and 100 columns." : ""}${def.binary ? " Returns base64 content with MIME type and byteLength, maximum 5 MiB." : ""}${PROJECT_DETAIL_TOOLS.includes(def.name) ? " Result includes contact details and WiFi Details (wifiCurrentName, wifiCurrentPassword, wifiChangeRequested, wifiNewName, wifiNewPassword)." : def.name === "list_projects" ? " WiFi names and passwords are never listed; only wifiChangeRequested." : ""}`,
+      description: `${def.name.replace(/_/g, " ")}. Requires projects:${def.method === "GET" ? "read" : "write"}. Existing role checks and feature gates apply.${def.confirm ? " Explicit confirmation required; may overwrite or delete data." : ""}${def.upload ? " Supply fileName and canonical base64 data in file; maximum 5 MiB." : ""}${def.binary ? " Returns base64 content with MIME type and byteLength, maximum 5 MiB." : ""}${PROJECT_DETAIL_TOOLS.includes(def.name) ? " Result includes contact details and WiFi Details (wifiCurrentName, wifiCurrentPassword, wifiChangeRequested, wifiNewName, wifiNewPassword)." : def.name === "list_projects" ? " WiFi names and passwords are never listed; only wifiChangeRequested." : ""}`,
       input: shape,
       async handler(raw, { principal }: { principal: Principal }) {
         // Strict validation avoids accidental unrecognized arguments.

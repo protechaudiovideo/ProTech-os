@@ -1,6 +1,7 @@
-// Mission Control in the browser (docs/features/mission-control.md): the inbox on a phone (one column) and on a
-// desktop / TV (paged grid), one-tap and typed answers, sync, the in-app states, TV paging, device links for a wall
-// screen (D-30b) and role access. GrokBot is played by a ProTech OS bot token pushing through the API (D-30c).
+// Mission Control in the browser (docs/features/mission-control.md): the TV dashboard on a phone-sized screen (one
+// column) and on a desktop / TV (paged grid), one-tap and typed answers, sync, the in-app states, TV paging, device
+// links for a wall screen (D-30b) and role access. The dashboard is only on a device screen: its copy inside the
+// ProTech OS shell was removed (cut list A5, Ben Dec 14 2026), so each test signs the page in as a screen. GrokBot is played by a ProTech OS bot token pushing through the API (D-30c).
 // Nothing reaches Grok: OUTBOUND_ENABLED is off on the e2e server, so answers are held; the "sent", "failed" and
 // rate-limit states are shown by answering the page's requests in the test (fixtures replace the app's
 // /dev-preview/tv page, open question 7).
@@ -41,7 +42,20 @@ async function grokPush(request: APIRequestContext, token: string, path: string,
 
 const card = (page: Page, id: string) => page.getByTestId(`card-question-${id}`);
 
-test('the inbox: tasks, questions by client, one-tap, "I have a question" and typed answers, older questions', async ({ page }, info) => {
+/**
+ * Makes this browser a Mission Control screen (D-30b): the signed-in admin adds a screen and the page opens its link,
+ * which signs the admin out of this browser. Returns once the TV dashboard is open.
+ */
+async function becomeScreen(page: Page, name: string) {
+  const res = await page.request.post('/api/missioncontrol/devices', { data: { name }, headers: { Origin: new URL(page.url()).origin } });
+  expect(res.status(), await res.text()).toBe(201);
+  await page.goto((await res.json()).url);
+  await page.getByTestId('button-use-screen').click();
+  await expect(page).toHaveURL(/\/mission-control$/);
+  await expect(page.getByTestId('sidebar')).toHaveCount(0); // no ProTech OS shell
+}
+
+test('the screen: tasks, questions by client, one-tap, "I have a question" and typed answers, older questions', async ({ page }, info) => {
   const phone = info.project.name === 'phone';
   const p = info.project.name; // answered ids are permanent, so each project uses its own
   await login(page, 'admin@e2e.test');
@@ -67,12 +81,10 @@ test('the inbox: tasks, questions by client, one-tap, "I have a question" and ty
     older: [{ question_id: `${p}-old`, client: 'Old Client', name: 'Invoice', q: 'Ready to send?', opts: ['Send it'] }],
   });
 
-  await page.getByTestId('card-module-missioncontrol').click();
-  await expect(page).toHaveURL(/\/mission-control$/);
+  await becomeScreen(page, `${p} screen`);
   const mc = page.getByTestId('mission-control');
-  // Inside the shell the inbox takes the shell's look; the ProTech wordmark is only on the TV screen (plan 5.11).
-  await expect(mc.getByTestId('text-wordmark')).toHaveCount(0);
-  await expect(mc.getByRole('heading', { name: 'Mission Control / Ada' })).toBeVisible();
+  await expect(mc.getByTestId('text-wordmark')).toBeVisible();
+  await expect(mc.getByRole('heading', { name: `Mission Control / ${p} screen` })).toBeVisible();
   await expect(page.getByTestId('text-last-push')).toContainText('Last update from Grok: ');
   await expect(page.getByTestId('text-clock')).toBeVisible();
   // Sending is off in ProTech OS (plan §1), and the page says so.
@@ -164,7 +176,7 @@ test('card and header states: sent, already answered, closed by Grok, failed and
     open: [{ client: 'Acme', qs: ['a', 'b', 'c', 'd'].map((x) => ({ question_id: `${p}-${x}`, name: `Question ${x}`, q: `Text ${x}?`, opts: ['Yes', 'No'] })) }],
     older: [],
   });
-  await page.goto('/mission-control');
+  await becomeScreen(page, `${p} screen`);
   const replies: Array<{ status: number; body: object }> = [];
   await page.route('**/api/missioncontrol/answer', async (route) => {
     const next = replies.shift() ?? { status: 200, body: { ok: true } };
@@ -217,8 +229,9 @@ test('card and header states: sent, already answered, closed by Grok, failed and
   await expect(page.getByTestId('status-sync')).toContainText(/Sync request saved at .*, it goes to Grok when sending is switched on|Sync already requested at/);
 });
 
-test('in-app states: loading errors, signed out, not allowed, and a crash fallback', async ({ page }) => {
+test('in-app states: loading errors, signed out, not allowed, and a crash fallback', async ({ page }, info) => {
   await login(page, 'admin@e2e.test');
+  await becomeScreen(page, `${info.project.name} states screen`);
   let reply: { status: number; body: unknown } = { status: 500, body: { error: 'x' } };
   await page.route('**/api/missioncontrol/questions', (route) => route.fulfill({ status: reply.status, json: reply.body }));
   await page.goto('/mission-control');
@@ -231,15 +244,17 @@ test('in-app states: loading errors, signed out, not allowed, and a crash fallba
   reply = { status: 401, body: { error: 'Please sign in.' } };
   await page.reload();
   await expect(page.getByText('Sign in to continue')).toBeVisible();
+  // "Sign in" goes to the ProTech OS login, which sends a screen that is still signed in back to Mission Control.
+  const toLogin = page.waitForRequest((r) => r.isNavigationRequest() && new URL(r.url()).pathname === '/login');
   await page.getByTestId('button-login').click();
-  await expect(page).toHaveURL(/\/(login)?$/);
+  await toLogin;
 
   // MC-047: a crash shows the fallback, not a blank page.
   await page.goto('/mission-control');
   reply = { status: 200, body: { open: [{ client: 'Broken', qs: null }], older: [], last_push_at: null, delivery: { outbound: false, held: 0 } } };
   await page.reload();
   await expect(page.getByTestId('mc-error-fallback')).toContainText('Something went wrong');
-  await expect(page.getByTestId('button-sidebar-toggle')).toBeVisible(); // the rest of ProTech OS keeps running
+  await expect(page.getByTestId('button-error-retry')).toBeVisible();
 });
 
 test('TV layout: whole-card pages, page buttons and the 20-second auto-advance that pauses on hover', async ({ page }, info) => {
@@ -254,7 +269,7 @@ test('TV layout: whole-card pages, page buttons and the 20-second auto-advance t
     ],
     older: [],
   });
-  await page.goto('/mission-control');
+  await becomeScreen(page, 'TV layout screen');
   await expect(page.getByTestId('questions-grid')).toBeVisible();
   // MC-042: 2 columns at 1280 wide; pages of whole cards.
   const indicator = page.getByTestId('text-page-indicator');
@@ -288,8 +303,13 @@ test('TV layout: whole-card pages, page buttons and the 20-second auto-advance t
 test('a TV gets a device link: Mission Control only, listed with last use, revoked at once (D-30b)', async ({ page, browser }, info) => {
   const name = `${info.project.name} wall TV`;
   await login(page, 'admin@e2e.test');
-  await page.goto('/mission-control');
-  await page.getByTestId('link-mc-settings').click();
+  // In the shell Mission Control is the Screens page (its in-shell inbox was removed, cut list A5).
+  await page.getByTestId('card-module-missioncontrol').click();
+  await expect(page).toHaveURL(/\/mission-control$/);
+  await expect(page.getByTestId('text-page-title')).toHaveText('Screens');
+  await expect(page.getByTestId('mission-control')).toHaveCount(0);
+  await expect(page.getByTestId('link-mc-inbox')).toHaveCount(0);
+  await page.goto('/mission-control/settings');
   await expect(page.getByTestId('text-page-title')).toHaveText('Screens');
   await page.getByTestId('button-new-device').click();
   await page.getByTestId('input-device-name').fill(name);

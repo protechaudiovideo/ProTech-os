@@ -6,7 +6,6 @@ import { EmptyState } from './components/ui';
 const Overview = lazy(() => import('./pages/overview/Overview'));
 const Studio = lazy(() => import('./pages/studio/Studio'));
 const TranscriptDetail = lazy(() => import('./pages/studio/TranscriptDetail'));
-const ExampleProposal = lazy(() => import('./pages/studio/ExampleProposal'));
 const Opportunities = lazy(() => import('./pages/opportunities/Opportunities'));
 const QuotesDirectory = lazy(() => import('./pages/quotes/QuotesDirectory'));
 const QuoteEditor = lazy(() => import('./pages/quotes/QuoteEditor'));
@@ -33,7 +32,7 @@ function NotFound() {
 }
 
 // Fieldline's routes, under /proposals in ProTech OS (see ProposalsApp). Its own /login and /setup pages are
-// replaced by ProTech OS sign-in (D-07).
+// replaced by ProTech OS sign-in (D-07); the fictional example proposal (/studio/example) was removed (cut list A6).
 export const routes: RouteObject[] = [
   {
     element: <RequireAuth />,
@@ -49,7 +48,6 @@ export const routes: RouteObject[] = [
           { path: '/dashboard', element: <Navigate to="/overview" replace /> },
           { path: '/studio', element: <Studio /> },
           { path: '/assistant', element: <Navigate to="/studio" replace /> },
-          { path: '/studio/example', element: <ExampleProposal /> },
           { path: '/studio/:transcriptId', element: <TranscriptDetail /> },
           { path: '/consultations', element: <Consultations /> },
           { path: '/consultations/:consultationId', element: <ConsultationDetail /> },

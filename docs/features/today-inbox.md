@@ -29,7 +29,7 @@ Wired already: Mission Control questions (TOD-020), Fireflies action items (TOD-
 | Sidebar | `client/src/shell/AppShell.tsx` | "Today" (was "Home"); "Inbox" with the waiting count for people with Mission Control access. |
 | Header search | same (`GlobalSearch`) | Results grouped by kind (Customers, Jobs, Proposals, Packages, Inventory, Racks, Sign documents, Intakes). Arrow keys move, Enter opens, Escape closes, "/" focuses the box. |
 | `/notifications` | `client/src/pages/main.tsx` (`PreferencesCard`) | New "What to tell me" card: per kind of notice, "In the app" and "Phone" switches. Only kinds for modules the person can open. |
-| Mission Control TV | `client/src/pages/missioncontrol/*` (unchanged) | Shows Grok's questions plus the other open inbox questions and action items; answering on the TV answers the inbox item. |
+| Mission Control TV | `client/src/pages/missioncontrol/*` | Shows Grok's questions plus the other open inbox questions and action items; answering on the TV answers the inbox item. Mission Control's own copy of the inbox inside the shell was removed (Ben, Dec 14 2026: cut list A5), so in the app the Inbox is the one place to answer. |
 
 ## Today cards (who sees what)
 

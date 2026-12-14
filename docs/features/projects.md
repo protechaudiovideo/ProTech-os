@@ -66,10 +66,10 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 | PostgreSQL | All data, sessions | `DATABASE_URL` | Neon Postgres (module schema) |
 | Express sessions | Login sessions | `SESSION_SECRET` | ProTech OS login |
 | D-Tools Cloud API | Project list/detail, change orders, product library | `DTOOLS_API_KEY` (+ Basic auth header hardcoded on Replit; `DTOOLS_BASIC_AUTH` on GitHub) | D-Tools import (read-only), same API |
-| ProTech Package Tracker (ProTrack) | Package status → item status | `PACKAGE_TRACKER_API_KEY` (URL hardcoded `protechtracker.replit.app`) | In-process call to the ProTrack module |
+| ProTech Package Tracker (ProTrack) | Package status → item status | `PACKAGE_TRACKER_API_KEY` (URL hardcoded `protechtracker.replit.app`) | In-process call to the ProTrack module; the fallback to the Replit address was removed (cut list A9) |
 | ProTech Inventory | Deduct/revert outbox; reserved-notes read | `INVENTORY_BASE_URL`, `INVENTORY_API_KEY`, `REPLIT_DEPLOYMENT` (default URL `protechinventory.replit.app`) | In-process call to the Inventory module |
 | Google Calendar (Replit connector `google-calendar`) | Client address/phone/email lookup | Replit connectors SDK (no env var in code) | The one admin Google Calendar connection in Admin → Integrations (D-44) |
-| OpenAI via Replit AI Integrations | Technician checklist (gpt-4o), AI manual matching (gpt-4o) | `AI_INTEGRATIONS_OPENAI_API_KEY`, `AI_INTEGRATIONS_OPENAI_BASE_URL` | OpenAI key in Vercel |
+| OpenAI via Replit AI Integrations | Technician checklist, AI manual matching | `AI_INTEGRATIONS_OPENAI_API_KEY`, `AI_INTEGRATIONS_OPENAI_BASE_URL` | Claude, with the same key as Consultations (`ANTHROPIC_API_KEY` or the one pasted on Admin → Integrations) (cut list A11) |
 | Replit Object Storage (GCS via sidecar) | Project documents, manuals | `PRIVATE_OBJECT_DIR` (`PUBLIC_OBJECT_SEARCH_PATHS` only in unused boilerplate) | Vercel Blob (private) |
 | Local disk `uploads/manuals` | Legacy manual files, multer temp files | — | Vercel Blob; temp files in memory |
 | In-process timers | Package sweep 30 min, Inventory worker 1 min, D-Tools wake 5 min | `DTOOLS_AUTO_IMPORT_DEV`, `NODE_ENV` | Vercel Schedules |
@@ -216,6 +216,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 - **Proof:** Server test with a fake calendar; see audit A-PRJ-08 (overwrite).
 
 #### PRJ-023 Calendar lookup after CSV import
+- **Status:** Removed (Ben, Dec 14 2026: cut list A10). It ran only inside the CSV import, which is gone.
 - **What:** Each project created by a CSV import gets a background calendar lookup that only fills empty address/phone/email.
 - **Why:** replit.md "Auto-Sync".
 - **Where:** `routes.ts:74` (`syncProjectClientInfoFromCalendar`), `:1920`.
@@ -256,10 +257,11 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 ### Technician checklist
 
 #### PRJ-029 AI-generated technician checklist
-- **What:** From the scope, gpt-4o produces sections (title, why, tasks). Unsupported facts are forbidden; inferred reasons are prefixed "Inferred:". Output is validated (≤30 sections, ≤30 tasks).
+- **Status:** Changed (Ben, Dec 14 2026: cut list A11): Claude instead of OpenAI (`server/projects/claude.ts`), same inputs, output and validation.
+- **What:** From the scope, the AI produces sections (title, why, tasks). Unsupported facts are forbidden; inferred reasons are prefixed "Inferred:". Output is validated (≤30 sections, ≤30 tasks).
 - **Why:** `server/technician-checklist.ts` header comments; Notion "SOP: Projects App Equipment Status → Technician checklists".
 - **Where:** `server/technician-checklist.ts:45` (`generateTechnicianChecklist`), `routes.ts:582` (`POST …/technician-checklist/generate`).
-- **Proof:** Server test with fake OpenAI.
+- **Proof:** Server test with a fake Claude client.
 
 #### PRJ-030 Lazy one-time generation and reservation
 - **What:** Opening the section on a project with scope and no checklist generates once; a pending row with a 10-minute lease prevents duplicate runs; a failed row is not retried automatically; Regenerate asks for confirmation and sends `force`.
@@ -484,42 +486,49 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 ### Imports and exports
 
 #### PRJ-066 Import dialog (CSV or Excel)
+- **Status:** Removed (Ben, Dec 14 2026: cut list A10). An accepted proposal now creates the job (`server/proposals/os/handoff.ts`); Jobs has no Import button.
 - **What:** Dashboard Import: drag/drop or browse one .xlsx/.xls/.csv (≤10 MB); shows created projects with item counts and skipped CSV rows with row numbers.
 - **Why:** Notion SOP Setup §2 ("Import → Import Data → select CSV → Import → Done").
 - **Where:** `components/import-dialog.tsx`.
 - **Proof:** Browser test.
 
 #### PRJ-067 CSV import (D-Tools export)
+- **Status:** Removed (Ben, Dec 14 2026: cut list A10). `POST /api/import/csv` and `server/projects/csv-import.ts` are gone, with the MCP tool `projects_import_csv`.
 - **What:** Admin/Manager. Headers auto-mapped (location/room, system/group, item name, brand + model → name, part number/SKU, quantity, cost/MSRP, supplier → who supplies, vendor, dates, etc.). A "project name" column splits into several projects, else the file name is used. Rows with no name/brand/model are skipped with their source row number (multi-line cells handled). Always creates new projects (never merges).
 - **Why:** Notion SOP Setup §2 (native D-Tools CSV import is the baseline); SOP warns top-level Import can create a duplicate.
 - **Where:** `routes.ts:1749` (`POST /api/import/csv`), `:1504` column map, `server/csv-import.ts`.
 - **Proof:** `server/csv-import.test.ts`; same-data import comparison.
 
 #### PRJ-068 CSV import system renames and new systems
+- **Status:** Removed (Ben, Dec 14 2026: cut list A10), with the CSV import.
 - **What:** System "Entertainment" → "Audio & Video", "Extra Parts & Materials" → "Sundries" (also when it is the item name); unknown systems are added to the dropdown.
 - **Why:** replit.md "System Mapping".
 - **Where:** `routes.ts:1802`–`1838`, `:1887`.
 - **Proof:** Server test.
 
 #### PRJ-069 CSV client-supplied rows
+- **Status:** Removed (Ben, Dec 14 2026: cut list A10), with the CSV import.
 - **What:** A "client supplied"/"client" column of "yes" sets status Client Supplied and staging "Yes".
 - **Why:** Inferred.
 - **Where:** `routes.ts:1892`–`1897`.
 - **Proof:** Server test. (Differs from D-Tools import, which sets staging N/A; see audit.)
 
 #### PRJ-070 Excel import (legacy workbook)
+- **Status:** Removed (Ben, Dec 14 2026: cut list A10). The Excel job import (`POST /api/import/excel`, MCP tool `projects_import_excel`) went with the CSV one: both made new jobs from a spreadsheet through the same Import dialog. Excel and CSV exports stay.
 - **What:** Admin/Manager. Each sheet (except names containing "template") becomes a project; same header mapping; Excel date serials converted; rows without names skipped; brand + model builds the name.
 - **Why:** replit.md overview (replaces Excel); attached workbook `All_Jobs_Materials_Checklist`.
 - **Where:** `routes.ts:1575` (`POST /api/import/excel`).
 - **Proof:** Same-data import of the original workbook.
 
 #### PRJ-071 Unknown pickup values blanked on import
+- **Status:** Removed (Ben, Dec 14 2026: cut list A10). Only the CSV and Excel imports used it; `sanitizeImportedPickups` is gone. Typed and D-Tools-imported items keep their pickup rules.
 - **What:** Imports clear unknown pickup values and log project/row/value; they never fail on them.
 - **Why:** replit.md "Pickup locations".
 - **Where:** `shared/pickup-locations.ts` `sanitizeImportedPickups`, `routes.ts:1717`, `:1900`.
 - **Proof:** `server/mcp.integration.test.ts` import pickup case.
 
 #### PRJ-072 Manual auto-match after import
+- **Status:** Changed (Ben, Dec 14 2026: cut list A10): after a D-Tools import only; the CSV and Excel imports are gone.
 - **What:** After Excel, CSV or D-Tools import, items are matched to manuals in the background.
 - **Why:** replit.md "Auto-Matching".
 - **Where:** `routes.ts:1728`, `:1908`; `dtools-import.ts:747`.
@@ -738,10 +747,11 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 - **Proof:** Browser test.
 
 #### PRJ-107 AI manual identification and rename
-- **What:** For selected manuals (and right after upload), reads up to 3,000 characters of PDF text, sends it with the D-Tools product list to gpt-4o, renames the manual to the exact D-Tools item name or a "Brand Model" name (multi-size manuals get a family name), then re-runs matching across all projects.
+- **What:** For selected manuals (and right after upload), reads up to 3,000 characters of PDF text, sends it with the D-Tools product list to the AI, renames the manual to the exact D-Tools item name or a "Brand Model" name (multi-size manuals get a family name), then re-runs matching across all projects.
 - **Why:** replit.md "AI Matching".
 - **Where:** `routes.ts:2608`–`2761`.
-- **Proof:** Server test with fake OpenAI.
+- **Status:** Changed (Ben, Dec 14 2026: cut list A11): Claude instead of OpenAI, same request and answer; without a Claude key it fails as before.
+- **Proof:** Server test with a fake Claude client.
 
 #### PRJ-108 Legacy local manuals move to cloud
 - **What:** At startup, manuals stored under `/uploads/` are uploaded to object storage (or their URL repointed if already there); admin can also run "migrate to cloud".
@@ -861,7 +871,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 ## MCP tools
 
-All tools are registered in `server/mcp-tools.ts` (route tools lines 74–153, info tools 219–233). Server name `protech-projects`. 76 tools.
+All tools are registered in `server/mcp-tools.ts` (route tools lines 74–153, info tools 219–233). Server name `protech-projects`. 76 tools; 74 in ProTech OS since `import_csv` and `import_excel` were removed (cut list A10).
 
 | Tool | Scope (R/W) | What it does | Route |
 | --- | --- | --- | --- |
@@ -932,8 +942,8 @@ All tools are registered in `server/mcp-tools.ts` (route tools lines 74–153, i
 | list_dtools_import_history | read | Run history | GET /api/admin/dtools/import/history |
 | set_dtools_import_settings | settings (confirm) | Pause/resume auto import | PATCH /api/admin/dtools/import/settings |
 | run_dtools_import | write (confirm) | Sync now | POST /api/admin/dtools/import/run |
-| import_csv | write (confirm) | CSV import (base64) | POST /api/import/csv |
-| import_excel | write (confirm) | Excel import (base64) | POST /api/import/excel |
+| import_csv | Removed (Ben, Dec 14 2026: cut list A10) | CSV import (base64) | POST /api/import/csv (gone) |
+| import_excel | Removed (Ben, Dec 14 2026: cut list A10) | Excel import (base64) | POST /api/import/excel (gone) |
 | export_project_csv | read | CSV as base64 | GET /api/projects/:id/export/csv |
 | export_project_excel | read | Excel as base64 | GET /api/projects/:id/export/excel |
 | list_admin_users | settings | id/role/status only | GET /api/admin/users |
@@ -971,7 +981,9 @@ Not exposed by MCP: login/logout/register/change password, MCP credential manage
 | Replit object storage | ProTech OS private storage under `projects/` (`server/projects/replit_integrations/object_storage.ts`). |
 | In-process timers (D-Tools scheduler, package sweep, inventory worker) | D-Tools import: hourly ProTech OS job `projects-dtools-import` (reads D-Tools; 12-hour interval kept). Inventory deductions and reserved notes: delivered to the Inventory module inside ProTech OS by the job `projects-inventory-sync` every minute (`server/inventory/projects-link.ts`). Package sync: the 30-minute sweep is the job `projects-package-sync`, and every sync reads the ProTrack module's private 127.0.0.1 address (`server/protrack/projects-link.ts`); it stays off by default (Settings → Features → Package sync). The item drawer's Track button opens `/protrack`. No calls to the live Replit apps. |
 | Google Calendar through the Replit connector | Reads the one Google Calendar connected in Admin → Integrations (D-44; integrations.md INTG-045..INTG-054) through the shared calendar service: a name search (`q`) over the calendars ticked there (the app searched only its primary calendar). Not connected: 503 "Google Calendar is not connected. An admin connects it in Admin → Integrations." The Projects Settings "Calendar sync" switch says it uses that calendar, with a link. |
-| Sidebar layout, theme toggle | Section tabs inside the ProTech OS shell; ProTech OS theme. |
+| CSV and Excel job import (PRJ-066–071, PRJ-023) | Removed (Ben, Dec 14 2026: cut list A10): an accepted proposal creates the job (`server/proposals/os/handoff.ts`). |
+| OpenAI for the technician checklist and manual identification (PRJ-029–032, PRJ-107) | Claude (cut list A11): `server/projects/claude.ts`, the official Anthropic SDK, the same key and model setting as Consultations, structured JSON answers checked before use. |
+| Sidebar layout, theme toggle | Section tabs inside the ProTech OS shell; ProTech OS theme. The never-used copy of the sidebar component was deleted (cut list A9). |
 | Request logger with WiFi redaction | Not carried over; the bridge never logs response bodies. |
 
 **Tests.** The app's unit tests and its six integration suites (D-Tools import, feature settings, inventory deductions, package sync, MCP tools), all under vitest in `tests/server/projects/`, run on every push. Its MCP checks now go through the `projects_*` tools; the old credential store, transport and user-admin checks were dropped (listed in each file's header). Module tests: `tests/server/projects-module.test.ts`. Browser: `tests/e2e/projects.spec.ts`.
@@ -980,7 +992,7 @@ Not exposed by MCP: login/logout/register/change password, MCP credential manage
 
 ### Feature → test map
 
-Server tests: `tests/server/projects-features.test.ts` ("features", written for this map), `tests/server/projects-module.test.ts` ("module") and the app's ported tests in `tests/server/projects/` (named by file, e.g. "mcp-integration" for `mcp-integration.test.ts`). ProTech OS platform tests: `tests/server/auth.test.ts` ("auth"), `tests/server/platform.test.ts` ("platform"), `tests/server/inventory-module.test.ts` ("inventory-module"). Browser tests: `tests/e2e/projects.spec.ts` ("browser", desktop and phone unless noted) and `tests/e2e/shell.spec.ts` ("shell browser"). The feature tests never reach an outside host: `fetch` is replaced for the file and answers only D-Tools fixtures, a fake OpenAI host and the Inventory module's private 127.0.0.1 receiver. The map found five bugs: three from the move into ProTech OS, now fixed ("Fixed bug" below), and two that are also in the Replit app, fixed after Ben's go-ahead ("Bug also in the Replit app, fixed on Ben's go-ahead (Dec 9)"). Not done: the same-data comparisons on copied production data (PRJ-009, 052, 067, 070, 073, 105, 109) and the screenshot comparisons (PRJ-038, 046).
+Server tests: `tests/server/projects-features.test.ts` ("features", written for this map), `tests/server/projects-module.test.ts` ("module") and the app's ported tests in `tests/server/projects/` (named by file, e.g. "mcp-integration" for `mcp-integration.test.ts`). ProTech OS platform tests: `tests/server/auth.test.ts` ("auth"), `tests/server/platform.test.ts` ("platform"), `tests/server/inventory-module.test.ts` ("inventory-module"). Browser tests: `tests/e2e/projects.spec.ts` ("browser", desktop and phone unless noted) and `tests/e2e/shell.spec.ts` ("shell browser"). The feature tests never reach an outside host: `fetch` is replaced for the file and answers only D-Tools fixtures and the Inventory module's private 127.0.0.1 receiver; Claude is a fake client (`setProjectsClaude`). The map found five bugs: three from the move into ProTech OS, now fixed ("Fixed bug" below), and two that are also in the Replit app, fixed after Ben's go-ahead ("Bug also in the Replit app, fixed on Ben's go-ahead (Dec 9)"). Not done: the same-data comparisons on copied production data (PRJ-009, 052, 067, 070, 073, 105, 109) and the screenshot comparisons (PRJ-038, 046).
 
 | Feature | Test |
 | --- | --- |
@@ -1006,13 +1018,13 @@ Server tests: `tests/server/projects-features.test.ts` ("features", written for 
 | PRJ-020 WiFi Details card | project-wifi: visibility rule…; REST create/PATCH persist WiFi fields…; browser: PRJ-014/018/019/020 … masked WiFi |
 | PRJ-021 WiFi passwords stay in single reads (changed: no request logger; the bridge logs no bodies) | project-wifi: list mapping and MCP list exclude passwords…; dev request-log redaction… (checks the bridge logs no bodies); CSV and Excel exports contain no WiFi fields |
 | PRJ-022 Client info from Google Calendar (changed: the Admin → Integrations calendar) | features: PRJ-022 not connected: never calls Google, changes no contact field and records no check. Fixed bug: says "no match found" instead of "not connected"; calendar-connection.test.ts "Projects: Get Client Info from Calendar searches the connected calendars" |
-| PRJ-023 Calendar lookup after CSV import (changed: not connected) | features: PRJ-023 a CSV import still succeeds and leaves contact fields empty (no calendar lookup reaches Google) |
+| PRJ-023 Calendar lookup after CSV import (removed: cut list A10) | features: PRJ-066..070 removed: the CSV and Excel job imports are gone and create no job |
 | PRJ-024 Formatted scope display | scripts: scope blocks |
 | PRJ-025 Edit scope on non-D-Tools projects | dtools-scope: PATCH blocks a changed scope on D-Tools projects but allows… (plain project); mcp: … D-Tools scope lock |
 | PRJ-026 D-Tools scope lock | dtools-scope: PATCH blocks a changed scope on D-Tools projects…; mcp: … D-Tools scope lock |
 | PRJ-027 Refresh scope from D-Tools | dtools-scope: refresh writes only scopeOfWork…; refresh with an empty D-Tools scope…; refresh on an unlinked project returns 400…; features: PRJ-008 … scope refreshes are audited (real route and storage) |
 | PRJ-028 Deterministic scope formatter | dtools-scope: formatDToolsScope … (4 tests); format-scope is deterministic and makes no AI call; scope-formatting (3 tests); features: PRJ-028 (switch) … featureDisabled when scope formatting is off |
-| PRJ-029 AI technician checklist | features: PRJ-029 gpt-4o turns the scope into validated sections; inferred reasons are prefixed "Inferred:"; invalid output is refused |
+| PRJ-029 AI technician checklist (changed: Claude, cut list A11) | claude: sends one streamed structured-output request…; without a Claude key nothing is sent; features: PRJ-029 Claude turns the scope into validated sections; inferred reasons are prefixed "Inferred:"; invalid output is refused |
 | PRJ-030 Lazy one-time generation | features: PRJ-030 generation happens once: a second open, a live pending lease and a failed row never call the AI again; an expired lease can be retried. Bug also in the Replit app, fixed on Ben's go-ahead (Dec 9): Regenerate / Retry (force) never replaces a draft or failed checklist |
 | PRJ-031 Discarded if scope changed | features: PRJ-031 a result is discarded, and the row marked failed, when the scope changed during generation |
 | PRJ-032 Checklist after D-Tools import | features: PRJ-032 each D-Tools-imported project gets a checklist after the import commits; an AI failure never rolls the import back |
@@ -1049,13 +1061,13 @@ Server tests: `tests/server/projects-features.test.ts` ("features", written for 
 | PRJ-063 Rename a location or system | features: PRJ-063 renaming a Location or System heading renames every matching item, including the General / Uncategorized defaults |
 | PRJ-064 Item comments (API/MCP only) | mcp-integration: application CRUD… (comment); features: PRJ-064 item comments are append-only and counted per item for the project |
 | PRJ-065 Inventory note read-only | inventory-reserved-notes: Inventory note is excluded from write schemas and copies; Actual API PATCH and create handlers reject both note spellings… |
-| PRJ-066 Import dialog | browser: PRJ-066 the Import dialog takes a CSV and lists the created project and the skipped rows|
-| PRJ-067 CSV import | csv-import (3 tests); mcp-integration: … import/export; features: PRJ-067/068/069/072 CSV import maps D-Tools export columns, splits by project name, skips nameless rows… |
-| PRJ-068 CSV system renames | features: PRJ-067/068/069/072 … renames systems (and adds new ones) |
-| PRJ-069 CSV client-supplied rows | features: PRJ-067/068/069/072 … (client supplied → Client Supplied, staging Yes) |
-| PRJ-070 Excel import | mcp-integration: … import_excel; features: PRJ-070 Excel import makes a project per sheet (not "template" sheets)… |
-| PRJ-071 Unknown pickups blanked on import | mcp-integration: application CRUD, pickup rules… (imported pickups); pickup-locations: imports turn unknown values into empty and report them |
-| PRJ-072 Manual auto-match after import | dtools-import-integration: establishes baseline, atomically imports… (manual link); features: PRJ-067/068/069/072 … matches manuals |
+| PRJ-066 Import dialog (removed: cut list A10) | browser: PRJ-066 removed: Jobs has no Import button |
+| PRJ-067 CSV import (removed: cut list A10) | features: PRJ-066..070 removed: the CSV and Excel job imports are gone and create no job; mcp-integration: the import tools are gone |
+| PRJ-068 CSV system renames (removed: cut list A10) | as PRJ-067 |
+| PRJ-069 CSV client-supplied rows (removed: cut list A10) | as PRJ-067 |
+| PRJ-070 Excel import (removed: cut list A10) | as PRJ-067 |
+| PRJ-071 Unknown pickups blanked on import (removed: cut list A10) | as PRJ-067 |
+| PRJ-072 Manual auto-match after import (changed: D-Tools import only) | dtools-import-integration: establishes baseline, atomically imports… (manual link) |
 | PRJ-073 Excel export | mcp-integration: … export_project_excel; project-wifi: CSV and Excel exports contain no WiFi fields; features: PRJ-073/074 Excel and CSV exports have the 30 canonical columns and every item, dropped rows included |
 | PRJ-074 CSV export | mcp-integration: … export_project_csv; features: PRJ-073/074 … |
 | PRJ-075 Client-side CSV export | project-wifi: … (the client export has no WiFi); browser: PRJ-075 the project menu exports the items as an 11-column CSV, dropped rows included|
@@ -1090,7 +1102,7 @@ Server tests: `tests/server/projects-features.test.ts` ("features", written for 
 | PRJ-104 Manuals ZIP | mcp-integration: … download_manual_zip; features: PRJ-104 the ZIP holds every stored manual once, de-duplicates names and skips links |
 | PRJ-105 Automatic manual matching | features: PRJ-105 matching links the top three manuals scoring at least 0.4, replaces old automatic links and keeps manual ones. Fixed bug: "Link to Items" (POST /api/manuals/match) and the project item-manual list answer 500 |
 | PRJ-106 Link/unlink manuals on an item | features: PRJ-102/106 …link or unlink manuals on an item. Fixed bug: the drawer's Upload PDF re-match hits the same 500 as PRJ-105 |
-| PRJ-107 AI manual identification | features: PRJ-107 AI identification renames manuals to the exact D-Tools name or a "Brand Model" name, then re-links items |
+| PRJ-107 AI manual identification (changed: Claude, cut list A11) | features: PRJ-107 AI identification renames manuals to the exact D-Tools name or a "Brand Model" name, then re-links items |
 | PRJ-108 Local manuals move to storage | mcp-integration: … migrate_manuals_to_cloud; features: PRJ-108 at start-up, manuals still on local disk move to ProTech OS storage |
 | PRJ-109 Project reports | browser: PRJ-109 Reports show the total cost of a project without Returned rows|
 | PRJ-110 Dropdown options administration | features: PRJ-110 the app admin edits dropdown options: color, active, value, order and delete; others cannot |

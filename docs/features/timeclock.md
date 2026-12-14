@@ -619,6 +619,7 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Proof:** browser test.
 
 #### TCK-156 Daily calendar digest to Slack
+- **ProTech OS:** the "Slack Calendar Digest" card in Settings (with its Send to Slack button) was removed (Ben, Dec 14 2026: cut list A9). The 7 AM job and the guest exclusions are covered by cut list A8.
 - **What:** Weekdays at 7:00 Eastern, the first admin with a connected Google Calendar and digest on gets today's events from calendars whose name contains "ProTech" or "Vital", minus events with any excluded guest email, minus titles containing "install"/"installation", minus internal meetings (2+ guests from the admin's email domain). Posted as "Ben's Schedule & Availability - <date>" with time ranges and locations. Settings has "Send to Slack" (same filters) and a guest-exclusion list.
 - **Why:** UI text: hide events shared with technicians since they already know them.
 - **Where:** `server/routes.ts:2050-2132`, `server/google-calendar.ts:163-253`, `server/slack.ts:270`, `server/routes.ts:1468, 1476` (excluded emails), `client/src/pages/settings.tsx`.
@@ -807,7 +808,7 @@ the app. They act as the app's `project_manager` (set automatically for the buil
 | --- | --- |
 | TCK-001–003 sign-in, sign-up, session (D-07, A-TCK-25) | ProTech OS login. There are no sign-up, login or logout routes. On first use, a ProTech OS person is linked to their Timeclock worker row (matched by email, ignoring case), or a new row is made. Archived workers, and workers whose sign-in is turned off, cannot use Timeclock. |
 | TCK-004/005 roles | Set by the ProTech OS Timeclock level (table above), and checked on the server for every request. |
-| TCK-006 theme | The app's header switch was removed (D-41): the ProTech OS shell's light/dark setting applies. ProTech colours and fonts (A-TCK-26: no Google Fonts). |
+| TCK-006 theme | The app's header switch was removed (D-41): the ProTech OS shell's light/dark setting applies. The unused `theme-toggle.tsx` and `user-menu.tsx` files were deleted (cut list A9). ProTech colours and fonts (A-TCK-26: no Google Fonts). |
 | Header, menu and greeting (D-41) | The header reads "Timeclock" (renamed from "TimeTrack Pro", D-41) with no clock logo tile. The avatar menu is a neutral "Timeclock menu" button with the same admin links, Reports, My Requests and Settings; its name block and Sign Out were removed (the shell signs out). The dashboard's "Welcome back" line was removed. "PTO / Sick" is a text link under the location choices rather than a filled tile among them (same dialog). The bottom tab bar floats on phones (pages leave room for it) and is docked in the header from 768 px wide, so it never covers the timesheet. |
 | TCK-007 installable app | ProTech OS's own manifest, icons and service worker: all of ProTech OS installs to the home screen. |
 | TCK-013 GPS to street address | Browser geolocation as before. The OpenStreetMap lookup now goes through `/api/timeclock/geocode/reverse`, because ProTech OS's page security lets the browser talk only to ProTech OS. |

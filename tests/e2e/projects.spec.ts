@@ -366,23 +366,11 @@ test('PRJ-048/049: Add Item opens the drawer in create mode; the details drawer 
     .filter((i) => i.itemName === `E2E Added ${tag}`).map((i) => i.qtyRequired)).toEqual([1]);
 });
 
-test('PRJ-066: the Import dialog takes a CSV and lists the created project and the skipped rows', async ({ page }, info) => {
-  const tag = tagFor(info.project.name).replace(/\s+/g, '-');
+test('PRJ-066 removed (cut list A10): Jobs has no Import button; an accepted proposal creates the job', async ({ page }) => {
   await login(page, 'pm@e2e.test');
   await page.goto('/jobs');
-  await page.getByTestId('button-import').first().click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByTestId('input-file-upload').setInputFiles({
-    name: `E2E-Import-${tag}.csv`, mimeType: 'text/csv', buffer: Buffer.from('Item Name,Quantity\nE2E Imported Amp,2\n,1\n'),
-  });
-  await expect(dialog.getByTestId('text-file-name')).toHaveText(`E2E-Import-${tag}.csv`);
-  await dialog.getByTestId('button-import').click();
-  await expect(dialog.getByText('1 projects, 1 items created')).toBeVisible();
-  await expect(dialog.getByText(`E2E-Import-${tag}`, { exact: true })).toBeVisible();
-  await expect(dialog.getByText('Row 3: No item name, brand, or model')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Done' }).click();
-  await page.getByTestId('input-search-projects').fill(`E2E-Import-${tag}`);
-  await expect(page.locator('[data-testid^="card-project-"]')).toHaveCount(1);
+  await expect(page.getByTestId('button-new-project').first()).toBeVisible();
+  await expect(page.getByTestId('button-import')).toHaveCount(0);
 });
 
 test('PRJ-075: the project menu exports the items as an 11-column CSV, dropped rows included', async ({ page }, info) => {

@@ -2,8 +2,8 @@
 // docs/features/projects.md that no ported test already asserted (see "Feature → test map" there).
 // Everything runs through ProTech OS (the bridge at /api/projects, ProTech OS sign-in and roles) on the test
 // database. Outside services are never called: fetch is replaced for the whole file and only answers
-// D-Tools (fixtures), a fake OpenAI host and 127.0.0.1 (the Inventory module's private receiver); any
-// other host throws. Google Calendar is not connected in ProTech OS, so it is never reached either.
+// D-Tools (fixtures) and 127.0.0.1 (the Inventory module's private receiver); any other host throws. Claude
+// (the AI checklist and manual identification, cut list A11) is a fake client (setProjectsClaude). Google Calendar is not connected in ProTech OS, so it is never reached either.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import fs from 'node:fs';
@@ -17,6 +17,7 @@ import { users } from '@shared/schema';
 import * as S from '@shared/schema/projects';
 import { folders as invFolders, items as invItems, locations as invLocations } from '@shared/schema/inventory';
 import { resetProjectsApp } from '../../server/projects';
+import { setProjectsClaude, type ProjectsClaudeMessage } from '../../server/projects/claude';
 import { setFeatureRequested } from '../../server/projects/feature-settings';
 import { clearProductLibraryCache } from '../../server/projects/dtools';
 import { runDToolsImport, DTOOLS_IMPORT_SETTINGS_ID } from '../../server/projects/dtools-import';
@@ -46,11 +47,20 @@ let aiAnswer: (prompt: { system: string; user: string }) => string | Promise<str
 };
 let aiCalls: Array<{ model: string; system: string; user: string }> = [];
 
-function aiResponse(content: string) {
-  return new Response(JSON.stringify({
-    id: 'chatcmpl-test', object: 'chat.completion', created: 0, model: 'gpt-4o',
-    choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop', logprobs: null }],
-  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+/** A fake Claude: records each call and answers with aiAnswer's text, as a finished message. */
+function fakeClaude() {
+  return {
+    async send(params: { model: string; system?: unknown; messages: Array<{ content: unknown }> }) {
+      const system = Array.isArray(params.system) ? (params.system as Array<{ text: string }>).map((b) => b.text).join('') : String(params.system ?? '');
+      const call = { model: params.model, system, user: String(params.messages[0]?.content ?? '') };
+      aiCalls.push(call);
+      const text = await aiAnswer(call);
+      return {
+        id: 'msg_fake', type: 'message', role: 'assistant', model: params.model, stop_reason: 'end_turn', stop_sequence: null,
+        content: [{ type: 'text', text, citations: null }], usage: { input_tokens: 10, output_tokens: 10 },
+      } as unknown as ProjectsClaudeMessage;
+    },
+  };
 }
 
 const dtoolsProject = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -68,8 +78,7 @@ const dtoolsDetail = (project: any, extra: Record<string, unknown> = {}) => ({
 });
 
 beforeAll(() => {
-  process.env.AI_INTEGRATIONS_OPENAI_API_KEY = 'test-only-key';
-  process.env.AI_INTEGRATIONS_OPENAI_BASE_URL = 'http://fake-openai.test/v1';
+  setProjectsClaude(fakeClaude() as never);
   globalThis.fetch = (async (input: any, init?: any) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     if (url.hostname === '127.0.0.1' || url.hostname === 'localhost') return realFetch(input, init);
@@ -84,20 +93,13 @@ beforeAll(() => {
       }
       return new Response('not found', { status: 404 }); // change orders: none
     }
-    if (url.hostname === 'fake-openai.test' && url.pathname.endsWith('/chat/completions')) {
-      const body = JSON.parse(String(init?.body ?? '{}'));
-      const call = { model: body.model, system: body.messages?.[0]?.content ?? '', user: body.messages?.[1]?.content ?? '' };
-      aiCalls.push(call);
-      return aiResponse(await aiAnswer(call));
-    }
     throw new Error(`Test refused an outbound request to ${url.hostname}`);
   }) as typeof fetch;
 });
 
 afterAll(async () => {
   globalThis.fetch = realFetch;
-  delete process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
-  delete process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
+  setProjectsClaude(null);
   delete process.env.DTOOLS_API_KEY;
   for (const dir of ['uploads/manuals', 'uploads/project-documents', 'uploads']) await fsp.rmdir(path.resolve(dir)).catch(() => undefined);
 });
@@ -113,8 +115,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  // Only the D-Tools fixture and the fake AI host may ever be reached.
-  expect(outbound.filter((h) => !h.startsWith('dtcloudapi.d-tools.cloud/') && !h.startsWith('fake-openai.test/'))).toEqual([]);
+  // Only the D-Tools fixture may ever be reached.
+  expect(outbound.filter((h) => !h.startsWith('dtcloudapi.d-tools.cloud/'))).toEqual([]);
 });
 
 /** Admin, a Project Manager (Projects manage = the app's admin), a Virtual Assistant (view) and a technician given Projects edit (= the app's manager). */
@@ -185,9 +187,7 @@ describe('Accounts and access (changed: ProTech OS sign-in and roles)', () => {
     expect((await ed.patch(P('/dropdown-options/none')).send({ color: 'red' })).status).toBe(403);
     expect((await pm.patch(P('/settings/features')).send({ id: 'exports', enabled: true })).status).toBe(200);
     expect((await pm.get(P('/admin/audit'))).status).toBe(200);
-    // Admin/Manager: delete project, imports.
-    const csv = await ed.post(P('/import/csv')).attach('file', Buffer.from('Item Name,Quantity\nAmp,1\n'), 'Editor import.csv');
-    expect(csv.status, JSON.stringify(csv.body)).toBe(200);
+    // Admin/Manager: delete project (the CSV / Excel imports were removed, cut list A10).
     expect((await ed.delete(P(`/projects/${editable.id}`))).status).toBe(204);
     // View: reads only; every write is refused before the app sees it.
     const readable = await newProject(pm, { name: 'Viewer can read' });
@@ -382,22 +382,13 @@ describe('Google Calendar (changed: not connected in ProTech OS)', () => {
     const res = await pm.post(P(`/projects/${job.id}/sync-calendar`)).send({});
     expect(JSON.stringify(res.body)).toMatch(/not connected/i);
   });
-
-  it('PRJ-023: a CSV import still succeeds and leaves contact fields empty (no calendar lookup reaches Google)', async () => {
-    const { pm } = await people();
-    const res = await pm.post(P('/import/csv')).attach('file', Buffer.from('Item Name,Quantity\nAmp,1\n'), 'Calendar Client.csv');
-    expect(res.status).toBe(200);
-    await new Promise((r) => setTimeout(r, 200)); // the lookup runs in the background
-    const [job] = await db.select().from(S.projects);
-    expect(job).toMatchObject({ name: 'Calendar Client', clientPhone: null, clientEmail: null, siteAddress: null });
-  });
 });
 
 // ============================================================================================================
-describe('Technician checklist (fake OpenAI)', () => {
+describe('Technician checklist (fake Claude)', () => {
   const SCOPE = 'Network\n- Mount the access point in the hall\n\nTV\n- Mount the 75" TV in the den';
 
-  it('PRJ-029: gpt-4o turns the scope into validated sections; inferred reasons are prefixed "Inferred:"; invalid output is refused', async () => {
+  it('PRJ-029: Claude turns the scope into validated sections; inferred reasons are prefixed "Inferred:"; invalid output is refused', async () => {
     const { pm } = await people();
     const job = await newProject(pm, { scopeOfWork: SCOPE });
     aiAnswer = () => checklistJson([
@@ -407,7 +398,7 @@ describe('Technician checklist (fake OpenAI)', () => {
     const res = await pm.post(P(`/projects/${job.id}/technician-checklist/generate`)).send({});
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(aiCalls).toHaveLength(1);
-    expect(aiCalls[0]!.model).toBe('gpt-4o');
+    expect(aiCalls[0]!.model).toBe('claude-opus-5-5');
     expect(aiCalls[0]!.system).toMatch(/Do not invent equipment models/);
     expect(aiCalls[0]!.user).toContain(SCOPE);
     expect(res.body.checklist.status).toBe('draft');
@@ -799,63 +790,15 @@ describe('Equipment items', () => {
 
 // ============================================================================================================
 describe('Imports and exports', () => {
-  it('PRJ-067/068/069/072: CSV import maps D-Tools export columns, splits by project name, skips nameless rows, renames systems and matches manuals', async () => {
-    const { pm, va } = await people();
-    await db.insert(S.productManuals).values({ name: 'Sonos Amp', fileName: 'amp.pdf', fileUrl: 'https://example.invalid/amp.pdf', fileSize: 0 });
-    await newProject(pm, { name: 'Smith Residence' }); // never merged into
-    const csv = [
-      'Project Name,Room,System,Brand,Model,Part Number,Quantity,MSRP,Supplier,Client Supplied,Notes',
-      'Smith Residence,Den,Entertainment,Sonos,Amp,AMPG1US1,2,699.00,SnapAV,no,"first line',
-      'second line"',
-      'Smith Residence,Den,Extra Parts & Materials,,,,1,5,,,',
-      'Smith Residence,Den,Pool Control,,,,,,,,section header only',
-      'Jones Office,Lobby,Network,Ubiquiti,U6-Pro,,1,179,SnapAV,yes,',
-      'Jones Office,Lobby,,,,,1,1,,,',
-    ].join('\n');
-    expect((await va.post(P('/import/csv')).attach('file', Buffer.from(csv), 'export.csv')).status).toBe(403);
-    const res = await pm.post(P('/import/csv')).attach('file', Buffer.from(csv), 'export.csv');
-    expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body).toMatchObject({ success: true, projectsCreated: 2, itemsCreated: 2, rowsSkipped: 3 });
-    expect(res.body.skippedRows.map((r: { rowNumber: number }) => r.rowNumber)).toEqual([4, 5, 7]);
-    expect((res.body.projects as Array<{ name: string; itemCount: number }>).map(({ name, itemCount }) => ({ name, itemCount }))).toEqual([
-      { name: 'Smith Residence', itemCount: 1 }, { name: 'Jones Office', itemCount: 1 },
-    ]);
-    expect((await db.select().from(S.projects).where(eq(S.projects.name, 'Smith Residence'))).length).toBe(2);
-
-    const rows = await db.select().from(S.items).orderBy(S.items.itemName);
-    expect(rows.map((i) => ({ itemName: i.itemName, location: i.location, system: i.system, modelPartSku: i.modelPartSku, qtyRequired: i.qtyRequired, costPerUnit: Number(i.costPerUnit), whoSuppliesItem: i.whoSuppliesItem, lastUpdatedStatus1: i.lastUpdatedStatus1, inBinReady: i.inBinReady }))).toEqual([
-      { itemName: 'Sonos Amp', location: 'Den', system: 'Audio & Video', modelPartSku: 'AMPG1US1', qtyRequired: 2, costPerUnit: 699, whoSuppliesItem: 'SnapAV', lastUpdatedStatus1: 'Not Ordered', inBinReady: 'No' },
-      { itemName: 'Ubiquiti U6-Pro', location: 'Lobby', system: 'Network', modelPartSku: null, qtyRequired: 1, costPerUnit: 179, whoSuppliesItem: 'SnapAV', lastUpdatedStatus1: 'Client Supplied', inBinReady: 'Yes' },
-    ]);
-    expect(rows[0]!.comments).toBe('first line\nsecond line');
-    const systems = ((await pm.get(P('/dropdown-options'))).body as S.DropdownOption[]).filter((o) => o.type === 'system').map((o) => o.value).sort();
-    expect(systems).toEqual(['Audio & Video', 'Network', 'Pool Control', 'Sundries']);
-    // PRJ-072: manuals are matched in the background after the import.
-    const links = await until(() => db.select().from(S.itemManuals), (l) => l.length > 0);
-    expect(links.map((l) => l.itemId)).toEqual([rows[0]!.id]);
-  });
-
-  it('PRJ-070: Excel import makes a project per sheet (not "template" sheets), builds names from brand + model and converts date serials', async () => {
-    const { pm, va } = await people();
+  it('PRJ-066..070 removed (cut list A10): the CSV and Excel job imports are gone and create no job', async () => {
+    const { pm } = await people();
+    const csv = await pm.post(P('/import/csv')).attach('file', Buffer.from('Item Name,Quantity\nAmp,1\n'), 'export.csv');
+    expect(csv.status).not.toBe(200);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Item Name', 'Qty Required'], ['Should not import', 1]]), 'Master TEMPLATE');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
-      ['Group', 'Brand', 'Model', 'Qty Required', 'Cost (per unit)', 'Order Date', 'Comments / Notes'],
-      ['Entertainment', 'Sonos', 'Arc', 1, '$899.00', 46000, 'Wall mount'],
-      ['NETWORK', '', '', 2, 5, '', 'Section header'],
-      ['Extra Parts & Materials', 'Monoprice', 'HDMI 6ft', '3', '12', '2026-12-01', ''],
-    ]), 'Davis Home');
-    const file = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
-    expect((await va.post(P('/import/excel')).attach('file', file, 'jobs.xlsx')).status).toBe(403);
-    const res = await pm.post(P('/import/excel')).attach('file', file, 'jobs.xlsx');
-    expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body).toMatchObject({ projectsCreated: 1, itemsCreated: 2, rowsSkipped: 1 });
-    expect((await db.select().from(S.projects)).map((p) => p.name)).toEqual(['Davis Home']);
-    const rows = await db.select().from(S.items).orderBy(S.items.itemName);
-    expect(rows.map((i) => ({ itemName: i.itemName, system: i.system, qtyRequired: i.qtyRequired, costPerUnit: Number(i.costPerUnit), orderDate: i.orderDate, comments: i.comments }))).toEqual([
-      { itemName: 'Monoprice HDMI 6ft', system: 'Sundries', qtyRequired: 3, costPerUnit: 12, orderDate: '2026-12-01', comments: null },
-      { itemName: 'Sonos Arc', system: 'Audio & Video', qtyRequired: 1, costPerUnit: 899, orderDate: '2025-12-09', comments: 'Wall mount' },
-    ]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Item Name'], ['Sonos Arc']]), 'Davis Home');
+    const excel = await pm.post(P('/import/excel')).attach('file', XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer, 'jobs.xlsx');
+    expect(excel.status).not.toBe(200);
+    expect(await db.select().from(S.projects)).toEqual([]);
   });
 
   it('PRJ-073/074: Excel and CSV exports have the 30 canonical columns and every item, dropped rows included', async () => {
@@ -1230,7 +1173,7 @@ describe('Product manuals', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body).toMatchObject({ matched: 2, total: 3 });
     expect(aiCalls).toHaveLength(2);
-    expect(aiCalls.every((c) => c.model === 'gpt-4o' && c.user.includes('0: Sonos Amp (Part#: AMPG1US1) [Audio]') && !c.user.includes('Programming'))).toBe(true);
+    expect(aiCalls.every((c) => c.model === 'claude-opus-5-5' && c.user.includes('0: Sonos Amp (Part#: AMPG1US1) [Audio]') && !c.user.includes('Programming'))).toBe(true);
     const names = new Map((await db.select().from(S.productManuals)).map((m) => [m.id, m.name]));
     expect(names.get(first.id)).toBe('Sonos Amp');
     expect(names.get(second.id)).toBe('Adept Audio ADS Subwoofer');

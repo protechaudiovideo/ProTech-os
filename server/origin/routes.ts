@@ -9,7 +9,7 @@
 import { randomBytes } from 'node:crypto';
 import { Router, type Request } from 'express';
 import multer from 'multer';
-import { and, desc, eq, gte, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { originAmplifierSpecs, originDatasheets, originSavedConfigs, originSpeakerSpecs, users } from '@shared/schema';
 import type { Db } from '../db';
 import { badRequest, HttpError } from '../lib/http';
@@ -374,56 +374,6 @@ export function originRoutes(db: Db) {
     const [deleted] = await db.delete(originSavedConfigs).where(own(req, id)).returning();
     if (!deleted) throw fail(404, 'Config not found');
     res.json({ success: true });
-  });
-
-  // ---- Analytics (ORG-077), the app's Admin page ----
-  r.get('/admin/analytics', manage, async (_req, res) => {
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    // A-ORG-21: counted in SQL instead of loading every saved project into memory.
-    const [[userCountRow], [projectCountRow], [monthlyRow], speakerRows, ampRows, recentActivity] = await Promise.all([
-      db.select({ count: sql<number>`count(*)::int` }).from(users),
-      db.select({ count: sql<number>`count(*)::int` }).from(originSavedConfigs),
-      db.select({ count: sql<number>`count(*)::int` }).from(originSavedConfigs).where(gte(originSavedConfigs.createdAt, monthStart)),
-      db.execute(sql`
-        select sg->>'speakerId' as id,
-               (array_agg(coalesce(sg->>'speakerName', sg->>'speakerId') order by c.id, z.ord, g.ord))[1] as name,
-               sum(case when jsonb_typeof(sg->'quantity') = 'number' and (sg->>'quantity')::numeric > 0 then (sg->>'quantity')::numeric else 1 end)::float8 as count,
-               min(c.id * 1000000 + z.ord * 1000 + g.ord) as first_seen
-        from ${originSavedConfigs} c
-        cross join lateral jsonb_array_elements(case when jsonb_typeof(c.config->'zones') = 'array' then c.config->'zones' else '[]'::jsonb end) with ordinality as z(zone, ord)
-        cross join lateral jsonb_array_elements(case when jsonb_typeof(z.zone->'speakerGroups') = 'array' then z.zone->'speakerGroups' else '[]'::jsonb end) with ordinality as g(sg, ord)
-        where coalesce(sg->>'speakerId', '') <> ''
-        group by sg->>'speakerId'`),
-      db.execute(sql`
-        select amp->>'amplifierName' as model, count(*)::int as count, min(c.id * 1000 + a.ord) as first_seen
-        from ${originSavedConfigs} c
-        cross join lateral jsonb_array_elements(case when jsonb_typeof(c.config->'result'->'amplifierRack') = 'array' then c.config->'result'->'amplifierRack' else '[]'::jsonb end) with ordinality as a(amp, ord)
-        where coalesce(amp->>'amplifierName', '') <> ''
-        group by amp->>'amplifierName'`),
-      db
-        .select({ id: originSavedConfigs.id, name: originSavedConfigs.name, updatedAt: originSavedConfigs.updatedAt, userName: users.name, email: users.email })
-        .from(originSavedConfigs)
-        .innerJoin(users, eq(originSavedConfigs.userId, users.id))
-        .orderBy(desc(originSavedConfigs.updatedAt))
-        .limit(10),
-    ]);
-
-    // Same order as the app: highest count first, ties in the order first seen.
-    const bySeen = (a: { count: number; first_seen: number }, b: { count: number; first_seen: number }) => b.count - a.count || Number(a.first_seen) - Number(b.first_seen);
-    const topSpeakers = (speakerRows.rows as Array<{ id: string; name: string; count: number; first_seen: number }>)
-      .sort(bySeen).slice(0, 10).map((s) => ({ id: s.id, name: s.name, count: Number(s.count) }));
-    const topAmplifiers = (ampRows.rows as Array<{ model: string; count: number; first_seen: number }>)
-      .sort(bySeen).slice(0, 5).map((a) => ({ model: a.model, count: Number(a.count) }));
-
-    res.json({
-      totalUsers: userCountRow?.count || 0,
-      totalProjects: projectCountRow?.count || 0,
-      projectsThisMonth: monthlyRow?.count || 0,
-      topSpeakers,
-      topAmplifiers,
-      recentActivity: recentActivity.map((r) => ({ id: r.id, projectName: r.name, userName: r.userName, email: r.email, updatedAt: r.updatedAt })),
-    });
   });
 
   return r;

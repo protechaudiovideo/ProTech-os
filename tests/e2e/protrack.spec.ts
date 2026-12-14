@@ -79,7 +79,7 @@ test('a technician adds a package by hand, finds it by P.O. and opens its detail
   await page.getByTestId(`text-package-name-${pkg.id}`).click();
   await expect(page.getByTestId('text-detail-name')).toHaveText('Sonos Amp');
   await expect(page.getByText('Package tracking started').first()).toBeVisible();
-  await expect(page.getByText('Delivery Route')).toBeHidden(); // the map shows only for events with coordinates
+  await expect(page.getByText('Delivery Route')).toHaveCount(0); // the delivery map was removed (cut list A4)
   expect(errors).toEqual([]);
 });
 
@@ -264,7 +264,7 @@ test('settings and the activity log by role; Gmail is not connected (TRK-061/102
   await expect(page.getByText('Gmail Not Connected')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Email Integration' })).toBeVisible();
   await expect(page.getByTestId('text-users-in-protech-os')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Amazon Orders' })).toBeVisible(); // TRK-105
+  await expect(page.getByRole('heading', { name: 'Amazon Orders' })).toHaveCount(0); // TRK-105 removed (cut list A4)
   // Notifications master switch (TRK-102), audited.
   await page.getByTestId('switch-slack-notifications').click();
   await expect.poll(async () => (await api(page, 'GET', '/settings')).body.slackNotificationsEnabled).toBe(false);

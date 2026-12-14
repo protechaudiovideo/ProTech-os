@@ -4,7 +4,7 @@ import { Button } from "@/pages/timeclock-app/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/pages/timeclock-app/components/ui/card";
 import { Input } from "@/pages/timeclock-app/components/ui/input";
 import { Badge } from "@/pages/timeclock-app/components/ui/badge";
-import { Loader2, CheckCircle, Calendar, Send, X, Plus, UserX, Clock, Bell, Car, BellRing, ShieldCheck, KeyRound, Copy, Ban } from "lucide-react";
+import { Bell, BellRing, Calendar, Car, CheckCircle, Clock, KeyRound, Loader2, Plus, ShieldCheck, UserX, X } from "lucide-react";
 import { Switch } from "@/pages/timeclock-app/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/pages/timeclock-app/components/ui/select";
 import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
@@ -325,30 +325,6 @@ export default function Settings({ user }: SettingsProps) {
 
   const excludedEmails = excludedData?.emails || [];
 
-  const sendDigestMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/admin/calendar-digest");
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.message || "Failed to send digest");
-      }
-      return res.json();
-    },
-    onSuccess: (data) => {
-      toast({
-        title: "Digest sent",
-        description: `Today's schedule (${data.eventCount} event${data.eventCount !== 1 ? "s" : ""}) has been shared to Slack.`,
-      });
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Failed to send",
-        description: error.message,
-        variant: "destructive",
-      });
-    },
-  });
-
   const updateExcludedMutation = useMutation({
     mutationFn: async (emails: string[]) => {
       const res = await apiRequest("PUT", "/api/settings/excluded-emails", { emails });
@@ -600,42 +576,6 @@ export default function Settings({ user }: SettingsProps) {
           )}
         </CardContent>
       </Card>
-
-      {user.role === "admin" && status?.connected && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Send className="h-5 w-5" />
-              Slack Calendar Digest
-            </CardTitle>
-            <CardDescription>
-              Share today's calendar events with your team on Slack
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div>
-                <p className="text-sm text-muted-foreground">
-                  Your calendar events are automatically sent to Slack every day at 7 AM.
-                  You can also send them manually using the button below.
-                </p>
-              </div>
-              <Button
-                onClick={() => sendDigestMutation.mutate()}
-                disabled={sendDigestMutation.isPending}
-                data-testid="button-send-slack-digest"
-              >
-                {sendDigestMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                ) : (
-                  <Send className="h-4 w-4 mr-2" />
-                )}
-                Send to Slack
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
       {user.role === "admin" && status?.connected && (
         <Card>

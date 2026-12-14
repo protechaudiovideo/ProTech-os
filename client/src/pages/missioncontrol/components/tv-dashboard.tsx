@@ -1,7 +1,7 @@
 // Mission Control: the app's `src/components/tv-dashboard.tsx`, the same layout on phone and TV. ProTech OS changes
 // (marked "ProTech OS:"):
-//  - `standalone`: a device screen (D-30b) fills the window as the app did; inside the ProTech OS shell the dashboard
-//    fills the space under the shell's header, and Full screen shows just the dashboard
+//  - it is what a device screen (D-30b) shows, filling the window as the app did; the in-shell copy of the inbox was
+//    removed (cut list A5, Ben Dec 14 2026: every question is answered in the main Inbox)
 //  - the sync status also says when a sync request was saved because ProTech OS sending is off, and the meta line
 //    says when answers are waiting for sending to be switched on
 //  - imports: types from the shared API contract, the module's own copies of the app's helpers
@@ -39,8 +39,6 @@ export type SyncState =
 export type DashboardView = 'loading' | 'login' | 'forbidden' | 'error' | 'ready';
 
 export interface TvDashboardProps {
-  /** ProTech OS: a device screen fills the window; otherwise the dashboard sits inside the shell. */
-  standalone?: boolean;
   /** ProTech OS: whether answers go to Grok now (OUTBOUND_ENABLED) and how many are waiting. */
   delivery?: QuestionList['delivery'];
   view: DashboardView;
@@ -279,27 +277,16 @@ export function TvDashboard(p: TvDashboardProps) {
     <div
       ref={rootRef}
       data-testid="mission-control"
-      className={cn(
-        // Inside the ProTech OS shell the inbox takes the shell's light/dark look (plan 5.11, `mc-in-app`); the TV and
-        // device-link screen keep the dark TV design.
-        'mc-root flex flex-col bg-[var(--tv-bg)] text-[color:var(--tv-text)] lg:overflow-hidden',
-        p.standalone ? 'tv-grain' : 'mc-in-app',
-        p.standalone ? 'min-h-[100dvh] lg:h-[100dvh]' : 'min-h-0 flex-1',
-      )}
+      className="mc-root tv-grain flex min-h-[100dvh] flex-col bg-[var(--tv-bg)] text-[color:var(--tv-text)] lg:h-[100dvh] lg:overflow-hidden"
     >
       {/* ---------- fixed header ---------- */}
       <header className="shrink-0 border-b border-[color:var(--tv-secondary)]/30 px-5 py-2.5 lg:px-[2.5vw] lg:py-[0.9vh]">
         <div className="flex items-center gap-4">
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-baseline sm:gap-4">
-            {/* The ProTech wordmark is for the TV screen; inside the shell the shell's logo is enough. */}
-            {p.standalone && (
-              <>
-                <span className="tv-mark font-display font-extrabold tracking-tight" data-testid="text-wordmark">
-                  Pro<span className="tv-h">Tech</span>
-                </span>
-                <span className="hidden h-[1.2em] w-px self-center bg-[var(--tv-secondary)]/50 sm:block" />
-              </>
-            )}
+            <span className="tv-mark font-display font-extrabold tracking-tight" data-testid="text-wordmark">
+              Pro<span className="tv-h">Tech</span>
+            </span>
+            <span className="hidden h-[1.2em] w-px self-center bg-[var(--tv-secondary)]/50 sm:block" />
             <h1 className="tv-label max-w-full truncate font-mono tv-muted">
               Mission Control{userLabel ? ` / ${userLabel}` : ''}
             </h1>

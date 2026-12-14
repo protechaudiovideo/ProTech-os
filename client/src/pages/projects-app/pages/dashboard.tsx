@@ -17,7 +17,6 @@ import {
   Trash2,
   Check,
   RotateCcw,
-  Upload
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -38,7 +37,6 @@ import {
 import { useState } from "react";
 import type { ProjectWithStats } from "@shared/schema/projects";
 import { CreateProjectDialog } from "@/pages/projects-app/components/create-project-dialog";
-import { ImportDialog } from "@/pages/projects-app/components/import-dialog";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { useToast } from "@/pages/projects-app/hooks/use-toast";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
@@ -47,7 +45,6 @@ export default function Dashboard() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"Active" | "Complete">("Active");
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [importDialogOpen, setImportDialogOpen] = useState(false);
 
   const { data: projects, isLoading } = useQuery<ProjectWithStats[]>({
     queryKey: ["/api/projects"],
@@ -78,10 +75,6 @@ export default function Dashboard() {
             </p>
           </div>
           <div className="flex shrink-0 gap-2 justify-end">
-            <Button variant="outline" size="icon" onClick={() => setImportDialogOpen(true)} className="sm:w-auto sm:px-4 sm:gap-2" data-testid="button-import">
-              <Upload className="h-4 w-4" />
-              <span className="hidden sm:inline">Import</span>
-            </Button>
             <Button size="icon" onClick={() => setCreateDialogOpen(true)} className="sm:w-auto sm:px-4 sm:gap-2" data-testid="button-new-project">
               <Plus className="h-4 w-4" />
               <span className="hidden sm:inline">New Project</span>
@@ -166,7 +159,6 @@ export default function Dashboard() {
       </div>
 
       <CreateProjectDialog open={createDialogOpen} onOpenChange={setCreateDialogOpen} />
-      <ImportDialog open={importDialogOpen} onOpenChange={setImportDialogOpen} />
     </div>
   );
 }

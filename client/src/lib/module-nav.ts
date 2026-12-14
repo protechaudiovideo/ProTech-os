@@ -1,5 +1,6 @@
 // The modules as the sidebar and the home grid list them (plan 5.11 "one speaker/amp calculator"): the Origin and
 // KGEAR calculators are one entry, "Speaker & amp calculator", shown when the person can open either engine.
+// Mission Control shows for its managers only (the Screens page).
 // The module keys (origin, kgear) and their permissions stay as they are (shared/modules.ts); only the menu merges.
 import type { AccessLevel } from '@shared/modules';
 import type { ModuleWithLevel } from './types';
@@ -11,8 +12,13 @@ export const ENGINE_LABELS: Record<CalculatorEngine, string> = { origin: 'Origin
 
 const rank: Record<AccessLevel, number> = { none: 0, view: 1, edit: 2, manage: 3 };
 
-/** Replaces the origin and kgear entries with one calculator entry where the first of them stood. */
-export function navModules(modules: ModuleWithLevel[]): ModuleWithLevel[] {
+/**
+ * Replaces the origin and kgear entries with one calculator entry where the first of them stood. Mission Control is
+ * listed only for its managers: inside the shell it is just the Screens page (TV device links); its questions are
+ * answered in the Inbox (cut list A5).
+ */
+export function navModules(all: ModuleWithLevel[]): ModuleWithLevel[] {
+  const modules = all.filter((m) => m.key !== 'missioncontrol' || m.level === 'manage');
   const engines = modules.filter((m) => (CALCULATOR_ENGINES as readonly string[]).includes(m.key));
   if (!engines.length) return modules;
   const level = engines.reduce<AccessLevel>((best, m) => (rank[m.level] > rank[best] ? m.level : best), 'none');

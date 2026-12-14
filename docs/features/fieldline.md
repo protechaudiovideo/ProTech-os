@@ -19,10 +19,10 @@ Navigation groups (`client/components/AppShell.tsx:41-63`): Work, Library, Money
 | Route | Page file | What it shows |
 | --- | --- | --- |
 | `/login` | `client/pages/auth/Login.tsx` | Email + password sign-in. |
-| `/setup` | `client/pages/auth/Setup.tsx` | First-run: create owner account and workspace (name, email, password, company). |
+| `/setup` | `client/pages/auth/Setup.tsx` | First-run: create owner account and workspace (name, email, password, company). Removed (cut list A6). |
 | `/studio` (`/assistant` redirects) | `client/pages/studio/Studio.tsx` | Proposal Studio: AI readiness, transcript library (latest 100), import (paste or file). |
 | `/studio/:transcriptId` | `client/pages/studio/TranscriptDetail.tsx` | Numbered transcript segments, saved analysis, selectable suggestions → draft, draft link. |
-| `/studio/example` | `client/pages/studio/ExampleProposal.tsx` | Fictional example proposal (TEST). |
+| `/studio/example` | `client/pages/studio/ExampleProposal.tsx` | Fictional example proposal (TEST). Removed (cut list A6). |
 | `/overview` (`/`, `/dashboard` redirect) | `client/pages/overview/Overview.tsx` | Dashboard from saved data: pipeline, presented/awaiting, booked value, active projects, upcoming tasks, stages, recent proposals, next actions, activity. |
 | `/opportunities` | `client/pages/opportunities/Opportunities.tsx` | Board and list views, stage filters, drag (or select-menu) to move stage, edit dialog, linked versions and project. |
 | `/quotes` | `client/pages/quotes/QuotesDirectory.tsx` | Proposal directory: filters, search, sort, expired highlight, new proposal. |
@@ -87,6 +87,7 @@ Postgres; every business table has `tenant_id` (`migrations/0001_init.sql`, `000
 ### Sign-in, workspace and security
 
 #### FLD-001 First-run setup
+- **ProTech OS:** Removed (Ben, Dec 14 2026: cut list A6). ProTech OS has exactly one workspace (tenant `protech`, created on first use by `server/proposals/index.ts`); there is no Fieldline setup page, sign-up or "setup required / sign-up allowed" state, and `ALLOW_SIGNUP` is gone.
 - **What:** On an empty system, `/setup` creates the first workspace and owner (display name, email, password, company). Later sign-ups are refused unless `ALLOW_SIGNUP=true`, which creates another *separate* private workspace.
 - **Why:** "The first account is created at /setup; further sign-ups require ALLOW_SIGNUP=true. There is no development bypass identity" (`docs/ARCHITECTURE.md`, Authentication).
 - **Where:** `server/routes/auth.ts:47` (`POST /api/auth/setup`), `server/services/tenants.ts:13`; `client/pages/auth/Setup.tsx`.
@@ -94,6 +95,7 @@ Postgres; every business table has `tenant_id` (`migrations/0001_init.sql`, `000
 - **Proof:** Server test: second setup refused without the flag.
 
 #### FLD-002 Password sign-in with rate limit
+- **ProTech OS:** Removed (Ben, Dec 14 2026: cut list A6). Fieldline's own sign-in page is gone; ProTech OS sign-in covers it (D-07).
 - **What:** Email + password login (scrypt hashes), 10 attempts per 15 minutes per IP + email, same-timing check for unknown emails, then a session cookie.
 - **Why:** "Always run a hash comparison to reduce user-enumeration timing differences" (`server/routes/auth.ts:65`).
 - **Where:** `server/routes/auth.ts:10,59-73`; `server/auth/passwords.ts:15-31`.
@@ -101,6 +103,7 @@ Postgres; every business table has `tenant_id` (`migrations/0001_init.sql`, `000
 - **Proof:** Server test: 11th bad attempt returns 429.
 
 #### FLD-003 Sessions and logout
+- **ProTech OS:** Removed (Ben, Dec 14 2026: cut list A6). Fieldline's own sessions (and `SESSION_TTL_DAYS`) are gone; ProTech OS sessions cover it (D-07).
 - **What:** 32-byte random token in an HttpOnly, SameSite=Lax cookie (Secure on HTTPS), stored hashed, sliding expiry (`SESSION_TTL_DAYS`, default 30, refreshed at most hourly); logout deletes it.
 - **Why:** `docs/ARCHITECTURE.md` Authentication.
 - **Where:** `server/auth/sessions.ts:15-49`; `server/routes/auth.ts:75` (`POST /api/auth/logout`), `:34` (`GET /api/auth/state`).
@@ -462,6 +465,7 @@ Postgres; every business table has `tenant_id` (`migrations/0001_init.sql`, `000
 - **Proof:** Tests in `tests/ai.test.ts` "grounding and prompt injection".
 
 #### FLD-056 Example proposal
+- **ProTech OS:** Removed (Ben, Dec 14 2026: cut list A6). A fictional demo; the Studio no longer links to it. The demo transcript stays as a test fixture.
 - **What:** A fictional TEST example shows what a grounded draft looks like.
 - **Where:** `client/pages/studio/ExampleProposal.tsx`; `server/fixtures/demoTranscript.ts`.
 - **Status:** ✅
@@ -677,7 +681,7 @@ ProTech OS adds two read tools (plan 5.9, FLD-126): `proposals_payment_schedule`
 
 | Fieldline | ProTech OS |
 | --- | --- |
-| Own login, `/setup`, sessions, `ALLOW_SIGNUP` workspaces (FLD-001–004) | ProTech OS sign-in (D-07). One company workspace; Fieldline's `tenant_id` and isolation checks stay, with the tenant `protech`. Roles: view to read, edit to change, manage for company settings, QuickBooks and labor rates. |
+| Own login, `/setup`, sessions, `ALLOW_SIGNUP` workspaces (FLD-001–004) | ProTech OS sign-in (D-07). FLD-001–003 removed (Ben, Dec 14 2026: cut list A6): no setup, sign-up or extra workspaces. One company workspace; Fieldline's `tenant_id` and isolation checks stay, with the tenant `protech`. Roles: view to read, edit to change, manage for company settings, QuickBooks and labor rates. |
 | Same-origin guard (FLD-005) | ProTech OS's same-origin check on every `/api` write. |
 | Agent tokens `flk_…` and its own `/mcp` (FLD-006, FLD-057) | ProTech OS bot tokens and the one MCP endpoint; tools renamed `fieldline_*` → `proposals_*`, scopes `proposals:read` / `proposals:write`. Agent connections page points there. `GET/POST /api/proposals/agent` (REST) is kept for the page's tool list. |
 | Images in Postgres `asset_blobs` | Private storage (Vercel Blob), write-once, at `proposals/<tenant>/<id>`. Stored image paths stay `/api/assets/<id>` and are served through Proposals. |
@@ -700,9 +704,9 @@ Server tests are in `tests/server/proposals/` and named by file: "calc", "domain
 
 | Feature | Test |
 | --- | --- |
-| FLD-001 First-run setup (changed: ProTech OS sign-in, D-07) | auth: creates the first admin, signs them in, and cannot run twice; has no public sign-up route (D-07); module: follows the ProTech OS role levels (Proposals reports no setup and no sign-up) |
-| FLD-002 Password sign-in with rate limit (changed: ProTech OS login) | auth: locks an email after repeated failures, even with the right password; gives the same answer for a wrong password and an unknown email |
-| FLD-003 Sessions and logout (changed: ProTech OS sessions) | auth: logs out and the old cookie stops working; stores only a hash of the session token; features: FLD-003 signing out of ProTech OS closes Proposals |
+| FLD-001 First-run setup (removed: cut list A6) | auth: ProTech OS creates the first admin, signs them in, and cannot run twice; has no public sign-up route (D-07); module: follows the ProTech OS role levels (Proposals reports no setup or sign-up state) |
+| FLD-002 Password sign-in with rate limit (removed: cut list A6; ProTech OS login) | auth: locks an email after repeated failures, even with the right password; gives the same answer for a wrong password and an unknown email |
+| FLD-003 Sessions and logout (removed: cut list A6; ProTech OS sessions) | auth: logs out and the old cookie stops working; stores only a hash of the session token; features: FLD-003 signing out of ProTech OS closes Proposals |
 | FLD-004 Workspace isolation (changed: one workspace with roles) | domain: isolates tenants: IDs from another workspace are not found; the tenant tests in agent, catalog-api, payments, quickbooks and transcripts; module: follows the ProTech OS role levels |
 | FLD-005 Cross-site write protection (changed: ProTech OS same-origin check) | module: refuses cross-origin writes before they reach Fieldline; auth: blocks a state-changing request from another origin |
 | FLD-006 Agent tokens (changed: ProTech OS bot tokens) | module: offers Fieldline’s agent tools as proposals_* tools to tokens with the proposals scope; features: FLD-006 a token needs the proposals scope, and a read token cannot write; domain: agent-scoped tokens cannot use owner endpoints; platform: tokens cannot reach admin routes, and revoked tokens stop working |
@@ -755,7 +759,7 @@ Server tests are in `tests/server/proposals/` and named by file: "calc", "domain
 | FLD-053 AI analysis (fake providers) | ai: AI readiness; OpenAI Responses adapter; Anthropic Messages adapter; serializes analyses per owner…; maps a timeout to a retryable 504 |
 | FLD-054 Review suggestions → draft proposal | transcripts: creates exactly one linked draft…; refuses to draft before an analysis exists; PATCH link refuses quotes that were not created from the transcript |
 | FLD-055 Prompt-injection inertness | ai: treats embedded instructions as data…; drops IDs outside the candidate set…; agent: treats embedded transcript instructions as inert data |
-| FLD-056 Example proposal | transcripts: segments the fictional demo transcript; browser: FLD-056 Proposal Studio links to the fictional example proposal, which creates no records |
+| FLD-056 Example proposal (removed: cut list A6) | browser: FLD-056 removed: Proposal Studio has no example proposal; transcripts: segments the fictional demo transcript (fixture kept) |
 | FLD-057 MCP server (changed: the one ProTech OS MCP endpoint) | features: FLD-057 proposals_* tools are listed and called over /mcp; module: offers Fieldline’s agent tools as proposals_* tools… |
 | FLD-058 REST mirror | agent: requires authentication and advertises exactly the ten tools with schemas; module: offers … proposals_* tools (REST /api/agent/tools); browser: step 2 a grounded draft through the agent API |
 | FLD-059 Agent write rules | agent: drafts once from cited evidence…; edits only Open proposals, keeps prices…; replays identical requestIds… |

@@ -12,8 +12,6 @@ import { Button, ErrorState, Loading, Menu, TestBadge } from './ui';
 export interface AuthState {
   authenticated: boolean;
   user: { name: string; email: string } | null;
-  setupRequired: boolean;
-  signupAllowed: boolean;
   environment: string;
 }
 

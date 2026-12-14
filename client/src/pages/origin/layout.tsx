@@ -1,8 +1,8 @@
-// Origin's own navigation (Dashboard, Project builder, Database, Analytics), as the shared module tabs inside the
-// ProTech OS shell, which replaces the app's dark sidebar, sign-in and Settings (users and role
-// permissions are ProTech OS admin, D-07 / D-14). Database and Analytics need Origin "manage".
+// Origin's own navigation (Dashboard, Project builder, Database), as the shared module tabs inside the ProTech OS
+// shell, which replaces the app's dark sidebar, sign-in and Settings (users and role permissions are ProTech OS
+// admin, D-07 / D-14). Database needs Origin "manage". The Analytics page was removed (cut list A7).
 import type { ReactNode } from "react";
-import { BarChart3, Database, Home, LayoutDashboard } from "lucide-react";
+import { Database, Home, LayoutDashboard } from "lucide-react";
 import { ModuleTabs } from "@/components/page-chrome";
 import { BrandLogo } from "@/components/brand-logo";
 import { useOriginAccess } from "./lib/access";
@@ -13,7 +13,6 @@ const NAV = [
   { href: originPath(), label: "Dashboard", icon: Home, manage: false, id: "dashboard" },
   { href: originPath("project-builder"), label: "Project builder", icon: LayoutDashboard, manage: false, id: "project-builder" },
   { href: originPath("database"), label: "Database", icon: Database, manage: true, id: "database" },
-  { href: originPath("analytics"), label: "Analytics", icon: BarChart3, manage: true, id: "analytics" },
 ];
 
 export function OriginLayout({ children, header }: { children: ReactNode; header?: ReactNode }) {

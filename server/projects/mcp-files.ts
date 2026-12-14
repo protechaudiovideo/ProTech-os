@@ -2,9 +2,6 @@ import type { Express } from "express4";
 import { z } from "zod";
 import { createReadStream, promises as fs } from "node:fs";
 import path from "node:path";
-import { inflateRawSync } from "node:zlib";
-import * as XLSX from "xlsx";
-import Papa from "papaparse";
 import { storage } from "./storage";
 import { objectStorageClient } from "./replit_integrations/object_storage";
 import { isAuthenticated } from "./replit_integrations/auth";
@@ -22,67 +19,16 @@ const documentTypes: Record<string, string> = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".txt": "text/plain", ".rtf": "application/rtf",
 };
 
-/** Reject ZIP64/encrypted/oversized XLSX containers before XLSX inflates them. */
-export function validateWorkbookContainer(buffer: Buffer) {
-  let end = -1;
-  for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 65557); i--) {
-    if (buffer.readUInt32LE(i) === 0x06054b50) { end = i; break; }
-  }
-  if (end < 0) throw new Error("Application operation rejected: invalid XLSX archive");
-  const entries = buffer.readUInt16LE(end + 10);
-  let offset = buffer.readUInt32LE(end + 16);
-  if (entries > 200 || entries === 65535 || buffer.readUInt16LE(end + 4) !== 0 || buffer.readUInt16LE(end + 6) !== 0) {
-    throw new Error("Application operation rejected: XLSX archive exceeds limits");
-  }
-  let total = 0;
-  for (let n = 0; n < entries; n++) {
-    if (offset + 46 > buffer.length || buffer.readUInt32LE(offset) !== 0x02014b50) throw new Error("Application operation rejected: invalid XLSX directory");
-    total += buffer.readUInt32LE(offset + 24);
-    if (total > 20 * 1024 * 1024 || buffer.readUInt16LE(offset + 8) & 1) throw new Error("Application operation rejected: expanded XLSX exceeds 20 MiB or is encrypted");
-    const method = buffer.readUInt16LE(offset + 10);
-    const compressed = buffer.readUInt32LE(offset + 20);
-    const uncompressed = buffer.readUInt32LE(offset + 24);
-    const local = buffer.readUInt32LE(offset + 42);
-    if (local + 30 > buffer.length || buffer.readUInt32LE(local) !== 0x04034b50) throw new Error("Application operation rejected: invalid XLSX local entry");
-    const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
-    if (start + compressed > buffer.length || ![0, 8].includes(method)) throw new Error("Application operation rejected: unsupported XLSX compression");
-    const data = buffer.subarray(start, start + compressed);
-    // Do not trust claimed uncompressed sizes. Native zlib enforces the cap
-    // while inflating, before the spreadsheet parser can allocate freely.
-    const decoded = method === 8 ? inflateRawSync(data, { maxOutputLength: Math.max(1, uncompressed) }) : data;
-    if (decoded.length !== uncompressed) throw new Error("Application operation rejected: XLSX size mismatch");
-    offset += 46 + buffer.readUInt16LE(offset + 28) + buffer.readUInt16LE(offset + 30) + buffer.readUInt16LE(offset + 32);
-  }
-}
-
-export function validatedUpload(kind: "document" | "manual" | "csv" | "excel", raw: unknown): McpUpload {
+export function validatedUpload(kind: "document" | "manual", raw: unknown): McpUpload {
   const input = uploadInput.parse(raw);
   if (input.fileName.includes("..")) throw new Error("Application operation rejected: invalid filename");
   const buffer = Buffer.from(input.data, "base64");
   if (!buffer.length || buffer.length > MCP_FILE_LIMIT || buffer.toString("base64") !== input.data) throw new Error("Application operation rejected: invalid or oversized base64 upload");
   const ext = path.extname(input.fileName).toLowerCase();
-  if (!documentTypes[ext] || (kind === "manual" && ext !== ".pdf") || (kind === "csv" && ext !== ".csv") || (kind === "excel" && ![".xls", ".xlsx"].includes(ext))) {
+  if (!documentTypes[ext] || (kind === "manual" && ext !== ".pdf")) {
     throw new Error("Application operation rejected: unsupported file extension");
   }
   if (kind === "manual" && buffer.subarray(0, 5).toString() !== "%PDF-") throw new Error("Application operation rejected: invalid PDF header");
-  if (kind === "csv") {
-    const parsed = Papa.parse<string[]>(buffer.toString("utf8"), { skipEmptyLines: true });
-    if (parsed.errors.length || parsed.data.length < 2 || parsed.data.length > 1001 || parsed.data.some(row => row.length > 100)) {
-      throw new Error("Application operation rejected: CSV must contain 1–1000 rows and at most 100 columns without parse errors");
-    }
-  }
-  if (kind === "excel") {
-    if (ext === ".xlsx") validateWorkbookContainer(buffer);
-    const workbook = XLSX.read(buffer, { type: "buffer", sheetRows: 1002 });
-    let rows = 0;
-    if (workbook.SheetNames.length > 20) throw new Error("Application operation rejected: maximum 20 workbook sheets");
-    for (const name of workbook.SheetNames) {
-      const sheet = workbook.Sheets[name];
-      const range = XLSX.utils.decode_range(sheet["!fullref"] || sheet["!ref"] || "A1");
-      rows += range.e.r;
-      if (rows > 1000 || range.e.c >= 100) throw new Error("Application operation rejected: workbook exceeds 1000 rows or 100 columns");
-    }
-  }
   return { fileName: input.fileName, buffer, mimeType: documentTypes[ext] };
 }
 

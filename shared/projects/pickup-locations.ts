@@ -81,26 +81,3 @@ export function applyPickupRules(
   }
   return null;
 }
-
-/**
- * Import variant: unknown values become empty instead of failing. Returns
- * the rejected entries so the caller can log them.
- */
-export function sanitizeImportedPickups(
-  data: Record<string, unknown>,
-  allowed: readonly string[],
-): Array<{ field: PickupField; value: string }> {
-  const dropped: Array<{ field: PickupField; value: string }> = [];
-  for (const field of PICKUP_FIELDS) {
-    if (!(field in data) || data[field] === undefined || data[field] === null) continue;
-    const raw = String(data[field]);
-    const canonical = canonicalPickupLocation(raw, allowed);
-    if (canonical === null) {
-      dropped.push({ field, value: raw });
-      data[field] = "";
-    } else {
-      data[field] = canonical;
-    }
-  }
-  return dropped;
-}

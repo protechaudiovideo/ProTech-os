@@ -8,7 +8,7 @@
  *  - invoke(...) (routeOperation as the app admin) → the same route over HTTP as a signed-in ProTech OS
  *    Project Manager (Projects manage = the app's admin), e.g. PATCH /api/projects/items/:id. Uploads and
  *    binary results, which the original pushed through routeOperation's multipart/binary path, go through
- *    the projects_* tools that use that path (import_csv, import_excel, upload_project_document,
+ *    the projects_* tools that use that path (upload_project_document,
  *    upload_manual, export_project_csv/excel). HTTP errors are checked by status and message instead of
  *    the adapter's "HTTP nnn" text; the adapter's text is still checked on every tool call that fails.
  *  - client.callTool(name) on the app's MCP server → projects_<name> on the ProTech OS /mcp endpoint with
@@ -149,30 +149,11 @@ describe("real Postgres, real application routes and projects_* tools", () => {
     assert.ok(blockedExport.isError);
     assert.equal((await pm.get(`/api/projects/projects/${project.id}/export/csv`)).status, 403);
     await setFeatureRequested("exports", true);
-    const imported = await callTool(token, "import_csv", {
-      body: { projectName: "CSV isolated import" }, confirm: "import_csv:all",
-      file: { fileName: "import.csv", data: b64("Item Name,Qty Required,Cost Per Unit,Pickup Location 1,Pickup Location 2\nCSV fixture,2,4.00,Warehouse,on-site\n") },
-    });
-    assert.ok(!imported.isError, imported.text);
-    assert.equal(imported.json.success, true);
-    assert.equal(imported.json.projectsCreated, 1);
-    assert.equal(imported.json.itemsCreated, 1);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Item Name", "Qty Required", "Pickup Location 1", "Pickup Location 2"], ["Excel fixture", 2, "home depot", "Garage"]]), "Excel fixture project");
-    const importedExcel = await callTool(token, "import_excel", {
-      body: {}, confirm: "import_excel:all",
-      file: { fileName: "import.xlsx", data: (XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer).toString("base64") },
-    });
-    assert.ok(!importedExcel.isError, importedExcel.text);
-    assert.equal(importedExcel.json.projectsCreated, 1);
-    assert.equal(importedExcel.json.itemsCreated, 1);
-    // Unknown imported pickup values become empty; known ones use the official spelling.
-    const importedPickups = await db.select({ itemName: items.itemName, pickupLocation1: items.pickupLocation1, pickupLocation2: items.pickupLocation2 })
-      .from(items).where(inArray(items.itemName, ["CSV fixture", "Excel fixture"])).orderBy(items.itemName);
-    assert.deepEqual(importedPickups, [
-      { itemName: "CSV fixture", pickupLocation1: "", pickupLocation2: "On-site" },
-      { itemName: "Excel fixture", pickupLocation1: "Home Depot", pickupLocation2: "" },
-    ]);
+    // The CSV / Excel job import and its tools were removed (cut list A10): the tools are gone.
+    for (const name of ["import_csv", "import_excel"]) {
+      const gone = await callTool(token, name, { body: {}, confirm: `${name}:all`, file: { fileName: "import.csv", data: b64("Item Name\nX\n") } });
+      assert.ok(gone.isError, gone.text);
+    }
 
     // Real multer, file services, routes and Postgres, on ProTech OS private storage.
     const pdf = Buffer.from("%PDF-1.4\n% isolated test PDF\n");

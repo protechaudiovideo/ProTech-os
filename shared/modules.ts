@@ -44,7 +44,7 @@ export const MODULES: readonly ModuleDef[] = [
   { key: 'autosms', name: 'Auto SMS', description: 'Appointment confirmation texts', icon: 'MessageSquare', phase: 4, source: 'protech-auto-sms', group: 'Operations' },
   { key: 'timeclock', name: 'Timeclock', description: 'Clock in and out, timesheets and payroll', icon: 'Clock', phase: 4, source: 'protech-timeclock', group: 'Operations' },
   { key: 'service', name: 'Service', description: 'Service tickets, client sites and equipment, service plans', icon: 'LifeBuoy', phase: 9, source: null, group: 'Operations' },
-  { key: 'missioncontrol', name: 'Mission Control', description: 'Questions from the bots, answered in one tap', icon: 'Inbox', phase: 4, source: 'protech-mission-control', group: 'Operations' },
+  { key: 'missioncontrol', name: 'Mission Control', description: 'TV and wall screens that show the bots\' questions', icon: 'Inbox', phase: 4, source: 'protech-mission-control', group: 'Operations' },
   { key: 'rackbuilder', name: 'Rack Builder', description: 'Rack elevations', icon: 'Server', phase: 4, source: 'protech-rack-builder', group: 'Design tools' },
   { key: 'origin', name: 'Origin Calculator', description: 'Origin speakers and ProA amplifier matching', icon: 'Speaker', phase: 4, source: 'protech-origin-calculator', group: 'Design tools' },
   { key: 'kgear', name: 'KGEAR Calculator', description: 'KGEAR speaker and amplifier matching', icon: 'AudioLines', phase: 4, source: 'protech-kgear-calculator', group: 'Design tools' },
