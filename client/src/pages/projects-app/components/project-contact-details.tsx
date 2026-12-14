@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Contact, Pencil } from "lucide-react";
+import { ChevronDown, ChevronRight, Contact, Mail, Pencil, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -69,24 +69,55 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
   return (
     <section
       aria-label="Contact details"
-      className="pt-3 pb-2"
       data-testid="project-contact-details"
     >
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="gap-1 px-2 h-8 text-muted-foreground"
-        onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
-        aria-controls={`contact-details-${project.id}`}
-        data-testid="button-toggle-contact-details"
-      >
-        {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-        <Contact className="h-3.5 w-3.5" />
-        <span className="text-xs font-medium">Contact Info</span>
-      </Button>
-      <div id={`contact-details-${project.id}`} hidden={!open} className="pt-3">
+      {/* D-51: one row in the job's grouped summary: name under the label, call and email one tap away. */}
+      <div className="flex min-h-11 items-center gap-1 pr-2">
+        <button
+          type="button"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 py-2 pl-4 text-left hover:bg-muted/40 active:bg-muted/60"
+          onClick={() => setOpen((current) => !current)}
+          aria-expanded={open}
+          aria-controls={`contact-details-${project.id}`}
+          data-testid="button-toggle-contact-details"
+        >
+          <Contact className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-medium leading-[22px]">Contact Info</span>
+            {!open && (
+              <span className="block truncate text-[13px] leading-[18px] text-muted-foreground">
+                {project.clientName?.trim() || "No contact yet"}
+              </span>
+            )}
+          </span>
+        </button>
+        {!open && project.clientPhone?.trim() && (
+          <a
+            href={`tel:${project.clientPhone}`}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-primary hover:bg-muted/60"
+            aria-label={`Call ${project.clientPhone}`}
+          >
+            <Phone className="h-4 w-4" />
+          </a>
+        )}
+        {!open && project.clientEmail?.trim() && (
+          <a
+            href={`mailto:${project.clientEmail}`}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-primary hover:bg-muted/60"
+            aria-label={`Email ${project.clientEmail}`}
+          >
+            <Mail className="h-4 w-4" />
+          </a>
+        )}
+        <span
+          className="flex h-9 w-7 shrink-0 cursor-pointer items-center justify-center text-muted-foreground"
+          onClick={() => setOpen((current) => !current)}
+          aria-hidden="true"
+        >
+          {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+        </span>
+      </div>
+      <div id={`contact-details-${project.id}`} hidden={!open} className="px-4 pb-3 pt-1">
       {editing ? (
         <form
           className="space-y-3"
@@ -171,18 +202,18 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
         </form>
       ) : (
         <div className="space-y-2">
-          <dl className="grid grid-cols-1 gap-3 text-sm md:grid-cols-3 md:gap-5">
+          <dl className="grid grid-cols-1 gap-2.5 text-sm md:grid-cols-3 md:gap-5">
             {contactFields.map(({ key, label, type, testId }) => {
               const value = project[key];
               const hasValue = Boolean(value?.trim());
               return (
-                <div key={key} className={`min-w-0 space-y-1${type === "textarea" ? " md:col-span-3" : ""}`}>
-                  <dt className="font-medium">{label}</dt>
-                  <dd className={`break-words text-muted-foreground${type === "textarea" ? " whitespace-pre-line" : ""}`} data-testid={`text-${testId}`}>
+                <div key={key} className={`min-w-0 space-y-0.5${type === "textarea" ? " md:col-span-3" : ""}`}>
+                  <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+                  <dd className={`break-words text-[15px] leading-[22px]${type === "textarea" ? " whitespace-pre-line" : ""}`} data-testid={`text-${testId}`}>
                     {!hasValue ? (
-                      <span>Not provided</span>
+                      <span className="text-muted-foreground">Not provided</span>
                     ) : key === "clientPhone" || key === "clientEmail" ? (
-                      <a className="underline-offset-4 hover:text-foreground hover:underline" href={`${key === "clientPhone" ? "tel" : "mailto"}:${value}`}>
+                      <a className="text-primary underline-offset-4 hover:underline" href={`${key === "clientPhone" ? "tel" : "mailto"}:${value}`}>
                         {value}
                       </a>
                     ) : value}
