@@ -42,7 +42,7 @@ export async function loadEditable(db: Db, p: Principal, id: string): Promise<Ph
 // ---------- The list ----------
 
 export interface PhotoFilters {
-  jobId?: string; customerId?: string; noJob?: boolean; tag?: string; takenById?: string;
+  jobId?: string; customerId?: string; noJob?: boolean; noCustomer?: boolean; tag?: string; takenById?: string;
   from?: string; to?: string; q?: string; deleted?: boolean; ids?: string[];
 }
 
@@ -54,6 +54,7 @@ export function filterConditions(f: PhotoFilters): SQL[] {
   if (f.jobId) c.push(eq(photos.jobId, f.jobId));
   if (f.customerId) c.push(eq(photos.customerId, f.customerId));
   if (f.noJob) c.push(isNull(photos.jobId));
+  if (f.noCustomer) c.push(isNull(photos.customerId));
   if (f.tag) c.push(sql`${photos.tags} @> array[${f.tag}]::text[]`);
   if (f.takenById) c.push(eq(photos.takenById, f.takenById));
   // Days are ProTech's local days.
@@ -126,16 +127,19 @@ export function fileFor(r: PhotoRow, variant: 'thumb' | 'display' | 'original' |
 
 // ---------- Filters' choices ----------
 
-export async function facets(db: Db, p: Principal, f: Pick<PhotoFilters, 'customerId'> = {}) {
+export async function facets(db: Db, p: Principal, f: Pick<PhotoFilters, 'customerId' | 'jobId' | 'noJob' | 'noCustomer'> = {}) {
   assertSee(p);
-  const scope = and(isNull(photos.deletedAt), f.customerId ? eq(photos.customerId, f.customerId) : undefined);
+  const scope = and(...filterConditions({ customerId: f.customerId, jobId: f.jobId, noJob: f.noJob, noCustomer: f.noCustomer }));
   const [jobs, custs, tags, people] = await Promise.all([
     db.select({ id: projects.id, name: projects.name, customerName: customers.displayName, count: sql<number>`count(*)::int`, last: sql<Date>`max(${photos.takenAt})` })
       .from(photos).innerJoin(projects, eq(projects.id, photos.jobId)).leftJoin(customers, eq(customers.id, projects.customerId))
       .where(scope).groupBy(projects.id, projects.name, customers.displayName).orderBy(sql`max(${photos.takenAt}) desc`).limit(300),
     db.select({ id: customers.id, name: customers.displayName, count: sql<number>`count(*)::int` })
       .from(photos).innerJoin(customers, eq(customers.id, photos.customerId)).where(scope).groupBy(customers.id, customers.displayName).orderBy(asc(customers.displayName)).limit(300),
-    db.execute(sql`select t as tag, count(*)::int as count from core.photos, unnest(tags) t where deleted_at is null ${f.customerId ? sql`and customer_id = ${f.customerId}` : sql``} group by t order by count(*) desc, t limit 200`),
+    db.execute(sql`select t as tag, count(*)::int as count from core.photos, unnest(tags) t where deleted_at is null
+      ${f.customerId ? sql`and customer_id = ${f.customerId}` : sql``} ${f.jobId ? sql`and job_id = ${f.jobId}` : sql``}
+      ${f.noJob ? sql`and job_id is null` : sql``} ${f.noCustomer ? sql`and customer_id is null` : sql``}
+      group by t order by count(*) desc, t limit 200`),
     db.select({ id: photos.takenById, name: sql<string>`max(${photos.takenByName})`, count: sql<number>`count(*)::int` })
       .from(photos).where(and(scope, isNotNull(photos.takenById))).groupBy(photos.takenById).orderBy(sql`max(${photos.takenByName})`),
   ]);
@@ -189,4 +193,113 @@ export async function countPhotos(db: Db, f: { jobId?: string; customerId?: stri
   const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(photos)
     .where(and(isNull(photos.deletedAt), f.jobId ? eq(photos.jobId, f.jobId) : undefined, f.customerId ? eq(photos.customerId, f.customerId) : undefined))) as [{ n: number }];
   return Number(n);
+}
+
+// ---------- Projects (PHO-100..105): the Photos home, organised like CompanyCam ----------
+// A "project" is a job (core.projects) with its photos; photos on a customer with no job are grouped per customer
+// (CompanyCam projects the importer could only match to a customer land there), and the rare photo with neither is
+// "Unassigned". Each has its cover (newest photo), name, customer, address, photo count and last photo time.
+
+export type PhotoProjectKind = 'job' | 'customer' | 'none';
+export interface PhotoProject {
+  key: string; kind: PhotoProjectKind; id: string | null;
+  jobId: string | null; customerId: string | null;
+  name: string; number: string | null; customerName: string | null; address: string | null; status: string | null;
+  count: number; lastAt: string | null; coverId: string | null; cover: string | null;
+}
+export interface ProjectListOptions {
+  q?: string; sort?: 'recent' | 'name' | 'count'; scope?: 'all' | 'jobs' | 'nojob';
+  limit?: number; offset?: number; only?: { kind: PhotoProjectKind; id: string | null };
+}
+
+export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions = {}) {
+  assertSee(p);
+  const conds: SQL[] = [];
+  if (o.scope === 'jobs') conds.push(sql`r.kind = 'job'`);
+  if (o.scope === 'nojob') conds.push(sql`r.kind <> 'job'`);
+  if (o.only) {
+    if (o.only.kind === 'job') conds.push(sql`r.job_id = ${o.only.id}::uuid`);
+    else if (o.only.kind === 'customer') conds.push(sql`r.kind = 'customer' and r.cust_id = ${o.only.id}::uuid`);
+    else conds.push(sql`r.kind = 'none'`);
+  }
+  if (o.q) {
+    const like = `%${o.q.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
+    conds.push(sql`(r.name ilike ${like} or r.number ilike ${like} or r.customer_name ilike ${like} or r.address ilike ${like})`);
+  }
+  const order = o.sort === 'name' ? sql`lower(r.name) asc, r.last_at desc` : o.sort === 'count' ? sql`r.n desc, r.last_at desc` : sql`r.last_at desc nulls last, lower(r.name)`;
+  const limit = Math.min(Math.max(o.limit ?? 40, 1), 200);
+  const offset = Math.max(o.offset ?? 0, 0);
+  const res = await db.execute(sql`
+    with g as (
+      select job_id, case when job_id is null then customer_id end as cust_id, count(*)::int as n, max(taken_at) as last_at,
+        (array_agg(id order by taken_at desc, id desc))[1] as cover_id
+      from core.photos where deleted_at is null group by 1, 2
+    ), r as (
+      select g.*,
+        case when g.job_id is not null then 'job' when g.cust_id is not null then 'customer' else 'none' end as kind,
+        coalesce(pj.name, c.display_name, 'Unassigned') as name, pj.number, pj.status,
+        coalesce(pj.customer_id, g.cust_id) as customer_id, coalesce(pc.display_name, c.display_name) as customer_name,
+        coalesce(
+          (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.id = pj.property_id),
+          (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.customer_id = coalesce(pj.customer_id, g.cust_id)
+             order by pr.is_billing, pr.created_at limit 1)
+        ) as address
+      from g
+      left join core.projects pj on pj.id = g.job_id
+      left join core.customers pc on pc.id = pj.customer_id
+      left join core.customers c on c.id = g.cust_id
+    )
+    select r.*, count(*) over () as total, ph.thumb_file_id, ph.display_file_id, ph.original_file_id
+    from r left join core.photos ph on ph.id = r.cover_id
+    ${conds.length ? sql`where ${sql.join(conds, sql` and `)}` : sql``}
+    order by ${order}
+    limit ${limit} offset ${offset}`);
+  const rows = res.rows as Array<Record<string, unknown>>;
+  const total = rows.length ? Number(rows[0]!.total) : 0;
+  return { projects: rows.map(projectRow), total };
+}
+
+function projectRow(r: Record<string, unknown>): PhotoProject {
+  const kind = r.kind as PhotoProjectKind;
+  const id = kind === 'job' ? String(r.job_id) : kind === 'customer' ? String(r.cust_id) : null;
+  const coverId = (r.cover_id as string | null) ?? null;
+  const file = (r.thumb_file_id ?? r.display_file_id ?? r.original_file_id) as string | null;
+  const last = r.last_at as Date | string | null;
+  return {
+    key: `${kind}${id ? `-${id}` : ''}`, kind, id,
+    jobId: kind === 'job' ? id : null, customerId: (r.customer_id as string | null) ?? null,
+    name: String(r.name), number: (r.number as string | null) ?? null, customerName: (r.customer_name as string | null) ?? null,
+    address: (r.address as string | null) || null, status: (r.status as string | null) ?? null,
+    count: Number(r.n ?? 0), lastAt: last ? new Date(last).toISOString() : null,
+    coverId, cover: coverId ? `/api/photos/${coverId}/image/thumb${v(file)}` : null,
+  };
+}
+
+/** One project's header (also for a job or customer with no photos yet). */
+export async function photoProject(db: Db, p: Principal, kind: PhotoProjectKind, id: string | null): Promise<PhotoProject> {
+  const { projects: [found] } = await photoProjects(db, p, { only: { kind, id }, limit: 1 });
+  if (found) return found;
+  if (kind === 'job' && id) {
+    const res = await db.execute(sql`select pj.id, pj.name, pj.number, pj.status, pj.customer_id, c.display_name as customer_name,
+        coalesce((select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.id = pj.property_id),
+                 (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.customer_id = pj.customer_id order by pr.is_billing, pr.created_at limit 1)) as address
+      from core.projects pj left join core.customers c on c.id = pj.customer_id where pj.id = ${id}::uuid`);
+    const r = res.rows[0] as Record<string, unknown> | undefined;
+    if (!r) throw notFound('That job was not found.');
+    return projectRow({ ...r, kind: 'job', job_id: r.id, n: 0, last_at: null, cover_id: null });
+  }
+  if (kind === 'customer' && id) {
+    const [c] = await db.select({ id: customers.id, name: customers.displayName }).from(customers).where(eq(customers.id, id));
+    if (!c) throw notFound('That customer was not found.');
+    return projectRow({ kind: 'customer', cust_id: c.id, customer_id: c.id, name: c.name, customer_name: c.name, n: 0, last_at: null, cover_id: null });
+  }
+  return projectRow({ kind: 'none', name: 'Unassigned', n: 0, last_at: null, cover_id: null });
+}
+
+/** Totals for the Photos home: every live photo, and how many are not on a job. */
+export async function photoTotals(db: Db, p: Principal) {
+  assertSee(p);
+  const [row] = (await db.select({ all: sql<number>`count(*)::int`, noJob: sql<number>`count(*) filter (where ${photos.jobId} is null)::int` })
+    .from(photos).where(isNull(photos.deletedAt))) as [{ all: number; noJob: number }];
+  return { photos: Number(row.all), noJob: Number(row.noJob) };
 }

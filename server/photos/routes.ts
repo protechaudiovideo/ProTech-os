@@ -4,7 +4,7 @@ import { Router, raw, type Request } from 'express';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { customers, files, photos, projects } from '@shared/schema';
-import { markupSchema, tagsSchema, uploadMetaSchema, PHOTO_TYPES } from '@shared/photos';
+import { markupChangesPhoto, markupSchema, tagsSchema, uploadMetaSchema, PHOTO_TYPES } from '@shared/photos';
 import type { Db } from '../db';
 import { currentPrincipal } from '../access/middleware';
 import { audit } from '../core/audit';
@@ -13,17 +13,17 @@ import { getStorage, MAX_UPLOAD_BYTES, saveFile } from '../platform/files';
 import { removeFiles, savePhoto } from './api';
 import {
   assertSee, assertTake, canDeletePhotos, canTakePhotos, canEditPhoto, countPhotos, facets, fileFor, filterConditions, listPhotos, loadEditable, loadVisible,
-  photoWithNames, pickerJobs, type PhotoFilters,
+  photoProject, photoProjects, photoTotals, photoWithNames, pickerJobs, type PhotoFilters,
 } from './service';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const filtersQuery = z.object({
   jobId: z.string().uuid().optional(), customerId: z.string().uuid().optional(), noJob: z.enum(['1', 'true']).optional(),
-  tag: z.string().trim().max(80).optional(), takenById: z.string().uuid().optional(), from: day.optional(), to: day.optional(),
+  noCustomer: z.enum(['1', 'true']).optional(), tag: z.string().trim().max(80).optional(), takenById: z.string().uuid().optional(), from: day.optional(), to: day.optional(),
   q: z.string().trim().max(100).optional(), deleted: z.enum(['1', 'true']).optional(),
 });
 const toFilters = (q: z.infer<typeof filtersQuery>): PhotoFilters => ({
-  jobId: q.jobId, customerId: q.customerId, noJob: !!q.noJob, tag: q.tag?.toLowerCase() || undefined, takenById: q.takenById,
+  jobId: q.jobId, customerId: q.customerId, noJob: !!q.noJob, noCustomer: !!q.noCustomer, tag: q.tag?.toLowerCase() || undefined, takenById: q.takenById,
   from: q.from, to: q.to, q: q.q || undefined, deleted: !!q.deleted,
 });
 
@@ -72,8 +72,33 @@ export function photosRoutes(db: Db) {
   });
 
   r.get('/facets', async (req, res) => {
-    const q = z.object({ customerId: z.string().uuid().optional() }).parse(req.query);
-    res.json(await facets(db, currentPrincipal(req), q));
+    const q = z.object({
+      customerId: z.string().uuid().optional(), jobId: z.string().uuid().optional(), noJob: z.enum(['1', 'true']).optional(), noCustomer: z.enum(['1', 'true']).optional(),
+    }).parse(req.query);
+    res.json(await facets(db, currentPrincipal(req), { customerId: q.customerId, jobId: q.jobId, noJob: !!q.noJob, noCustomer: !!q.noCustomer }));
+  });
+
+  // PHO-100..102: the Photos home, organised by project (a job, a customer's photos with no job, or unassigned),
+  // each with its cover, name, address, photo count and last photo; searched and sorted on the server, a page at a time.
+  r.get('/projects', async (req, res) => {
+    const q = z.object({
+      q: z.string().trim().max(100).optional(), sort: z.enum(['recent', 'name', 'count']).default('recent'), scope: z.enum(['all', 'jobs', 'nojob']).default('all'),
+      limit: z.coerce.number().int().min(1).max(200).default(40), offset: z.coerce.number().int().min(0).default(0),
+    }).parse(req.query);
+    const p = currentPrincipal(req);
+    const [list, totals] = await Promise.all([
+      photoProjects(db, p, { q: q.q || undefined, sort: q.sort, scope: q.scope, limit: q.limit, offset: q.offset }),
+      photoTotals(db, p),
+    ]);
+    res.json({ ...list, totals, limit: q.limit, offset: q.offset, permissions: { take: canTakePhotos(p), delete: canDeletePhotos(p) } });
+  });
+
+  // One project's header: `job-<id>`, `customer-<id>` (that customer's photos with no job) or `none` (unassigned).
+  r.get('/projects/:key', async (req, res) => {
+    const m = /^(job|customer)-([0-9a-f-]{36})$|^(none)$/i.exec(String(req.params.key));
+    if (!m || (m[2] && !uuidParam.safeParse(m[2]).success)) throw notFound('That project was not found.');
+    const kind = (m[1] ?? m[3])!.toLowerCase() as 'job' | 'customer' | 'none';
+    res.json(await photoProject(db, currentPrincipal(req), kind, m[2] ?? null));
   });
 
   r.get('/count', async (req, res) => {
@@ -217,12 +242,13 @@ export function photosRoutes(db: Db) {
     const { meta, rest } = readFrame(req);
     const parsed = z.object({ markup: markupSchema, parts: z.array(z.object({ name: z.literal('annotated'), type: z.string().max(60), size: z.number().int().min(1) })).length(1) }).safeParse(meta);
     if (!parsed.success) throw badRequest('The drawing is not valid.', 'invalid_body');
+    if (!markupChangesPhoto(parsed.data.markup)) throw badRequest('Nothing was drawn, cropped or turned.', 'empty_markup');
     const { annotated } = splitParts(rest, parsed.data.parts);
     const file = await saveFile(db, { module: 'photos', filename: `${row.id}-annotated.jpg`, contentType: annotated!.contentType, data: annotated!.data, entity: 'photo', entityId: row.id, uploadedById: p.userId });
     const [updated] = await db.update(photos).set({ markup: parsed.data.markup, annotatedFileId: file.id, markupUpdatedAt: new Date(), markupById: p.userId, updatedAt: new Date(), updatedById: p.userId })
       .where(eq(photos.id, row.id)).returning();
     await removeFiles(db, [row.annotatedFileId]);
-    await audit(db, req, { module: 'photos', action: 'photo.marked_up', entity: 'photo', entityId: row.id, after: { shapes: parsed.data.markup.shapes.length } });
+    await audit(db, req, { module: 'photos', action: 'photo.marked_up', entity: 'photo', entityId: row.id, after: { shapes: parsed.data.markup.shapes.length, rotate: parsed.data.markup.rotate ?? 0, cropped: !!parsed.data.markup.crop } });
     res.json(await photoWithNames(db, p, updated!));
   });
 

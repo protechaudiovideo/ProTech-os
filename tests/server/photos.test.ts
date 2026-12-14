@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import JSZip from 'jszip';
 import sharp from 'sharp';
 import { eq, sql } from 'drizzle-orm';
-import { customers, files, photos, projects, userPermissionOverrides } from '@shared/schema';
+import { customers, files, photos, projects, properties, userPermissionOverrides } from '@shared/schema';
 import { frameHeader } from '@shared/photos';
 import { imageSize, photoExists, savePhoto } from '../../server/photos/api';
 import { parseExif } from '../../client/src/pages/photos/exif';
@@ -221,6 +221,76 @@ describe('PHO-031..035 markup', () => {
     expect((await db.select().from(files).where(eq(files.entityId, photo.id)))).toHaveLength(1);
     const after = await s.jules.get(`/api/photos/${photo.id}/image/original`).buffer(true).parse(binary);
     expect(Buffer.compare(after.body as Buffer, original)).toBe(0);
+  });
+});
+
+describe('PHO-036 crop and rotate', () => {
+  it('keeps the turn and the crop with the shapes; an edit that changes nothing is refused', async () => {
+    const s = await setup();
+    const photo = (await upload(s.jules, { jobId: s.job.id }, [{ name: 'original', data: await jpeg(1200, 900) }])).body.photo;
+    const save = async (m: unknown, data: Buffer) => s.jules.put(`/api/photos/${photo.id}/markup`).set('Content-Type', 'application/octet-stream')
+      .send(Buffer.concat([Buffer.from(frameHeader({ markup: m, parts: [{ name: 'annotated', type: 'image/jpeg', size: data.length }] })), data]));
+    const render = await jpeg(450, 600);
+    const edit = { v: 2, shapes: [], rotate: 90, crop: { x: 0.1, y: 0, w: 0.5, h: 1 } };
+    const saved = await save(edit, render);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body).toMatchObject({ hasMarkup: true, markup: edit });
+    expect((await save({ v: 2, shapes: [], rotate: 0, crop: { x: 0, y: 0, w: 1, h: 1 } }, render)).status).toBe(400);
+    expect((await save({ v: 2, shapes: [], rotate: 45 }, render)).status).toBe(400);
+    expect((await save({ v: 2, shapes: [], crop: { x: 0.8, y: 0, w: 0.5, h: 1 } }, render)).status).toBe(400);
+  });
+});
+
+describe('PHO-100..105 projects (the Photos home)', () => {
+  it('groups photos by job, by customer with no job and unassigned, with cover, count, last photo, address, search and sort', async () => {
+    const s = await setup();
+    await db.insert(properties).values({ customerId: s.customer.id, address1: '12 Orchard Ln', city: 'Doylestown' });
+    const a = (await upload(s.jules, { jobId: s.job.id, takenAt: '2026-12-01T15:00:00.000Z' })).body.photo;
+    const b = (await upload(s.jules, { jobId: s.job.id, takenAt: '2026-12-03T15:00:00.000Z', tags: ['rack'] })).body.photo;
+    await upload(s.mike, { jobId: s.job3.id, takenAt: '2026-11-20T15:00:00.000Z' });
+    const c = (await upload(s.mike, { customerId: s.customer2.id, takenAt: '2026-12-05T15:00:00.000Z' })).body.photo;
+    const gone = (await upload(s.mike, { jobId: s.job2.id, takenAt: '2026-12-09T15:00:00.000Z' })).body.photo;
+    await s.ben.delete(`/api/photos/${gone.id}`); // deleted photos do not count, so Patio speakers has none
+    // An orphan (its customer was removed).
+    await db.update(photos).set({ customerId: null, jobId: null }).where(eq(photos.id, a.id));
+
+    const list = await s.val.get('/api/photos/projects');
+    expect(list.status, JSON.stringify(list.body)).toBe(200);
+    expect(list.body.totals).toEqual({ photos: 4, noJob: 2 });
+    const keys = list.body.projects.map((x: { key: string }) => x.key);
+    expect(keys).toEqual([`customer-${s.customer2.id}`, `job-${s.job.id}`, 'none', `job-${s.job3.id}`]); // newest photo first
+    const theater = list.body.projects[1];
+    expect(theater).toMatchObject({ kind: 'job', name: 'Kitchen and theater', number: 'P-68', customerName: 'Emil Smith', address: '12 Orchard Ln, Doylestown', count: 1, coverId: b.id });
+    expect(theater.cover).toMatch(new RegExp(`^/api/photos/${b.id}/image/thumb\\?v=`));
+    expect(theater.lastAt).toBe('2026-12-03T15:00:00.000Z');
+    expect(list.body.projects[0]).toMatchObject({ kind: 'customer', name: 'Rosa Diaz', count: 1, coverId: c.id, jobId: null });
+    expect(list.body.projects[2]).toMatchObject({ kind: 'none', name: 'Unassigned', count: 1 });
+    expect(JSON.stringify(list.body)).not.toMatch(/price|cents/i);
+
+    const keysOf = (r: request.Response) => r.body.projects.map((x: { key: string }) => x.key);
+    expect(keysOf(await s.val.get('/api/photos/projects?q=orchard'))).toEqual([`job-${s.job.id}`]);
+    expect(keysOf(await s.val.get('/api/photos/projects?q=P-70'))).toEqual([`job-${s.job3.id}`]);
+    expect(keysOf(await s.val.get('/api/photos/projects?scope=jobs'))).toEqual([`job-${s.job.id}`, `job-${s.job3.id}`]);
+    expect(keysOf(await s.val.get('/api/photos/projects?scope=nojob'))).toEqual([`customer-${s.customer2.id}`, 'none']);
+    expect(keysOf(await s.val.get('/api/photos/projects?sort=name'))).toEqual([`job-${s.job.id}`, `job-${s.job3.id}`, `customer-${s.customer2.id}`, 'none']);
+    const page = await s.val.get('/api/photos/projects?limit=2&offset=2');
+    expect(page.body.total).toBe(4);
+    expect(keysOf(page)).toEqual(['none', `job-${s.job3.id}`]);
+
+    // One project's header, also for a job with no photos yet; the project's photos and its tags.
+    expect((await s.val.get(`/api/photos/projects/job-${s.job.id}`)).body).toMatchObject({ name: 'Kitchen and theater', count: 1 });
+    expect((await s.val.get(`/api/photos/projects/job-${s.job2.id}`)).body).toMatchObject({ name: 'Patio speakers', count: 0, cover: null });
+    expect((await s.val.get(`/api/photos/projects/customer-${s.customer2.id}`)).body).toMatchObject({ name: 'Rosa Diaz', count: 1 });
+    expect((await s.val.get('/api/photos/projects/none')).body).toMatchObject({ name: 'Unassigned', count: 1 });
+    expect((await s.val.get(`/api/photos/projects/job-${randomUUID()}`)).status).toBe(404);
+    expect((await s.val.get('/api/photos/projects/bogus')).status).toBe(404);
+    const orphans = await s.val.get('/api/photos?noJob=1&noCustomer=1');
+    expect(orphans.body.photos.map((x: { id: string }) => x.id)).toEqual([a.id]);
+    const tags = await s.val.get(`/api/photos/facets?jobId=${s.job.id}`);
+    expect(tags.body.tags).toEqual([{ tag: 'rack', count: 1 }]);
+
+    // Signed out, or without Photos: refused.
+    expect((await request(app).get('/api/photos/projects')).status).toBe(401);
   });
 });
 

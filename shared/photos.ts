@@ -26,9 +26,32 @@ export const markupShapeSchema = z.discriminatedUnion('t', [
   z.object({ t: z.enum(['line', 'arrow', 'rect', 'circle']), c: color, w: width, x1: num, y1: num, x2: num, y2: num }),
   z.object({ t: z.literal('text'), c: color, w: width, x: num, y: num, text: z.string().min(1).max(200) }),
 ]);
-export const markupSchema = z.object({ v: z.literal(1), shapes: z.array(markupShapeSchema).max(500) });
+/**
+ * Crop and rotate (PHO-036): the photo is first turned clockwise by `rotate` degrees, then cut to `crop` (fractions
+ * of the turned photo). The shapes are then fractions of that edited frame, so text stays upright. Version 1 had
+ * only shapes (no crop, no turn) and still reads the same.
+ */
+export const MARKUP_ROTATIONS = [0, 90, 180, 270] as const;
+const frac = z.number().finite().min(0).max(1);
+export const markupCropSchema = z.object({ x: frac, y: frac, w: z.number().finite().min(0.02).max(1), h: z.number().finite().min(0.02).max(1) })
+  .refine((c) => c.x + c.w <= 1.0001 && c.y + c.h <= 1.0001, 'The crop must stay inside the photo.');
+export const markupSchema = z.object({
+  v: z.union([z.literal(1), z.literal(2)]),
+  shapes: z.array(markupShapeSchema).max(500),
+  rotate: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional(),
+  crop: markupCropSchema.nullable().optional(),
+});
 export type MarkupShape = z.infer<typeof markupShapeSchema>;
 export type Markup = z.infer<typeof markupSchema>;
+export type MarkupCrop = z.infer<typeof markupCropSchema>;
+export type MarkupRotation = (typeof MARKUP_ROTATIONS)[number];
+
+/** Whether a saved edit changes anything (shapes, a turn or a crop smaller than the whole photo). */
+export function markupChangesPhoto(m: Pick<Markup, 'shapes' | 'rotate' | 'crop'>) {
+  const c = m.crop;
+  const cropped = !!c && (c.x > 0.0005 || c.y > 0.0005 || c.w < 0.999 || c.h < 0.999);
+  return m.shapes.length > 0 || (m.rotate ?? 0) !== 0 || cropped;
+}
 
 export const PHOTO_TAG_MAX = 40;
 export const normalizeTag = (t: string) => t.trim().replace(/\s+/g, ' ').toLowerCase().slice(0, PHOTO_TAG_MAX);
