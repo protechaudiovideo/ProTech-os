@@ -63,6 +63,8 @@ Never all caps, never letter-spaced labels, never text under 12px.
 
 Screens (phone, 393×852 at 2x), before and after: `screens/kit-menu-theme-*.png` (header menu), `kit-select-customers-*.png` (a select list), `kit-dialog-customers-*.png` (a long form dialog), `kit-sheet-design-*.png` and `kit-confirm-design-*.png` (bottom sheets), `kit-buttons-design-*.png` and `kit-badges-design-*.png`. After only: `kit-controls-design-after.png` (the whole set on /design), `kit-menu-design-after.png`, `kit-select-design-after.png`, `kit-dialog-design-after.png`, `kit-alert-design-after.png` and `kit-menu-timeclock-after.png` (Time Clock's menu: the page's own icon spacing is evened out by the kit).
 
+Proposals uses the same controls: its own kit (`pages/proposals/components/ui`) renders these components, and its fields, cards and button-links take the same look from `pages/proposals/styles/kit.css`. The client-facing proposal document keeps its own look. Screens: `screens/final-proposals-*-{before,after}.png` (list, quote editor, locked editor, catalog, menu, dialog, and the proposal document, unchanged).
+
 ## Navigation on phones
 
 One floating glass bar at the bottom of the screen, the same in every app; what is in it changes with where you are (D-50, `client/src/shell/PhoneNav.tsx`, `shell/app-bar.tsx`).

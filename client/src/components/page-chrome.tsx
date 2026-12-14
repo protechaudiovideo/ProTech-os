@@ -295,8 +295,11 @@ function AppBar({ tabs, more, moreLabel, moreAriaLabel, moreTestId, label, locat
     window.addEventListener('resize', reset);
     return () => window.removeEventListener('resize', reset);
   }, [key]);
-  const inPill = tabs.slice(0, places);
-  const overflow = tabs.slice(places);
+  // The section you are on always shows in the pill: when it would sit behind More, it takes the last pill place
+  // and the section it displaces moves into the menu (so the bar never reads "More" while you're on a main section).
+  const activeIdx = tabs.findIndex((t) => isTabActive(t, location));
+  const inPill = activeIdx >= places && places > 0 ? [...tabs.slice(0, places - 1), tabs[activeIdx]] : tabs.slice(0, places);
+  const overflow = tabs.filter((t) => !inPill.includes(t));
   const menu = [...(overflow.length ? [{ items: overflow }] : []), ...groupTabs(more)];
   const current = inPill.find((t) => isTabActive(t, location));
   const menuActive = !current && [...overflow, ...more].some((t) => isTabActive(t, location));

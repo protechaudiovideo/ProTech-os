@@ -143,13 +143,14 @@ export default function Catalog() {
         sub={`${ws.catalogCount.toLocaleString()} of ${LIMITS.catalogProducts.toLocaleString()} products. Prices are USD. Editing a product changes future proposal lines only.`}
         actions={
           <>
-            <Button icon={<FileUp aria-hidden />} onClick={() => setImportOpen(true)}>
+            {/* Small buttons, so the three fit one row on a phone (catalog.css drops their icons there, not the names). */}
+            <Button size="s" className="cat-head-btn" icon={<FileUp aria-hidden />} onClick={() => setImportOpen(true)}>
               Import price sheet
             </Button>
-            <Button icon={<Download aria-hidden />} pending={exporting} onClick={exportCsv}>
+            <Button size="s" className="cat-head-btn" icon={<Download aria-hidden />} pending={exporting} onClick={exportCsv}>
               Export CSV
             </Button>
-            <Button variant="primary" icon={<Plus aria-hidden />} onClick={openNew}>
+            <Button size="s" className="cat-head-btn" variant="primary" icon={<Plus aria-hidden />} onClick={openNew}>
               Add product
             </Button>
           </>

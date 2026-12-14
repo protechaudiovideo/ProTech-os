@@ -452,7 +452,8 @@ test('FLD-033/FLD-034: preview of the saved proposal without the shell; agent in
   await expect(instruction).toHaveValue(/Add a second amp for the patio/);
   await expect(instruction).toHaveValue(/Save a draft only/);
   await expect(dlg.getByRole('button', { name: 'Copy instruction' })).toBeEnabled();
-  await dlg.getByRole('button', { name: 'Close', exact: true }).click();
+  // The footer's Close (the shared pane's round × is also named Close and comes after it).
+  await dlg.getByRole('button', { name: 'Close', exact: true }).first().click();
   await expect(dlg).toHaveCount(0);
   const after = (await api(page, '/api/workspace')).body.quotes.find((q: { id: string }) => q.id === quoteId);
   expect(after.rev).toBe(before.rev);

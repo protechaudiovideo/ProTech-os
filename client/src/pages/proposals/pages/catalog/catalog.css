@@ -259,3 +259,13 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Phones: the header's three small buttons on one row, with their full names; the icons give way (a spinner stays). */
+@media (max-width: 479px) {
+  .fl-root .page-head .cat-head-btn:not([aria-busy]) svg {
+    display: none;
+  }
+  .fl-root .page-head > .row:has(> .cat-head-btn) {
+    flex-wrap: nowrap;
+  }
+}

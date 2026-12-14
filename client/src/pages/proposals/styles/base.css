@@ -51,17 +51,23 @@
   max-width: 100%;
   display: block;
 }
-.fl-root button,
-.fl-root input,
-.fl-root select,
-.fl-root textarea {
-  font: inherit;
-  color: inherit;
-}
-.fl-root :focus-visible {
-  outline: 2px solid var(--fl-focus);
-  outline-offset: 2px;
-  border-radius: 4px;
+/* In the base layer (index.css declares it before the utilities), so the shared kit's controls that Proposals now
+   renders (components/ui: Button, Dialog, Menu; D-48) keep their own type, colours, corners and focus ring.
+   Unlayered, these element rules would win over every Tailwind class. Fields and links styled by Proposals'
+   own classes are unchanged (their class rules are unlayered). */
+@layer base {
+  .fl-root button,
+  .fl-root input,
+  .fl-root select,
+  .fl-root textarea {
+    font: inherit;
+    color: inherit;
+  }
+  .fl-root :focus-visible {
+    outline: 2px solid var(--fl-focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
 }
 .fl-root ::selection {
   background: color-mix(in srgb, var(--fl-primary) 25%, transparent);

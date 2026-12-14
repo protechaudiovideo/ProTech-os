@@ -406,7 +406,7 @@
     left: 0;
     right: 0;
     bottom: var(--shell-bottom-bar, 0px); /* above the phone tab bar (D-45) */
-    z-index: 60;
+    z-index: 45; /* under the shared kit's dialogs and menus (z-50) */
     padding: 10px 16px calc(10px + var(--shell-bottom-safe, env(safe-area-inset-bottom)));
     background: var(--fl-surface);
     border-top: 1px solid var(--fl-line);
@@ -417,5 +417,11 @@
   }
   .fl-root .qe-head-actions .qe-savestate {
     display: none;
+  }
+  /* A locked proposal has only the "…" menu here: it stays in the title row, at the top right, instead of taking a
+     row of its own under the title. */
+  .fl-root .qe-head:not(:has(> .qe-head-actions > :is(button:not([aria-haspopup]), a))) {
+    flex-wrap: nowrap;
+    align-items: flex-start;
   }
 }
