@@ -1,29 +1,17 @@
-import { Link } from "wouter";
-import { projectPaths } from "@/pages/projects-app/lib/project-urls";
+// Jobs list (D-45 redesign, docs/design-system/): PageHeader "Jobs" whose headline numbers are filters, Active /
+// Completed, search, and one ListRow per job (name; customer · stage · date; one readiness badge). The row's "…"
+// menu keeps the card menu's actions (export, duplicate, mark complete or active, delete). "New job" is the
+// floating + button on phones and the header's primary button on desktop.
+import { useMemo, useState, type MouseEvent } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Briefcase, Check, Copy, FileDown, MoreHorizontal, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import type { ProjectWithStats } from "@shared/schema/projects";
+import { projectStageOrder, PROJECT_STAGES } from "@shared/project-stages";
+import { EmptyState, IconButton, ListGroup, ListRow, PageHeader, Segmented, StatusBadge, useFab, useIsPhone, type StatusTone } from "@/components/ds";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { 
-  Plus, 
-  Search, 
-  FolderKanban, 
-  MoreHorizontal,
-  Copy,
-  FileDown,
-  Trash2,
-  Check,
-  RotateCcw,
-} from "lucide-react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,397 +22,276 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useState } from "react";
-import type { ProjectWithStats } from "@shared/schema/projects";
+import { get } from "@/lib/api";
+import { projectPaths } from "@/pages/projects-app/lib/project-urls";
 import { CreateProjectDialog } from "@/pages/projects-app/components/create-project-dialog";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 
-export default function Dashboard() {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"Active" | "Complete">("Active");
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+type Segment = "Active" | "Complete";
+type StatFilter = "progress" | "waiting" | "month";
 
-  const { data: projects, isLoading } = useQuery<ProjectWithStats[]>({
-    queryKey: ["/api/projects"],
+/** The job's readiness, one badge: completed, a parts warning, or ready. */
+export function jobReadiness(p: Pick<ProjectWithStats, "status" | "totalItems" | "unaccountedItems" | "installedItems">): { tone: StatusTone; label: string } {
+  if (p.status === "Complete") return { tone: "ok", label: "Completed" };
+  if (p.status === "On Hold") return { tone: "neutral", label: "On hold" };
+  if (p.status === "Archived") return { tone: "neutral", label: "Archived" };
+  if (!p.totalItems) return { tone: "neutral", label: "No items" };
+  if (p.unaccountedItems > 0) return { tone: "warn", label: `${p.unaccountedItems} waiting` };
+  if (p.installedItems >= p.totalItems) return { tone: "ok", label: "Installed" };
+  return { tone: "ok", label: "Ready" };
+}
+
+const isWaiting = (p: ProjectWithStats) => p.status !== "Complete" && p.unaccountedItems > 0;
+const completedThisMonth = (p: ProjectWithStats, now = new Date()) => {
+  if (p.status !== "Complete" || !p.updatedAt) return false;
+  const d = new Date(p.updatedAt);
+  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+};
+const shortDate = (d: string | null | undefined) =>
+  d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : null;
+
+/** The D-Tools stage of each linked job (CRM projects), when the person can see CRM. Missing stages just don't show. */
+function useJobStages() {
+  return useQuery<Record<string, string | null>>({
+    queryKey: ["os", "crm-project-stages"],
+    queryFn: async () => {
+      const map: Record<string, string | null> = {};
+      for (let page = 1; page <= 4; page++) {
+        const r = await get<{ items: Array<{ id: string; stage: string | null }>; pageSize: number }>(`/api/crm/projects?status=all&page=${page}`);
+        for (const j of r.items) map[j.id] = j.stage;
+        if (r.items.length < r.pageSize) break;
+      }
+      return map;
+    },
+    staleTime: 60_000,
+    retry: false,
   });
+}
+
+export default function Dashboard() {
+  const isPhone = useIsPhone();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<Segment>("Active");
+  const [statFilter, setStatFilter] = useState<StatFilter | null>(null);
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [deleting, setDeleting] = useState<ProjectWithStats | null>(null);
+  const { toast } = useToast();
+
+  const { data: projects, isLoading } = useQuery<ProjectWithStats[]>({ queryKey: ["/api/projects"] });
+  const { data: stages } = useJobStages();
   const { features, isLoading: featureSettingsLoading } = useFeatureSettings();
-  const exportsEnabled = Boolean(features?.exports);
+  const exportsEnabled = !featureSettingsLoading && Boolean(features?.exports);
 
-  const searchFilteredProjects = projects?.filter((project) => {
-    const matchesSearch = project.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      project.clientName?.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesSearch;
-  }) || [];
+  const newJob = { label: "New job", icon: Plus, onClick: () => setCreateDialogOpen(true), testId: "button-new-project" };
+  useFab(isPhone ? newJob : null);
 
-  const filteredProjects = searchFilteredProjects.filter(p => 
-    statusFilter === "Active" ? p.status !== "Complete" : p.status === "Complete"
-  );
+  const all = projects ?? [];
+  const paths = useMemo(() => projectPaths(projects || []), [projects]);
+  const q = searchQuery.toLowerCase();
+  const searched = all.filter((p) => p.name.toLowerCase().includes(q) || p.clientName?.toLowerCase().includes(q));
+  const filtered = searched
+    .filter((p) => (statusFilter === "Active" ? p.status !== "Complete" : p.status === "Complete"))
+    .filter((p) => statFilter === "progress" ? p.status === "Active" : statFilter === "waiting" ? isWaiting(p) : statFilter === "month" ? completedThisMonth(p) : true);
+
+  const toggleStat = (f: StatFilter) => {
+    if (statFilter === f) return setStatFilter(null);
+    setStatFilter(f);
+    setStatusFilter(f === "month" ? "Complete" : "Active");
+  };
+  const changeSegment = (s: Segment) => {
+    setStatusFilter(s);
+    if (statFilter && (statFilter === "month") !== (s === "Complete")) setStatFilter(null);
+  };
+
+  const deleteMutation = useMutation({
+    mutationFn: async (p: ProjectWithStats) => { await apiRequest("DELETE", `/api/projects/${p.id}`); return p; },
+    onSuccess: (p) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      toast({ title: "Project deleted", description: `"${p.name}" has been deleted` });
+    },
+    onError: () => toast({ title: "Failed to delete", description: "There was an error deleting the project", variant: "destructive" }),
+  });
+
+  const stageOf = (p: ProjectWithStats) => {
+    const s = p.coreProjectId ? stages?.[p.coreProjectId] : null;
+    return s && projectStageOrder(s) < PROJECT_STAGES.length ? PROJECT_STAGES[projectStageOrder(s)] : s || null;
+  };
 
   return (
     <div className="min-h-full w-full">
-      <div className="w-full min-w-0 px-4 py-4 sm:p-6 max-w-7xl mx-auto space-y-4 sm:space-y-6 box-border overflow-x-hidden">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">
-              Projects
-            </h1>
-            <p className="text-sm sm:text-base text-muted-foreground">
-              Overview of your projects and materials
-            </p>
-          </div>
-          <div className="flex shrink-0 gap-2 justify-end">
-            <Button size="icon" onClick={() => setCreateDialogOpen(true)} className="sm:w-auto sm:px-4 sm:gap-2" data-testid="button-new-project">
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">New Project</span>
-            </Button>
-          </div>
-        </div>
+      <div className="mx-auto box-border w-full min-w-0 max-w-5xl px-4 py-4 sm:p-6">
+        <PageHeader
+          title="Jobs"
+          description="Materials, staging and progress for every job"
+          primaryAction={isPhone ? undefined : newJob}
+          stats={projects ? [
+            { value: all.filter((p) => p.status === "Active").length, label: "In progress", onClick: () => toggleStat("progress"), active: statFilter === "progress", testId: "stat-in-progress" },
+            { value: all.filter(isWaiting).length, label: "Waiting on parts", tone: all.some(isWaiting) ? "warn" : undefined, onClick: () => toggleStat("waiting"), active: statFilter === "waiting", testId: "stat-waiting-on-parts" },
+            { value: all.filter((p) => completedThisMonth(p)).length, label: "Done this month", onClick: () => toggleStat("month"), active: statFilter === "month", testId: "stat-completed-month" },
+          ] : undefined}
+          className="mb-4"
+        />
 
-        <div className="space-y-4">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1 max-w-sm">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Search projects..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-                data-testid="input-search-projects"
-              />
-            </div>
-<Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as "Active" | "Complete")}>
-              <TabsList>
-                <TabsTrigger value="Active" data-testid="tab-active">Active</TabsTrigger>
-                <TabsTrigger value="Complete" data-testid="tab-complete">Completed</TabsTrigger>
-              </TabsList>
-            </Tabs>
+        <div className="space-y-3">
+          <Segmented<Segment>
+            aria-label="Job status"
+            value={statusFilter}
+            onChange={changeSegment}
+            options={[
+              { value: "Active", label: "Active", testId: "tab-active" },
+              { value: "Complete", label: "Completed", testId: "tab-complete" },
+            ]}
+          />
+          <div className="relative md:max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
+            <Input
+              type="search"
+              placeholder="Search jobs or customers"
+              aria-label="Search jobs"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9"
+              data-testid="input-search-projects"
+            />
           </div>
 
           {isLoading ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {[1, 2, 3, 4, 5, 6].map((i) => (
-                <Card key={i}>
-                  <CardHeader>
-                    <Skeleton className="h-5 w-3/4" />
-                    <Skeleton className="h-4 w-1/2" />
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-2/3" />
-                    <div className="flex gap-2">
-                      <Skeleton className="h-8 w-20" />
-                      <Skeleton className="h-8 w-20" />
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+            <div className="space-y-2" aria-busy>
+              {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}
             </div>
-          ) : filteredProjects.length === 0 ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-                <FolderKanban className="h-12 w-12 text-muted-foreground mb-4" />
-                <h3 className="text-lg font-semibold mb-2">
-                  {statusFilter === "Active" ? "No active projects" : "No completed projects"}
-                </h3>
-                <p className="text-muted-foreground mb-4">
-                  {searchQuery 
-                    ? "Try adjusting your search" 
-                    : statusFilter === "Active" 
-                      ? "Get started by creating your first project"
-                      : "Mark projects as complete to see them here"}
-                </p>
-                {!searchQuery && statusFilter === "Active" && (
-                  <Button onClick={() => setCreateDialogOpen(true)} className="gap-2" data-testid="button-create-first-project">
-                    <Plus className="h-4 w-4" />
-                    Create Project
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              icon={Briefcase}
+              title={statusFilter === "Active" ? "No active jobs" : "No completed jobs"}
+              description={searchQuery || statFilter
+                ? "Nothing matches. Try another search or clear the filter."
+                : statusFilter === "Active"
+                  ? "A job arrives here when a proposal is accepted, or when you start one with New job."
+                  : "Jobs show here once they are marked complete."}
+              onClearFilter={searchQuery || statFilter ? () => { setSearchQuery(""); setStatFilter(null); } : undefined}
+              action={!searchQuery && !statFilter && statusFilter === "Active" ? (
+                <Button onClick={() => setCreateDialogOpen(true)} data-testid="button-create-first-project"><Plus />New job</Button>
+              ) : undefined}
+              testId="empty-jobs"
+            />
           ) : (
-            <div className="grid grid-cols-1 min-w-0 gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {filteredProjects.map((project) => (
-                <ProjectCard
-                  key={project.id}
-                  project={project}
-                  href={projectPaths(projects || []).get(project.id)!}
-                  exportsEnabled={!featureSettingsLoading && exportsEnabled}
-                />
-              ))}
-            </div>
+            <ListGroup testId="list-jobs">
+              {filtered.map((project) => {
+                const r = jobReadiness(project);
+                const meta = [project.clientName, stageOf(project), shortDate(project.projectDate)].filter(Boolean).join(" · ");
+                return (
+                  <ListRow
+                    key={project.id}
+                    href={paths.get(project.id)!}
+                    icon={Briefcase}
+                    tone={r.tone}
+                    title={<span title={project.name}>{project.name}</span>}
+                    meta={meta || `${project.totalItems} items`}
+                    chevron={false}
+                    end={
+                      <>
+                        <StatusBadge tone={r.tone} testId={`badge-readiness-${project.id}`}>{r.label}</StatusBadge>
+                        <JobRowMenu project={project} exportsEnabled={exportsEnabled} onDelete={() => setDeleting(project)} />
+                      </>
+                    }
+                    testId={`card-project-${project.id}`}
+                  />
+                );
+              })}
+            </ListGroup>
           )}
         </div>
       </div>
 
       <CreateProjectDialog open={createDialogOpen} onOpenChange={setCreateDialogOpen} />
-    </div>
-  );
-}
 
-function ProjectCard({ project, href, exportsEnabled }: { project: ProjectWithStats; href: string; exportsEnabled: boolean }) {
-  const { toast } = useToast();
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  
-  const statusColors = {
-    Active: "bg-green-500/10 text-green-700 dark:text-green-400",
-    Complete: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
-    "On Hold": "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400",
-    Archived: "bg-gray-500/10 text-gray-700 dark:text-gray-400",
-  };
-
-  const markCompleteMutation = useMutation({
-    mutationFn: async () => {
-      const response = await apiRequest("PATCH", `/api/projects/${project.id}`, {
-        status: "Complete",
-      });
-      return response.json();
-    },
-    retry: (failureCount, error) => {
-      const isHttpError = error instanceof Error && /^\d{3}:/.test(error.message);
-      return failureCount < 1 && !isHttpError;
-    },
-    retryDelay: 500,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      toast({
-        title: "Project marked complete",
-        description: `"${project.name}" has been marked as complete`,
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Failed to mark complete",
-        description: "There was an error updating the project",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const handleMarkComplete = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    markCompleteMutation.mutate();
-  };
-
-  const markActiveMutation = useMutation({
-    mutationFn: async () => {
-      const response = await apiRequest("PATCH", `/api/projects/${project.id}`, {
-        status: "Active",
-      });
-      return response.json();
-    },
-    retry: (failureCount, error) => {
-      const isHttpError = error instanceof Error && /^\d{3}:/.test(error.message);
-      return failureCount < 1 && !isHttpError;
-    },
-    retryDelay: 500,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      toast({
-        title: "Project marked active",
-        description: `"${project.name}" has been marked as active`,
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Failed to mark active",
-        description: "There was an error updating the project",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const handleMarkActive = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    markActiveMutation.mutate();
-  };
-
-  const duplicateMutation = useMutation({
-    mutationFn: async () => {
-      const response = await apiRequest("POST", `/api/projects/${project.id}/duplicate`, {
-        newName: `${project.name} (Copy)`,
-      });
-      return response.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      toast({
-        title: "Project duplicated",
-        description: `Created a copy of "${project.name}"`,
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Failed to duplicate",
-        description: "There was an error duplicating the project",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: async () => {
-      await apiRequest("DELETE", `/api/projects/${project.id}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      toast({
-        title: "Project deleted",
-        description: `"${project.name}" has been deleted`,
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Failed to delete",
-        description: "There was an error deleting the project",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const handleExport = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!exportsEnabled) return;
-    window.open(`/api/projects/projects/${project.id}/export/excel`, "_blank");
-  };
-
-  const handleDuplicate = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    duplicateMutation.mutate();
-  };
-
-  const handleDeleteClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDeleteDialogOpen(true);
-  };
-
-  const handleConfirmDelete = () => {
-    deleteMutation.mutate();
-    setDeleteDialogOpen(false);
-  };
-
-  return (
-    <>
-      <Link href={href} className="block min-w-0 max-w-full">
-        <Card className="hover-elevate cursor-pointer h-full min-w-0 max-w-full overflow-hidden" data-testid={`card-project-${project.id}`}>
-          <CardHeader className="p-4 pb-2 sm:p-6 sm:pb-3">
-            <div className="flex items-start justify-between gap-2">
-              <div className="space-y-1 min-w-0 flex-1 overflow-hidden">
-                <CardTitle className="text-base sm:text-lg truncate" title={project.name}>{project.name}</CardTitle>
-                {project.clientName && (
-                  <CardDescription className="truncate">{project.clientName}</CardDescription>
-                )}
-              </div>
-              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-                <Badge 
-                  variant="secondary" 
-                  className={`text-xs px-2 ${statusColors[project.status as keyof typeof statusColors] || statusColors.Active}`}
-                >
-                  {project.status}
-                </Badge>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild onClick={(e) => e.preventDefault()}>
-                    <Button 
-                      size="icon" 
-                      variant="ghost" 
-                      className="h-8 w-8"
-                      data-testid={`button-project-menu-${project.id}`}
-                    >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenuItem
-                      onClick={handleExport}
-                      disabled={!exportsEnabled}
-                      title={exportsEnabled ? "Export project" : "Exports are disabled in Settings"}
-                      data-testid={`menu-export-${project.id}`}
-                    >
-                      <FileDown className="h-4 w-4 mr-2" />
-                      Export
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={handleDuplicate} 
-                      disabled={duplicateMutation.isPending}
-                      data-testid={`menu-duplicate-${project.id}`}
-                    >
-                      <Copy className="h-4 w-4 mr-2" />
-                      {duplicateMutation.isPending ? "Duplicating..." : "Duplicate"}
-                    </DropdownMenuItem>
-                    {project.status !== "Complete" && (
-                      <DropdownMenuItem 
-                        onClick={handleMarkComplete} 
-                        disabled={markCompleteMutation.isPending}
-                        data-testid={`menu-mark-complete-${project.id}`}
-                      >
-                        <Check className="h-4 w-4 mr-2" />
-                        {markCompleteMutation.isPending ? "Updating..." : "Mark Complete"}
-                      </DropdownMenuItem>
-                    )}
-                    {project.status === "Complete" && (
-                      <DropdownMenuItem 
-                        onClick={handleMarkActive} 
-                        disabled={markActiveMutation.isPending}
-                        data-testid={`menu-mark-active-${project.id}`}
-                      >
-                        <RotateCcw className="h-4 w-4 mr-2" />
-                        {markActiveMutation.isPending ? "Updating..." : "Mark Active"}
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem 
-                      onClick={handleDeleteClick} 
-                      className="text-destructive focus:text-destructive"
-                      data-testid={`menu-delete-${project.id}`}
-                    >
-                      <Trash2 className="h-4 w-4 mr-2" />
-                      Delete
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="px-4 pb-4 pt-2 sm:px-6 sm:pb-6 sm:pt-0">
-            <div className="grid grid-cols-2 gap-2 text-sm">
-              <div className="min-w-0">
-                <span className="text-muted-foreground">Items</span>
-                <p className="font-medium tabular-nums">{project.totalItems}</p>
-              </div>
-              <div className="min-w-0 text-right">
-                <span className="text-muted-foreground">Complete</span>
-                <p className="font-medium tabular-nums">{project.percentComplete}%</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </Link>
-
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Project</AlertDialogTitle>
+            <AlertDialogTitle>Delete job</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete "{project.name}"? This will permanently remove the project and all its items. This action cannot be undone.
+              Are you sure you want to delete "{deleting?.name}"? This will permanently remove the job's materials list and all its items. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleConfirmDelete}
+              onClick={() => { if (deleting) deleteMutation.mutate(deleting); setDeleting(null); }}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              data-testid={`button-confirm-delete-${project.id}`}
+              data-testid={deleting ? `button-confirm-delete-${deleting.id}` : undefined}
             >
               {deleteMutation.isPending ? "Deleting..." : "Delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </div>
+  );
+}
+
+/** The row's "…" menu. It sits inside the row's link, so every click in it (and in its portalled menu, whose React
+ *  events bubble back here) is kept from opening the job. */
+function JobRowMenu({ project, exportsEnabled, onDelete }: { project: ProjectWithStats; exportsEnabled: boolean; onDelete: () => void }) {
+  const { toast } = useToast();
+  const keep = (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); };
+  const retry = (failureCount: number, error: unknown) => failureCount < 1 && !(error instanceof Error && /^\d{3}:/.test(error.message));
+
+  const setStatus = useMutation({
+    mutationFn: async (status: "Complete" | "Active") => (await apiRequest("PATCH", `/api/projects/${project.id}`, { status })).json(),
+    retry,
+    retryDelay: 500,
+    onSuccess: (_d, status) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      toast(status === "Complete"
+        ? { title: "Project marked complete", description: `"${project.name}" has been marked as complete` }
+        : { title: "Project marked active", description: `"${project.name}" has been marked as active` });
+    },
+    onError: (_e, status) => toast({ title: status === "Complete" ? "Failed to mark complete" : "Failed to mark active", description: "There was an error updating the project", variant: "destructive" }),
+  });
+
+  const duplicate = useMutation({
+    mutationFn: async () => (await apiRequest("POST", `/api/projects/${project.id}/duplicate`, { newName: `${project.name} (Copy)` })).json(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
+      toast({ title: "Project duplicated", description: `Created a copy of "${project.name}"` });
+    },
+    onError: () => toast({ title: "Failed to duplicate", description: "There was an error duplicating the project", variant: "destructive" }),
+  });
+
+  return (
+    <span className="inline-flex" onClick={keep}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <IconButton icon={MoreHorizontal} aria-label={`More actions for ${project.name}`} testId={`button-project-menu-${project.id}`} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+          <DropdownMenuItem
+            onClick={() => exportsEnabled && window.open(`/api/projects/projects/${project.id}/export/excel`, "_blank")}
+            disabled={!exportsEnabled}
+            title={exportsEnabled ? "Export project" : "Exports are disabled in Settings"}
+            data-testid={`menu-export-${project.id}`}
+          >
+            <FileDown />Export
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => duplicate.mutate()} disabled={duplicate.isPending} data-testid={`menu-duplicate-${project.id}`}>
+            <Copy />{duplicate.isPending ? "Duplicating..." : "Duplicate"}
+          </DropdownMenuItem>
+          {project.status !== "Complete" ? (
+            <DropdownMenuItem onClick={() => setStatus.mutate("Complete")} disabled={setStatus.isPending} data-testid={`menu-mark-complete-${project.id}`}>
+              <Check />{setStatus.isPending ? "Updating..." : "Mark complete"}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem onClick={() => setStatus.mutate("Active")} disabled={setStatus.isPending} data-testid={`menu-mark-active-${project.id}`}>
+              <RotateCcw />{setStatus.isPending ? "Updating..." : "Mark active"}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onClick={onDelete} className="text-destructive focus:text-destructive" data-testid={`menu-delete-${project.id}`}>
+            <Trash2 />Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
   );
 }

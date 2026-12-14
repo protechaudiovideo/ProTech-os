@@ -157,7 +157,8 @@ test('PRJ-013: project links use the name slug; an id link redirects to it', asy
   const project = await makeProject(page, { name: `E2E Slug ${tag}` });
   await page.reload();
   await page.getByTestId('input-search-projects').fill(tag);
-  const link = page.locator('a', { has: page.getByTestId(`card-project-${project.id}`) });
+  // D-45: the job row is itself the link (a ListRow).
+  const link = page.getByTestId(`card-project-${project.id}`);
   await expect(link).toHaveAttribute('href', `/jobs/projects/${slug(project.name)}`);
   await page.goto(`/jobs/projects/${project.id}`);
   await expect(page).toHaveURL(new RegExp(`/jobs/projects/${slug(project.name)}$`));
@@ -174,17 +175,24 @@ test('PRJ-014/018/019/020: project header — rename inline (Enter saves, Escape
   });
   await openProject(page, project);
 
+  // D-45: Rename lives in the job header's "…" menu.
+  await page.getByTestId('button-job-more').click();
   await page.getByTestId('button-edit-project-name').click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await page.getByTestId('input-project-name').fill(`E2E Escaped ${tag}`);
   await page.getByTestId('input-project-name').press('Escape');
   await expect(page.getByTestId('text-project-name')).toHaveText(project.name);
+  await page.getByTestId('button-job-more').click();
   await page.getByTestId('button-edit-project-name').click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await page.getByTestId('input-project-name').fill(`E2E Renamed ${tag}`);
   await page.getByTestId('input-project-name').press('Enter');
   await expect(page.getByTestId('text-project-name')).toHaveText(`E2E Renamed ${tag}`);
   await expect.poll(async () => (await api(page, 'GET', `/api/projects/projects/${project.id}`)).body.name).toBe(`E2E Renamed ${tag}`);
 
-  await expect(page.getByTestId('text-client-address')).toContainText('12 Oak Lane');
+  // D-45: the address sits in the job header, with Directions.
+  await expect(page.getByTestId('text-job-address')).toContainText('12 Oak Lane');
+  await expect(page.getByTestId('link-directions')).toHaveAttribute('href', /12%20Oak%20Lane/);
   await page.getByTestId('button-toggle-contact-details').click();
   await expect(page.getByTestId('text-client-phone').locator('a')).toHaveAttribute('href', 'tel:610-555-0101');
   await expect(page.getByTestId('text-client-email').locator('a')).toHaveAttribute('href', 'mailto:jordan@example.invalid');
@@ -381,7 +389,7 @@ test('PRJ-075: the project menu exports the items as an 11-column CSV, dropped r
   await makeItem(page, project.id, { itemName: 'E2E "Quoted" Amp', qtyRequired: 2, costPerUnit: '10', vendor: 'SnapAV' });
   await makeItem(page, project.id, { itemName: 'E2E Dropped Export', qtyRequired: 0, lastUpdatedStatus1: 'Not Ordered' });
   await openProject(page, project);
-  await page.getByTestId('button-project-menu').click();
+  await page.getByTestId('button-job-more').click(); // D-45: the job header's "…" menu
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('menu-export-csv').click()]);
   const text = await (await download.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks as Buffer[]).toString());
   const lines = text.split('\n');
