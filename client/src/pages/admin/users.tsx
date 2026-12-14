@@ -2,8 +2,6 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Link2, MoreHorizontal, SlidersHorizontal, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -16,6 +14,7 @@ import { ApiError, patch, post, put } from '@/lib/api';
 import { ACCESS_LEVELS, MODULES, type AccessLevel } from '@shared/modules';
 import { PageHeader } from '../main';
 import { AdminNav } from './nav';
+import { Tag } from '../clean-kit';
 
 interface AdminUser {
   id: string; name: string; email: string; roleId: string; roleName: string; isActive: boolean; hasPassword: boolean; googleLinked: boolean;
@@ -62,8 +61,8 @@ export function UsersPage() {
         description="Invite people, set their role, and fine-tune access per person."
         actions={<Button onClick={() => setInviting(true)} data-testid="button-invite"><UserPlus /> Invite someone</Button>}
       />
-      <Card>
-        <CardContent className="p-0">
+      <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+        <div className="px-4 py-3">
           <Table>
             <TableHeader>
               <TableRow>
@@ -80,7 +79,7 @@ export function UsersPage() {
                   <TableCell>
                     <div className="font-medium">{u.name}</div>
                     <div className="text-xs text-muted-foreground">{u.email}</div>
-                    {Object.keys(u.overrides).length > 0 && <Badge variant="outline" className="mt-1">{Object.keys(u.overrides).length} custom access</Badge>}
+                    {Object.keys(u.overrides).length > 0 && <Tag className="mt-1">{Object.keys(u.overrides).length} custom access</Tag>}
                   </TableCell>
                   <TableCell>
                     <Select value={u.roleId} disabled={u.id === me?.id} onValueChange={(roleId) => update.mutate({ id: u.id, roleId })}>
@@ -89,8 +88,8 @@ export function UsersPage() {
                     </Select>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
-                    {!u.isActive ? <Badge variant="secondary">Deactivated</Badge> : !u.hasPassword && !u.googleLinked ? <Badge variant="outline">Invited</Badge> : <Badge>Active</Badge>}
-                    {u.googleLinked && <Badge variant="outline" className="ml-1">Google</Badge>}
+                    {!u.isActive ? <Tag>Deactivated</Tag> : !u.hasPassword && !u.googleLinked ? <Tag>Invited</Tag> : <Tag>Active</Tag>}
+                    {u.googleLinked && <Tag className="ml-1">Google</Tag>}
                   </TableCell>
                   <TableCell className="hidden text-sm text-muted-foreground md:table-cell">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleDateString() : '—'}</TableCell>
                   <TableCell>
@@ -112,8 +111,8 @@ export function UsersPage() {
               ))}
             </TableBody>
           </Table>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       <InviteDialog open={inviting} onOpenChange={setInviting} roles={roles} onInvited={(name, url) => { setLink({ name, url, purpose: 'invite' }); refresh(); }} />
       <LinkDialog link={link} onClose={() => setLink(null)} />

@@ -9,8 +9,7 @@ import {
   CheckCircle2, CircleAlert, CircleDashed, CircleX, ListChecks, Loader2, Play, PlugZap, ScanSearch, Search, Square, UserPlus, Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Tag } from '../clean-kit';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -151,8 +150,8 @@ function ConnectionCard({ data, concurrency, setConcurrency, comments, setCommen
   data: Overview; concurrency: number; setConcurrency: (n: number) => void; comments: boolean; setComments: (b: boolean) => void;
 }) {
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-3 py-4 text-sm md:flex-row md:items-center md:justify-between">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+      <div className="px-4 py-3 flex flex-col gap-3 text-sm md:flex-row md:items-center md:justify-between">
         <span className="flex items-start gap-2" data-testid="text-companycam-move-connection">
           {data.connection.connected
             ? <><PlugZap className="mt-0.5 size-4 shrink-0 text-primary" /> <span>Connected as <span className="font-medium">{data.connection.companyName ?? 'your CompanyCam company'}</span>.</span></>
@@ -171,21 +170,21 @@ function ConnectionCard({ data, concurrency, setConcurrency, comments, setCommen
             <Label htmlFor="cc-comments" className="text-muted-foreground">Photo comments (one more CompanyCam call per photo)</Label>
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
 function RunBadge({ run }: { run: Run }) {
-  if (run.status === 'running') return <Badge variant="outline" className="gap-1"><Loader2 className="size-3 animate-spin" /> {run.phaseLabel ?? 'Working'}</Badge>;
-  if (run.status === 'failed') return <Badge variant="destructive">Stopped by a problem</Badge>;
-  if (run.status === 'stopped') return <Badge variant="secondary">Stopped</Badge>;
-  return <Badge variant="secondary">Done</Badge>;
+  if (run.status === 'running') return <Tag><Loader2 className="size-3 animate-spin" /> {run.phaseLabel ?? 'Working'}</Tag>;
+  if (run.status === 'failed') return <Tag tone="bad">Stopped by a problem</Tag>;
+  if (run.status === 'stopped') return <Tag>Stopped</Tag>;
+  return <Tag>Done</Tag>;
 }
 
 function Stat({ label, value, sub, testId, tone }: { label: string; value: string; sub?: string; testId: string; tone?: 'warn' }) {
   return (
-    <div className="min-w-0 rounded-md border p-2" data-testid={testId}>
+    <div className="min-w-0 rounded-lg bg-surface-sunk/60 p-2" data-testid={testId}>
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className={`text-lg font-semibold tabular-nums ${tone === 'warn' ? 'text-amber-700 dark:text-amber-400' : ''}`}>{value}</div>
       {sub && <div className="truncate text-xs text-muted-foreground">{sub}</div>}
@@ -199,12 +198,12 @@ function ProgressCard({ data, onVerify, verifyBlocked }: { data: Overview; onVer
   const p = data.projects;
   const currentIndex = run?.phase ? run.phases.findIndex((s) => s.key === run.phase) : -1;
   return (
-    <Card data-testid="card-companycam-progress">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Copy</CardTitle>
-        <CardDescription>Each photo comes over once, in CompanyCam’s own sizes (original, web, thumbnail and any marked-up version), with its time, who took it, where, its tags, caption and comments.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-companycam-progress">
+      <div className="px-4 pb-2 pt-3">
+        <h2 className="text-[15px] font-semibold leading-5">Copy</h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">Each photo comes over once, in CompanyCam’s own sizes (original, web, thumbnail and any marked-up version), with its time, who took it, where, its tags, caption and comments.</p>
+      </div>
+      <div className="px-4 pb-3 space-y-3 text-sm">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <Stat label="Projects done" value={`${n(p.done)} of ${n(p.importable)}`} sub={p.needsReview ? `${n(p.needsReview)} wait for you` : undefined} testId="stat-projects-done" />
           <Stat label="Photos copied" value={n(data.photos.copied)} sub={data.projects.expectedPhotos !== null ? `of ${n(data.projects.expectedPhotos)} in CompanyCam` : undefined} testId="stat-photos-copied" />
@@ -228,7 +227,7 @@ function ProgressCard({ data, onVerify, verifyBlocked }: { data: Overview; onVer
             </div>
             {run.waitingUntil && run.status === 'running' && <p className="text-muted-foreground" data-testid="text-companycam-waiting">Waiting until {when(run.waitingUntil)} to try failed photos again.</p>}
             {run.error && <p className={`flex gap-2 ${run.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`} data-testid="text-companycam-error"><CircleX className="mt-0.5 size-4 shrink-0" /> {run.error}</p>}
-            <ul className="divide-y rounded-md border" data-testid="list-companycam-phases">
+            <ul className="divide-y divide-line rounded-lg border border-line" data-testid="list-companycam-phases">
               {run.phases.map((s, i) => {
                 const done = run.status === 'done' || (currentIndex >= 0 && i < currentIndex);
                 const now = run.status === 'running' && i === currentIndex;
@@ -253,20 +252,20 @@ function ProgressCard({ data, onVerify, verifyBlocked }: { data: Overview; onVer
           </span>
           <Button variant="outline" size="sm" disabled={verifyBlocked || !p.done} onClick={onVerify} data-testid="button-companycam-verify">Check counts again</Button>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
 function DryRunCard({ run }: { run: Run }) {
   const r = run.report!;
   return (
-    <Card data-testid="card-companycam-dry-run">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Dry run</CardTitle>
-        <CardDescription>{run.status === 'running' ? 'Running…' : `${when(run.finishedAt ?? run.startedAt)}${run.startedByName ? ` by ${run.startedByName}` : ''}.`} Read only: no photo was copied.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-companycam-dry-run">
+      <div className="px-4 pb-2 pt-3">
+        <h2 className="text-[15px] font-semibold leading-5">Dry run</h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">{run.status === 'running' ? 'Running…' : `${when(run.finishedAt ?? run.startedAt)}${run.startedByName ? ` by ${run.startedByName}` : ''}.`} Read only: no photo was copied.</p>
+      </div>
+      <div className="px-4 pb-3 space-y-3 text-sm">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Stat label="Projects" value={n(r.projects)} sub={r.archivedProjects ? `${n(r.archivedProjects)} archived` : undefined} testId="text-dry-projects" />
           <Stat label="Photos" value={n(r.photos)} testId="text-dry-photos" />
@@ -279,8 +278,8 @@ function DryRunCard({ run }: { run: Run }) {
         </p>
         {r.notes.length > 0 && <ul className="list-disc space-y-1 pl-5 text-muted-foreground" data-testid="list-dry-notes">{r.notes.map((x) => <li key={x}>{x}</li>)}</ul>}
         {r.errors.length > 0 && <ul className="space-y-1 text-destructive">{r.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -296,23 +295,23 @@ function ReviewCard({ count, onChanged }: { count: number; onChanged: () => void
   const { data } = useProjects('review', '', page);
   const [picking, setPicking] = useState<ProjectRow | null>(null);
   return (
-    <Card data-testid="card-companycam-review">
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base">Needs you {count > 0 && <Badge variant="outline" data-testid="badge-review-count">{n(count)}</Badge>}</CardTitle>
-        <CardDescription>Projects no single customer matched (by address, name or contact). Pick the customer and job, keep the project as its own customer, or skip it. Their photos come over on the next import.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-2 text-sm">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-companycam-review">
+      <div className="px-4 pb-2 pt-3">
+        <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">Needs you {count > 0 && <Tag data-testid="badge-review-count">{n(count)}</Tag>}</h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">Projects no single customer matched (by address, name or contact). Pick the customer and job, keep the project as its own customer, or skip it. Their photos come over on the next import.</p>
+      </div>
+      <div className="px-4 pb-3 space-y-2 text-sm">
         {!data?.items.length ? (
           <p className="text-muted-foreground" data-testid="text-review-empty">Nothing waiting.</p>
         ) : (
-          <ul className="divide-y rounded-md border" data-testid="list-companycam-review">
+          <ul className="divide-y divide-line rounded-lg border border-line" data-testid="list-companycam-review">
             {data.items.map((p) => <ReviewRow key={p.id} p={p} onPick={() => setPicking(p)} onChanged={onChanged} />)}
           </ul>
         )}
         <Pager data={data} page={page} setPage={setPage} />
-      </CardContent>
+      </div>
       {picking && <PickDialog project={picking} onClose={() => setPicking(null)} onChanged={onChanged} />}
-    </Card>
+    </section>
   );
 }
 
@@ -335,7 +334,7 @@ function ReviewRow({ p, onPick, onChanged }: { p: ProjectRow; onPick: () => void
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium break-words">{p.name || '(no name)'}</span>
-          {p.archived && <Badge variant="outline">Archived</Badge>}
+          {p.archived && <Tag>Archived</Tag>}
           {p.ccPhotoCount !== null && <span className="text-xs text-muted-foreground">{n(p.ccPhotoCount)} photo(s)</span>}
         </div>
         {addressLine(p.address) && <div className="text-muted-foreground break-words">{addressLine(p.address)}</div>}
@@ -445,12 +444,12 @@ function ProjectsCard({ total, onChanged }: { total: number; onChanged: () => vo
   const resolve = useResolve(onChanged);
   if (!total) return null;
   return (
-    <Card data-testid="card-companycam-projects">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Projects</CardTitle>
-        <CardDescription>Where each CompanyCam project’s photos go, and how many came over. A match can be changed until its photos are copied.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-companycam-projects">
+      <div className="px-4 pb-2 pt-3">
+        <h2 className="text-[15px] font-semibold leading-5">Projects</h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">Where each CompanyCam project’s photos go, and how many came over. A match can be changed until its photos are copied.</p>
+      </div>
+      <div className="px-4 pb-3 space-y-3 text-sm">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Which projects">
             {VIEWS.map((v) => (
@@ -460,7 +459,7 @@ function ProjectsCard({ total, onChanged }: { total: number; onChanged: () => vo
           <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Find a project or street" aria-label="Find a project" className="sm:w-64" data-testid="input-companycam-projects-search" />
         </div>
         {!data?.items.length ? <p className="text-muted-foreground">None.</p> : (
-          <ul className="divide-y rounded-md border" data-testid="list-companycam-projects">
+          <ul className="divide-y divide-line rounded-lg border border-line" data-testid="list-companycam-projects">
             {data.items.map((p) => (
               <li key={p.id} className="flex flex-col gap-1 px-3 py-2 md:flex-row md:items-center md:justify-between" data-testid={`row-project-${p.ccId}`}>
                 <div className="min-w-0">
@@ -476,8 +475,8 @@ function ProjectsCard({ total, onChanged }: { total: number; onChanged: () => vo
                     {n(p.copied)}{p.ccPhotoCount !== null ? ` of ${n(p.ccPhotoCount)}` : ''} copied{p.failed ? `, ${n(p.failed)} failed` : ''}
                   </span>
                   {p.verifyState === 'done' && (p.verifiedLocalCount === p.verifiedCcCount
-                    ? <Badge variant="secondary" className="gap-1"><CheckCircle2 className="size-3" /> Counts match</Badge>
-                    : <Badge variant="outline" className="gap-1 text-amber-700 dark:text-amber-400"><CircleAlert className="size-3" /> {n(p.verifiedLocalCount)} of {n(p.verifiedCcCount)}</Badge>)}
+                    ? <Tag className="gap-1"><CheckCircle2 className="size-3" /> Counts match</Tag>
+                    : <Tag className="gap-1 text-amber-700 dark:text-amber-400"><CircleAlert className="size-3" /> {n(p.verifiedLocalCount)} of {n(p.verifiedCcCount)}</Tag>)}
                   {p.copied === 0 && p.decision !== 'needs_review' && (
                     <>
                       <Button size="sm" variant="ghost" onClick={() => setPicking(p)} data-testid={`button-change-${p.ccId}`}>Change</Button>
@@ -490,22 +489,22 @@ function ProjectsCard({ total, onChanged }: { total: number; onChanged: () => vo
           </ul>
         )}
         <Pager data={data} page={page} setPage={setPage} />
-      </CardContent>
+      </div>
       {picking && <PickDialog project={picking} onClose={() => setPicking(null)} onChanged={onChanged} />}
-    </Card>
+    </section>
   );
 }
 
 function FailedCard({ count, maxAttempts }: { count: number; maxAttempts: number }) {
   const { data } = useQuery<{ items: Array<{ ccId: string; attempts: number; lastError: string | null; projectName: string | null; updatedAt: string }> }>({ queryKey: [`${BASE}/failed`] });
   return (
-    <Card data-testid="card-companycam-failed">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Photos not copied ({n(count)})</CardTitle>
-        <CardDescription>Each is tried again a few minutes later, up to {maxAttempts} times per import. Import again tries them all once more; nothing already copied is downloaded again.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ul className="divide-y rounded-md border text-sm" data-testid="list-companycam-failed">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-companycam-failed">
+      <div className="px-4 pb-2 pt-3">
+        <h2 className="text-[15px] font-semibold leading-5">Photos not copied ({n(count)})</h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">Each is tried again a few minutes later, up to {maxAttempts} times per import. Import again tries them all once more; nothing already copied is downloaded again.</p>
+      </div>
+      <div className="px-4 pb-3">
+        <ul className="divide-y divide-line rounded-lg border border-line text-sm" data-testid="list-companycam-failed">
           {(data?.items ?? []).map((f) => (
             <li key={f.ccId} className="flex flex-col gap-0.5 px-3 py-2">
               <span className="font-medium break-words">{f.projectName ?? 'Project'} · photo {f.ccId}</span>
@@ -513,7 +512,7 @@ function FailedCard({ count, maxAttempts }: { count: number; maxAttempts: number
             </li>
           ))}
         </ul>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

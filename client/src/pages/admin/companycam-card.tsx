@@ -5,12 +5,11 @@ import { useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, CirclePause, Unplug } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, del, put } from '@/lib/api';
+import { Tag } from '../clean-kit';
 
 export interface CompanyCamConnection {
   connected: boolean; source: 'settings' | 'pasted' | null; companyName: string | null; userName: string | null; hint: string | null;
@@ -39,19 +38,19 @@ export function CompanyCamCard() {
   });
   if (!data) return null;
   return (
-    <Card data-testid="card-integration-companycam">
-      <CardHeader className="pb-3">
-        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-integration-companycam">
+      <div className="px-4 pb-2 pt-3">
+        <h2 className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-5">
           CompanyCam
           {data.connected
-            ? <Badge className="gap-1" data-testid="badge-companycam-status"><CheckCircle2 className="size-3" /> Connected</Badge>
-            : <Badge variant="outline" className="gap-1" data-testid="badge-companycam-status"><CirclePause className="size-3" /> Off</Badge>}
-        </CardTitle>
-        <CardDescription className="mt-1">
+            ? <Tag tone="good" data-testid="badge-companycam-status"><CheckCircle2 className="size-3" /> Connected</Tag>
+            : <Tag data-testid="badge-companycam-status"><CirclePause className="size-3" /> Off</Tag>}
+        </h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">
           Moves every CompanyCam photo into ProTech OS, on the right customer and job, so the CompanyCam subscription can be cancelled. CompanyCam is only read; nothing is changed or deleted there.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
+        </p>
+      </div>
+      <div className="px-4 pb-3 space-y-3 text-sm">
         <div className="flex gap-2" data-testid="text-companycam-connection">
           {data.connected ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /> : <CirclePause className="mt-0.5 size-4 shrink-0" />}
           <div className="min-w-0">
@@ -76,7 +75,7 @@ export function CompanyCamCard() {
         ) : (
           <p className="text-xs text-muted-foreground">Pasting the token needs DATA_ENCRYPTION_KEY in the settings; until then add COMPANYCAM_ACCESS_TOKEN there.</p>
         ))}
-        <details className="rounded-md border px-3 py-2 text-muted-foreground" data-testid="details-companycam-howto">
+        <details className="rounded-lg bg-surface-sunk/60 px-3 py-2 text-muted-foreground" data-testid="details-companycam-howto">
           <summary className="cursor-pointer font-medium text-foreground">Where do I get a token?</summary>
           <ol className="mt-2 list-decimal space-y-1 pl-5">
             <li>Sign in to CompanyCam on the web as an admin or manager.</li>
@@ -95,7 +94,7 @@ export function CompanyCamCard() {
             </Button>
           )}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

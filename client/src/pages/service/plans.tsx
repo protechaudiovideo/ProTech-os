@@ -7,7 +7,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,6 +14,7 @@ import { post } from '@/lib/api';
 import { planTier } from '@shared/service';
 import { Chip, longDay, nativeSelect, todayYmd, useAct, usd } from '../money/common';
 import { CustomerPicker, ServiceTabs, type ServicePermissions } from './common';
+import { FilterBar, pillSelect, row, rows, Section } from '../clean-kit';
 
 interface Plan {
   id: string; customerId: string; customerName: string; siteName: string | null; tier: string; billingPeriod: string; startDate: string; renewalDate: string; status: string;
@@ -36,46 +36,45 @@ export function PlansPage() {
     <div className="mx-auto max-w-6xl">
       <ServiceTabs />
       <PageHeader title="Service plans" description="Who is on a plan, when it renews, and the renewals waiting for Ben."
-        actions={perm?.runs && <Button onClick={() => setAdding(true)} data-testid="button-new-plan"><Plus /> Enroll a client</Button>} />
+        actions={perm?.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-plan"><Plus /> Enroll a client</Button>} className="mb-4" />
       {data && (
-        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="list-plan-tiers">
+        <Section className="mb-5" bodyClassName={rows} bodyTestId="list-plan-tiers">
           {data.tiers.map((t) => (
-            <Card key={t.key}><CardContent className="py-3">
-              <div className="font-medium">{t.name}</div>
-              {t.monthlyCents != null && <div className="text-xs text-muted-foreground">{usd(t.monthlyCents)}/month · {usd(t.annualCents)}/year</div>}
-              <div className="mt-1 text-xs text-muted-foreground">{data.plans.filter((p) => p.tier === t.key && p.status === 'active').length} active</div>
-            </CardContent></Card>
+            <div key={t.key} className={row}>
+              <span className="min-w-0"><span className="block font-medium">{t.name}</span>
+                {t.monthlyCents != null && <span className="block text-xs text-muted-foreground">{usd(t.monthlyCents)}/month · {usd(t.annualCents)}/year</span>}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{data.plans.filter((p) => p.tier === t.key && p.status === 'active').length} active</span>
+            </div>
           ))}
-        </div>
+        </Section>
       )}
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <select className={`${nativeSelect} w-40`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which plans"><option value="active">Active</option><option value="cancelled">Ended</option><option value="all">All</option></select>
+      <FilterBar>
+        <select className={pillSelect} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which plans"><option value="active">Active</option><option value="cancelled">Ended</option><option value="all">All</option></select>
         {data && <span className="text-xs text-muted-foreground" data-testid="text-stripe-status">Stripe: {data.stripe.label}</span>}
-      </div>
+      </FilterBar>
       {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.plans.length === 0 ? (
-        <Card><CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-plans">No plans here.</CardContent></Card>
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-plans">No plans here.</p></Section>
       ) : (
-        <div className="space-y-2">
+        <Section bodyClassName={rows}>
           {data.plans.map((p) => (
-            <Card key={p.id} data-testid={`card-plan-${p.id}`}>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+            <div key={p.id} className="space-y-1.5 px-4 py-2.5 text-sm" data-testid={`card-plan-${p.id}`}>
                 <div className="min-w-0">
                   <Link href={`/customers/${p.customerId}`} className="font-medium hover:underline touch:inline-flex touch:items-center">{p.customerName}</Link>
                   <div className="text-xs text-muted-foreground">{planTier(p.tier)?.name ?? p.tier} · {p.billingPeriod === 'annual' ? 'yearly' : 'monthly'}{p.priceCents != null ? ` · ${usd(p.priceCents)}` : ''} · since {longDay(p.startDate)}{p.siteName ? ` · ${p.siteName}` : ''}</div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {p.status === 'active' ? <>
-                    <span className="text-xs text-muted-foreground">Renews {longDay(p.renewalDate)}</span>
                     <Chip tone={RENEWAL[p.renewalApproval]?.tone ?? 'muted'} testId={`renewal-${p.id}`}>{RENEWAL[p.renewalApproval]?.label ?? p.renewalApproval}</Chip>
+                    <span className="text-xs text-muted-foreground">Renews {longDay(p.renewalDate)}</span>
+                    <span className="basis-full sm:hidden" />
                     {perm?.approve && p.renewalApproval !== 'approved' && <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/service/plans/${p.id}/renewal`, { decision: 'approve' }), 'Renewal approved')} data-testid={`button-approve-renewal-${p.id}`}>Approve renewal</Button>}
                     {perm?.approve && p.renewalApproval !== 'declined' && <Button size="sm" variant="ghost" onClick={() => act(() => post(`/api/service/plans/${p.id}/renewal`, { decision: 'decline' }), 'It will end at renewal')}>Not renewing</Button>}
                     {perm?.runs && <Button size="sm" variant="ghost" onClick={() => window.confirm('End this plan now?') && act(() => post(`/api/service/plans/${p.id}/cancel`), 'Plan ended')}>End now</Button>}
                   </> : <Chip>Ended</Chip>}
                 </div>
-              </CardContent>
-            </Card>
+            </div>
           ))}
-        </div>
+        </Section>
       )}
       {adding && <EnrollDialog tiers={data?.tiers ?? []} onClose={() => setAdding(false)} />}
     </div>

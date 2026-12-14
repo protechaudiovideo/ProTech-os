@@ -8,7 +8,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ExternalLink, RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
@@ -18,6 +17,7 @@ import {
 } from '@shared/accounting';
 import { NotFoundPage } from '../main';
 import { Chip, errorText, longDay, nativeSelect, useSeesFinances, usd } from './common';
+import { FilterBar, Pad, Section, StatLine } from '../clean-kit';
 
 interface Status {
   qbo: { state: 'needs_keys' | 'not_connected' | 'connected'; label: string; lastSyncAt: string | null; lastSyncDetail: string | null };
@@ -77,24 +77,23 @@ function Accounting() {
       <PageHeader
         title="Accounting"
         description="QuickBooks Online: invoices, payments, Stripe fees and refunds go to QuickBooks; payments and voids entered in QuickBooks come back here."
-        actions={change && data.connected ? <Button variant="outline" className="min-h-10" onClick={() => act(() => post<{ detail: string }>('/api/accounting/run'), (r) => r.detail)} data-testid="button-sync-now"><RefreshCw /> Sync now</Button> : null}
+        actions={change && data.connected ? <Button size="sm" variant="outline" onClick={() => act(() => post<{ detail: string }>('/api/accounting/run'), (r) => r.detail)} data-testid="button-sync-now"><RefreshCw /> Sync now</Button> : null}
       />
       {data.tokenProblem && (
-        <div className="mb-4 flex items-start gap-2 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-800 dark:text-red-300" role="alert" data-testid="alert-token-problem">
+        <div className="mb-4 flex items-start gap-2 rounded-xl bg-danger-soft px-3 py-2 text-sm text-red-800 dark:text-red-300" role="alert" data-testid="alert-token-problem">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" /> <span>QuickBooks needs to be connected again. {data.tokenProblem} Nothing is lost: everything waits here until then.</span>
         </div>
       )}
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {([['Waiting to send', data.counts.waiting, 'stat-waiting'], ['Needs your pick', data.counts.review, 'stat-review'], ['Sent', data.counts.sent, 'stat-sent'], ['Failed', data.counts.failed, 'stat-failed']] as const).map(([k, v, id]) => (
-          <Card key={id}><CardContent className="py-3"><div className="text-xs text-muted-foreground">{k}</div><div className={`mt-0.5 text-lg font-semibold tabular-nums ${id === 'stat-failed' && v > 0 ? 'text-red-700 dark:text-red-400' : ''}`} data-testid={id}>{v}</div></CardContent></Card>
-        ))}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="min-w-0 space-y-4 lg:col-span-2">
+      <StatLine items={[
+        { label: 'Waiting to send', value: data.counts.waiting, testId: 'stat-waiting' }, { label: 'Needs your pick', value: data.counts.review, testId: 'stat-review' },
+        { label: 'Sent', value: data.counts.sent, testId: 'stat-sent' }, { label: 'Failed', value: data.counts.failed, testId: 'stat-failed', tone: data.counts.failed > 0 ? 'bad' : undefined },
+      ]} />
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="min-w-0 space-y-5 lg:col-span-2">
           {data.counts.review > 0 && <ReviewList change={change} />}
           <SyncLog change={change} />
         </div>
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-5">
           <Connection data={data} />
           <Sending data={data} />
           <MappingCard data={data} />
@@ -114,15 +113,14 @@ function Connection({ data }: { data: Status }) {
     if (q === 'connected') toast({ title: 'QuickBooks connected' });
   }, [toast]);
   return (
-    <Card data-testid="card-qbo-connection">
-      <CardHeader className="pb-3"><CardTitle className="text-base">QuickBooks</CardTitle></CardHeader>
-      <CardContent className="space-y-2 text-sm">
+    <Section title="QuickBooks" testId="card-qbo-connection">
+      <Pad className="space-y-2">
         <Chip tone={data.connected ? 'good' : 'muted'} testId="text-qbo-connection">{data.qbo.label}</Chip>
         {data.lastRunAt && <p className="text-xs text-muted-foreground" data-testid="text-last-run">Last sync {when(data.lastRunAt)}: {data.lastRunDetail}</p>}
-        {change && data.qbo.state === 'not_connected' && <Button className="min-h-10" onClick={async () => { const r = await act(() => post<{ url: string }>('/api/money/qbo/connect'), null); if (r) window.location.assign(r.url); }} data-testid="button-accounting-connect">Connect QuickBooks</Button>}
-        {change && data.connected && <Button variant="ghost" className="min-h-10" onClick={() => act(() => post('/api/money/qbo/disconnect'), 'Disconnected')} data-testid="button-accounting-disconnect">Disconnect</Button>}
-      </CardContent>
-    </Card>
+        {change && data.qbo.state === 'not_connected' && <Button size="sm" onClick={async () => { const r = await act(() => post<{ url: string }>('/api/money/qbo/connect'), null); if (r) window.location.assign(r.url); }} data-testid="button-accounting-connect">Connect QuickBooks</Button>}
+        {change && data.connected && <Button size="sm" variant="ghost" onClick={() => act(() => post('/api/money/qbo/disconnect'), 'Disconnected')} data-testid="button-accounting-disconnect">Disconnect</Button>}
+      </Pad>
+    </Section>
   );
 }
 
@@ -131,22 +129,21 @@ function Sending({ data }: { data: Status }) {
   const change = data.permissions.change;
   const save = (body: { sendEnabled?: boolean; config?: Partial<AccountingConfig> }, title: string) => act(() => put('/api/accounting/settings', body), title);
   return (
-    <Card data-testid="card-sending">
-      <CardHeader className="pb-3"><CardTitle className="text-base">Send to QuickBooks</CardTitle></CardHeader>
-      <CardContent className="space-y-3 text-sm">
+    <Section title="Send to QuickBooks" testId="card-sending">
+      <Pad>
         <label className="flex min-h-10 items-center justify-between gap-3">
           <span className="font-medium">Send to QuickBooks</span>
           <Switch checked={data.sendEnabled} disabled={!change} onCheckedChange={(v) => save({ sendEnabled: v }, v ? 'Sending to QuickBooks is on' : 'Sending to QuickBooks is off')} data-testid="switch-send" aria-label="Send to QuickBooks" />
         </label>
         <p className={`text-xs ${data.writing ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}`} data-testid="text-sending">{data.sendingLabel}</p>
-        <div className="space-y-3 border-t pt-3">
+        <div className="space-y-3 border-t border-line pt-3">
           <label className="flex min-h-10 items-center justify-between gap-3">
             <span>Each job is a sub-customer (like D-Tools)</span>
             <Switch checked={data.config.jobsAsSubCustomers} disabled={!change} onCheckedChange={(v) => save({ config: { jobsAsSubCustomers: v } }, 'Saved')} data-testid="switch-subcustomers" aria-label="Each job is a sub-customer" />
           </label>
           <div className="grid gap-1.5">
             <Label htmlFor="acc-lines">Invoice lines</Label>
-            <select id="acc-lines" className={`${nativeSelect} h-10`} disabled={!change} value={data.config.lineMode} onChange={(e) => save({ config: { lineMode: e.target.value as AccountingConfig['lineMode'] } }, 'Saved')} data-testid="select-line-mode">
+            <select id="acc-lines" className={nativeSelect} disabled={!change} value={data.config.lineMode} onChange={(e) => save({ config: { lineMode: e.target.value as AccountingConfig['lineMode'] } }, 'Saved')} data-testid="select-line-mode">
               <option value="category">By category (equipment and labor)</option>
               <option value="milestone">One line per milestone</option>
             </select>
@@ -157,8 +154,8 @@ function Sending({ data }: { data: Status }) {
           </label>
           <p className="text-xs text-muted-foreground">Amounts go exactly as ProTech OS invoiced them: lines are non-taxable in QuickBooks, so its total always matches what the client paid.</p>
         </div>
-      </CardContent>
-    </Card>
+      </Pad>
+    </Section>
   );
 }
 
@@ -174,7 +171,7 @@ function MappingCard({ data }: { data: Status }) {
   const accountSelect = (key: 'depositAccount' | 'feesAccount' | 'refundAccount', label: string, filter: (a: Mapping['accounts'] extends Array<infer A> | undefined ? A : never) => boolean) => (
     <div className="grid gap-1.5" key={key}>
       <Label htmlFor={`acc-${key}`}>{label}</Label>
-      <select id={`acc-${key}`} className={`${nativeSelect} h-10`} disabled={!change} value={cfg[key]?.id ?? ''} data-testid={`select-${key}`}
+      <select id={`acc-${key}`} className={nativeSelect} disabled={!change} value={cfg[key]?.id ?? ''} data-testid={`select-${key}`}
         onChange={(e) => setDraft({ ...(draft ?? {}), [key]: pickRef(accounts, e.target.value) })}>
         <option value="">Default: {m?.defaults?.[key].name}{m?.defaults?.[key].how && m.defaults[key].how !== 'picked' ? ` (${m.defaults[key].how})` : ''}</option>
         {accounts.filter(filter).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -182,9 +179,8 @@ function MappingCard({ data }: { data: Status }) {
     </div>
   );
   return (
-    <Card data-testid="card-mapping">
-      <CardHeader className="pb-3"><CardTitle className="text-base">Items and accounts</CardTitle></CardHeader>
-      <CardContent className="space-y-3 text-sm">
+    <Section title="Items and accounts" testId="card-mapping">
+      <Pad>
         {!data.connected ? (
           <div className="space-y-2 text-muted-foreground" data-testid="text-mapping-defaults">
             <p>Connect QuickBooks to pick its items and accounts. Until then these defaults are used:</p>
@@ -200,7 +196,7 @@ function MappingCard({ data }: { data: Status }) {
             {ITEM_KEYS.map((k) => (
               <div className="grid gap-1.5" key={k}>
                 <Label htmlFor={`acc-item-${k}`}>{ITEM_LABELS[k].label}</Label>
-                <select id={`acc-item-${k}`} className={`${nativeSelect} h-10`} disabled={!change} value={cfg.items[k]?.id ?? ''} data-testid={`select-item-${k}`}
+                <select id={`acc-item-${k}`} className={nativeSelect} disabled={!change} value={cfg.items[k]?.id ?? ''} data-testid={`select-item-${k}`}
                   onChange={(e) => setDraft({ ...(draft ?? {}), items: { ...(draft?.items ?? {}), [k]: pickRef(m.items ?? [], e.target.value) } })}>
                   <option value="">Default: “{m.defaults!.items[k].name}” ({m.defaults!.items[k].how})</option>
                   {(m.items ?? []).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
@@ -211,11 +207,11 @@ function MappingCard({ data }: { data: Status }) {
             {accountSelect('depositAccount', 'Deposit payments to', (a) => a.type === 'Bank' || a.subType === 'UndepositedFunds' || a.type === 'Other Current Asset')}
             {accountSelect('feesAccount', 'Stripe fees go to', (a) => a.type === 'Expense' || a.type === 'Other Expense' || a.type === 'Cost of Goods Sold')}
             {accountSelect('refundAccount', 'Refunds paid from', (a) => a.type === 'Bank' || a.type === 'Other Current Asset' || a.type === 'Credit Card')}
-            {change && <Button className="min-h-10" disabled={!draft} onClick={() => act(() => put('/api/accounting/settings', { config: draft }), 'Mapping saved')} data-testid="button-save-mapping">Save mapping</Button>}
+            {change && <Button size="sm" disabled={!draft} onClick={() => act(() => put('/api/accounting/settings', { config: draft }), 'Mapping saved')} data-testid="button-save-mapping">Save mapping</Button>}
           </>
         )}
-      </CardContent>
-    </Card>
+      </Pad>
+    </Section>
   );
 }
 
@@ -224,27 +220,26 @@ function ReviewList({ change }: { change: boolean }) {
   const { data } = useQuery<{ records: AccountingRecordView[] }>({ queryKey: ['/api/accounting/records?status=review&limit=50'] });
   if (!data?.records.length) return null;
   return (
-    <Card className="border-amber-500/40" data-testid="card-review">
-      <CardHeader className="pb-3"><CardTitle className="text-base">Pick the QuickBooks customer</CardTitle></CardHeader>
-      <CardContent className="space-y-3 text-sm">
+    <Section title="Pick the QuickBooks customer" testId="card-review">
+      <Pad>
         {data.records.map((r) => (
-          <div key={r.id} className="space-y-2 rounded-md border p-3" data-testid={`review-${r.id}`}>
+          <div key={r.id} className="space-y-2 border-b border-line pb-3 last:border-0 last:pb-0" data-testid={`review-${r.id}`}>
             <div className="font-medium">{r.summary.replace(/^Customer · /, '')}</div>
             <p className="text-xs text-muted-foreground">{r.waitingFor}</p>
             <div className="flex flex-wrap gap-2">
               {(r.candidates ?? []).map((c) => (
-                <Button key={c.qboId} variant="outline" className="h-auto min-h-10 flex-col items-start whitespace-normal py-1.5 text-left" disabled={!change}
+                <Button key={c.qboId} variant="outline" className="h-auto min-h-9 flex-col items-start whitespace-normal py-1.5 text-left" disabled={!change}
                   onClick={() => act(() => post(`/api/accounting/records/${r.id}/pick`, { qboCustomerId: c.qboId }), `Linked to ${c.name}`)} data-testid={`button-pick-${c.qboId}`}>
                   <span className="font-medium">{c.name}</span>
                   <span className="text-xs text-muted-foreground">{[c.email, c.phone, c.why].filter(Boolean).join(' · ')}</span>
                 </Button>
               ))}
-              <Button variant="ghost" className="min-h-10" disabled={!change} onClick={() => act(() => post(`/api/accounting/records/${r.id}/pick`, { createNew: true }), 'A new QuickBooks customer will be created')} data-testid={`button-create-new-${r.id}`}>Create a new one</Button>
+              <Button size="sm" variant="ghost" disabled={!change} onClick={() => act(() => post(`/api/accounting/records/${r.id}/pick`, { createNew: true }), 'A new QuickBooks customer will be created')} data-testid={`button-create-new-${r.id}`}>Create a new one</Button>
             </div>
           </div>
         ))}
-      </CardContent>
-    </Card>
+      </Pad>
+    </Section>
   );
 }
 
@@ -255,29 +250,30 @@ function SyncLog({ change }: { change: boolean }) {
   const key = `/api/accounting/records?status=${filter}&limit=${limit}`;
   const { data, isLoading } = useQuery<{ records: AccountingRecordView[]; more: boolean }>({ queryKey: [key] });
   return (
-    <Card data-testid="card-sync-log">
-      <CardHeader className="pb-3"><CardTitle className="text-base">Sync log</CardTitle></CardHeader>
-      <CardContent className="space-y-3 text-sm">
-        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Show">
-          {FILTERS.map(([k, label]) => (
-            <Button key={k} size="sm" variant={filter === k ? 'default' : 'outline'} className="min-h-10" role="tab" aria-selected={filter === k} onClick={() => { setFilter(k); setLimit(50); }} data-testid={`filter-${k}`}>{label}</Button>
-          ))}
-        </div>
+    <Section title="Sync log" testId="card-sync-log">
+      <Pad>
+        <FilterBar className="mb-0">
+          <div className="inline-flex gap-[2px] rounded-lg bg-surface-sunk p-[2px]" role="tablist" aria-label="Show">
+            {FILTERS.map(([k, label]) => (
+              <button key={k} type="button" className={`h-7 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium ${filter === k ? 'bg-surface text-ink shadow-card' : 'text-ink-muted'}`} role="tab" aria-selected={filter === k} onClick={() => { setFilter(k); setLimit(50); }} data-testid={`filter-${k}`}>{label}</button>
+            ))}
+          </div>
+        </FilterBar>
         {isLoading && <p className="text-muted-foreground">Loading…</p>}
         {data && data.records.length === 0 && <p className="text-muted-foreground" data-testid="text-log-empty">Nothing here yet. Issued invoices and recorded payments show up here as they happen.</p>}
-        <ul className="space-y-2" data-testid="list-sync-log">
+        <ul className="-mx-4 divide-y divide-line border-t border-line" data-testid="list-sync-log">
           {data?.records.map((r) => <LogRow key={r.id} r={r} change={change} onRetry={() => act(() => post<{ record: AccountingRecordView; held: string | null }>(`/api/accounting/records/${r.id}/retry`), (o) => (o.held ? `Queued again. ${o.held}` : RECORD_STATUS_LABELS[o.record.status]))} />)}
         </ul>
-        {data?.more && <Button variant="outline" className="min-h-10 w-full" onClick={() => setLimit(limit + 50)} data-testid="button-log-more">Show more</Button>}
-      </CardContent>
-    </Card>
+        {data?.more && <Button size="sm" variant="outline" className="w-full" onClick={() => setLimit(limit + 50)} data-testid="button-log-more">Show more</Button>}
+      </Pad>
+    </Section>
   );
 }
 
 function LogRow({ r, change, onRetry }: { r: AccountingRecordView; change: boolean; onRetry: () => void }) {
   const note = r.status === 'failed' ? r.lastError : r.status === 'waiting' || r.status === 'pending' || r.status === 'review' ? r.waitingFor : r.detail;
   return (
-    <li className="rounded-md border px-3 py-2" data-testid={`log-${r.id}`}>
+    <li className="px-4 py-2.5" data-testid={`log-${r.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="break-words font-medium">{r.summary}</div>
@@ -294,8 +290,8 @@ function LogRow({ r, change, onRetry }: { r: AccountingRecordView; change: boole
       {note && <p className={`mt-1 break-words text-xs ${r.status === 'failed' ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground'}`} data-testid={`note-${r.id}`}>{note}</p>}
       {(r.qboUrl || (change && (r.status === 'failed' || r.status === 'waiting'))) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          {r.qboUrl && <a href={r.qboUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1 text-xs underline" data-testid={`link-qbo-${r.id}`}>QuickBooks {r.qboType} {r.qboId} <ExternalLink className="size-3" /></a>}
-          {change && (r.status === 'failed' || r.status === 'waiting') && <Button size="sm" variant="outline" className="min-h-10" onClick={onRetry} data-testid={`button-retry-${r.id}`}>Retry</Button>}
+          {r.qboUrl && <a href={r.qboUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 text-xs underline" data-testid={`link-qbo-${r.id}`}>QuickBooks {r.qboType} {r.qboId} <ExternalLink className="size-3" /></a>}
+          {change && (r.status === 'failed' || r.status === 'waiting') && <Button size="sm" variant="outline" onClick={onRetry} data-testid={`button-retry-${r.id}`}>Retry</Button>}
         </div>
       )}
     </li>
@@ -308,11 +304,10 @@ function BackfillCard() {
   const fresh = useMemo(() => preview?.rows.filter((r) => r.state === 'new') ?? [], [preview]);
   const { toast } = useToast();
   return (
-    <Card data-testid="card-backfill">
-      <CardHeader className="pb-3"><CardTitle className="text-base">Send earlier invoices</CardTitle></CardHeader>
-      <CardContent className="space-y-3 text-sm">
+    <Section title="Send earlier invoices" testId="card-backfill">
+      <Pad>
         <p className="text-xs text-muted-foreground">Invoices issued and payments recorded before the sync existed. Check the list first; queued ones go out only while “Send to QuickBooks” is on. An invoice QuickBooks already has (same number, customer and amount) is linked, not made twice.</p>
-        <Button variant="outline" className="min-h-10" onClick={async () => { try { setPreview(await get<Backfill>('/api/accounting/backfill')); } catch (err) { toast({ title: 'Not done', description: errorText(err), variant: 'destructive' }); } }} data-testid="button-backfill-preview">Check what would be sent</Button>
+        <Button size="sm" variant="outline" onClick={async () => { try { setPreview(await get<Backfill>('/api/accounting/backfill')); } catch (err) { toast({ title: 'Not done', description: errorText(err), variant: 'destructive' }); } }} data-testid="button-backfill-preview">Check what would be sent</Button>
         {preview && (
           <div className="space-y-2" data-testid="list-backfill">
             <p className="text-xs" data-testid="text-backfill-counts">{preview.counts.new} new · {preview.counts.queued} already queued · {preview.counts.sent} already sent</p>
@@ -325,14 +320,14 @@ function BackfillCard() {
               ))}
             </ul>
             {fresh.length > 0 && (
-              <Button className="min-h-10" onClick={async () => {
+              <Button size="sm" onClick={async () => {
                 const out = await act(() => post<{ invoices: number; payments: number; held: string | null }>('/api/accounting/backfill', {}), (o) => `Queued ${o.invoices} invoice(s) and ${o.payments} payment(s)${o.held ? `. ${o.held}` : ''}`);
                 if (out) setPreview(await get<Backfill>('/api/accounting/backfill'));
               }} data-testid="button-backfill-queue">Queue {fresh.length}</Button>
             )}
           </div>
         )}
-      </CardContent>
-    </Card>
+      </Pad>
+    </Section>
   );
 }

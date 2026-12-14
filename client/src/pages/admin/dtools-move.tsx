@@ -6,8 +6,7 @@ import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert, CircleDashed, CircleX, Loader2, Play, PlugZap, Power, RotateCcw, ScanSearch } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Tag } from '../clean-kit';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
@@ -121,25 +120,25 @@ export function DToolsMovePage() {
 
 function ConnectionCard({ data }: { data: Overview }) {
   return (
-    <Card>
-      <CardContent className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4 text-sm" data-testid="text-dtools-connection">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+      <div className="px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" data-testid="text-dtools-connection">
         {data.configured ? (
           <span className="flex items-center gap-2"><PlugZap className="size-4 shrink-0 text-primary" /> D-Tools keys are set on this server.</span>
         ) : (
           <span className="flex items-center gap-2"><CircleAlert className="size-4 shrink-0" /> D-Tools is not set up on this server (the preview has the keys). Runs start there.</span>
         )}
         {data.cutover.active && (
-          <Badge variant="secondary" data-testid="badge-cut-over">Cut over {when(data.cutover.cutAt)}</Badge>
+          <Tag data-testid="badge-cut-over">Cut over {when(data.cutover.cutAt)}</Tag>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
 function RunStatus({ run }: { run: Run }) {
-  if (run.status === 'running') return <Badge variant="outline" className="gap-1"><Loader2 className="size-3 animate-spin" /> {run.stepLabel ? `Working on ${run.stepLabel.toLowerCase()}` : 'Working'}</Badge>;
-  if (run.status === 'failed') return <Badge variant="destructive">Stopped</Badge>;
-  return <Badge variant="secondary">Done</Badge>;
+  if (run.status === 'running') return <Tag><Loader2 className="size-3 animate-spin" /> {run.stepLabel ? `Working on ${run.stepLabel.toLowerCase()}` : 'Working'}</Tag>;
+  if (run.status === 'failed') return <Tag tone="bad">Stopped</Tag>;
+  return <Tag>Done</Tag>;
 }
 
 function CountLine({ c }: { c: Count | undefined }) {
@@ -158,15 +157,15 @@ function RunCard({ data }: { data: Overview }) {
   const run = data.lastImport;
   const currentIndex = run?.step ? data.steps.findIndex((s) => s.key === run.step) : -1;
   return (
-    <Card data-testid="card-dtools-import">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Import</CardTitle>
-        <CardDescription>
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-dtools-import">
+      <div className="px-4 pb-2 pt-3">
+        <h2 className="text-[15px] font-semibold leading-5">Import</h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">
           Customers, the product catalog, jobs and their equipment lists, opportunities and quotes. Imported quotes are read-only history in Proposals; use Revise there to make a new version.
           Equipment lists come in marked “Imported from D-Tools — not reconciled”: nothing is ordered for them, and finished jobs stay history.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
+        </p>
+      </div>
+      <div className="px-4 pb-3 space-y-3 text-sm">
         {!run ? (
           <p className="text-muted-foreground" data-testid="text-no-import">Nothing imported yet. Start with a dry run: it reads a little of everything and shows what D-Tools really sends.</p>
         ) : (
@@ -177,7 +176,7 @@ function RunCard({ data }: { data: Overview }) {
               {run.finishedAt && <span>Finished {when(run.finishedAt)}</span>}
             </div>
             {run.error && <p className="flex gap-2 text-destructive" data-testid="text-import-error"><CircleX className="mt-0.5 size-4 shrink-0" /> {run.error}</p>}
-            <ul className="divide-y rounded-md border" data-testid="list-import-steps">
+            <ul className="divide-y divide-line rounded-lg border border-line" data-testid="list-import-steps">
               {data.steps.map((s, i) => {
                 const done = run.status === 'done' || (run.status === 'running' && i < currentIndex) || (run.status === 'failed' && currentIndex >= 0 && i < currentIndex);
                 const now = run.status === 'running' && i === currentIndex;
@@ -194,8 +193,8 @@ function RunCard({ data }: { data: Overview }) {
             </ul>
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -204,15 +203,15 @@ const TOTAL_LABELS: Record<string, string> = { customers: 'Customers', products:
 function DryRunCard({ run }: { run: Run }) {
   const r = run.report!;
   return (
-    <Card data-testid="card-dtools-dry-run">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Dry run</CardTitle>
-        <CardDescription>{when(run.finishedAt ?? run.startedAt)}{run.startedByName ? ` by ${run.startedByName}` : ''}. Read only; nothing was written.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-dtools-dry-run">
+      <div className="px-4 pb-2 pt-3">
+        <h2 className="text-[15px] font-semibold leading-5">Dry run</h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">{when(run.finishedAt ?? run.startedAt)}{run.startedByName ? ` by ${run.startedByName}` : ''}. Read only; nothing was written.</p>
+      </div>
+      <div className="px-4 pb-3 space-y-3 text-sm">
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {Object.keys(TOTAL_LABELS).filter((k) => k in r.totals || k in r.alreadyHere).map((k) => (
-            <div key={k} className="rounded-md border p-2" data-testid={`text-dry-${k}`}>
+            <div key={k} className="rounded-lg bg-surface-sunk/60 p-2" data-testid={`text-dry-${k}`}>
               <dt className="text-xs text-muted-foreground">{TOTAL_LABELS[k]}</dt>
               <dd><span className="text-lg font-semibold tabular-nums">{r.totals[k] ?? '—'}</span> <span className="text-xs text-muted-foreground">in D-Tools</span></dd>
               {k in r.alreadyHere && <dd className="text-xs text-muted-foreground">{r.alreadyHere[k]} here already</dd>}
@@ -230,20 +229,20 @@ function DryRunCard({ run }: { run: Run }) {
           <summary className="cursor-pointer">Field names D-Tools sent</summary>
           <ul className="mt-1 space-y-1 break-words">{Object.entries(r.fields).map(([k, v]) => <li key={k}><span className="font-medium text-foreground">{k}</span>: {v.join(', ')}</li>)}</ul>
         </details>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
 function ReviewCard({ data }: { data: Overview }) {
   const items = data.review.items;
   return (
-    <Card data-testid="card-dtools-review">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Needs you</CardTitle>
-        <CardDescription>Things the import could not settle by itself. Fix them, then run the import again.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-dtools-review">
+      <div className="px-4 pb-2 pt-3">
+        <h2 className="text-[15px] font-semibold leading-5">Needs you</h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">Things the import could not settle by itself. Fix them, then run the import again.</p>
+      </div>
+      <div className="px-4 pb-3 space-y-3 text-sm">
         {data.review.customersToPick > 0 && (
           <p className="flex flex-wrap items-center gap-2" data-testid="text-customers-to-pick">
             <CircleAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -254,11 +253,11 @@ function ReviewCard({ data }: { data: Overview }) {
         {items.length === 0 && data.review.customersToPick === 0 ? (
           <p className="text-muted-foreground" data-testid="text-review-empty">Nothing waiting.</p>
         ) : (
-          <ul className="divide-y rounded-md border" data-testid="list-review">
+          <ul className="divide-y divide-line rounded-lg border border-line" data-testid="list-review">
             {items.slice(0, 100).map((i) => (
               <li key={i.id} className="flex flex-col gap-1 px-3 py-2" data-testid={`row-review-${i.kind}-${i.dtoolsId}`}>
                 <span className="flex flex-wrap items-center gap-2">
-                  <Badge variant="outline">{KIND_LABEL[i.kind] ?? i.kind}</Badge>
+                  <Tag>{KIND_LABEL[i.kind] ?? i.kind}</Tag>
                   {i.kind === 'quote' && i.localId ? (
                     <Link href={`/proposals/quotes/${i.localId}`} className="font-medium text-primary hover:underline">{i.label}</Link>
                   ) : (
@@ -271,8 +270,8 @@ function ReviewCard({ data }: { data: Overview }) {
           </ul>
         )}
         {items.length > 100 && <p className="text-xs text-muted-foreground">And {items.length - 100} more.</p>}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -280,15 +279,15 @@ function CutOverCard({ data, cut, undo, busy }: { data: Overview; cut: () => voi
   const [confirm, setConfirm] = useState<'cut' | 'undo' | null>(null);
   const c = data.cutover;
   return (
-    <Card data-testid="card-dtools-cut-over">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Cut over</CardTitle>
-        <CardDescription>
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-dtools-cut-over">
+      <div className="px-4 pb-2 pt-3">
+        <h2 className="text-[15px] font-semibold leading-5">Cut over</h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">
           When nothing is missing, cut over: ProTech OS becomes the master and D-Tools has no part in anything new. The hourly D-Tools sync and the Projects
           auto-import switch off and this import stops. Nothing is deleted, here or in D-Tools, and you can undo it.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-wrap items-center gap-3 text-sm">
+        </p>
+      </div>
+      <div className="px-4 pb-3 flex flex-wrap items-center gap-3 text-sm">
         {c.active ? (
           <>
             <span className="flex items-center gap-2" data-testid="text-cut-over"><Power className="size-4 shrink-0 text-primary" /> Cut over {when(c.cutAt)}{c.cutByName ? ` by ${c.cutByName}` : ''}.</span>
@@ -300,7 +299,7 @@ function CutOverCard({ data, cut, undo, busy }: { data: Overview; cut: () => voi
             <Button variant="destructive" size="sm" disabled={busy || data.run?.status === 'running'} onClick={() => setConfirm('cut')} data-testid="button-cut-over"><Power /> Cut over</Button>
           </>
         )}
-      </CardContent>
+      </div>
       <AlertDialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -319,6 +318,6 @@ function CutOverCard({ data, cut, undo, busy }: { data: Overview; cut: () => voi
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </section>
   );
 }

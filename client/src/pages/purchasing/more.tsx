@@ -6,7 +6,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,6 +15,7 @@ import { patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Chip, day, money, nativeSelect, PurchasingTabs, useAct, useMeta, when, type Order } from './common';
 import { RequestReturnBox } from './returns';
+import { rows, Section } from '../clean-kit';
 
 // ---------- Returns ----------
 
@@ -53,13 +53,14 @@ export function ReturnsPage() {
         title="Returns"
         description="Every return and RMA: the return window, how it goes back, the label, and whether the refund arrived."
         actions={<div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-sm text-muted-foreground"><Switch checked={all} onCheckedChange={setAll} data-testid="switch-all-returns" />Show finished</label>
-          {meta?.canEdit && <Button onClick={() => setAdding(true)} data-testid="button-new-return"><Plus /> New return</Button>}
+          <label className="flex items-center gap-2 text-[13px] text-muted-foreground"><Switch checked={all} onCheckedChange={setAll} data-testid="switch-all-returns" />Show finished</label>
+          {meta?.canEdit && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-return"><Plus /> New return</Button>}
         </div>}
+        className="mb-4"
       />
       {meta?.canEdit && <RequestReturnBox />}
       {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.items.length === 0 ? (
-        <Card><CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-returns">No open returns.</CardContent></Card>
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-returns">No open returns.</p></Section>
       ) : (
         <div className="space-y-3">{data.items.map((r) => <ReturnCard key={r.id} r={r} canEdit={!!meta?.canEdit} admin={!!meta?.seesAllCosts} />)}</div>
       )}
@@ -73,8 +74,8 @@ export function ReturnCard({ r, canEdit, admin }: { r: Ret; canEdit: boolean; ad
   const left = daysLeft(r.windowEndsOn);
   const save = (body: Record<string, unknown>, title = 'Saved') => act(() => patch(`/api/purchasing/returns/${r.id}`, body), title);
   return (
-    <Card data-testid={`card-return-${r.id}`}>
-      <CardContent className="space-y-3 py-4 text-sm">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-return-${r.id}`}>
+      <div className="space-y-2.5 px-4 py-3 text-sm">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="font-medium">{r.quantity} × {r.itemName}</div>
@@ -93,25 +94,25 @@ export function ReturnCard({ r, canEdit, admin }: { r: Ret; canEdit: boolean; ad
             <Chip tone={r.status === 'refunded' || r.status === 'closed' || r.status === 'label_ready' ? 'good' : r.status === 'failed' ? 'bad' : 'muted'} testId={`return-status-${r.id}`}>{RETURN_STATUS[r.status] ?? r.status}</Chip>
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          <div className="grid gap-1"><Label className="text-xs">Status</Label>
-            <select className={nativeSelect} value={r.status} disabled={!canEdit} onChange={(e) => save({ status: e.target.value })} data-testid={`select-return-status-${r.id}`}>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid gap-1"><Label className="text-xs text-ink-muted">Status</Label>
+            <select className={cn(nativeSelect, 'h-8 w-full min-w-0 text-[13px]')} value={r.status} disabled={!canEdit} onChange={(e) => save({ status: e.target.value })} data-testid={`select-return-status-${r.id}`}>
               {Object.entries(RETURN_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </div>
-          <div className="grid gap-1"><Label className="text-xs">How</Label>
-            <select className={nativeSelect} value={r.method} disabled={!canEdit} onChange={(e) => save({ method: e.target.value })}>
+          <div className="grid gap-1"><Label className="text-xs text-ink-muted">How</Label>
+            <select className={cn(nativeSelect, 'h-8 w-full min-w-0 text-[13px]')} value={r.method} disabled={!canEdit} onChange={(e) => save({ method: e.target.value })}>
               {Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </div>
-          <div className="grid gap-1"><Label className="text-xs">RMA number</Label>
-            <Input className="h-9" defaultValue={r.rmaNumber ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.rmaNumber ?? '') && save({ rmaNumber: e.target.value || null })} />
+          <div className="grid gap-1"><Label className="text-xs text-ink-muted">RMA number</Label>
+            <Input className="h-8 text-[13px]" defaultValue={r.rmaNumber ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.rmaNumber ?? '') && save({ rmaNumber: e.target.value || null })} />
           </div>
-          <div className="grid gap-1"><Label className="text-xs">Label</Label>
-            <Input className="h-9" placeholder="Where the label is" defaultValue={r.labelNote ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.labelNote ?? '') && save({ labelNote: e.target.value || null })} />
+          <div className="grid gap-1"><Label className="text-xs text-ink-muted">Label</Label>
+            <Input className="h-8 text-[13px]" placeholder="Where the label is" defaultValue={r.labelNote ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.labelNote ?? '') && save({ labelNote: e.target.value || null })} />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="-mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 pt-2.5">
           <label className="flex items-center gap-2">
             <Switch checked={!!r.refundCheckedAt} disabled={!canEdit} onCheckedChange={(v) => save({ refundChecked: v }, v ? 'Refund checked' : 'Refund not checked')} data-testid={`switch-refund-${r.id}`} />
             Refund checked{r.refundCheckedByName ? ` (${r.refundCheckedByName})` : ''}
@@ -124,8 +125,8 @@ export function ReturnCard({ r, canEdit, admin }: { r: Ret; canEdit: boolean; ad
               onBlur={(e) => e.target.value && save({ refundReceived: Number(e.target.value) }, 'Refund recorded')} data-testid={`input-refund-${r.id}`} />
           )}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -196,27 +197,27 @@ export function InboxPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PurchasingTabs />
-      <PageHeader title="Vendor inbox" description="Order confirmations and shipping emails forwarded from contact@. Matched ones are on their order; the rest wait here." />
+      <PageHeader title="Vendor inbox" description="Order confirmations and shipping emails forwarded from contact@. Matched ones are on their order; the rest wait here." className="mb-4" />
       {data && !data.enabled && (
-        <p className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" data-testid="text-inbox-off">
+        <p className="mb-4 rounded-xl bg-warn-soft px-4 py-2.5 text-sm" data-testid="text-inbox-off">
           The inbox address is off: it starts once the PURCHASING_INBOUND_EMAIL_SECRET setting exists and contact@ forwards vendor emails to it.
         </p>
       )}
-      <div className="mb-4 flex gap-1.5" role="group" aria-label="Which emails">
+      <div className="mb-4 inline-flex gap-[2px] rounded-lg bg-surface-sunk p-[2px]" role="group" aria-label="Which emails">
         {(['unmatched', 'matched', 'dismissed'] as const).map((s) => (
-          <button key={s} onClick={() => setStatus(s)} className={cn('rounded-full border px-3 py-1 text-sm', status === s ? 'border-primary bg-primary/10' : 'text-muted-foreground')} data-testid={`filter-inbox-${s}`}>
+          <button key={s} type="button" onClick={() => setStatus(s)} aria-pressed={status === s} className={cn('h-7 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium', status === s ? 'bg-surface text-ink shadow-card' : 'text-ink-muted')} data-testid={`filter-inbox-${s}`}>
             {{ unmatched: 'To review', matched: 'Matched', dismissed: 'Dismissed' }[s]}
           </button>
         ))}
       </div>
       {meta?.canEdit && <RequestReturnBox />}
       {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.items.length === 0 ? (
-        <Card><CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-emails">Nothing here.</CardContent></Card>
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-emails">Nothing here.</p></Section>
       ) : (
-        <div className="space-y-3">
+        <Section bodyClassName={rows}>
           {data.items.map((e) => (
-            <Card key={e.id} data-testid={`card-email-${e.id}`}>
-              <CardContent className="space-y-2 py-4 text-sm">
+            <div key={e.id} data-testid={`card-email-${e.id}`}>
+              <div className="space-y-2 px-4 py-3 text-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-medium">{e.subject ?? '(no subject)'}</div>
@@ -224,7 +225,7 @@ export function InboxPage() {
                   </div>
                   <Chip>{e.vendor ?? 'Vendor not recognised'}</Chip>
                 </div>
-                <dl className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-4">
+                <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                   <div><dt className="text-muted-foreground">Kind</dt><dd>{e.kind}</dd></div>
                   <div><dt className="text-muted-foreground">Order numbers</dt><dd data-testid={`email-numbers-${e.id}`}>{e.orderNumbers.join(', ') || '—'}</dd></div>
                   <div><dt className="text-muted-foreground">PO name</dt><dd>{e.poName ?? '—'}</dd></div>
@@ -243,10 +244,10 @@ export function InboxPage() {
                     <Button size="sm" variant="ghost" onClick={() => act(() => post(`/api/purchasing/inbox/${e.id}/dismiss`), 'Dismissed')} data-testid={`button-dismiss-email-${e.id}`}>Not an order email</Button>
                   </div>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           ))}
-        </div>
+        </Section>
       )}
     </div>
   );
@@ -269,22 +270,20 @@ export function PaymentRunPage() {
       <PageHeader
         title="Payment run"
         description="The vendor payment run for the 16th, proposed from Account Balances: everything due through the 15th of next month, credits first, stopping above $25,000."
-        actions={<Button variant="outline" onClick={() => act(() => post('/api/purchasing/payment-runs/propose'), 'Proposal ready')} data-testid="button-propose-run">Propose now</Button>}
+        actions={<Button size="sm" variant="outline" onClick={() => act(() => post('/api/purchasing/payment-runs/propose'), 'Proposal ready')} data-testid="button-propose-run">Propose now</Button>}
+        className="mb-4"
       />
-      <p className="mb-4 rounded-md border bg-muted/40 px-3 py-2 text-sm" data-testid="text-nothing-paid">ProTech OS never pays anything here. Approving records your decision; you pay in Account Balances or on the vendor's site.</p>
+      <p className="mb-5 rounded-xl bg-surface-sunk px-4 py-2.5 text-[13px] text-ink-muted" data-testid="text-nothing-paid">ProTech OS never pays anything here. Approving records your decision; you pay in Account Balances or on the vendor's site.</p>
       {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !run ? (
-        <Card><CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-run">No proposal yet. One is made on the 16th, or press Propose now.</CardContent></Card>
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-run">No proposal yet. One is made on the 16th, or press Propose now.</p></Section>
       ) : (
-        <Card data-testid={`card-run-${run.id}`}>
-          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-            <CardTitle className="text-base">Run for {day(run.runDate)} · due through {day(run.throughDate)}</CardTitle>
-            <Chip tone={run.status === 'approved' ? 'good' : run.status === 'declined' ? 'bad' : run.overStop ? 'warn' : 'muted'} testId="run-status">
+        <Section testId={`card-run-${run.id}`} title={<>Run for {day(run.runDate)} · due through {day(run.throughDate)}</>}
+          action={<Chip tone={run.status === 'approved' ? 'good' : run.status === 'declined' ? 'bad' : run.overStop ? 'warn' : 'muted'} testId="run-status">
               {run.status === 'proposed' ? (run.overStop ? 'Over the $25,000 stop' : 'Waiting for you') : run.status === 'approved' ? `Approved by ${run.decidedByName}` : `Declined by ${run.decidedByName}`}
-            </Chip>
-          </CardHeader>
-          <CardContent className="space-y-3 p-0 text-sm">
-            {run.warnings.length > 0 && <ul className="mx-4 list-disc space-y-1 rounded-md bg-amber-500/10 py-2 pl-8 pr-3 text-xs">{run.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
-            <ul className="divide-y border-t" data-testid="list-run-lines">
+            </Chip>}>
+          <div className="text-sm">
+            {run.warnings.length > 0 && <ul className="list-disc space-y-1 bg-warn-soft py-2 pl-8 pr-4 text-xs">{run.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
+            <ul className="divide-y divide-line" data-testid="list-run-lines">
               {run.lines.map((l, i) => (
                 <li key={i} className={cn('flex flex-wrap items-center justify-between gap-2 px-4 py-2', l.held && 'text-muted-foreground')}>
                   <span>{l.vendor} · {l.kind === 'credit' ? 'Credit' : 'Invoice'} {l.reference}{l.dueDate ? ` · due ${day(l.dueDate)}` : ''}{l.held ? ' · held for you (past the stop)' : ''}</span>
@@ -293,17 +292,17 @@ export function PaymentRunPage() {
               ))}
               {run.lines.length === 0 && <li className="px-4 py-6 text-center text-muted-foreground">Nothing due through {day(run.throughDate)}.</li>}
             </ul>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2.5">
               <span data-testid="text-run-total">Invoices {money(run.invoicesCents)} − credits {money(run.creditsCents)} = <span className="font-semibold">{money(run.totalCents)}</span></span>
               {run.status === 'proposed' && (
                 <div className="flex gap-2">
-                  <Button onClick={() => act(() => post(`/api/purchasing/payment-runs/${run.id}/approve`), 'Approved (nothing was paid)')} data-testid="button-approve-run">Approve</Button>
-                  <Button variant="outline" onClick={() => act(() => post(`/api/purchasing/payment-runs/${run.id}/decline`), 'Declined')} data-testid="button-decline-run">Decline</Button>
+                  <Button size="sm" onClick={() => act(() => post(`/api/purchasing/payment-runs/${run.id}/approve`), 'Approved (nothing was paid)')} data-testid="button-approve-run">Approve</Button>
+                  <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/purchasing/payment-runs/${run.id}/decline`), 'Declined')} data-testid="button-decline-run">Decline</Button>
                 </div>
               )}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </Section>
       )}
     </div>
   );
@@ -324,26 +323,31 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PurchasingTabs />
-      <PageHeader title="Purchasing settings" description="Limits the purchase rules use. Vendor routing, ship-to, PO naming, order timing and the card split are in Admin → Business rules." />
+      <PageHeader title="Purchasing settings" description="Limits the purchase rules use. Vendor routing, ship-to, PO naming, order timing and the card split are in Admin → Business rules." className="mb-4" />
       {!f ? <p className="text-sm text-muted-foreground">Loading…</p> : (
-        <Card>
-          <CardContent className="grid grid-cols-1 gap-4 py-5 sm:grid-cols-2">
-            <div className="grid gap-1.5"><Label htmlFor="s-tol">Placed total may be over the approved total by (%)</Label><Input id="s-tol" type="number" min={0} max={50} value={f.tol} onChange={set('tol')} data-testid="input-setting-tolerance" /></div>
-            <div className="grid gap-1.5"><Label htmlFor="s-unq">Necessary parts not in the scope approve themselves up to ($)</Label><Input id="s-unq" type="number" min={0} value={f.unq} onChange={set('unq')} /></div>
-            <div className="grid gap-1.5"><Label htmlFor="s-named">Named items approve themselves, with a notice to Ben, under ($)</Label><Input id="s-named" type="number" min={0} value={f.named} onChange={set('named')} /></div>
-            <div className="grid gap-1.5"><Label htmlFor="s-claim">GrokBot's claim on an order or a return lasts (minutes)</Label><Input id="s-claim" type="number" min={5} value={f.claim} onChange={set('claim')} /></div>
-            <div className="grid gap-1.5"><Label htmlFor="s-wait">Tell Ben when a requested return has no label after (minutes)</Label><Input id="s-wait" type="number" min={5} value={f.wait} onChange={set('wait')} data-testid="input-setting-return-wait" /></div>
-            <p className="text-xs text-muted-foreground sm:col-span-2">Mike (Project Manager) and Ben have no set limit for items they add themselves (D-41). Substitutions, backorders and items showing "Call" always wait for Ben.</p>
-            {meta?.canApprove && (
-              <div className="sm:col-span-2">
-                <Button data-testid="button-save-settings" onClick={() => act(() => put('/api/purchasing/settings', {
-                  totalTolerancePercent: Number(f.tol), unquotedAutoLimitCents: Math.round(Number(f.unq) * 100), namedItemNoticeLimitCents: Math.round(Number(f.named) * 100), claimMinutes: Number(f.claim),
-                  returnLabelWaitMinutes: Number(f.wait) || 30,
-                }), 'Saved').then(() => setForm(null))}>Save</Button>
+        <div className="space-y-3">
+          <Section bodyClassName={rows}>
+            {([
+              ['s-tol', 'tol', 'Placed total may be over the approved total by (%)', { min: 0, max: 50, 'data-testid': 'input-setting-tolerance' }],
+              ['s-unq', 'unq', 'Necessary parts not in the scope approve themselves up to ($)', { min: 0 }],
+              ['s-named', 'named', 'Named items approve themselves, with a notice to Ben, under ($)', { min: 0 }],
+              ['s-claim', 'claim', "GrokBot's claim on an order or a return lasts (minutes)", { min: 5 }],
+              ['s-wait', 'wait', 'Tell Ben when a requested return has no label after (minutes)', { min: 5, 'data-testid': 'input-setting-return-wait' }],
+            ] as const).map(([id, k, label, extra]) => (
+              <div key={id} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm">
+                <Label htmlFor={id} className="font-normal leading-5">{label}</Label>
+                <Input id={id} type="number" className="h-8 w-24 shrink-0 text-right" value={f[k]} onChange={set(k)} {...extra} />
               </div>
-            )}
-          </CardContent>
-        </Card>
+            ))}
+          </Section>
+          <p className="px-1 text-xs text-muted-foreground">Mike (Project Manager) and Ben have no set limit for items they add themselves (D-41). Substitutions, backorders and items showing "Call" always wait for Ben.</p>
+          {meta?.canApprove && (
+            <Button size="sm" data-testid="button-save-settings" onClick={() => act(() => put('/api/purchasing/settings', {
+              totalTolerancePercent: Number(f.tol), unquotedAutoLimitCents: Math.round(Number(f.unq) * 100), namedItemNoticeLimitCents: Math.round(Number(f.named) * 100), claimMinutes: Number(f.claim),
+              returnLabelWaitMinutes: Number(f.wait) || 30,
+            }), 'Saved').then(() => setForm(null))}>Save</Button>
+          )}
+        </div>
       )}
     </div>
   );

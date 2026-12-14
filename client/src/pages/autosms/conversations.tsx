@@ -1,6 +1,5 @@
 // Auto SMS Conversations (protech-auto-sms `client/src/pages/conversations.tsx`), unchanged (read-only threads).
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useState } from "react";
@@ -66,25 +65,24 @@ export default function Conversations() {
           ))}
         </div>
       ) : threads.length === 0 ? (
-        <Card>
-          <CardContent className="p-12 text-center">
+        <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+          <div className="px-4 py-3 p-12 text-center">
             <MessagesSquare className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" />
             <p className="text-muted-foreground font-medium">No conversations yet</p>
             <p className="text-xs text-muted-foreground mt-1">Conversations appear when messages are sent and received</p>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="lg:col-span-1">
-            <div className="space-y-2">
+            <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
               {threads.map((thread) => (
-                <Card
+                <section
                   key={thread.phone}
-                  className={`cursor-pointer hover-elevate ${selectedPhone === thread.phone ? "ring-2 ring-primary" : ""}`}
+                  className={`cursor-pointer hover-elevate pt-3 ${selectedPhone === thread.phone ? "bg-brand-soft" : ""}`}
                   onClick={() => setSelectedPhone(thread.phone)}
-                  data-testid={`thread-${thread.phone}`}
-                >
-                  <CardContent className="p-3">
+                  data-testid={`thread-${thread.phone}`}>
+                  <div className="px-4 pb-3">
                     <div className="flex items-center gap-3">
                       <div className="p-2 rounded-md bg-muted">
                         <User className="w-4 h-4 text-muted-foreground" />
@@ -105,15 +103,15 @@ export default function Conversations() {
                       </div>
                       <Badge variant="secondary" className="text-xs">{thread.messages.length}</Badge>
                     </div>
-                  </CardContent>
-                </Card>
+                  </div>
+                </section>
               ))}
             </div>
           </div>
 
           <div className="lg:col-span-2">
             {selectedThread ? (
-              <Card>
+              <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
                 <div className="p-4 border-b">
                   <div className="flex items-center gap-2">
                     <Phone className="w-4 h-4 text-muted-foreground" />
@@ -152,14 +150,14 @@ export default function Conversations() {
                     ))}
                   </div>
                 </div>
-              </Card>
+              </section>
             ) : (
-              <Card>
-                <CardContent className="p-12 text-center">
+              <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+                <div className="px-4 py-3 p-12 text-center">
                   <MessagesSquare className="w-10 h-10 mx-auto text-muted-foreground/50 mb-3" />
                   <p className="text-muted-foreground">Select a conversation to view messages</p>
-                </CardContent>
-              </Card>
+                </div>
+              </section>
             )}
           </div>
         </div>

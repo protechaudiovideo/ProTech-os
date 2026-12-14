@@ -1,7 +1,6 @@
 // Auto SMS Message Logs (protech-auto-sms `client/src/pages/messages.tsx`), unchanged except for ProTech OS's extra
 // statuses: Held (texting is off in ProTech OS or the ClickSend keys are not set) and Missed (A-SMS-13).
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -117,20 +116,20 @@ export default function Messages() {
           ))}
         </div>
       ) : filteredMessages.length === 0 ? (
-        <Card>
-          <CardContent className="p-12 text-center">
+        <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+          <div className="px-4 py-3 p-12 text-center">
             <FileText className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" />
             <p className="text-muted-foreground font-medium">No messages found</p>
             <p className="text-xs text-muted-foreground mt-1">Messages will appear here when SMS are sent or received</p>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : (
         <div className="space-y-2">
           {filteredMessages.map((msg) => {
             const StatusIcon = statusIcon[msg.status] || Clock;
             return (
-              <Card key={msg.id} className="hover-elevate">
-                <CardContent className="p-4">
+              <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={msg.id}>
+                <div className="px-4 py-3">
                   <div className="flex items-start gap-3">
                     <div className={`p-2 rounded-md ${msg.direction === "outbound" ? "bg-primary/10" : "bg-muted"}`}>
                       {msg.direction === "outbound" ? (
@@ -162,8 +161,8 @@ export default function Messages() {
                       </div>
                     </div>
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+              </section>
             );
           })}
         </div>

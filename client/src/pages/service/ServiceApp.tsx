@@ -4,10 +4,9 @@
 import { useState } from 'react';
 import { Link, Route, Switch, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardList, ExternalLink, MapPin, Plus } from 'lucide-react';
+import { ChevronRight, ClipboardList, ExternalLink, MapPin, Plus } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,6 +20,7 @@ import {
 import { NotFoundPage } from '../main';
 import { Chip, hours, longDay, nativeSelect, shortDay, todayYmd, useAct, usd } from '../money/common';
 import { CustomerPicker, ServiceTabs, type ServicePermissions } from './common';
+import { FilterBar, Pad, pillInput, pillSelect, rowLink, rows, Section, StatLine } from '../clean-kit';
 import { SiteDetailPage, SitesPage } from './sites';
 import { PlansPage } from './plans';
 
@@ -66,30 +66,27 @@ function TicketsPage() {
       <PageHeader
         title="Service"
         description="Calls, texts, emails and the AI voice line, with each client’s plan and whether the work is covered or billable."
-        actions={data?.permissions.works && <Button onClick={() => setAdding(true)} data-testid="button-new-ticket"><Plus /> New ticket</Button>}
+        actions={data?.permissions.works && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-ticket"><Plus /> New ticket</Button>}
+        className="mb-4"
       />
       {summary && (
-        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[
-            ['Open tickets', summary.open, 'stat-open'], ['High or urgent', summary.urgent, 'stat-urgent'], ['Clients on a plan', summary.plans, 'stat-plans'],
-            ['Free work, 30 days', `${hours(summary.freeWork.minutes)} · ${summary.freeWork.tickets} ticket${summary.freeWork.tickets === 1 ? '' : 's'}`, 'stat-free-work'],
-          ].map(([label, value, id]) => (
-            <Card key={String(id)}><CardContent className="py-3"><div className="text-xs text-muted-foreground">{label}</div><div className="mt-0.5 text-lg font-semibold tabular-nums" data-testid={String(id)}>{value}</div></CardContent></Card>
-          ))}
-        </div>
+        <StatLine items={[
+          { label: 'Open tickets', value: summary.open, testId: 'stat-open' }, { label: 'High or urgent', value: summary.urgent, testId: 'stat-urgent', tone: summary.urgent ? 'warn' : undefined },
+          { label: 'Clients on a plan', value: summary.plans, testId: 'stat-plans' },
+          { label: 'Free work, 30 days', value: `${hours(summary.freeWork.minutes)} · ${summary.freeWork.tickets} ticket${summary.freeWork.tickets === 1 ? '' : 's'}`, testId: 'stat-free-work' },
+        ]} />
       )}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <select className={`${nativeSelect} w-40`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which tickets" data-testid="select-ticket-status">
+      <FilterBar>
+        <select className={pillSelect} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which tickets" data-testid="select-ticket-status">
           <option value="open">Open</option><option value="closed">Resolved and closed</option><option value="all">All</option>
         </select>
-        <Input className="h-9 max-w-xs" placeholder="Search client, title or number" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-ticket-search" />
-      </div>
+        <input className={`${pillInput} w-56`} placeholder="Search client, title or number" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-ticket-search" />
+      </FilterBar>
       {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.tickets.length === 0 ? (
-        <Card><CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">No tickets here.</CardContent></Card>
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">No tickets here.</p></Section>
       ) : (
-        <>
+        <Section>
           <div className="hidden md:block">
-            <Card>
               <Table>
                 <TableHeader><TableRow><TableHead>Ticket</TableHead><TableHead>Client</TableHead><TableHead>Status</TableHead><TableHead>Plan</TableHead><TableHead>Assigned</TableHead><TableHead>Opened</TableHead></TableRow></TableHeader>
                 <TableBody>
@@ -106,20 +103,20 @@ function TicketsPage() {
                   ))}
                 </TableBody>
               </Table>
-            </Card>
           </div>
-          <div className="space-y-2 md:hidden">
+          <div className={`${rows} md:hidden`}>
             {data.tickets.map((t) => (
-              <Link key={t.id} href={`/service/tickets/${t.id}`} className="block" data-testid={`card-ticket-${t.number}`}>
-                <Card><CardContent className="space-y-1 py-3 text-sm">
-                  <div className="font-medium">{t.title}</div>
-                  <div className="text-xs text-muted-foreground">{t.customerName ?? 'Unknown caller'} · {longDay(t.createdAt)}</div>
-                  <div className="flex flex-wrap gap-1"><Chip tone={STATUS_TONE[t.status]}>{TICKET_STATUS_LABELS[t.status]}</Chip><Chip tone={PRIORITY_TONE[t.priority]}>{PRIORITY_LABELS[t.priority]}</Chip><Chip tone={COVERAGE_TONE[t.coverage]}>{COVERAGE_LABELS[t.coverage]}</Chip></div>
-                </CardContent></Card>
+              <Link key={t.id} href={`/service/tickets/${t.id}`} className={`${rowLink} py-2.5`} data-testid={`card-ticket-${t.number}`}>
+                <span className="min-w-0 space-y-0.5">
+                  <span className="block font-medium">{t.title}</span>
+                  <span className="block text-xs text-muted-foreground">{t.customerName ?? 'Unknown caller'} · {longDay(t.createdAt)}</span>
+                  <span className="flex flex-wrap gap-1 pt-0.5"><Chip tone={STATUS_TONE[t.status]}>{TICKET_STATUS_LABELS[t.status]}</Chip><Chip tone={PRIORITY_TONE[t.priority]}>{PRIORITY_LABELS[t.priority]}</Chip><Chip tone={COVERAGE_TONE[t.coverage]}>{COVERAGE_LABELS[t.coverage]}</Chip></span>
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-ink-muted opacity-70" />
               </Link>
             ))}
           </div>
-        </>
+        </Section>
       )}
       {adding && data?.permissions.works && <NewTicketDialog initialCustomer={preset.customer} onClose={() => setAdding(false)} />}
     </div>
@@ -198,58 +195,57 @@ function TicketPage({ id }: { id: string }) {
         description={`Ticket ${t.number} · ${t.customerName ?? 'Unknown caller'} · opened ${longDay(t.createdAt)}${t.createdVia === 'bot' ? ' by a bot' : t.createdByName ? ` by ${t.createdByName}` : ''}`}
         actions={<div className="flex flex-wrap gap-1.5"><Chip tone={STATUS_TONE[t.status]} testId="text-ticket-status">{TICKET_STATUS_LABELS[t.status]}</Chip><Chip tone={COVERAGE_TONE[t.coverage]} testId="text-ticket-coverage">{COVERAGE_LABELS[t.coverage]}</Chip></div>}
       />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          <Card>
-            <CardContent className="grid grid-cols-1 gap-3 py-4 text-sm sm:grid-cols-2">
-              <div className="grid gap-1"><Label className="text-xs">Status</Label>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <div className="space-y-5 lg:col-span-2">
+          <Section>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-3 px-4 py-3 text-sm">
+              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Status</Label>
                 <select className={nativeSelect} value={t.status} disabled={!perm.works} onChange={(e) => save({ status: e.target.value })} data-testid="select-ticket-status-detail">
                   {TICKET_STATUSES.map((s) => <option key={s} value={s}>{TICKET_STATUS_LABELS[s]}</option>)}</select></div>
-              <div className="grid gap-1"><Label className="text-xs">Priority</Label>
+              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Priority</Label>
                 <select className={nativeSelect} value={t.priority} disabled={!perm.works} onChange={(e) => save({ priority: e.target.value })}>
                   {TICKET_PRIORITIES.map((s) => <option key={s} value={s}>{PRIORITY_LABELS[s]}</option>)}</select></div>
-              <div className="grid gap-1"><Label className="text-xs">Assigned to</Label>
+              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Assigned to</Label>
                 <select className={nativeSelect} value={t.assignedUserId ?? ''} disabled={!perm.works} onChange={(e) => save({ assignedUserId: e.target.value || null })} data-testid="select-ticket-assignee">
                   <option value="">Nobody yet</option>{(people ?? (t.assignedUserId ? [{ id: t.assignedUserId, name: t.assignedName ?? '' }] : [])).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
-              <div className="grid gap-1"><Label className="text-xs">Service day (Fridays)</Label>
+              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Service day (Fridays)</Label>
                 <Input type="date" className="h-9" defaultValue={t.scheduledFor ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.scheduledFor ?? '') && save({ scheduledFor: e.target.value || null, ...(e.target.value && t.status === 'new' ? { status: 'scheduled' } : {}) })} data-testid="input-ticket-day" /></div>
-              <div className="grid gap-1"><Label className="text-xs">Covered or billable</Label>
+              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Covered or billable</Label>
                 <select className={nativeSelect} value={t.coverage} disabled={!perm.runs || ['pending_approval', 'approved', 'invoiced'].includes(t.billingStatus)} onChange={(e) => save({ coverage: e.target.value })} data-testid="select-ticket-coverage">
                   {(['covered', 'billable', 'warranty'] as const).map((c) => <option key={c} value={c}>{COVERAGE_LABELS[c]}</option>)}</select></div>
-              <div className="grid gap-1"><Label className="text-xs">Return / RMA link</Label>
+              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Return / RMA link</Label>
                 <Input className="h-9" placeholder="https://…" defaultValue={t.rmaUrl ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.rmaUrl ?? '') && save({ rmaUrl: e.target.value })} /></div>
-              {t.description && <p className="whitespace-pre-wrap text-muted-foreground sm:col-span-2">{t.description}</p>}
-              <div className="grid gap-1 sm:col-span-2"><Label className="text-xs">Resolution</Label>
+              {t.description && <p className="col-span-2 whitespace-pre-wrap text-muted-foreground">{t.description}</p>}
+              <div className="col-span-2 grid gap-1"><Label className="text-xs text-ink-muted">Resolution</Label>
                 <Textarea rows={2} defaultValue={t.resolution ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.resolution ?? '') && save({ resolution: e.target.value || null })} data-testid="input-ticket-resolution" /></div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">Work and time</CardTitle></CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {[['Logged', t.minutes.logged], ['Free', t.minutes.free], ['Timeclock', t.minutes.timeclock], ['Billable', t.minutes.billable]].map(([k, v]) => (
-                  <div key={String(k)}><div className="text-xs text-muted-foreground">{k}</div><div className="font-semibold tabular-nums" data-testid={`text-minutes-${String(k).toLowerCase()}`}>{hours(Number(v))}</div></div>
-                ))}
-              </div>
-              <div className="divide-y rounded-md border">
-                {t.logs.length === 0 && t.timeclock.entries.length === 0 && <p className="px-3 py-2 text-muted-foreground">Nothing logged yet.</p>}
+            </div>
+          </Section>
+          <Section title="Work and time">
+            <div className="grid grid-cols-4 divide-x divide-line border-b border-line py-2 text-sm">
+              {[['Logged', t.minutes.logged], ['Free', t.minutes.free], ['Timeclock', t.minutes.timeclock], ['Billable', t.minutes.billable]].map(([k, v]) => (
+                <div key={String(k)} className="min-w-0 px-3"><div className="font-semibold tabular-nums" data-testid={`text-minutes-${String(k).toLowerCase()}`}>{hours(Number(v))}</div><div className="text-[11px] text-muted-foreground">{k}</div></div>
+              ))}
+            </div>
+            <div className="space-y-3 text-sm">
+              <div className={rows}>
+                {t.logs.length === 0 && t.timeclock.entries.length === 0 && <p className="px-4 py-2.5 text-muted-foreground">Nothing logged yet.</p>}
                 {t.logs.map((l) => (
-                  <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                  <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
                     <div><span className="font-medium">{WORK_KIND_LABELS[l.kind]}</span> · {l.userName} · {shortDay(l.workedOn)}{l.note ? <div className="text-xs text-muted-foreground">{l.note}</div> : null}</div>
                     <div className="flex items-center gap-1.5">{l.free && <Chip tone="good">Free</Chip>}<span className="tabular-nums">{hours(l.minutes)}</span></div>
                   </div>
                 ))}
                 {t.timeclock.entries.map((e, i) => (
-                  <div key={`tc-${i}`} className="flex items-center justify-between gap-2 px-3 py-2 text-muted-foreground"><span>Timeclock service call · {e.worker} · {shortDay(e.date)}</span><span className="tabular-nums">{hours(e.minutes)}</span></div>
+                  <div key={`tc-${i}`} className="flex items-center justify-between gap-2 px-4 py-2 text-muted-foreground"><span>Timeclock service call · {e.worker} · {shortDay(e.date)}</span><span className="tabular-nums">{hours(e.minutes)}</span></div>
                 ))}
               </div>
               {perm.works && (
-                <div className="grid grid-cols-1 gap-2 rounded-md bg-muted/40 p-3 sm:grid-cols-[1fr_6rem_1fr_auto] sm:items-end">
+                <div className="grid grid-cols-[1fr_5rem] gap-2 border-t border-line bg-surface-sunk/40 px-4 py-3 sm:grid-cols-[1fr_6rem_1fr_auto] sm:items-end">
                   <div className="grid gap-1"><Label className="text-xs" htmlFor="log-kind">Work</Label>
                     <select id="log-kind" className={nativeSelect} value={log.kind} onChange={(e) => setLog({ ...log, kind: e.target.value as WorkKind, free: e.target.value === 'remote_fix' })}>{WORK_KINDS.map((k) => <option key={k} value={k}>{WORK_KIND_LABELS[k]}</option>)}</select></div>
                   <div className="grid gap-1"><Label className="text-xs" htmlFor="log-min">Minutes</Label><Input id="log-min" className="h-9" type="number" min={1} value={log.minutes} onChange={(e) => setLog({ ...log, minutes: e.target.value })} data-testid="input-log-minutes" /></div>
                   <div className="grid gap-1"><Label className="text-xs" htmlFor="log-note">Note</Label><Input id="log-note" className="h-9" value={log.note} onChange={(e) => setLog({ ...log, note: e.target.value })} /></div>
-                  <div className="flex items-center gap-3">
+                  <div className="col-span-2 flex items-center justify-end gap-3 sm:col-span-1">
                     <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={log.free} onChange={(e) => setLog({ ...log, free: e.target.checked })} data-testid="check-log-free" /> Free</label>
                     <Button size="sm" disabled={!Number(log.minutes)} data-testid="button-log-work" onClick={async () => {
                       if (await act(() => post(`/api/service/tickets/${t.id}/logs`, { kind: log.kind, minutes: Number(log.minutes), free: log.free, note: log.note || undefined, workedOn: todayYmd() }), 'Logged')) setLog({ ...log, note: '' });
@@ -257,25 +253,23 @@ function TicketPage({ id }: { id: string }) {
                   </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </Section>
         </div>
-        <div className="space-y-4">
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">Client</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-sm">
+        <div className="space-y-5">
+          <Section title="Client">
+            <Pad className="space-y-2">
               {t.customerId ? <Link href={`/customers/${t.customerId}`} className="font-medium hover:underline touch:inline-flex touch:items-center">{t.customerName}</Link> : <div className="text-muted-foreground">Not matched to a customer</div>}
               {(t.contactName || t.contactPhone || t.contactEmail) && <div className="text-muted-foreground">{[t.contactName, t.contactPhone, t.contactEmail].filter(Boolean).join(' · ')}</div>}
               <div data-testid="text-ticket-plan">{t.plan ? <Chip tone="good">{planTier(t.plan.tier)?.name ?? t.plan.tier} plan</Chip> : <Chip tone="warn">No service plan</Chip>}</div>
               {t.siteId && <Link href={`/service/sites/${t.siteId}`} className="flex items-center gap-1 text-primary hover:underline"><MapPin className="size-3.5" /> {t.siteName} (equipment)</Link>}
               {t.ovrcUrl && <a href={t.ovrcUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-primary hover:underline">Open in OvrC <ExternalLink className="size-3" /></a>}
               {t.jobId && <Link href={`/projects/${t.jobId}`} className="flex items-center gap-1 text-primary hover:underline"><ClipboardList className="size-3.5" /> {t.jobName}</Link>}
-            </CardContent>
-          </Card>
+            </Pad>
+          </Section>
           {t.coverage === 'billable' && (perm.runs || perm.finances) && (
-            <Card data-testid="card-ticket-billing">
-              <CardHeader className="pb-3"><CardTitle className="text-base">Billing</CardTitle></CardHeader>
-              <CardContent className="space-y-2 text-sm">
+            <Section title="Billing" testId="card-ticket-billing">
+              <Pad className="space-y-2">
                 <div><Chip tone={t.billingStatus === 'invoiced' ? 'good' : t.billingStatus === 'none' ? 'muted' : 'warn'} testId="text-billing-status">{BILLING_STATUS_LABELS[t.billingStatus]}</Chip></div>
                 {t.billingMinutes != null && <div>{hours(t.billingMinutes)}{perm.finances && t.billingRateCents != null ? ` × ${usd(t.billingRateCents)}/h = ` : ''}{perm.finances && <span className="font-semibold" data-testid="text-billing-amount">{usd(t.billingAmountCents)}</span>}</div>}
                 {t.invoiceNumber && <div className="text-muted-foreground">Invoice {t.invoiceNumber}</div>}
@@ -293,8 +287,8 @@ function TicketPage({ id }: { id: string }) {
                     <Button size="sm" disabled={!invoice.trim()} onClick={() => act(() => post(`/api/service/tickets/${t.id}/billing/invoiced`, { invoiceNumber: invoice.trim() }), 'Invoice recorded')}>Save</Button></div>
                 )}
                 <p className="text-xs text-muted-foreground">Billable time rounds up to the quarter hour. The invoice itself is made in D-Tools or QuickBooks.</p>
-              </CardContent>
-            </Card>
+              </Pad>
+            </Section>
           )}
         </div>
       </div>
