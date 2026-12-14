@@ -2,13 +2,13 @@
 
 As of 2026-12-08 · Owner: Ben (ProTech Audio & Video)
 
-ProTech OS is one CRM for ProTech Audio & Video, built around the customer. It brings in all 12 ProTech Replit apps plus Fieldline, with every existing feature working and proven by tests.
+ProTech OS is one CRM for ProTech Audio & Video, built around the customer. It brings in all 12 ProTech Replit apps plus Fieldline and ProTech Layout, with every existing feature working and proven by tests.
 
 ## 1. Ground rules
 
 - **Every feature keeps working.** Code may be restructured into one consistent codebase and bugs may be fixed, but no existing behavior is lost. Each feature is listed, understood (why it works that way) and tested before its app is called done.
 - **Layouts stay the same.** Each app's screens keep their layout; colors and type follow one ProTech theme.
-- **No unrequested features.** New features only where this plan names them: CRM core, pipeline, follow-ups, customer timeline, roles, customer links, GrokBot access.
+- **No unrequested features.** New features only where this plan names them: CRM core, pipeline, follow-ups, customer timeline, roles, customer links, GrokBot access, and the Layout roadmap in section 4a.
 - **Replit apps stay running.** Nothing on Replit is retired, changed or deleted. The only Replit-side action is getting each app's latest code.
 - **Read-only on outside systems during the build.** D-Tools Cloud, Notion and the Replit production databases are only read. No texts, emails, payments or orders go out until Ben switches each one on.
 
@@ -16,7 +16,7 @@ ProTech OS is one CRM for ProTech Audio & Video, built around the customer. It b
 
 | Topic | Decision |
 | --- | --- |
-| Apps | All 12 Replit apps, plus Fieldline as the proposals module |
+| Apps | All 12 Replit apps, plus Fieldline as the proposals module and ProTech Layout as the design-plans module (added 2026-12-14) |
 | Users | 4–5 now, up to about 10 |
 | Roles | Admin, Project Manager, Technician, Virtual Assistant; admins can add roles |
 | Access | Set per role and per user, app by app (e.g. technicians cannot open project management) |
@@ -76,8 +76,23 @@ Two Replit templates are in use, both React + Tailwind/shadcn + Express + Drizzl
 | 11 | Mission Control (`protech-mission-control`) | Phone-first inbox for bot questions, one-tap answers | B | 7 | Replit login |
 | 12 | Account Balances (`protech-account-balances`) | Distributor and bank balances | B | 1 | Plaid, browser scraping (Playwright); port first, redesign later |
 | 13 | Fieldline (`fieldline`) | Proposals, catalog, approvals, projects, payments | Hono + React 19 | — | Already on Vercel + Neon; becomes the proposals module |
+| 14 | ProTech Layout (`protech-layout`) | AV design plans: floor-plan PDFs marked up with ProTech device icons, rooms, cable runs, legend/title block, client and tech PDF exports | Next.js 16 + React 19 | 1 (projects as JSON) / 7 | Vercel Blob (plan PDFs), pdf.js + pdf-lib in the browser; no other outside services yet. See section 4a |
 
-Not included unless Ben says otherwise: ProTech Layout (floor plans) and ProTech AI Support (behind-the-scenes support engine).
+Not included unless Ben says otherwise: ProTech AI Support (behind-the-scenes support engine).
+
+### 4a. ProTech Layout module
+
+Layout replaces Ben's Adobe Illustrator design plans. Phase 1 of Layout is built and tested (`protechaudiovideo/protech-layout`); its feature list is `docs/features/layout.md` and its placement rules, learned from 21 past design plans in Google Drive, are `docs/layout-placement-rules.md`.
+
+- **Port:** the editor (`src/components/editor`, `src/lib`) is plain React + zustand and moves into `modules/layout` unchanged apart from theme tokens. Its 7 Next.js API routes become Express routes; its own password login and proxy are dropped in favor of ProTech OS login and roles. Its `projects` JSON records become a `layout` schema: `plans` (one per job), `plan_files`, `floors`, `devices`, `rooms`, `cables`.
+- **CRM links:** each design plan belongs to a core customer + project (the title block address comes from the property). Plan PDFs and exports appear on the customer timeline.
+- **Roles:** Admin/PM edit plans and see prices; Technicians open the tech view (rooms, cables, labels) and mark devices installed; the customer link shows the client version only.
+- **Roadmap inside ProTech OS (named here so it is not "unrequested"):**
+  1. D-Tools proposal import: each line item (floor > room > item) becomes a device to place; accessories fold into the hover card. Catalog search for adding items; new items go back to D-Tools as a change order or an import file (read-only during the build).
+  2. Auto-placement from `docs/layout-placement-rules.md`, every auto-placed icon flagged for review.
+  3. Tech mode on tablets: mark done, photos and notes pinned to a spot on the plan.
+  4. Photo-to-PDF: clean up and straighten photos of paper plans.
+- **Exit check:** every item in `docs/features/layout.md` has a passing test; export PDFs match the standalone app's on the same project.
 
 The old Replit "ProTech OS" never had the apps' code (its notes say "awaiting source"), which is why it rebuilt them from descriptions. Its notes on SOP rules (labor rates, payment terms, service plans) are a useful cross-check, not a source.
 
@@ -100,7 +115,7 @@ Each phase ends only when its exit check passes.
 2. **Phase 1 — Foundation.** Repo, shell, login, roles and access, theme from protechaudiovideo.com (light/dark), core schema, files, background jobs, MCP skeleton, tests running on every push, preview deploy on Vercel. *Exit: users with different roles log in on the preview and see only their modules.*
 3. **Phase 2 — CRM core.** Customers/properties/projects/contacts, D-Tools import (read-only), pipeline with follow-ups, customer timeline with Notion import, customer links. *Exit: real D-Tools customers browsable on the preview; matching report reviewed by Ben.*
 4. **Phase 3 — Lifecycle modules:** Fieldline proposals, Sign, Intake Form, Projects, Inventory.
-5. **Phase 4 — Operations and design tools:** ProTrack, Auto SMS, Timeclock, Rack Builder, Origin Calculator, KGEAR Calculator, Mission Control.
+5. **Phase 4 — Operations and design tools:** ProTrack, Auto SMS, Timeclock, Rack Builder, Origin Calculator, KGEAR Calculator, Mission Control, Layout (port first; then its roadmap in section 4a).
 6. **Phase 5 — Account Balances**, ported as-is.
 7. **Phase 6 — Data move and go-live.** Rehearsal copy into a separate database branch, checks, Ben's review, then the final copy; GrokBot pointed at ProTech OS; production deploy.
 8. **Later:** Account Balances redesign, ProTrack email redesign, customer portal.
@@ -138,6 +153,7 @@ Open point for Phase 0: how to read Replit file storage from outside Replit (lik
 - [ ] **Brand:** logo files (SVG or PNG) and confirmation that protechaudiovideo.com is the color source.
 - [ ] **Mobbin (optional):** paid plan, if Mobbin should guide the shell design.
 - [ ] **Before Phase 6:** the 12 production database addresses (section 8).
+- [ ] **Layout:** D-Tools Cloud API access for proposal import (same key as above); Layout's plan files move from its own Blob store `protech-layout-plans`.
 - [ ] **When each module goes live:** provider keys in Vercel (ClickSend, Slack webhooks, Google OAuth for Gmail/Calendar, OpenAI, Resend, QuickBooks, Plaid, carrier APIs, JustCall).
 
 ## 10. How to run the build
