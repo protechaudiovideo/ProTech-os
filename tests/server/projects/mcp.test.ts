@@ -1,7 +1,7 @@
 /**
  * Ported from the Replit app's server/mcp.test.ts (node:test → vitest).
  * The app's MCP tool contract — scopes, destructive confirmation, contact / CompanyCam / site-address
- * fields, the D-Tools scope lock, list redaction and file validation — now as projects_<name> tools on the
+ * fields, list redaction and file validation — now as projects_<name> tools on the
  * ProTech OS /mcp endpoint with bot tokens, against the real routes and the test database. The route
  * adapter, safe projection and file-validation unit tests are kept as they were.
  *
@@ -73,7 +73,7 @@ describe("projects_* tools on the ProTech OS MCP endpoint", () => {
     assert.deepEqual(readable, expected);
   });
 
-  it("contact, CompanyCam and site-address fields; D-Tools scope lock; scope denial and validation", async () => {
+  it("contact, CompanyCam and site-address fields; no D-Tools scope lock (D-51); scope denial and validation", async () => {
     const contact = { clientName: "Fixture Contact", clientPhone: "+1 202 555 0101", clientEmail: "fixture@example.invalid" };
     const createdContact = await callTool(full, "create_project", { body: { name: "Fixture", ...contact } });
     assert.ok(!createdContact.isError, createdContact.text);
@@ -117,21 +117,14 @@ describe("projects_* tools on the ProTech OS MCP endpoint", () => {
     assert.equal(siteNone.siteAddress, null);
     const tools = await listTools(full);
     assert.ok(JSON.stringify(tools.find(t => t.name === "projects_update_project")?.inputSchema).includes("companyCamUrl"));
-    // D-Tools-only scope: update_project cannot rewrite a linked project's
-    // scope and the rule message is passed through; other fields still save.
+    // D-51: no D-Tools scope lock; update_project changes an imported project's scope too. The D-Tools tools are gone.
     const [linked] = await db.insert(projects).values({ name: "Linked", dtoolsProjectId: "dt-9", scopeOfWork: "From D-Tools", status: "Active" }).returning();
-    const lockedScope = await callTool(full, "update_project", { id: linked!.id, body: { scopeOfWork: "Grok rewrite" } });
-    assert.equal(lockedScope.isError, true);
-    assert.match(lockedScope.text, /Scope of work for D-Tools projects comes only from D-Tools\. Use Refresh scope from D-Tools\./);
-    assert.equal((await db.select().from(projects).where(eq(projects.id, linked!.id)))[0]!.scopeOfWork, "From D-Tools");
-    const sameScope = await callTool(full, "update_project", { id: linked!.id, body: { scopeOfWork: "From D-Tools", notes: "ok" } });
-    assert.ok(!sameScope.isError, sameScope.text);
+    const linkedScope = await callTool(full, "update_project", { id: linked!.id, body: { scopeOfWork: "Grok rewrite" } });
+    assert.ok(!linkedScope.isError, linkedScope.text);
+    assert.equal((await db.select().from(projects).where(eq(projects.id, linked!.id)))[0]!.scopeOfWork, "Grok rewrite");
     const freeScope = await callTool(full, "update_project", { id: contactProject.id, body: { scopeOfWork: "Hand written" } });
     assert.equal(freeScope.json.scopeOfWork, "Hand written");
-    const notLinked = await callTool(full, "refresh_project_scope_from_dtools", { id: contactProject.id });
-    assert.equal(notLinked.isError, true);
-    assert.match(notLinked.text, /This project is not linked to D-Tools/);
-    assert.equal((await callTool(read, "refresh_project_scope_from_dtools", { id: linked!.id })).isError, true);
+    assert.deepEqual(tools.filter(t => /dtools/.test(t.name)).map(t => t.name), []);
     const deniedContact = await callTool(read, "update_project", { id: contactProject.id, body: { clientPhone: "555-0100" } });
     assert.equal(deniedContact.isError, true);
     for (const [key, max] of [["clientName", 255], ["clientPhone", 50], ["clientEmail", 255]] as const) {

@@ -2,7 +2,6 @@ import { test, describe, it, beforeAll as before, afterAll as after, beforeEach,
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { formatDToolsScope, decodeHtmlEntities } from "@shared/projects/dtools-scope-format";
-import { DTOOLS_SCOPE_LOCKED_MESSAGE, DTOOLS_NOT_LINKED_MESSAGE } from "@shared/projects/dtools-scope-rules";
 import { stripHtml } from "../../../server/projects/dtools";
 import { preservesScopeWording } from "../../../server/projects/scope-formatting";
 import { projectRouteFixtures, type ProjectRouteFixtureOptions } from "../../../server/projects/test-utils/project-route-fixtures";
@@ -106,61 +105,19 @@ async function setup(options: ProjectRouteFixtureOptions = {}) {
   return { ...fixtures, invoke };
 }
 
-test("refresh writes only scopeOfWork from mocked D-Tools and records an audit entry", async () => {
-  const f = await setup({ fetchDToolsProjectDetail: async (id) => ({ id, scopeOfWork: DTOOLS_HTML, items: [], name: "Changed in D-Tools" }) });
-  const r = await f.invoke("post", "/api/projects/:id/refresh-scope-from-dtools", {}, "linked");
-  assert.equal(r.status, 200);
-  assert.deepEqual({ ...r.data, message: undefined }, { projectId: "linked", changed: true, oldLength: 17, newLength: EXPECTED.length, message: undefined });
-  assert.deepEqual(f.writes, [{ op: "setProjectScopeOfWork", id: "linked", data: { scopeOfWork: EXPECTED } }]);
-  assert.deepEqual(f.dtoolsCalls, ["dt-1"]);
-  const row = f.records.get("linked")!;
-  assert.equal(row.scopeOfWork, EXPECTED);
-  assert.equal(row.name, "Linked");
-  assert.equal(row.notes, "keep");
-  assert.equal(f.auditLogs.length, 1);
-  assert.equal(f.auditLogs[0].action, "scope_refresh_dtools");
-  // Running it again is a no-op write-wise.
-  const again = await f.invoke("post", "/api/projects/:id/refresh-scope-from-dtools", {}, "linked");
-  assert.equal(again.data.changed, false);
-  assert.equal(f.writes.length, 1);
+// D-51: "Refresh scope from D-Tools" is gone (the route answers 410 and is not a project route callback any more);
+// the scope of an imported project is edited in ProTech OS like any other.
+test("refresh scope from D-Tools is removed: the route only answers 410", () => {
+  const routes = fs.readFileSync(new URL("../../../server/projects/routes.ts", import.meta.url), "utf8");
+  assert.match(routes, /app\.post\("\/api\/projects\/:id\/refresh-scope-from-dtools", [^\n]*dtoolsRemoved\);/);
 });
 
-test("refresh with an empty D-Tools scope leaves the stored scope unchanged", async () => {
-  for (const empty of [null, "", "<p>&nbsp;</p>"]) {
-    const f = await setup({ fetchDToolsProjectDetail: async (id) => ({ id, scopeOfWork: empty, items: [] }) });
-    const r = await f.invoke("post", "/api/projects/:id/refresh-scope-from-dtools", {}, "linked");
-    assert.equal(r.status, 200);
-    assert.equal(r.data.changed, false);
-    assert.match(r.data.message, /no scope of work/i);
-    assert.equal(f.writes.length, 0);
-    assert.equal(f.records.get("linked")!.scopeOfWork, "Old made-up scope");
-  }
-});
-
-test("refresh on an unlinked project returns 400 and never calls D-Tools", async () => {
-  const f = await setup({ fetchDToolsProjectDetail: async () => { throw new Error("must not be called"); } });
-  const r = await f.invoke("post", "/api/projects/:id/refresh-scope-from-dtools", {}, "plain");
-  assert.equal(r.status, 400);
-  assert.equal(r.data.message, DTOOLS_NOT_LINKED_MESSAGE);
-  assert.equal(f.dtoolsCalls.length, 0);
-  assert.equal(f.writes.length, 0);
-  assert.equal((await f.invoke("post", "/api/projects/:id/refresh-scope-from-dtools", {}, "missing")).status, 404);
-});
-
-test("PATCH blocks a changed scope on D-Tools projects but allows the same value and other fields", async () => {
+test("PATCH changes the scope on imported (D-Tools) projects too, and other fields", async () => {
   const f = await setup();
-  const blocked = await f.invoke("patch", "/api/projects/:id", { scopeOfWork: "Freehand rewrite" }, "linked");
-  assert.equal(blocked.status, 400);
-  assert.equal(blocked.data.message, DTOOLS_SCOPE_LOCKED_MESSAGE);
-  assert.equal(blocked.data.code, "dtools_scope_locked");
-  assert.equal((await f.invoke("patch", "/api/projects/:id", { scopeOfWork: null }, "linked")).status, 400);
-  assert.equal(f.writes.length, 0);
-  assert.equal(f.records.get("linked")!.scopeOfWork, "Old made-up scope");
-
-  const same = await f.invoke("patch", "/api/projects/:id", { scopeOfWork: "Old made-up scope", notes: "new note" }, "linked");
-  assert.equal(same.status, 200);
-  assert.equal(same.data.notes, "new note");
-  assert.equal(same.data.scopeOfWork, "Old made-up scope");
+  const edited = await f.invoke("patch", "/api/projects/:id", { scopeOfWork: "Freehand rewrite" }, "linked");
+  assert.equal(edited.status, 200);
+  assert.equal(edited.data.scopeOfWork, "Freehand rewrite");
+  assert.equal(f.records.get("linked")!.dtoolsProjectId, "dt-1"); // provenance stays
   const other = await f.invoke("patch", "/api/projects/:id", { clientName: "Someone" }, "linked");
   assert.equal(other.status, 200);
   assert.equal(other.data.clientName, "Someone");
@@ -168,6 +125,7 @@ test("PATCH blocks a changed scope on D-Tools projects but allows the same value
   const plain = await f.invoke("patch", "/api/projects/:id", { scopeOfWork: "Edited by hand" }, "plain");
   assert.equal(plain.status, 200);
   assert.equal(plain.data.scopeOfWork, "Edited by hand");
+  assert.equal(f.dtoolsCalls.length, 0);
 });
 
 test("format-scope is deterministic and makes no AI call", async () => {

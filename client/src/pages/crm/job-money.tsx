@@ -136,7 +136,7 @@ function MilestoneCard({ jobId, m, checks, approve, issued }: { jobId: string; m
           </ul>
         )}
         {m.approvalStatus === 'pending' && <div className="text-xs text-amber-700 dark:text-amber-400" data-testid={`text-approval-${m.seq}`}>Waiting for Ben’s approval.</div>}
-        {m.approvalStatus === 'approved' && !m.invoicedAt && <div className="text-xs text-green-700 dark:text-green-400" data-testid={`text-approval-${m.seq}`}>{issued ? 'Approved by Ben.' : 'Approved by Ben: issue the invoice here, or record the number of one sent from D-Tools or QuickBooks.'}</div>}
+        {m.approvalStatus === 'approved' && !m.invoicedAt && <div className="text-xs text-green-700 dark:text-green-400" data-testid={`text-approval-${m.seq}`}>{issued ? 'Approved by Ben.' : 'Approved by Ben: issue the invoice here, or record the number of one sent from QuickBooks.'}</div>}
         {m.approvalStatus === 'declined' && <div className="text-xs text-red-700 dark:text-red-400">Sent back{m.approvalNote ? `: ${m.approvalNote}` : ''}.</div>}
         {m.invoicedAt && (
           <div className="text-xs text-muted-foreground">
@@ -168,7 +168,7 @@ function MilestoneCard({ jobId, m, checks, approve, issued }: { jobId: string; m
             </>
           )}
           {!issued && !m.invoicedAt && !m.paidAt && <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/money/milestones/${m.id}/issue`), 'Invoice issued')} data-testid={`button-issue-invoice-${m.seq}`}><FileText /> Issue invoice now</Button>}
-          {!issued && !m.invoicedAt && (m.approvalStatus === 'approved' || approve) && <Button size="sm" variant="outline" onClick={() => setDialog('invoiced')} data-testid={`button-record-invoice-${m.seq}`}><Receipt /> Record a D-Tools invoice</Button>}
+          {!issued && !m.invoicedAt && (m.approvalStatus === 'approved' || approve) && <Button size="sm" variant="outline" onClick={() => setDialog('invoiced')} data-testid={`button-record-invoice-${m.seq}`}><Receipt /> Record an invoice</Button>}
           {!m.paidAt && <Button size="sm" variant="outline" onClick={() => setDialog('paid')} data-testid={`button-mark-paid-${m.seq}`}>Mark paid</Button>}
           {!m.invoicedAt && <Button size="sm" variant="ghost" onClick={() => setDialog('edit')} data-testid={`button-edit-milestone-${m.seq}`}>Change date or amount</Button>}
           {m.paidAt && approve && <Button size="sm" variant="ghost" onClick={() => act(() => del(`/api/money/milestones/${m.id}/paid`), 'Payment undone')}>Undo payment</Button>}
@@ -194,7 +194,7 @@ function RecordInvoiceDialog({ m, admin, onClose }: { m: Milestone; admin: boole
         <div className="grid gap-3">
           <div className="grid gap-1.5"><Label htmlFor="inv-number">Invoice number</Label><Input id="inv-number" value={number} onChange={(e) => setNumber(e.target.value)} data-testid="input-invoice-number" /></div>
           <div className="grid gap-1.5"><Label htmlFor="inv-url">Link (optional)</Label><Input id="inv-url" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} /></div>
-          {needsOverride && <div className="grid gap-1.5"><Label htmlFor="inv-why">Why record it without the approval step</Label><Input id="inv-why" value={override} onChange={(e) => setOverride(e.target.value)} placeholder="e.g. Sent from D-Tools last week" data-testid="input-invoice-override" /></div>}
+          {needsOverride && <div className="grid gap-1.5"><Label htmlFor="inv-why">Why record it without the approval step</Label><Input id="inv-why" value={override} onChange={(e) => setOverride(e.target.value)} placeholder="e.g. Sent from QuickBooks last week" data-testid="input-invoice-override" /></div>}
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>

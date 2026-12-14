@@ -8,7 +8,8 @@ import { formatDToolsScope } from "@shared/projects/dtools-scope-format";
 import * as dtoolsScopeRules from "@shared/projects/dtools-scope-rules";
 import { preservesScopeWording } from "../scope-formatting";
 
-const SCOPE_ROUTES = ["/api/projects/:id/format-scope", "/api/projects/:id/refresh-scope-from-dtools"];
+// D-51: the D-Tools scope refresh route answers 410 (server/lib/dtools-removed.ts), so only format-scope is here.
+const SCOPE_ROUTES = ["/api/projects/:id/format-scope"];
 
 export type ProjectRouteFixtureOptions = {
   /** Mocked D-Tools detail lookup; no real D-Tools call is ever made. */
@@ -84,6 +85,6 @@ export function projectRouteFixtures(options: ProjectRouteFixtureOptions = {}) {
     ts.forEachChild(node, visit);
   }
   visit(source);
-  if (handlers.size !== 5) throw new Error("Could not find the five project route callbacks");
+  if (handlers.size !== 4) throw new Error("Could not find the four project route callbacks");
   return { handlers, records, writes, auditLogs, dtoolsCalls };
 }

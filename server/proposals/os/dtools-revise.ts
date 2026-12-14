@@ -66,7 +66,7 @@ export async function revisedContentFromImport(db: Db, pctx: AppContext, tenantI
     lines.push({ ...line, productId });
   }
   if (lines.length > LIMITS.quoteLines) {
-    throw conflict(`This D-Tools quote has ${lines.length} lines; a ProTech OS proposal holds up to ${LIMITS.quoteLines}. Start a new proposal for part of it instead.`, 'too_many_lines');
+    throw conflict(`This imported quote has ${lines.length} lines; a ProTech OS proposal holds up to ${LIMITS.quoteLines}. Start a new proposal for part of it instead.`, 'too_many_lines');
   }
   content.lines = lines;
   content.summary = '';
@@ -81,8 +81,8 @@ export async function reviseImportedQuote(p: CorePrincipal, quoteId: string) {
   let result: { quoteId: string; number: string; version: number; custom: number; linked: number } | null = null;
   await runMutation(ctx, fieldlinePrincipal(p, tenantId), { revision: null, operation: 'dtools.revise', args: { quoteId } }, async (env) => {
     const src = await requireQuote(env, quoteId);
-    if (src.importedFrom !== 'dtools') throw notFound('Imported D-Tools proposal');
-    const opp = await requireOpenOpportunity(env, src.opportunityId, 'revising this D-Tools proposal');
+    if (src.importedFrom !== 'dtools') throw notFound('Imported proposal');
+    const opp = await requireOpenOpportunity(env, src.opportunityId, 'revising this imported proposal');
     const { content, custom, linked } = await revisedContentFromImport(db, ctx, tenantId, src);
     const q = await createQuoteRecord(env, opp, content, { parentQuoteId: src.id });
     await env.activity('quote.version', `Revised imported ${src.number} as ${q.number} v${q.version}`, 'quote', q.id);

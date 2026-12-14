@@ -3,7 +3,7 @@
 // runner and lease as the every-minute job. What a build copies is decided by runFirstRehearsalCopy below. It never
 // runs in production (the caller only calls it on a rehearsal preview, and the runner refuses production on its own).
 import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
-import { datamoveChecks, datamoveRuns, datamoveUnmatched, syncRuns, users } from '@shared/schema';
+import { datamoveChecks, datamoveRuns, datamoveUnmatched, users } from '@shared/schema';
 import type { Db } from '../db';
 import { columnsCheck, tablesCheck } from './checks';
 import { COPIERS } from './registry';
@@ -14,8 +14,8 @@ import { ACTIVE, isConfigured, startRun, tick } from './runner';
  * The rehearsal preview's build runs the copies itself (previews have no scheduled jobs):
  *  - an app with an address (SRC_*) and no copy yet is copied (the first build copies them all; an address
  *    added later, as KGEAR's, is copied by the next build);
- *  - once, the CRM customers are imported from D-Tools (read only) so copied rows can link to them, and every
- *    app whose copy had unmatched customers before that import is copied again;
+ *  - when a caller imports customers first, every app whose copy had unmatched customers before that import is
+ *    copied again (D-51: the build no longer imports customers from D-Tools);
  *  - an app is copied again when people it could not match now have a ProTech OS account, or when the copy
  *    has been updated for the columns or tables its last run warned about.
  * A copy run again updates rows; it never duplicates them. Anything else is run from Admin → Data move.
@@ -41,15 +41,16 @@ export async function runFirstRehearsalCopy(db: Db, opts: { budgetMs?: number; l
   const reasons = new Map<string, string>();
   for (const c of apps) if (!latest.has(c.key) && !running.includes(c.key)) reasons.set(c.key, 'not copied yet');
 
-  // Customers from D-Tools, once, then the apps that were missing them.
-  const importedNow = await (opts.importCustomers ?? importCustomersOnce)(db).catch((err: unknown) => {
-    log(`D-Tools customer import stopped (${err instanceof Error ? err.message : String(err)}).`);
+  // Customers imported first (a caller can pass the import), then the apps that were missing them. D-51: the build
+  // no longer reads D-Tools, so by default nothing is imported here.
+  const importedNow = await (opts.importCustomers ?? (async () => false))(db).catch((err: unknown) => {
+    log(`customer import stopped (${err instanceof Error ? err.message : String(err)}).`);
     return false;
   });
   if (importedNow) {
     for (const [app, r] of latest) {
       const [{ n }] = await db.select({ n: count() }).from(datamoveUnmatched).where(and(eq(datamoveUnmatched.runId, r.id), eq(datamoveUnmatched.kind, 'customer')));
-      if (n > 0 && apps.some((c) => c.key === app)) reasons.set(app, reasons.get(app) ?? `${n} customer(s) were unmatched before the D-Tools import`);
+      if (n > 0 && apps.some((c) => c.key === app)) reasons.set(app, reasons.get(app) ?? `${n} customer(s) were unmatched before the customer import`);
     }
   }
   // People who have an account now.
@@ -114,21 +115,6 @@ export async function runFirstRehearsalCopy(db: Db, opts: { budgetMs?: number; l
   }
   if (!finished) log('time is up for this build; open Admin → Data move to let it finish.');
   return finished ? 'done' : 'partial';
-}
-
-/** Imports the CRM customers from D-Tools (read only) if that has never finished here. True when it ran now. */
-async function importCustomersOnce(db: Db): Promise<boolean> {
-  const { dtoolsConfigured } = await import('../integrations/dtools');
-  const { runDToolsSync } = await import('../crm/dtools-sync');
-  if (!dtoolsConfigured()) return false;
-  const [{ n }] = await db.select({ n: count() }).from(syncRuns).where(and(eq(syncRuns.source, 'dtools'), eq(syncRuns.status, 'ok'), sql`(${syncRuns.counts}->>'finished')::boolean`));
-  if (n > 0) return false;
-  for (let i = 0; i < 4; i++) {
-    const { counts } = await runDToolsSync(db, { trigger: 'manual', budgetMs: 240_000 });
-    console.log(`Rehearsal copy: D-Tools import: ${counts.clientsSeen} customers read, ${counts.customersCreated} added, ${counts.projectsCreated} projects, ${counts.productsCreated} products${counts.finished ? '' : ' (continuing)'}.`);
-    if (counts.finished) return true;
-  }
-  return true;
 }
 
 /**

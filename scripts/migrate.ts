@@ -36,11 +36,7 @@ if (usesRehearsalDatabase()) {
     const { logRehearsalReport, runFirstRehearsalCopy } = await import('../server/datamove/rehearsal-build');
     await runFirstRehearsalCopy(db);
     await logRehearsalReport(db);
-    // D-Tools quotes flagged for a total difference: their numbers, for checking the rebuild (read-only).
-    const { logDToolsQuoteCheck, logDToolsStatusTally, refreshStaleQuotes } = await import('../server/datamove/dtools/build-check');
-    await refreshStaleQuotes(db).catch((err: unknown) => console.error(`D-Tools quote check: import stopped (${err instanceof Error ? err.message : String(err)})`));
-    await logDToolsQuoteCheck(db).catch((err: unknown) => console.error(`D-Tools quote check: stopped (${err instanceof Error ? err.message : String(err)})`));
-    await logDToolsStatusTally(db).catch((err: unknown) => console.error(`D-Tools statuses: stopped (${err instanceof Error ? err.message : String(err)})`));
+    // D-51: the build no longer reads D-Tools (the quote re-import, quote check and status tally were removed).
     // CompanyCam: counts only (projects, photos, matched / unmatched), when a CompanyCam token is set here. Read-only.
     const { logCompanyCamCheck } = await import('../server/datamove/companycam/build-check');
     await logCompanyCamCheck(db).catch((err: unknown) => console.error(`CompanyCam check: stopped (${err instanceof Error ? err.message : String(err)})`));

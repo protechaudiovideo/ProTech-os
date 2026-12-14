@@ -1273,9 +1273,10 @@ function ProjectDetailContent({ id }: { id: string }) {
                             onOpenChange={() => toggleGroup(groupKey)}
                           >
                             <Card className="overflow-visible rounded-xl border-0 shadow-none">
+                              {/* z-20: above the item rows but under the phone bar (z-30) and its floating buttons (D-51). */}
                               <CollapsibleTrigger asChild>
                                 <CardHeader 
-                                  className="cursor-pointer px-3 py-2.5 space-y-0 rounded-xl sticky top-0 z-40 bg-card transition-colors hover:bg-muted/40"
+                                  className="cursor-pointer px-3 py-2.5 space-y-0 rounded-xl sticky top-0 z-20 bg-card transition-colors hover:bg-muted/40"
                                   data-testid={`header-system-${system.toLowerCase().replace(/\s+/g, '-')}`}
                                 >
                                   <div className="flex items-center justify-between">
