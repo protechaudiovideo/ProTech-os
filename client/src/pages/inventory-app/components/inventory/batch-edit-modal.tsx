@@ -22,7 +22,6 @@ import { RadioGroup, RadioGroupItem } from "@/pages/inventory-app/components/ui/
 import { Loader2, Package, Minus, Plus } from "lucide-react";
 import { queryClient, apiRequest } from "@/pages/inventory-app/lib/queryClient";
 import { useToast } from "@/pages/inventory-app/hooks/use-toast";
-import { useLock } from "@/pages/inventory-app/lib/edit-mode";
 import type { Item, ConsumableStatus } from "@shared/schema/inventory";
 
 interface BatchEditModalProps {
@@ -36,7 +35,6 @@ type UpdateMode = "none" | "set" | "delta";
 
 export function BatchEditModal({ open, onOpenChange, selectedItems, onComplete }: BatchEditModalProps) {
   const { toast } = useToast();
-  const { resetTimer } = useLock();
   const [quantityMode, setQuantityMode] = useState<UpdateMode>("none");
   const [quantityValue, setQuantityValue] = useState(0);
   const [statusMode, setStatusMode] = useState<"none" | "set">("none");
@@ -58,7 +56,6 @@ export function BatchEditModal({ open, onOpenChange, selectedItems, onComplete }
         queryClient.invalidateQueries({ queryKey: ["/api/items", { folderId }] });
       }
       queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
-      resetTimer();
       onComplete();
       onOpenChange(false);
       resetForm();

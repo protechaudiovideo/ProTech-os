@@ -16,9 +16,6 @@ import {
   items,
   auditLogs,
   appSettings,
-  smsApprovedNumbers,
-  smsLogs,
-  voiceAliases,
   type User,
   type InsertUser,
   type Location,
@@ -35,12 +32,6 @@ import {
   type InsertAuditLog,
   type AppSettings,
   type UpdateAppSettings,
-  type SmsApprovedNumber,
-  type InsertSmsApprovedNumber,
-  type SmsLog,
-  type InsertSmsLog,
-  type VoiceAlias,
-  type InsertVoiceAlias,
 } from "@shared/schema/inventory";
 
 export interface IStorage {
@@ -110,21 +101,6 @@ export interface IStorage {
   findItemByName(name: string): Promise<(Item & { folder: Folder })[]>;
   findItemBySourceItemId(sourceItemId: string): Promise<Item | undefined>;
   getItemCountByFolder(folderId: string): Promise<number>;
-
-  getSmsApprovedNumbers(): Promise<SmsApprovedNumber[]>;
-  getSmsApprovedNumber(phone: string): Promise<SmsApprovedNumber | undefined>;
-  createSmsApprovedNumber(data: InsertSmsApprovedNumber): Promise<SmsApprovedNumber>;
-  deleteSmsApprovedNumber(id: string): Promise<void>;
-
-  getSmsLogs(filters?: { status?: string; limit?: number }): Promise<SmsLog[]>;
-  getSmsLogByMessageId(messageId: string): Promise<SmsLog | undefined>;
-  createSmsLog(data: InsertSmsLog): Promise<SmsLog>;
-
-  getVoiceAliases(): Promise<VoiceAlias[]>;
-  createVoiceAlias(data: InsertVoiceAlias): Promise<VoiceAlias>;
-  deleteVoiceAlias(id: string): Promise<void>;
-  deleteAllVoiceAliases(): Promise<void>;
-  bulkCreateVoiceAliases(data: InsertVoiceAlias[]): Promise<VoiceAlias[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -604,82 +580,6 @@ export class DatabaseStorage implements IStorage {
       .from(items)
       .where(eq(items.folderId, folderId));
     return result?.count ?? 0;
-  }
-
-  async getSmsApprovedNumbers(): Promise<SmsApprovedNumber[]> {
-    return db.select().from(smsApprovedNumbers).orderBy(asc(smsApprovedNumbers.createdAt));
-  }
-
-  async getSmsApprovedNumber(phone: string): Promise<SmsApprovedNumber | undefined> {
-    const normalized = phone.replace(/\s+/g, "").replace(/^00/, "+");
-    const [exact] = await db.select().from(smsApprovedNumbers).where(eq(smsApprovedNumbers.phone, normalized));
-    if (exact) return exact;
-
-    // Ben (Dec 9): whole numbers only. The Replit app also accepted a sender whose digits were the tail of an
-    // approved number (or empty). Compare the last 10 digits, so "+1 610…" and "610…" still match.
-    const last10 = (value: string) => {
-      const d = value.replace(/\D/g, "");
-      return d.length >= 10 ? d.slice(-10) : null;
-    };
-    const sender = last10(normalized);
-    if (!sender) return undefined;
-    const allNumbers = await db.select().from(smsApprovedNumbers);
-    return allNumbers.find(n => last10(n.phone) === sender);
-  }
-
-  async createSmsApprovedNumber(data: InsertSmsApprovedNumber): Promise<SmsApprovedNumber> {
-    const normalized = { ...data, phone: data.phone.replace(/\s+/g, "").replace(/^00/, "+") };
-    const [num] = await db.insert(smsApprovedNumbers).values(normalized).returning();
-    return num;
-  }
-
-  async deleteSmsApprovedNumber(id: string): Promise<void> {
-    await db.delete(smsApprovedNumbers).where(eq(smsApprovedNumbers.id, id));
-  }
-
-  async getSmsLogs(filters?: { status?: string; limit?: number }): Promise<SmsLog[]> {
-    let query = db.select().from(smsLogs).orderBy(desc(smsLogs.createdAt));
-    if (filters?.status) {
-      query = query.where(eq(smsLogs.status, filters.status)) as any;
-    }
-    if (filters?.limit) {
-      query = query.limit(filters.limit) as any;
-    } else {
-      query = query.limit(100) as any;
-    }
-    return query;
-  }
-
-  async getSmsLogByMessageId(messageId: string): Promise<SmsLog | undefined> {
-    const [log] = await db.select().from(smsLogs).where(eq(smsLogs.messageId, messageId));
-    return log;
-  }
-
-  async createSmsLog(data: InsertSmsLog): Promise<SmsLog> {
-    const [log] = await db.insert(smsLogs).values(data).returning();
-    return log;
-  }
-
-  async getVoiceAliases(): Promise<VoiceAlias[]> {
-    return db.select().from(voiceAliases).orderBy(asc(voiceAliases.spokenName));
-  }
-
-  async createVoiceAlias(data: InsertVoiceAlias): Promise<VoiceAlias> {
-    const [alias] = await db.insert(voiceAliases).values(data).returning();
-    return alias;
-  }
-
-  async deleteVoiceAlias(id: string): Promise<void> {
-    await db.delete(voiceAliases).where(eq(voiceAliases.id, id));
-  }
-
-  async deleteAllVoiceAliases(): Promise<void> {
-    await db.delete(voiceAliases);
-  }
-
-  async bulkCreateVoiceAliases(data: InsertVoiceAlias[]): Promise<VoiceAlias[]> {
-    if (data.length === 0) return [];
-    return db.insert(voiceAliases).values(data).returning();
   }
 }
 

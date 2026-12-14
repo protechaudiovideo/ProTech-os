@@ -8,7 +8,7 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | --- | --- | --- | --- | --- | --- |
 | ProTech Projects | [projects.md](projects.md) | PRJ | 125 | 76 | 10 |
 | ProTrack | [protrack.md](protrack.md) | TRK | 122 | 35 | 12 |
-| ProTech Inventory | [inventory.md](inventory.md) | INV | 93 | 80 | 9 |
+| ProTech Inventory | [inventory.md](inventory.md) | INV | 93 (22 removed, cut list A1/A2/A3/A9, Dec 14 2026) | 64 of 80 (16 removed, Dec 14 2026; 61 on ProTech OS MCP as inventory_*) | 9 |
 | Timeclock Pro | [timeclock.md](timeclock.md) | TCK | 110 | 32 | 12 |
 | Auto SMS | [auto-sms.md](auto-sms.md) | SMS | 67 | – | 12 |
 | Rack Builder (rebuilt small, D-42) | [rack-builder.md](rack-builder.md) | RCK | 123 (old 001–113 marked kept/changed/removed) | 4 | 3 |

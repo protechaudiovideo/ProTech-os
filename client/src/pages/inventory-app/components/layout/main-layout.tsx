@@ -1,10 +1,9 @@
-import { ReactNode, useState, useEffect, useMemo, useRef, memo } from "react";
+import { ReactNode, useState, useEffect, useRef } from "react";
 import { useSwipeBack } from "@/pages/inventory-app/hooks/use-swipe-back";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
-import { useLock, useLockTimer } from "@/pages/inventory-app/lib/edit-mode";
 import { useSelection } from "@/pages/inventory-app/lib/selection-context";
 import { useAddAction } from "@/pages/inventory-app/lib/add-action-context";
 import { useAddItem } from "@/pages/inventory-app/lib/add-item-context";
@@ -18,20 +17,17 @@ import {
   Search,
   FileText,
   Settings,
-  Pencil,
-  PencilOff,
+  ListChecks,
   ChevronRight,
   Menu,
   TrendingDown,
   Plus,
-  Mic,
   FolderInput,
   Trash2,
 } from "lucide-react";
 import { cn } from "@/pages/inventory-app/lib/utils";
 import { getFolderIcon } from "@/pages/inventory-app/components/inventory/add-folder-modal";
 import { AddLocationModal } from "@/pages/inventory-app/components/inventory/add-location-modal";
-import { VoiceInventory } from "@/pages/inventory-app/components/voice-inventory";
 import { MoveItemsModal } from "@/pages/inventory-app/components/inventory/move-items-modal";
 import { DeleteItemsDialog } from "@/pages/inventory-app/components/inventory/delete-items-dialog";
 import { AddItemModal } from "@/pages/inventory-app/components/inventory/add-item-modal";
@@ -39,12 +35,6 @@ import { AddItemModal } from "@/pages/inventory-app/components/inventory/add-ite
 interface MainLayoutProps {
   children: ReactNode;
 }
-
-// Isolated timer display component - only this re-renders every second
-const TimerDisplay = memo(function TimerDisplay() {
-  const { timeRemaining } = useLockTimer();
-  return <>{timeRemaining}s</>;
-});
 
 const sidebarNavItems = [
   { href: "/inventory", icon: Package, label: "Inventory" },
@@ -56,8 +46,7 @@ const sidebarNavItems = [
 
 export function MainLayout({ children }: MainLayoutProps) {
   const { user } = useAuth();
-  const { isLocked, toggleLock } = useLock();
-  const { selectedIds, clearSelection, selectedCount } = useSelection();
+  const { selectMode, setSelectMode, selectedIds, clearSelection, selectedCount } = useSelection();
   const { handler: addActionHandler } = useAddAction();
   const { isAddItemOpen, closeAddItem } = useAddItem();
   const { isEditModalOpen } = useEditModal();
@@ -68,7 +57,6 @@ export function MainLayout({ children }: MainLayoutProps) {
   const [deleteItemsOpen, setDeleteItemsOpen] = useState(false);
   const [capturedMoveIds, setCapturedMoveIds] = useState<string[]>([]);
   const [capturedDeleteIds, setCapturedDeleteIds] = useState<string[]>([]);
-  const [voiceSheetOpen, setVoiceSheetOpen] = useState(false);
   const [mobileSearchQuery, setMobileSearchQuery] = useState(
     () => sessionStorage.getItem("search:query") || ""
   );
@@ -161,7 +149,24 @@ export function MainLayout({ children }: MainLayoutProps) {
     minSwipeDistance: 60,
   });
 
-  const isViewer = user?.role === "viewer";
+  // Editing follows the person's Inventory role (view = viewer, edit = technician, manage = admin); there is
+  // no edit lock any more (cut list A3). Select mode picks rows for Move, Delete and Batch edit, and shows the
+  // rename, recolor, reorder and delete controls for folders.
+  const canEdit = !!user && user.role !== "viewer";
+  const hasSelection = location === "/" || location.startsWith("/location");
+  const canAdd = canEdit && (!!addActionHandler?.onAdd || location === "/inventory");
+  const handleAdd = () => {
+    if (addActionHandler?.onAdd) {
+      addActionHandler.onAdd();
+    } else if (location === "/inventory") {
+      setAddLocationOpen(true);
+    }
+  };
+
+  // Pages without items to pick leave select mode.
+  useEffect(() => {
+    if (!hasSelection && selectMode) setSelectMode(false);
+  }, [hasSelection, selectMode, setSelectMode]);
 
   return (
     <div className="min-h-dvh bg-background flex flex-col">
@@ -188,7 +193,7 @@ export function MainLayout({ children }: MainLayoutProps) {
       {/* Desktop Floating Nav Bar - mirrors mobile bottom nav */}
       <div className="hidden lg:flex fixed bottom-6 right-6 z-40 items-center gap-3">
         <AnimatePresence mode="wait" initial={false}>
-          {!isLocked && (
+          {selectMode && (
             <motion.div
               key="desktop-action-bar"
               initial={{ opacity: 0, x: 20, scale: 0.9 }}
@@ -230,59 +235,38 @@ export function MainLayout({ children }: MainLayoutProps) {
           )}
         </AnimatePresence>
 
-        {!isViewer && (
-          <div className="relative">
-            <AnimatePresence>
-              {!isLocked && (
-                <motion.button
-                  initial={{ opacity: 0, y: 0, scale: 0.5 }}
-                  animate={{ opacity: 1, y: -60, scale: 1 }}
-                  exit={{ opacity: 0, y: 0, scale: 0.5 }}
-                  transition={{ duration: 0.25, ease: [0.34, 1.56, 0.64, 1] }}
-                  style={{ willChange: "transform, opacity" }}
-                  onClick={() => {
-                    if (addActionHandler?.onAdd) {
-                      addActionHandler.onAdd();
-                    } else if (location === "/inventory") {
-                      setAddLocationOpen(true);
-                    }
-                  }}
-                  className="absolute top-0 left-1/2 -translate-x-1/2 w-12 h-12 rounded-full bg-primary shadow-lg flex items-center justify-center"
-                  data-testid="button-add-new-desktop"
-                >
-                  <Plus className="w-5 h-5 text-primary-foreground" />
-                </motion.button>
-              )}
-            </AnimatePresence>
+        {canAdd && (
+          <button
+            onClick={handleAdd}
+            className="w-14 h-14 rounded-full bg-primary shadow-lg flex items-center justify-center"
+            aria-label="Add"
+            data-testid="button-add-new-desktop"
+          >
+            <Plus className="w-6 h-6 text-primary-foreground" />
+          </button>
+        )}
 
-            <button
-              onClick={toggleLock}
-              className={cn(
-                "w-14 h-14 rounded-full flex items-center justify-center cursor-pointer relative transition-all duration-200 ease-out shadow-lg",
-                isLocked
-                  ? "bg-muted text-muted-foreground"
-                  : "bg-sky-500 text-white shadow-[0_8px_20px_-4px_rgba(14,165,233,0.5)]"
-              )}
-              data-testid="button-edit-mode-toggle-desktop"
-            >
-              {isLocked ? (
-                <Pencil className="w-6 h-6" />
-              ) : (
-                <div className="relative">
-                  <PencilOff className="w-6 h-6" />
-                  <span className="absolute -top-6 left-1/2 -translate-x-1/2 text-xs font-bold tabular-nums bg-background text-foreground px-1.5 py-0.5 rounded-full shadow">
-                    <TimerDisplay />
-                  </span>
-                </div>
-              )}
-            </button>
-          </div>
+        {canEdit && hasSelection && (
+          <button
+            onClick={() => setSelectMode(!selectMode)}
+            className={cn(
+              "w-14 h-14 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ease-out shadow-lg",
+              selectMode
+                ? "bg-sky-500 text-white shadow-[0_8px_20px_-4px_rgba(14,165,233,0.5)]"
+                : "bg-muted text-muted-foreground"
+            )}
+            aria-label={selectMode ? "Done" : "Select and organize"}
+            aria-pressed={selectMode}
+            data-testid="button-select-mode-desktop"
+          >
+            <ListChecks className="w-6 h-6" />
+          </button>
         )}
       </div>
 
       {/* Mobile Floating Bottom Nav */}
       <AnimatePresence>
-        {!voiceSheetOpen && !isEditModalOpen && (
+        {!isEditModalOpen && (
           <motion.nav
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -294,21 +278,24 @@ export function MainLayout({ children }: MainLayoutProps) {
               transition: "bottom 160ms ease-out",
             }}
           >
-            {/* Mic Button - Left Side */}
-            <button
-              onClick={() => setVoiceSheetOpen(true)}
-              className="w-12 h-12 rounded-full glass flex items-center justify-center shrink-0"
-              data-testid="button-voice-bottom-nav"
-            >
-              <Mic className="w-5 h-5 text-muted-foreground" />
-            </button>
+            {/* Add button - left side */}
+            {canAdd && (
+              <button
+                onClick={handleAdd}
+                className="w-12 h-12 rounded-full bg-primary shadow-lg flex items-center justify-center shrink-0"
+                aria-label="Add"
+                data-testid="button-add-new"
+              >
+                <Plus className="w-5 h-5 text-primary-foreground" />
+              </button>
+            )}
 
             {/* Center search shortcut */}
             <div 
               className="glass rounded-full h-12 flex-1 max-w-[240px] flex items-center p-1 relative overflow-hidden"
               style={{ willChange: "transform" }}
             >
-              {isLocked ? (
+              {!selectMode ? (
                 <div className="relative h-full w-full">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
@@ -324,7 +311,7 @@ export function MainLayout({ children }: MainLayoutProps) {
                   />
                 </div>
               ) : (
-                  /* Action buttons - shown when unlocked */
+                  /* Action buttons - shown in select mode */
                   <motion.div
                     key="action-bar"
                     initial={{ opacity: 0 }}
@@ -364,58 +351,27 @@ export function MainLayout({ children }: MainLayoutProps) {
               )}
             </div>
         
-        {/* Edit Button Container - Right Side */}
-        {!isViewer && (
-          <div className="relative shrink-0">
-            {/* Add New Button - slides up from edit button when unlocked */}
-            <AnimatePresence>
-              {!isLocked && (
-                <motion.button
-                  initial={{ opacity: 0, y: 0, scale: 0.5 }}
-                  animate={{ opacity: 1, y: -56, scale: 1 }}
-                  exit={{ opacity: 0, y: 0, scale: 0.5 }}
-                  transition={{ duration: 0.25, ease: [0.34, 1.56, 0.64, 1] }}
-                  style={{ willChange: "transform, opacity" }}
-                  onClick={() => {
-                    if (addActionHandler?.onAdd) {
-                      addActionHandler.onAdd();
-                    } else if (location === "/inventory") {
-                      setAddLocationOpen(true);
-                    }
-                  }}
-                  className="absolute top-0 left-0 w-12 h-12 rounded-full bg-primary shadow-lg flex items-center justify-center"
-                  data-testid="button-add-new"
-                >
-                  <Plus className="w-5 h-5 text-primary-foreground" />
-                </motion.button>
-              )}
-            </AnimatePresence>
-            
-            {/* Edit Button - glass when locked, sky blue when unlocked */}
-            <button
-              onClick={toggleLock}
-              className={cn(
-                "w-12 h-12 rounded-full flex items-center justify-center cursor-pointer relative transition-all duration-200 ease-out",
-                isLocked 
-                  ? "glass text-muted-foreground" 
-                  : "bg-sky-500 text-white shadow-[0_8px_20px_-4px_rgba(14,165,233,0.5)] backdrop-blur-xl backdrop-saturate-[1.8] border border-white/20"
-              )}
-              data-testid="button-edit-mode-toggle"
-            >
-              {isLocked ? (
-                <Pencil className="w-5 h-5" />
-              ) : (
-                <PencilOff className="w-5 h-5" />
-              )}
-            </button>
-          </div>
+        {/* Select mode - right side */}
+        {canEdit && hasSelection && (
+          <button
+            onClick={() => setSelectMode(!selectMode)}
+            className={cn(
+              "w-12 h-12 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition-all duration-200 ease-out",
+              selectMode
+                ? "bg-sky-500 text-white shadow-[0_8px_20px_-4px_rgba(14,165,233,0.5)] backdrop-blur-xl backdrop-saturate-[1.8] border border-white/20"
+                : "glass text-muted-foreground"
+            )}
+            aria-label={selectMode ? "Done" : "Select and organize"}
+            aria-pressed={selectMode}
+            data-testid="button-select-mode"
+          >
+            <ListChecks className="w-5 h-5" />
+          </button>
         )}
           </motion.nav>
         )}
       </AnimatePresence>
       
-      {/* Controlled VoiceInventory for bottom nav mic button */}
-      <VoiceInventory open={voiceSheetOpen} onOpenChange={setVoiceSheetOpen} />
       <AddItemModal open={isAddItemOpen} onOpenChange={(open) => !open && closeAddItem()} />
 
       <AddLocationModal open={addLocationOpen} onOpenChange={setAddLocationOpen} />

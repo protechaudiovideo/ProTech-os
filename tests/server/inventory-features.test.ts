@@ -1,50 +1,23 @@
 // Inventory feature tests (docs/features/inventory.md, "Feature → test map"): one or more tests per INV
 // feature that the module tests (inventory-module.test.ts) and the ported app scripts (inventory/*.test.ts) do
-// not already prove. OpenAI is replaced by a stub (never called), and every fetch to a host other than
-// 127.0.0.1 is recorded and refused, so nothing reaches OpenAI, Slack, ClickSend or any outside service.
+// not already prove. Every fetch to a host other than 127.0.0.1 is recorded and refused, so nothing reaches
+// Slack or any outside service. Voice search, inventory by text message and the edit lock were removed (cut
+// list A1/A2/A3, Ben, Dec 14 2026); their tests went with them, and "Removed features" checks the routes are gone.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { notifications, users as coreUsers } from '@shared/schema';
-import { auditLogs, folderGroups, folders, items, locations, smsLogs } from '@shared/schema/inventory';
+import { auditLogs, folderGroups, folders, items, locations } from '@shared/schema/inventory';
 import { resetInventoryApp } from '../../server/inventory';
 import { internalProjectsKey } from '../../server/inventory/projects-key';
-import { normalizeInventoryTranscript } from '../../server/inventory/transcript-normalizer';
 import { app, createUser, db, loggedIn } from './helpers';
 import { botUser, inventoryApi, pool, receiver, resetInventory, tool, toolNames } from './inventory/support';
-
-// ---------- OpenAI stub: the app's GPT parse and Whisper calls land here ----------
-const ai = vi.hoisted(() => ({
-  reply: '{}',
-  transcript: '',
-  transcribeError: null as Error | null,
-  chatCalls: [] as Array<{ model: string; messages: Array<{ role: string; content: string }>; response_format?: unknown }>,
-  audioCalls: [] as Array<{ model: string; prompt?: string; file: File }>,
-}));
-vi.mock('openai', () => ({
-  default: class FakeOpenAI {
-    chat = { completions: { create: async (args: any) => { ai.chatCalls.push(args); return { choices: [{ message: { content: ai.reply } }] }; } } };
-    audio = { transcriptions: { create: async (args: any) => {
-      ai.audioCalls.push(args);
-      if (ai.transcribeError) throw ai.transcribeError;
-      return { text: ai.transcript };
-    } } };
-  },
-}));
-/** What the (stubbed) GPT answers next, filled out like the app's prompt asks. */
-function gpt(fields: Record<string, unknown>) {
-  ai.reply = JSON.stringify({
-    action: 'add', quantity: 1, rawItemText: null, statusChange: null, location: 'unknown', folder: null,
-    category: null, confidence: 'high', needsClarification: false, ...fields,
-  });
-}
 
 // ---------- No outside hosts: fetch only reaches the in-process 127.0.0.1 servers ----------
 const realFetch = globalThis.fetch;
 const outside: Array<{ url: string; init?: RequestInit }> = [];
-let outsideAnswer: ((url: string, init?: RequestInit) => Promise<Response>) | null = null;
-const ENV_KEYS = ['OPENAI_API_KEY', 'AI_INTEGRATIONS_OPENAI_API_KEY', 'AI_INTEGRATIONS_OPENAI_BASE_URL', 'OUTBOUND_ENABLED', 'PROJECTS_API_KEY'] as const;
+const ENV_KEYS = ['OUTBOUND_ENABLED', 'PROJECTS_API_KEY'] as const;
 const savedEnv: Record<string, string | undefined> = {};
 
 beforeAll(() => {
@@ -54,7 +27,6 @@ beforeAll(() => {
     const host = new URL(url).hostname;
     if (host === '127.0.0.1' || host === 'localhost') return realFetch(input as never, init);
     outside.push({ url, init });
-    if (outsideAnswer) return outsideAnswer(url, init);
     throw new Error(`Test refused an outside call to ${host}`);
   }) as typeof fetch;
 });
@@ -65,11 +37,6 @@ afterAll(() => {
 });
 
 beforeEach(async () => {
-  ai.reply = '{}';
-  ai.transcript = '';
-  ai.transcribeError = null;
-  ai.chatCalls.length = 0;
-  ai.audioCalls.length = 0;
   await resetInventory(); // empty database, default locations re-seeded
 });
 
@@ -162,15 +129,14 @@ describe('Accounts and access (INV-001 to INV-007, changed: ProTech OS sign-in)'
     await expect(loggedIn('gone@inv.test')).rejects.toThrow(/login failed/);
   });
 
-  it('role levels per route: technicians edit stock but not locations, settings, users, SMS or aliases; viewers only read (and may normalize or parse voice)', async () => {
+  it('role levels per route: technicians edit stock but not locations, settings or users; viewers only read', async () => {
     const { admin, tech, viewer } = await people();
     const { folder } = await place(tech);
     const item = await addItem(tech, folder.id, { name: 'Role Test Plate', quantity: 2 });
 
     // Technician (Inventory edit): stock yes, admin areas no.
     expect((await tech.patch(`/items/${item.id}`, { quantity: 3 })).status).toBe(200);
-    for (const [method, path] of [['post', '/locations'], ['get', '/settings'], ['patch', '/settings'], ['get', '/users'], ['get', '/sms/approved-numbers'],
-      ['post', '/sms/test'], ['get', '/sms/logs'], ['get', '/voice-aliases'], ['post', '/voice-aliases']] as const) {
+    for (const [method, path] of [['post', '/locations'], ['get', '/settings'], ['patch', '/settings'], ['get', '/users']] as const) {
       const r = method === 'get' ? await tech.get(path) : method === 'post' ? await tech.post(path, { name: 'x', type: 'van', message: 'x' }) : await tech.patch(path, {});
       expect(r.status, `technician ${method} ${path}`).toBe(403);
     }
@@ -179,78 +145,43 @@ describe('Accounts and access (INV-001 to INV-007, changed: ProTech OS sign-in)'
     expect((await viewer.get(`/items/${item.id}`)).status).toBe(200);
     expect((await viewer.get('/audit-logs')).status).toBe(200);
     for (const [path, body] of [['/folders', { locationId: folder.locationId, name: 'Nope' }], ['/items/move', { itemIds: [item.id], targetFolderId: folder.id }],
-      ['/items/batch', { itemIds: [item.id], updates: { quantity: 0 } }], ['/voice/confirm', {}], ['/alerts/flush', { alerts: [] }], ['/sms/inbound', {}]] as const) {
+      ['/items/batch', { itemIds: [item.id], updates: { quantity: 0 } }]] as const) {
       expect((await viewer.post(path, body)).status, `viewer POST ${path}`).toBe(403);
     }
     expect((await viewer.patch(`/items/${item.id}`, { quantity: 0 })).status).toBe(403);
     expect((await viewer.del(`/items/${item.id}`)).status).toBe(403);
     expect((await itemRow(item.id))!.quantity).toBe(3);
-    const normalized = await viewer.post('/voice/normalize', { transcript: 'two cat six' });
-    expect(normalized.status).toBe(200);
-    expect(normalized.body.normalizedTranscript).toBe('2 cat6');
-    gpt({ action: 'add', quantity: 1, rawItemText: 'Role Test Plate' });
-    expect((await viewer.post('/voice/parse', { transcript: 'add one role test plate' })).status).toBe(200);
 
     expect((await admin.get('/settings')).status).toBe(200);
   });
 });
 
 // =========================================================================================================
-describe('Edit lock: saved timeout, deferred audit entries and alerts (INV-009 to INV-011)', () => {
-  it('the lock timeout is saved in the app settings by an admin and audited', async () => {
-    const { admin, tech } = await people();
-    expect((await admin.get('/settings')).body.lockTimeoutSeconds).toBe(90);
-    const saved = await admin.patch('/settings', { lockTimeoutSeconds: 30 });
-    expect(saved.status).toBe(200);
-    expect(saved.body.lockTimeoutSeconds).toBe(30);
-    expect((await admin.get('/settings')).body.lockTimeoutSeconds).toBe(30);
-    expect((await tech.patch('/settings', { lockTimeoutSeconds: 300 })).status).toBe(403);
-    const [row] = await db.select().from(auditLogs).where(and(eq(auditLogs.entityType, 'settings'), eq(auditLogs.action, 'updated')));
-    expect(row?.afterValues).toEqual({ lockTimeoutSeconds: 30 });
+describe('Removed features (INV-009 to INV-011, INV-057 to INV-072: cut list A1/A2/A3, Ben, Dec 14 2026)', () => {
+  it('voice, text-message, product-catalog and lock-flush routes are gone for every Inventory level', async () => {
+    const { admin, viewer } = await people();
+    for (const path of ['/voice/transcribe', '/voice/normalize', '/voice/parse', '/voice/confirm', '/voice/create', '/voice/delete',
+      '/voice-aliases', '/voice-aliases/upload-csv', '/sms/approved-numbers', '/sms/test', '/sms/inbound', '/alerts/flush', '/audit-logs/flush']) {
+      expect((await admin.post(path, {})).status, `admin POST ${path}`).toBe(404);
+    }
+    for (const path of ['/voice-aliases', '/sms/approved-numbers', '/sms/logs']) expect((await admin.get(path)).status, `admin GET ${path}`).toBe(404);
+    // A viewer is refused before the route is looked up, as for any change.
+    expect((await viewer.post('/voice/parse', { transcript: 'add one amp' })).status).toBe(403);
   });
 
-  it('edits sent while unlocked skip the audit log; the flush on lock writes one entry per item with only the changed fields', async () => {
+  it('editing follows the Inventory role: each change is audited and alerts at once; the old lock flags from an open tab are ignored', async () => {
     const { tech } = await people();
     const { folder } = await place(tech, 'Van Stock', 'Networking');
-    const { folder: cameras } = await place(tech, 'Van Stock', 'Cameras');
-    const item = await addItem(tech, folder.id, { name: 'Deferred Keystone', quantity: 5 });
-    const before = (await tech.get(`/items/${item.id}`)).body;
-
-    for (const q of [6, 7, 8]) expect((await tech.patch(`/items/${item.id}`, { quantity: q, skipAuditLog: true })).status).toBe(200);
-    expect((await audits(item.id)).map((a) => a.action)).toEqual(['created']);
-
-    const flushed = await tech.post('/audit-logs/flush', { logs: [
-      { itemId: item.id, itemName: item.name, folderId: folder.id, beforeState: before, afterState: { quantity: 8, name: before.name } },
-      { itemId: item.id, itemName: item.name, folderId: folder.id, beforeState: { quantity: 8 }, afterState: { quantity: 8 } }, // no change
-    ] });
-    expect(flushed.body).toEqual({ created: 1 });
+    const item = await addItem(tech, folder.id, { name: 'Unlocked Keystone', quantity: 5 });
+    for (const q of [6, 7]) expect((await tech.patch(`/items/${item.id}`, { quantity: q, skipAuditLog: true, deferAlerts: true })).status).toBe(200);
     const updated = (await audits(item.id)).filter((a) => a.action === 'updated');
-    expect(updated).toHaveLength(1);
-    expect(updated[0]!.afterValues).toEqual({ quantity: 8 });
-    expect(updated[0]!.locationPath).toBe('Van Stock > Networking');
+    expect(updated.map((a) => a.afterValues)).toEqual([{ quantity: 6 }, { quantity: 7 }]);
 
-    // A folder move is audited at once even while unlocked.
-    expect((await tech.patch(`/items/${item.id}`, { folderId: cameras.id, skipAuditLog: true })).status).toBe(200);
-    expect((await audits(item.id)).filter((a) => a.action === 'updated').at(-1)!.afterValues).toMatchObject({ folderId: cameras.id });
-  });
-
-  it('alerts deferred while unlocked come back as pendingAlerts; the flush re-checks each item and only sends those still true', async () => {
-    const { tech } = await people();
-    const { folder } = await place(tech);
-    const tape = await addItem(tech, folder.id, { name: 'Deferred Tape', category: 'consumable', consumableStatus: 'good' });
-
+    const tape = await addItem(tech, folder.id, { name: 'Unlocked Tape', category: 'consumable', consumableStatus: 'good' });
     const low = await tech.patch(`/items/${tape.id}`, { consumableStatus: 'low', deferAlerts: true, skipAuditLog: true });
-    expect(low.body.pendingAlerts).toEqual([{ alertType: 'low_stock', status: 'low', locationPath: 'Van Stock > Networking' }]);
-    expect(await inventoryAlerts()).toEqual([]);
-
-    const alert = { itemId: tape.id, itemName: tape.name, alertType: 'low_stock', locationPath: 'Van Stock > Networking' };
-    expect((await tech.post('/alerts/flush', { alerts: [alert] })).body).toEqual({ sent: 1 });
-    expect((await inventoryAlerts()).map((n) => n.title)).toEqual(['Low stock alert: Deferred Tape is now LOW at Van Stock > Networking']);
-
-    // Refilled before the lock came back: the queued alert is dropped.
-    await tech.patch(`/items/${tape.id}`, { consumableStatus: 'good', deferAlerts: true });
-    expect((await tech.post('/alerts/flush', { alerts: [alert, { ...alert, alertType: 'ordered' }, { ...alert, itemId: randomUUID() }] })).body).toEqual({ sent: 0 });
-    expect(await inventoryAlerts()).toHaveLength(1);
+    expect(low.body.pendingAlerts).toBeUndefined();
+    expect((await inventoryAlerts()).map((n) => n.title)).toContain('Low stock alert: Unlocked Tape is now LOW at Van Stock > Networking');
+    expect((await audits(tape.id)).filter((a) => a.action === 'updated').at(-1)!.afterValues).toEqual({ consumableStatus: 'low' });
   });
 });
 
@@ -813,16 +744,14 @@ describe('Audit log and CSV import/export (INV-051 to INV-056)', () => {
     await tech.post('/items/move', { itemIds: [item.id], targetFolderId: cameras.id, quantity: 1 });
     await tech.post('/items/move', { itemIds: [item.id], targetFolderId: cameras.id });
     await tech.post('/items/batch', { itemIds: [item.id], updates: { quantityDelta: 1 } });
-    await tech.post('/voice/confirm', { command: { action: 'add', quantity: 1, rawItemText: 'Audit Amp', location: 'unknown', confidence: 'high', needsClarification: false }, chosenItemId: item.id, transcript: 'add one audit amp' });
     await tech.upload(`/items/${item.id}/image`).attach('image', Buffer.alloc(64, 1), { filename: 'a.png', contentType: 'image/png' });
     await tech.del(`/items/${item.id}/image`);
     await tech.del(`/items/${item.id}`);
-    await admin.patch('/settings', { lockTimeoutSeconds: 60 });
+    await admin.patch('/settings', { iconColor: '#224466' });
     const rows = await audits(item.id);
-    expect(rows.map((r) => r.action)).toEqual(['created', 'updated', 'split', 'moved', 'batch_updated', 'voice_add', 'uploaded_image', 'deleted_image', 'deleted']);
+    expect(rows.map((r) => r.action)).toEqual(['created', 'updated', 'split', 'moved', 'batch_updated', 'uploaded_image', 'deleted_image', 'deleted']);
     for (const r of rows) expect(r).toMatchObject({ userId: techUser.id, entityType: 'item', entityName: 'Audit Amp' });
     expect(rows[1]).toMatchObject({ beforeValues: expect.objectContaining({ quantity: 4 }), afterValues: { quantity: 6 }, locationPath: 'Van Stock > Networking' });
-    expect(rows[5]).toMatchObject({ beforeValues: { quantity: 6 }, afterValues: { quantity: 7 } });
     expect(await db.select().from(auditLogs).where(eq(auditLogs.entityType, 'settings'))).toHaveLength(1);
   });
 
@@ -910,384 +839,6 @@ describe('Audit log and CSV import/export (INV-051 to INV-056)', () => {
 });
 
 // =========================================================================================================
-describe('Voice inventory with OpenAI stubbed (INV-057 to INV-066)', () => {
-  const audio = Buffer.alloc(4000, 3);
-
-  it('transcribe: too-small and missing recordings are refused; without an OpenAI key it answers TRANSCRIPTION_FAILED; with (stubbed) Whisper it returns the transcript and its normalized form', async () => {
-    const { viewer } = await people();
-    const send = (bytes: Buffer, type = 'audio/webm') => viewer.upload('/voice/transcribe').attach('audio', bytes, { filename: 'rec.webm', contentType: type });
-    expect((await send(Buffer.alloc(500, 1))).body).toMatchObject({ error: 'FILE_TOO_SMALL' });
-    expect((await viewer.post('/voice/transcribe', {})).body).toMatchObject({ error: 'NO_FILE_RECEIVED' });
-    const noKey = await send(audio);
-    expect(noKey.status).toBe(200);
-    expect(noKey.body).toMatchObject({ transcript: '', errorCode: 'TRANSCRIPTION_FAILED' });
-    expect(ai.audioCalls).toHaveLength(0);
-
-    process.env.OPENAI_API_KEY = 'sk-test-not-a-real-key';
-    try {
-      resetInventoryApp(); // the Whisper client is made when the app starts
-      ai.transcript = 'remove two lv ones from the van';
-      const heard = await send(audio);
-      expect(heard.body).toMatchObject({ transcript: 'remove two lv ones from the van', normalizedTranscript: 'remove 2 LV1 from the van' });
-      expect(heard.body.errorCode).toBeUndefined();
-      expect(heard.body.debug).toMatchObject({ receivedMime: 'audio/webm', receivedSize: 4000, conversionAttempted: true });
-      expect(ai.audioCalls[0]).toMatchObject({ model: 'whisper-1', language: 'en' });
-      expect(ai.audioCalls[0]!.prompt).toMatch(/LV1.*cat6/);
-
-      ai.transcript = '';
-      expect((await send(audio)).body).toMatchObject({ errorCode: 'EMPTY_TRANSCRIPT' });
-      ai.transcribeError = new Error('Unsupported audio format');
-      const bad = await send(audio);
-      expect([bad.status, bad.body.error]).toEqual([400, 'FORMAT_ERROR']);
-      ai.transcribeError = new Error('socket hang up');
-      const failed = await send(audio);
-      expect([failed.status, failed.body.error]).toEqual([500, 'TRANSCRIPTION_FAILED']);
-    } finally {
-      delete process.env.OPENAI_API_KEY;
-      resetInventoryApp();
-    }
-  });
-
-  it('the transcript normalizer turns spoken AV terms into inventory spellings', async () => {
-    const { tech } = await people();
-    const table: Array<[string, string]> = [
-      ['LV one', 'LV1'], ['lv ones', 'LV1'], ['ap two', 'AP2'], ['cat six', 'cat6'], ['cat five e', 'cat5e'], ['cat six a', 'cat6a'],
-      ['sixteen two wire', '16/2 wire'], ['18 2 speaker wire', '18/2 speaker wire'], ['two RJ45s', '2 RJ45'], ['h d m i cable', 'HDMI cable'],
-      ['usb c', 'USB-C'], ['p o e injector', 'PoE injector'], ['unified access point', 'UniFi access point'], ['arachne switch', 'Araknis switch'],
-      ['three quarter inch', '3/4 inch'], ['  ten   staples ', '10 staples'],
-    ];
-    for (const [spoken, written] of table) expect(normalizeInventoryTranscript(spoken), spoken).toBe(written);
-    expect((await tech.post('/voice/normalize', { transcript: 'add three cat six' })).body).toEqual({ transcript: 'add three cat six', normalizedTranscript: 'add 3 cat6' });
-    expect((await tech.post('/voice/normalize', {})).status).toBe(400);
-  });
-
-  it('parse sends the normalized transcript to GPT (stubbed) with the location names (not Projects) and the relevant catalog names, and falls back to “needs clarification” on bad output', async () => {
-    const { admin, tech } = await people();
-    await projectsLocation();
-    const { folder } = await place(tech);
-    const keystone = await addItem(tech, folder.id, { name: 'Cat6 Keystone', category: 'consumable', consumableStatus: 'good' });
-    await admin.post('/voice-aliases', { spokenName: 'arc', canonicalName: 'Sonos Arc' });
-    gpt({ action: 'remove', quantity: 2, rawItemText: 'Cat6 Keystone' });
-    const parsed = (await tech.post('/voice/parse', { transcript: 'remove two cat six keystones' })).body;
-    expect(parsed).toMatchObject({ transcript: 'remove two cat six keystones', normalizedTranscript: 'remove 2 cat6 keystones' });
-    expect(parsed.command).toMatchObject({ action: 'remove', quantity: 2, rawItemText: 'Cat6 Keystone', confidence: 'high', needsClarification: false });
-    expect(parsed.matchCandidates).toHaveLength(1);
-    expect(parsed.matchCandidates[0]).toMatchObject({ id: keystone.id, label: 'Cat6 Keystone', folderName: 'Networking', locationName: 'Van Stock', locationSlug: 'van-stock', consumableStatus: 'good' });
-    const call = ai.chatCalls[0]!;
-    expect(call).toMatchObject({ model: 'gpt-5.1', response_format: { type: 'json_object' } });
-    expect(call.messages[1]).toEqual({ role: 'user', content: 'remove 2 cat6 keystones' });
-    expect(call.messages[0]!.content).toContain('Available locations are: "Van Stock", "Packout", "Warehouse".');
-    expect(call.messages[0]!.content).not.toContain('"Projects"');
-    expect(call.messages[0]!.content).toContain('Sonos Arc');
-
-    // Over 50 catalog names: only those sharing a word with the transcript go in the prompt.
-    await admin.post('/voice-aliases/upload-csv', { csvContent: ['spoken,item', ...Array.from({ length: 60 }, (_, n) => `w${n},Acme Widget ${n}`)].join('\n') });
-    await tech.post('/voice/parse', { transcript: 'add one sonos arc' });
-    const prompt = ai.chatCalls[1]!.messages[0]!.content;
-    expect(prompt).toContain('PRODUCT CATALOG (1 matching products of 61 total)');
-    expect(prompt).not.toContain('Acme Widget 7');
-
-    ai.reply = 'this is not json';
-    expect((await tech.post('/voice/parse', { transcript: 'mumble' })).body.command).toMatchObject({ needsClarification: true, clarificationReason: 'Could not parse command', confidence: 'low' });
-    gpt({ action: 'item_create', quantity: null, rawItemText: null });
-    expect((await tech.post('/voice/parse', { transcript: 'add something new' })).body.command).toMatchObject({ needsClarification: true, clarificationReason: 'item_name_missing' });
-    gpt({ action: 'item_create', quantity: null, rawItemText: 'Fiber Patch', category: 'wire' });
-    const create = (await tech.post('/voice/parse', { transcript: 'create a new item called fiber patch' })).body;
-    expect([create.command.needsClarification, create.matchCandidates]).toEqual([false, []]);
-    expect((await tech.post('/voice/parse', { transcript: '' })).status).toBe(500); // the app's answer to an empty transcript
-  });
-
-  it('matching filters by spoken location and folder, picks one candidate only at a score of 0.9 or more, otherwise item_ambiguous or item_not_found', async () => {
-    const { tech } = await people();
-    const { folder: net } = await place(tech, 'Van Stock', 'Networking');
-    const { folder: bulk } = await place(tech, 'Warehouse', 'Bulk Storage');
-    const vanBlue = await addItem(tech, net.id, { name: 'Keystone Jack Blue', quantity: 4 });
-    await addItem(tech, net.id, { name: 'Keystone Jack White', quantity: 4 });
-    const whBlue = await addItem(tech, bulk.id, { name: 'Keystone Jack Blue', quantity: 9 });
-    const parse = async (fields: Row) => { gpt(fields); return (await tech.post('/voice/parse', { transcript: 'x' })).body; };
-
-    const inWarehouse = await parse({ action: 'remove', quantity: 1, rawItemText: 'keystone jack blue', location: 'Warehouse' });
-    expect([inWarehouse.command.needsClarification, inWarehouse.matchCandidates.map((c: Row) => c.id)]).toEqual([false, [whBlue.id]]);
-    const byFolder = await parse({ action: 'remove', quantity: 1, rawItemText: 'keystone jack blue', folder: 'networking' });
-    expect(byFolder.matchCandidates.map((c: Row) => c.id)).toEqual([vanBlue.id]);
-
-    const ambiguous = await parse({ action: 'remove', quantity: 1, rawItemText: 'keystone jack', location: 'van' });
-    expect(ambiguous.command).toMatchObject({ needsClarification: true, clarificationReason: 'item_ambiguous', confidence: 'medium' });
-    expect(ambiguous.matchCandidates).toHaveLength(2);
-
-    const missing = await parse({ action: 'remove', quantity: 1, rawItemText: 'flux capacitor' });
-    expect(missing.command).toMatchObject({ needsClarification: true, clarificationReason: 'item_not_found', confidence: 'low' });
-    expect(missing.matchCandidates).toEqual([]);
-  });
-
-  it('confirm applies add, remove, set or status (the change may be edited), refuses removing more than on hand, and audits voice_<action>', async () => {
-    const { tech, techUser } = await people();
-    const { folder } = await place(tech);
-    const item = await addItem(tech, folder.id, { name: 'Voice Plate', quantity: 5 });
-    const tape = await addItem(tech, folder.id, { name: 'Voice Tape', category: 'consumable', consumableStatus: 'good' });
-    const cmd = (action: string, extra: Row = {}) => ({ action, quantity: 3, rawItemText: 'voice plate', location: 'unknown', confidence: 'high', needsClarification: false, ...extra });
-    const confirm = (command: Row, chosenItemId = item.id) => tech.post('/voice/confirm', { command, chosenItemId, transcript: 'spoken words' });
-
-    expect((await confirm(cmd('add'))).body.item).toMatchObject({ beforeQuantity: 5, afterQuantity: 8 });
-    const over = await confirm(cmd('remove', { quantity: 10 }));
-    expect([over.status, over.body.message]).toEqual([400, 'Cannot remove 10 items. Only 8 available.']);
-    expect((await confirm(cmd('remove', { quantity: 2 }))).body.item.afterQuantity).toBe(6);
-    expect((await confirm(cmd('set', { quantity: 2 }))).body.item.afterQuantity).toBe(2);
-    expect((await confirm(cmd('add', { quantity: null }))).status).toBe(400);
-    const status = await confirm(cmd('status', { quantity: null, statusChange: 'low' }), tape.id);
-    expect(status.body.item).toMatchObject({ beforeStatus: 'good', afterStatus: 'low' });
-    expect((await confirm(cmd('status', { quantity: null }), tape.id)).status).toBe(400);
-    expect((await confirm(cmd('add'), 'missing')).status).toBe(404);
-
-    expect((await itemRow(item.id))!.quantity).toBe(2);
-    const rows = (await audits(item.id)).filter((a) => a.action.startsWith('voice_'));
-    expect(rows.map((r) => [r.action, r.beforeValues, r.afterValues])).toEqual([
-      ['voice_add', { quantity: 5 }, { quantity: 8 }], ['voice_remove', { quantity: 8 }, { quantity: 6 }], ['voice_set', { quantity: 6 }, { quantity: 2 }],
-    ]);
-    expect(rows[0]!.userId).toBe(techUser.id);
-    expect((await audits(tape.id)).find((a) => a.action === 'voice_status')!.afterValues).toEqual({ status: 'low' });
-  });
-
-  it('voice create makes the item in the chosen folder (sundries start “good”) and voice delete removes one; both audited with the transcript', async () => {
-    const { tech } = await people();
-    const { folder } = await place(tech);
-    const made = await tech.post('/voice/create', { itemName: 'Gaffer Tape', category: 'consumable', quantity: 0, folderId: folder.id, transcript: 'add a new item called gaffer tape' });
-    expect(made.body.item).toMatchObject({ name: 'Gaffer Tape', folderId: folder.id, folderName: 'Networking', folderSlug: 'networking', locationSlug: 'van-stock', quantity: 0 });
-    expect((await itemRow(made.body.item.id))!.consumableStatus).toBe('good');
-    const device = (await tech.post('/voice/create', { itemName: 'Spare Router', category: 'device', quantity: 2, folderId: folder.id, transcript: 't' })).body.item;
-    expect((await itemRow(device.id))!).toMatchObject({ quantity: 2, consumableStatus: null });
-    const [createAudit] = await audits(made.body.item.id);
-    expect(createAudit).toMatchObject({ action: 'voice_create', locationPath: 'Van Stock > Networking', afterValues: { name: 'Gaffer Tape', category: 'consumable', quantity: 0, folder: 'Networking', transcript: 'add a new item called gaffer tape' } });
-    expect((await tech.post('/voice/create', { itemName: 'X', category: 'device', folderId: 'missing', transcript: 't' })).status).toBe(404);
-
-    const gone = await tech.post('/voice/delete', { itemId: device.id, transcript: 'delete the spare router' });
-    expect(gone.body).toMatchObject({ success: true, deletedItem: { id: device.id, name: 'Spare Router', quantity: 2 } });
-    expect(await itemRow(device.id)).toBeUndefined();
-    expect((await audits(device.id)).find((a) => a.action === 'voice_delete')).toMatchObject({
-      beforeValues: { name: 'Spare Router', category: 'device', quantity: 2, folder: 'Networking' }, afterValues: { deleted: true, transcript: 'delete the spare router' },
-    });
-    expect((await tech.post('/voice/delete', { itemId: device.id, transcript: 't' })).status).toBe(404);
-  });
-
-  it('product catalog: a D-Tools CSV (Brand + Model) becomes Model → “Brand Model”, de-duplicated; a two-column CSV with or without a header; add, replace all, list and delete', async () => {
-    const { admin } = await people();
-    const dtools = '﻿Brand,Model,Part Number,Short Description\nAraknis,AN-310-SW-8-POE,AN-310,Switch\nAraknis,AN-310-SW-8-POE,AN-310,Switch again\nSonos,Arc,ARCG1,Soundbar\n,NoBrand,,\n';
-    const r = await admin.post('/voice-aliases/upload-csv', { csvContent: dtools });
-    expect(r.body).toMatchObject({ success: true, count: 2, format: 'd-tools' });
-    const list = async () => ((await admin.get('/voice-aliases')).body as Row[]).map((a) => [a.spokenName, a.canonicalName]);
-    expect(await list()).toEqual([['AN-310-SW-8-POE', 'Araknis AN-310-SW-8-POE'], ['Arc', 'Sonos Arc']]);
-
-    expect((await admin.post('/voice-aliases/upload-csv', { csvContent: 'Spoken Name,Item Name\nlv one,LV1 Bracket\n' })).body).toMatchObject({ count: 1, format: 'simple' });
-    expect((await admin.post('/voice-aliases/upload-csv', { csvContent: 'cat six,Cat6 Cable\n' })).body).toMatchObject({ count: 1, format: 'simple' });
-    expect(await list()).toHaveLength(4);
-    expect((await admin.post('/voice-aliases/upload-csv', { csvContent: 'big amp,Sonos Amp\n', replaceExisting: true })).body.count).toBe(1);
-    expect(await list()).toEqual([['big amp', 'Sonos Amp']]);
-    expect((await admin.post('/voice-aliases/upload-csv', { csvContent: 'one column only\n' })).status).toBe(400);
-    expect((await admin.post('/voice-aliases/upload-csv', {})).status).toBe(400);
-
-    const added = (await admin.post('/voice-aliases', { spokenName: '  door hub ', canonicalName: ' UniFi Access Hub ' })).body;
-    expect([added.spokenName, added.canonicalName]).toEqual(['door hub', 'UniFi Access Hub']);
-    expect((await admin.post('/voice-aliases', { spokenName: 'x' })).status).toBe(400);
-    await admin.del(`/voice-aliases/${added.id}`);
-    expect(await list()).toEqual([['big amp', 'Sonos Amp']]);
-  });
-});
-
-// =========================================================================================================
-describe('SMS bridge with GPT and ClickSend stubbed (INV-067 to INV-072)', () => {
-  const PHONE = '+12675550101';
-  async function bridge() {
-    const p = await people();
-    await p.admin.patch('/settings', { smsEnabled: true });
-    expect((await p.admin.post('/sms/approved-numbers', { phone: PHONE, label: 'Terry' })).status).toBe(201);
-    const { folder } = await place(p.tech, 'Van Stock', 'Networking');
-    const keystone = await addItem(p.tech, folder.id, { name: 'Cat6 Keystone', quantity: 4 });
-    return { ...p, folder, keystone };
-  }
-  const sms = (a: Inv, body: Row) => a.post('/sms/inbound', body);
-  const logs = async () => db.select().from(smsLogs).orderBy(smsLogs.createdAt);
-
-  it('inbound texts (changed: behind ProTech OS sign-in): off does nothing; unknown senders and empty texts are rejected and logged; an approved sender’s text is applied and logged; always 200', async () => {
-    const { admin, tech } = await people();
-    const keystone = await addItem(tech, (await place(tech)).folder.id, { name: 'Cat6 Keystone', quantity: 4 });
-    expect((await request(app).post('/api/inventory/sms/inbound').send({ from: PHONE, body: 'x' })).status).toBe(401);
-    const off = await sms(tech, { from: PHONE, body: 'add 5 cat6 keystones', message_id: 'm0' });
-    expect([off.status, off.body]).toEqual([200, { success: false, message: 'SMS bridge is disabled' }]);
-    expect(await logs()).toEqual([]);
-
-    await admin.patch('/settings', { smsEnabled: true });
-    expect((await sms(tech, { from: '+19995550000', body: 'add 5 cat6 keystones', message_id: 'm1' })).status).toBe(200);
-    await admin.post('/sms/approved-numbers', { phone: PHONE });
-    expect((await sms(tech, { from: PHONE, body: '   ', message_id: 'm2' })).status).toBe(200);
-
-    gpt({ action: 'add', quantity: 5, rawItemText: 'Cat6 Keystone', location: 'Van Stock' });
-    expect((await sms(tech, { from: '00 1267 555 0101', body: 'add 5 cat6 keystones to the van', message_id: 'm3' })).body).toEqual({ success: true });
-    expect((await itemRow(keystone.id))!.quantity).toBe(9);
-    expect(ai.chatCalls[0]!.messages[1]!.content).toBe('add 5 cat6 keystones to the van');
-
-    const rows = await logs();
-    expect(rows.map((r) => [r.messageId, r.senderPhone, r.status, r.rejectionReason])).toEqual([
-      ['m1', '+19995550000', 'rejected', 'not_in_approved_list'], ['m2', PHONE, 'rejected', 'empty_message'], ['m3', PHONE, 'accepted', null],
-    ]);
-    expect(rows[0]!.messageBody).toBeNull();
-    expect(rows[2]!.result).toMatchObject({ itemId: keystone.id, action: 'add', beforeQuantity: 4, afterQuantity: 9, locationPath: 'Van Stock > Networking' });
-    const applied = (await audits(keystone.id)).find((a) => a.action === 'sms_add')!;
-    expect(applied).toMatchObject({ id: rows[2]!.auditLogId, userId: null, beforeValues: { quantity: 4 }, afterValues: { quantity: 9 } });
-
-    // A text that GPT cannot read is logged as failed, still answered 200.
-    ai.reply = 'garbage';
-    expect((await sms(tech, { from: PHONE, body: 'blah', message_id: 'm4' })).status).toBe(200);
-    expect((await logs()).at(-1)).toMatchObject({ status: 'failed', rejectionReason: 'Could not parse command from message text' });
-  });
-
-  // BUG (INV-067/072): storage.getSmsApprovedNumber (server/inventory/storage.ts:617-623) falls back to a suffix
-  // match on digits, and `storedDigits.endsWith(digits)` is true for an empty sender ("" has no digits) and for
-  // any short tail of an approved number ("0101"), so those senders are treated as approved and their text
-  // changes stock. Fix: require a non-empty sender with at least 10 digits and compare whole numbers (e.g. the
-  // last 10 digits of both, or the E.164 form only), never a suffix of the sender.
-  it('a sender with no number, or only the last digits of an approved number, is not treated as approved', async () => {
-    const { tech, keystone } = await bridge();
-    gpt({ action: 'add', quantity: 1, rawItemText: 'Cat6 Keystone', location: 'Van Stock' });
-    await sms(tech, { from: '', body: 'add 1 cat6 keystone', message_id: 'anon-1' });
-    await sms(tech, { from: '0101', body: 'add 1 cat6 keystone', message_id: 'anon-2' });
-    expect((await itemRow(keystone.id))!.quantity).toBe(4);
-    expect((await logs()).map((r) => r.status)).toEqual(['rejected', 'rejected']);
-  });
-
-  it('SMS safety: unclear or low-confidence commands, item create and item delete are refused; one match needs 0.6, several need 0.9; removing more than on hand is refused', async () => {
-    const { admin, tech, keystone } = await bridge();
-    const place2 = async (folder: string) => (await place(tech, 'Van Stock', folder)).folder.id;
-    const bracket = await addItem(tech, await place2('Misc'), { name: 'Ortho Bracket Large Black', quantity: 2 });
-    const plate = await addItem(tech, await place2('Power'), { name: 'Wall Plate', quantity: 3 });
-    const blue = await addItem(tech, await place2('Control'), { name: 'Keystone Jack Blue', quantity: 5 });
-    const white = await addItem(tech, await place2('Control'), { name: 'Keystone Jack White', quantity: 5 });
-    const fish = await addItem(tech, await place2('Tools'), { name: 'Fish Tape', quantity: 3 });
-    const run = async (fields: Row) => { gpt(fields); return (await admin.post('/sms/test', { message: 'text' })).body; };
-
-    expect((await run({ needsClarification: true, clarificationReason: 'item_name_missing', rawItemText: null })).error).toBe('item_name_missing');
-    expect((await run({ confidence: 'low', rawItemText: 'Cat6 Keystone' })).error).toBe('Command was unclear');
-    expect((await run({ action: 'item_create', rawItemText: 'New Thing' })).error).toMatch(/Item creation is not supported via SMS/);
-    expect((await run({ action: 'item_delete', rawItemText: 'Cat6 Keystone' })).error).toMatch(/Item deletion is not supported via SMS/);
-    expect((await run({ action: 'add', quantity: 1, rawItemText: null })).error).toBe('No item name found in message');
-    // One weak match (0.4) is not used.
-    expect((await run({ action: 'remove', quantity: 1, rawItemText: 'bracket', folder: 'Misc' })).error).toMatch(/No close match found for "bracket"/);
-    // One match at 0.8 is used.
-    expect((await run({ action: 'remove', quantity: 1, rawItemText: 'wall plate white', folder: 'Power' })).success).toBe(true);
-    // Two matches at 0.8: refused; an exact name (1.0) wins over a 0.67 match.
-    expect((await run({ action: 'remove', quantity: 1, rawItemText: 'keystone jack', folder: 'Control' })).error).toMatch(/Multiple items matched/);
-    expect((await run({ action: 'remove', quantity: 1, rawItemText: 'keystone jack blue', folder: 'Control' })).result).toMatchObject({ itemId: blue.id, afterQuantity: 4 });
-    expect((await run({ action: 'remove', quantity: 50, rawItemText: 'fish tape', folder: 'Tools' })).error).toBe('Cannot remove 50 items. Only 3 available.');
-    expect((await run({ action: 'status', quantity: null, rawItemText: 'fish tape', folder: 'Tools' })).error).toBe('Status change not specified');
-
-    expect([bracket, plate, blue, white, fish, keystone].map((i) => i.id)).toHaveLength(6);
-    expect(await Promise.all([bracket, plate, blue, white, fish, keystone].map(async (i) => (await itemRow(i.id))!.quantity))).toEqual([2, 2, 4, 5, 3, 4]);
-  });
-
-  it('SMS auto-create: add or set with a named location and no good match makes the item in that location’s first top-level folder, or a new General folder; audited sms_item_create', async () => {
-    const { admin, tech } = await bridge();
-    const run = async (fields: Row) => { gpt(fields); return (await admin.post('/sms/test', { message: 'text' })).body; };
-    const made = await run({ action: 'add', quantity: 2, rawItemText: 'Flux Capacitor', location: 'Warehouse' });
-    expect(made.result).toMatchObject({ action: 'item_create', itemName: 'Flux Capacitor', beforeQuantity: 0, afterQuantity: 2, locationPath: 'Warehouse > Bulk Storage' });
-    const created = await itemRow(made.result.itemId);
-    expect(created).toMatchObject({ category: 'equipment', quantity: 2 });
-    expect((await audits(made.result.itemId))[0]).toMatchObject({ action: 'sms_item_create', userId: null, afterValues: { quantity: 2, category: 'equipment', createdVia: 'sms_auto' } });
-
-    await admin.post('/locations', { type: 'van', name: 'Empty Truck' });
-    const general = await run({ action: 'set', quantity: 4, rawItemText: 'Ladder Hooks', location: 'Empty Truck', category: 'device' });
-    expect(general.result.locationPath).toBe('Empty Truck > General');
-    expect((await itemRow(general.result.itemId))).toMatchObject({ category: 'device', quantity: 4 });
-
-    // A weak match (below 0.6) in that location also makes a new item instead of guessing.
-    const { folder: bulk } = await place(tech, 'Warehouse', 'Bulk Storage');
-    const bracket = await addItem(tech, bulk.id, { name: 'Ortho Bracket Large Black', quantity: 2 });
-    const weak = await run({ action: 'add', quantity: 1, rawItemText: 'bracket', location: 'Warehouse' });
-    expect(weak.result).toMatchObject({ action: 'item_create', itemName: 'bracket' });
-    expect((await itemRow(bracket.id))!.quantity).toBe(2);
-    expect((await audits(weak.result.itemId))[0]!.action).toBe('sms_item_create');
-
-    expect((await run({ action: 'remove', quantity: 1, rawItemText: 'Unobtainium', location: 'Warehouse' })).error).toBe('No item found matching "Unobtainium" in "Warehouse"');
-  });
-
-  it('a repeated ClickSend message ID is processed once', async () => {
-    const { tech, keystone } = await bridge();
-    gpt({ action: 'add', quantity: 1, rawItemText: 'Cat6 Keystone', location: 'Van Stock' });
-    const first = await sms(tech, { from: PHONE, body: 'add 1 cat6 keystone', message_id: 'cs-42' });
-    const again = await sms(tech, { from: PHONE, body: 'add 1 cat6 keystone', message_id: 'cs-42' });
-    expect(first.body).toEqual({ success: true });
-    expect(again.body.message).toMatch(/^Already process(ing|ed)$/);
-    expect((await itemRow(keystone.id))!.quantity).toBe(5);
-    expect(ai.chatCalls).toHaveLength(1);
-    expect((await logs()).filter((r) => r.messageId === 'cs-42')).toHaveLength(1);
-  });
-
-  it('replies (changed: held until OUTBOUND_ENABLED): nothing is sent while outbound is off; then each text gets a ClickSend (stubbed) reply with the summary and a +1 from-number', async () => {
-    const { admin, tech } = await bridge();
-    await admin.patch('/settings', { clicksendUsername: 'protech', clicksendApiKey: 'test-key', clicksendNumber: '(267) 555-0199' });
-    gpt({ action: 'add', quantity: 5, rawItemText: 'Cat6 Keystone', location: 'Van Stock' });
-    await sms(tech, { from: PHONE, body: 'add 5 cat6 keystones', message_id: 'r1' });
-    await new Promise((r) => setTimeout(r, 200));
-    expect(outside).toEqual([]);
-
-    process.env.OUTBOUND_ENABLED = 'true';
-    outsideAnswer = async () => new Response(JSON.stringify({ response_code: 'SUCCESS', data: { messages: [{ status: 'SUCCESS' }] } }), { headers: { 'Content-Type': 'application/json' } });
-    try {
-      await sms(tech, { from: PHONE, body: 'add 5 cat6 keystones', message_id: 'r2' });
-      expect(await waitFor(() => outside.length === 1)).toBe(true);
-      gpt({ action: 'remove', quantity: 2, rawItemText: 'Cat6 Keystone', location: 'Van Stock' });
-      await sms(tech, { from: PHONE, body: 'used 2 cat6 keystones', message_id: 'r3' });
-      gpt({ action: 'set', quantity: 3, rawItemText: 'Cat6 Keystone', location: 'Van Stock' });
-      await sms(tech, { from: PHONE, body: 'there are 3 cat6 keystones', message_id: 'r4' });
-      gpt({ confidence: 'low', rawItemText: 'Cat6 Keystone' });
-      await sms(tech, { from: PHONE, body: 'hmm', message_id: 'r5' });
-      expect(await waitFor(() => outside.length === 4)).toBe(true);
-
-      const sent = outside.map((c) => ({ url: c.url, auth: (c.init?.headers as Record<string, string>).Authorization, msg: JSON.parse(String(c.init?.body)).messages[0] }));
-      for (const s of sent) {
-        expect(s.url).toBe('https://rest.clicksend.com/v3/sms/send');
-        expect(s.auth).toBe(`Basic ${Buffer.from('protech:test-key').toString('base64')}`);
-        expect(s.msg).toMatchObject({ to: PHONE, from: '+12675550199', source: 'inventory-app' });
-      }
-      expect(sent.map((s) => s.msg.body)).toEqual([
-        'Added 5 Cat6 Keystone: 9 → 14 (Van Stock > Networking)',
-        'Removed 2 Cat6 Keystone: 14 → 12 (Van Stock > Networking)',
-        'Cat6 Keystone: qty set to 3 (Van Stock > Networking)',
-        'Could not process: Command was unclear',
-      ]);
-    } finally {
-      delete process.env.OUTBOUND_ENABLED;
-      outsideAnswer = null;
-      outside.length = 0;
-    }
-  });
-
-  it('SMS settings: approved numbers (E.164 check, no duplicates), a test command through the pipeline logged as test-…, and SMS logs filtered by status', async () => {
-    const { admin, keystone } = await bridge();
-    expect((await admin.post('/sms/approved-numbers', { phone: 'not a phone' })).status).toBe(400);
-    expect((await admin.post('/sms/approved-numbers', {})).status).toBe(400);
-    expect((await admin.post('/sms/approved-numbers', { phone: '+1 267 555 0101' })).status).toBe(409);
-    const uk = await admin.post('/sms/approved-numbers', { phone: '0044 20 7946 0958', label: 'UK' });
-    expect([uk.status, uk.body.phone, uk.body.label]).toEqual([201, '+442079460958', 'UK']);
-    expect(((await admin.get('/sms/approved-numbers')).body as Row[]).map((n) => n.phone)).toEqual([PHONE, '+442079460958']);
-    await admin.del(`/sms/approved-numbers/${uk.body.id}`);
-    expect((await admin.get('/sms/approved-numbers')).body).toHaveLength(1);
-
-    const saved = await admin.patch('/settings', { clicksendUsername: 'protech', clicksendApiKey: 'k', clicksendNumber: '2675550199' });
-    expect(saved.body).toMatchObject({ smsEnabled: true, clicksendUsername: 'protech', clicksendNumber: '2675550199' });
-
-    gpt({ action: 'remove', quantity: 1, rawItemText: 'Cat6 Keystone', location: 'Van Stock' });
-    const test = await admin.post('/sms/test', { message: 'used one cat6 keystone' });
-    expect(test.body).toMatchObject({ success: true, result: { itemId: keystone.id, beforeQuantity: 4, afterQuantity: 3 } });
-    gpt({ confidence: 'low', rawItemText: 'x' });
-    await admin.post('/sms/test', { message: 'eh', senderPhone: '+15550001111' });
-    expect((await admin.post('/sms/test', {})).status).toBe(400);
-    const rows = await logs();
-    expect(rows.map((r) => [r.messageId?.startsWith('test-'), r.senderPhone, r.status])).toEqual([[true, '+10000000000', 'accepted'], [true, '+15550001111', 'failed']]);
-    expect(((await admin.get('/sms/logs?status=failed')).body as Row[]).map((r) => r.messageBody)).toEqual(['eh']);
-    expect((await admin.get('/sms/logs?limit=1')).body).toHaveLength(1);
-  });
-});
-
-// =========================================================================================================
 describe('Projects legacy status webhook (INV-073)', () => {
   it('Locker creates the Projects location, project folder and item and combines same-name items; Inventory moves stock in; Van removes it and the empty folder; all audited; a wrong key is refused', async () => {
     const { tech } = await people();
@@ -1341,26 +892,28 @@ describe('Projects legacy status webhook (INV-073)', () => {
 
 // =========================================================================================================
 describe('MCP bot access (INV-086, INV-087, INV-090, changed: one ProTech OS MCP endpoint)', () => {
-  // 77 since SPN-062 added inventory_check_availability (platform review 5.1).
-  it('the app’s tools are on the ProTech OS MCP endpoint as inventory_*: 76 of the 80 (the four user tools are dropped), plus check_availability', async () => {
+  // 77 since SPN-062 added inventory_check_availability (platform review 5.1); 61 since cut list A1/A2/A3 removed
+  // the 6 voice, 4 product-catalog (alias), 5 SMS tools and flush_alerts (Dec 14 2026).
+  it('the app’s tools are on the ProTech OS MCP endpoint as inventory_*: 60 of the app’s tools (user, voice, alias, SMS and flush tools gone), plus check_availability', async () => {
     const { token } = await botUser('admin', 'GrokBot');
     const names = (await toolNames(token)).filter((n) => n.startsWith('inventory_'));
-    expect(names).toHaveLength(77);
-    for (const n of ['inventory_check_availability', 'inventory_search_items', 'inventory_create_item', 'inventory_sync_project_item', 'inventory_send_test_reserved_conflict_alert', 'inventory_run_sms_command']) expect(names).toContain(n);
+    expect(names).toHaveLength(61);
+    for (const n of ['inventory_check_availability', 'inventory_search_items', 'inventory_create_item', 'inventory_sync_project_item', 'inventory_send_test_reserved_conflict_alert']) expect(names).toContain(n);
+    for (const n of ['inventory_run_sms_command', 'inventory_parse_voice_command', 'inventory_list_voice_aliases', 'inventory_flush_alerts']) expect(names).not.toContain(n);
     const listed = await request(app).post('/mcp').set('Authorization', `Bearer ${token}`).set('Accept', 'application/json, text/event-stream')
       .send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
-    expect((listed.body.result.tools as Row[]).filter((t) => t.name.startsWith('inventory_'))).toHaveLength(77);
+    expect((listed.body.result.tools as Row[]).filter((t) => t.name.startsWith('inventory_'))).toHaveLength(61);
     // A tool call goes through the app's own route: same validation and audit as the UI.
     const locs = await tool(token, 'list_locations', {});
     const made = await tool(token, 'create_item', { data: { folderId: (await tool(token, 'list_folders', { query: { locationId: locs[0].id } }))[0].id, name: 'Bot Item', category: 'device', quantity: 1 } });
     expect((await audits(made.id))[0]).toMatchObject({ action: 'created', entityName: 'Bot Item' });
   });
 
-  it('role filtering and live re-check: a view-level token sees only read tools (plus transcribe, normalize, parse); technicians are refused admin tools; a role change applies to the next call', async () => {
+  it('role filtering and live re-check: a view-level token sees only read tools; technicians are refused admin tools; a role change applies to the next call', async () => {
     const viewer = await botUser('viewer', 'Viewer Bot');
     const names = (await toolNames(viewer.token)).filter((n) => n.startsWith('inventory_'));
-    for (const n of ['inventory_get_item', 'inventory_transcribe_audio', 'inventory_normalize_transcript', 'inventory_parse_voice_command']) expect(names).toContain(n);
-    for (const n of ['inventory_create_item', 'inventory_update_item', 'inventory_confirm_voice_command', 'inventory_delete_item']) expect(names).not.toContain(n);
+    for (const n of ['inventory_get_item', 'inventory_search_items', 'inventory_list_audit_logs']) expect(names).toContain(n);
+    for (const n of ['inventory_create_item', 'inventory_update_item', 'inventory_delete_item']) expect(names).not.toContain(n);
     expect((await request(app).post('/api/agent/tools/inventory_create_item').set('Authorization', `Bearer ${viewer.token}`).send({ data: {} })).status).toBe(403);
 
     const tech = await botUser('technician', 'Tech Bot');

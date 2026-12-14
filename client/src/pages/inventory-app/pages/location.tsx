@@ -70,9 +70,7 @@ import {
 import { BatchEditModal } from "@/pages/inventory-app/components/inventory/batch-edit-modal";
 import { CSVImportModal } from "@/pages/inventory-app/components/inventory/csv-import-modal";
 import { MoveItemsModal } from "@/pages/inventory-app/components/inventory/move-items-modal";
-import { useLock, useEditMode } from "@/pages/inventory-app/lib/edit-mode";
 import { useEditModalReporter } from "@/pages/inventory-app/lib/edit-modal-context";
-import { useLongPress } from "@/pages/inventory-app/hooks/use-long-press";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { useDragDrop } from "@/pages/inventory-app/lib/drag-drop";
 import { queryClient, apiRequest } from "@/pages/inventory-app/lib/queryClient";
@@ -85,31 +83,21 @@ import type { ItemWithReservation } from "@shared/inventory/reserved-items";
 
 export default function LocationPage() {
   const [pathname, navigate] = useLocation();
-  const { isLocked, resetTimer } = useLock();
-  const { enableEditMode } = useEditMode();
   const { user } = useAuth();
   const canEdit = user?.role !== "viewer";
   const { draggedItem, setDraggedItem, isDragging } = useDragDrop();
   const setEditModalOpen = useEditModalReporter();
   const { toast } = useToast();
-  
-  const longPressHandlers = useLongPress({
-    threshold: 600,
-    onLongPress: () => {
-      if (canEdit && isLocked) {
-        enableEditMode();
-      }
-    },
-  });
+
   const { openAddItem, closeAddItem } = useAddItem();
   const [addFolderOpen, setAddFolderOpen] = useState(false);
   const [editItemOpen, setEditItemOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
-  const { selectedIds, toggleSelection, clearSelection } = useSelection();
-  
-  // Selection mode is active when edit mode is active (unlocked)
-  const selectMode = !isLocked;
+  const { selectMode, selectedIds, toggleSelection, clearSelection } = useSelection();
+  // Quick stock edits (steppers, status, the item menu, add) follow the role. Renaming, recoloring, reordering
+  // and deleting folders, and picking rows, wait for select mode, so a plain tap still opens a folder.
+  const organizing = canEdit && selectMode;
   const [batchEditOpen, setBatchEditOpen] = useState(false);
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
   const [sortAlphabetically, setSortAlphabeticallyState] = useState(false);
@@ -243,13 +231,6 @@ export default function LocationPage() {
     setEditingFolder(null);
   }, [folderId, locationId]);
 
-  // Clear selection when locking
-  useEffect(() => {
-    if (isLocked) {
-      clearSelection();
-    }
-  }, [isLocked]);
-
   useSwipeBack({
     enabled: !!folderId,
     onBack: () => {
@@ -274,7 +255,6 @@ export default function LocationPage() {
       invalidatePageData();
       queryClient.invalidateQueries({ queryKey: ["/api/items"] });
       queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
-      resetTimer();
     },
     onError: (error: any) => {
       toast({
@@ -297,7 +277,6 @@ export default function LocationPage() {
           return typeof key === "string" && key.startsWith("/api/folders");
         }
       });
-      resetTimer();
     },
     onError: (error: any) => {
       toast({
@@ -315,7 +294,6 @@ export default function LocationPage() {
     onSuccess: () => {
       invalidatePageData();
       queryClient.invalidateQueries({ queryKey: ["/api/folder-sections"] });
-      resetTimer();
       setAddSectionOpen(false);
       setNewSectionName("");
     },
@@ -337,7 +315,6 @@ export default function LocationPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/locations"] });
       queryClient.invalidateQueries({ queryKey: [`/api/locations/${locationId}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
-      resetTimer();
       navigate("/");
     },
     onError: (error: any) => {
@@ -357,7 +334,6 @@ export default function LocationPage() {
       invalidatePageData();
       queryClient.invalidateQueries({ queryKey: ["/api/items"] });
       queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
-      resetTimer();
       clearSelection();
     },
     onError: (error: any) => {
@@ -379,7 +355,6 @@ export default function LocationPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/locations"] });
       queryClient.invalidateQueries({ queryKey: [`/api/locations/${locationId}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
-      resetTimer();
     },
     onError: (error: any) => {
       toast({
@@ -399,7 +374,6 @@ export default function LocationPage() {
       invalidatePageData();
       queryClient.invalidateQueries({ queryKey: ["/api/folders"] });
       queryClient.invalidateQueries({ queryKey: [`/api/locations/${locationId}`] });
-      resetTimer();
     },
     onError: (error: any) => {
       toast({
@@ -418,7 +392,6 @@ export default function LocationPage() {
       invalidatePageData();
       queryClient.invalidateQueries({ queryKey: ["/api/folders"] });
       queryClient.invalidateQueries({ queryKey: [`/api/locations/${locationId}`] });
-      resetTimer();
       setEditingFolderCardId(null);
       setFolderCardIconPickerOpenId(null);
     },
@@ -438,7 +411,6 @@ export default function LocationPage() {
     onSuccess: () => {
       invalidatePageData();
       queryClient.invalidateQueries({ queryKey: ["/api/items"] });
-      resetTimer();
     },
     onError: (error: any) => {
       toast({
@@ -457,7 +429,6 @@ export default function LocationPage() {
       invalidatePageData();
       queryClient.invalidateQueries({ queryKey: ["/api/folders"], exact: false });
       queryClient.invalidateQueries({ queryKey: ["/api/locations", locationId] });
-      resetTimer();
     },
     onError: (error: any) => {
       toast({
@@ -475,7 +446,6 @@ export default function LocationPage() {
     onSuccess: () => {
       invalidatePageData();
       queryClient.invalidateQueries({ queryKey: ["/api/folder-groups"] });
-      resetTimer();
     },
     onError: (error: any) => {
       toast({
@@ -495,7 +465,6 @@ export default function LocationPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/folder-sections"] });
       queryClient.invalidateQueries({ queryKey: ["/api/folder-groups"] });
       queryClient.invalidateQueries({ queryKey: ["/api/items"] });
-      resetTimer();
     },
     onError: (error: any) => {
       toast({
@@ -513,7 +482,6 @@ export default function LocationPage() {
     onSuccess: () => {
       invalidatePageData();
       queryClient.invalidateQueries({ queryKey: ["/api/items"] });
-      resetTimer();
     },
     onError: (error: any) => {
       toast({
@@ -1098,10 +1066,10 @@ export default function LocationPage() {
                       <button
                         className={cn(
                           "w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0 transition-all",
-                          !isLocked && "cursor-pointer hover:ring-2 hover:ring-primary/50"
+                          organizing && "cursor-pointer hover:ring-2 hover:ring-primary/50"
                         )}
-                        onClick={() => !isLocked && setFolderIconPickerOpen(true)}
-                        disabled={isLocked}
+                        onClick={() => organizing && setFolderIconPickerOpen(true)}
+                        disabled={!organizing}
                         data-testid="button-folder-icon"
                       >
                         {(() => {
@@ -1182,10 +1150,10 @@ export default function LocationPage() {
                       <button
                         className={cn(
                           "w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0 transition-all",
-                          !isLocked && "cursor-pointer hover:ring-2 hover:ring-primary/50"
+                          organizing && "cursor-pointer hover:ring-2 hover:ring-primary/50"
                         )}
-                        onClick={() => !isLocked && setLocationIconPickerOpen(true)}
-                        disabled={isLocked}
+                        onClick={() => organizing && setLocationIconPickerOpen(true)}
+                        disabled={!organizing}
                         data-testid="button-location-icon"
                       >
                         <Icon className="w-5 h-5 text-primary" style={location?.iconColor ? { color: location.iconColor } : undefined} />
@@ -1291,10 +1259,10 @@ export default function LocationPage() {
                       <h1 
                         className={cn(
                           "text-xl font-semibold truncate",
-                          !isLocked && "cursor-pointer hover:bg-muted/50 rounded px-2 py-1 -ml-2 transition-colors"
+                          organizing && "cursor-pointer hover:bg-muted/50 rounded px-2 py-1 -ml-2 transition-colors"
                         )}
                         onClick={() => {
-                          if (!isLocked && currentFolder) {
+                          if (organizing && currentFolder) {
                             setInlineFolderName(currentFolder.name);
                             setEditingFolderName(true);
                             setTimeout(() => folderNameInputRef.current?.select(), 0);
@@ -1336,10 +1304,10 @@ export default function LocationPage() {
                       <h1 
                         className={cn(
                           "text-xl font-semibold truncate",
-                          !isLocked && "cursor-pointer hover:bg-muted/50 rounded px-2 py-1 -ml-2 transition-colors"
+                          organizing && "cursor-pointer hover:bg-muted/50 rounded px-2 py-1 -ml-2 transition-colors"
                         )}
                         onClick={() => {
-                          if (!isLocked && location) {
+                          if (organizing && location) {
                             setInlineLocationName(location.name);
                             setEditingLocationName(true);
                             setTimeout(() => locationNameInputRef.current?.select(), 0);
@@ -1362,7 +1330,7 @@ export default function LocationPage() {
 
 
             <div className="flex items-center gap-2 flex-shrink-0">
-              {!isLocked && location && !folderId && (
+              {canEdit && location && !folderId && (
                 <Button onClick={() => setAddFolderOpen(true)} data-testid="button-add-folder">
                   <FolderPlus className="w-4 h-4 mr-2" />
                   Add Folder
@@ -1438,12 +1406,12 @@ export default function LocationPage() {
                             isFolderDragSource && "opacity-50"
                           )}
                           data-testid={`row-folder-${folder.id}`}
-                          draggable={!isLocked && !isDragging}
-                          onDragStart={() => !isLocked && handleFolderDragStart(folder)}
+                          draggable={organizing && !isDragging}
+                          onDragStart={() => organizing && handleFolderDragStart(folder)}
                           onDragEnd={() => handleFolderDragEnd()}
                           onDragOver={(e) => {
                             e.preventDefault();
-                            if (!isLocked && dragSourceFolder) {
+                            if (organizing && dragSourceFolder) {
                               handleFolderDragOver(folder);
                             } else if (isDragging) {
                               handleDragOver(e, folder);
@@ -1456,7 +1424,7 @@ export default function LocationPage() {
                           }}
                           onDrop={(e) => {
                             e.preventDefault();
-                            if (!isLocked && dragSourceFolder) {
+                            if (organizing && dragSourceFolder) {
                               handleFolderDrop(folder);
                             } else if (isDragging) {
                               handleDrop(e, folder);
@@ -1467,11 +1435,10 @@ export default function LocationPage() {
                               navigate(`/location/${locationId}/${folder.slug || folder.id}`);
                             }
                           }}
-                          {...(canEdit && isLocked ? longPressHandlers : {})}
                         >
                         <CardContent className="p-4 flex items-center justify-between gap-4">
                           <div className="flex items-center gap-3 min-w-0">
-                            {!isLocked && (
+                            {organizing && (
                               <GripVertical className="w-4 h-4 text-muted-foreground flex-shrink-0 cursor-grab" />
                             )}
                             {/* Folder icon - clickable when unlocked */}
@@ -1483,15 +1450,15 @@ export default function LocationPage() {
                                 <button
                                   className={cn(
                                     "w-9 h-9 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0 transition-all",
-                                    !isLocked && "cursor-pointer hover:ring-2 hover:ring-primary/50"
+                                    organizing && "cursor-pointer hover:ring-2 hover:ring-primary/50"
                                   )}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    if (!isLocked) {
+                                    if (organizing) {
                                       setFolderCardIconPickerOpenId(folder.id);
                                     }
                                   }}
-                                  disabled={isLocked}
+                                  disabled={!organizing}
                                   data-testid={`button-folder-card-icon-${folder.id}`}
                                 >
                                   {(() => {
@@ -1599,10 +1566,10 @@ export default function LocationPage() {
                               <span 
                                 className={cn(
                                   "font-medium truncate",
-                                  !isLocked && "cursor-pointer hover:bg-muted/50 rounded px-2 py-1 transition-colors"
+                                  organizing && "cursor-pointer hover:bg-muted/50 rounded px-2 py-1 transition-colors"
                                 )}
                                 onClick={(e) => {
-                                  if (!isLocked) {
+                                  if (organizing) {
                                     e.stopPropagation();
                                     setInlineFolderCardName(folder.name);
                                     setEditingFolderCardId(folder.id);
@@ -1621,7 +1588,7 @@ export default function LocationPage() {
                             )}
                           </div>
                           <div className="flex items-center gap-1 flex-shrink-0">
-                            {!isLocked && (
+                            {organizing && (
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -1888,14 +1855,14 @@ export default function LocationPage() {
                   className="grid grid-cols-1 gap-1 lg:grid-cols-2 items-start min-h-[100px]"
                   onDragOver={(e) => {
                     // Allow drop on blank space when dragging items/groups/sections
-                    if ((dragSourceItem || draggedItem || dragSourceGroup || dragSourceSection) && !isLocked && !sortAlphabetically) {
+                    if ((dragSourceItem || draggedItem || dragSourceGroup || dragSourceSection) && organizing && !sortAlphabetically) {
                       e.preventDefault();
                       e.dataTransfer.dropEffect = "move";
                     }
                   }}
                   onDrop={(e) => {
                     // Handle drop on blank space - move to end of list
-                    if (!folderId || isLocked || sortAlphabetically) return;
+                    if (!folderId || !organizing || sortAlphabetically) return;
                     
                     const hasActiveDrag = dragSourceItem || draggedItem || dragSourceGroup || dragSourceSection;
                     if (!hasActiveDrag) return;
@@ -1961,7 +1928,7 @@ export default function LocationPage() {
                             <SectionDivider
                               key={`section-${entry.section.id}`}
                               section={entry.section}
-                              draggable={!isLocked && !sortAlphabetically}
+                              draggable={organizing && !sortAlphabetically}
                               isDragTarget={dragTargetSection?.id === entry.section.id}
                               isItemDropTarget={itemDropTargetSection?.id === entry.section.id}
                               onDragStart={() => handleSectionDragStart(entry.section)}
@@ -1969,7 +1936,7 @@ export default function LocationPage() {
                               onDragOver={() => handleSectionDragOver(entry.section)}
                               onDrop={() => handleSectionDrop(entry.section)}
                               onItemDragOver={(e) => {
-                                if ((dragSourceItem || draggedItem || dragSourceGroup) && !isLocked && !sortAlphabetically) {
+                                if ((dragSourceItem || draggedItem || dragSourceGroup) && organizing && !sortAlphabetically) {
                                   e.preventDefault();
                                   e.stopPropagation();
                                   setItemDropTargetSection(entry.section);
@@ -2007,7 +1974,7 @@ export default function LocationPage() {
                                 onItemDragEnd={() => setDraggedItem(null)}
                                 onParentTouchDragOver={handleTouchDragOver}
                                 onParentTouchDrop={handleTouchDrop}
-                                draggable={!isLocked && !!groupData.groupId}
+                                draggable={organizing && !!groupData.groupId}
                                 isDragTarget={dragTargetGroup?.groupId === groupData.groupId}
                                 isGroupBeingDragged={!!dragSourceGroup}
                                 onGroupDragStart={() => groupData.groupId && handleGroupReorderDragStart(groupData.groupId, groupName)}
@@ -2047,10 +2014,6 @@ export default function LocationPage() {
                                   e.stopPropagation();
                                   e.dataTransfer.dropEffect = "move";
                                   setDropTargetGroup("__ungrouped__");
-                                } else if (!isLocked && !selectMode && dragSourceItem && !sortAlphabetically) {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  handleItemDragOver(item);
                                 }
                               }}
                               onDragLeave={() => {
@@ -2119,7 +2082,7 @@ export default function LocationPage() {
                                   onEdit={handleEditItem}
                                   onDuplicate={handleDuplicateItem}
                                   onMove={handleMoveItem}
-                                  draggable={!isLocked && !sortAlphabetically}
+                                  draggable={organizing && !sortAlphabetically}
                                   onDragStart={(item) => {
                                     handleItemDragStart(item);
                                     setDraggedItem(item);
@@ -2213,7 +2176,7 @@ export default function LocationPage() {
                 </div>
                 <h3 className="font-medium text-lg">No items yet</h3>
                 <p className="text-sm text-muted-foreground mt-1">
-                  {isLocked ? "Unlock to add items to this folder" : "Click \"Add Item\" to get started"}
+                  {canEdit ? "Use the + button to add an item" : "Nothing has been added to this folder yet"}
                 </p>
               </CardContent>
             </Card>

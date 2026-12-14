@@ -68,21 +68,13 @@ export async function callInventoryTool(tool: InventoryTool, args: Record<string
       if (tool.upload.kind === "image" && !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(mime)) {
         throw new Error("Images must be PNG, JPEG, WebP or GIF.");
       }
-      if (tool.upload.kind === "audio" && !/^(audio\/|video\/mp4$)/.test(mime)) {
-        throw new Error("An audio MIME type is required.");
-      }
     }
     if (bytes.length === 0 || bytes.length > 3_000_000) throw new Error("File must be between 1 byte and 3 MB.");
     form.set(tool.upload.field, new Blob([new Uint8Array(bytes)], { type: mime }), filename);
     body = form;
   } else if (args.data !== undefined) {
     headers["Content-Type"] = "application/json";
-    const data = { ...args.data };
-    // These are UI-only batching controls. MCP mutations must log and notify
-    // immediately rather than silently depending on a later UI flush.
-    delete data.skipAuditLog;
-    delete data.deferAlerts;
-    body = JSON.stringify(data);
+    body = JSON.stringify(args.data);
   }
 
   const response = await fetch(base + buildToolPath(tool, args), {

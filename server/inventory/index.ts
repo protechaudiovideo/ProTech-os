@@ -1,9 +1,10 @@
 // Inventory module (the Replit "ProTech Inventory" app, plan §3). Like Projects, its Express 4 routes run
 // unchanged in a sub-app: ProTech OS signs people in and checks the Inventory level first.
-//  - view → the app's viewer (reads; the three voice "parse" helpers too); edit → technician; manage → admin
+//  - view → the app's viewer (reads); edit → technician; manage → admin
 //  - the app's sign-in, password reset, user admin and own /mcp are ProTech OS's (D-07, plan §5)
-//  - outbound messages stay off: Slack alerts become ProTech OS notifications (D-16), ClickSend replies wait
-//    for OUTBOUND_ENABLED, Gavin alerts stay queued until OUTBOUND_ENABLED too, and nothing calls the live Replit apps
+//  - outbound messages stay off: Slack alerts become ProTech OS notifications (D-16), Gavin alerts stay queued
+//    until OUTBOUND_ENABLED, and nothing calls the live Replit apps
+//  - removed (cut list A1/A2/A3, Dec 14 2026): voice search, inventory by text message, the edit lock
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import { type NextFunction, type Request, type Response, Router } from "express";
@@ -48,16 +49,13 @@ export function resetInventoryApp() {
   ready = undefined;
 }
 
-// Viewers may also use the voice helpers that only read (as the app allowed for viewer bots).
-const READ_ONLY_POSTS = new Set(["/voice/transcribe", "/voice/normalize", "/voice/parse"]);
-
 export function inventoryRoutes(): Router {
   const r = Router();
   r.use(async (req: Request, res: Response, next: NextFunction) => {
     try {
       const p = req.principal;
       if (!p) return next(unauthorized());
-      const reading = req.method === "GET" || req.method === "HEAD" || (req.method === "POST" && READ_ONLY_POSTS.has(req.path));
+      const reading = req.method === "GET" || req.method === "HEAD";
       const level = reading ? "view" : "edit";
       if (!atLeast(p.access.inventory ?? "none", level)) return next(forbidden());
       if (p.via === "token" && !hasScope(p, "inventory", level)) return next(forbidden("This token does not have that scope."));

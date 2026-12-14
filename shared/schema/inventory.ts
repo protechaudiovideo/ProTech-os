@@ -92,7 +92,8 @@ export const oauthRefreshTokens = pgTable("oauth_refresh_tokens", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-// App Settings table (singleton)
+// App Settings table (singleton). lock_timeout_seconds, the slack_* and the sms/clicksend_* columns are no
+// longer used (cut list A1/A2/A3/A9, Dec 14 2026); they stay until Ben approves dropping them.
 export const appSettings = pgTable("app_settings", {
   id: integer("id").primaryKey().default(1),
   allowedEmailDomain: text("allowed_email_domain"),
@@ -107,7 +108,9 @@ export const appSettings = pgTable("app_settings", {
   clicksendNumber: text("clicksend_number"),
 });
 
-// SMS Approved Numbers table
+// SMS Approved Numbers, Voice Aliases and SMS Logs: unused since voice search and inventory by text message
+// were removed (cut list A1/A2, Dec 14 2026). The tables stay (the data move still copies them) until Ben
+// approves dropping them.
 export const smsApprovedNumbers = pgTable("sms_approved_numbers", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   phone: text("phone").notNull().unique(),
@@ -115,7 +118,6 @@ export const smsApprovedNumbers = pgTable("sms_approved_numbers", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-// Voice Aliases table (CSV-uploaded name mappings for voice/SMS recognition)
 export const voiceAliases = pgTable("voice_aliases", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   spokenName: text("spoken_name").notNull(),
@@ -123,7 +125,6 @@ export const voiceAliases = pgTable("voice_aliases", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
-// SMS Logs table
 export const smsLogs = pgTable("sms_logs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   messageId: text("message_id").unique(),
@@ -395,21 +396,6 @@ export const updateAppSettingsSchema = createInsertSchema(appSettings).omit({
   id: true,
 }).partial();
 
-export const insertSmsApprovedNumberSchema = createInsertSchema(smsApprovedNumbers).omit({
-  id: true,
-  createdAt: true,
-});
-
-export const insertSmsLogSchema = createInsertSchema(smsLogs).omit({
-  id: true,
-  createdAt: true,
-});
-
-export const insertVoiceAliasSchema = createInsertSchema(voiceAliases).omit({
-  id: true,
-  createdAt: true,
-});
-
 // Auth Schemas
 export const loginSchema = z.object({
   email: z.string().email("Invalid email address"),
@@ -483,12 +469,6 @@ export type AuditLog = typeof auditLogs.$inferSelect;
 export type InsertAuditLog = z.infer<typeof insertAuditLogSchema>;
 export type AppSettings = typeof appSettings.$inferSelect;
 export type UpdateAppSettings = z.infer<typeof updateAppSettingsSchema>;
-export type SmsApprovedNumber = typeof smsApprovedNumbers.$inferSelect;
-export type InsertSmsApprovedNumber = z.infer<typeof insertSmsApprovedNumberSchema>;
-export type SmsLog = typeof smsLogs.$inferSelect;
-export type InsertSmsLog = z.infer<typeof insertSmsLogSchema>;
-export type VoiceAlias = typeof voiceAliases.$inferSelect;
-export type InsertVoiceAlias = z.infer<typeof insertVoiceAliasSchema>;
 
 export type UserRole = "admin" | "technician" | "viewer";
 export type LocationType = "van" | "packout" | "warehouse";
@@ -499,138 +479,6 @@ export type ProjectStatus = "inventory" | "locker" | "van" | "on_site";
 
 // Re-export chat models for AI integration
 // The Replit chat boilerplate tables (models/chat) are not carried over (unused, open question 7).
-
-// Voice Command Types
-export type InventoryVoiceAction = "add" | "remove" | "set" | "status" | "item_create" | "item_delete";
-
-export const parsedVoiceCommandSchema = z.object({
-  action: z.enum(["add", "remove", "set", "status", "item_create", "item_delete"]),
-  quantity: z.number().nullable(),
-  rawItemText: z.string().nullable(),
-  statusChange: z.enum(["filled", "good", "mid", "low", "empty", "ordered"]).nullable().optional(),
-  location: z.string().default("unknown"),
-  folder: z.string().nullable().optional(),
-  category: z.enum(["device", "equipment", "consumable", "wire"]).nullable().optional(),
-  confidence: z.enum(["high", "medium", "low"]),
-  needsClarification: z.boolean(),
-  clarificationReason: z.string().optional(),
-});
-
-export type ParsedVoiceCommand = z.infer<typeof parsedVoiceCommandSchema>;
-
-export const voiceParseRequestSchema = z.object({
-  transcript: z.string().min(1),
-});
-
-export type VoiceParseRequest = z.infer<typeof voiceParseRequestSchema>;
-
-export const voiceParseResponseSchema = z.object({
-  command: parsedVoiceCommandSchema,
-  matchCandidates: z.array(z.object({
-    id: z.string(),
-    label: z.string(),
-    folderId: z.string(),
-    folderName: z.string(),
-    folderSlug: z.string(),
-    locationName: z.string(),
-    locationSlug: z.string(),
-    quantity: z.number(),
-    category: z.enum(["device", "equipment", "consumable", "wire"]),
-    consumableStatus: z.enum(["filled", "good", "mid", "low", "empty", "ordered"]).nullable(),
-    // The voice screen reads this; the Replit schema did not list it.
-    sundryTrackingMode: z.enum(["status", "quantity"]).nullable().optional(),
-  })),
-  transcript: z.string(),
-  normalizedTranscript: z.string().optional(),
-});
-
-export const voiceTranscribeResponseSchema = z.object({
-  transcript: z.string(),
-  normalizedTranscript: z.string(),
-  errorCode: z.enum(["EMPTY_TRANSCRIPT", "FILE_TOO_SMALL", "FORMAT_ERROR", "TRANSCRIPTION_FAILED"]).optional(),
-  debug: z.object({
-    receivedMime: z.string().optional(),
-    receivedSize: z.number().optional(),
-    conversionAttempted: z.boolean().optional(),
-    conversionError: z.string().nullable().optional(),
-    usedFormat: z.string().optional(),
-    sttError: z.string().nullable().optional(),
-  }).optional(),
-});
-
-export type VoiceTranscribeResponse = z.infer<typeof voiceTranscribeResponseSchema>;
-
-export type VoiceParseResponse = z.infer<typeof voiceParseResponseSchema>;
-
-export const voiceConfirmRequestSchema = z.object({
-  command: parsedVoiceCommandSchema,
-  chosenItemId: z.string(),
-  transcript: z.string(),
-});
-
-export type VoiceConfirmRequest = z.infer<typeof voiceConfirmRequestSchema>;
-
-export const voiceConfirmResponseSchema = z.object({
-  success: z.boolean(),
-  item: z.object({
-    id: z.string(),
-    name: z.string(),
-    beforeQuantity: z.number(),
-    afterQuantity: z.number(),
-    beforeStatus: z.string().nullable().optional(),
-    afterStatus: z.string().nullable().optional(),
-  }),
-  auditLogId: z.string(),
-});
-
-export type VoiceConfirmResponse = z.infer<typeof voiceConfirmResponseSchema>;
-
-// Voice Create schemas
-export const voiceCreateRequestSchema = z.object({
-  itemName: z.string().min(1),
-  category: z.enum(["device", "equipment", "consumable", "wire"]),
-  quantity: z.number().min(0).default(0),
-  folderId: z.string(),
-  transcript: z.string(),
-});
-
-export type VoiceCreateRequest = z.infer<typeof voiceCreateRequestSchema>;
-
-export const voiceCreateResponseSchema = z.object({
-  success: z.boolean(),
-  item: z.object({
-    id: z.string(),
-    name: z.string(),
-    folderId: z.string(),
-    folderName: z.string(),
-    folderSlug: z.string(),
-    locationSlug: z.string(),
-    quantity: z.number(),
-  }),
-  auditLogId: z.string(),
-});
-
-export type VoiceCreateResponse = z.infer<typeof voiceCreateResponseSchema>;
-
-// Voice Delete schemas
-export const voiceDeleteRequestSchema = z.object({
-  itemId: z.string(),
-  transcript: z.string(),
-});
-
-export type VoiceDeleteRequest = z.infer<typeof voiceDeleteRequestSchema>;
-
-export const voiceDeleteResponseSchema = z.object({
-  success: z.boolean(),
-  deletedItem: z.object({
-    id: z.string(),
-    name: z.string(),
-    quantity: z.number(),
-  }),
-  auditLogId: z.string(),
-});
-
-export type VoiceDeleteResponse = z.infer<typeof voiceDeleteResponseSchema>;
 
 // External Projects Integration schemas
 export const projectWebhookSchema = z.object({

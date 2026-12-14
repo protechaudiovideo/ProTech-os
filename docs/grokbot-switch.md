@@ -33,7 +33,7 @@ The old name gets the module in front: Projects' `list_projects` becomes `projec
 | --- | --- |
 | Core (new) | `core_whoami`, `core_list_modules` |
 | Projects (72) | `projects_…`: every tool the Projects app's MCP server had. Gavin's routines use these. |
-| Inventory (76) | `inventory_…`: every tool the Inventory app had, including the voice and SMS ones |
+| Inventory (61) | `inventory_…`: every tool the Inventory app had except the user tools, plus `inventory_check_availability`. The voice, product-catalog (alias), SMS and `flush_alerts` tools were removed (cut list A1/A2/A3, Ben, Dec 14 2026). |
 | Timeclock (32) | `timeclock_…`: list/approve/reject requests*, time entries*, users*, leave*, payroll and overtime summaries. Payroll and user tools need an Admin user. |
 | ProTrack (31) | `protrack_…`: packages*, labels*, photos*, `protrack_scan_email`*, tracking refresh* |
 | CRM (new) | `crm_search_customers`, `crm_get_customer`, `crm_list_leads`, `crm_create_lead`*, `crm_move_lead`*, `crm_list_follow_ups`, `crm_add_follow_up`*, `crm_complete_follow_up`*, `crm_add_note`*, `crm_import_timeline`* |
