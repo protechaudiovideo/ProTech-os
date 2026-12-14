@@ -186,7 +186,7 @@ export function ProjectSelector({
             <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-[--radix-popover-trigger-width] p-2" align="start">
+        <PopoverContent className="w-(--radix-popover-trigger-width) p-2" align="start">
           {picker}
         </PopoverContent>
       </Popover>

@@ -52,7 +52,7 @@ const DropdownMenuSubContent = React.forwardRef<
     <DropdownMenuPrimitive.SubContent
       ref={setRef}
       className={cn(
-        'z-50 min-w-[10rem] overflow-hidden p-1 origin-[--radix-dropdown-menu-content-transform-origin]',
+        'z-50 min-w-[10rem] overflow-hidden p-1 origin-(--radix-dropdown-menu-content-transform-origin)',
         menuSurfaceClass,
         on && 'overflow-visible',
         useOverlayLayers().menu,
@@ -83,7 +83,7 @@ const DropdownMenuContent = React.forwardRef<
         ref={setRef}
         sideOffset={sideOffset}
         className={cn(
-          'z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[10rem] overflow-y-auto overflow-x-hidden p-1 origin-[--radix-dropdown-menu-content-transform-origin]',
+          'z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[10rem] overflow-y-auto overflow-x-hidden p-1 origin-(--radix-dropdown-menu-content-transform-origin)',
           menuSurfaceClass,
           on && 'flex flex-col overflow-visible',
           useOverlayLayers().menu,

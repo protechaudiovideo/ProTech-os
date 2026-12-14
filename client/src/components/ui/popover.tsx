@@ -26,7 +26,7 @@ const PopoverContent = React.forwardRef<
         sideOffset={sideOffset}
         className={cn(
           // Design system: the same floating surface as menus and select lists (kit-styles menuSurfaceClass).
-          'z-50 w-72 p-4 text-[14px] origin-[--radix-popover-content-transform-origin]',
+          'z-50 w-72 p-4 text-[14px] origin-(--radix-popover-content-transform-origin)',
           menuSurfaceClass,
           layers.menu,
           className,
