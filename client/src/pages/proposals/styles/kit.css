@@ -185,12 +185,13 @@
   padding-right: 32px;
   text-overflow: ellipsis;
 }
-/* Search fields keep their filled look (D-47), in the kit's size and corners. */
-.fl-root .input-affix > .input {
+/* Search fields (a field with a leading icon) keep their filled look (D-47), in the kit's size and corners. Money
+   fields ("$" before the number) are plain fields. */
+.fl-root .input-affix:has(> svg.affix, > .affix > svg) > .input {
   background-color: hsl(var(--muted));
   border-color: transparent;
 }
-.fl-root .input-affix > .input:focus {
+.fl-root .input-affix:has(> svg.affix, > .affix > svg) > .input:focus {
   background-color: transparent;
   border-color: hsl(var(--ring));
 }
