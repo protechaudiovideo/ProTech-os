@@ -1,7 +1,7 @@
 // The photo viewer (PHO-054, PHO-110..118): a true full-screen, iOS Photos-style viewer. Black, edge to edge, above
 // everything (a modal layer in a portal: the page behind cannot scroll, the phone's bottom bar is covered). Swipe
-// left and right between photos, pinch or double-tap to zoom (and drag while zoomed), swipe down to close, tap to
-// hide the bars. Top: close, the date and position, share and download. Bottom: small icons for Mark up, Tag, Info,
+// left and right between photos, pinch or double-tap to zoom (and drag while zoomed), swipe down to close, swipe up
+// for the details, tap to hide the bars. Top: close, the date and position, share and download. Bottom: small icons for Mark up, Tag, Info,
 // Original (and Compare for a drawing), Delete. Caption, tags (small chips with an add-a-tag chip), when and who,
 // the project, the customer, the map and CompanyCam's comments are in an info sheet that slides up from the bottom
 // (a side panel on wide screens), never a form under the photo.
@@ -93,6 +93,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
             <Stage
               photos={photos} index={index} current={current} showOriginal={showOriginal} onGo={go} onClose={onClose}
               onTap={() => { if (sheet) setSheet(null); else setChrome((c) => !c); }}
+              onSwipeUp={() => { setChrome(true); setSheet('info'); }}
             />
             {comparing && sameShape && <Compare before={current.urls.display} after={current.urls.annotated!} onDone={() => setComparing(false)} />}
 
@@ -163,7 +164,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
 
 interface G {
   pointers: Map<number, { x: number; y: number }>;
-  mode: 'none' | 'pending' | 'x' | 'y' | 'pan' | 'pinch';
+  mode: 'none' | 'pending' | 'x' | 'y' | 'up' | 'pan' | 'pinch';
   startX: number; startY: number; startT: number;
   dx: number; dy: number;
   scale: number; tx: number; ty: number;
@@ -173,8 +174,8 @@ interface G {
   moved: boolean;
 }
 
-function Stage({ photos, index, current, showOriginal, onGo, onClose, onTap }: {
-  photos: PhotoView[]; index: number; current: PhotoView; showOriginal: boolean; onGo: (d: number) => void; onClose: () => void; onTap: () => void;
+function Stage({ photos, index, current, showOriginal, onGo, onClose, onTap, onSwipeUp }: {
+  photos: PhotoView[]; index: number; current: PhotoView; showOriginal: boolean; onGo: (d: number) => void; onClose: () => void; onTap: () => void; onSwipeUp: () => void;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -182,8 +183,8 @@ function Stage({ photos, index, current, showOriginal, onGo, onClose, onTap }: {
   const shade = useRef<HTMLDivElement>(null);
   const [zoomed, setZoomed] = useState(false);
   const g = useRef<G>({ pointers: new Map(), mode: 'none', startX: 0, startY: 0, startT: 0, dx: 0, dy: 0, scale: 1, tx: 0, ty: 0, lastTap: null, tapTimer: null, moved: false });
-  const cb = useRef({ onGo, onClose, onTap });
-  cb.current = { onGo, onClose, onTap };
+  const cb = useRef({ onGo, onClose, onTap, onSwipeUp });
+  cb.current = { onGo, onClose, onTap, onSwipeUp };
   const hasPrev = index > 0;
   const hasNext = index < photos.length - 1;
   const edges = useRef({ hasPrev, hasNext });
@@ -286,7 +287,8 @@ function Stage({ photos, index, current, showOriginal, onGo, onClose, onTap }: {
       paint(false);
       return;
     }
-    if (s.mode === 'pending' && s.moved) s.mode = Math.abs(dx) > Math.abs(dy) ? 'x' : dy > 0 ? 'y' : 'none';
+    if (s.mode === 'pending' && s.moved) s.mode = Math.abs(dx) > Math.abs(dy) ? 'x' : dy > 0 ? 'y' : 'up';
+    if (s.mode === 'up') { s.dy = dy; return; }
     if (s.mode === 'x') {
       // Rubber band at the first and last photo.
       const blocked = (dx > 0 && !edges.current.hasPrev) || (dx < 0 && !edges.current.hasNext);
@@ -322,6 +324,12 @@ function Stage({ photos, index, current, showOriginal, onGo, onClose, onTap }: {
         paint(true);
         window.setTimeout(() => cb.current.onGo(dir), 240);
       } else { s.dx = 0; paint(true); }
+      return;
+    }
+    if (mode === 'up') {
+      // Swipe up shows the details, as in Photos.
+      if (s.dy < -50) cb.current.onSwipeUp();
+      s.dy = 0;
       return;
     }
     if (mode === 'y') {

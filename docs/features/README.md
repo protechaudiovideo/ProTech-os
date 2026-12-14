@@ -34,13 +34,13 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Payments and invoicing: invoices issued by ProTech OS, card and ACH through Stripe, the payments ledger, progress invoicing | [payments.md](payments.md) | PAY | 46 | – | 0 |
 | Client portal: send, accept, sign and pay proposals and change orders | [client-portal.md](client-portal.md) | CLP | 36 | – | 0 |
 | Accounting: QuickBooks Online sync (Ben, Dec 13) | [accounting.md](accounting.md) | ACC | 45 | – | 3 |
-| Photos: CompanyCam-lite, take, mark up, caption, tag and organize job photos (Ben, Dec 13) | [photos.md](photos.md) | PHO | 36 | 2 | 0 |
+| Photos: CompanyCam-lite, take, mark up, caption, tag and organize job photos (Ben, Dec 13) | [photos.md](photos.md) | PHO | 53 | 2 | 0 |
 | CompanyCam move: every CompanyCam photo into ProTech OS (Ben, Dec 13) | [companycam-move.md](companycam-move.md) | CCM | 47 | 1 | 0 |
 | Files: company folders and a folder for every customer and job (Ben, Dec 13) | [files.md](files.md) | FIL | 29 | 2 | 0 |
 | Parking tickets: photograph, read with Claude, Ben approves, Penny (GrokBot) pays on the PPA site (Ben, Dec 13) | [parking-tickets.md](parking-tickets.md) | PKT | 49 | 6 | 0 |
 | ProTech Layout: floor-plan design plans tied to jobs (D-49; 37 built in ProTech OS, 7 roadmap) | [layout.md](layout.md) | LAY | 44 | – | 0 |
 | Onboarding: Launchpad's technician training paths, practical sign-offs and readiness (D-49) | [onboarding.md](onboarding.md) | ONB | 37 | – | 0 |
-| **Total** | | | **1,825** | | **125** |
+| **Total** | | | **1,842** | | **125** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.
 

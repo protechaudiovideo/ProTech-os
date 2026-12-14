@@ -146,8 +146,10 @@ test('the on-the-go screens fit a phone: no sideways scroll, nothing off the edg
   await check(page, '/sign', title(page));
   await check(page, '/sign/documents', title(page));
   await check(page, '/service', title(page));
-  // Photos (docs/features/photos.md): the Photos page and a job's Photos tab.
+  // Photos (docs/features/photos.md): the projects home, a project's page, All photos and a job's Photos tab.
   await check(page, '/photos', title(page, 'Photos'));
+  await check(page, `/photos/job-${job.id}`, async () => { await expect(page.getByTestId('photo-project-page')).toBeVisible(); });
+  await check(page, '/photos/all', title(page, 'Photos'));
   await check(page, `/projects/${job.id}?tab=photos`, async () => { await expect(page.getByTestId('tab-content-photos')).toBeVisible(); });
   // Parking tickets (docs/features/parking-tickets.md): the capture page and the list.
   await check(page, '/parking-tickets/new', title(page, 'Parking ticket'));

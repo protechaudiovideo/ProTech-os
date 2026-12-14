@@ -108,17 +108,17 @@ function AllPhotos() {
             {access.admin && (
               <button
                 onClick={() => setF((x) => ({ ...x, deleted: !x.deleted }))} aria-pressed={f.deleted}
-                className={cn('h-7 rounded-full px-3 text-[13px] font-medium', f.deleted ? 'bg-destructive text-destructive-foreground' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
+                className={cn('h-8 rounded-full px-3 text-[13px] font-medium', f.deleted ? 'bg-destructive text-destructive-foreground' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
                 data-testid="toggle-deleted-photos"
               >
                 Deleted photos
               </button>
             )}
-            {any && <button className="h-7 rounded-full px-3 text-[13px] font-medium text-brand hover:bg-brand-soft" onClick={() => { setQ(''); setF(EMPTY); }} data-testid="button-clear-photo-filters">Clear filters</button>}
+            {any && <button className="h-8 rounded-full px-3 text-[13px] font-medium text-brand hover:bg-brand-soft" onClick={() => { setQ(''); setF(EMPTY); }} data-testid="button-clear-photo-filters">Clear filters</button>}
           </div>
         )}
       </div>
-      <PhotoTimeline params={params} showJob emptyText={any ? 'No photos match these filters.' : 'No photos yet. Take photos from a job, a customer, or with "Take photos" above.'} />
+      <PhotoTimeline bleed params={params} showJob emptyText={any ? 'No photos match these filters.' : 'No photos yet. Take photos from a job, a customer, or with "Take photos" above.'} />
     </>
   );
 }

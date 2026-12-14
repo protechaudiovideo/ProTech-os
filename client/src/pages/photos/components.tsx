@@ -32,8 +32,10 @@ export { PhotoViewer } from './viewer';
  * more loading as you scroll. Select several (or a day) to download as a zip, move to another job or delete.
  * `showJob` puts the project's name on each tile (the All photos view, where photos of many projects mix).
  */
-export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'photo-timeline', toolbar }: {
+export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'photo-timeline', toolbar, bleed = false }: {
   params: Record<string, string | undefined>; emptyText: string; showJob?: boolean; testId?: string; toolbar?: React.ReactNode;
+  /** Phones: the grid runs edge to edge (the page's 16px gutter is pulled back). Only where the page has that gutter. */
+  bleed?: boolean;
 }) {
   const q = usePhotoList(params);
   const qc = useQueryClient();
@@ -73,7 +75,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
     try { for (const id of ids) await del(`/api/photos/${id}`); toast({ title: `${ids.length} photo(s) deleted` }); setSelected(new Set()); setSelecting(false); await invalidatePhotos(qc); } catch (err) { toast({ title: 'Not deleted', description: errText(err), variant: 'destructive' }); }
   };
 
-  if (q.isLoading) return <GridSkeleton />;
+  if (q.isLoading) return <GridSkeleton bleed={bleed} />;
   if (q.error) return <p className="rounded-xl bg-surface px-4 py-8 text-center text-small text-ink-muted shadow-card">{errText(q.error)}</p>;
   return (
     <div data-testid={testId}>
@@ -83,7 +85,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
           {toolbar}
           {photos.length > 0 && (
             <button
-              className={cn('h-7 rounded-full px-3 text-[13px] font-semibold', selecting ? 'bg-brand text-white' : 'bg-surface-sunk text-brand')}
+              className={cn('h-8 rounded-full px-3 text-[13px] font-semibold', selecting ? 'bg-brand text-white' : 'bg-surface-sunk text-brand')}
               onClick={() => { setSelecting((s) => !s); setSelected(new Set()); }} data-testid="button-select-photos"
             >
               {selecting ? 'Done' : 'Select'}
@@ -103,7 +105,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
                 </button>
               )}
             </div>
-            <div className="-mx-4 grid grid-cols-3 gap-[2px] sm:mx-0 sm:grid-cols-4 sm:gap-1 md:grid-cols-6 lg:grid-cols-8">
+            <div className={cn('grid grid-cols-3 gap-[2px] sm:mx-0 sm:grid-cols-4 sm:gap-1 md:grid-cols-6 lg:grid-cols-8', bleed && '-mx-4')}>
               {g.items.map(({ p, index }) => (
                 <PhotoTile key={p.id} p={p} showJob={showJob} selecting={selecting} selected={selected.has(p.id)} onClick={() => (selecting ? toggle(p.id) : setOpen(index))} />
               ))}
@@ -116,7 +118,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
         <div className="mt-3 text-center"><Button variant="ghost" size="sm" className="text-brand" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage} data-testid="button-more-photos">{q.isFetchingNextPage ? 'Loading…' : `Load more (${total - photos.length})`}</Button></div>
       )}
       {selecting && (
-        <div className="sticky z-20 -mx-4 mt-3 flex items-center gap-1 border-t border-line bg-background/90 px-4 py-2 backdrop-blur sm:mx-0 sm:px-0" style={{ bottom: 'var(--shell-bottom-bar)', paddingBottom: 'max(0.5rem, var(--shell-bottom-safe))' }} data-testid="bar-photo-selection">
+        <div className={cn('sticky z-20 mt-3 flex items-center gap-1 border-t border-line bg-background/90 py-2 backdrop-blur', bleed && '-mx-4 px-4 sm:mx-0 sm:px-0')} style={{ bottom: 'var(--shell-bottom-bar)', paddingBottom: 'max(0.5rem, var(--shell-bottom-safe))' }} data-testid="bar-photo-selection">
           <span className="mr-auto text-[14px] font-semibold" data-testid="text-selected-count">{ids.length} selected</span>
           <Button variant="ghost" size="sm" className="text-brand" asChild disabled={!ids.length}>
             <a href={ids.length ? `/api/photos/zip?ids=${ids.join(',')}` : undefined} download aria-disabled={!ids.length} data-testid="button-download-zip"><Download /> Zip</a>
@@ -152,11 +154,11 @@ function PhotoTile({ p, showJob, selecting, selected, onClick }: { p: PhotoView;
   );
 }
 
-export function GridSkeleton({ count = 12 }: { count?: number }) {
+export function GridSkeleton({ count = 12, bleed = false }: { count?: number; bleed?: boolean }) {
   return (
     <div aria-busy="true" aria-label="Loading photos" data-testid="photos-loading">
       <div className="mb-2 h-4 w-24 animate-pulse rounded bg-surface-sunk" />
-      <div className="-mx-4 grid grid-cols-3 gap-[2px] sm:mx-0 sm:grid-cols-4 sm:gap-1 md:grid-cols-6 lg:grid-cols-8">
+      <div className={cn('grid grid-cols-3 gap-[2px] sm:mx-0 sm:grid-cols-4 sm:gap-1 md:grid-cols-6 lg:grid-cols-8', bleed && '-mx-4')}>
         {Array.from({ length: count }, (_, i) => <div key={i} className="aspect-square animate-pulse bg-surface-sunk sm:rounded-[3px]" />)}
       </div>
     </div>

@@ -59,7 +59,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
             className="h-9 w-full rounded-xl bg-surface-sunk pl-8 pr-8 text-base text-ink outline-none placeholder:text-ink-muted focus:ring-2 focus:ring-brand/40 md:text-[14px]"
             aria-label="Search projects" data-testid="input-project-search"
           />
-          {text && <button className="absolute right-1.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:text-ink" onClick={() => setText('')} aria-label="Clear search" data-testid="button-clear-project-search"><X className="size-3.5" /></button>}
+          {text && <button className="absolute right-0.5 top-1/2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-muted hover:text-ink" onClick={() => setText('')} aria-label="Clear search" data-testid="button-clear-project-search"><X className="size-3.5" /></button>}
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -79,7 +79,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
         {SCOPES.map((s) => (
           <button
             key={s.value} onClick={() => setScope(s.value)} aria-pressed={scope === s.value}
-            className={cn('h-7 shrink-0 rounded-full px-3 text-[13px] font-medium', scope === s.value ? 'bg-ink text-surface' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
+            className={cn('h-8 shrink-0 rounded-full px-3 text-[13px] font-medium', scope === s.value ? 'bg-ink text-surface' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
             data-testid={`filter-scope-${s.value}`}
           >
             {s.label}{s.value === 'nojob' && first?.totals.noJob ? <span className="ml-1 opacity-70">{first.totals.noJob}</span> : null}
@@ -215,6 +215,7 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
         </div>
       )}
       <PhotoTimeline
+        bleed
         params={{ ...scope, tag: album || undefined }}
         emptyText={target && access.take ? 'No photos yet. Take the first one with the camera.' : 'No photos here.'}
       />
@@ -226,7 +227,7 @@ function AlbumChip({ on, onClick, label, count, testId }: { on: boolean; onClick
   return (
     <button
       onClick={onClick} aria-pressed={on} data-testid={testId}
-      className={cn('inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-medium', on ? 'bg-ink text-surface' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
+      className={cn('inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-medium', on ? 'bg-ink text-surface' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
     >
       {on && label !== 'All' ? <Check className="size-3.5" /> : null}{label}<span className="tabular-nums opacity-70">{count}</span>
     </button>

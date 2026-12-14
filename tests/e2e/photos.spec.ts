@@ -1,7 +1,9 @@
 // Photos in the browser (docs/features/photos.md, PHO-xxx): a technician takes photos on a job (file input with a
-// test JPEG carrying EXIF time and GPS), captions and tags one, marks it up with a few strokes and saves; the
-// customer's Photos tab with its job filter; the Photos page with filters, selection and the zip link; the global
-// "Take photos" picker. Runs on desktop and phone (same database, one after the other).
+// test JPEG carrying EXIF time and GPS), opens one in the full-screen viewer (swipe, info sheet, caption, tag chips),
+// marks it up with a few strokes, then crops and turns it, and saves; swipe down closes the viewer. The customer's
+// Photos tab with its job filter; the Photos home organised by project (search, scope, a project's page with its
+// tag albums); All photos with filters, selection and the zip link; the global "Take photos" picker. Runs on desktop
+// and phone (same database, one after the other).
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { PASSWORD } from './users';
@@ -28,6 +30,17 @@ async function theater(page: Page) {
 async function noSideScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+}
+
+/** Drags across the viewer's stage (a swipe; the mouse drives the same pointer events as a finger). */
+async function swipe(page: Page, dx: number, dy: number) {
+  const box = (await page.getByTestId('photo-viewer-stage').boundingBox())!;
+  const x = box.x + box.width / 2; const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 5 });
+  await page.mouse.move(x + dx, y + dy, { steps: 5 });
+  await page.mouse.up();
 }
 
 /** A phone-sized JPEG (3000 × 2000) with the EXIF time and GPS a phone camera writes. */
@@ -67,26 +80,55 @@ test('a technician takes photos on a job, captions and tags one, and marks it up
   expect(thumb.headers()['content-type']).toBe('image/jpeg');
   expect((await thumb.body()).length).toBeLessThan(80_000);
 
-  // Open it full screen: caption and tag inline, the map link from GPS.
+  // Open it full screen: a black viewer over everything, the page behind cannot scroll.
   await page.getByTestId(`photo-tile-${newest.id}`).click();
   const viewer = page.getByTestId('photo-viewer');
   await expect(viewer).toBeVisible();
-  await expect(viewer.getByTestId('link-photo-map')).toHaveAttribute('href', /40\.04/);
-  await viewer.getByTestId('input-photo-caption').fill(caption);
-  await viewer.getByTestId('input-photo-caption').press('Enter');
+  const vbox = (await viewer.boundingBox())!;
+  expect(vbox.height).toBeGreaterThanOrEqual(page.viewportSize()!.height - 1);
+  expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
+  // The info sheet: caption, tags as small chips with an add-a-tag chip, the map link from GPS.
+  await viewer.getByTestId('button-photo-info').click();
+  const sheet = viewer.getByTestId('photo-details');
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByTestId('link-photo-map')).toHaveAttribute('href', /40\.04/);
+  await sheet.getByTestId('input-photo-caption').fill(caption);
+  await sheet.getByTestId('input-photo-caption').press('Enter');
   await expect(page.getByText('Caption saved').first()).toBeVisible();
-  await viewer.getByTestId('input-photo-tag').fill('Rough-in');
-  await viewer.getByTestId('button-add-tag').click();
-  await expect(viewer.getByTestId('tag-rough-in')).toBeVisible();
+  await sheet.getByTestId('input-photo-tag').fill('Rough-in');
+  await sheet.getByTestId('button-add-tag').click();
+  const chip = sheet.getByTestId('tag-rough-in');
+  await expect(chip).toBeVisible();
+  expect((await chip.boundingBox())!.height).toBeLessThanOrEqual(32); // a small chip, not a big box
+  await sheet.getByTestId('input-photo-tag').fill('wall');
+  await sheet.getByTestId('input-photo-tag').press('Enter');
+  await expect(sheet.getByTestId('tag-wall')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Remove tag wall' }).click();
+  await expect(sheet.getByTestId('tag-wall')).toHaveCount(0);
+  await viewer.getByTestId('button-close-info').click();
+  await expect(sheet).toHaveCount(0);
+  await expect(viewer.getByTestId('text-viewer-caption')).toHaveText(caption);
 
-  // Swipe or arrow to the next photo and back.
+  // Swipe to the next photo and back (arrow keys too on a keyboard).
   const position = viewer.getByTestId('text-viewer-position');
-  const at = await position.textContent();
-  const [first, second] = (await viewer.getByTestId('button-next-photo').isEnabled()) ? ['button-next-photo', 'button-prev-photo'] : ['button-prev-photo', 'button-next-photo'];
-  await viewer.getByTestId(first).click();
-  await expect(position).not.toHaveText(at!);
-  await viewer.getByTestId(second).click();
-  await expect(position).toHaveText(at!);
+  const at = (await position.textContent())!;
+  const [i, n] = at.split(' of ').map(Number) as [number, number];
+  expect(n).toBeGreaterThanOrEqual(2);
+  const towardOther = i < n ? -220 : 220;
+  await swipe(page, towardOther, 0);
+  await expect(position).not.toHaveText(at);
+  await swipe(page, -towardOther, 0);
+  await expect(position).toHaveText(at);
+  await page.keyboard.press(i < n ? 'ArrowRight' : 'ArrowLeft');
+  await expect(position).not.toHaveText(at);
+  await page.keyboard.press(i < n ? 'ArrowLeft' : 'ArrowRight');
+  await expect(position).toHaveText(at);
+  // Double-tap zooms in, again zooms out.
+  const stage = viewer.getByTestId('photo-viewer-stage');
+  await stage.dblclick({ position: { x: 150, y: 300 } });
+  await expect(stage).toHaveAttribute('data-zoomed', 'true');
+  await stage.dblclick({ position: { x: 150, y: 300 } });
+  await expect(stage).not.toHaveAttribute('data-zoomed', 'true');
 
   // Mark up: a pen stroke, an arrow and a box in red, then save.
   await viewer.getByTestId('button-markup').click();
@@ -118,13 +160,41 @@ test('a technician takes photos on a job, captions and tags one, and marks it up
   await viewer.getByTestId('button-show-original').click();
   await expect(viewer.getByTestId('img-photo-full')).toHaveAttribute('data-variant', 'display');
   await noSideScroll(page);
-  await viewer.getByTestId('button-close-viewer').click();
-  await expect(page.getByTestId(`photo-tile-${newest.id}`)).toContainText(caption);
-
-  // The original is untouched; the drawing is kept as shapes to edit again.
-  const detail = await (await page.request.get(`/api/photos/${newest.id}`)).json();
+  // The drawing is kept as shapes to edit again.
+  let detail = await (await page.request.get(`/api/photos/${newest.id}`)).json();
   expect(detail.markup.shapes.map((s: { t: string }) => s.t)).toEqual(['pen', 'arrow', 'rect']);
   expect(detail.hasMarkup).toBe(true);
+  // Before and after, side by side under a handle.
+  await viewer.getByTestId('button-show-original').click(); // back to the marked-up copy
+  await viewer.getByTestId('button-compare').click();
+  await expect(viewer.getByTestId('photo-compare')).toBeVisible();
+  await viewer.getByTestId('button-compare-done').click();
+
+  // Crop and turn: a quarter turn to the left, the box pulled in from a corner; the shapes move with the photo.
+  await viewer.getByTestId('button-markup').click();
+  await expect(canvas).toHaveAttribute('data-shapes', '3');
+  await editor.getByTestId('tool-crop').click();
+  await editor.getByTestId('button-rotate').click();
+  const handle = (await editor.getByTestId('crop-handle-se').boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x - 40, handle.y - 60, { steps: 6 });
+  await page.mouse.up();
+  await editor.getByTestId('button-crop-done').click();
+  await expect(editor.getByTestId('markup-stage')).toHaveAttribute('data-rotate', '270');
+  await expect(editor.getByTestId('markup-stage')).toHaveAttribute('data-cropped', 'true');
+  await editor.getByTestId('button-markup-save').click();
+  await expect(editor).toHaveCount(0);
+  detail = await (await page.request.get(`/api/photos/${newest.id}`)).json();
+  expect(detail.markup).toMatchObject({ v: 2, rotate: 270 });
+  expect(detail.markup.crop.w).toBeLessThan(1);
+  expect(detail.markup.shapes).toHaveLength(3);
+
+  // Swipe down closes the viewer; the tile carries the caption.
+  await swipe(page, 0, 260);
+  await expect(viewer).toHaveCount(0);
+  await expect(page.getByTestId(`photo-tile-${newest.id}`)).toHaveAttribute('title', caption);
+
   const original = await page.request.get(detail.urls.original);
   expect((await original.body()).length).toBeGreaterThan(10_000);
   // No prices anywhere in Photos.
@@ -152,8 +222,42 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('filter-job-none')).toBeVisible({ timeout: 30_000 });
 
-  // The Photos page: filter by tag and by person, search captions, select and download a zip.
+  // The Photos home is organised by project, newest activity first: the job, and the customer's photos on no job.
   await page.goto('/photos');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Photos');
+  const phone = (info.project.use as { isMobile?: boolean }).isMobile;
+  const row = (key: string) => page.getByTestId(phone ? `project-${key}` : `project-card-${key}`);
+  await expect(row(`job-${job.id}`)).toBeVisible();
+  await expect(row(`job-${job.id}`)).toContainText('Theater');
+  await expect(row(`job-${job.id}`)).toContainText(/\d+ photos/);
+  await expect(row(`job-${job.id}`).locator('img')).toHaveAttribute('src', /\/api\/photos\/.+\/image\/thumb/);
+  await page.getByTestId('filter-scope-nojob').click();
+  await expect(row(`customer-${job.customerId}`)).toBeVisible();
+  await expect(row(`job-${job.id}`)).toHaveCount(0);
+  await page.getByTestId('filter-scope-all').click();
+  await page.getByTestId('input-project-search').fill('Beach Ave');
+  await expect(row(`job-${job.id}`)).toBeVisible();
+  await page.getByTestId('input-project-search').fill('no such project anywhere');
+  await expect(page.getByTestId('text-no-projects')).toBeVisible();
+  await page.getByTestId('button-clear-project-search').click();
+  await page.getByTestId('button-project-sort').click();
+  await page.getByTestId('sort-name').click();
+  await row(`job-${job.id}`).click();
+  // The project's page: name, customer and address, its photos by day, its tags as albums.
+  await expect(page.getByTestId('text-project-name')).toHaveText('Theater');
+  await expect(page.getByTestId('photo-project-page')).toContainText('4 Beach Ave'); // the site, not the billing address
+  await expect(page.locator('[data-testid^="photo-day-"]').first()).toBeVisible();
+  const all = Number((await page.getByTestId('text-photo-count').textContent())!.split(' ')[0]);
+  await page.getByTestId('album-rough-in').click();
+  await expect(page.getByTestId('text-photo-count')).not.toHaveText(`${all} photos`);
+  await page.getByTestId('album-all').click();
+  await expect(page.getByTestId('text-photo-count')).toHaveText(`${all} photos`);
+  await noSideScroll(page);
+  await page.getByTestId('link-back-projects').click();
+  await expect(page.getByTestId('photo-projects')).toBeVisible();
+
+  // All photos: filter by tag and by person, search captions, select and download a zip.
+  await page.goto('/photos/all');
   await expect(page.getByTestId('text-page-title')).toHaveText('Photos');
   // Phones fold the filters behind a "Filters" button.
   if (await page.getByTestId('button-photo-filters').isVisible()) await page.getByTestId('button-photo-filters').click();
@@ -209,7 +313,7 @@ test('technicians cannot delete; an admin deletes and restores a photo', async (
   await page.getByTestId('button-delete-photo').click();
   await expect(page.getByTestId('photo-viewer')).toHaveCount(0);
   await expect(page.getByTestId('text-photo-count')).toHaveText(`${count - 1} photo${count - 1 === 1 ? '' : 's'}`);
-  await page.goto('/photos');
+  await page.goto('/photos/all');
   await page.getByTestId('toggle-deleted-photos').click();
   await page.locator('[data-testid^="photo-tile-"]').first().click();
   await page.getByTestId('button-restore-photo').click();
