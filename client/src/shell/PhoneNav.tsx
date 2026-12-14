@@ -111,7 +111,7 @@ export function BarItemBody({ on, icon: Icon, label, count, countTestId }: { on:
           )}
         </span>
       )}
-      <span className={cn('relative z-20 max-w-full truncate', Icon ? 'text-[11px] font-medium leading-[14px]' : 'text-xs font-semibold leading-4')}>{label}</span>
+      <span data-bar-label="" className={cn('relative z-20 max-w-full truncate', Icon ? 'text-[11px] font-medium leading-[14px]' : 'text-xs font-semibold leading-4')}>{label}</span>
     </>
   );
 }

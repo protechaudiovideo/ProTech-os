@@ -7,7 +7,7 @@
 //    admin) go in a menu at the end of the row (the bar's More) instead of being top-level tabs.
 //  - PageHeader (components/ds/page-header.tsx, re-exported here) is the page's only title: no brand bars, welcome
 //    heroes or eyebrows above it.
-import { type ComponentType, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ComponentType, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
@@ -277,8 +277,24 @@ function AppBar({ tabs, more, moreLabel, moreAriaLabel, moreTestId, label, locat
 }) {
   const moreText = moreLabel ?? 'More';
   const withIcon = tabs.some((t) => t.icon);
-  // As many sections as fit with their whole label (five places at most); the rest go behind More.
-  const places = barPlaces(tabs.map((t) => t.label), moreText, more.length > 0, withIcon, BAR_SLOTS);
+  // As many sections as fit with their whole label (five places at most); the rest go behind More. The estimate from
+  // the measured labels is checked against the bar as drawn: while a label is still cut short, one place fewer.
+  const labels = tabs.map((t) => t.label);
+  const key = `${labels.join('|')}|${more.length > 0}`;
+  const [cap, setCap] = useState({ key, max: BAR_SLOTS });
+  const max = cap.key === key ? cap.max : BAR_SLOTS;
+  const places = barPlaces(labels, moreText, more.length > 0, withIcon, max);
+  const row = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const cut = [...(row.current?.querySelectorAll<HTMLElement>('[data-bar-label]') ?? [])].some((el) => el.scrollWidth > el.clientWidth + 1);
+    const shownPlaces = places + (places < tabs.length || more.length > 0 ? 1 : 0);
+    if (cut && shownPlaces > 3) setCap({ key, max: shownPlaces - 1 });
+  });
+  useEffect(() => {
+    const reset = () => setCap({ key, max: BAR_SLOTS });
+    window.addEventListener('resize', reset);
+    return () => window.removeEventListener('resize', reset);
+  }, [key]);
   const inPill = tabs.slice(0, places);
   const overflow = tabs.slice(places);
   const menu = [...(overflow.length ? [{ items: overflow }] : []), ...groupTabs(more)];
@@ -287,7 +303,7 @@ function AppBar({ tabs, more, moreLabel, moreAriaLabel, moreTestId, label, locat
   const value = current ? current.href : menuActive ? '(more)' : null;
   const MoreIcon = /settings/i.test(moreText) ? Settings : MoreHorizontal;
   return (
-    <div className={cn('flex min-w-0 flex-1 items-center gap-2', morph && 'nav-morph')} data-app-bar={label}>
+    <div ref={row} className={cn('flex min-w-0 flex-1 items-center gap-2', morph && 'nav-morph')} data-app-bar={label}>
       <HomeButton />
       <BarGlass className="min-w-0 flex-1 p-[3px]">
         <BarStrip value={value} label={label}>
