@@ -570,7 +570,7 @@
 .fl-root .toasts {
   position: fixed;
   right: 16px;
-  bottom: 16px;
+  bottom: calc(16px + var(--shell-bottom-inset, 0px));
   z-index: 400;
   display: flex;
   flex-direction: column;

@@ -1612,7 +1612,7 @@ function ProjectDetailContent({ id }: { id: string }) {
 
       {/* Floating mobile search - hidden while editing, viewing, or creating an item */}
       {!isEditMode && !selectedItemId && !isCreatingItem && createPortal(
-        <div className="fixed bottom-[calc(1.875rem+env(safe-area-inset-bottom))] left-4 right-24 z-[9998] md:hidden">
+        <div className="fixed bottom-[calc(1.875rem+var(--shell-bottom-inset))] left-4 right-24 z-[9998] md:hidden">
           <div className="relative">
             <Search
               className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-zinc-300"
@@ -1633,7 +1633,7 @@ function ProjectDetailContent({ id }: { id: string }) {
       {/* Floating Edit Mode Button - Room / System view only */}
       {itemView === "system" && !isEditMode && !selectedItemId && !isCreatingItem && createPortal(
         <button
-          className="fixed bottom-[calc(1.875rem+env(safe-area-inset-bottom))] right-6 z-[9999] flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-[#1b1b1f]/85 text-zinc-200 shadow-[0_10px_30px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.38)] backdrop-blur-2xl backdrop-saturate-150 transition-all hover:bg-[#242429]/90 animate-in fade-in zoom-in-75 duration-200 active:scale-90"
+          className="fixed bottom-[calc(1.875rem+var(--shell-bottom-inset))] right-6 z-[9999] flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-[#1b1b1f]/85 text-zinc-200 shadow-[0_10px_30px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.38)] backdrop-blur-2xl backdrop-saturate-150 transition-all hover:bg-[#242429]/90 animate-in fade-in zoom-in-75 duration-200 active:scale-90"
           onClick={() => setIsEditMode(true)}
           data-testid="button-toggle-edit-mode"
         >

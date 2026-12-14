@@ -717,7 +717,7 @@ export default function Manuals() {
 
       {createPortal(
         <button
-          className={`fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-6 z-[9999] h-14 w-14 rounded-full shadow-lg flex items-center justify-center transition-all animate-in fade-in zoom-in-75 duration-200 active:scale-90 ${
+          className={`fixed bottom-[calc(1.5rem+var(--shell-bottom-inset))] right-6 z-[9999] h-14 w-14 rounded-full shadow-lg flex items-center justify-center transition-all animate-in fade-in zoom-in-75 duration-200 active:scale-90 ${
             isEditMode
               ? "bg-green-600 text-white hover:bg-green-700"
               : "bg-primary text-primary-foreground hover:bg-primary/90"

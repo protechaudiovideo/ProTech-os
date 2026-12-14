@@ -16,6 +16,7 @@ import { DToolsMovePage } from '@/pages/admin/dtools-move';
 import { CompanyCamMovePage } from '@/pages/admin/companycam-move';
 import { IntegrationsPage } from '@/pages/admin/integrations';
 import { MyDayPage } from '@/pages/my-day';
+import { MorePage } from '@/pages/more';
 import { JobSettingsPage } from '@/pages/job-settings';
 import { CustomerLinkPage } from '@/pages/customer-link';
 import { CustomerDetailPage, CustomersPage } from '@/pages/crm/customers';
@@ -70,6 +71,8 @@ const PhotosPage = lazy(() => import('@/pages/photos/PhotosPage').then((m) => ({
 const DriveApp = lazy(() => import('@/pages/drive/DriveApp'));
 // Parking tickets (docs/features/parking-tickets.md): photograph, read with Claude, Ben approves, Penny pays.
 const ParkingApp = lazy(() => import('@/pages/parking/ParkingApp'));
+// The design-system showcase (D-45): every components/ds component in its states, for Ben and the module rebuilds.
+const DesignPage = lazy(() => import('@/pages/design').then((m) => ({ default: m.DesignPage })));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
 const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
@@ -212,6 +215,9 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/inbox/answered"><InboxPage settled /></Route>}
         <Route path="/notifications" component={NotificationsPage} />
         <Route path="/account" component={AccountPage} />
+        {/* Phones: the tab bar's More (everything this person can open), and the design-system showcase. */}
+        <Route path="/more" component={MorePage} />
+        <Route path="/design"><Suspense fallback={loadingProposals}><DesignPage /></Suspense></Route>
         {user.isAdmin && <Route path="/admin/users" component={UsersPage} />}
         {user.isAdmin && <Route path="/admin/roles" component={RolesPage} />}
         {user.isAdmin && <Route path="/admin/tokens" component={TokensPage} />}
