@@ -50,7 +50,7 @@ function Payments() {
       ]} />
       <div data-testid="payment-filters">
         <div className="mb-2"><Label htmlFor="pf-q" className="sr-only">Customer, job or invoice</Label>
-          <Input id="pf-q" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Search" title="Customer, job or invoice" className="h-9 sm:max-w-xs" data-testid="input-payment-search" /></div>
+          <Input id="pf-q" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Customer, job or invoice" title="Customer, job or invoice" className="h-9 sm:max-w-xs" data-testid="input-payment-search" /></div>
         <FilterBar>
           <label htmlFor="pf-from" className={pill}><span className="text-ink-muted">From</span><input id="pf-from" type="date" className={pillControl} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
           <label htmlFor="pf-to" className={pill}><span className="text-ink-muted">To</span><input id="pf-to" type="date" className={pillControl} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
