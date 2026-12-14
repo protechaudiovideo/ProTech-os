@@ -328,3 +328,8 @@
 .fl-root .toast.error .toast-actions > button:not([aria-label]) {
   background: hsl(0 0% 100% / 0.18);
 }
+
+/* The line editor's name field reads as a field in the app, as before (quote.css draws it borderless until hover). */
+.fl-root.fl-in-shell .le-name-input {
+  border-color: hsl(var(--control-border));
+}
