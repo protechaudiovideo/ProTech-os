@@ -418,4 +418,10 @@
   .fl-root .qe-head-actions .qe-savestate {
     display: none;
   }
+  /* A locked proposal has only the "…" menu here: it stays in the title row, at the top right, instead of taking a
+     row of its own under the title. */
+  .fl-root .qe-head:not(:has(> .qe-head-actions > :is(button:not([aria-haspopup]), a))) {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
 }

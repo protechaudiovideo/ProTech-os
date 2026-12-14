@@ -31,55 +31,6 @@
   gap: 6px;
 }
 
-/* ---------- Buttons: small (14px labels, 32px; 34px on touch) ---------- */
-.fl-root.fl-in-shell .btn {
-  min-height: 32px;
-  padding: 0 12px;
-  gap: 6px;
-  border-radius: 10px;
-  font-size: 14px;
-}
-.fl-root.fl-in-shell .btn svg {
-  width: 15px;
-  height: 15px;
-}
-.fl-root.fl-in-shell .btn-s {
-  min-height: 28px;
-  padding: 0 10px;
-  font-size: 13px;
-}
-.fl-root.fl-in-shell .btn-s svg {
-  width: 14px;
-  height: 14px;
-}
-.fl-root.fl-in-shell .btn-icon {
-  width: 32px;
-  padding: 0;
-}
-
-/* ---------- Inputs: filled search fields, quiet selects ---------- */
-.fl-root.fl-in-shell .input,
-.fl-root.fl-in-shell .select {
-  min-height: 34px;
-  padding-top: 6px;
-  padding-bottom: 6px;
-  border-color: var(--fl-line);
-  border-radius: 10px;
-}
-.fl-root.fl-in-shell .input-s {
-  min-height: 30px;
-  padding-top: 4px;
-  padding-bottom: 4px;
-}
-.fl-root.fl-in-shell .input-affix > .input {
-  background: var(--fl-surface-sunk);
-  border-color: transparent;
-}
-.fl-root.fl-in-shell .input-affix > .input:focus {
-  background: var(--fl-surface);
-  border-color: var(--fl-primary);
-}
-
 /* ---------- Segmented bar: one row, scrolls sideways when narrow, small counts ---------- */
 .fl-root.fl-in-shell .seg {
   flex-wrap: nowrap;
@@ -120,48 +71,6 @@
 .fl-root.fl-in-shell .seg svg {
   width: 13px;
   height: 13px;
-}
-
-/* ---------- Sections: lighter boxes ---------- */
-.fl-root.fl-in-shell .card {
-  border-radius: 12px;
-  box-shadow: none;
-}
-.fl-root.fl-in-shell .card-head {
-  padding: 10px 16px;
-}
-.fl-root.fl-in-shell .card-head h2,
-.fl-root.fl-in-shell .card-head h3 {
-  font-size: 15px;
-}
-.fl-root.fl-in-shell .card-body,
-.fl-root.fl-in-shell .card-pad {
-  padding: 16px;
-}
-.fl-root.fl-in-shell .card-foot {
-  padding: 10px 16px;
-}
-.fl-root.fl-in-shell .banner {
-  padding: 10px 12px;
-  border-radius: 10px;
-}
-.fl-root.fl-in-shell .banner svg {
-  width: 16px;
-  height: 16px;
-}
-
-/* ---------- Status badges: small and quiet ---------- */
-.fl-root.fl-in-shell .badge {
-  height: 20px;
-  padding: 0 7px;
-  gap: 4px;
-  border-color: transparent;
-  font-size: 12px;
-  font-weight: 600;
-}
-.fl-root.fl-in-shell .badge::before {
-  width: 5px;
-  height: 5px;
 }
 
 /* ---------- Tabs ---------- */
@@ -209,18 +118,10 @@
   gap: 6px;
 }
 
-/* ---------- Touch screens: 34px controls (the ProTech OS touch minimum), 32px segments ---------- */
+/* ---------- Touch screens: 34px tabs (the ProTech OS touch minimum; buttons: kit.css), 32px segments ---------- */
 @media (pointer: coarse) {
-  .fl-root.fl-in-shell .btn,
-  .fl-root.fl-in-shell .btn-s,
-  .fl-root.fl-in-shell .btn-icon,
-  .fl-root.fl-in-shell .btn-icon.btn-s,
   .fl-root.fl-in-shell .tab {
     min-height: 34px;
-  }
-  .fl-root.fl-in-shell .btn-icon,
-  .fl-root.fl-in-shell .btn-icon.btn-s {
-    width: 34px;
   }
   .fl-root.fl-in-shell .seg button {
     min-height: 32px;
@@ -241,17 +142,6 @@
   }
   .fl-root.fl-in-shell .seg button {
     padding: 0 8px;
-  }
-  .fl-root.fl-in-shell .card-head {
-    padding: 10px 14px;
-  }
-  .fl-root.fl-in-shell .card-body,
-  .fl-root.fl-in-shell .card-pad {
-    padding: 14px;
-  }
-  .fl-root.fl-in-shell .input,
-  .fl-root.fl-in-shell .select {
-    min-height: 36px;
   }
 
   .fl-root.fl-in-shell .qe {
@@ -344,15 +234,9 @@
   .fl-root.fl-in-shell table[data-phone-cards] td:has(> .stack > .dash:only-child) {
     display: none;
   }
-  .fl-root.fl-in-shell table[data-phone-cards] .badge {
-    height: auto;
+  .fl-root.fl-in-shell table[data-phone-cards] .fl-badge {
     padding: 0;
     background: none;
-    font-size: 12px;
-    font-weight: 500;
-  }
-  .fl-root.fl-in-shell table[data-phone-cards] .badge:not([class*='badge-']) {
-    color: var(--fl-ink-3);
   }
 
   /* Overview: the four figures two by two. */
@@ -389,8 +273,5 @@
   }
   .fl-root.fl-in-shell .board-cards {
     padding: 0;
-  }
-  .fl-root.fl-in-shell .opp-move .select {
-    min-height: 34px;
   }
 }

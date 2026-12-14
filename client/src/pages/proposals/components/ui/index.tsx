@@ -1,8 +1,10 @@
-import * as RDialog from '@radix-ui/react-dialog';
-import { portalContainer } from '../../lib/portal';
-import * as RMenu from '@radix-ui/react-dropdown-menu';
-import { AlertTriangle, CheckCircle2, ImageOff, Info, Loader2, RefreshCw, X, FlaskConical, Inbox } from 'lucide-react';
+// Proposals' own kit, drawn by the shared kit (D-48, docs/design-system/README.md "Controls: one look in every app"):
+// Button, Dialog, ConfirmDialog, Menu and Badge render components/ui and components/ds, so a Proposals button,
+// dialog, menu or badge is the same control as in every other app. Their props and exports are unchanged, so the
+// pages that use them did not change. Fields keep their classes and take the kit's field look from styles/kit.css.
+import { AlertTriangle, CheckCircle2, ImageOff, Info, Loader2, RefreshCw, FlaskConical, Inbox } from 'lucide-react';
 import {
+  Fragment,
   forwardRef,
   useId,
   useState,
@@ -15,6 +17,11 @@ import {
 import { formatCents } from '@shared/proposals/money';
 import { ApiError, errorMessage } from '../../lib/api';
 import { useTabStrip } from '@/components/page-chrome';
+import { Button as KitButton } from '@/components/ui/button';
+import { Dialog as KitDialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { StatusBadge, type StatusTone } from '@/components/ds/status-badge';
+import { cn } from '@/lib/utils';
 
 export { useToast, ToastProvider } from './Toast';
 
@@ -29,16 +36,30 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   pending?: boolean;
   iconOnly?: boolean;
 }
+/** Proposals' variants and sizes in the shared Button's terms: a plain button is the neutral soft grey (`outline`),
+ *  primary the solid blue, danger the soft red; signal (attention) is the soft blue secondary. */
+const KIT_VARIANT = { default: 'outline', primary: 'default', ghost: 'ghost', danger: 'destructive', signal: 'secondary' } as const;
+const KIT_SIZE = { s: 'sm', m: 'default', l: 'lg' } as const;
+
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'default', size = 'm', icon, pending, iconOnly, className = '', children, disabled, type = 'button', ...rest },
+  { variant = 'default', size = 'm', icon, pending, iconOnly, className, children, disabled, type = 'button', ...rest },
   ref,
 ) {
-  const cls = ['btn', variant !== 'default' ? `btn-${variant}` : '', size !== 'm' ? `btn-${size}` : '', iconOnly ? 'btn-icon' : '', className].filter(Boolean).join(' ');
   return (
-    <button ref={ref} type={type} className={cls} disabled={disabled || pending} aria-busy={pending || undefined} {...rest}>
-      {pending ? <Loader2 className="spin" aria-hidden /> : icon}
+    <KitButton
+      ref={ref}
+      type={type}
+      variant={KIT_VARIANT[variant]}
+      size={iconOnly ? 'icon' : KIT_SIZE[size]}
+      // A small icon button is the kit's 32px square (the `sm` height).
+      className={cn(iconOnly && size === 's' && 'h-8 w-8', className)}
+      disabled={disabled || pending}
+      aria-busy={pending || undefined}
+      {...rest}
+    >
+      {pending ? <Loader2 className="animate-spin" aria-hidden /> : icon}
       {children}
-    </button>
+    </KitButton>
   );
 });
 
@@ -134,35 +155,23 @@ export function Dialog({
   footer?: ReactNode;
   wide?: boolean;
 }) {
+  // The shared pane (title, line under it, round close button, the footer's button row). Its body and footer are
+  // marked .fl-root so the Proposals content in them (fields, banners, stacks) keeps its scoped styles.
   return (
-    <RDialog.Root open={open} onOpenChange={onOpenChange}>
-      <RDialog.Portal container={portalContainer()}>
-        <RDialog.Overlay className="dialog-overlay" />
-        <RDialog.Content className={`dialog ${wide ? 'wide' : ''}`} aria-describedby={description ? undefined : undefined}>
-          <div className="dialog-head">
-            <div>
-              <RDialog.Title asChild>
-                <h2>{title}</h2>
-              </RDialog.Title>
-              {description ? (
-                <RDialog.Description className="muted small" style={{ marginTop: 4 }}>
-                  {description}
-                </RDialog.Description>
-              ) : (
-                <RDialog.Description className="sr-only">{typeof title === 'string' ? title : 'Dialog'}</RDialog.Description>
-              )}
-            </div>
-            <RDialog.Close asChild>
-              <button className="btn btn-ghost btn-icon btn-s" aria-label="Close dialog">
-                <X aria-hidden />
-              </button>
-            </RDialog.Close>
-          </div>
-          {children && <div className="dialog-body">{children}</div>}
-          {footer && <div className="dialog-foot">{footer}</div>}
-        </RDialog.Content>
-      </RDialog.Portal>
-    </RDialog.Root>
+    <KitDialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className={wide ? 'max-w-[880px]' : 'max-w-[560px]'}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          {description ? (
+            <DialogDescription>{description}</DialogDescription>
+          ) : (
+            <DialogDescription className="sr-only">{typeof title === 'string' ? title : 'Dialog'}</DialogDescription>
+          )}
+        </DialogHeader>
+        {children && <div className="fl-root fl-pane-body">{children}</div>}
+        {footer && <DialogFooter className="fl-root fl-pane-foot">{footer}</DialogFooter>}
+      </DialogContent>
+    </KitDialog>
   );
 }
 
@@ -241,22 +250,20 @@ export interface MenuItemDef {
 }
 export function Menu({ trigger, items, align = 'end' }: { trigger: ReactNode; items: MenuItemDef[]; align?: 'start' | 'end' }) {
   return (
-    <RMenu.Root>
-      <RMenu.Trigger asChild>{trigger}</RMenu.Trigger>
-      <RMenu.Portal container={portalContainer()}>
-        <RMenu.Content className="menu" align={align} sideOffset={6}>
-          {items.map((it, i) => (
-            <div key={i}>
-              {it.separatorBefore && <RMenu.Separator className="menu-sep" />}
-              <RMenu.Item className="menu-item" disabled={it.disabled} onSelect={it.onSelect}>
-                {it.icon}
-                {it.label}
-              </RMenu.Item>
-            </div>
-          ))}
-        </RMenu.Content>
-      </RMenu.Portal>
-    </RMenu.Root>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent align={align} sideOffset={6}>
+        {items.map((it, i) => (
+          <Fragment key={i}>
+            {it.separatorBefore && <DropdownMenuSeparator />}
+            <DropdownMenuItem disabled={it.disabled} onSelect={it.onSelect}>
+              {it.icon}
+              {it.label}
+            </DropdownMenuItem>
+          </Fragment>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -342,8 +349,23 @@ export function Money({ cents, whole, className = '' }: { cents: number; whole?:
   return <span className={`money ${className}`}>{formatCents(cents, { whole })}</span>;
 }
 
+/** Proposals' tones in StatusBadge's five (one meaning per colour across the app): done is ok, waiting or expired is
+ *  warn, a problem is danger, moving or in progress is info, everything else neutral. TEST and sample prices are warn. */
+const BADGE_TONE: Record<'neutral' | 'primary' | 'signal' | 'danger' | 'success' | 'info' | 'test', StatusTone> = {
+  neutral: 'neutral',
+  primary: 'info',
+  info: 'info',
+  signal: 'warn',
+  danger: 'danger',
+  success: 'ok',
+  test: 'warn',
+};
 export function Badge({ tone = 'neutral', children, plain }: { tone?: 'neutral' | 'primary' | 'signal' | 'danger' | 'success' | 'info' | 'test'; children: ReactNode; plain?: boolean }) {
-  return <span className={`badge ${tone !== 'neutral' ? `badge-${tone}` : ''} ${plain ? 'plain' : ''}`}>{children}</span>;
+  return (
+    <StatusBadge tone={BADGE_TONE[tone]} dot={!plain} className={cn('fl-badge', tone !== 'neutral' && `fl-badge-${tone}`)}>
+      {children}
+    </StatusBadge>
+  );
 }
 
 export function TestBadge({ children = 'TEST' }: { children?: ReactNode }) {
