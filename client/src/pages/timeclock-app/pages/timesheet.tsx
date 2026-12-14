@@ -7,6 +7,7 @@ import { ManualEntryDialog } from "@/pages/timeclock-app/components/manual-entry
 import { WeekNavigation } from "@/pages/timeclock-app/components/week-navigation";
 import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeader } from "@/components/page-chrome";
 import { getWeekStart } from "@/pages/timeclock-app/lib/utils";
 import type { TimeEntryWithProject, Project, ManualEntryInput, User } from "@shared/schema/timeclock";
 import { useState } from "react";
@@ -59,31 +60,27 @@ export default function Timesheet({ user }: TimesheetProps) {
   };
 
   return (
-    <div className="p-4 md:p-6 space-y-4 md:space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight">Timesheet</h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            View and manage your time entries
-          </p>
-        </div>
-        <div className="flex items-center gap-3 flex-wrap">
-          <WeekNavigation
-            currentDate={currentWeekStart}
-            onPreviousWeek={handlePreviousWeek}
-            onNextWeek={handleNextWeek}
-            onToday={handleToday}
-            onDateSelect={handleDateSelect}
+    <div className="px-4 pt-3 md:p-6 space-y-3 md:space-y-4">
+      {/* D-48 clean-up: the shared page title, the week as one slim row, then the week's numbers and entries. */}
+      <PageHeader
+        className="mb-0"
+        title="Timesheet"
+        description="View and manage your time entries"
+        actions={user.role === "admin" ? (
+          <ManualEntryDialog
+            projects={projects}
+            onSubmit={(data) => manualEntryMutation.mutate(data)}
+            isLoading={manualEntryMutation.isPending}
           />
-          {user.role === "admin" && (
-            <ManualEntryDialog 
-              projects={projects} 
-              onSubmit={(data) => manualEntryMutation.mutate(data)}
-              isLoading={manualEntryMutation.isPending}
-            />
-          )}
-        </div>
-      </div>
+        ) : undefined}
+      />
+      <WeekNavigation
+        currentDate={currentWeekStart}
+        onPreviousWeek={handlePreviousWeek}
+        onNextWeek={handleNextWeek}
+        onToday={handleToday}
+        onDateSelect={handleDateSelect}
+      />
 
       {isLoading ? (
         <Skeleton className="h-32" />
@@ -99,7 +96,7 @@ export default function Timesheet({ user }: TimesheetProps) {
 
       <FloatingNav activeTab="timesheets" isAdmin={user.role === "admin"} canViewReports={user.role === "project_manager"} />
       
-      <div className="h-28" />
+      <div className="h-20" />
     </div>
   );
 }

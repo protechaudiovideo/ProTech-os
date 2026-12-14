@@ -11,7 +11,7 @@ import { easternToday, leaveLabel, ptoDate, ptoDays, ptoHours, usePto, useReques
 export function PtoBalanceSummary({ balance, unit = "hours" }: { balance?: PtoBalance; unit?: "hours" | "days" }) {
   const remaining = (balance?.allowedMinutes ?? 0) - (balance?.approvedMinutes ?? 0) - (balance?.pendingMinutes ?? 0);
   return (
-    <dl className="grid grid-cols-2 gap-3 rounded-md border bg-muted/30 p-3 text-sm">
+    <dl className="grid grid-cols-4 gap-2 rounded-lg bg-surface-sunk px-3 py-2 text-[13px] leading-[18px]">
       {[
         ["Allowance", balance?.allowedMinutes ?? 0],
         ["Approved", balance?.approvedMinutes ?? 0],
@@ -19,8 +19,8 @@ export function PtoBalanceSummary({ balance, unit = "hours" }: { balance?: PtoBa
         ["Remaining", remaining],
       ].map(([label, minutes]) => (
         <div key={label} className={label === "Remaining" ? "font-semibold text-primary" : ""}>
-          <dt className="text-xs text-muted-foreground">{label}</dt>
-          <dd className="tabular-nums">{unit === "days" ? `${ptoDays(Number(minutes), 5)} days` : <>{ptoHours(Number(minutes))} hrs{label === "Remaining" && <span className="text-xs font-normal text-muted-foreground"> · {ptoDays(Number(minutes))} days</span>}</>}</dd>
+          <dt className="text-[11px] leading-4 text-muted-foreground">{label}</dt>
+          <dd className="tabular-nums [overflow-wrap:anywhere]">{unit === "days" ? `${ptoDays(Number(minutes), 5)} days` : <>{ptoHours(Number(minutes))} hrs{label === "Remaining" && <span className="text-xs font-normal text-muted-foreground"> · {ptoDays(Number(minutes))} days</span>}</>}</dd>
         </div>
       ))}
     </dl>

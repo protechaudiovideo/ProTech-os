@@ -19,6 +19,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Plus, Pencil, Archive, Search, FolderKanban, Clock as ClockIcon, Trash2 } from "lucide-react";
 import { insertProjectSchema, type Project, type InsertProject, type TimeEntryWithProject } from "@shared/schema/timeclock";
 import { z } from "zod";
+import { Segment, Segmented } from "@/pages/timeclock-app/components/segmented";
 import { cn } from "@/pages/timeclock-app/lib/utils";
 
 export default function AdminProjects() {
@@ -150,7 +151,7 @@ export default function AdminProjects() {
   const archivedCount = projects.filter(p => p.status === "archived").length;
 
   return (
-    <div className="min-w-0 p-4 md:p-6 space-y-4 md:space-y-6" data-testid="projects-page">
+    <div className="min-w-0 px-4 pt-3 md:p-6 space-y-3 md:space-y-4" data-testid="projects-page">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="font-heading text-2xl font-semibold tracking-tight">Projects</h1>
@@ -160,8 +161,8 @@ export default function AdminProjects() {
         </div>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
-            <Button className="gap-2" onClick={() => handleOpenDialog()} data-testid="button-add-project">
-              <Plus className="h-4 w-4" />
+            <Button size="sm" className="gap-1.5 [&_svg]:size-3.5" onClick={() => handleOpenDialog()} data-testid="button-add-project">
+              <Plus />
               Add Project
             </Button>
           </DialogTrigger>
@@ -230,8 +231,8 @@ export default function AdminProjects() {
         </Dialog>
       </div>
 
-      <div className="flex items-center gap-4 flex-wrap">
-        <div className="relative min-w-0 flex-1 max-w-sm">
+      <div className="flex items-center gap-2 flex-wrap">
+        <div className="relative min-w-0 flex-1 basis-full sm:basis-auto sm:max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search projects..."
@@ -241,21 +242,20 @@ export default function AdminProjects() {
             data-testid="input-search-projects"
           />
         </div>
-        <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto">
+        <Segmented label="Project status" className="w-full sm:w-auto">
           {(["all", "active", "archived"] as const).map((status) => (
-            <Button
+            <Segment
               key={status}
-              variant={statusFilter === status ? "default" : "outline"}
-              size="sm"
+              active={statusFilter === status}
               onClick={() => setStatusFilter(status)}
               data-testid={`button-filter-${status}`}
             >
               {status.charAt(0).toUpperCase() + status.slice(1)}
               {status === "active" && ` (${activeCount})`}
               {status === "archived" && ` (${archivedCount})`}
-            </Button>
+            </Segment>
           ))}
-        </div>
+        </Segmented>
       </div>
 
       {isLoading ? (
@@ -263,7 +263,7 @@ export default function AdminProjects() {
       ) : filteredProjects.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-8">
-            <FolderKanban className="h-10 w-10 text-muted-foreground/50 mb-3" />
+            <FolderKanban className="h-6 w-6 text-muted-foreground/50 mb-2" />
             <h3 className="text-base font-medium mb-1">No projects found</h3>
             <p className="text-muted-foreground text-sm text-center">
               {search ? "Try adjusting your search" : "Add your first project to get started"}
@@ -272,16 +272,16 @@ export default function AdminProjects() {
         </Card>
       ) : (
         <>
-          <div className="grid gap-3 md:hidden">
+          <div className="overflow-hidden rounded-xl border border-line bg-surface md:hidden">
             {filteredProjects.map((project) => (
-              <Card key={project.id} className="min-w-0" data-testid={`card-project-${project.id}`}>
-                <CardContent className="min-w-0 p-4">
+              <div key={project.id} className="min-w-0 border-b border-line last:border-b-0" data-testid={`card-project-${project.id}`}>
+                <div className="min-w-0 px-3 py-2.5">
                   <div className="flex min-w-0 items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="break-words font-medium [overflow-wrap:anywhere]">
+                      <div className="break-words text-[15px] font-medium leading-5 [overflow-wrap:anywhere]">
                         {project.clientName || project.name}
                       </div>
-                      <div className="mt-1 break-words text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                      <div className="mt-0.5 break-words text-[12px] leading-4 text-muted-foreground [overflow-wrap:anywhere]">
                         {project.address || "No address"}
                       </div>
                     </div>
@@ -297,11 +297,11 @@ export default function AdminProjects() {
                       {project.status}
                     </Badge>
                   </div>
-                  <div className="mt-4 grid grid-cols-2 gap-2">
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     <Button
                       variant="outline"
                       size="sm"
-                      className="gap-1.5"
+                      className="gap-1.5 px-2.5"
                       onClick={() => setHoursProject(project)}
                       data-testid={`button-hours-mobile-${project.id}`}
                     >
@@ -311,7 +311,7 @@ export default function AdminProjects() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="gap-1.5"
+                      className="gap-1.5 px-2.5"
                       onClick={() => handleOpenDialog(project)}
                       data-testid={`button-edit-mobile-${project.id}`}
                     >
@@ -324,7 +324,7 @@ export default function AdminProjects() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="gap-1.5"
+                            className="gap-1.5 px-2.5"
                             data-testid={`button-archive-mobile-${project.id}`}
                           >
                             <Archive className="h-3.5 w-3.5" />
@@ -352,7 +352,7 @@ export default function AdminProjects() {
                     <Button
                       variant="destructive"
                       size="sm"
-                      className={cn("gap-1.5", project.status !== "active" && "col-span-2")}
+                      className="gap-1.5 px-2.5"
                       onClick={() => openDeleteDialog(project)}
                       data-testid={`button-delete-mobile-${project.id}`}
                     >
@@ -360,8 +360,8 @@ export default function AdminProjects() {
                       Delete project
                     </Button>
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             ))}
           </div>
 
@@ -632,7 +632,7 @@ function ProjectHoursDialog({ project, onClose }: { project: Project | null; onC
                 <div className="divide-y sm:hidden">
                   {userRows.map((row) => (
                     <div className="min-w-0 p-3" key={row.name} data-testid={`card-tech-${row.name}`}>
-                      <div className="break-words font-medium [overflow-wrap:anywhere]">{row.name}</div>
+                      <div className="break-words text-[15px] font-medium leading-5 [overflow-wrap:anywhere]">{row.name}</div>
                       <div className="mt-1 flex justify-between gap-3 text-sm">
                         <span className="text-muted-foreground">{row.count} entries</span>
                         <span className="font-mono">{fmtHours(row.minutes)}</span>
@@ -685,7 +685,7 @@ function ProjectHoursDialog({ project, onClose }: { project: Project | null; onC
                       <div className="min-w-0 p-3" key={e.id} data-testid={`card-entry-${e.id}`}>
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <div className="break-words font-medium [overflow-wrap:anywhere]">{name}</div>
+                            <div className="break-words text-[15px] font-medium leading-5 [overflow-wrap:anywhere]">{name}</div>
                             <div className="text-xs text-muted-foreground">
                               {dateStr} · {e.locationType.replace("-", " ")}
                             </div>
