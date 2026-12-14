@@ -652,7 +652,7 @@ export default function Manuals() {
       )}
 
       {isEditMode && createPortal(
-        <div className={`fixed left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 transition-all duration-300 ease-out ${isBarActive ? "bottom-[calc(6rem+var(--shell-bottom-inset))] opacity-100" : "-bottom-20 opacity-0"}`}>
+        <div data-floating-bar="" className={`fixed left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 transition-all duration-300 ease-out ${isBarActive ? "bottom-[calc(6rem+var(--shell-bottom-inset))] opacity-100" : "-bottom-20 opacity-0"}`}>
           <div className="flex items-center gap-1.5 bg-card border shadow-lg rounded-full px-3 py-2">
             <Button
               variant="ghost"

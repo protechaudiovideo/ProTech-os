@@ -366,7 +366,7 @@ function LoadConfigModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: "rgba(0,0,0,0.7)" }}>
+    <div data-covers-bar="" className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: "rgba(0,0,0,0.7)" }}>
       <div className="w-full max-w-lg rounded" style={{ ...cardStyle, border: "1px solid hsl(var(--foreground)/0.15)" }}>
         <div className="flex items-center justify-between" style={cardHeaderStyle}>
           <span className="text-base font-semibold">Load a saved design</span>

@@ -155,8 +155,8 @@ test('the on-the-go screens fit a phone: no sideways scroll, nothing off the edg
   // Files (docs/features/files.md): the module and a job's folder.
   await check(page, '/files', title(page));
   await check(page, `/files/job/${job.id}`, title(page));
-  // The design system (D-45): the tab bar's More screen and the /design showcase.
-  await check(page, '/more', title(page, 'More'));
+  // The design system (D-45): the tab bar's Apps page (D-51) and the /design showcase.
+  await check(page, '/more', title(page, 'Apps'));
   await check(page, '/design', title(page, 'Design system'));
 
   await test.step('search', async () => {

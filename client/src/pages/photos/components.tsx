@@ -197,7 +197,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose }: { photos: Photo
   };
   const nav = 'inline-flex size-9 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm hover:bg-black/65 disabled:opacity-30';
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black text-white md:flex-row" role="dialog" aria-modal="true" aria-label="Photo" data-testid="photo-viewer"
+    <div data-covers-bar="" data-full-height="" className="fixed inset-0 z-50 flex flex-col bg-black text-white md:flex-row" role="dialog" aria-modal="true" aria-label="Photo" data-testid="photo-viewer"
       style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
       <div
         className="relative flex min-h-0 flex-1 items-center justify-center"

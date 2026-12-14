@@ -17,6 +17,7 @@ const AlertDialogOverlay = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Overlay>
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Overlay
+    data-covers-bar=""
     // The glass of the pane pictures the page as it is, not its dim.
     data-glass-skip=""
     className={cn(

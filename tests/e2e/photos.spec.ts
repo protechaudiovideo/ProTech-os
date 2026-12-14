@@ -192,12 +192,24 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await expect(page.getByTestId('text-photo-count')).toHaveText(`${count + 1} photos`, { timeout: 30_000 });
 });
 
-test('technicians cannot delete; an admin deletes and restores a photo', async ({ page }) => {
+test('technicians cannot delete; an admin deletes and restores a photo', async ({ page, isMobile }) => {
   await login(page, 'tech@e2e.test');
   const job = await theater(page);
   await page.goto(`/projects/${job.id}?tab=photos`);
   await page.locator('[data-testid^="photo-tile-"]').first().click();
   await expect(page.getByTestId('photo-viewer')).toBeVisible();
+  if (isMobile) {
+    // D-51: the viewer covers the whole screen, the floating bar included (it stepped aside under the viewer).
+    const vh = page.viewportSize()!.height;
+    const box = (await page.getByTestId('photo-viewer').boundingBox())!;
+    expect([Math.round(box.y), Math.round(box.height)]).toEqual([0, vh]);
+    await expect(page.getByTestId('bottom-tab-bar')).toBeHidden();
+    const onTop = await page.evaluate(() => {
+      const hit = document.elementFromPoint(window.innerWidth / 2, window.innerHeight - 30);
+      return !!hit?.closest('[data-testid="photo-viewer"]');
+    });
+    expect(onTop).toBe(true);
+  }
   await expect(page.getByTestId('button-delete-photo')).toHaveCount(0);
   await logout(page);
 

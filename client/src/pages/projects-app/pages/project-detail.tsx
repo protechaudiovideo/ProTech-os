@@ -710,8 +710,8 @@ function ProjectDetailContent({ id }: { id: string }) {
 
   return (
       <div className="flex-1 overflow-auto overflow-x-hidden">
-        {/* Phones: room below the last section for the floating search and edit buttons (D-41). */}
-        <div className="px-4 pt-3 pb-32 sm:p-6 md:pb-12 max-w-7xl mx-auto space-y-4 min-w-0">
+        {/* Phones: the shell keeps the last section clear of the bar and this page's accessory (index.css, D-51). */}
+        <div className="px-4 pt-3 pb-4 sm:p-6 md:pb-12 max-w-7xl mx-auto space-y-4 min-w-0" data-testid="project-detail-content">
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="min-w-0 w-full space-y-1">
             <div className="flex items-start gap-1.5">
@@ -1410,7 +1410,7 @@ function ProjectDetailContent({ id }: { id: string }) {
 
       {/* Floating action bar for edit mode */}
       {showFloatingBar && itemView === "system" && createPortal(
-        <div className={`fixed left-1/2 -translate-x-1/2 z-[9999] flex flex-col items-center gap-2 transition-all duration-300 ease-out ${isBarActive ? "bottom-10 opacity-100" : "-bottom-20 opacity-0"}`}>
+        <div data-floating-bar="" className={`fixed left-1/2 -translate-x-1/2 z-[9999] flex flex-col items-center gap-2 transition-all duration-300 ease-out ${isBarActive ? "bottom-[var(--shell-accessory-bottom)] opacity-100" : "-bottom-20 opacity-0"}`}>
           {/* Secondary bulk action bubbles */}
           <div className={`flex items-center gap-1.5 px-2 transition-all duration-200 ease-out ${bulkMenuOpen ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 pointer-events-none"}`}>
             {/* Bulk Staged dropdown */}
@@ -1622,10 +1622,18 @@ function ProjectDetailContent({ id }: { id: string }) {
         document.body
       )}
 
-      {/* Floating mobile search - hidden while editing, viewing, or creating an item */}
+      {/* The job page's accessory on phones (D-50, D-51): search, and the pencil for edit mode in the Room / System
+          view, one row 8px above the bottom bar like ProTrack's and Inventory's (--shell-accessory-bottom); marked
+          data-floating-bar so the page's end scrolls clear of it and overlays cover it. Hidden while editing, viewing
+          or creating an item. On desktop only the pencil floats. */}
       {!isEditMode && !selectedItemId && !isCreatingItem && createPortal(
-        <div className="fixed bottom-[calc(1.875rem+var(--shell-bottom-inset))] left-4 right-24 z-[9998] md:hidden">
-          <div className="relative">
+        <div
+          className={`fixed bottom-[var(--shell-accessory-bottom)] right-4 z-[9998] flex items-center gap-2 md:bottom-6 md:right-6 ${itemView === "system" ? "" : "md:hidden"} left-4 md:left-auto`}
+          style={{ paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}
+          data-floating-bar=""
+          data-testid="project-accessory"
+        >
+          <div className="relative min-w-0 flex-1 md:hidden">
             <Search
               className="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-zinc-300"
               aria-hidden="true"
@@ -1638,19 +1646,17 @@ function ProjectDetailContent({ id }: { id: string }) {
               data-testid="input-search-items-mobile"
             />
           </div>
+          {itemView === "system" && (
+            <button
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#1b1b1f]/85 text-zinc-200 shadow-[0_10px_30px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.38)] backdrop-blur-2xl backdrop-saturate-150 transition-all hover:bg-[#242429]/90 animate-in fade-in zoom-in-75 duration-200 active:scale-90"
+              onClick={() => setIsEditMode(true)}
+              aria-label="Edit items"
+              data-testid="button-toggle-edit-mode"
+            >
+              <Pencil className="h-5 w-5" />
+            </button>
+          )}
         </div>,
-        document.body
-      )}
-
-      {/* Floating Edit Mode Button - Room / System view only */}
-      {itemView === "system" && !isEditMode && !selectedItemId && !isCreatingItem && createPortal(
-        <button
-          className="fixed bottom-[calc(1.875rem+var(--shell-bottom-inset))] right-6 z-[9999] flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-[#1b1b1f]/85 text-zinc-200 shadow-[0_10px_30px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.38)] backdrop-blur-2xl backdrop-saturate-150 transition-all hover:bg-[#242429]/90 animate-in fade-in zoom-in-75 duration-200 active:scale-90"
-          onClick={() => setIsEditMode(true)}
-          data-testid="button-toggle-edit-mode"
-        >
-          <Pencil className="h-5 w-5" />
-        </button>,
         document.body
       )}
 

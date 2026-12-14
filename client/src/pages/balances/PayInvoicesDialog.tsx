@@ -127,7 +127,7 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
   const done = success || alreadyPaid || Boolean(result?.ambiguous);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="pay-invoices-title" data-testid="pay-invoices-dialog">
+    <div data-covers-bar="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="pay-invoices-title" data-testid="pay-invoices-dialog">
       <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-xl border bg-card shadow-2xl">
         <div className="flex items-start justify-between border-b border-border/50 p-6">
           <div>

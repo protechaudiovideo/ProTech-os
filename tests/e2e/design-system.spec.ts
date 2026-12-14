@@ -3,9 +3,14 @@
 // hidden behind the bar. Runs on both projects; phone-only checks skip on desktop.
 //
 // DS_SCREENSHOTS=1 also saves the screenshots for Ben (docs/design-system/screens/).
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
+import sharp from 'sharp';
 import { DEFAULT_ROLES, MODULES } from '../../shared/modules';
 import { PASSWORD } from './users';
+
+const require = createRequire(import.meta.url);
 
 async function login(page: Page, email: string) {
   await page.goto('/login');
@@ -55,18 +60,21 @@ test('the tab bar is the phone navigation; desktop keeps the sidebar', async ({ 
     const vh = page.viewportSize()!.height;
     expect(Math.round(box.y + box.height)).toBe(vh);
     expect(Math.round(box.height)).toBeGreaterThanOrEqual(56);
-    // The slide-out menu stays behind the header's menu button.
+    // The side panel (every app, D-51) opens from the header's menu button too.
     await page.getByTestId('button-sidebar-toggle').click();
-    await expect(page.getByTestId('nav-home')).toBeVisible();
+    await expect(page.getByTestId('apps-panel').getByTestId('nav-home')).toBeVisible();
     await page.keyboard.press('Escape');
+    await expect(page.getByTestId('apps-panel')).toHaveCount(0);
     // Tapping a tab goes there. Time Clock is an app, so the bar turns into its sections (D-50), the current one
-    // marked, with Home in front; Home brings back the OS tabs on Today.
+    // marked, with the grid button in front; it goes to the Apps page, and the OS tabs come back (D-51).
     await page.getByTestId('tabbar-clock').click();
     await expect(page).toHaveURL(/\/timeclock/);
     await expect(bar.getByTestId('nav-clock-in')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('tabbar-clock')).toHaveCount(0);
     await bar.getByTestId('tabbar-home').click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/more$/);
+    await expect(page.getByTestId('tabbar-apps')).toHaveAttribute('aria-current', 'page');
+    await page.getByTestId('tabbar-today').click();
     await expect(page.getByTestId('tabbar-today')).toHaveAttribute('aria-current', 'page');
   } else {
     await expect(page.getByTestId('bottom-tab-bar')).toBeHidden();
@@ -78,25 +86,23 @@ test('the tab bar is the phone navigation; desktop keeps the sidebar', async ({ 
 test('tabs follow the role: Inbox for admins, Packages for technicians', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await login(page, 'admin@e2e.test');
-  expect(await tabKeys(page)).toEqual(['today', 'jobs', 'inbox', 'clock', 'more']);
+  expect(await tabKeys(page)).toEqual(['today', 'jobs', 'inbox', 'clock', 'apps']);
   await page.getByTestId('tabbar-jobs').click();
   await expect(page).toHaveURL(/\/jobs/);
-  // Packages moved under More for admins (back to the OS tabs with Home first: Projects is an app, D-50).
+  // Packages is on the Apps page for admins (the grid button in front of Projects' bar goes there, D-51).
   await page.getByTestId('tabbar-home').click();
-  await page.getByTestId('tabbar-more').click();
   await expect(page.getByTestId('more-module-protrack')).toBeVisible();
 
   await page.request.post('/api/auth/logout', { headers: { Origin: new URL(page.url()).origin } });
   await page.context().clearCookies();
   await login(page, 'tech@e2e.test');
-  expect(await tabKeys(page)).toEqual(['today', 'jobs', 'packages', 'clock', 'more']);
+  expect(await tabKeys(page)).toEqual(['today', 'jobs', 'packages', 'clock', 'apps']);
   await page.getByTestId('tabbar-packages').click();
   await expect(page).toHaveURL(/\/protrack/);
   // ProTrack's own sections take the bar, Packages current.
   await expect(page.getByTestId('bottom-tab-bar').getByTestId('tab-packages')).toHaveAttribute('aria-current', 'page');
-  // No inbox for a technician, so no Inbox row in More either.
+  // No inbox for a technician, so no Inbox row on Apps either.
   await page.getByTestId('tabbar-home').click();
-  await page.getByTestId('tabbar-more').click();
   await expect(page.getByTestId('page-more')).toBeVisible();
   await expect(page.getByTestId('more-inbox')).toHaveCount(0);
 });
@@ -122,14 +128,16 @@ test('the inbox tab shows a red count only while something needs action', async 
   await expect(page.getByTestId('tabbar-inbox')).toHaveAccessibleName(/need/);
 });
 
-test('More lists every module the person can open, grouped like the sidebar', async ({ page, isMobile }) => {
+test('Apps lists every module the person can open, grouped like the sidebar', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   for (const [email, role] of [['tech@e2e.test', 'technician'], ['admin@e2e.test', 'admin']] as const) {
     await page.context().clearCookies();
     await login(page, email);
-    await page.getByTestId('tabbar-more').click();
+    await expect(page.getByTestId('tabbar-apps')).toHaveText('Apps');
+    await page.getByTestId('tabbar-apps').click();
     await expect(page).toHaveURL(/\/more$/);
-    await expect(page.getByTestId('tabbar-more')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('tabbar-apps')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('text-page-title')).toHaveText('Apps');
     await expect(page.getByTestId('page-more')).toBeVisible();
     const rows = await page.locator('[data-testid^="more-module-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace('more-module-', '')));
     expect(rows.sort()).toEqual(expectedModules(role));
@@ -142,7 +150,7 @@ test('More lists every module the person can open, grouped like the sidebar', as
     } else {
       await expect(page.getByTestId('more-group-admin')).toHaveCount(0);
     }
-    // A row opens its module, and the bar shows that app's sections (D-50), with Home in front.
+    // A row opens its module, and the bar shows that app's sections (D-50), with the grid button in front.
     await page.getByTestId('more-module-crm').click();
     await expect(page).toHaveURL(/\/customers/);
     const bar = page.getByTestId('bottom-tab-bar');
@@ -182,6 +190,170 @@ test('inside an app the bar holds its sections: five places at most, the rest be
   await bar.getByTestId('tab-studio').click();
   await expect(page).toHaveURL(/\/proposals\/studio/);
   await expect(bar.getByTestId('tab-studio')).toHaveAttribute('aria-current', 'page');
+});
+
+/** A one-finger swipe on a touch screen, from one point to another in `steps` moves (Chrome's touch events). */
+async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, { steps = 10, release = true } = {}) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from.x, y: from.y }] });
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps }] });
+  }
+  if (release) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  return cdp;
+}
+
+/** Whether the floating bar can be seen and tapped: not hidden, and what is drawn at its middle is the bar. */
+async function barOnTop(page: Page) {
+  return page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('[data-testid="bottom-tab-bar"]');
+    const pill = bar?.querySelector<HTMLElement>('[data-tab-bar-pill]');
+    if (!bar || !pill || getComputedStyle(bar).visibility === 'hidden') return false;
+    const r = pill.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && bar.contains(hit);
+  });
+}
+
+/** Labels in the bar that are cut short: the whole text, measured by a copy of it, is wider than the label's box. */
+async function cutBarLabels(page: Page) {
+  return page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-testid="bottom-tab-bar"] [data-bar-label]')].flatMap((el) => {
+    const probe = document.createElement('span');
+    probe.textContent = el.textContent;
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;max-width:none;width:auto';
+    el.appendChild(probe);
+    const whole = probe.getBoundingClientRect().width;
+    probe.remove();
+    const box = el.getBoundingClientRect().width;
+    return whole > box + 0.5 || el.scrollWidth > el.clientWidth + 1 ? [`${el.textContent} (${whole.toFixed(1)} > ${box.toFixed(1)})`] : [];
+  }));
+}
+
+test('the grid button in an app and the Apps tab open the Apps page; the side panel shows the same list', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone navigation');
+  await login(page, 'admin@e2e.test');
+  // The Apps page: every app with a line on what it is for.
+  await page.goto('/purchasing');
+  await page.getByTestId('bottom-tab-bar').getByTestId('tabbar-home').click();
+  await expect(page).toHaveURL(/\/more$/);
+  await expect(page.getByTestId('more-module-crm')).toBeVisible();
+  const pageRows = await page.getByTestId('more-app-directory').locator('[data-testid^="more-"]:not([data-testid^="more-group-"]):not([data-testid="more-inbox-count"])')
+    .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace(/^more-/, '')));
+  expect(pageRows).toEqual(expect.arrayContaining(['home', 'inbox', 'invoices', 'payments', 'accounting', 'admin-users', 'admin-automations', 'notifications', 'design']));
+  // Each row has its one line.
+  await expect(page.getByTestId('more-invoices')).toContainText('Customer invoices');
+  await expect(page.getByTestId('more-home')).toContainText('Today');
+
+  // The side panel (header's menu button): the same rows, Today first, with the account row at the bottom.
+  await page.getByTestId('button-sidebar-toggle').click();
+  const panel = page.getByTestId('apps-panel');
+  await expect(panel).toHaveAttribute('data-state', 'open');
+  const panelRows = await panel.getByTestId('panel-app-directory').locator('a[data-testid], button[data-testid]')
+    .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace(/^nav-/, '')));
+  expect(panelRows[0]).toBe('home');
+  // Account and Sign out are the panel's bottom row instead of list rows.
+  expect(panelRows).toEqual(pageRows.filter((r) => r !== 'account' && r !== 'sign-out'));
+  await expect(panel.getByTestId('panel-account')).toBeVisible();
+  await expect(panel.getByTestId('panel-sign-out')).toBeVisible();
+  // A row opens its app and the panel closes.
+  await panel.getByTestId('nav-module-protrack').click();
+  await expect(page).toHaveURL(/\/protrack/);
+  await expect(page.getByTestId('apps-panel')).toHaveCount(0);
+});
+
+test('the side panel swipes in from the right edge, covers the whole screen and the bar, and swipes away', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone navigation');
+  await login(page, 'admin@e2e.test');
+  await page.goto('/purchasing');
+  await expect(page.getByTestId('bottom-tab-bar').getByTestId('tabbar-home')).toBeVisible();
+  const { width: vw, height: vh } = page.viewportSize()!;
+  const panel = page.getByTestId('apps-panel');
+  const y = Math.round(vh / 2);
+
+  // Not from the middle of the screen, and not up or down along the edge.
+  await (await swipe(page, { x: vw - 90, y }, { x: vw - 300, y })).detach();
+  await page.waitForTimeout(150);
+  await expect(panel).toHaveCount(0);
+  await (await swipe(page, { x: vw - 4, y: y - 100 }, { x: vw - 14, y: y + 150 })).detach();
+  await page.waitForTimeout(150);
+  await expect(panel).toHaveCount(0);
+
+  // From the edge: the panel follows the finger, and opens when let go.
+  const cdp = await swipe(page, { x: vw - 4, y }, { x: vw - 184, y }, { release: false });
+  const mid = (await panel.boundingBox())!;
+  expect(Math.round(mid.x)).toBeGreaterThan(vw - mid.width + 20);
+  expect(Math.round(mid.x)).toBeLessThan(vw - 120);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  await expect(panel).toHaveAttribute('data-state', 'open');
+  // Slid all the way in on the right, the full height of the screen, over the bar.
+  await expect.poll(async () => { const b = (await panel.boundingBox())!; return [Math.round(b.x + b.width), Math.round(b.y), Math.round(b.height)]; }).toEqual([vw, 0, vh]);
+  expect(await barOnTop(page)).toBe(false);
+  await expect(panel.getByTestId('nav-home')).toBeVisible();
+  // The account row sits at the bottom of the screen.
+  const account = (await panel.getByTestId('panel-account').boundingBox())!;
+  expect(account.y + account.height).toBeGreaterThan(vh - 80);
+
+  // A swipe to the right closes it; the bar is back.
+  await (await swipe(page, { x: vw - 250, y }, { x: vw - 20, y })).detach();
+  await expect(panel).toHaveCount(0);
+  await expect.poll(() => barOnTop(page)).toBe(true);
+
+  // Open again, and a tap on the dimmed page closes it.
+  await (await swipe(page, { x: vw - 3, y }, { x: vw - 200, y })).detach();
+  await expect(panel).toHaveAttribute('data-state', 'open');
+  await page.getByTestId('apps-panel-scrim').click({ position: { x: 10, y: 200 } });
+  await expect(panel).toHaveCount(0);
+});
+
+test('a sheet or dialog covers the floating bar while it is open', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone navigation');
+  await login(page, 'tech@e2e.test');
+  await page.goto('/design');
+  await expect.poll(() => barOnTop(page)).toBe(true);
+  await page.getByTestId('design-open-sheet').click();
+  await expect(page.getByTestId('design-sheet')).toBeVisible();
+  expect(await barOnTop(page)).toBe(false);
+  await expect(page.getByTestId('fab-outlet')).toBeHidden();
+  await page.getByTestId('design-sheet-confirm').click();
+  await expect(page.getByTestId('design-sheet')).toBeHidden();
+  await expect.poll(() => barOnTop(page)).toBe(true);
+});
+
+test('bar labels are never cut short, even in a wider font that arrives after the first layout', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone navigation');
+  // iOS draws the bar in SF, wider than Linux's fallback, and a font can arrive after the bar is first measured. Stand
+  // in for it: a font 35% wider than usual that loads a second and a half late.
+  const font = readFileSync(require.resolve('pdfjs-dist/standard_fonts/LiberationSans-Bold.ttf'));
+  await page.route('**/__e2e-wide-font.ttf', async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.fulfill({ body: font, contentType: 'font/ttf' });
+  });
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = '@font-face{font-family:"E2E Wide";src:url("/__e2e-wide-font.ttf") format("truetype");size-adjust:135%;font-display:swap}'
+        + ':root{--app-font-sans:"E2E Wide",sans-serif !important}';
+      document.head.appendChild(style);
+    });
+  });
+  await login(page, 'admin@e2e.test');
+  const bar = page.getByTestId('bottom-tab-bar');
+  for (const path of ['/jobs', '/purchasing', '/protrack', '/inventory', '/customers', '/proposals/overview']) {
+    await page.goto(path);
+    await expect(bar.locator('[data-app-bar]')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await expect.poll(() => page.evaluate(() => document.fonts.check('11px "E2E Wide"'))).toBe(true);
+    await page.waitForTimeout(300);
+    expect(await cutBarLabels(page), path).toEqual([]);
+    // The overflow always reads More (Projects called its menu "Settings").
+    const more = bar.locator('[data-app-bar] [aria-haspopup="menu"]');
+    if (await more.count()) await expect(more.locator('[data-bar-label]')).toHaveText('More');
+  }
+  // The OS tabs too.
+  await page.goto('/');
+  await expect(page.getByTestId('tabbar-today')).toBeVisible();
+  expect(await cutBarLabels(page)).toEqual([]);
 });
 
 test('the /design page shows every design-system component', async ({ page, isMobile }) => {
@@ -288,6 +460,57 @@ test.describe('screenshots for Ben', () => {
         await shot('design-list');
         await ctx.close();
       }
+    }
+  });
+
+  test('D-51 phone navigation: the side panel, Projects bar and the photo viewer (nav2-*)', async ({ browser }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one run makes the phone size');
+    test.setTimeout(240_000);
+    const photo = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: { r: 40, g: 96, b: 150 } } }).jpeg({ quality: 85 }).toBuffer();
+    for (const theme of ['light', 'dark'] as const) {
+      const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: theme });
+      await ctx.addInitScript((t) => localStorage.setItem('protech-theme', t), theme);
+      const page = await ctx.newPage();
+      await login(page, 'admin@e2e.test');
+      const shot = (what: string) => page.screenshot({ path: `docs/design-system/screens/nav2-${what}-${theme}.png` });
+      // Projects: a job with items, its bar (Projects, Reports, Product manuals, More) and the search + pencil accessory.
+      const made = await page.evaluate(async () => {
+        const post = (url: string, body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+        const p = await post('/api/projects/projects', { name: `Garcia residence ${Date.now().toString(36)}`, clientName: 'Maria Garcia' }) as { id: string };
+        for (const [itemName, location, system] of [['Sonos Amp', 'Living room', 'Audio & Video'], ['Ubiquiti switch', 'Rack', 'Network'], ['Ring doorbell', 'Front door', 'Security'], ['Samsung 75" TV', 'Living room', 'Audio & Video'], ['Access point', 'Hallway', 'Network']]) {
+          await post(`/api/projects/projects/${p.id}/items`, { itemName, location, system, qtyRequired: 1 });
+        }
+        return p;
+      });
+      await page.goto(`/jobs/projects/${made.id}`);
+      await expect(page.getByTestId('project-accessory')).toBeVisible();
+      await page.waitForLoadState('networkidle').catch(() => {});
+      await page.waitForTimeout(600);
+      await shot('projects');
+      // The side panel, swiped in from the right edge.
+      const cdp = await swipe(page, { x: 390, y: 420 }, { x: 150, y: 420 });
+      await cdp.detach();
+      await expect(page.getByTestId('apps-panel')).toHaveAttribute('data-state', 'open');
+      await page.waitForTimeout(500);
+      await shot('panel');
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('apps-panel')).toHaveCount(0);
+      // Photos: one photo on the Theater job, open in the viewer over the bar.
+      const job = await page.evaluate(async () => ((await (await fetch('/api/crm/projects?q=Theater&status=all')).json()).items as Array<{ id: string; name: string }>).find((x) => x.name === 'Theater')!);
+      await page.goto(`/projects/${job.id}?tab=photos`);
+      await expect(page.getByTestId('tab-content-photos')).toBeVisible();
+      if (!(await page.locator('[data-testid^="photo-tile-"]').count())) {
+        await page.getByTestId('tab-content-photos').getByTestId('input-photo-camera').setInputFiles({ name: 'IMG_0100.jpg', mimeType: 'image/jpeg', buffer: photo });
+        await expect(page.locator('[data-testid^="photo-tile-"]').first()).toBeVisible({ timeout: 30_000 });
+        await expect(page.getByTestId('upload-dock')).toHaveCount(0, { timeout: 30_000 });
+        await expect(page.getByText(/photos? uploading/)).toHaveCount(0, { timeout: 30_000 });
+      }
+      await page.locator('[data-testid^="photo-tile-"]').first().click();
+      await expect(page.getByTestId('photo-viewer')).toBeVisible();
+      await page.waitForLoadState('networkidle').catch(() => {});
+      await page.waitForTimeout(500);
+      await shot('photo-viewer');
+      await ctx.close();
     }
   });
 });

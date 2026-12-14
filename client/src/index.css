@@ -415,7 +415,9 @@ html { background: hsl(var(--background)); }
   input:not([type="checkbox"]):not([type="radio"]):not([data-sign-field]), select, textarea { font-size: 16px !important; }
   .app-main table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .app-main pre { max-width: 100%; overflow-x: auto; }
-  [role="dialog"] { max-height: calc(var(--vv-height, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+  /* Centred dialogs fit the visible screen (keyboard open). Not what covers the whole height: side sheets, the side
+     panel and full-screen viewers (D-51: this cut the phone's side panel and the photo viewer short of the bottom). */
+  [role="dialog"]:not([data-full-height]):not([class*="inset-y-0"]) { max-height: calc(var(--vv-height, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
   .page-title { font-size: 23px; }
 }
 @media (pointer: coarse) {
@@ -544,6 +546,12 @@ html { background: hsl(var(--background)); }
   /* A module's own floating bar (marked data-floating-bar) is the bar's accessory (D-50, iOS 26 "bottom accessory"):
      it sits 8px above the bar (--shell-accessory-bottom); the + button goes above it. */
   :root:has([data-floating-bar]) { --shell-fab-lift: 60px; }
+  /* ... and the page's last lines scroll clear of the accessory too (Projects' job page, D-51). */
+  :root[data-tab-bar]:has([data-floating-bar]) [data-shell-main] { padding-bottom: calc(1.5rem + var(--shell-bottom-bar) + 60px + var(--shell-fab-space, 0px)); }
+  /* D-51: whatever covers the screen (dialogs, sheets, drawers, the photo viewer, the side panel: data-covers-bar)
+     covers the bar, an app's accessory and the + button too. They sit at z-30 to z-[9999] (modules' own floating
+     bars), so rather than out-stack every one of them, they step aside until it closes. */
+  :root:has([data-covers-bar]) :is([data-shell-bar], [data-floating-bar], [data-testid="fab-outlet"]) { visibility: hidden; opacity: 0; pointer-events: none; }
 }
 /* Where a module's floating accessory sits: 8px above the phone bar; without a bar, 36px above the bottom edge. */
 :root { --shell-accessory-bottom: calc(36px + env(safe-area-inset-bottom)); }

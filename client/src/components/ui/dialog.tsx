@@ -19,6 +19,7 @@ const DialogOverlay = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
+    data-covers-bar=""
     ref={ref}
     // The glass of the pane pictures the page as it is, not its dim.
     data-glass-skip=""

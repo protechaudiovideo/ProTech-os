@@ -194,7 +194,7 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
 
   const iconBtn = 'inline-flex size-10 shrink-0 items-center justify-center rounded-md text-white hover:bg-white/15 disabled:opacity-40';
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-black text-white" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }} data-testid="markup-editor">
+    <div data-covers-bar="" className="fixed inset-0 z-[60] flex flex-col bg-black text-white" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }} data-testid="markup-editor">
       <div className="flex items-center gap-1 px-2 py-2">
         <button className={cn(iconBtn, 'shrink-0')} onClick={onClose} aria-label="Cancel markup" data-testid="button-markup-cancel"><X className="size-5" /></button>
         <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
