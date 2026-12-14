@@ -1,7 +1,7 @@
 // Every app the person can open, grouped as the sidebar groups them, each with its icon, name and one line on what
 // it is for, and the open inbox count (D-51). One component for the phone's two app lists, so they never differ:
-//  - the Apps page (/more, the OS bar's Apps tab and the grid button in front of an app's bar), test ids more-*;
-//  - the side panel (AppsPanel.tsx: swipe in from the right edge, or the header's menu button), test ids nav-*.
+//  - the Apps page (/more, the OS bar's Apps tab), test ids more-*;
+//  - the side panel (AppsPanel.tsx: swipe in from the left edge, or the header's menu button), test ids nav-*.
 // Desktop keeps the sidebar (AppShell.tsx), built from the same model (nav-model.ts buildNav).
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'wouter';

@@ -1,12 +1,14 @@
 // The phone's side panel (D-51): every app (the same list as the Apps page, shell/AppDirectory.tsx) with the account
-// row at the bottom, as a quick switcher from anywhere. Ben: "you should be able to swipe from the right of the screen
-// and open the side panel, more accessible for our thumbs."
+// row at the bottom, as a quick switcher from anywhere. Ben first asked for it from the right edge ("more accessible
+// for our thumbs"), then, once the grid button left the apps' bars: "make the sliding tray moved over to the left side
+// instead of the right" (D-51). It is the way from inside an app to the other apps, with the header's menu button.
 //
-//  - Opens from the RIGHT edge: a finger that starts within 24px of the right edge and moves left pulls the panel in
+//  - Opens from the LEFT edge: a finger that starts within 24px of the left edge and moves right pulls the panel in
 //    under it; let go past a third of the way (or with a quick flick) and it opens, else it slides back. The header's
-//    menu button opens it too. The left edge is left alone (iOS's back swipe), and only a mostly sideways move from
-//    the edge strip counts, so sideways scrollers and vertical scrolling keep working.
-//  - Closes with a swipe to the right on it, a tap on the dimmed page, Escape, the close button, or by opening a page.
+//    menu button (top left, the panel's side) opens it too. Only a mostly sideways move from the edge strip counts, so
+//    sideways scrollers and vertical scrolling keep working. The Home Screen app has no system back swipe there; in a
+//    Safari tab, Safari's own back swipe may take the edge first (the menu button always works).
+//  - Closes with a swipe to the left on it, a tap on the dimmed page, Escape, the close button, or by opening a page.
 //  - Full screen height above everything else on a phone (the floating bar, an app's accessory, the + button), with
 //    the safe areas padded; the list scrolls; the account row sits at the bottom.
 //  - No slide with reduced motion (the panel still follows the finger while it is dragged).
@@ -19,7 +21,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 import { AppDirectory, useSignOut } from './AppDirectory';
 
-/** How close to the right edge a swipe has to start, in px. */
+/** How close to the left edge a swipe has to start, in px. */
 export const EDGE_SWIPE_ZONE = 24;
 /** How far a finger must move before it counts as a swipe (and which way it went). */
 const SLOP = 8;
@@ -57,6 +59,13 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   openRef.current = open;
   const dragging = drag !== null;
 
+  // While the panel is in the shell, the left edge is its swipe: other edge gestures (Inventory's swipe back) stand aside.
+  useEffect(() => {
+    const el = document.documentElement;
+    el.setAttribute('data-edge-panel', '');
+    return () => el.removeAttribute('data-edge-panel');
+  }, []);
+
   // Open and close: mount, then slide in on the next frame; slide out, then unmount.
   useLayoutEffect(() => {
     if (open) {
@@ -75,7 +84,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   }, [open]);
 
   const finish = useCallback((amount: number, velocity: number) => {
-    // velocity > 0: moving towards open (leftwards).
+    // velocity > 0: moving towards open (rightwards).
     const keepOpen = Math.abs(velocity) > FLICK ? velocity > 0 : amount > (openRef.current ? 1 - OPEN_AT : OPEN_AT);
     setShown(keepOpen);
     setDrag(null);
@@ -92,7 +101,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
       track = null;
       if (e.touches.length !== 1) return;
       const t = e.touches[0];
-      if (t.clientX < window.innerWidth - EDGE_SWIPE_ZONE || screenCovered()) return;
+      if (t.clientX > EDGE_SWIPE_ZONE || screenCovered()) return;
       if ((e.target as Element | null)?.closest?.('[data-no-edge-swipe]')) return;
       const now = performance.now();
       track = { x: t.clientX, y: t.clientY, t: now, lastX: t.clientX, lastT: now, v: 0, phase: 'pending' };
@@ -100,22 +109,22 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     const move = (e: TouchEvent) => {
       if (!track) return;
       const t = e.touches[0];
-      const dx = track.x - t.clientX;
+      const dx = t.clientX - track.x;
       const dy = Math.abs(t.clientY - track.y);
       if (track.phase === 'pending') {
         if (Math.max(Math.abs(dx), dy) < SLOP) {
-          // Already heading left: keep the page from starting a scroll (iOS ignores a cancel once it has).
+          // Already heading right: keep the page from starting a scroll (iOS ignores a cancel once it has).
           if (dx > 0 && dx >= dy) e.preventDefault();
           return;
         }
-        // Up, down or to the right: not ours (the page scrolls as usual).
+        // Up, down or to the left: not ours (the page scrolls as usual).
         if (dx <= 0 || dy > dx) { track = null; return; }
         track.phase = 'drag';
         setMounted(true);
       }
       e.preventDefault();
       const now = performance.now();
-      if (now > track.lastT) track.v = (track.lastX - t.clientX) / (now - track.lastT);
+      if (now > track.lastT) track.v = (t.clientX - track.lastX) / (now - track.lastT);
       track.lastX = t.clientX;
       track.lastT = now;
       setDrag(clamp01(dx / panelWidth()));
@@ -126,7 +135,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
       track = null;
       if (was.phase !== 'drag') return;
       e.preventDefault();
-      finish(clamp01((was.x - was.lastX) / panelWidth()), flick(was));
+      finish(clamp01((was.lastX - was.x) / panelWidth()), flick(was));
     };
     const cancel = () => {
       if (track?.phase === 'drag') finish(0, 0);
@@ -144,7 +153,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     };
   }, [open, finish]);
 
-  // Swiping the open panel back out to the right (on the panel or on the dimmed page).
+  // Swiping the open panel back out to the left (on the panel or on the dimmed page).
   useEffect(() => {
     const root = rootRef.current;
     if (!open || !root) return;
@@ -159,7 +168,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     const move = (e: TouchEvent) => {
       if (!track) return;
       const t = e.touches[0];
-      const dx = t.clientX - track.x;
+      const dx = track.x - t.clientX;
       const dy = Math.abs(t.clientY - track.y);
       if (track.phase === 'pending') {
         if (Math.max(Math.abs(dx), dy) < SLOP) return;
@@ -169,7 +178,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
       }
       e.preventDefault();
       const now = performance.now();
-      if (now > track.lastT) track.v = (track.lastX - t.clientX) / (now - track.lastT);
+      if (now > track.lastT) track.v = (t.clientX - track.lastX) / (now - track.lastT);
       track.lastX = t.clientX;
       track.lastT = now;
       setDrag(clamp01(1 - dx / panelWidth()));
@@ -181,7 +190,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
       if (was.phase !== 'drag') return;
       // No tap on what the finger ended on.
       e.preventDefault();
-      finish(clamp01(1 - (was.lastX - was.x) / panelWidth()), flick(was));
+      finish(clamp01(1 - (was.x - was.lastX) / panelWidth()), flick(was));
     };
     const cancel = () => {
       if (track?.phase === 'drag') finish(1, 0);
@@ -224,13 +233,14 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
   return createPortal(
     <div ref={rootRef} className="md:hidden" data-apps-panel-root="">
-      {/* The dimmed page: a tap closes the panel. It also hides the floating bar while the panel is open. */}
+      {/* The dimmed page: a tap closes the panel. It also hides the floating bar while the panel is open or a finger
+          is pulling it in (the bar would otherwise sit over the panel's lower half mid-swipe). */}
       <div
         aria-hidden
         className="fixed inset-0 z-[300] bg-black/50"
         style={{ opacity: amount, transition: still ? 'none' : `opacity ${ease}`, touchAction: 'none' }}
         onClick={() => onOpenChange(false)}
-        data-covers-bar={open ? '' : undefined}
+        data-covers-bar={open || dragging ? '' : undefined}
         data-apps-panel-scrim=""
         data-testid="apps-panel-scrim"
       />
@@ -241,17 +251,17 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         aria-label="Apps"
         tabIndex={-1}
         data-full-height=""
-        className="fixed inset-y-0 right-0 z-[301] flex h-dvh max-h-none flex-col border-l border-line bg-canvas text-ink shadow-sheet outline-none"
+        className="fixed inset-y-0 left-0 z-[301] flex h-dvh max-h-none flex-col border-r border-line bg-canvas text-ink shadow-sheet outline-none"
         style={{
           width: 'min(360px, 88vw)',
-          transform: `translateX(${(1 - amount) * 100}%)`,
+          transform: `translateX(${(amount - 1) * 100}%)`,
           transition: still ? 'none' : `transform ${ease}`,
           // The list scrolls up and down; sideways is the swipe that closes the panel.
           touchAction: 'pan-y',
           // Focus moves to the panel itself when it opens; that needs no ring.
           outline: 'none',
           paddingTop: 'env(safe-area-inset-top)',
-          paddingRight: 'env(safe-area-inset-right)',
+          paddingLeft: 'env(safe-area-inset-left)',
         }}
         data-state={open ? 'open' : 'closed'}
         data-testid="apps-panel"

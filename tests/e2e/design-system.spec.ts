@@ -66,16 +66,19 @@ test('the tab bar is the phone navigation; desktop keeps the sidebar', async ({ 
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('apps-panel')).toHaveCount(0);
     // Tapping a tab goes there. Time Clock is an app, so the bar turns into its sections (D-50), the current one
-    // marked, with the grid button in front; it goes to the Apps page, and the OS tabs come back (D-51).
+    // marked, with no grid button in front (D-51): the side panel is the way to another app, and the OS tabs come back.
     await page.getByTestId('tabbar-clock').click();
     await expect(page).toHaveURL(/\/timeclock/);
     await expect(bar.getByTestId('nav-clock-in')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('tabbar-clock')).toHaveCount(0);
-    await bar.getByTestId('tabbar-home').click();
+    await expect(page.getByTestId('tabbar-home')).toHaveCount(0);
+    await page.getByTestId('button-sidebar-toggle').click();
+    await page.getByTestId('apps-panel').getByTestId('nav-home').click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId('tabbar-today')).toHaveAttribute('aria-current', 'page');
+    await page.getByTestId('tabbar-apps').click();
     await expect(page).toHaveURL(/\/more$/);
     await expect(page.getByTestId('tabbar-apps')).toHaveAttribute('aria-current', 'page');
-    await page.getByTestId('tabbar-today').click();
-    await expect(page.getByTestId('tabbar-today')).toHaveAttribute('aria-current', 'page');
   } else {
     await expect(page.getByTestId('bottom-tab-bar')).toBeHidden();
     await expect(page.getByTestId('nav-home')).toBeVisible();
@@ -89,9 +92,11 @@ test('tabs follow the role: Inbox for admins, Packages for technicians', async (
   expect(await tabKeys(page)).toEqual(['today', 'jobs', 'inbox', 'clock', 'apps']);
   await page.getByTestId('tabbar-jobs').click();
   await expect(page).toHaveURL(/\/jobs/);
-  // Packages is on the Apps page for admins (the grid button in front of Projects' bar goes there, D-51).
-  await page.getByTestId('tabbar-home').click();
-  await expect(page.getByTestId('more-module-protrack')).toBeVisible();
+  // Packages is on the Apps page and in the side panel for admins (the panel is the way out of Projects, D-51).
+  await page.getByTestId('button-sidebar-toggle').click();
+  await expect(page.getByTestId('apps-panel').getByTestId('nav-module-protrack')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('apps-panel')).toHaveCount(0);
 
   await page.request.post('/api/auth/logout', { headers: { Origin: new URL(page.url()).origin } });
   await page.context().clearCookies();
@@ -101,8 +106,10 @@ test('tabs follow the role: Inbox for admins, Packages for technicians', async (
   await expect(page).toHaveURL(/\/protrack/);
   // ProTrack's own sections take the bar, Packages current.
   await expect(page.getByTestId('bottom-tab-bar').getByTestId('tab-packages')).toHaveAttribute('aria-current', 'page');
-  // No inbox for a technician, so no Inbox row on Apps either.
-  await page.getByTestId('tabbar-home').click();
+  // No inbox for a technician, so no Inbox row on Apps (or in the side panel) either.
+  await page.getByTestId('button-sidebar-toggle').click();
+  await page.getByTestId('apps-panel').getByTestId('nav-home').click();
+  await page.getByTestId('tabbar-apps').click();
   await expect(page.getByTestId('page-more')).toBeVisible();
   await expect(page.getByTestId('more-inbox')).toHaveCount(0);
 });
@@ -150,38 +157,53 @@ test('Apps lists every module the person can open, grouped like the sidebar', as
     } else {
       await expect(page.getByTestId('more-group-admin')).toHaveCount(0);
     }
-    // A row opens its module, and the bar shows that app's sections (D-50), with the grid button in front.
+    // A row opens its module, and the bar shows that app's sections (D-50), with nothing in front of them (D-51).
     await page.getByTestId('more-module-crm').click();
     await expect(page).toHaveURL(/\/customers/);
     const bar = page.getByTestId('bottom-tab-bar');
     await expect(bar.getByTestId('tab-crm-customers')).toHaveAttribute('aria-current', 'page');
-    await expect(bar.getByTestId('tabbar-home')).toBeVisible();
+    await expect(bar.getByTestId('tabbar-home')).toHaveCount(0);
     await expect(page.getByTestId('text-app-title')).toHaveText('Customers');
   }
 });
 
-test('inside an app the bar holds its sections: five places at most, the rest behind More; OS pages keep the OS tabs', async ({ page, isMobile }) => {
+test('inside an app the bar holds its sections: six places at most, the rest behind More; OS pages keep the OS tabs', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await login(page, 'admin@e2e.test');
   const bar = page.getByTestId('bottom-tab-bar');
-  // Purchasing has six sections for an admin: at most four in the bar, Payment run and Settings behind More. Opening one
-  // from More brings it into the bar (the section you're on always shows), and the menu keeps the rest.
+  // Purchasing has six sections for an admin: as many as fit whole, the rest behind More (six places with More at
+  // most). Opening one from More brings it into the bar (the section you're on always shows), and the menu keeps the rest.
   await page.goto('/purchasing');
   await expect(bar.getByTestId('tab-purchasing-to-order')).toHaveAttribute('aria-current', 'page');
-  expect(await bar.getByRole('tab').count()).toBeLessThanOrEqual(5);
+  expect(await bar.getByRole('tab').count()).toBeLessThanOrEqual(6);
   await expect(page.locator('[data-module-tabs]')).toHaveCount(0);
-  await bar.getByTestId('tab-more').click();
+  // No grid button in front (D-51): the app's pill takes the bar's whole width.
+  await expect(bar.getByTestId('tabbar-home')).toHaveCount(0);
+  // (Polled: the bar's morph scales it for a moment.)
+  const column = await bar.evaluate((nav) => nav.firstElementChild!.getBoundingClientRect().width);
+  await expect.poll(async () => Math.round((await bar.locator('[data-app-bar] [data-tab-bar-pill]').boundingBox())!.width)).toBe(Math.round(column));
+  // The room goes to sections: Inventory's five all fit (Logs and Settings were behind More with the grid button),
+  // every label whole.
+  await page.goto('/inventory');
+  await expect(bar.locator('[data-app-bar]')).toBeVisible();
+  await expect.poll(() => bar.getByRole('tab').count()).toBe(5);
+  await expect(bar.locator('[data-app-bar] [aria-haspopup="menu"]')).toHaveCount(0);
+  expect(await cutBarLabels(page)).toEqual([]);
+  await page.goto('/purchasing');
+  await expect(bar.getByTestId('tab-purchasing-to-order')).toHaveAttribute('aria-current', 'page');
+  if (!(await bar.getByTestId('tab-purchasing-payment-run').isVisible())) await bar.getByTestId('tab-more').click();
   await page.getByTestId('tab-purchasing-payment-run').click();
   await expect(page).toHaveURL(/\/purchasing\/payment-run/);
   await expect(bar.getByTestId('tab-purchasing-payment-run')).toHaveAttribute('aria-current', 'page');
-  expect(await bar.getByRole('tab').count()).toBeLessThanOrEqual(5);
+  expect(await bar.getByRole('tab').count()).toBeLessThanOrEqual(6);
   // Moving between sections keeps the app's bar.
   await bar.getByTestId('tab-purchasing-orders').click();
   await expect(page).toHaveURL(/\/purchasing\/orders/);
   await expect(bar.getByTestId('tab-purchasing-orders')).toHaveAttribute('aria-current', 'page');
-  // The Inbox is an OS page: the OS tabs stay, and its Waiting | Answered tabs stay in the page.
-  await bar.getByTestId('tabbar-home').click();
-  await page.getByTestId('tabbar-inbox').click();
+  // The Inbox is an OS page: the OS tabs stay, and its Waiting | Answered tabs stay in the page. From inside an app
+  // it is in the side panel.
+  await page.getByTestId('button-sidebar-toggle').click();
+  await page.getByTestId('apps-panel').getByTestId('nav-inbox').click();
   await expect(page.getByTestId('tabbar-inbox')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('tab-inbox-answered')).toBeVisible();
   await expect(bar.getByTestId('tab-inbox-answered')).toHaveCount(0);
@@ -229,12 +251,11 @@ async function cutBarLabels(page: Page) {
   }));
 }
 
-test('the grid button in an app and the Apps tab open the Apps page; the side panel shows the same list', async ({ page, isMobile }) => {
+test('the Apps tab opens the Apps page; the side panel shows the same list', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await login(page, 'admin@e2e.test');
   // The Apps page: every app with a line on what it is for.
-  await page.goto('/purchasing');
-  await page.getByTestId('bottom-tab-bar').getByTestId('tabbar-home').click();
+  await page.getByTestId('bottom-tab-bar').getByTestId('tabbar-apps').click();
   await expect(page).toHaveURL(/\/more$/);
   await expect(page.getByTestId('more-module-crm')).toBeVisible();
   const pageRows = await page.getByTestId('more-app-directory').locator('[data-testid^="more-"]:not([data-testid^="more-group-"]):not([data-testid="more-inbox-count"])')
@@ -244,7 +265,9 @@ test('the grid button in an app and the Apps tab open the Apps page; the side pa
   await expect(page.getByTestId('more-invoices')).toContainText('Customer invoices');
   await expect(page.getByTestId('more-home')).toContainText('Today');
 
-  // The side panel (header's menu button): the same rows, Today first, with the account row at the bottom.
+  // The side panel (header's menu button): the same rows, Today first, with the account row at the bottom. From inside
+  // an app it is the way to the others (D-51).
+  await page.goto('/purchasing');
   await page.getByTestId('button-sidebar-toggle').click();
   const panel = page.getByTestId('apps-panel');
   await expect(panel).toHaveAttribute('data-state', 'open');
@@ -261,48 +284,62 @@ test('the grid button in an app and the Apps tab open the Apps page; the side pa
   await expect(page.getByTestId('apps-panel')).toHaveCount(0);
 });
 
-test('the side panel swipes in from the right edge, covers the whole screen and the bar, and swipes away', async ({ page, isMobile }) => {
+test('the side panel swipes in from the left edge, covers the whole screen and the bar, and swipes away', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await login(page, 'admin@e2e.test');
   await page.goto('/purchasing');
-  await expect(page.getByTestId('bottom-tab-bar').getByTestId('tabbar-home')).toBeVisible();
+  await expect(page.getByTestId('bottom-tab-bar').locator('[data-app-bar]')).toBeVisible();
   const { width: vw, height: vh } = page.viewportSize()!;
   const panel = page.getByTestId('apps-panel');
   const y = Math.round(vh / 2);
 
-  // Not from the middle of the screen, and not up or down along the edge.
-  await (await swipe(page, { x: vw - 90, y }, { x: vw - 300, y })).detach();
+  // Not from the middle of the screen, not from the right edge (where it used to be), and not up or down the edge.
+  await (await swipe(page, { x: 90, y }, { x: 300, y })).detach();
   await page.waitForTimeout(150);
   await expect(panel).toHaveCount(0);
-  await (await swipe(page, { x: vw - 4, y: y - 100 }, { x: vw - 14, y: y + 150 })).detach();
+  await (await swipe(page, { x: vw - 4, y }, { x: vw - 200, y })).detach();
+  await page.waitForTimeout(150);
+  await expect(panel).toHaveCount(0);
+  await (await swipe(page, { x: 4, y: y - 100 }, { x: 14, y: y + 150 })).detach();
   await page.waitForTimeout(150);
   await expect(panel).toHaveCount(0);
 
-  // From the edge: the panel follows the finger, and opens when let go.
-  const cdp = await swipe(page, { x: vw - 4, y }, { x: vw - 184, y }, { release: false });
+  // From the left edge: the panel follows the finger (the bar steps aside at once), and opens when let go.
+  const cdp = await swipe(page, { x: 4, y }, { x: 184, y }, { release: false });
+  expect(await barOnTop(page)).toBe(false);
   const mid = (await panel.boundingBox())!;
-  expect(Math.round(mid.x)).toBeGreaterThan(vw - mid.width + 20);
-  expect(Math.round(mid.x)).toBeLessThan(vw - 120);
+  const right = mid.x + mid.width;
+  expect(Math.round(right)).toBeGreaterThan(120);
+  expect(Math.round(right)).toBeLessThan(mid.width - 20);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await cdp.detach();
   await expect(panel).toHaveAttribute('data-state', 'open');
-  // Slid all the way in on the right, the full height of the screen, over the bar.
-  await expect.poll(async () => { const b = (await panel.boundingBox())!; return [Math.round(b.x + b.width), Math.round(b.y), Math.round(b.height)]; }).toEqual([vw, 0, vh]);
+  // Slid all the way in on the left, the full height of the screen, over the bar.
+  await expect.poll(async () => { const b = (await panel.boundingBox())!; return [Math.round(b.x), Math.round(b.y), Math.round(b.height)]; }).toEqual([0, 0, vh]);
   expect(await barOnTop(page)).toBe(false);
   await expect(panel.getByTestId('nav-home')).toBeVisible();
   // The account row sits at the bottom of the screen.
   const account = (await panel.getByTestId('panel-account').boundingBox())!;
   expect(account.y + account.height).toBeGreaterThan(vh - 80);
 
-  // A swipe to the right closes it; the bar is back.
-  await (await swipe(page, { x: vw - 250, y }, { x: vw - 20, y })).detach();
+  // A swipe to the left closes it; the bar is back.
+  await (await swipe(page, { x: 250, y }, { x: 20, y })).detach();
   await expect(panel).toHaveCount(0);
   await expect.poll(() => barOnTop(page)).toBe(true);
 
-  // Open again, and a tap on the dimmed page closes it.
-  await (await swipe(page, { x: vw - 3, y }, { x: vw - 200, y })).detach();
+  // Open again, and a tap on the dimmed page (right of the panel) closes it.
+  await (await swipe(page, { x: 3, y }, { x: 200, y })).detach();
   await expect(panel).toHaveAttribute('data-state', 'open');
-  await page.getByTestId('apps-panel-scrim').click({ position: { x: 10, y: 200 } });
+  await page.getByTestId('apps-panel-scrim').click({ position: { x: vw - 10, y: 200 } });
+  await expect(panel).toHaveCount(0);
+
+  // The header's menu button (top left, the panel's side) opens it too.
+  const menu = (await page.getByTestId('button-sidebar-toggle').boundingBox())!;
+  expect(menu.x).toBeLessThan(vw / 2);
+  await page.getByTestId('button-sidebar-toggle').click();
+  await expect(panel).toHaveAttribute('data-state', 'open');
+  await expect.poll(async () => Math.round((await panel.boundingBox())!.x)).toBe(0);
+  await page.getByTestId('apps-panel-close').click();
   await expect(panel).toHaveCount(0);
 });
 
@@ -463,17 +500,17 @@ test.describe('screenshots for Ben', () => {
     }
   });
 
-  test('D-51 phone navigation: the side panel, Projects bar and the photo viewer (nav2-*)', async ({ browser }, info) => {
+  test('D-51 phone navigation: Projects bar at full width and the side panel from the left (nav3-*)', async ({ browser }, info) => {
     test.skip(info.project.name !== 'desktop', 'one run makes the phone size');
     test.setTimeout(240_000);
-    const photo = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: { r: 40, g: 96, b: 150 } } }).jpeg({ quality: 85 }).toBuffer();
     for (const theme of ['light', 'dark'] as const) {
       const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: theme });
       await ctx.addInitScript((t) => localStorage.setItem('protech-theme', t), theme);
       const page = await ctx.newPage();
       await login(page, 'admin@e2e.test');
-      const shot = (what: string) => page.screenshot({ path: `docs/design-system/screens/nav2-${what}-${theme}.png` });
-      // Projects: a job with items, its bar (Projects, Reports, Product manuals, More) and the search + pencil accessory.
+      const shot = (what: string) => page.screenshot({ path: `docs/design-system/screens/nav3-${what}-${theme}.png` });
+      // Projects: a job with items, its bar across the full width (no grid button; Projects has three sections, so its
+      // labels get the room) and the search + pencil accessory.
       const made = await page.evaluate(async () => {
         const post = (url: string, body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
         const p = await post('/api/projects/projects', { name: `Garcia residence ${Date.now().toString(36)}`, clientName: 'Maria Garcia' }) as { id: string };
@@ -487,14 +524,40 @@ test.describe('screenshots for Ben', () => {
       await page.waitForLoadState('networkidle').catch(() => {});
       await page.waitForTimeout(600);
       await shot('projects');
-      // The side panel, swiped in from the right edge.
-      const cdp = await swipe(page, { x: 390, y: 420 }, { x: 150, y: 420 });
+      // Purchasing: six sections for an admin; Vendor inbox joins the bar now that the grid button is gone.
+      await page.goto('/purchasing');
+      await expect(page.getByTestId('bottom-tab-bar').getByTestId('tab-purchasing-to-order')).toHaveAttribute('aria-current', 'page');
+      await page.waitForLoadState('networkidle').catch(() => {});
+      await page.waitForTimeout(600);
+      await shot('purchasing');
+      await page.goBack();
+      await expect(page.getByTestId('project-accessory')).toBeVisible();
+      await page.waitForTimeout(600);
+      // The side panel, half pulled in from the left edge (the bar steps aside), then open.
+      const cdp = await swipe(page, { x: 3, y: 420 }, { x: 170, y: 420 }, { release: false });
+      await page.waitForTimeout(200);
+      await shot('panel-drag');
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await cdp.detach();
       await expect(page.getByTestId('apps-panel')).toHaveAttribute('data-state', 'open');
       await page.waitForTimeout(500);
       await shot('panel');
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('apps-panel')).toHaveCount(0);
+      await ctx.close();
+    }
+  });
+
+  test('D-51 phone navigation: the photo viewer over the bar (nav2-*)', async ({ browser }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one run makes the phone size');
+    test.setTimeout(240_000);
+    const photo = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: { r: 40, g: 96, b: 150 } } }).jpeg({ quality: 85 }).toBuffer();
+    for (const theme of ['light', 'dark'] as const) {
+      const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: theme });
+      await ctx.addInitScript((t) => localStorage.setItem('protech-theme', t), theme);
+      const page = await ctx.newPage();
+      await login(page, 'admin@e2e.test');
+      const shot = (what: string) => page.screenshot({ path: `docs/design-system/screens/nav2-${what}-${theme}.png` });
       // Photos: one photo on the Theater job, open in the viewer over the bar.
       const job = await page.evaluate(async () => ((await (await fetch('/api/crm/projects?q=Theater&status=all')).json()).items as Array<{ id: string; name: string }>).find((x) => x.name === 'Theater')!);
       await page.goto(`/projects/${job.id}?tab=photos`);
