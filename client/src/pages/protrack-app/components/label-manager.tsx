@@ -367,9 +367,9 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
         
         <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
           <PopoverTrigger asChild>
-            <Button variant="secondary" size="sm" data-testid="button-add-label">
-              <Plus />
-              Add label
+            <Button variant="outline" size="sm" className="h-6 px-2" data-testid="button-add-label">
+              <Plus className="h-3 w-3 mr-1" />
+              Add
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-56 p-2 z-[150]" align="start">
@@ -409,8 +409,8 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
       </div>
 
       {showInlineForm && (
-        <div className="mt-3 p-3 rounded-xl bg-surface-sunk space-y-3">
-          <div className="text-sm font-medium">New label</div>
+        <div className="mt-3 p-3 border rounded-md bg-muted/30 space-y-3">
+          <div className="text-sm font-medium">Create New Label</div>
           <div className="space-y-2">
             <input
               id="new-label-name"
@@ -422,7 +422,7 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
               value={newLabelName}
               onChange={(e) => setNewLabelName(e.target.value)}
               placeholder="Label name (e.g., Work, Gift)"
-              className="flex h-11 w-full rounded-lg border border-control-border bg-surface px-3 py-1 text-base transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-base shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               data-testid="input-new-label-name"
             />
           </div>
@@ -431,12 +431,10 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
               <button
                 key={c}
                 type="button"
-                className={`h-8 w-8 rounded-md border-2 transition-all ${
+                className={`h-6 w-6 rounded-md border-2 transition-all ${
                   newLabelColor === c ? "border-foreground scale-110" : "border-transparent"
                 }`}
                 style={{ backgroundColor: c }}
-                aria-label={`Colour ${c}`}
-                data-tap="inline"
                 onClick={() => setNewLabelColor(c)}
               />
             ))}
