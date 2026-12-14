@@ -23,8 +23,8 @@ import { cn } from '@/lib/utils';
 export { PageHeader, type PageHeaderProps, type HeadlineNumber, type PageAction } from '@/components/ds/page-header';
 
 export interface ModuleTab {
-  /** Only used when the full labels would push a primary section into More. */
-  shortLabel?: string;
+  /** Optional compact text for the phone bar. The full label stays accessible. */
+  phoneLabel?: string;
   href: string;
   label: string;
   icon?: ComponentType<{ className?: string }>;
@@ -146,7 +146,7 @@ const BAR_SLOTS = 6;
  * page (Inbox), stay in the page as a row.
  */
 export function ModuleTabs({
-  tabs, more = [], moreLabel, moreAriaLabel, moreTestId = 'tab-more', label, end, bleed = false, className, location: locationOverride, linkComponent,
+  tabs, more = [], moreLabel, moreAriaLabel, moreTestId = 'tab-more', fixedPhoneTabs = false, label, end, bleed = false, className, location: locationOverride, linkComponent,
 }: {
   tabs: ModuleTab[];
   more?: ModuleTab[];
@@ -154,6 +154,8 @@ export function ModuleTabs({
   /** Accessible name of the menu button (defaults to the label, or "More sections"). */
   moreAriaLabel?: string;
   moreTestId?: string;
+  /** Use a fixed set of primary tabs and highlight More for every secondary page. */
+  fixedPhoneTabs?: boolean;
   label: string;
   end?: ReactNode;
   bleed?: boolean;
@@ -184,7 +186,7 @@ export function ModuleTabs({
         {createPortal(
           <AppBar
             tabs={shown} more={extra} moreAriaLabel={moreAriaLabel} moreTestId={moreTestId} label={label}
-            location={location} TabLink={TabLink}
+            location={location} TabLink={TabLink} fixed={fixedPhoneTabs}
           />,
           bar.slot,
         )}
@@ -277,7 +279,8 @@ function MoreMenuContent({ groups, location, TabLink, side, className }: { group
  * In the bar the overflow always reads "More" with the ellipsis, whatever the app calls its menu on desktop (Projects'
  * "Settings" holds Settings, Manuals and the audit log; a "Settings" item there read like a second Settings).
  */
-function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLink }: {
+function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLink, fixed }: {
+  fixed: boolean;
   tabs: ModuleTab[]; more: ModuleTab[]; moreAriaLabel?: string; moreTestId: string; label: string;
   location: string; TabLink: TabLinkComponent;
 }) {
@@ -288,15 +291,12 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   // one place fewer. The check runs again whenever the bar or its text may have changed size: after every render,
   // when the bar or a label resizes, when fonts finish loading (iOS draws in SF, which can arrive after the first
   // layout), and on resize or rotation, which also start over from six places.
-  const labels = tabs.map((t) => t.label);
+  const barLabel = (t: ModuleTab) => t.phoneLabel ?? t.label;
+  const labels = tabs.map(barLabel);
   const key = `${labels.join('|')}|${more.length > 0}`;
-  const [cap, setCap] = useState({ key, max: BAR_SLOTS, short: false });
+  const [cap, setCap] = useState({ key, max: BAR_SLOTS });
   const max = cap.key === key ? cap.max : BAR_SLOTS;
-  const fullPlaces = barPlaces(labels, moreText, more.length > 0, withIcon, max);
-  const canShorten = tabs.some(t => t.shortLabel);
-  const shorten = canShorten && (fullPlaces < tabs.length || (cap.key === key && cap.short));
-  const barLabel = (t: ModuleTab) => (shorten && t.shortLabel) || t.label;
-  const places = shorten ? barPlaces(tabs.map(barLabel), moreText, more.length > 0, withIcon, max) : fullPlaces;
+  const places = fixed ? tabs.length : barPlaces(labels, moreText, more.length > 0, withIcon, max);
   const row = useRef<HTMLDivElement>(null);
   const check = useRef(() => {});
   check.current = () => {
@@ -305,12 +305,10 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
     // A label cut short, or the row wider than the room the bar has (the pill fits its row, up to the screen).
     const rowEl = row.current?.closest<HTMLElement>('[data-bar-row]');
     const over = !!rowEl && rowEl.scrollWidth > rowEl.clientWidth + 1;
-    if (shownPlaces > 2 && (over || els.some(labelCut))) {
-      // Try the compact label before dropping a tab if the rendered font is wider than estimated.
-      setCap({ key, max: canShorten && !shorten ? max : shownPlaces - 1, short: canShorten });
-    }
+    if (shownPlaces > 2 && (over || els.some(labelCut))) setCap({ key, max: shownPlaces - 1 });
   };
   useLayoutEffect(() => {
+    if (fixed) return;
     check.current();
     const el = row.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -320,8 +318,9 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
     return () => ro.disconnect();
   });
   useEffect(() => {
+    if (fixed) return;
     let alive = true;
-    const reset = () => { if (alive) setCap({ key, max: BAR_SLOTS, short: false }); };
+    const reset = () => { if (alive) setCap({ key, max: BAR_SLOTS }); };
     window.addEventListener('resize', reset);
     window.addEventListener('orientationchange', reset);
     const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
@@ -333,11 +332,11 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
       window.removeEventListener('orientationchange', reset);
       fonts?.removeEventListener?.('loadingdone', reset);
     };
-  }, [key]);
-  // The section you are on always shows in the pill: when it would sit behind More, it takes the last pill place
+  }, [key, fixed]);
+  // Only adaptive bars promote the current section: when it would sit behind More, it takes the last pill place
   // and the section it displaces moves into the menu (so the bar never reads "More" while you're on a main section).
   const activeIdx = tabs.findIndex((t) => isTabActive(t, location));
-  const inPill = activeIdx >= places && places > 0 ? [...tabs.slice(0, places - 1), tabs[activeIdx]] : tabs.slice(0, places);
+  const inPill = fixed ? tabs : activeIdx >= places && places > 0 ? [...tabs.slice(0, places - 1), tabs[activeIdx]] : tabs.slice(0, places);
   const overflow = tabs.filter((t) => !inPill.includes(t));
   const menu = [...(overflow.length ? [{ items: overflow }] : []), ...groupTabs(more)];
   const current = inPill.find((t) => isTabActive(t, location));
@@ -346,7 +345,7 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   return (
     // Drawn into the bar's one pill (PhoneNav.tsx BottomTabBar), which fits its width to these places.
     <div ref={row} className="flex h-12 min-w-0 items-center" data-app-bar={label}>
-        <BarStrip value={value} label={label}>
+        <BarStrip value={value} label={label} className={fixed ? 'w-[min(100vw-40px,440px)] [&_[role=tab]]:min-w-0' : undefined}>
           {inPill.map((t) => {
             const on = t === current;
             return (

@@ -26,7 +26,7 @@ const TABS: ModuleTab[] = [
   { href: '/overview', label: 'Overview', icon: LayoutDashboard },
   { href: '/consultations', label: 'Consultations', icon: AudioLines },
   { href: '/studio', label: 'Studio', icon: Mic },
-  { href: '/opportunities', label: 'Opportunities', shortLabel: 'Opps', icon: Target },
+  { href: '/opportunities', label: 'Opportunities', phoneLabel: 'Opps', icon: Target },
   { href: '/quotes', label: 'Proposals', icon: FileText },
   { href: '/projects', label: 'Projects', icon: FolderKanban },
   { href: '/clients', label: 'Clients', icon: Users },
@@ -105,6 +105,7 @@ export function AppShell() {
       <ModuleTabs
         className="mb-0 bg-background px-2 sm:px-4"
         label="Proposals sections"
+        fixedPhoneTabs
         tabs={primary}
         more={more}
         moreLabel="More"
