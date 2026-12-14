@@ -291,7 +291,7 @@ function LogRow({ r, change, onRetry }: { r: AccountingRecordView; change: boole
       {(r.qboUrl || (change && (r.status === 'failed' || r.status === 'waiting'))) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           {r.qboUrl && <a href={r.qboUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 text-xs underline" data-testid={`link-qbo-${r.id}`}>QuickBooks {r.qboType} {r.qboId} <ExternalLink className="size-3" /></a>}
-          {change && (r.status === 'failed' || r.status === 'waiting') && <Button size="sm" variant="outline" onClick={onRetry} data-testid={`button-retry-${r.id}`}>Retry</Button>}
+          {change && (r.status === 'failed' || r.status === 'waiting') && <Button size="sm" variant="outline" className="h-10 min-h-10" onClick={onRetry} data-testid={`button-retry-${r.id}`}>Retry</Button>}
         </div>
       )}
     </li>

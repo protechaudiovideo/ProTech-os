@@ -33,7 +33,7 @@ export function TokensPage() {
         actions={<Button onClick={() => setCreating(true)} data-testid="button-new-token"><Plus /> New token</Button>}
       />
       <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
-        <div className="px-4 py-3">
+        <div>
           <Table>
             <TableHeader>
               <TableRow><TableHead>Name</TableHead><TableHead>Acts as</TableHead><TableHead>Scopes</TableHead><TableHead>Last used</TableHead><TableHead /></TableRow>

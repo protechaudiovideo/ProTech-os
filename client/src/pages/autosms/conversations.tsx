@@ -65,19 +65,19 @@ export default function Conversations() {
           ))}
         </div>
       ) : threads.length === 0 ? (
-        <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+        <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
           <div className="px-4 py-3 p-12 text-center">
             <MessagesSquare className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" />
             <p className="text-muted-foreground font-medium">No conversations yet</p>
             <p className="text-xs text-muted-foreground mt-1">Conversations appear when messages are sent and received</p>
           </div>
-        </section>
+        </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="lg:col-span-1">
             <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
               {threads.map((thread) => (
-                <section
+                <div
                   key={thread.phone}
                   className={`cursor-pointer hover-elevate pt-3 ${selectedPhone === thread.phone ? "bg-brand-soft" : ""}`}
                   onClick={() => setSelectedPhone(thread.phone)}
@@ -104,14 +104,14 @@ export default function Conversations() {
                       <Badge variant="secondary" className="text-xs">{thread.messages.length}</Badge>
                     </div>
                   </div>
-                </section>
+                </div>
               ))}
             </div>
           </div>
 
           <div className="lg:col-span-2">
             {selectedThread ? (
-              <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+              <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
                 <div className="p-4 border-b">
                   <div className="flex items-center gap-2">
                     <Phone className="w-4 h-4 text-muted-foreground" />
@@ -150,14 +150,14 @@ export default function Conversations() {
                     ))}
                   </div>
                 </div>
-              </section>
+              </div>
             ) : (
-              <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+              <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
                 <div className="px-4 py-3 p-12 text-center">
                   <MessagesSquare className="w-10 h-10 mx-auto text-muted-foreground/50 mb-3" />
                   <p className="text-muted-foreground">Select a conversation to view messages</p>
                 </div>
-              </section>
+              </div>
             )}
           </div>
         </div>

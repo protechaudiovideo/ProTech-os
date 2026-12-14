@@ -198,7 +198,7 @@ function TicketPage({ id }: { id: string }) {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           <Section>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-3 px-4 py-3 text-sm">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-3 px-4 py-3 text-sm [&>*]:min-w-0">
               <div className="grid gap-1"><Label className="text-xs text-ink-muted">Status</Label>
                 <select className={nativeSelect} value={t.status} disabled={!perm.works} onChange={(e) => save({ status: e.target.value })} data-testid="select-ticket-status-detail">
                   {TICKET_STATUSES.map((s) => <option key={s} value={s}>{TICKET_STATUS_LABELS[s]}</option>)}</select></div>
@@ -209,7 +209,7 @@ function TicketPage({ id }: { id: string }) {
                 <select className={nativeSelect} value={t.assignedUserId ?? ''} disabled={!perm.works} onChange={(e) => save({ assignedUserId: e.target.value || null })} data-testid="select-ticket-assignee">
                   <option value="">Nobody yet</option>{(people ?? (t.assignedUserId ? [{ id: t.assignedUserId, name: t.assignedName ?? '' }] : [])).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
               <div className="grid gap-1"><Label className="text-xs text-ink-muted">Service day (Fridays)</Label>
-                <Input type="date" className="h-9" defaultValue={t.scheduledFor ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.scheduledFor ?? '') && save({ scheduledFor: e.target.value || null, ...(e.target.value && t.status === 'new' ? { status: 'scheduled' } : {}) })} data-testid="input-ticket-day" /></div>
+                <Input type="date" className="h-9 w-full min-w-0" defaultValue={t.scheduledFor ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.scheduledFor ?? '') && save({ scheduledFor: e.target.value || null, ...(e.target.value && t.status === 'new' ? { status: 'scheduled' } : {}) })} data-testid="input-ticket-day" /></div>
               <div className="grid gap-1"><Label className="text-xs text-ink-muted">Covered or billable</Label>
                 <select className={nativeSelect} value={t.coverage} disabled={!perm.runs || ['pending_approval', 'approved', 'invoiced'].includes(t.billingStatus)} onChange={(e) => save({ coverage: e.target.value })} data-testid="select-ticket-coverage">
                   {(['covered', 'billable', 'warranty'] as const).map((c) => <option key={c} value={c}>{COVERAGE_LABELS[c]}</option>)}</select></div>

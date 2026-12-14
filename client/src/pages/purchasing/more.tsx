@@ -95,7 +95,7 @@ export function ReturnCard({ r, canEdit, admin }: { r: Ret; canEdit: boolean; ad
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <div className="grid gap-1"><Label className="text-xs text-ink-muted">Status</Label>
+          <div className="col-span-2 grid gap-1 sm:col-span-1"><Label className="text-xs text-ink-muted">Status</Label>
             <select className={cn(nativeSelect, 'h-8 w-full min-w-0 text-[13px]')} value={r.status} disabled={!canEdit} onChange={(e) => save({ status: e.target.value })} data-testid={`select-return-status-${r.id}`}>
               {Object.entries(RETURN_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
@@ -105,7 +105,7 @@ export function ReturnCard({ r, canEdit, admin }: { r: Ret; canEdit: boolean; ad
               {Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </div>
-          <div className="grid gap-1"><Label className="text-xs text-ink-muted">RMA number</Label>
+          <div className="order-last col-span-2 grid gap-1 sm:order-none sm:col-span-1"><Label className="text-xs text-ink-muted">RMA number</Label>
             <Input className="h-8 text-[13px]" defaultValue={r.rmaNumber ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.rmaNumber ?? '') && save({ rmaNumber: e.target.value || null })} />
           </div>
           <div className="grid gap-1"><Label className="text-xs text-ink-muted">Label</Label>

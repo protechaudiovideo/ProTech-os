@@ -62,7 +62,7 @@ export function UsersPage() {
         actions={<Button onClick={() => setInviting(true)} data-testid="button-invite"><UserPlus /> Invite someone</Button>}
       />
       <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
-        <div className="px-4 py-3">
+        <div>
           <Table>
             <TableHeader>
               <TableRow>

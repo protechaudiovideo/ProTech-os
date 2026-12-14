@@ -180,7 +180,7 @@ export default function SettingsPage() {
 
         <TabsContent value="general" className="mt-4">
           <fieldset disabled={!canManage} className="min-w-0 space-y-4">
-          <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
             <div className="px-4 pb-2 pt-3">
               <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <Building2 className="w-4 h-4" />
@@ -225,9 +225,9 @@ export default function SettingsPage() {
                 </Select>
               </div>
             </div>
-          </section>
+          </div>
 
-          <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
             <div className="px-4 pb-2 pt-3">
               <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <Power className="w-4 h-4" />
@@ -264,9 +264,9 @@ export default function SettingsPage() {
                 </Select>
               </div>
             </div>
-          </section>
+          </div>
 
-          <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
             <div className="px-4 pb-2 pt-3">
               <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <MessageSquare className="w-4 h-4" />
@@ -278,12 +278,12 @@ export default function SettingsPage() {
                 When a client confirms or requests to reschedule an appointment, everyone who can work in Auto SMS gets a ProTech OS notification (in the app and on their phone). Slack is no longer used.
               </p>
             </div>
-          </section>
+          </div>
           </fieldset>
         </TabsContent>
 
         <TabsContent value="clicksend" className="mt-4 space-y-4">
-          <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
             <div className="px-4 pb-2 pt-3">
               <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <Phone className="w-4 h-4" />
@@ -339,12 +339,12 @@ export default function SettingsPage() {
                 </div>
               </fieldset>
             </div>
-          </section>
+          </div>
         </TabsContent>
 
         <TabsContent value="scheduling" className="mt-4">
           <fieldset disabled={!canManage} className="min-w-0 space-y-4">
-          <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
             <div className="px-4 pb-2 pt-3">
               <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <Clock className="w-4 h-4" />
@@ -413,7 +413,7 @@ export default function SettingsPage() {
                 </Select>
               </div>
             </div>
-          </section>
+          </div>
           </fieldset>
         </TabsContent>
 
@@ -433,7 +433,7 @@ export default function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="optouts" className="mt-4 space-y-4">
-          <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
             <div className="px-4 pb-2 pt-3">
               <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <Shield className="w-4 h-4" />
@@ -485,7 +485,7 @@ export default function SettingsPage() {
                 </div>
               )}
             </div>
-          </section>
+          </div>
         </TabsContent>
       </Tabs>
     </div>
@@ -552,7 +552,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
 
   return (
     <>
-      <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+      <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
         <div className="px-4 pb-2 pt-3">
           <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
             <Calendar className="w-4 h-4" />
@@ -622,10 +622,10 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
             />
           </div>
         </div>
-      </section>
+      </div>
 
       {calStatus?.connected && (
-        <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+        <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
           <div className="px-4 pb-2 pt-3">
             <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
               <Calendar className="w-4 h-4" />
@@ -678,10 +678,10 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
               </div>
             )}
           </div>
-        </section>
+        </div>
       )}
 
-      <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+      <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
         <div className="px-4 pb-2 pt-3">
           <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
             <Filter className="w-4 h-4" />
@@ -714,9 +714,9 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
             onChange={(filters) => updateField("calendarFilters", filters)}
           />
         </div>
-      </section>
+      </div>
 
-      <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+      <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
         <div className="px-4 pb-2 pt-3">
           <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
             <Clock className="w-4 h-4" />
@@ -740,7 +740,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
             </SelectContent>
           </Select>
         </div>
-      </section>
+      </div>
     </>
   );
 }
@@ -938,13 +938,13 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
           ))}
         </div>
       ) : rules.length === 0 ? (
-        <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+        <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
           <div className="px-4 py-3 p-12 text-center">
             <Clock className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" />
             <p className="text-muted-foreground font-medium">No scheduling rules yet</p>
             <p className="text-xs text-muted-foreground mt-1">Create rules to automatically send SMS at specific times before events</p>
           </div>
-        </section>
+        </div>
       ) : (
         <div className="space-y-6">
           {Object.entries(groupedRules).map(([type, typeRules]) => (
@@ -954,7 +954,7 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
                 {typeRules
                   .sort((a, b) => (b.offsetHours * 60 + b.offsetMinutes) - (a.offsetHours * 60 + a.offsetMinutes))
                   .map((rule) => (
-                    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={rule.id}>
+                    <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={rule.id}>
                       <div className="px-4 py-3 sm:">
                         <div className="flex items-center justify-between gap-2 sm:gap-4">
                           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -981,7 +981,7 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
                           </div>
                         </div>
                       </div>
-                    </section>
+                    </div>
                   ))}
               </div>
             </div>

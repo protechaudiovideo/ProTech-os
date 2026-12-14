@@ -91,8 +91,8 @@ function ListPage() {
               ? <img src={t.images[0].thumbUrl} alt="" className="size-10 shrink-0 rounded-lg object-cover" loading="lazy" />
               : <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-sunk text-ink-muted"><Camera className="size-4" /></span>}
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{t.citationNumber ? `#${t.citationNumber}` : t.readStatus === 'pending' || t.readStatus === 'reading' ? 'Reading…' : 'No number yet'}{t.plate ? ` · ${t.plate}${t.plateState ? ` ${t.plateState}` : ''}` : ''}</span>
-              <span className="block truncate text-xs text-muted-foreground">{[t.vehicle, a.manage ? t.takenBy.name : null, shortDate(t.createdAt), t.dueDate ? `due ${t.dueDate}` : null].filter(Boolean).join(' · ')}</span>
+              <span className="block break-words text-sm font-medium">{t.citationNumber ? `#${t.citationNumber}` : t.readStatus === 'pending' || t.readStatus === 'reading' ? 'Reading…' : 'No number yet'}{t.plate ? ` · ${t.plate}${t.plateState ? ` ${t.plateState}` : ''}` : ''}</span>
+              <span className="block text-xs text-muted-foreground">{[t.vehicle, a.manage ? t.takenBy.name : null, shortDate(t.createdAt), t.dueDate ? `due ${t.dueDate}` : null].filter(Boolean).join(' · ')}</span>
             </span>
             <span className="flex shrink-0 flex-col items-end gap-0.5">
               <span className="font-mono text-sm tabular-nums">{dollars(t.status === 'paid' ? t.payment?.amountCents : t.payAmountCents)}</span>

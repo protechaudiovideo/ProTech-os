@@ -210,7 +210,7 @@ function TemplateForm({
       </div>
 
       {showPreview ? (
-        <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+        <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
           <div className="px-4 py-3">
             <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
               <p className="text-xs font-medium text-muted-foreground">Preview (sample data)</p>
@@ -223,7 +223,7 @@ function TemplateForm({
             </div>
             <p className="text-xs text-muted-foreground mt-2">{renderPreview(body).length} characters</p>
           </div>
-        </section>
+        </div>
       ) : (
         <Button variant="outline" onClick={() => setShowPreview(true)} data-testid="button-preview">
           <Eye className="w-4 h-4 mr-2" />
@@ -315,16 +315,16 @@ export default function Templates() {
           <div>
             <h2 className="text-lg font-semibold mb-3">Confirmation Templates</h2>
             {regularTemplates.length === 0 ? (
-              <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+              <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
                 <div className="px-4 py-3 text-center">
                   <MessageSquareText className="w-10 h-10 mx-auto text-muted-foreground/50 mb-3" />
                   <p className="text-muted-foreground">No templates yet. Create your first one.</p>
                 </div>
-              </section>
+              </div>
             ) : (
               <div className="space-y-3">
                 {regularTemplates.map((template) => (
-                  <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={template.id}>
+                  <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={template.id}>
                     <div className="px-4 py-3">
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex-1 min-w-0">
@@ -348,7 +348,7 @@ export default function Templates() {
                         </div>}
                       </div>
                     </div>
-                  </section>
+                  </div>
                 ))}
               </div>
             )}
@@ -359,7 +359,7 @@ export default function Templates() {
               <h2 className="text-lg font-semibold mb-3">Reply Templates</h2>
               <div className="space-y-3">
                 {replyTemplates.map((template) => (
-                  <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={template.id}>
+                  <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={template.id}>
                     <div className="px-4 py-3">
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex-1 min-w-0">
@@ -380,7 +380,7 @@ export default function Templates() {
                         </div>}
                       </div>
                     </div>
-                  </section>
+                  </div>
                 ))}
               </div>
             </div>
