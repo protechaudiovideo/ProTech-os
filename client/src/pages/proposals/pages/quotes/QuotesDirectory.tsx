@@ -73,29 +73,30 @@ export default function QuotesDirectory() {
           </div>
         }
       />
-      <div className="row-between">
+      <div className="row-between dir-controls">
         <Segmented<Filter>
+          className="seg-bar"
           label="Status filter"
           value={filter}
           onChange={setFilter}
-          options={[{ id: 'all' as Filter, label: `All (${count('all')})` }, ...QUOTE_STATUSES.map((s) => ({ id: s as Filter, label: `${QUOTE_STATUS_LABELS[s]} (${count(s)})` }))]}
+          options={[{ id: 'all' as Filter, label: 'All', count: count('all') }, ...QUOTE_STATUSES.map((s) => ({ id: s as Filter, label: QUOTE_STATUS_LABELS[s], count: count(s) }))]}
         />
-        <div className="row">
+        <div className="row dir-tools">
           {waitingOnly ? (
             <Button onClick={() => { params.delete('waiting'); setParams(params, { replace: true }); }} data-testid="button-show-all-proposals">
               Waiting on the client only · show all
             </Button>
           ) : (
-            <label className="row small" style={{ gap: 6 }}>
+            <label className="row small dir-versions" style={{ gap: 6 }}>
               <input type="checkbox" checked={allVersions} onChange={(e) => setAllVersions(e.target.checked)} data-testid="checkbox-all-versions" />
               Older versions too
             </label>
           )}
-          <div className="input-affix" style={{ minWidth: 240 }}>
+          <div className="input-affix dir-search" style={{ minWidth: 240 }}>
             <Search size={15} className="affix" aria-hidden />
             <Input aria-label="Search proposals" placeholder="Title, number or client" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <Select sizeVariant="s" aria-label="Sort proposals" value={sort} onChange={(e) => setSort(e.target.value as Sort)} style={{ width: 'auto' }}>
+          <Select sizeVariant="s" className="dir-sort" aria-label="Sort proposals" value={sort} onChange={(e) => setSort(e.target.value as Sort)} style={{ width: 'auto' }}>
             <option value="newest">Sort: Newest</option>
             <option value="value">Sort: Highest value</option>
             <option value="expiry">Sort: Expiry</option>
@@ -114,7 +115,7 @@ export default function QuotesDirectory() {
         </div>
       ) : (
         <div className="card table-wrap">
-          <table className="table" data-phone-cards>
+          <table className="table dir-table" data-phone-cards>
             <thead>
               <tr>
                 <th>Proposal</th>
@@ -131,13 +132,13 @@ export default function QuotesDirectory() {
                     <Link className="rowlink" to={`/quotes/${quote.id}`}>
                       {quote.number} <span className="muted">v{quote.version}</span>
                     </Link>
-                    <div className="xs muted truncate" style={{ maxWidth: 320 }}>
+                    <div className="xs muted truncate dir-title" style={{ maxWidth: 320 }}>
                       {quote.title}
                       {project ? ` · project ${project.number}` : ''}
                       {quote.importedFrom === 'dtools' ? ' · from D-Tools' : ''}
                     </div>
                   </td>
-                  <td className="small">{client?.name ?? '—'}</td>
+                  <td className="small dir-client">{client?.name ?? '—'}</td>
                   <td data-phone="end2">
                     <QuoteStatusBadge status={quote.status} expired={expired} />
                   </td>

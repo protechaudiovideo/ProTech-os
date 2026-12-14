@@ -33,20 +33,21 @@ export default function Projects() {
         title="Projects"
         sub={`${active.length} active · ${formatCents(active.reduce((a, p) => a + p.contractCents, 0), { whole: true })} in active contracts`}
       />
-      <div className="row-between">
+      <div className="row-between dir-controls">
         <Segmented<Filter>
+          className="seg-bar"
           label="Project status"
           value={filter}
           onChange={setFilter}
           options={[
-            { id: 'active', label: `Active (${count('active')})` },
-            { id: 'planning', label: `Planning (${count('planning')})` },
-            { id: 'in_progress', label: `In progress (${count('in_progress')})` },
-            { id: 'complete', label: `Complete (${count('complete')})` },
-            { id: 'all', label: `All (${count('all')})` },
+            { id: 'active', label: 'Active', count: count('active') },
+            { id: 'planning', label: 'Planning', count: count('planning') },
+            { id: 'in_progress', label: 'In progress', count: count('in_progress') },
+            { id: 'complete', label: 'Complete', count: count('complete') },
+            { id: 'all', label: 'All', count: count('all') },
           ]}
         />
-        <div className="input-affix" style={{ minWidth: 240 }}>
+        <div className="input-affix dir-search" style={{ minWidth: 240 }}>
           <Search size={15} className="affix" aria-hidden />
           <Input aria-label="Search projects" placeholder="Search name, number or client" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>

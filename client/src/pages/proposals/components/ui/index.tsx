@@ -395,12 +395,14 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
   );
 }
 
-export function Segmented<T extends string>({ options, value, onChange, label }: { options: { id: T; label: ReactNode }[]; value: T; onChange: (v: T) => void; label: string }) {
+/** One-row segmented bar (D-47): never wraps; on a narrow screen it scrolls sideways. `count` is shown small after the label. */
+export function Segmented<T extends string>({ options, value, onChange, label, className = '' }: { options: { id: T; label: ReactNode; count?: number }[]; value: T; onChange: (v: T) => void; label: string; className?: string }) {
   return (
-    <div className="seg" role="group" aria-label={label}>
+    <div className={`seg ${className}`} role="group" aria-label={label}>
       {options.map((o) => (
         <button key={o.id} type="button" aria-pressed={value === o.id} onClick={() => onChange(o.id)}>
           {o.label}
+          {o.count != null && <span className="seg-count"> {o.count}</span>}
         </button>
       ))}
     </div>
