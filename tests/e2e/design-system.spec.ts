@@ -172,7 +172,7 @@ test('inside an app the bar holds its sections: six places at most, the rest beh
   await login(page, 'admin@e2e.test');
   const bar = page.getByTestId('bottom-tab-bar');
   // Purchasing has six sections for an admin: as many as fit whole, the rest behind More (six places with More at
-  // most). Opening one from More brings it into the bar (the section you're on always shows), and the menu keeps the rest.
+  // most). Opening one from More leaves the same sections in place and selects More.
   await page.goto('/purchasing');
   await expect(bar.getByTestId('tab-purchasing-to-order')).toHaveAttribute('aria-current', 'page');
   expect(await bar.getByRole('tab').count()).toBeLessThanOrEqual(6);
@@ -188,19 +188,31 @@ test('inside an app the bar holds its sections: six places at most, the rest beh
   });
   await expect.poll(fit).toBe(8);
   expect((await bar.locator('[data-tab-bar-pill]').boundingBox())!.width).toBeLessThanOrEqual(column + 0.5);
-  // The room goes to sections: Inventory's five all fit (Logs and Settings were behind More with the grid button),
-  // every label whole.
-  await page.goto('/inventory');
-  await expect(bar.locator('[data-app-bar]')).toBeVisible();
-  await expect.poll(() => bar.getByRole('tab').count()).toBe(5);
-  await expect(bar.locator('[data-app-bar] [aria-haspopup="menu"]')).toHaveCount(0);
-  expect(await cutBarLabels(page)).toEqual([]);
+  // Fixed destinations stay put on secondary pages too.
+  const visibleLabels = bar.locator('[data-app-bar] [data-bar-label]');
+  for (const [path, order, secondary] of [
+    ['/inventory', ['Inventory', 'Search', 'Low stock', 'More'], 'nav-logs'],
+    ['/customers', ['Customers', 'Pipeline', 'Follow-ups', 'More'], 'tab-crm-products'],
+    ['/jobs', ['Projects', 'Reports', 'Manuals', 'More'], 'nav-settings'],
+  ] as const) {
+    await page.goto(path);
+    await expect(visibleLabels).toHaveText([...order]);
+    await bar.getByTestId('tab-more').click();
+    await page.getByTestId(secondary).click();
+    await expect(bar.getByTestId('tab-more').locator('..')).toHaveAttribute('aria-selected', 'true');
+    await expect(visibleLabels).toHaveText([...order]);
+    expect(await cutBarLabels(page)).toEqual([]);
+  }
   await page.goto('/purchasing');
   await expect(bar.getByTestId('tab-purchasing-to-order')).toHaveAttribute('aria-current', 'page');
-  if (!(await bar.getByTestId('tab-purchasing-payment-run').isVisible())) await bar.getByTestId('tab-more').click();
+  const paymentVisible = await bar.getByTestId('tab-purchasing-payment-run').isVisible();
+  const purchasingOrder = await visibleLabels.allTextContents();
+  if (!paymentVisible) await bar.getByTestId('tab-more').click();
   await page.getByTestId('tab-purchasing-payment-run').click();
   await expect(page).toHaveURL(/\/purchasing\/payment-run/);
-  await expect(bar.getByTestId('tab-purchasing-payment-run')).toHaveAttribute('aria-current', 'page');
+  await expect(visibleLabels).toHaveText(purchasingOrder);
+  if (paymentVisible) await expect(bar.getByTestId('tab-purchasing-payment-run')).toHaveAttribute('aria-current', 'page');
+  else await expect(bar.getByTestId('tab-more').locator('..')).toHaveAttribute('aria-selected', 'true');
   expect(await bar.getByRole('tab').count()).toBeLessThanOrEqual(6);
   // Moving between sections keeps the app's bar.
   await bar.getByTestId('tab-purchasing-orders').click();
@@ -336,13 +348,17 @@ test('the bar changes only between apps: an app\'s sections keep its width and p
       await expect(bar.locator('[data-app-bar]')).toBeVisible();
       await page.waitForTimeout(800);
     }
+    const primary = await bar.getByTestId(testId).isVisible();
+    const order = await bar.locator('[data-app-bar] [data-bar-label]').allTextContents();
     await open(testId);
     const s = await sampleBar(page);
     await expect(page).toHaveURL(new RegExp(`${url}$`));
     expect(s.widths, `${testId}: the pill keeps its width`).toHaveLength(1);
     expect(s.os, `${testId}: no OS tabs in between`).toBe(false);
     expect(s.fades, `${testId}: no morph`).toBe(0);
-    await expect(bar.getByTestId(testId)).toHaveAttribute('aria-current', 'page');
+    await expect(bar.locator('[data-app-bar] [data-bar-label]')).toHaveText(order);
+    if (primary) await expect(bar.getByTestId(testId)).toHaveAttribute('aria-current', 'page');
+    else await expect(bar.locator('[aria-haspopup="menu"]').locator('..')).toHaveAttribute('aria-selected', 'true');
   }
   // Back to an OS page: the OS tabs, with a morph.
   await page.getByTestId('button-sidebar-toggle').click();

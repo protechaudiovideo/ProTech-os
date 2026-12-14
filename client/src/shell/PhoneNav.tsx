@@ -28,6 +28,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
+import { SlidingHighlight } from '@/components/ui/sliding-highlight';
 import { GlassLens } from '@/components/liquid-glass/glass-lens';
 import { GlassLayer, SURFACE_STYLE, useGlassHost } from '@/components/ui/glass';
 import type { GlassOptics } from '@/components/liquid-glass/glass-layer';
@@ -40,8 +41,8 @@ const TAB_BAR_OPTICS: GlassOptics = {
   borderColor: '#000000',
   borderAlpha: 0.08,
   borderWidth: 0.5,
-  saturation: 1.4,
-  frostMix: 0.9,
+  saturation: 1.55,
+  frostMix: 0.68,
   dark: { tint: 0.72, borderColor: '#ffffff', borderAlpha: 0.16 },
 };
 
@@ -57,16 +58,33 @@ export function BarGlass({ children, className, testId, style, glassRef }: {
   children: ReactNode; className?: string; testId?: string; style?: CSSProperties; glassRef?: Ref<HTMLDivElement>;
 }) {
   const pill = useGlassHost<HTMLDivElement>(true, glassRef);
+  // Route and filter changes can replace everything under the fixed glass without a scroll
+  // or resize. Refresh the kit's cached backdrop once the new content has settled.
+  useEffect(() => {
+    const host = pill.node;
+    if (!host || !pill.on || pill.covered || !host.closest('[data-shell-bar]')) return;
+    const main = document.querySelector('[data-shell-main]');
+    if (!main) return;
+    let timer: number;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => host.dispatchEvent(new Event('glass-measure')), 160);
+    };
+    const observer = new MutationObserver(refresh);
+    observer.observe(main, { childList: true, subtree: true, characterData: true });
+    refresh();
+    return () => { observer.disconnect(); clearTimeout(timer); };
+  }, [pill.node, pill.on, pill.covered]);
   return (
     <div
       ref={pill.ref}
       data-glass-host={pill.on ? '' : undefined}
       data-tab-bar-pill=""
       data-testid={testId}
-      className={cn('pointer-events-auto relative box-border h-14 shrink-0 rounded-full border border-line bg-surface/85 p-[3px] shadow-sheet backdrop-blur-xl backdrop-saturate-150', className)}
+      className={cn('pointer-events-auto relative box-border h-14 shrink-0 rounded-full border border-line bg-surface/75 p-[3px] shadow-sheet backdrop-blur-lg backdrop-saturate-150', className)}
       style={pill.on ? { ...SURFACE_STYLE, ...style } : style}
     >
-      {pill.on && <GlassLayer material="clear" tint={TAB_BAR_TINT} blur={8} swell={false} pull={false} optics={TAB_BAR_OPTICS} disabled={pill.covered} />}
+      {pill.on && <GlassLayer material="clear" tint={TAB_BAR_TINT} blur={6} swell={false} pull={false} optics={TAB_BAR_OPTICS} disabled={pill.covered} />}
       {children}
     </div>
   );
@@ -77,7 +95,7 @@ export function BarGlass({ children, className, testId, style, glassRef }: {
  * in a bar is the same width (index.css [data-bar-strip]: equal columns as wide as the widest label), so the gaps
  * between labels, and from the pill's edge to the first and last, are even.
  */
-export function BarStrip({ value, label, children, className }: { value: string | null; label?: string; children: ReactNode; className?: string }) {
+export function BarStrip({ value, index, count, label, children, className }: { index: number; count: number; value: string | null; label?: string; children: ReactNode; className?: string }) {
   const strip = useGlassHost<HTMLDivElement>(true);
   return (
     <div
@@ -89,7 +107,9 @@ export function BarStrip({ value, label, children, className }: { value: string 
       data-bar-strip=""
       className={cn('relative isolate h-12 min-w-0 rounded-full', className)}
     >
-      {strip.on && <GlassLens value={value} orientation="horizontal" disabled={strip.covered} />}
+      {strip.on
+        ? <GlassLens value={value} orientation="horizontal" disabled={strip.covered} />
+        : <SlidingHighlight index={index} count={count} />}
       {children}
     </div>
   );
@@ -107,18 +127,6 @@ export const barItemClass = (on: boolean) =>
     'relative box-border flex h-12 min-w-16 flex-col items-center justify-center gap-0.5 rounded-full px-1.5 outline-offset-[-4px] select-none',
     on ? 'text-brand-ink [[data-glass-traveling]_&]:text-ink' : 'text-ink',
   );
-
-/**
- * An invisible copy of a label that sizes the bar's columns without taking a place (index.css [data-bar-sizer]):
- * an app's sections that wait behind More, so the pill keeps its width when one of them comes into the bar.
- */
-export function BarSizer({ label, withIcon }: { label: string; withIcon: boolean }) {
-  return (
-    <span aria-hidden data-bar-sizer="" className={cn('box-border block min-w-16 whitespace-nowrap px-1.5 text-[11px] leading-[14px]', withIcon ? 'font-medium' : 'font-semibold')}>
-      {label}
-    </span>
-  );
-}
 
 export function BarItemBody({ on, icon: Icon, label, count, countTestId }: { on: boolean; icon?: ComponentType<{ className?: string }>; label: string; count?: number; countTestId?: string }) {
   const n = count ?? 0;
@@ -198,7 +206,7 @@ export function labelCut(el: HTMLElement) {
 /**
  * How many of an app's places fit the phone bar without cutting a label short (D-50, D-51): at most six, the More
  * item included when there is one; down to two (one section and More) when even three would cut a label. The places
- * are equal columns as wide as the widest of the app's section labels (any of them can come into the bar), and More.
+ * are equal columns as wide as the widest visible section label, including More.
  */
 export function barPlaces(labels: string[], moreLabel: string, hasMore: boolean, withIcon: boolean, max = 6) {
   // The pill's inner width: the bar's column (16px sides, at most 448px), less the pill's edge (3px padding, 1px border).
@@ -206,7 +214,7 @@ export function barPlaces(labels: string[], moreLabel: string, hasMore: boolean,
   const need = (l: string) => Math.max(BAR_ITEM_MIN, labelWidth(l, withIcon) + BAR_ITEM_PAD);
   for (let k = Math.min(max, labels.length + (hasMore ? 1 : 0)); k >= 2; k--) {
     const all = !hasMore && k >= labels.length;
-    const column = Math.max(...(all ? labels : [...labels, moreLabel]).map(need));
+    const column = Math.max(...(all ? labels : [...labels.slice(0, k - 1), moreLabel]).map(need));
     if (k * column <= width) return all ? labels.length : k - 1;
   }
   return Math.min(1, labels.length);
@@ -215,7 +223,7 @@ export function barPlaces(labels: string[], moreLabel: string, hasMore: boolean,
 /** The OS tabs (inside the bar's one pill). */
 function OsStrip({ tabs, current, counts = {} }: Omit<TabBarViewProps, 'fixed' | 'className'>) {
   return (
-    <BarStrip value={current}>
+    <BarStrip value={current} index={tabs.findIndex((t) => t.key === current)} count={tabs.length}>
       {tabs.map((t) => {
         const on = current === t.key;
         const n = counts[t.key] ?? 0;

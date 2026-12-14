@@ -1,4 +1,4 @@
-import { FileText, FolderKanban, LayoutGrid, List, Plus, Search, Target } from 'lucide-react';
+import { ChevronDown, FileText, FolderKanban, LayoutGrid, List, Plus, Search, Target } from 'lucide-react';
 import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ACTIVE_STAGES, OPPORTUNITY_STAGES, STAGE_LABELS, type OpportunityStage } from '@shared/proposals/constants';
@@ -9,6 +9,10 @@ import { Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, Pag
 import { errorMessage } from '../../lib/api';
 import { quoteTotal } from '../../lib/metrics';
 import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
+import { useIsPhone } from '@/components/ds/use-phone';
+import { useGlassHost } from '@/components/ui/glass';
+import { GlassLens } from '@/components/liquid-glass/glass-lens';
+import { SlidingHighlight } from '@/components/ui/sliding-highlight';
 import { useTabStrip } from '@/components/page-chrome';
 import './opportunities.css';
 
@@ -19,13 +23,14 @@ export default function Opportunities() {
   const ws = useWs();
   const idx = indexWorkspace(ws);
   const [params, setParams] = useSearchParams();
+  const phone = useIsPhone();
   const [view, setView] = useState<View>(() => (localStorage.getItem('fl.opp.view') as View) || 'board');
   const [filter, setFilter] = useState<StageFilter>(() => {
     const s = params.get('stage');
     return s === 'on_hold' || s === 'won' || s === 'lost' || s === 'all' ? s : 'active';
   });
   const [q, setQ] = useState('');
-  const [creating, setCreating] = useState(params.get('new') === '1');
+  const [creating, setCreating] = useState(false);
   const focusId = params.get('focus');
   const [openId, setOpenId] = useState<string | null>(focusId);
   useEffect(() => setOpenId(focusId), [focusId]);
@@ -39,15 +44,15 @@ export default function Opportunities() {
 
   const needle = q.trim().toLowerCase();
   const matches = (o: Opportunity) => !needle || o.name.toLowerCase().includes(needle) || (idx.clients.get(o.clientId)?.name ?? '').toLowerCase().includes(needle);
-  const filtered = ws.opportunities.filter((o) => {
-    if (!matches(o)) return false;
+  const results = needle ? ws.opportunities.filter(matches) : ws.opportunities;
+  const filtered = results.filter((o) => {
     if (filter === 'all') return true;
     if (filter === 'active') return (ACTIVE_STAGES as readonly string[]).includes(o.stage);
     return o.stage === filter;
   });
   const stagesShown: OpportunityStage[] = filter === 'active' ? [...ACTIVE_STAGES] : filter === 'all' ? [...OPPORTUNITY_STAGES] : [filter];
   const counts = (s: StageFilter) =>
-    ws.opportunities.filter((o) => (s === 'all' ? true : s === 'active' ? (ACTIVE_STAGES as readonly string[]).includes(o.stage) : o.stage === s)).length;
+    (phone ? results : ws.opportunities).filter((o) => (s === 'all' ? true : s === 'active' ? (ACTIVE_STAGES as readonly string[]).includes(o.stage) : o.stage === s)).length;
 
   const closeDetail = () => {
     setOpenId(null);
@@ -58,8 +63,8 @@ export default function Opportunities() {
   };
 
   return (
-    <div className="stack-l">
-      <PageHeader
+    <div className="stack-l opp-directory">
+      {!phone && <PageHeader
         title="Opportunities"
         sub={`${filtered.length} shown`}
         actions={
@@ -67,11 +72,11 @@ export default function Opportunities() {
             New opportunity
           </Button>
         }
-      />
+      />}
       <div className="row-between dir-controls">
         <div className="row dir-filter">
           <Segmented<StageFilter>
-            className="seg-bar"
+            className={phone ? 'opp-status' : 'seg-bar'}
             label="Stage filter"
             value={filter}
             onChange={setFilter}
@@ -85,6 +90,7 @@ export default function Opportunities() {
           />
         </div>
         <div className="row dir-tools">
+          {phone && <span className="sr-only" role="status">{filtered.length} shown</span>}
           <div className="input-affix dir-search" style={{ minWidth: 220 }}>
             <Search size={15} className="affix" aria-hidden />
             <Input aria-label="Search opportunities" placeholder="Search name or client" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -128,7 +134,7 @@ export default function Opportunities() {
       )}
 
       <CreateOpportunityDialog
-        open={creating}
+        open={creating || params.get('new') === '1'}
         onOpenChange={(o) => {
           setCreating(o);
           if (!o && params.get('new')) {
@@ -158,7 +164,7 @@ function Board({ stages, opportunities, onOpen }: { stages: OpportunityStage[]; 
   // which follows an opportunity you move.
   const [pick, setPick] = useState<OpportunityStage | null>(null);
   const picked = (pick && stages.includes(pick) ? pick : null) ?? stages.find((s) => opportunities.some((o) => o.stage === s)) ?? stages[0];
-  const strip = useTabStrip(picked);
+
   const move = async (id: string, stage: OpportunityStage) => {
     try {
       await run({ type: 'opportunity.stage', opportunityId: id, stage });
@@ -183,13 +189,7 @@ function Board({ stages, opportunities, onOpen }: { stages: OpportunityStage[]; 
   return (
     <>
     {stages.length > 1 && (
-      <div ref={strip.ref} {...strip.attrs} className="tab-strip no-scrollbar board-pick" role="tablist" aria-label="Stage">
-        {stages.map((s) => (
-          <button key={s} type="button" role="tab" aria-selected={s === picked} className="board-pick-chip" onClick={() => setPick(s)}>
-            {STAGE_LABELS[s]} <span className="num">{opportunities.filter((o) => o.stage === s).length}</span>
-          </button>
-        ))}
-      </div>
+      <StagePicker stages={stages} opportunities={opportunities} picked={picked} onPick={setPick} />
     )}
     <div className="board" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(240px, 1fr))` }}>
       {stages.map((s) => {
@@ -227,6 +227,39 @@ function Board({ stages, opportunities, onOpen }: { stages: OpportunityStage[]; 
   );
 }
 
+// The five active stages fit one row. All has eight stages, so leave horizontal swipes to
+// the scroller there (GlassLens uses those gestures for dragging its selection).
+function StagePicker({ stages, opportunities, picked, onPick }: {
+  stages: OpportunityStage[]; opportunities: Opportunity[]; picked: OpportunityStage; onPick: (stage: OpportunityStage) => void;
+}) {
+  const strip = useTabStrip(picked);
+  const phone = useIsPhone();
+  const scrollable = stages.length > ACTIVE_STAGES.length;
+  const glass = useGlassHost<HTMLDivElement>(phone && !scrollable);
+  return (
+    <div ref={strip.ref} {...strip.attrs} className="tab-strip no-scrollbar board-pick">
+      <div ref={glass.ref} className="opp-stage-track" role="tablist" aria-label="Stage"
+        data-glass-host={glass.on ? '' : undefined} style={{ minWidth: scrollable ? stages.length * 76 : undefined }}>
+        {glass.on
+          ? <GlassLens value={picked} orientation="horizontal" disabled={glass.covered} />
+          : <SlidingHighlight index={stages.indexOf(picked)} count={stages.length} />}
+        {stages.map((s) => {
+          const count = opportunities.filter((o) => o.stage === s).length;
+          const label = s === 'proposal' ? 'Sent' : STAGE_LABELS[s];
+          return (
+            <button key={s} type="button" role="tab" aria-label={`${STAGE_LABELS[s]} ${count}`}
+              aria-selected={s === picked} className="board-pick-chip" onClick={() => onPick(s)}>
+              {glass.on && s === picked && <span aria-hidden data-glass-highlight="" />}
+              <span>{label}</span>
+              <span className="num">{count}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function OppCard({ o, onOpen, onMove }: { o: Opportunity; onOpen: (id: string) => void; onMove: (id: string, s: OpportunityStage) => void }) {
   const ws = useWs();
   const client = ws.clients.find((c) => c.id === o.clientId);
@@ -245,11 +278,9 @@ function OppCard({ o, onOpen, onMove }: { o: Opportunity; onOpen: (id: string) =
       <button type="button" className="opp-card-main" onClick={() => onOpen(o.id)}>
         <span className="opp-name">{o.name}</span>
         <span className="xs muted truncate">{client?.name}</span>
-        <span className="row xs" style={{ gap: 8, marginTop: 6 }}>
-          {o.targetDate && <span className="muted">Decision {formatDateOnly(o.targetDate)}</span>}
-        </span>
+        {o.targetDate && <span className="xs muted opp-date">Decision {formatDateOnly(o.targetDate)}</span>}
         {(latest || project) && (
-          <span className="row xs muted" style={{ gap: 8, marginTop: 4 }}>
+          <span className="row xs muted opp-linked" style={{ gap: 8, marginTop: 4 }}>
             {latest && (
               <span className="row" style={{ gap: 4 }}>
                 <FileText size={12} aria-hidden /> {quotes.length} version{quotes.length === 1 ? '' : 's'}
@@ -265,7 +296,9 @@ function OppCard({ o, onOpen, onMove }: { o: Opportunity; onOpen: (id: string) =
       </button>
       {movable && (
         <label className="opp-move">
-          <span className="sr-only">Move {o.name} to stage</span>
+          <span aria-hidden className="opp-stage-label">
+            {o.stage === 'proposal' ? 'Sent' : STAGE_LABELS[o.stage]} <ChevronDown size={13} />
+          </span>
           <Select sizeVariant="s" value={o.stage} onChange={(e) => onMove(o.id, e.target.value as OpportunityStage)} aria-label={`Stage for ${o.name}`}>
             {OPPORTUNITY_STAGES.filter((s) => s !== 'won').map((s) => (
               <option key={s} value={s}>

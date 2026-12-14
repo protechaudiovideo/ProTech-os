@@ -116,47 +116,105 @@
     grid-template-columns: minmax(0, 1fr) !important;
   }
 }
-/* Phones (UI-035): a stage picker and one stage's list instead of every column stacked. */
-.fl-root .board-pick {
-  display: none;
-}
+.fl-root .board-pick, .fl-root .opp-stage-label { display: none; }
+.fl-root .opp-date { margin-top: 6px; }
+
 @media (max-width: 767px) {
-  .fl-root.fl-in-shell .board-pick.tab-strip {
-    display: flex;
+  .fl-root.fl-in-shell .opp-toolbar {
+    width: 100%;
     flex-wrap: wrap;
-    mask-image: none;
-    -webkit-mask-image: none;
-    gap: 6px;
+    padding: 5px 0;
+  }
+  .fl-root .opp-toolbar h1 {
+    margin: 0 auto 0 0;
+    font-size: 21px;
+    letter-spacing: -.025em;
+    line-height: 1.2;
+  }
+  .fl-root.fl-in-shell .main:has(> .opp-directory) { padding-top: 4px; }
+  .fl-root.fl-in-shell .opp-directory { gap: 8px; }
+  .fl-root.fl-in-shell .opp-directory .dir-tools { order: -1; flex-wrap: nowrap; }
+  .fl-root.fl-in-shell .opp-directory .dir-tools .dir-search { flex: 1 1 0; }
+  .fl-root .opp-directory .dir-search input { height: 36px; }
+  .fl-root .opp-directory .dir-search input::placeholder { font-size: 13px; }
+  .fl-root.fl-in-shell .opp-directory .seg button {
+    min-height: 32px;
+    font-size: 12px;
+    padding: 0 6px;
+  }
+  .fl-root.fl-in-shell .opp-directory .opp-status {
+    display: grid;
+    grid-template-columns: 1.2fr 1.3fr 1fr 1fr .9fr;
+    width: 100%;
+  }
+  .fl-root.fl-in-shell .opp-directory .opp-status button { padding: 0 2px; min-width: 0; }
+  .fl-root .opp-status .seg-count { font-size: 12px; }
+
+  /* Single track, with full stage names retained for assistive technology. */
+  .fl-root.fl-in-shell .board-pick.tab-strip {
+    display: block;
     overflow-x: auto;
     margin: 0;
     padding: 0;
-  }
-  .fl-root.fl-in-shell .board-pick .board-pick-chip {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 6px;
-    min-height: 36px;
-    padding: 0 10px;
-    border: 1px solid var(--fl-line);
-    border-radius: var(--fl-radius-pill);
+    border-radius: 13px;
     background: var(--fl-surface);
+    box-shadow: inset 0 0 0 1px var(--fl-line);
+  }
+  .fl-root .opp-stage-track {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+  .fl-root.fl-in-shell .opp-stage-track .board-pick-chip {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 13px;
+    background: none;
     color: var(--fl-ink-3);
-    font: inherit;
-    font-size: var(--fl-text-s);
+    font: 500 12px/16px var(--fl-font-ui);
     white-space: nowrap;
+    outline-offset: -3px;
+    cursor: pointer;
   }
-  .fl-root .board-pick-chip[aria-selected='true'] {
-    border-color: hsl(var(--primary));
-    background: hsl(var(--primary));
-    color: hsl(var(--primary-foreground));
+  .fl-root .opp-stage-track .board-pick-chip[aria-selected=true] {
+    color: hsl(var(--brand-ink));
+    font-weight: 650;
   }
-  .fl-root .board-col-off {
-    display: none;
+  .fl-root .opp-stage-track .board-pick-chip > span { position: relative; z-index: 20; }
+  .fl-root .opp-stage-track .board-pick-chip [data-glass-highlight],
+  .fl-root .opp-stage-track .sliding-highlight {
+    position: absolute;
+    border-radius: 13px;
+    background: hsl(var(--brand-soft));
+    box-shadow: inset 0 0 0 1px hsl(var(--brand) / .18);
+    z-index: 0;
   }
-  .fl-root .board-col {
-    min-height: 0;
+  .fl-root .opp-stage-track .board-pick-chip [data-glass-highlight] { inset: 0; }
+  .fl-root .opp-stage-track[data-glass-moving] [data-glass-highlight] { opacity: 0; }
+  .fl-root .opp-stage-track[data-glass-traveling] .board-pick-chip { color: var(--fl-ink-3); }
+  .fl-root .board { grid-template-columns: minmax(0, 1fr) !important; }
+  .fl-root .board-col { min-height: 0; }
+  .fl-root .board-col-off, .fl-root .board-pick + .board .board-col-head { display: none; }
+
+  /* Keep the stage picker independent of the larger button that opens the details. */
+  .fl-root.fl-in-shell .opp-card {
+    flex-direction: row;
+    align-items: flex-start;
+    padding: 8px 10px;
+    gap: 6px;
+    border-radius: 14px;
   }
+  .fl-root .opp-card-main { flex: 1; min-height: 44px; }
   .fl-root .opp-name, .fl-root .opp-client {
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -165,10 +223,62 @@
     overflow-wrap: anywhere;
     white-space: normal;
   }
+  .fl-root .opp-name { font-size: 14px; line-height: 18px; font-weight: 650; }
   .fl-root .opp-card-main > span { max-width: 100%; }
-  .fl-root .opp-table .rowlink { display: block; width: 100%; min-height: 40px; font-size: 15px; line-height: 20px; }
+  .fl-root .opp-card-main .xs { font-size: 12px; line-height: 16px; }
+  .fl-root .opp-date { margin: 0; }
+  .fl-root .opp-linked { flex-wrap: wrap; }
+  .fl-root .opp-move {
+    position: relative;
+    display: grid;
+    align-items: center;
+    height: 44px;
+    margin-top: -6px;
+  }
+  .fl-root .opp-stage-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 999px;
+    padding: 5px 8px;
+    background: var(--fl-primary-soft);
+    color: hsl(var(--brand-ink));
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .fl-root .opp-move .select {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .fl-root .opp-move:focus-within .opp-stage-label { outline: 2px solid var(--fl-focus); }
+  .fl-root.fl-in-shell .opp-table[data-phone-cards][data-phone-cards] > tbody > tr {
+    align-items: center;
+    padding: 9px 12px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 36%);
+    line-height: 17px;
+  }
+  .fl-root .opp-table .rowlink {
+    display: block;
+    position: relative;
+    width: 100%;
+    line-height: 18px;
+  }
+  .fl-root .opp-table .rowlink::after { content: ''; position: absolute; inset: -8px 0; min-height: 40px; }
   .fl-root .opp-table .opp-client { color: var(--fl-ink-3); }
-  .fl-root .opp-table[data-phone-cards] > tbody > tr { align-items: center; grid-template-columns: minmax(0, 1fr) minmax(0, 36%); }
   .fl-root .opp-table td[data-phone="end2"] { font-size: 12px; overflow-wrap: anywhere; }
   .fl-root .opp-detail, .fl-root .opp-detail > * { min-width: 0; overflow-wrap: anywhere; }
 }
+@media (max-width: 374px) {
+  .fl-root.fl-in-shell .opp-stage-track .board-pick-chip { letter-spacing: -.3px; }
+  .fl-root .opp-directory .dir-tools .seg svg { display: none; }
+  .fl-root .opp-directory .opp-status .seg-count { display: none; }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .fl-root .board-col:not(.board-col-off) .board-cards { animation: opp-reveal .16s ease-out; }
+}
+@keyframes opp-reveal { from { opacity: .55; } }

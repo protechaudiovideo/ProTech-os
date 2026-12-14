@@ -386,6 +386,16 @@ test('FLD-018: opportunities: board and list views, move a stage with the select
   await expect(page.getByRole('region', { name: 'New lead stage' }).getByText(name, { exact: true })).toBeVisible();
   const stage = page.getByLabel(`Stage for ${name}`);
   await expect(stage.locator('option[value="won"]')).toHaveCount(0);
+  if (info.project.use.isMobile) {
+    const stages = page.getByRole('tablist', { name: 'Stage', exact: true });
+    const boxes = await stages.getByRole('tab').evaluateAll((tabs) => tabs.map((t) => t.getBoundingClientRect().toJSON()));
+    expect(boxes).toHaveLength(5);
+    expect(boxes.every((b) => b.top === boxes[0].top && Math.abs(b.width - boxes[0].width) < 1)).toBe(true);
+    expect(await stages.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect((await stage.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    expect((await stage.boundingBox())!.width).toBeLessThan(140);
+    expect((await page.locator('.opp-card:visible').first().boundingBox())!.height).toBeLessThanOrEqual(110);
+  }
   await stage.selectOption('discovery');
   await expect.poll(async () => (await api(page, '/api/workspace')).body.opportunities.find((o: { id: string }) => o.id === opportunityId).stage).toBe('discovery');
   await expect(page.getByRole('region', { name: 'Discovery stage' }).getByText(name, { exact: true })).toBeVisible();

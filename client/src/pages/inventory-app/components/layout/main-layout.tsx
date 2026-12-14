@@ -177,6 +177,7 @@ export function MainLayout({ children }: MainLayoutProps) {
       {/* ProTech OS (plan 5.11): the app's second sidebar and phone header became the shared module tabs; the
           locations are on the Inventory page. */}
       <ModuleTabs
+        fixedPhoneTabs={3}
         className="mb-0 bg-background px-2 sm:px-4"
         label="Inventory sections"
         tabs={[

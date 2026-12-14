@@ -568,28 +568,33 @@ html { background: hsl(var(--background)); }
 }
 /* The pill fits the places it holds, centred, and its width travels when they change (a spring-like ease; the places
    inside keep their size, the pill clips them at its edges meanwhile). */
-.shell-pill { display: flex; justify-content: center; overflow: hidden; max-width: 100%; transition: width .38s cubic-bezier(.32, 1.18, .4, 1); }
+.shell-pill { display: flex; justify-content: center; overflow: hidden; max-width: 100%; transition: width .24s cubic-bezier(.22, 1, .36, 1); }
 .shell-pill-row { display: flex; height: 3rem; flex: none; width: max-content; max-width: calc(min(100vw - 32px, 448px) - 8px); }
-/* A bar's places are equal columns as wide as its widest label (and never under 64px), so the gaps between labels and
-   from the pill's edge to the first and last are even. Invisible sizers in a second, empty row give the columns the
-   width of the app's sections that wait behind More, so one coming into the bar never changes the pill's width. */
+/* Only the selection travels within an app. The menu and bar share a soft, light-catching rim. */
 [data-bar-strip] { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: 3rem; }
-[data-bar-strip] > :not([data-bar-sizer]) { grid-row: 1; }
-[data-bar-strip] > [data-bar-sizer] { grid-row: 2; grid-column: 1; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
-/* The places the pill held a moment ago fade and shrink a little where they were; the new ones fade in after one
-   another (shell/PhoneNav.tsx useBarMorph). A still copy of an app's places stays in the same spot while the app's
-   next section loads. */
+[data-bar-strip]:not([data-glass-host]) [data-glass-highlight] { display: none; }
+.shell-pill, .phone-more {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .42), 0 4px 18px rgb(10 30 55 / .12), 0 1px 3px rgb(10 30 55 / .06);
+}
+.dark :is(.shell-pill, .phone-more) { box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 4px 18px rgb(0 0 0 / .32); }
+.phone-more:not([data-glass-host]) { background: hsl(var(--popover) / .86); backdrop-filter: blur(20px) saturate(1.5); }
+[data-bar-strip] :is([data-glass-highlight], .sliding-highlight) {
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .5), inset 0 0 0 1px hsl(var(--brand) / .10);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .shell-pill, .phone-more:not([data-glass-host]) { background: hsl(var(--popover)); backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sliding-highlight { transition: transform .22s cubic-bezier(.22, 1, .36, 1); }
+  .phone-more[data-state=open] { animation: phone-more-in .19s cubic-bezier(.22, 1, .36, 1); }
+  [data-bar-in] { animation: bar-in .16s ease-out .06s both; }
+}
+@keyframes phone-more-in { from { opacity: 0; transform: translateY(6px) scale(.94); } }
 :is([data-bar-ghost], [data-bar-frozen]) { position: absolute; top: 3px; left: 50%; translate: -50% 0; pointer-events: none; z-index: 30; }
-[data-bar-ghost] { animation: bar-out .22s ease-in both; }
-[data-bar-ghost] [data-glass-highlight] { display: none; }
-[data-bar-in] [role="tablist"] > :is(a, button, div[role="tab"]) > *, [data-bar-in] [role="tablist"] > :is(a, button, div[role="tab"]) > button > * { animation: bar-in .34s cubic-bezier(.2, .9, .3, 1.1) both; animation-delay: calc(90ms + var(--bar-i, 0) * 30ms); }
-[data-bar-in] [role="tablist"] > :nth-child(2) { --bar-i: 1; }
-[data-bar-in] [role="tablist"] > :nth-child(3) { --bar-i: 2; }
-[data-bar-in] [role="tablist"] > :nth-child(4) { --bar-i: 3; }
-[data-bar-in] [role="tablist"] > :nth-child(5) { --bar-i: 4; }
-[data-bar-in] [role="tablist"] > :nth-child(n+6) { --bar-i: 5; }
-@keyframes bar-in { from { opacity: 0; transform: scale(.86); filter: blur(3px); } }
-@keyframes bar-out { to { opacity: 0; transform: scale(.9); filter: blur(3px); } }
+[data-bar-ghost] { animation: bar-out .10s ease-in both; }
+[data-bar-ghost] :is([data-glass-highlight], .sliding-highlight) { display: none; }
+@keyframes bar-in { from { opacity: 0; } }
+@keyframes bar-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .shell-pill { transition: none; }
   [data-bar-ghost] { display: none; }

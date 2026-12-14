@@ -1,6 +1,7 @@
 // Shared bits for the Customers (CRM) screens: types, sub-navigation, formatting and paging.
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useIsPhone } from '@/components/ds/use-phone';
+import { ChevronLeft, ChevronRight, Users, Columns3, CalendarCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { atLeast, type AccessLevel } from '@shared/modules';
@@ -74,17 +75,18 @@ export const fullAddress = (p: Pick<Property, 'address1' | 'address2' | 'city' |
  */
 export function CrmNav({ top = false }: { top?: boolean }) {
   const level = useCrmLevel();
+  const phone = useIsPhone();
   const tabs: ModuleTab[] = [
-    { href: '/customers', label: 'Customers', testId: 'tab-crm-customers' },
-    { href: '/pipeline', label: 'Pipeline', testId: 'tab-crm-pipeline' },
-    { href: '/follow-ups', label: 'Follow-ups', testId: 'tab-crm-follow-ups' },
+    { href: '/customers', label: 'Customers', icon: phone ? Users : undefined, testId: 'tab-crm-customers' },
+    { href: '/pipeline', label: 'Pipeline', icon: phone ? Columns3 : undefined, testId: 'tab-crm-pipeline' },
+    { href: '/follow-ups', label: 'Follow-ups', icon: phone ? CalendarCheck : undefined, testId: 'tab-crm-follow-ups' },
     // The jobs list (D-51: no longer called "D-Tools projects"); the sidebar's Projects module is separate.
     { href: '/projects', label: 'Projects', testId: 'tab-crm-projects' },
     { href: '/products', label: 'Products', testId: 'tab-crm-products' },
     { href: '/crm/review', label: 'Review', testId: 'tab-crm-review', hidden: !canManage(level) },
     { href: '/crm/job-links', label: 'Job links', testId: 'tab-crm-job-links', hidden: !canManage(level) },
   ];
-  return <ModuleTabs tabs={tabs} label="Customers sections" bleed={top} />;
+  return <ModuleTabs fixedPhoneTabs={3} tabs={tabs} label="Customers sections" bleed={top} />;
 }
 
 export function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {

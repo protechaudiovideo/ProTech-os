@@ -13,7 +13,7 @@ import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useAppBarClaim, useAppBarContext } from '@/shell/app-bar';
-import { BarItemBody, BarSizer, BarStrip, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
+import { BarItemBody, BarStrip, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -146,7 +146,7 @@ const BAR_SLOTS = 6;
  * page (Inbox), stay in the page as a row.
  */
 export function ModuleTabs({
-  tabs, more = [], moreLabel, moreAriaLabel, moreTestId = 'tab-more', fixedPhoneTabs = false, label, end, bleed = false, className, location: locationOverride, linkComponent,
+  tabs, more = [], moreLabel, moreAriaLabel, moreTestId = 'tab-more', fixedPhoneTabs = 0, label, end, bleed = false, className, location: locationOverride, linkComponent,
 }: {
   tabs: ModuleTab[];
   more?: ModuleTab[];
@@ -154,8 +154,8 @@ export function ModuleTabs({
   /** Accessible name of the menu button (defaults to the label, or "More sections"). */
   moreAriaLabel?: string;
   moreTestId?: string;
-  /** Use a fixed set of primary tabs and highlight More for every secondary page. */
-  fixedPhoneTabs?: boolean;
+  /** Pin the first N visible tabs on phones. Remaining sections stay under More. */
+  fixedPhoneTabs?: number;
   label: string;
   end?: ReactNode;
   bleed?: boolean;
@@ -253,7 +253,7 @@ function groupTabs(items: ModuleTab[]): TabGroup[] {
 
 function MoreMenuContent({ groups, location, TabLink, side, className }: { groups: TabGroup[]; location: string; TabLink: TabLinkComponent; side?: 'top' | 'bottom'; className?: string }) {
   return (
-    <DropdownMenuContent align="end" side={side} sideOffset={side === 'top' ? 12 : undefined} className={cn('min-w-52', className)}>
+    <DropdownMenuContent align="end" side={side} sideOffset={side === 'top' ? 10 : undefined} className={cn('min-w-52', className)}>
       {groups.map((g, i) => (
         <div key={`${g.group ?? ''}-${i}`}>
           {i > 0 && <DropdownMenuSeparator />}
@@ -277,10 +277,10 @@ function MoreMenuContent({ groups, location, TabLink, side, className }: { group
  * button in front; the side panel is the way to other apps), the current one under the lens, and More (the overflow
  * and the app's rarely used pages) at the end.
  * In the bar the overflow always reads "More" with the ellipsis, whatever the app calls its menu on desktop (Projects'
- * "Settings" holds Settings, Manuals and the audit log; a "Settings" item there read like a second Settings).
+ * "Settings" holds Settings and the audit log; a "Settings" item there read like a second Settings).
  */
 function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLink, fixed }: {
-  fixed: boolean;
+  fixed: number;
   tabs: ModuleTab[]; more: ModuleTab[]; moreAriaLabel?: string; moreTestId: string; label: string;
   location: string; TabLink: TabLinkComponent;
 }) {
@@ -296,7 +296,7 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   const key = `${labels.join('|')}|${more.length > 0}`;
   const [cap, setCap] = useState({ key, max: BAR_SLOTS });
   const max = cap.key === key ? cap.max : BAR_SLOTS;
-  const places = fixed ? tabs.length : barPlaces(labels, moreText, more.length > 0, withIcon, max);
+  const places = fixed ? Math.min(fixed, tabs.length) : barPlaces(labels, moreText, more.length > 0, withIcon, max);
   const row = useRef<HTMLDivElement>(null);
   const check = useRef(() => {});
   check.current = () => {
@@ -333,11 +333,9 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
       fonts?.removeEventListener?.('loadingdone', reset);
     };
   }, [key, fixed]);
-  // Only adaptive bars promote the current section: when it would sit behind More, it takes the last pill place
-  // and the section it displaces moves into the menu (so the bar never reads "More" while you're on a main section).
-  const activeIdx = tabs.findIndex((t) => isTabActive(t, location));
-  const inPill = fixed ? tabs : activeIdx >= places && places > 0 ? [...tabs.slice(0, places - 1), tabs[activeIdx]] : tabs.slice(0, places);
-  const overflow = tabs.filter((t) => !inPill.includes(t));
+  // Routing changes the selection only. Keep the same items under More even while one is active.
+  const inPill = tabs.slice(0, places);
+  const overflow = tabs.slice(places);
   const menu = [...(overflow.length ? [{ items: overflow }] : []), ...groupTabs(more)];
   const current = inPill.find((t) => isTabActive(t, location));
   const menuActive = !current && [...overflow, ...more].some((t) => isTabActive(t, location));
@@ -345,7 +343,10 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   return (
     // Drawn into the bar's one pill (PhoneNav.tsx BottomTabBar), which fits its width to these places.
     <div ref={row} className="flex h-12 min-w-0 items-center" data-app-bar={label}>
-        <BarStrip value={value} label={label} className={fixed ? 'w-[min(100vw-40px,440px)] [&_[role=tab]]:min-w-0' : undefined}>
+        <BarStrip value={value} label={label}
+          index={menuActive ? places : inPill.findIndex((t) => t === current)}
+          count={places + Number(menu.length > 0)}
+          className={fixed ? 'w-[min(100vw-40px,440px)] [&_[role=tab]]:min-w-0 [&_a[role=tab]]:px-px' : undefined}>
           {inPill.map((t) => {
             const on = t === current;
             return (
@@ -374,12 +375,10 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
                 >
                   <BarItemBody on={menuActive} icon={withIcon ? MoreHorizontal : undefined} label={moreText} />
                 </DropdownMenuTrigger>
-                <MoreMenuContent groups={menu} location={location} TabLink={TabLink} side="top" className="min-w-60 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5 shadow-sheet [&_[role=menuitem]]:min-h-11!" />
+                <MoreMenuContent groups={menu} location={location} TabLink={TabLink} side="top" className="phone-more min-w-56 max-w-[calc(100vw-2rem)] rounded-[20px] p-1.5 shadow-sheet [&_[role=menuitem]]:min-h-10!" />
               </DropdownMenu>
             </div>
           )}
-          {/* The sections behind More size the columns too: any of them can come into the bar. */}
-          {overflow.map((t) => <BarSizer key={t.href} label={barLabel(t)} withIcon={withIcon} />)}
         </BarStrip>
     </div>
   );

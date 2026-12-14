@@ -82,6 +82,7 @@ export function AppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const canConsult = useCanConsult();
   const phone = useIsPhone();
+  const compactOpps = phone && location.pathname.replace(/\/$/, '') === '/opportunities';
   const sections = TABS.filter(t => canConsult || t.href !== '/consultations');
   const primary = phone ? phoneSections.map(path => TABS.find(t => t.href === path)!) : sections;
   const more = phone ? [...sections.filter(t => !phoneSections.includes(t.href)), ...MORE] : MORE;
@@ -105,14 +106,15 @@ export function AppShell() {
       <ModuleTabs
         className="mb-0 bg-background px-2 sm:px-4"
         label="Proposals sections"
-        fixedPhoneTabs
+        fixedPhoneTabs={phoneSections.length}
         tabs={primary}
         more={more}
         moreLabel="More"
         location={location.pathname}
         linkComponent={RouterTabLink}
         end={
-          <div className="fl-tab-actions">
+          <div className={compactOpps ? 'fl-tab-actions opp-toolbar' : 'fl-tab-actions'}>
+            {compactOpps && <h1>Opportunities</h1>}
             {ws.data?.sampleData && <TestBadge>Fictional sample data</TestBadge>}
             <Button variant="ghost" size="s" iconOnly aria-label="Search (Command K)" title="Search proposals (Ctrl/Cmd K)" onClick={() => setPaletteOpen(true)} icon={<Search aria-hidden />} />
             <Menu
