@@ -123,7 +123,13 @@ describe('PUR-130..133 search what we ordered and request a return', () => {
     expect(items.find((i) => i.id === pkg!.id)).toMatchObject({ kind: 'package', orderNumber: 'Smith' });
     // Newest first: the 40-day-old B&H line comes after the 8-day-old Snap One line.
     expect(items.findIndex((i) => i.id === sw.id)).toBeLessThan(items.findIndex((i) => i.id === oldLine.id));
-    expect(JSON.stringify(res.body)).not.toMatch(/cost|price|cents|30000|400/i);
+    // No prices: no money-like keys anywhere, and none of the seeded amounts as a value (ids may contain any digits).
+    const keys: string[] = [];
+    const values: unknown[] = [];
+    const walk = (v: unknown) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { keys.push(k); walk(x); } else values.push(v); };
+    walk(res.body);
+    expect(keys.filter((k) => /cost|price|cents|amount/i.test(k))).toEqual([]);
+    expect(values.filter((v) => v === 30000 || v === 400 || v === '30000' || v === '400')).toEqual([]);
     expect((await asMike.get('/api/purchasing/returns/search?q=a')).body.items).toEqual([]);
   });
 
