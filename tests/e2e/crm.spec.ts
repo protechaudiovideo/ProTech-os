@@ -1,6 +1,7 @@
 // Phase 2 workflows in the browser: customers, timeline, pipeline, follow-ups, customer link, D-Tools page.
 import { expect, test, type Page } from '@playwright/test';
 import { PASSWORD } from './users';
+import { openSection } from './nav';
 
 async function login(page: Page, email: string) {
   await page.goto('/login');
@@ -32,7 +33,7 @@ test('view-only staff can browse imported customers and projects but not change 
   await expect(page.getByTestId('link-job-customer')).toHaveText('Smith Residence');
   await expect(page.getByText('$25,499.99')).toHaveCount(0);
   // Costs are for Customers "manage" only.
-  await page.getByTestId('tab-crm-products').click();
+  await openSection(page, 'tab-crm-products');
   await expect(page.getByText('Sonos AMP')).toBeVisible();
   await expect(page.getByText('$450')).toHaveCount(0);
   await expect(page.getByTestId('tab-crm-d-tools')).toHaveCount(0);
@@ -80,7 +81,7 @@ test('a lead moves through the pipeline and its follow-up is done', async ({ pag
   await expect(page.getByTestId('column-scheduling').locator('[data-testid^="card-lead-"]', { hasText: title })).toBeVisible();
   await page.getByTestId('switch-all-stages').click();
 
-  await page.getByTestId('tab-crm-follow-ups').click();
+  await openSection(page, 'tab-crm-follow-ups');
   const row = page.locator('[data-testid^="row-follow-up-"]', { hasText: title });
   await expect(row).toBeVisible();
   await row.locator('[data-testid^="button-done-"]').click();
