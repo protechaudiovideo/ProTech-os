@@ -4,7 +4,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { usePhotoDialog } from "@/pages/protrack-app/contexts/photo-dialog-context";
-import { Button } from "@/pages/protrack-app/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,14 +14,14 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/pages/protrack-app/components/ui/alert-dialog";
+} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/pages/protrack-app/components/ui/dropdown-menu";
+} from "@/components/ui/dropdown-menu";
 import { PackageCard } from "@/pages/protrack-app/components/package-card";
 import { PackageListRow } from "@/pages/protrack-app/components/package-list-row";
 import { PageHeader } from "@/components/page-chrome";
@@ -31,8 +31,8 @@ import { AddPackageForm } from "@/pages/protrack-app/components/add-package-form
 import { PackageDetail } from "@/pages/protrack-app/components/package-detail";
 import { PackageFilters } from "@/pages/protrack-app/components/package-filters";
 import { SkeletonCard, SkeletonStats } from "@/pages/protrack-app/components/skeleton-card";
-import { Badge } from "@/pages/protrack-app/components/ui/badge";
-import { useToast } from "@/pages/protrack-app/hooks/use-toast";
+import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
 import { 
   Package, 
@@ -59,7 +59,7 @@ import {
   List,
   Tags
 } from "lucide-react";
-import { Input } from "@/pages/protrack-app/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Link, useLocation } from "wouter";
 import type { Package as PackageType, PackageWithLabels, Carrier, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
 import {
@@ -68,7 +68,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/protrack-app/components/ui/select";
+} from "@/components/ui/select";
 import { isToday } from "date-fns";
 import { formatDateEST } from "@/pages/protrack-app/lib/date-utils";
 

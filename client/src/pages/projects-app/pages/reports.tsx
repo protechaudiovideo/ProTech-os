@@ -1,16 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { isDroppedItem } from "@shared/projects/item-visibility";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/pages/projects-app/components/ui/card";
-import { Button } from "@/pages/projects-app/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/projects-app/components/ui/select";
-import { Skeleton } from "@/pages/projects-app/components/ui/skeleton";
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { 
   BarChart,
   Bar,

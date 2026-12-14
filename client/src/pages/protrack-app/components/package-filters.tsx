@@ -1,11 +1,11 @@
-import { Input } from "@/pages/protrack-app/components/ui/input";
-import { Button } from "@/pages/protrack-app/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/pages/protrack-app/components/ui/dropdown-menu";
+} from "@/components/ui/dropdown-menu";
 import { Search, Filter, Check } from "lucide-react";
 import type { Carrier } from "@shared/schema/protrack";
 

@@ -1,24 +1,24 @@
 import { inventoryFetch } from "@/pages/inventory-app/lib/queryClient";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent } from "@/pages/inventory-app/components/ui/card";
-import { Button } from "@/pages/inventory-app/components/ui/button";
-import { Badge } from "@/pages/inventory-app/components/ui/badge";
-import { Skeleton } from "@/pages/inventory-app/components/ui/skeleton";
-import { Avatar, AvatarFallback } from "@/pages/inventory-app/components/ui/avatar";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/inventory-app/components/ui/select";
-import { Calendar } from "@/pages/inventory-app/components/ui/calendar";
+} from "@/components/ui/select";
+import { Calendar } from "@/components/ui/calendar";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/pages/inventory-app/components/ui/popover";
+} from "@/components/ui/popover";
 import {
   FileText,
   Download,

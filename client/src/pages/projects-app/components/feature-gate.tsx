@@ -2,10 +2,10 @@ import type { ReactNode } from "react";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 import type { FeatureId } from "@shared/projects/feature-settings";
 import { AlertCircle, LockKeyhole } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/pages/projects-app/components/ui/alert";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Card, CardContent } from "@/pages/projects-app/components/ui/card";
-import { Skeleton } from "@/pages/projects-app/components/ui/skeleton";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useLocation } from "wouter";
 import { queryClient } from "@/pages/projects-app/lib/queryClient";
 

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Link } from "wouter";
 import { Star } from "lucide-react";
-import { Badge } from "@/pages/inventory-app/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/pages/inventory-app/lib/utils";
 
 export type ReservedItemDisplay = {

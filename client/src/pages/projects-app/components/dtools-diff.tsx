@@ -4,11 +4,11 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, ChevronDown, ChevronRight, GitCompareArrows, RefreshCw } from "lucide-react";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Badge } from "@/pages/projects-app/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { useAuth } from "@/pages/projects-app/hooks/use-auth";
-import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 
 interface DiffLine { key: string; label: string; kind: "same" | "missing" | "extra" | "changed"; action: string; dtools: { rows: number; units: number }; local: { rows: number; units: number }; note?: string }
 interface Report {

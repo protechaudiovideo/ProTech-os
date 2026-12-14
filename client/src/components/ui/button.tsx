@@ -4,13 +4,14 @@ import { cn } from '@/lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-[15px] font-semibold tracking-[-0.01em] transition-[background-color,box-shadow,filter] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0' +
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-[15px] font-semibold tracking-[-0.01em] transition-[background-color,box-shadow,filter] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0' +
     ' hover-elevate active-elevate-2',
   {
     variants: {
       variant: {
         // ProTech OS design system (D-45): Apple-style buttons. One solid blue primary per screen; secondary actions are
-        // tinted (soft blue, or soft grey for neutral ones) with no outline; destructive is soft red.
+        // tinted (soft blue, or soft grey for neutral ones) with no outline; destructive is soft red. Corners are 12px
+        // (rounded-lg is var(--radius)).
         default: 'btn-primary',
         destructive: 'bg-destructive/10 text-destructive dark:bg-destructive/20',
         // Neutral secondary (Cancel, filters, toolbar actions): soft grey fill, no outline.
@@ -24,7 +25,7 @@ const buttonVariants = cva(
         // @replit changed sizes
         default: 'min-h-9 px-4 py-2',
         sm: 'min-h-8 rounded-lg px-3 text-[13px]',
-        lg: 'min-h-11 rounded-xl px-8 text-base',
+        lg: 'min-h-11 rounded-lg px-8 text-base',
         icon: 'h-9 w-9',
       },
     },

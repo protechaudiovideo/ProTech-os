@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/pages/timeclock-app/components/ui/dialog";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
-import { Input } from "@/pages/timeclock-app/components/ui/input";
-import { Label } from "@/pages/timeclock-app/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { apiRequest, queryClient } from "@/pages/timeclock-app/lib/queryClient";
 import { workerName, type WorkerIdentity } from "@/pages/timeclock-app/lib/workers";
-import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 
 type Worker = WorkerIdentity & { id: string; hourlyRate?: number | null };
 

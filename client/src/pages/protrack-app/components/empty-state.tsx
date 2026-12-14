@@ -1,5 +1,5 @@
 import { Package, PartyPopper, Inbox } from "lucide-react";
-import { Button } from "@/pages/protrack-app/components/ui/button";
+import { Button } from "@/components/ui/button";
 
 interface EmptyStateProps {
   type: "no-packages" | "all-delivered" | "no-results";

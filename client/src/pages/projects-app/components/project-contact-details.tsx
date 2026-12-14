@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Contact, Pencil } from "lucide-react";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Input } from "@/pages/projects-app/components/ui/input";
-import { Label } from "@/pages/projects-app/components/ui/label";
-import { Textarea } from "@/pages/projects-app/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import type { ProjectWithStats } from "@shared/schema/projects";
 

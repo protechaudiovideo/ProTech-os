@@ -1,23 +1,23 @@
 import { useState, useRef, useCallback, useEffect } from "react";
-import { Card, CardContent, CardHeader } from "@/pages/protrack-app/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { getCarrierLabel, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
 import { StatusBadge } from "@/pages/protrack-app/components/status-badge";
 import { StatusSelector } from "@/pages/protrack-app/components/status-selector";
 import { ProgressTracker } from "@/pages/protrack-app/components/progress-tracker";
 import { LabelBadge } from "@/pages/protrack-app/components/label-badge";
-import { Button } from "@/pages/protrack-app/components/ui/button";
-import { Input } from "@/pages/protrack-app/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/pages/protrack-app/components/ui/popover";
+} from "@/components/ui/popover";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
-import { useToast } from "@/pages/protrack-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { MapPin, ChevronRight, Package as PackageIcon, Truck, CheckCircle2, AlertTriangle, HelpCircle, Timer, ExternalLink, Copy, Plus, FileText, Pencil, Check, X, Camera, Archive, CheckCheck, Trash2, RotateCcw } from "lucide-react";
 import { CameraCapture } from "@/pages/protrack-app/components/camera-capture";
-import { Badge } from "@/pages/protrack-app/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import type { Package, PackageWithLabels, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
 import {
   AlertDialog,
@@ -28,20 +28,20 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/pages/protrack-app/components/ui/alert-dialog";
+} from "@/components/ui/alert-dialog";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/protrack-app/components/ui/select";
+} from "@/components/ui/select";
 import { formatEstimatedDelivery, formatDeliveryTimestamp } from "@/pages/protrack-app/lib/date-utils";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@/pages/protrack-app/components/ui/tooltip";
+} from "@/components/ui/tooltip";
 
 const LABEL_COLORS = [
   "#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", 

@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/pages/projects-app/lib/queryClient";
-import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/pages/projects-app/components/ui/card";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Badge } from "@/pages/projects-app/components/ui/badge";
-import { Checkbox } from "@/pages/projects-app/components/ui/checkbox";
-import { Skeleton } from "@/pages/projects-app/components/ui/skeleton";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
 import { 
   RefreshCw, 
   Download, 
@@ -21,9 +21,9 @@ import {
   Info,
   AlertTriangle,
 } from "lucide-react";
-import { Input } from "@/pages/projects-app/components/ui/input";
-import { Switch } from "@/pages/projects-app/components/ui/switch";
-import { Alert, AlertDescription, AlertTitle } from "@/pages/projects-app/components/ui/alert";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useFeatureSettings, useFeatureSettingsMutation } from "@/pages/projects-app/hooks/use-feature-settings";
 
 interface DToolsProject {

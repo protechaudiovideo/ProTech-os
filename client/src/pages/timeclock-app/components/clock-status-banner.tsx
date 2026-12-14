@@ -1,5 +1,5 @@
 import { Clock, MapPin, Coffee } from "lucide-react";
-import { Card } from "@/pages/timeclock-app/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { LocationBadge } from "@/pages/timeclock-app/components/location-badge";
 import { formatTime, formatDuration, calculateDuration } from "@/pages/timeclock-app/lib/utils";
 import type { TimeEntryWithProject } from "@shared/schema/timeclock";

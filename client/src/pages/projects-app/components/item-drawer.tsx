@@ -9,7 +9,7 @@ import {
   SheetDescription,
   SheetHeader,
   SheetTitle,
-} from "@/pages/projects-app/components/ui/sheet";
+} from "@/components/ui/sheet";
 import {
   Form,
   FormControl,
@@ -17,27 +17,27 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from "@/pages/projects-app/components/ui/form";
+} from "@/components/ui/form";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/projects-app/components/ui/select";
-import { Input } from "@/pages/projects-app/components/ui/input";
-import { Textarea } from "@/pages/projects-app/components/ui/textarea";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Skeleton } from "@/pages/projects-app/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/pages/projects-app/components/ui/tabs";
-import { ScrollArea } from "@/pages/projects-app/components/ui/scroll-area";
-import { Separator } from "@/pages/projects-app/components/ui/separator";
-import { Badge } from "@/pages/projects-app/components/ui/badge";
-import { Checkbox } from "@/pages/projects-app/components/ui/checkbox";
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, Save, Clock, MessageSquare, Plus, ExternalLink, FileText, BookOpen, Trash2, Upload, Unlink, X, Link2 } from "lucide-react";
 import type { Item, ItemActivityLog, ItemComment, DropdownOption, ItemManualWithDetails, ProductManual } from "@shared/schema/projects";
 import { apiRequest, queryClient, projectsFetch, projectsUrl } from "@/pages/projects-app/lib/queryClient";
-import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
 import { LocationCombobox } from "@/pages/projects-app/components/location-combobox";
 import { ComboboxWithAdd } from "@/pages/projects-app/components/combobox-with-add";

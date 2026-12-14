@@ -9,10 +9,10 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/pages/inventory-app/components/ui/alert-dialog";
+} from "@/components/ui/alert-dialog";
 import { Loader2, Trash2 } from "lucide-react";
 import { queryClient, apiRequest } from "@/pages/inventory-app/lib/queryClient";
-import { useToast } from "@/pages/inventory-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 
 interface DeleteItemsDialogProps {
   open: boolean;

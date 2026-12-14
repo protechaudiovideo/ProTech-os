@@ -6,8 +6,8 @@ import { Switch, Route, Router as WouterRouter } from "wouter";
 import { Suspense, lazy } from "react";
 import { queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { TooltipProvider } from "@/pages/protrack-app/components/ui/tooltip";
-import { ThemeProvider } from "@/pages/protrack-app/components/theme-provider";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { OverlayLayersProvider } from "@/components/ui/overlay-layers";
 import { PhotoDialogProvider } from "@/pages/protrack-app/contexts/photo-dialog-context";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { Camera, ClipboardList, Package, Settings as SettingsIcon, Undo2 } from "lucide-react";
@@ -97,11 +97,14 @@ function Router() {
 /** Under /protrack in ProTech OS; the app's own paths (/, /settings, /photos, /audit-logs) sit below it. */
 export const PROTRACK_BASE = "/protrack";
 
+const PROTRACK_LAYERS = { menu: "z-[310]" };
+
 export default function ProtrackApp() {
   return (
-    <ThemeProvider defaultTheme="system" storageKey="packtrack-theme">
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        {/* Menus (labels, status, location) open above the floating bottom bar (z-[200]) and its dialogs. */}
+        <OverlayLayersProvider layers={PROTRACK_LAYERS}>
           <PhotoDialogProvider>
             <WouterRouter base={PROTRACK_BASE}>
               <div className="protrack-app -m-4 sm:-m-6" data-testid="page-protrack" data-tap-native>
@@ -109,8 +112,8 @@ export default function ProtrackApp() {
               </div>
             </WouterRouter>
           </PhotoDialogProvider>
-        </TooltipProvider>
-      </QueryClientProvider>
-    </ThemeProvider>
+        </OverlayLayersProvider>
+      </TooltipProvider>
+    </QueryClientProvider>
   );
 }

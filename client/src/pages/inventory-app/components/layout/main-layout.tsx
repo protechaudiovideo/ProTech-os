@@ -8,8 +8,8 @@ import { useSelection } from "@/pages/inventory-app/lib/selection-context";
 import { useAddAction } from "@/pages/inventory-app/lib/add-action-context";
 import { useAddItem } from "@/pages/inventory-app/lib/add-item-context";
 import { useEditModal, useEditModalReporter } from "@/pages/inventory-app/lib/edit-modal-context";
-import { Button } from "@/pages/inventory-app/components/ui/button";
-import { Input } from "@/pages/inventory-app/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ModuleTabs } from "@/components/page-chrome";
 import type { Location, Item } from "@shared/schema/inventory";
 import {

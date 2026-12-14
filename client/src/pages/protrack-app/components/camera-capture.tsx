@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from "react";
 import { Camera, X, Loader2, ImagePlus, Image, Package, CheckCircle } from "lucide-react";
-import { Button } from "@/pages/protrack-app/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -8,10 +8,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/pages/protrack-app/components/ui/dialog";
+} from "@/components/ui/dialog";
 import { useUpload } from "@/pages/protrack-app/hooks/use-upload";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
-import { useToast } from "@/pages/protrack-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { usePhotoDialog } from "@/pages/protrack-app/contexts/photo-dialog-context";
 import { useQuery } from "@tanstack/react-query";
 import { photoSrc } from "@/pages/protrack-app/lib/utils";

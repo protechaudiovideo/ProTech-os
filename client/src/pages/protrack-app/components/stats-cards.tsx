@@ -1,4 +1,4 @@
-import { Card, CardContent } from "@/pages/protrack-app/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Package, Truck, CheckCircle2, Clock, MapPin } from "lucide-react";
 import type { PackageStatus } from "@shared/schema/protrack";
 

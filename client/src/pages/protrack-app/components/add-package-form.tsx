@@ -2,8 +2,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Button } from "@/pages/protrack-app/components/ui/button";
-import { Input } from "@/pages/protrack-app/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Form,
   FormControl,
@@ -11,22 +11,22 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from "@/pages/protrack-app/components/ui/form";
+} from "@/components/ui/form";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/protrack-app/components/ui/select";
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/pages/protrack-app/components/ui/dialog";
-import { useToast } from "@/pages/protrack-app/hooks/use-toast";
+} from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { isUnauthorizedError } from "@/pages/protrack-app/lib/authUtils";
 import { Loader2, Package } from "lucide-react";

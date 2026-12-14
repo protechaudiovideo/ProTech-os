@@ -8,11 +8,11 @@ import { BarChart3, Calendar as CalendarIcon, ClipboardCheck, ClipboardList, Clo
 import { ModuleTabs } from "@/components/page-chrome";
 import { queryClient } from "@/pages/timeclock-app/lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { TooltipProvider } from "@/pages/timeclock-app/components/ui/tooltip";
-import { ThemeProvider } from "@/pages/timeclock-app/components/theme-provider";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { OverlayLayersProvider } from "@/components/ui/overlay-layers";
 import { useQuery } from "@tanstack/react-query";
-import { Skeleton } from "@/pages/timeclock-app/components/ui/skeleton";
-import { Card, CardContent } from "@/pages/timeclock-app/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Card, CardContent } from "@/components/ui/card";
 import type { User } from "@shared/schema/timeclock";
 import { canAdjustTimes } from "@shared/timeclock/permissions";
 import "./timeclock-app.css";
@@ -156,18 +156,22 @@ function TimeclockTabs({ user }: { user: User }) {
 /** Under /timeclock in ProTech OS; the app's own paths (/, /timesheet, /admin/...) sit below it. */
 export const TIMECLOCK_BASE = "/timeclock";
 
+const TIMECLOCK_LAYERS = { overlay: "z-[300]", dialog: "z-[301]", menu: "z-[400]", fitVisualViewport: true };
+
 export default function TimeclockApp() {
   return (
-    <ThemeProvider defaultTheme="light" storageKey="timetrack-theme">
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        {/* The app's dialogs open above its floating nav (z-[200]), and lists inside them above the dialogs; on
+            phones they stay in the part of the screen above the keyboard. */}
+        <OverlayLayersProvider layers={TIMECLOCK_LAYERS}>
           <WouterRouter base={TIMECLOCK_BASE}>
             <div className="timeclock-app -m-4 sm:-m-6" data-testid="page-timeclock">
               <AppContent />
             </div>
           </WouterRouter>
-        </TooltipProvider>
-      </QueryClientProvider>
-    </ThemeProvider>
+        </OverlayLayersProvider>
+      </TooltipProvider>
+    </QueryClientProvider>
   );
 }

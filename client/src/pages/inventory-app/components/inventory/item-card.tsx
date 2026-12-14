@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Card, CardContent } from "@/pages/inventory-app/components/ui/card";
-import { Button } from "@/pages/inventory-app/components/ui/button";
-import { Badge } from "@/pages/inventory-app/components/ui/badge";
-import { Input } from "@/pages/inventory-app/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,17 +13,17 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/pages/inventory-app/components/ui/alert-dialog";
+} from "@/components/ui/alert-dialog";
 import {
   Dialog,
   DialogContent,
-} from "@/pages/inventory-app/components/ui/dialog";
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/pages/inventory-app/components/ui/dropdown-menu";
+} from "@/components/ui/dropdown-menu";
 import {
   Package,
   Minus,
@@ -40,11 +40,11 @@ import {
   Check,
   Truck,
 } from "lucide-react";
-import { Checkbox } from "@/pages/inventory-app/components/ui/checkbox";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { useDragDrop } from "@/pages/inventory-app/lib/drag-drop";
 import { queryClient, apiRequest, inventoryFetch, inventoryUrl } from "@/pages/inventory-app/lib/queryClient";
-import { useToast } from "@/pages/inventory-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/pages/inventory-app/lib/utils";
 import type { Item, ConsumableStatus } from "@shared/schema/inventory";
 

@@ -7,17 +7,17 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/pages/inventory-app/components/ui/dialog";
-import { Button } from "@/pages/inventory-app/components/ui/button";
-import { Input } from "@/pages/inventory-app/components/ui/input";
-import { Label } from "@/pages/inventory-app/components/ui/label";
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/inventory-app/components/ui/select";
+} from "@/components/ui/select";
 import {
   Form,
   FormControl,
@@ -25,12 +25,12 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from "@/pages/inventory-app/components/ui/form";
+} from "@/components/ui/form";
 import { Loader2, X, Plus, Camera, ImageIcon, MapPin, Folder, Layers, ChevronRight, ChevronDown, ChevronUp } from "lucide-react";
-import { Switch } from "@/pages/inventory-app/components/ui/switch";
-import { Badge } from "@/pages/inventory-app/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
 import { queryClient, apiRequest, inventoryFetch } from "@/pages/inventory-app/lib/queryClient";
-import { useToast } from "@/pages/inventory-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { useState, useRef, useMemo, useEffect } from "react";
 import { useEditModalReporter } from "@/pages/inventory-app/lib/edit-modal-context";
 import { useAddItem, type AddItemInitialValues } from "@/pages/inventory-app/lib/add-item-context";

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/pages/protrack-app/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { StatusBadge } from "@/pages/protrack-app/components/status-badge";
 import type { PackageStatus } from "@shared/schema/protrack";
 

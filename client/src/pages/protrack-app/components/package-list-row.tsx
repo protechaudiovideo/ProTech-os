@@ -6,13 +6,13 @@ import { LabelBadge } from "@/pages/protrack-app/components/label-badge";
 import { getCarrierLabel, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
-import { useToast } from "@/pages/protrack-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { formatRelativeEST, formatEstimatedDelivery } from "@/pages/protrack-app/lib/date-utils";
 import { ChevronRight, Timer, Truck, CheckCircle2, AlertTriangle, HelpCircle, Archive, CheckCheck, Camera, FileText, Pencil, Check, ExternalLink, Plus, Copy, MapPin } from "lucide-react";
-import { Checkbox } from "@/pages/protrack-app/components/ui/checkbox";
-import { Input } from "@/pages/protrack-app/components/ui/input";
-import { Button } from "@/pages/protrack-app/components/ui/button";
-import { Badge } from "@/pages/protrack-app/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,19 +22,19 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/pages/protrack-app/components/ui/alert-dialog";
+} from "@/components/ui/alert-dialog";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/protrack-app/components/ui/select";
+} from "@/components/ui/select";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/pages/protrack-app/components/ui/popover";
+} from "@/components/ui/popover";
 
 const statusIconConfig: Record<PackageStatus, { icon: typeof Timer; colorClass: string }> = {
   pending: { icon: Timer, colorClass: "text-slate-500 dark:text-slate-400" },

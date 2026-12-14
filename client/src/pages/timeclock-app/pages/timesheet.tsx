@@ -1,12 +1,12 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/pages/timeclock-app/lib/queryClient";
-import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { SummaryCards } from "@/pages/timeclock-app/components/summary-cards";
 import { TimesheetTable } from "@/pages/timeclock-app/components/timesheet-table";
 import { ManualEntryDialog } from "@/pages/timeclock-app/components/manual-entry-dialog";
 import { WeekNavigation } from "@/pages/timeclock-app/components/week-navigation";
 import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
-import { Skeleton } from "@/pages/timeclock-app/components/ui/skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getWeekStart } from "@/pages/timeclock-app/lib/utils";
 import type { TimeEntryWithProject, Project, ManualEntryInput, User } from "@shared/schema/timeclock";
 import { useState } from "react";

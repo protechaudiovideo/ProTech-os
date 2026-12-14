@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Card } from "@/pages/timeclock-app/components/ui/card";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
-import { Skeleton } from "@/pages/timeclock-app/components/ui/skeleton";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Calendar, Clock, MapPin, ChevronLeft, ChevronRight, CalendarDays, CalendarClock } from "lucide-react";
 import { format, parseISO, isSameDay, addDays, addWeeks, startOfDay, startOfWeek } from "date-fns";
 import { useState, useEffect } from "react";

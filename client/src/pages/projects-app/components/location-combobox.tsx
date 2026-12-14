@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import type { Item } from "@shared/schema/projects";
 import { cn } from "@/pages/projects-app/lib/utils";
-import { Button } from "@/pages/projects-app/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Command,
   CommandEmpty,
@@ -12,8 +12,8 @@ import {
   CommandItem,
   CommandList,
   CommandSeparator,
-} from "@/pages/projects-app/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/pages/projects-app/components/ui/popover";
+} from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 interface LocationComboboxProps {
   projectId: string;

@@ -1,17 +1,17 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/pages/protrack-app/components/ui/card";
-import { Button } from "@/pages/protrack-app/components/ui/button";
-import { Switch } from "@/pages/protrack-app/components/ui/switch";
-import { Label } from "@/pages/protrack-app/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/protrack-app/components/ui/select";
+} from "@/components/ui/select";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
-import { useToast } from "@/pages/protrack-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { isUnauthorizedError } from "@/pages/protrack-app/lib/authUtils";
 import { Mail, RefreshCw, CheckCircle2, AlertCircle, Clock, Settings2, LogOut } from "lucide-react";
 import { SiGoogle } from "@/pages/protrack-app/components/brand-icons";

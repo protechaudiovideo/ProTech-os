@@ -10,7 +10,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/pages/projects-app/components/ui/dialog";
+} from "@/components/ui/dialog";
 import {
   Form,
   FormControl,
@@ -18,13 +18,13 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-} from "@/pages/projects-app/components/ui/form";
-import { Input } from "@/pages/projects-app/components/ui/input";
-import { Textarea } from "@/pages/projects-app/components/ui/textarea";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { RadioGroup, RadioGroupItem } from "@/pages/projects-app/components/ui/radio-group";
-import { Label } from "@/pages/projects-app/components/ui/label";
-import { useToast } from "@/pages/projects-app/hooks/use-toast";
+} from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { Loader2, FileText, Sparkles } from "lucide-react";
 

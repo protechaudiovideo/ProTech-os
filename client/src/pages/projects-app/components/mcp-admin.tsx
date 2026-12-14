@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/pages/projects-app/components/ui/card";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Input } from "@/pages/projects-app/components/ui/input";
-import { Label } from "@/pages/projects-app/components/ui/label";
-import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
 
 type Credential = { id: string; name: string; prefix: string; scopes: string[]; expires_at: string | null; revoked_at: string | null };
 type Audit = { id: string; credential_id: string | null; event: string; tool: string | null; outcome: string; created_at: string };

@@ -1,6 +1,6 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/pages/protrack-app/components/ui/card";
-import { Switch } from "@/pages/protrack-app/components/ui/switch";
-import { Label } from "@/pages/protrack-app/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { Bell, BellOff, BellRing, Truck, Camera, Package, CheckCircle, PackagePlus } from "lucide-react";
 // ProTech OS (D-16): these switches control ProTrack's in-app and phone notifications, which replace Slack.
 import { useQuery, useMutation } from "@tanstack/react-query";

@@ -1,4 +1,4 @@
-import { Badge } from "@/pages/protrack-app/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Clock, Truck, Package, CheckCircle2, AlertTriangle, HelpCircle, Archive, CheckCheck } from "lucide-react";
 import type { PackageStatus } from "@shared/schema/protrack";
 

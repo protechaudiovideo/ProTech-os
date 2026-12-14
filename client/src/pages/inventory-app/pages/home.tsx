@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Card, CardContent, CardHeader, CardTitle } from "@/pages/inventory-app/components/ui/card";
-import { Skeleton } from "@/pages/inventory-app/components/ui/skeleton";
-import { Badge } from "@/pages/inventory-app/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
 import {
   ChevronRight,
   AlertTriangle,

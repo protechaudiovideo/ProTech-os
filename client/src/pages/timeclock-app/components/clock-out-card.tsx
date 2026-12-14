@@ -1,20 +1,20 @@
-import { Button } from "@/pages/timeclock-app/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/pages/timeclock-app/components/ui/card";
-import { Textarea } from "@/pages/timeclock-app/components/ui/textarea";
-import { Label } from "@/pages/timeclock-app/components/ui/label";
-import { Checkbox } from "@/pages/timeclock-app/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { SwitchActivity } from "@/pages/timeclock-app/components/switch-activity";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/pages/timeclock-app/components/ui/dropdown-menu";
+} from "@/components/ui/dropdown-menu";
 import { LogOut, LogIn, Pause, Play, Coffee, Clock, CalendarPlus } from "lucide-react";
 import { useState, useEffect, lazy, Suspense } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/timeclock-app/lib/queryClient";
-import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import type { ClockInInput, TimeEntryWithProject, ManualEntryInput, Project } from "@shared/schema/timeclock";
 import { ClockOutRequestDialog } from "./clock-out-request-dialog";
 import { ManualEntryDialog } from "./manual-entry-dialog";
