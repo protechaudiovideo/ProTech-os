@@ -37,14 +37,14 @@ import {
 } from "@/components/ui/popover";
 
 const statusIconConfig: Record<PackageStatus, { icon: typeof Timer; colorClass: string }> = {
-  pending: { icon: Timer, colorClass: "text-slate-500 dark:text-slate-400" },
-  in_transit: { icon: Truck, colorClass: "text-blue-600 dark:text-blue-400" },
-  out_for_delivery: { icon: Truck, colorClass: "text-amber-600 dark:text-amber-400" },
-  delivered: { icon: CheckCircle2, colorClass: "text-green-600 dark:text-green-400" },
-  picked_up: { icon: Archive, colorClass: "text-teal-600 dark:text-teal-400" },
-  processed: { icon: CheckCheck, colorClass: "text-purple-600 dark:text-purple-400" },
-  exception: { icon: AlertTriangle, colorClass: "text-red-600 dark:text-red-400" },
-  canceled: { icon: AlertTriangle, colorClass: "text-slate-400 dark:text-slate-500" },
+  pending: { icon: Timer, colorClass: "text-ink-muted" },
+  in_transit: { icon: Truck, colorClass: "text-brand-ink" },
+  out_for_delivery: { icon: Truck, colorClass: "text-warn" },
+  delivered: { icon: CheckCircle2, colorClass: "text-ok" },
+  picked_up: { icon: Archive, colorClass: "text-ok" },
+  processed: { icon: CheckCheck, colorClass: "text-ink-muted" },
+  exception: { icon: AlertTriangle, colorClass: "text-danger" },
+  canceled: { icon: AlertTriangle, colorClass: "text-ink-muted" },
   unknown: { icon: HelpCircle, colorClass: "text-muted-foreground" },
 };
 
@@ -222,7 +222,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
       <div
         data-package-card
         className={`
-          flex items-center gap-3 px-3 py-3 border-b border-border last:border-b-0
+          flex items-center gap-2.5 px-3 py-2 border-b border-border/70 last:border-b-0
           hover-elevate cursor-pointer transition-colors
           ${isSelected ? 'bg-primary/10' : 'bg-card'}
         `}
@@ -247,12 +247,13 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
           </div>
         )}
 
-        <div className="flex-shrink-0">
-          <StatusIcon className={`h-5 w-5 ${config.colorClass}`} />
+        {/* The badge says the status; on phones the name gets the room instead of this icon. */}
+        <div className="hidden flex-shrink-0 sm:block">
+          <StatusIcon className={`h-4 w-4 ${config.colorClass}`} />
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-start gap-1">
             {isEditingName ? (
               <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                 <Input
@@ -279,11 +280,13 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               </div>
             ) : (
               <>
-                <span className="font-medium text-sm truncate min-w-0 sm:max-w-[200px] md:max-w-[350px] lg:max-w-[500px]" data-testid={`text-package-name-${pkg.id}`}>
+                <span className="font-semibold text-[15px] leading-5 tracking-[-0.01em] break-words min-w-0 sm:truncate sm:max-w-[200px] md:max-w-[350px] lg:max-w-[500px]" data-testid={`text-package-name-${pkg.id}`}>
                   {displayName}
                 </span>
                 <button
-                  className="flex-shrink-0 text-muted-foreground hover:text-foreground transition-colors p-0.5"
+                  className="flex h-5 w-5 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                  data-tap="inline"
+                  aria-label="Rename"
                   onClick={(e) => { e.stopPropagation(); setEditedName(pkg.name || ""); setIsEditingName(true); }}
                   data-testid={`button-edit-name-${pkg.id}`}
                 >
@@ -296,7 +299,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
             )}
           </div>
           {/* UI-021: on phones the tracking number stays on one line (ellipsis, full number on hover/long-press and the copy button). */}
-          <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" data-testid={`row-tracking-${pkg.id}`}>
+          <div className="flex min-w-0 items-center gap-1 text-xs leading-5 text-muted-foreground" data-testid={`row-tracking-${pkg.id}`}>
             <span className="shrink-0">{carrierName}</span>
             <span className="shrink-0 text-border">&bull;</span>
             {(() => {
@@ -311,6 +314,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                     navigator.clipboard.writeText(pkg.trackingNumber).catch(() => {});
                   }}
                   className="inline-flex min-w-0 touch:min-w-16 items-center gap-1 font-mono text-primary hover:underline"
+                  data-tap="inline"
                   title={pkg.trackingNumber}
                   data-testid={`link-tracking-${pkg.id}`}
                 >
@@ -324,7 +328,8 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
             <Button
               variant="ghost"
               size="icon"
-              className="h-6 w-6 flex-shrink-0"
+              className="h-5 w-5 flex-shrink-0 text-muted-foreground"
+              data-tap="inline"
               aria-label="Copy tracking number"
               onClick={(e) => {
                 e.stopPropagation();
@@ -511,16 +516,16 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
           ) : null}
         </div>
 
-        <div className="flex items-center justify-center flex-shrink-0 w-[112px] sm:w-[140px]">
+        <div className="flex items-center justify-end flex-shrink-0 sm:w-[140px] sm:justify-center">
           <StatusSelector
             currentStatus={pkg.status}
             onStatusChange={handleStatusChange}
             disabled={updateStatusMutation.isPending}
-            badgeClassName="w-full justify-center"
+            badgeClassName="sm:w-full sm:justify-center"
           />
         </div>
 
-        <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+        <ChevronRight className="-ml-1 h-4 w-4 text-muted-foreground/70 flex-shrink-0" />
       </div>
 
       <AlertDialog open={showLocationDialog} onOpenChange={setShowLocationDialog}>

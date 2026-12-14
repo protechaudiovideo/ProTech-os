@@ -31,7 +31,6 @@ import { AddPackageForm } from "@/pages/protrack-app/components/add-package-form
 import { PackageDetail } from "@/pages/protrack-app/components/package-detail";
 import { PackageFilters } from "@/pages/protrack-app/components/package-filters";
 import { SkeletonCard, SkeletonStats } from "@/pages/protrack-app/components/skeleton-card";
-import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
 import { 
@@ -203,11 +202,11 @@ export default function Home() {
           : "Unavailable";
   const lastSyncIndicator = (
     <span
-      className="absolute right-0 top-full mt-0.5 inline-flex items-center gap-0.5 whitespace-nowrap text-[9px] leading-[10px] text-muted-foreground"
+      className="inline-flex items-center gap-1 whitespace-nowrap text-xs text-muted-foreground"
       title="Last completed email sync (Eastern Time)"
       aria-label={`Last completed email sync: ${lastSyncLabel}`}
     >
-      <Clock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+      <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
       <span>{lastSyncLabel}</span>
     </span>
   );
@@ -636,14 +635,14 @@ export default function Home() {
   return (
     <div className="min-h-dvh bg-background">
 
-        <main className="container mx-auto px-4 py-6 space-y-6 pb-20">
+        <main className="container mx-auto px-4 pt-4 space-y-3 pb-20">
           <PageHeader
-            className="mb-0"
+            className="mb-3"
             title="Packages"
             description="Incoming packages from vendor and carrier emails"
             actions={
-              <Button onClick={() => setShowAddPackage(true)} className="gap-2" data-testid="button-add-package">
-                <Plus className="h-4 w-4" />
+              <Button size="sm" onClick={() => setShowAddPackage(true)} className="gap-1.5" data-testid="button-add-package">
+                <Plus className="h-3.5 w-3.5" />
                 Add package
               </Button>
             }
@@ -663,16 +662,17 @@ export default function Home() {
           />
         )}
 
-        <div className="space-y-4">
+        <div className="space-y-3">
             <div className="space-y-2">
+              {/* Toolbar: search, view, export (and Sync on desktop), all one height. */}
               <div className="flex items-center justify-between gap-2">
-                <div className="relative w-48">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <div className="relative min-w-0 flex-1 sm:max-w-xs">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                   <Input
                     placeholder="Search..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="pl-9"
+                    className="h-8 pl-8 text-sm"
                     data-testid="input-search"
                   />
                 </div>
@@ -692,26 +692,28 @@ export default function Home() {
                   )}
                   
                   {/* View toggle (phones too, plan 5.11) */}
-                  <div className="flex items-center border rounded-md">
+                  <div className="flex items-center rounded-lg bg-surface-sunk p-0.5">
                     <Button
-                      variant={viewMode === 'grid' ? 'default' : 'ghost'}
+                      variant="ghost"
                       size="icon"
-                      className="rounded-r-none h-9 w-9"
+                      data-tap="inline"
+                      className={`h-7 w-7 rounded-md [&_svg]:size-3.5 ${viewMode === 'grid' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`}
                       onClick={() => setViewMode('grid')}
                       data-testid="button-view-grid"
                       title="Grid view"
                     >
-                      <LayoutGrid className="h-4 w-4" />
+                      <LayoutGrid />
                     </Button>
                     <Button
-                      variant={viewMode === 'list' ? 'default' : 'ghost'}
+                      variant="ghost"
                       size="icon"
-                      className="rounded-l-none h-9 w-9"
+                      data-tap="inline"
+                      className={`h-7 w-7 rounded-md [&_svg]:size-3.5 ${viewMode === 'list' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`}
                       onClick={() => setViewMode('list')}
                       data-testid="button-view-list"
                       title="List view"
                     >
-                      <List className="h-4 w-4" />
+                      <List />
                     </Button>
                   </div>
                   
@@ -722,35 +724,36 @@ export default function Home() {
                     disabled={filteredPackages.length === 0 || isExporting}
                     data-testid="button-export-csv"
                     title="Export CSV"
-                    className="hidden sm:inline-flex"
+                    className="h-8 w-8 [&_svg]:size-3.5"
                   >
-                    <Download className="h-4 w-4" />
+                    <Download />
                   </Button>
-                  <div className="relative hidden sm:flex">
+                  <div className="hidden sm:flex items-center gap-2 pl-1">
+                    {lastSyncIndicator}
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => syncMutation.mutate()}
                       disabled={syncMutation.isPending}
                       data-testid="button-sync"
-                      className="hidden sm:inline-flex"
+                      className="h-8 min-h-0 gap-1 px-2.5 [&_svg]:size-3.5"
                     >
-                      <RefreshCw className={`h-4 w-4 mr-1 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
+                      <RefreshCw className={syncMutation.isPending ? 'animate-spin' : ''} />
                       Sync
                     </Button>
-                    {lastSyncIndicator}
                   </div>
                 </div>
               </div>
-              <div className="flex items-center justify-between">
-                <h2 className="font-heading text-lg font-semibold flex items-center gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-baseline gap-1.5 text-[17px] font-semibold tracking-[-0.01em]">
                   {statusFilter === "processed" ? "Processed" : statusFilter === "canceled" ? "Canceled" : "Active"}
-                  <Badge variant="secondary" className="text-xs font-normal" data-testid="badge-section-count">
+                  <span className="text-[15px] font-normal tabular-nums text-muted-foreground" data-testid="badge-section-count">
                     {statusFilter === "processed" ? processedCount : statusFilter === "canceled" ? canceledCount : deployedCount}
-                  </Badge>
+                  </span>
                 </h2>
-                <div className="flex items-center gap-1 sm:hidden">
-                  <div className="relative flex">
+                <div className="flex items-center gap-1 sm:hidden [&_button]:h-8 [&_button]:w-8 [&_svg]:size-3.5">
+                  <div className="flex items-center gap-1.5">
+                    {lastSyncIndicator}
                     <Button
                       variant="outline"
                       size="icon"
@@ -759,9 +762,8 @@ export default function Home() {
                       data-testid="button-sync-mobile"
                       aria-label="Sync"
                     >
-                      <RefreshCw className={`h-4 w-4 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
+                      <RefreshCw className={syncMutation.isPending ? 'animate-spin' : ''} />
                     </Button>
-                    {lastSyncIndicator}
                   </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -835,80 +837,84 @@ export default function Home() {
                     </DropdownMenu>
                   )}
                 </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button 
-                      variant={carrierFilter !== "all" ? "default" : "outline"} 
-                      size="sm"
-                      data-testid="button-carrier-filter-desktop"
-                      className="hidden sm:inline-flex"
-                    >
-                      <Filter className="h-4 w-4 mr-1" />
-                      {carrierFilter !== "all" ? carrierFilter.toUpperCase() : "Filter"}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {[
-                      { value: "all", label: "All Carriers" },
-                      { value: "fedex", label: "FedEx" },
-                      { value: "ups", label: "UPS" },
-                      { value: "usps", label: "USPS" },
-                      { value: "amazon", label: "Amazon" },
-                      { value: "other", label: "Other" },
-                    ].map((option) => (
-                      <DropdownMenuItem 
-                        key={option.value} 
-                        onClick={() => setCarrierFilter(option.value as Carrier | "all")}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        {option.label}
-                        {carrierFilter === option.value && <Check className="h-4 w-4" />}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                {labels.length > 0 && (
+                {/* Desktop filters (phones use the icon buttons above). A wrapper hides them: the touch-size rules set
+                    display on buttons themselves. */}
+                <div className="hidden sm:flex items-center gap-1">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button
-                        variant={labelFilter ? "default" : "outline"}
+                      <Button 
+                        variant={carrierFilter !== "all" ? "default" : "outline"} 
                         size="sm"
-                        data-testid="button-label-filter-desktop"
+                        data-testid="button-carrier-filter-desktop"
                         className="hidden sm:inline-flex"
                       >
-                        <Tags className="h-4 w-4 mr-1" />
-                        {labels.find((label) => label.id === labelFilter)?.name ?? "Label"}
+                        <Filter className="h-4 w-4 mr-1" />
+                        {carrierFilter !== "all" ? carrierFilter.toUpperCase() : "Filter"}
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        onClick={() => setLabelFilter(null)}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        All labels
-                        {!labelFilter && <Check className="h-4 w-4" />}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      {labels.map((label) => (
-                        <DropdownMenuItem
-                          key={label.id}
-                          onClick={() => setLabelFilter(label.id)}
+                      {[
+                        { value: "all", label: "All Carriers" },
+                        { value: "fedex", label: "FedEx" },
+                        { value: "ups", label: "UPS" },
+                        { value: "usps", label: "USPS" },
+                        { value: "amazon", label: "Amazon" },
+                        { value: "other", label: "Other" },
+                      ].map((option) => (
+                        <DropdownMenuItem 
+                          key={option.value} 
+                          onClick={() => setCarrierFilter(option.value as Carrier | "all")}
                           className="flex items-center justify-between gap-2"
-                          data-testid={`button-filter-label-${label.id}`}
                         >
-                          <span className="flex items-center gap-2">
-                            <span
-                              className="h-2.5 w-2.5 rounded-full"
-                              style={{ backgroundColor: label.color }}
-                            />
-                            {label.name}
-                          </span>
-                          {labelFilter === label.id && <Check className="h-4 w-4" />}
+                          {option.label}
+                          {carrierFilter === option.value && <Check className="h-4 w-4" />}
                         </DropdownMenuItem>
                       ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                )}
+                  {labels.length > 0 && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant={labelFilter ? "default" : "outline"}
+                          size="sm"
+                          data-testid="button-label-filter-desktop"
+                          className="hidden sm:inline-flex"
+                        >
+                          <Tags className="h-4 w-4 mr-1" />
+                          {labels.find((label) => label.id === labelFilter)?.name ?? "Label"}
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onClick={() => setLabelFilter(null)}
+                          className="flex items-center justify-between gap-2"
+                        >
+                          All labels
+                          {!labelFilter && <Check className="h-4 w-4" />}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        {labels.map((label) => (
+                          <DropdownMenuItem
+                            key={label.id}
+                            onClick={() => setLabelFilter(label.id)}
+                            className="flex items-center justify-between gap-2"
+                            data-testid={`button-filter-label-${label.id}`}
+                          >
+                            <span className="flex items-center gap-2">
+                              <span
+                                className="h-2.5 w-2.5 rounded-full"
+                                style={{ backgroundColor: label.color }}
+                              />
+                              {label.name}
+                            </span>
+                            {labelFilter === label.id && <Check className="h-4 w-4" />}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1044,7 +1050,7 @@ export default function Home() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.25, ease: "easeOut" }}
-                className="bg-card border rounded-lg overflow-hidden"
+                className="bg-card border border-transparent dark:border-border rounded-xl shadow-[0_1px_2px_rgba(0,0,0,0.05)] overflow-hidden"
                 onClick={(e) => {
                   const target = e.target as HTMLElement;
                   if (selectionMode && !target.closest('[data-package-card]')) {
@@ -1072,7 +1078,7 @@ export default function Home() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.25, ease: "easeOut" }}
-                className="grid grid-cols-1 md:grid-cols-2 gap-4"
+                className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-3"
                 onClick={(e) => {
                   const target = e.target as HTMLElement;
                   if (selectionMode && !target.closest('[data-package-card]')) {
@@ -1279,8 +1285,8 @@ export default function Home() {
         }`}>
           <div className={`glass-panel rounded-full flex items-center ${
             (detailOpen && selectedPackage) || selectionMode
-              ? 'px-1.5 py-1.5 gap-2' 
-              : 'px-3 py-2 gap-2 justify-between w-[min(calc(100vw-2rem),21rem)]'
+              ? 'p-1 gap-1.5'
+              : 'p-1 gap-1 justify-between w-[min(calc(100vw-2rem),17.5rem)]'
           }`}>
             {detailOpen && selectedPackage ? (
             <>
@@ -1289,9 +1295,9 @@ export default function Home() {
                 size="icon"
                 onClick={() => handleCloseDetail(false)}
                 data-testid="button-detail-cancel"
-                className="rounded-full h-10 w-10"
+                className="rounded-full h-9 w-9"
               >
-                <ArrowLeft className="h-5 w-5" />
+                <ArrowLeft className="h-4 w-4" />
               </Button>
               {selectedPackage.status === 'processed' ? (
                 <Button
@@ -1301,9 +1307,9 @@ export default function Home() {
                   }}
                   disabled={bulkUnarchiveMutation.isPending}
                   data-testid="button-detail-mark-active"
-                  className="rounded-full px-5 h-10 gap-2 text-sm"
+                  className="rounded-full px-4 h-9 gap-1.5 text-[13px]"
                 >
-                  <RotateCcw className="h-5 w-5" />
+                  <RotateCcw className="h-4 w-4" />
                   Active
                 </Button>
               ) : (
@@ -1317,9 +1323,9 @@ export default function Home() {
                   }}
                   disabled={bulkProcessMutation.isPending}
                   data-testid="button-detail-process"
-                  className="rounded-full px-5 h-10 gap-2 text-sm bg-green-50 text-green-600 hover:bg-green-100 border-green-100 dark:bg-green-950/20 dark:text-green-400 dark:hover:bg-green-950/30 dark:border-green-900/30"
+                  className="rounded-full px-4 h-9 gap-1.5 text-[13px] bg-green-50 text-green-600 hover:bg-green-100 border-green-100 dark:bg-green-950/20 dark:text-green-400 dark:hover:bg-green-950/30 dark:border-green-900/30"
                 >
-                  <CheckCheck className="h-5 w-5" />
+                  <CheckCheck className="h-4 w-4" />
                   Process
                 </Button>
               )}
@@ -1334,9 +1340,9 @@ export default function Home() {
                 }}
                 disabled={bulkDeleteMutation.isPending}
                 data-testid="button-detail-delete"
-                className="rounded-full h-10 w-10 bg-red-50 text-destructive hover:text-destructive hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/30"
+                className="rounded-full h-9 w-9 bg-red-50 text-destructive hover:text-destructive hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/30"
               >
-                <Trash2 className="h-5 w-5" />
+                <Trash2 className="h-4 w-4" />
               </Button>
             </>
           ) : selectionMode ? (
@@ -1349,9 +1355,9 @@ export default function Home() {
                   setSelectedPackages(new Set());
                 }}
                 data-testid="button-bottom-cancel"
-                className="rounded-full h-10 w-10"
+                className="rounded-full h-9 w-9"
               >
-                <ArrowLeft className="h-5 w-5" />
+                <ArrowLeft className="h-4 w-4" />
               </Button>
               {statusFilter === "processed" ? (
                 <Button
@@ -1359,9 +1365,9 @@ export default function Home() {
                   onClick={handleBulkUnarchive}
                   disabled={selectedPackages.size === 0 || bulkUnarchiveMutation.isPending}
                   data-testid="button-bottom-mark-active"
-                  className="rounded-full px-5 h-10 gap-2 text-sm"
+                  className="rounded-full px-4 h-9 gap-1.5 text-[13px]"
                 >
-                  <RotateCcw className="h-5 w-5" />
+                  <RotateCcw className="h-4 w-4" />
                   Active
                 </Button>
               ) : (
@@ -1370,9 +1376,9 @@ export default function Home() {
                   onClick={handleBulkProcess}
                   disabled={selectedPackages.size === 0 || bulkProcessMutation.isPending}
                   data-testid="button-bottom-process"
-                  className="rounded-full px-5 h-10 gap-2 text-sm bg-green-50 text-green-600 hover:bg-green-100 border-green-100 dark:bg-green-950/20 dark:text-green-400 dark:hover:bg-green-950/30 dark:border-green-900/30"
+                  className="rounded-full px-4 h-9 gap-1.5 text-[13px] bg-green-50 text-green-600 hover:bg-green-100 border-green-100 dark:bg-green-950/20 dark:text-green-400 dark:hover:bg-green-950/30 dark:border-green-900/30"
                 >
-                  <CheckCheck className="h-5 w-5" />
+                  <CheckCheck className="h-4 w-4" />
                   Process
                 </Button>
               )}
@@ -1382,9 +1388,9 @@ export default function Home() {
                 onClick={handleBulkDelete}
                 disabled={selectedPackages.size === 0 || bulkDeleteMutation.isPending}
                 data-testid="button-bottom-delete"
-                className="rounded-full h-10 w-10 bg-red-50 text-destructive hover:text-destructive hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/30"
+                className="rounded-full h-9 w-9 bg-red-50 text-destructive hover:text-destructive hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/30"
               >
-                <Trash2 className="h-5 w-5" />
+                <Trash2 className="h-4 w-4" />
               </Button>
             </>
           ) : (
@@ -1399,13 +1405,13 @@ export default function Home() {
                 <button
                   onPointerDown={() => setStatusFilter("all")}
                   data-testid="button-bottom-active"
-                  className={`inline-flex items-center rounded-full px-4 h-10 gap-1.5 text-sm justify-center font-medium ${
+                  className={`inline-flex items-center rounded-full px-3.5 h-8 gap-1.5 text-[13px] justify-center font-medium ${
                     statusFilter !== "processed" 
-                      ? "bg-blue-500/10 text-blue-600 dark:text-blue-400" 
+                      ? "bg-brand-soft text-brand-ink" 
                       : "text-muted-foreground"
                   }`}
                 >
-                  <Package className="h-4 w-4 flex-shrink-0" />
+                  <Package className="h-3.5 w-3.5 flex-shrink-0" />
                   Active
                 </button>
               </div>
@@ -1423,21 +1429,20 @@ export default function Home() {
                       navigate('/photos?mode=camera');
                       setCameraMenuOpen(false);
                     }}
-                    className="rounded-full px-5 h-10 gap-2 text-sm whitespace-nowrap"
+                    className="rounded-full px-4 h-9 gap-1.5 text-[13px] whitespace-nowrap"
                     data-testid="button-slide-take-photos"
                   >
-                    <Camera className="h-5 w-5" />
+                    <Camera className="h-4 w-4" />
                     Take Photo
                   </Button>
                 </div>
                 <Button
                   variant="ghost"
                   onClick={() => setCameraMenuOpen(!cameraMenuOpen)}
-                  className="rounded-full h-11 w-11 p-0"
-                  style={{ backgroundColor: '#3b82f6', color: 'white' }}
+                  className="rounded-full h-9 w-9 p-0 btn-primary"
                   data-testid="button-bottom-camera-menu"
                 >
-                  <Camera className="h-6 w-6" />
+                  <Camera className="h-4 w-4" />
                 </Button>
                 <div 
                   className={`absolute left-full flex items-center transition-all duration-300 ease-out ${
@@ -1452,10 +1457,10 @@ export default function Home() {
                       navigate('/photos');
                       setCameraMenuOpen(false);
                     }}
-                    className="rounded-full px-5 h-10 gap-2 text-sm whitespace-nowrap"
+                    className="rounded-full px-4 h-9 gap-1.5 text-[13px] whitespace-nowrap"
                     data-testid="button-slide-picked-up"
                   >
-                    <Images className="h-5 w-5" />
+                    <Images className="h-4 w-4" />
                     Received
                   </Button>
                 </div>
@@ -1470,13 +1475,13 @@ export default function Home() {
                 <button
                   onPointerDown={() => setStatusFilter("processed")}
                   data-testid="button-bottom-processed"
-                  className={`inline-flex items-center rounded-full px-4 h-10 gap-1.5 text-sm justify-center font-medium ${
+                  className={`inline-flex items-center rounded-full px-3.5 h-8 gap-1.5 text-[13px] justify-center font-medium ${
                     statusFilter === "processed" 
-                      ? "bg-green-500/10 text-green-600 dark:text-green-400" 
+                      ? "bg-ok-soft text-ok" 
                       : "text-muted-foreground"
                   }`}
                 >
-                  <CheckCheck className="h-4 w-4 flex-shrink-0" />
+                  <CheckCheck className="h-3.5 w-3.5 flex-shrink-0" />
                   Processed
                 </button>
               </div>

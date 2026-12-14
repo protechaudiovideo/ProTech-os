@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { getCarrierLabel, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
 import { StatusBadge } from "@/pages/protrack-app/components/status-badge";
 import { StatusSelector } from "@/pages/protrack-app/components/status-selector";
@@ -17,7 +17,6 @@ import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { MapPin, ChevronRight, Package as PackageIcon, Truck, CheckCircle2, AlertTriangle, HelpCircle, Timer, ExternalLink, Copy, Plus, FileText, Pencil, Check, X, Camera, Archive, CheckCheck, Trash2, RotateCcw } from "lucide-react";
 import { CameraCapture } from "@/pages/protrack-app/components/camera-capture";
-import { Badge } from "@/components/ui/badge";
 import type { Package, PackageWithLabels, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
 import {
   AlertDialog,
@@ -68,14 +67,14 @@ function getAmazonLocationFromStatus(status: PackageStatus): string {
 }
 
 const statusIconConfig: Record<PackageStatus, { icon: typeof PackageIcon; colorClass: string }> = {
-  pending: { icon: Timer, colorClass: "text-slate-500 dark:text-slate-400" },
-  in_transit: { icon: Truck, colorClass: "text-blue-600 dark:text-blue-400" },
-  out_for_delivery: { icon: Truck, colorClass: "text-amber-600 dark:text-amber-400 animate-pulse" },
-  delivered: { icon: CheckCircle2, colorClass: "text-green-600 dark:text-green-400" },
-  picked_up: { icon: Archive, colorClass: "text-teal-600 dark:text-teal-400" },
-  processed: { icon: CheckCheck, colorClass: "text-purple-600 dark:text-purple-400" },
-  exception: { icon: AlertTriangle, colorClass: "text-red-600 dark:text-red-400" },
-  canceled: { icon: AlertTriangle, colorClass: "text-slate-400 dark:text-slate-500" },
+  pending: { icon: Timer, colorClass: "text-ink-muted" },
+  in_transit: { icon: Truck, colorClass: "text-brand-ink" },
+  out_for_delivery: { icon: Truck, colorClass: "text-warn" },
+  delivered: { icon: CheckCircle2, colorClass: "text-ok" },
+  picked_up: { icon: Archive, colorClass: "text-ok" },
+  processed: { icon: CheckCheck, colorClass: "text-ink-muted" },
+  exception: { icon: AlertTriangle, colorClass: "text-danger" },
+  canceled: { icon: AlertTriangle, colorClass: "text-ink-muted" },
   unknown: { icon: HelpCircle, colorClass: "text-muted-foreground" },
 };
 
@@ -360,9 +359,24 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
 
   const showCopyButton = pkg.carrier === 'fedex' || pkg.carrier === 'ups' || pkg.carrier === 'amazon';
 
+  // One CameraCapture for both the "Est. delivery" and the "Delivered" footer.
+  const camera = (
+    <CameraCapture
+      packageId={pkg.id} variant="card" photoCount={pkg.photos?.length || 0}
+      packageStatus={pkg.status}
+      onProcess={() => {
+        setSelectedLocation('locker');
+        setCustomLocation('');
+        setShowLocationDialog(true);
+      }}
+    />
+  );
+  // Small chips on the label / P.O. / location line share one look.
+  const chip = "inline-flex h-6 min-h-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium";
+
   return (
-    <Card 
-      className={`hover-elevate active-elevate-2 cursor-pointer transition-all select-none ${isSelected ? 'ring-2 ring-primary' : ''}`}
+    <Card
+      className={`hover-elevate active-elevate-2 cursor-pointer transition-all select-none rounded-xl border-transparent shadow-[0_1px_2px_rgba(0,0,0,0.05)] dark:border-border ${isSelected ? 'ring-2 ring-primary' : ''}`}
       onClick={handleClick}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
@@ -373,45 +387,26 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
       data-package-card="true"
       data-testid={`card-package-${pkg.id}`}
     >
-      <CardHeader className="relative flex flex-row items-start gap-2 space-y-0 pb-3 sm:pb-2 pr-[30px] sm:pr-4">
-        <ChevronRight className="absolute right-3 top-3 h-4 w-4 text-muted-foreground sm:hidden" />
-        {onSelect && (
-          <input
-            type="checkbox"
-            checked={isSelected}
-            onChange={() => onSelect()}
-            onClick={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            onTouchStart={(e) => e.stopPropagation()}
-            aria-label={`Select ${pkg.name || pkg.trackingNumber}`}
-            disabled={actionsDisabled}
-            className="hidden sm:block h-4 w-4 mt-3 shrink-0 accent-primary cursor-pointer"
-            data-testid={`checkbox-package-${pkg.id}`}
-          />
-        )}
-        <div className="flex items-start gap-3 min-w-0 flex-1">
-          <div className="flex-shrink-0 h-10 w-10 sm:h-9 sm:w-9 rounded-md bg-muted flex items-center justify-center mt-0.5">
-            <StatusIcon status={pkg.status} className="h-5 w-5" />
-          </div>
+      <CardContent className="relative space-y-1 p-3">
+        <ChevronRight className="absolute right-2.5 top-3.5 h-4 w-4 text-muted-foreground sm:hidden" />
+        {/* Name and tracking number, close together, after a small status icon. */}
+        <div className="flex items-start gap-2 pr-5 sm:pr-0">
+          {onSelect && (
+            <input
+              type="checkbox"
+              checked={isSelected}
+              onChange={() => onSelect()}
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+              aria-label={`Select ${pkg.name || pkg.trackingNumber}`}
+              disabled={actionsDisabled}
+              className="hidden sm:block h-4 w-4 mt-[3px] shrink-0 accent-primary cursor-pointer"
+              data-testid={`checkbox-package-${pkg.id}`}
+            />
+          )}
+          <StatusIcon status={pkg.status} className="h-4 w-4 mt-[3px] shrink-0" />
           <div className="min-w-0 flex-1">
-            {(onProcess || onDelete || onUnarchive) && (
-              <div className="hidden sm:flex items-center justify-end gap-1 mb-1" onClick={(e) => e.stopPropagation()}>
-                {pkg.status === 'processed' ? (
-                  onUnarchive && <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={onUnarchive} disabled={actionsDisabled} title="Mark as active">
-                    <RotateCcw className="h-3.5 w-3.5" /> Active
-                  </Button>
-                ) : pkg.status !== 'canceled' && onProcess && (
-                  <Button size="sm" variant="outline" className="h-7 gap-1 text-xs text-green-700 dark:text-green-400" onClick={onProcess} disabled={actionsDisabled} title="Process package" data-testid={`button-process-package-${pkg.id}`}>
-                    <CheckCheck className="h-3.5 w-3.5" /> Process
-                  </Button>
-                )}
-                {onDelete && (
-                  <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" onClick={onDelete} disabled={actionsDisabled} aria-label={`Delete ${pkg.name || pkg.trackingNumber}`} title="Delete package" data-testid={`button-delete-package-${pkg.id}`}>
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                )}
-              </div>
-            )}
             {isEditingName ? (
               <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                 <div className="relative flex-1 min-w-0">
@@ -435,9 +430,10 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                     autoFocus
                   />
                   {editedName && (
-                    <button 
+                    <button
                       type="button"
                       className="absolute right-1 top-1/2 -translate-y-1/2 h-5 w-5 flex items-center justify-center text-muted-foreground hover:text-foreground"
+                      data-tap="inline"
                       onMouseDown={(e) => {
                         e.preventDefault();
                         setEditedName("");
@@ -453,12 +449,14 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 </Button>
               </div>
             ) : (
-              <div className="flex items-center gap-1">
-                <h3 className="font-heading font-semibold text-base truncate" data-testid={`text-package-name-${pkg.id}`}>
+              <div className="flex min-w-0 items-start gap-1">
+                <h3 className="min-w-0 break-words text-[15px] font-semibold leading-[22px] tracking-[-0.01em]" data-testid={`text-package-name-${pkg.id}`}>
                   {pkg.name || `${getCarrierLabel(pkg.carrier)} Package`}
                 </h3>
                 <button
-                  className="flex-shrink-0 text-muted-foreground hover:text-foreground transition-colors p-0.5"
+                  className="-my-px flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors"
+                  data-tap="inline"
+                  aria-label="Rename"
                   onClick={(e) => { e.stopPropagation(); setEditedName(pkg.name || ""); setIsEditingName(true); }}
                   data-testid={`button-edit-name-${pkg.id}`}
                 >
@@ -466,10 +464,9 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 </button>
               </div>
             )}
-            <div className="flex items-center gap-1">
+            <div className="flex min-w-0 items-center gap-0.5">
               {(() => {
                 const trackingUrl = getCarrierTrackingUrl(pkg.carrier, pkg.trackingNumber, pkg.amazonTrackingUrl);
-                const carrierPrefix = getCarrierLabel(pkg.carrier);
                 return trackingUrl ? (
                   <a
                     href={trackingUrl}
@@ -479,14 +476,15 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                       e.stopPropagation();
                       navigator.clipboard.writeText(pkg.trackingNumber).catch(() => {});
                     }}
-                    className="text-sm text-primary font-mono truncate flex items-center gap-1 hover:underline"
+                    className="flex min-w-0 items-center gap-1 font-mono text-[13px] leading-5 text-primary hover:underline"
+                    data-tap="inline"
                     data-testid={`link-tracking-${pkg.id}`}
                   >
                     <span className="truncate">{pkg.trackingNumber}</span>
                     <ExternalLink className="h-3 w-3 flex-shrink-0" />
                   </a>
                 ) : (
-                  <p className="text-sm text-muted-foreground font-mono truncate" data-testid={`text-tracking-${pkg.id}`}>
+                  <p className="truncate font-mono text-[13px] leading-5 text-muted-foreground" data-testid={`text-tracking-${pkg.id}`}>
                     {pkg.trackingNumber}
                   </p>
                 );
@@ -495,7 +493,9 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="h-6 w-6 flex-shrink-0"
+                  className="h-6 w-6 flex-shrink-0 text-muted-foreground"
+                  data-tap="inline"
+                  aria-label="Copy tracking number"
                   onClick={handleCopyTracking}
                   data-testid={`button-copy-tracking-${pkg.id}`}
                 >
@@ -503,40 +503,65 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 </Button>
               )}
             </div>
-            <div className="flex items-center gap-1 flex-wrap min-w-0 mt-1">
-                {packageLabels.map((label) => (
-                  <LabelBadge key={label.id} label={label} size="sm" />
-                ))}
-                <Popover open={labelPopoverOpen} onOpenChange={(open) => {
-                  setLabelPopoverOpen(open);
-                  if (!open) {
-                    setShowNewLabelForm(false);
-                    setNewLabelName("");
-                  }
-                }}>
-                  <PopoverTrigger asChild>
-                    {packageLabels.length === 0 ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-5 px-1.5 text-xs text-muted-foreground"
-                        onClick={(e) => e.stopPropagation()}
-                        data-testid={`button-add-label-${pkg.id}`}
-                      >
-                        Add Label <Plus className="h-3 w-3 ml-0.5" />
-                      </Button>
-                    ) : (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-5 w-5 flex-shrink-0"
-                        onClick={(e) => e.stopPropagation()}
-                        data-testid={`button-add-label-${pkg.id}`}
-                      >
-                        <Plus className="h-3 w-3" />
-                      </Button>
-                    )}
-                  </PopoverTrigger>
+          </div>
+          {(onProcess || onDelete || onUnarchive) && (
+            <div className="hidden sm:flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+              {pkg.status === 'processed' ? (
+                onUnarchive && <Button size="sm" variant="outline" className="h-7 min-h-0 gap-1 px-2 text-xs" onClick={onUnarchive} disabled={actionsDisabled} title="Mark as active">
+                  <RotateCcw className="h-3.5 w-3.5" /> Active
+                </Button>
+              ) : pkg.status !== 'canceled' && onProcess && (
+                <Button size="sm" variant="outline" className="h-7 min-h-0 gap-1 px-2 text-xs text-ok" onClick={onProcess} disabled={actionsDisabled} title="Process package" data-testid={`button-process-package-${pkg.id}`}>
+                  <CheckCheck className="h-3.5 w-3.5" /> Process
+                </Button>
+              )}
+              {onDelete && (
+                <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" onClick={onDelete} disabled={actionsDisabled} aria-label={`Delete ${pkg.name || pkg.trackingNumber}`} title="Delete package" data-testid={`button-delete-package-${pkg.id}`}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Labels, P.O. and delivery location on one tight line. */}
+        <div className={`flex min-w-0 flex-wrap items-center gap-1`}>
+          {packageLabels.map((label) => (
+            <LabelBadge key={label.id} label={label} size="sm" />
+          ))}
+          <Popover open={labelPopoverOpen} onOpenChange={(open) => {
+            setLabelPopoverOpen(open);
+            if (!open) {
+              setShowNewLabelForm(false);
+              setNewLabelName("");
+            }
+          }}>
+            <PopoverTrigger asChild>
+              {packageLabels.length === 0 ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className={`${chip} bg-surface-sunk text-muted-foreground`}
+                  data-tap="inline"
+                  onClick={(e) => e.stopPropagation()}
+                  data-testid={`button-add-label-${pkg.id}`}
+                >
+                  Add Label <Plus className="h-3 w-3" />
+                </Button>
+              ) : (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-6 w-6 flex-shrink-0 text-muted-foreground"
+                  data-tap="inline"
+                  aria-label="Add label"
+                  onClick={(e) => e.stopPropagation()}
+                  data-testid={`button-add-label-${pkg.id}`}
+                >
+                  <Plus className="h-3 w-3" />
+                </Button>
+              )}
+            </PopoverTrigger>
                   <PopoverContent className="w-48 p-2" align="start" onClick={(e) => e.stopPropagation()}>
                       {showNewLabelForm ? (
                         <div className="space-y-2">
@@ -624,81 +649,57 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                         </div>
                       )}
                     </PopoverContent>
-                </Popover>
+          </Popover>
+          {isEditingPO ? (
+            <div className="flex items-center gap-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+              <Input
+                value={editedPO}
+                onChange={(e) => setEditedPO(e.target.value)}
+                placeholder="P.O. #"
+                className="h-6 text-xs w-24"
+                data-testid={`input-edit-po-${pkg.id}`}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleSavePO();
+                  if (e.key === 'Escape') {
+                    setIsEditingPO(false);
+                    setEditedPO(pkg.poNumber || "");
+                  }
+                }}
+                onBlur={() => {
+                  setTimeout(() => {
+                    handleSavePO();
+                  }, 150);
+                }}
+                autoFocus
+              />
+              <Button size="icon" variant="ghost" className="h-6 w-6" data-tap="inline" onClick={handleSavePO} disabled={updatePOMutation.isPending}>
+                <Check className="h-3 w-3" />
+              </Button>
             </div>
-            <div className="mt-1">
-              {isEditingPO ? (
-                <div className="flex items-center gap-1 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-                  <Input
-                    value={editedPO}
-                    onChange={(e) => setEditedPO(e.target.value)}
-                    placeholder="P.O. #"
-                    className="h-6 text-xs w-24"
-                    data-testid={`input-edit-po-${pkg.id}`}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleSavePO();
-                      if (e.key === 'Escape') {
-                        setIsEditingPO(false);
-                        setEditedPO(pkg.poNumber || "");
-                      }
-                    }}
-                    onBlur={() => {
-                      setTimeout(() => {
-                        handleSavePO();
-                      }, 150);
-                    }}
-                    autoFocus
-                  />
-                  <Button size="icon" variant="ghost" className="h-5 w-5" onClick={handleSavePO} disabled={updatePOMutation.isPending}>
-                    <Check className="h-3 w-3" />
-                  </Button>
-                </div>
-              ) : pkg.poNumber ? (
-                <button 
-                  onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
-                  className="cursor-pointer flex-shrink-0"
-                  data-testid={`badge-po-${pkg.id}`}
-                >
-                  <Badge variant="outline" className="text-xs h-5 gap-1">
-                    <FileText className="h-3 w-3" />
-                    {pkg.poNumber}
-                    <Pencil className="h-2.5 w-2.5 ml-0.5" />
-                  </Badge>
-                </button>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-5 px-1.5 text-xs text-muted-foreground flex-shrink-0"
-                  onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
-                  data-testid={`button-add-po-${pkg.id}`}
-                >
-                  <FileText className="h-3 w-3 mr-0.5" />
-                  Add P.O.
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-      </CardHeader>
-      
-      <CardContent className="pt-0 pb-3 space-y-4 sm:space-y-2 pr-[30px] sm:pr-4">
-        <div className="flex items-center justify-between gap-2">
-          <ProgressTracker status={pkg.status} compact />
-          <StatusSelector 
-            currentStatus={pkg.status} 
-            onStatusChange={handleStatusChange}
-            disabled={updateStatusMutation.isPending}
-          />
-        </div>
-        
-        <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground min-h-[24px]">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5 flex-shrink-0" />
-            <span className="truncate" data-testid={`text-location-${pkg.id}`}>
-              {displayLocation}
-            </span>
-          </div>
+          ) : pkg.poNumber ? (
+            <button
+              onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
+              className={`${chip} cursor-pointer flex-shrink-0 bg-surface-sunk text-foreground`}
+              data-tap="inline"
+              data-testid={`badge-po-${pkg.id}`}
+            >
+              <FileText className="h-3 w-3 text-muted-foreground" />
+              {pkg.poNumber}
+              <Pencil className="h-2.5 w-2.5 text-muted-foreground" />
+            </button>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              className={`${chip} flex-shrink-0 bg-surface-sunk text-muted-foreground`}
+              data-tap="inline"
+              onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
+              data-testid={`button-add-po-${pkg.id}`}
+            >
+              <FileText className="h-3 w-3" />
+              Add P.O.
+            </Button>
+          )}
           <div className="flex flex-shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
             {isEditingCustomDeliveryLocation ? (
               <>
@@ -719,10 +720,11 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 size="icon"
                 variant="ghost"
                 className="h-6 w-6"
+                data-tap="inline"
                 onClick={handleSaveCustomDeliveryLocation}
                 disabled={updateDeliveryLocationMutation.isPending}
               >
-                <Check className="h-3.5 w-3.5" />
+                <Check className="h-3 w-3" />
               </Button>
               </>
             ) : (
@@ -738,7 +740,8 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 disabled={updateDeliveryLocationMutation.isPending}
               >
                 <SelectTrigger
-                  className="h-6 w-auto max-w-[145px] rounded-full border-border bg-muted/60 px-2 text-xs font-medium text-foreground shadow-none"
+                  className={`${chip} w-auto max-w-[145px] gap-0.5 border-0 bg-surface-sunk py-0 shadow-none [&>svg]:h-3 [&>svg]:w-3 ${pkg.deliveryLocation ? 'text-foreground' : 'text-muted-foreground'}`}
+                  data-tap="inline"
                   data-testid={`select-delivery-location-card-${pkg.id}`}
                 >
                   <SelectValue placeholder="Add location">
@@ -757,57 +760,55 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
           </div>
         </div>
 
-        {pkg.status !== 'delivered' && (
-          <div className="pt-1 border-t border-border flex items-center justify-between gap-2">
-            <p className="text-sm">
-              <span className="text-muted-foreground">Est. delivery:</span>{" "}
-              <span className="font-medium" data-testid={`text-eta-${pkg.id}`}>
-                {estimatedDelivery || "Pending"}
-              </span>
-            </p>
-            <CameraCapture 
-              packageId={pkg.id} variant="card" photoCount={pkg.photos?.length || 0}
-              packageStatus={pkg.status}
-              onProcess={() => {
-                setSelectedLocation('locker');
-                setCustomLocation('');
-                setShowLocationDialog(true);
-              }}
-            />
-          </div>
-        )}
-        {pkg.status === 'delivered' && (
-          <div className="pt-1 border-t border-border flex items-center justify-between gap-2">
-            <p className="text-sm">
-              <span className="text-muted-foreground">Delivered:</span>{" "}
-              {deliveryTime ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span className="font-medium text-green-600 dark:text-green-400 cursor-help" data-testid={`text-delivery-time-${pkg.id}`}>
-                      {deliveryTime.label}
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <p>{deliveryTime.tooltip}</p>
-                  </TooltipContent>
-                </Tooltip>
-              ) : (
-                <span className="text-muted-foreground italic" data-testid={`text-delivery-time-${pkg.id}`}>
-                  Time unavailable
+        {/* Progress and status. */}
+        <div className={`flex items-center justify-between gap-2`}>
+          <ProgressTracker status={pkg.status} compact />
+          <StatusSelector
+            currentStatus={pkg.status}
+            onStatusChange={handleStatusChange}
+            disabled={updateStatusMutation.isPending}
+          />
+        </div>
+
+        {/* Where it is, when it comes (or came), and the photo buttons. */}
+        <div className={`flex items-center justify-between gap-2 text-xs text-muted-foreground`}>
+          <div className="flex min-w-0 items-center gap-1">
+            <MapPin className="h-3 w-3 flex-shrink-0" />
+            <span className="truncate" data-testid={`text-location-${pkg.id}`}>
+              {displayLocation}
+            </span>
+            <span aria-hidden className="shrink-0 px-0.5">·</span>
+            {pkg.status !== 'delivered' ? (
+              <p className="shrink-0 whitespace-nowrap">
+                Est. delivery:{" "}
+                <span className="font-medium text-foreground" data-testid={`text-eta-${pkg.id}`}>
+                  {estimatedDelivery || "Pending"}
                 </span>
-              )}
-            </p>
-            <CameraCapture 
-              packageId={pkg.id} variant="card" photoCount={pkg.photos?.length || 0}
-              packageStatus={pkg.status}
-              onProcess={() => {
-                setSelectedLocation('locker');
-                setCustomLocation('');
-                setShowLocationDialog(true);
-              }}
-            />
+              </p>
+            ) : (
+              <p className="shrink-0 whitespace-nowrap">
+                Delivered:{" "}
+                {deliveryTime ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="font-medium text-ok cursor-help" data-testid={`text-delivery-time-${pkg.id}`}>
+                        {deliveryTime.label}
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>{deliveryTime.tooltip}</p>
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <span className="italic" data-testid={`text-delivery-time-${pkg.id}`}>
+                    Time unavailable
+                  </span>
+                )}
+              </p>
+            )}
           </div>
-        )}
+          {camera}
+        </div>
       </CardContent>
 
       <AlertDialog open={showLocationDialog} onOpenChange={setShowLocationDialog}>

@@ -1,5 +1,3 @@
-import { Card, CardContent } from "@/components/ui/card";
-import { Package, Truck, CheckCircle2, Clock, MapPin } from "lucide-react";
 import type { PackageStatus } from "@shared/schema/protrack";
 
 interface StatsCardsProps {
@@ -12,71 +10,46 @@ interface StatsCardsProps {
   onFilterChange?: (status: PackageStatus | "all") => void;
 }
 
-export function StatsCards({ 
-  totalPackages, 
-  pending, 
-  shipped, 
-  outForDelivery, 
+/**
+ * The counts above the list, as one slim row of small tappable chips (D-47: same filters, compact look). Each chip
+ * filters the list to its status; the selected one is tinted. On a narrow phone the row scrolls sideways in one line.
+ */
+export function StatsCards({
+  totalPackages,
+  pending,
+  shipped,
+  outForDelivery,
   deliveredToday,
   activeFilter,
-  onFilterChange 
+  onFilterChange
 }: StatsCardsProps) {
+  // `key` keeps the test ids the tiles had (stat-total-packages, stat-in-transit, ...).
   const stats = [
-    {
-      label: "Total Packages",
-      value: totalPackages,
-      icon: Package,
-      iconClass: "text-primary",
-      bgClass: "bg-primary/10",
-      filterValue: "all" as const,
-    },
-    {
-      label: "Pending",
-      value: pending,
-      icon: Clock,
-      iconClass: "text-gray-500 dark:text-gray-400",
-      bgClass: "bg-gray-100 dark:bg-gray-800/50",
-      filterValue: "pending" as PackageStatus,
-    },
-    {
-      label: "In Transit",
-      value: shipped,
-      icon: Truck,
-      iconClass: "text-blue-600 dark:text-blue-400",
-      bgClass: "bg-blue-100 dark:bg-blue-900/30",
-      filterValue: "in_transit" as PackageStatus,
-    },
-    {
-      label: "Out for Delivery",
-      value: outForDelivery,
-      icon: MapPin,
-      iconClass: "text-orange-600 dark:text-orange-400",
-      bgClass: "bg-orange-100 dark:bg-orange-900/30",
-      filterValue: "out_for_delivery" as PackageStatus,
-    },
-    {
-      label: "Delivered",
-      value: deliveredToday,
-      icon: CheckCircle2,
-      iconClass: "text-green-600 dark:text-green-400",
-      bgClass: "bg-green-100 dark:bg-green-900/30",
-      filterValue: "delivered" as PackageStatus,
-    },
+    { key: "total-packages", label: "Total", value: totalPackages, dot: "bg-ink-muted", filterValue: "all" as const },
+    { key: "pending", label: "Pending", value: pending, dot: "bg-ink-muted/60", filterValue: "pending" as PackageStatus },
+    { key: "in-transit", label: "In transit", value: shipped, dot: "bg-brand", filterValue: "in_transit" as PackageStatus },
+    { key: "out-for-delivery", label: "Out for delivery", value: outForDelivery, dot: "bg-warn", filterValue: "out_for_delivery" as PackageStatus },
+    { key: "delivered", label: "Delivered", value: deliveredToday, dot: "bg-ok", filterValue: "delivered" as PackageStatus },
   ];
 
   return (
-    <div className="grid grid-cols-5 gap-2 sm:gap-3">
+    <div className="no-scrollbar -mx-4 flex items-center gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="Package counts">
       {stats.map((stat) => {
-        const Icon = stat.icon;
         const isActive = activeFilter === stat.filterValue;
         const isClickable = !!onFilterChange;
-        
+
         return (
-          <Card 
-            key={stat.label} 
-            className={`overflow-visible transition-all ${isClickable ? 'cursor-pointer sm:cursor-default hover-elevate sm:hover:shadow-none' : ''} ${isActive ? 'ring-2 ring-primary ring-offset-2 sm:ring-0 sm:ring-offset-0' : ''}`}
+          <div
+            key={stat.key}
+            className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[13px] transition-colors ${
+              isActive
+                ? "bg-brand-soft text-brand-ink"
+                : "bg-surface-sunk text-ink-muted"
+            } ${isClickable ? "cursor-pointer hover:text-ink" : ""}`}
             role={isClickable ? "button" : undefined}
+            aria-pressed={isClickable ? isActive : undefined}
             tabIndex={isClickable ? 0 : undefined}
+            data-tap="inline"
             onClick={() => {
               if (onFilterChange) {
                 onFilterChange(stat.filterValue);
@@ -90,18 +63,12 @@ export function StatsCards({
             }}
             data-testid={`stat-card-${stat.filterValue}`}
           >
-            <CardContent className="p-2 sm:p-4 flex flex-col sm:flex-row items-center gap-1 sm:gap-4">
-              <div className={`h-6 w-6 sm:h-12 sm:w-12 rounded-md ${stat.bgClass} flex items-center justify-center flex-shrink-0`}>
-                <Icon className={`h-3 w-3 sm:h-6 sm:w-6 ${stat.iconClass}`} />
-              </div>
-              <div className="text-center sm:text-left">
-                <p className="text-sm sm:text-2xl font-heading font-bold" data-testid={`stat-${stat.label.toLowerCase().replace(/\s+/g, '-')}`}>
-                  {stat.value}
-                </p>
-                <p className="text-[10px] sm:text-sm text-muted-foreground leading-tight">{stat.label}</p>
-              </div>
-            </CardContent>
-          </Card>
+            {stat.filterValue !== "all" && <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${stat.dot}`} />}
+            <span className={`font-semibold tabular-nums ${isActive ? "text-brand-ink" : "text-ink"}`} data-testid={`stat-${stat.key}`}>
+              {stat.value}
+            </span>
+            <span>{stat.label}</span>
+          </div>
         );
       })}
     </div>
