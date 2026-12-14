@@ -41,6 +41,13 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
   const go = (d: number) => { const i = index + d; if (i >= 0 && i < photos.length) onIndex(i); };
   const changed = (np: PhotoView) => { setCurrent(np); void invalidatePhotos(qc); };
 
+  // Nothing behind the viewer scrolls (iOS Safari ignores a body-only lock, so the page root is locked too).
+  useEffect(() => {
+    const els = [document.documentElement, document.body];
+    const before = els.map((el) => [el.style.overflow, el.style.overscrollBehavior] as const);
+    for (const el of els) { el.style.overflow = 'hidden'; el.style.overscrollBehavior = 'none'; }
+    return () => els.forEach((el, i) => { el.style.overflow = before[i]![0]; el.style.overscrollBehavior = before[i]![1]; });
+  }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (marking || (e.target as HTMLElement)?.closest('input, textarea')) return;
