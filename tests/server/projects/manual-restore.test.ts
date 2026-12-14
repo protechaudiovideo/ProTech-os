@@ -33,6 +33,9 @@ class FakeBlob implements FileStorage {
     this.grants.push({ key, maxBytes: opts.maxBytes });
     return `vercel_blob_client_fake_${this.grants.length}`;
   }
+  async signedReadUrl(key: string, validForMs: number) {
+    return `https://store.private.blob.vercel-storage.com/${key}?sig=fake&until=${Date.now() + validForMs}`;
+  }
 }
 
 beforeEach(async () => {
@@ -214,5 +217,114 @@ describe('restore routes', () => {
     await blob.put('projects/manuals/other.pdf', Buffer.alloc(100 * 1024 * 1024 + 1));
     expect((await pm.post(P(`/manuals/${other.id}/restore/complete`))).status).toBe(413);
     expect(blob.objects.has('projects/manuals/other.pdf')).toBe(false);
+  });
+});
+
+describe('opening manuals and the zip of all of them on Blob (big PDFs never pass through the server)', () => {
+  async function people() {
+    await createUser({ email: 'pm@example.com', role: 'project_manager' });
+    await createUser({ email: 'va@example.com', role: 'virtual_assistant' });
+    return { pm: await loggedIn('pm@example.com'), va: await loggedIn('va@example.com') };
+  }
+  const HTML = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
+
+  it('a stored manual opens through a signed URL that expires; a missing one still says "File not moved yet"', async () => {
+    const blob = new FakeBlob();
+    setStorage(blob);
+    const { va } = await people();
+    const big = Buffer.concat([PDF, Buffer.alloc(6 * 1024 * 1024, 1)]);
+    await blob.put('projects/manuals/1700000000000-abc123-Big_Amp.pdf', big);
+    const [stored] = await db.insert(S.productManuals).values({ name: 'Big amp', fileName: 'Big_Amp.pdf', fileUrl: '/os-manuals/manuals/1700000000000-abc123-Big_Amp.pdf', fileSize: big.length }).returning();
+    const [missing] = await db.insert(S.productManuals).values({ name: 'Not moved', fileName: 'x.pdf', fileUrl: '/os-manuals/manuals/1700000000001-def456-x.pdf', fileSize: 10 }).returning();
+
+    for (const url of [P('/_root/os-manuals/manuals/1700000000000-abc123-Big_Amp.pdf'), P(`/manuals/${stored!.id}/file`)]) {
+      const open = await va.get(url).redirects(0);
+      expect(open.status, url).toBe(302);
+      expect(open.headers.location).toMatch(/^https:\/\/store\.private\.blob\.vercel-storage\.com\/projects\/manuals\/1700000000000-abc123-Big_Amp\.pdf\?sig=fake&until=\d+$/);
+      const until = Number(new URL(open.headers.location).searchParams.get('until'));
+      expect(until - Date.now()).toBeLessThanOrEqual(5 * 60 * 1000);
+      expect(open.headers['cache-control']).toBe('private, no-store');
+    }
+    const page = await va.get(P('/_root/os-manuals/manuals/1700000000001-def456-x.pdf')).set('Accept', HTML).redirects(0);
+    expect(page.status).toBe(404);
+    expect(page.text).toContain('File not moved yet');
+    expect(page.text).toContain('Not moved');
+    const json = await va.get(P('/_root/os-manuals/manuals/1700000000001-def456-x.pdf')).set('Accept', 'application/json');
+    expect(json.body).toEqual({ message: 'File not moved yet', code: 'file_not_moved' });
+    expect((await va.get(P(`/manuals/${missing!.id}/file`))).body).toMatchObject({ code: 'file_not_moved' });
+  });
+
+  it('local storage still sends the PDF itself, by path and by id', async () => {
+    const { va } = await people();
+    await getStorage().put('projects/manuals/1700000000000-abc123-Local.pdf', PDF, 'application/pdf');
+    const [row] = await db.insert(S.productManuals).values({ name: 'Local', fileName: 'Local.pdf', fileUrl: '/os-manuals/manuals/1700000000000-abc123-Local.pdf', fileSize: PDF.length }).returning();
+    for (const url of [P('/_root/os-manuals/manuals/1700000000000-abc123-Local.pdf'), P(`/manuals/${row!.id}/file`)]) {
+      const open = await va.get(url).buffer(true);
+      expect(open.status, url).toBe(200);
+      expect(open.headers['content-type']).toMatch(/application\/pdf/);
+      expect(Buffer.from(open.body).equals(PDF)).toBe(true);
+    }
+  });
+
+  it('the zip of all manuals: made while the stored PDFs add up to 4 MB or less, refused up front above that', async () => {
+    const blob = new FakeBlob();
+    setStorage(blob);
+    const { va } = await people();
+    await blob.put('projects/manuals/1700000000000-abc123-a.pdf', PDF);
+    await db.insert(S.productManuals).values({ name: 'Small A', fileName: 'a.pdf', fileUrl: '/os-manuals/manuals/1700000000000-abc123-a.pdf', fileSize: PDF.length });
+    await db.insert(S.productManuals).values({ name: 'Not moved', fileName: 'm.pdf', fileUrl: '/os-manuals/manuals/1700000000009-zzz999-m.pdf', fileSize: 50 * 1024 * 1024 });
+    expect((await va.get(P('/manuals/download-zip?check=1'))).body).toEqual({ ok: true });
+    const zip = await va.get(P('/manuals/download-zip')).buffer(true).parse((res, cb) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => cb(null, Buffer.concat(chunks)));
+    });
+    expect(zip.status).toBe(200);
+    expect((zip.body as Buffer).includes(Buffer.from('Small A.pdf'))).toBe(true);
+
+    forgetStoredManualFiles();
+    await blob.put('projects/manuals/1700000000001-abc123-b.pdf', Buffer.alloc(3 * 1024 * 1024, 1));
+    await blob.put('projects/manuals/1700000000002-abc123-c.pdf', Buffer.alloc(2 * 1024 * 1024, 1));
+    await db.insert(S.productManuals).values({ name: 'B', fileName: 'b.pdf', fileUrl: '/os-manuals/manuals/1700000000001-abc123-b.pdf', fileSize: null });
+    await db.insert(S.productManuals).values({ name: 'C', fileName: 'c.pdf', fileUrl: '/os-manuals/manuals/1700000000002-abc123-c.pdf', fileSize: 2 * 1024 * 1024 });
+    const check = await va.get(P('/manuals/download-zip?check=1'));
+    expect(check.status).toBe(413);
+    expect(check.body.code).toBe('zip_too_large');
+    const page = await va.get(P('/manuals/download-zip')).set('Accept', HTML);
+    expect(page.status).toBe(413);
+    expect(page.headers['content-type']).toMatch(/text\/html/);
+    expect(page.text).toContain('Too many manuals for one zip');
+  });
+
+  it('new manuals over 4 MB: a token for a fresh key, then the manual is added once its PDF has arrived', async () => {
+    const { pm, va } = await people();
+    const plan = (body: object) => pm.post(P('/manuals/upload-plan')).send(body);
+    const size = 9 * 1024 * 1024;
+    // Local storage: the page uses the normal upload.
+    expect((await plan({ name: 'Big', fileName: 'Big Manual.pdf', size, contentType: 'application/pdf' })).body).toEqual({ mode: 'server' });
+
+    const blob = new FakeBlob();
+    setStorage(blob);
+    expect((await va.post(P('/manuals/upload-plan')).send({ name: 'Big', fileName: 'Big.pdf', size, contentType: 'application/pdf' })).status).toBe(403);
+    expect((await plan({ name: 'x', fileName: 'x.exe', size, contentType: 'application/x-msdownload' })).body.code).toBe('not_pdf');
+    expect((await plan({ name: 'x', fileName: 'x.pdf', size: 101 * 1024 * 1024, contentType: 'application/pdf' })).status).toBe(413);
+    const direct = await plan({ name: 'Sonos Amp big guide', fileName: 'Sonos Amp (big).pdf', size, contentType: 'application/pdf' });
+    expect(direct.body).toMatchObject({ mode: 'direct', clientToken: 'vercel_blob_client_fake_1', completeUrl: '/api/manuals/upload-complete' });
+    expect(direct.body.file).toMatch(/^\d{13}-[a-f0-9]{6}-Sonos_Amp__big_\.pdf$/);
+    expect(direct.body.pathname).toBe(`projects/manuals/${direct.body.file}`);
+    expect(blob.grants).toEqual([{ key: direct.body.pathname, maxBytes: size }]);
+
+    const complete = (body: object) => pm.post(P('/manuals/upload-complete')).send(body);
+    expect((await complete({ file: direct.body.file, name: 'Sonos Amp big guide' })).body.code).toBe('not_received');
+    expect((await complete({ file: '../core/secret.pdf' })).body.code).toBe('bad_file');
+    await blob.put(direct.body.pathname, Buffer.alloc(size, 1));
+    const added = await complete({ file: direct.body.file, name: 'Sonos Amp big guide', fileName: 'Sonos Amp (big).pdf' });
+    expect(added.status).toBe(201);
+    expect(added.body).toMatchObject({
+      name: 'Sonos Amp big guide', fileName: 'Sonos Amp (big).pdf', fileUrl: `/os-manuals/manuals/${direct.body.file}`, fileSize: size, category: 'audio',
+    });
+    expect((await complete({ file: direct.body.file })).status).toBe(409);
+    const listed = ((await va.get(P('/manuals'))).body as Array<{ id: string; fileStatus: string }>).find((m) => m.id === added.body.id);
+    expect(listed!.fileStatus).toBe('stored');
   });
 });

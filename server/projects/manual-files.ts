@@ -6,7 +6,8 @@
 // app itself can read. They arrive only when the Projects file export is run from the app's Replit Shell
 // (docs/phase-6-plan.md "Files"); it stores each one at projects/manuals/<file>, the key this module reads.
 import fs from "node:fs";
-import { getStorage, storageHas } from "../platform/files";
+import type { Response } from "express4";
+import { getStorage, MAX_UPLOAD_BYTES, storageHas, storedSize } from "../platform/files";
 import { manualLocation } from "./mcp-files";
 import type { ProductManual } from "@shared/schema/projects";
 
@@ -53,6 +54,32 @@ async function storedKeys(keys: string[]): Promise<Set<string>> {
   return present;
 }
 
+/** How long a signed link to a manual PDF works (the browser follows it at once). */
+export const MANUAL_SIGNED_URL_MS = 5 * 60 * 1000;
+
+/**
+ * Sends a manual PDF kept in file storage under `key`. On Blob it is a redirect to a signed URL that expires in five
+ * minutes (Vercel responses stop at about 4.5 MB, and restored manuals are often bigger), never a permanent public
+ * URL; on local storage the bytes come from here. "missing" when the PDF is not stored (not moved yet).
+ */
+export async function sendStoredManual(res: Response, key: string, fileName: string): Promise<"sent" | "missing"> {
+  const files = getStorage();
+  res.setHeader("Cache-Control", "private, no-store");
+  if (files.signedReadUrl) {
+    if ((await storedSize(files, key)) === null) return "missing";
+    res.redirect(302, await files.signedReadUrl(key, MANUAL_SIGNED_URL_MS));
+    return "sent";
+  }
+  const data = await files.get(key);
+  if (!data) return "missing";
+  res.setHeader("Content-Type", /\.pdf$/i.test(fileName) ? "application/pdf" : "application/octet-stream");
+  res.setHeader("Content-Length", String(data.length));
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Disposition", `inline; filename="${fileName.replace(/[^\x20-\x7e]|"/g, "_")}"`);
+  res.end(data);
+  return "sent";
+}
+
 /** Each manual's file status: stored (opens), link (an outside address, opens there) or missing (not moved yet). */
 export async function manualFileStatuses(manuals: Pick<ProductManual, "id" | "fileUrl">[]): Promise<Map<string, ManualFileStatus>> {
   const result = new Map<string, ManualFileStatus>();
@@ -81,6 +108,51 @@ export async function manualFileStatuses(manuals: Pick<ProductManual, "id" | "fi
   }
   return result;
 }
+
+/**
+ * The zip of all manuals is built by the server and sent as one response, which Vercel stops at about 4.5 MB. On
+ * Blob the zip is only made while the stored PDFs add up to at most 4 MB; a bigger library is refused up front
+ * (manuals open one by one instead, each through a signed link).
+ */
+export const MANUAL_ZIP_MAX_BYTES = MAX_UPLOAD_BYTES;
+
+/** Whether the zip of all manuals would be too big to send on this storage (false on local storage). */
+export async function manualZipTooLarge(manuals: Pick<ProductManual, "id" | "fileUrl" | "fileSize">[]): Promise<boolean> {
+  const files = getStorage();
+  if (files.kind !== "blob") return false;
+  const statuses = await manualFileStatuses(manuals);
+  let total = 0;
+  for (const manual of manuals) {
+    if (statuses.get(manual.id) !== "stored") continue;
+    let size = manual.fileSize && manual.fileSize > 0 ? manual.fileSize : null;
+    if (size === null) {
+      const location = manualLocation(manual.fileUrl);
+      size = location.objectName ? (await storedSize(files, storageKey(location.objectName)).catch(() => null)) ?? 0 : 0;
+    }
+    total += size;
+    if (total > MANUAL_ZIP_MAX_BYTES) return true;
+  }
+  return false;
+}
+
+/** The page a browser gets when the zip of all manuals is too big to make here. */
+export function manualZipTooLargePage(): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Too large to zip · ProTech OS</title>
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--ink:#1c1c1e;--muted:#5b5b63;--line:#e3e3e8;--brand:#0a6fbe}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#f2f2f7;--muted:#a1a1aa;--line:#2c2c2e;--brand:#4db2f7}}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg);color:var(--ink);font:15px/22px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+main{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+h1{margin:0 0 6px;font-size:17px;line-height:22px;font-weight:600}p{margin:0 0 16px;color:var(--muted);font-size:14px;line-height:20px}
+a{display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:12px;background:var(--brand);color:#fff;font-weight:600;font-size:14px;text-decoration:none}
+@media (prefers-color-scheme:dark){a{color:#000}}
+</style></head>
+<body><main data-testid="manual-zip-too-large"><h1>Too many manuals for one zip</h1><p>${ZIP_TOO_LARGE_TEXT}</p><a href="/jobs/manuals">Back to manuals</a></main></body></html>`;
+}
+
+export const ZIP_TOO_LARGE_TEXT = "The manual PDFs together are more than 4 MB, more than one download can carry here. Open or download each manual from the list instead.";
 
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);

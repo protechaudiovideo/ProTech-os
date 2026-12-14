@@ -53,7 +53,11 @@ import { autoMatchManualsForItems } from "./manual-matching";
 import { findClientInfoInCalendar, calendarConnected, CALENDAR_NOT_CONNECTED } from "./googleCalendar";
 import { AUTH_USER_ROLES } from "@shared/schema/projects";
 import { checkedLocalManual, manualLocation } from "./mcp-files";
-import { forgetStoredManualFiles, manualFileStatuses, manualUnavailablePage } from "./manual-files";
+import {
+  forgetStoredManualFiles, manualFileStatuses, manualUnavailablePage, manualZipTooLarge, manualZipTooLargePage, MANUAL_ZIP_MAX_BYTES,
+  sendStoredManual, ZIP_TOO_LARGE_TEXT,
+} from "./manual-files";
+import { getStorage } from "../platform/files";
 import { registerManualRestoreRoutes } from "./manual-restore";
 import { isManualCategory } from "@shared/projects/manual-categories";
 import {
@@ -310,35 +314,32 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   app.get("/os-manuals/:objectPath(*)", isAuthenticated, requireFeature("manuals"), async (req, res) => {
+    const objectName = req.params.objectPath;
+    if (!objectName || !objectName.startsWith("manuals/")) {
+      console.log(`[os-manuals] Access denied - invalid path: ${objectName}`);
+      return res.status(403).json({ message: "Access denied" });
+    }
+    // ProTech OS: on Blob a redirect to a signed URL that expires in five minutes (big PDFs never pass through the
+    // server, whose responses stop at about 4.5 MB on Vercel); locally the bytes come from here.
+    let notMoved = false;
     try {
-      const objectName = req.params.objectPath;
-      console.log(`[os-manuals] Serving: ${objectName}`);
-      if (!objectName || !objectName.startsWith("manuals/")) {
-        console.log(`[os-manuals] Access denied - invalid path: ${objectName}`);
-        return res.status(403).json({ message: "Access denied" });
-      }
-      const buffer = await downloadFromObjectStorage(objectName);
-      const fileName = path.basename(objectName);
-      const ext = path.extname(fileName).toLowerCase();
-      const contentType = ext === ".pdf" ? "application/pdf" : "application/octet-stream";
-      res.setHeader("Content-Type", contentType);
-      res.setHeader("Content-Disposition", `inline; filename="${fileName}"`);
-      res.send(buffer);
+      if ((await sendStoredManual(res, `projects/${objectName}`, path.basename(objectName))) === "sent") return;
+      notMoved = true;
     } catch (error: any) {
       console.error("[os-manuals] Error serving manual:", error?.message || error);
-      // ProTech OS (D-51): a missing file is a manual whose PDF has not been moved from the Replit app yet. A browser
-      // opening the manual gets a plain page that says so (never raw JSON); API callers keep the JSON answer.
-      const notMoved = error?.code === 404;
-      const message = notMoved ? "File not moved yet" : "File not found";
-      res.status(404);
-      if (req.accepts(["json", "html"]) === "html") {
-        const fileUrl = `/os-manuals/${req.params.objectPath}`;
-        const manual = (await storage.getProductManuals().catch(() => [])).find((m) => m.fileUrl === fileUrl);
-        res.setHeader("Cache-Control", "no-store");
-        return res.type("html").send(manualUnavailablePage({ name: manual?.name, notMoved }));
-      }
-      res.json({ message, code: notMoved ? "file_not_moved" : "file_unavailable" });
+      if (res.headersSent) return void res.destroy();
     }
+    // ProTech OS (D-51): a missing file is a manual whose PDF has not been moved from the Replit app yet. A browser
+    // opening the manual gets a plain page that says so (never raw JSON); API callers keep the JSON answer.
+    const message = notMoved ? "File not moved yet" : "File not found";
+    res.status(404);
+    res.setHeader("Cache-Control", "no-store");
+    if (req.accepts(["json", "html"]) === "html") {
+      const fileUrl = `/os-manuals/${req.params.objectPath}`;
+      const manual = (await storage.getProductManuals().catch(() => [])).find((m) => m.fileUrl === fileUrl);
+      return res.type("html").send(manualUnavailablePage({ name: manual?.name, notMoved }));
+    }
+    res.json({ message, code: notMoved ? "file_not_moved" : "file_unavailable" });
   });
 
   app.use("/uploads/manuals", isAuthenticated, requireFeature("manuals"), express.static(path.join(process.cwd(), "uploads", "manuals")));
@@ -1889,6 +1890,15 @@ export async function registerRoutes(
       if (allManuals.length === 0) {
         return res.status(404).json({ message: "No manuals to download" });
       }
+      // ProTech OS: on Blob the zip is one response, which Vercel stops at about 4.5 MB, so a bigger library is refused
+      // up front (manuals open one by one through signed links). ?check=1 asks first, without the zip (the page's button).
+      const zipLimited = !mcpFileLimit && getStorage().kind === "blob";
+      if (zipLimited && await manualZipTooLarge(allManuals)) {
+        res.status(413).setHeader("Cache-Control", "no-store");
+        if (req.query.check !== "1" && req.accepts(["json", "html"]) === "html") return res.type("html").send(manualZipTooLargePage());
+        return res.json({ message: ZIP_TOO_LARGE_TEXT, code: "zip_too_large" });
+      }
+      if (req.query.check === "1") return res.json({ ok: true });
 
       res.setHeader("Content-Type", "application/zip");
       res.setHeader("Content-Disposition", 'attachment; filename="Product_Manuals.zip"');
@@ -1929,6 +1939,7 @@ export async function registerRoutes(
             throw error;
           }
           sourceBytes += buffer.length;
+          if (zipLimited && sourceBytes > MANUAL_ZIP_MAX_BYTES) { archive.abort(); return void res.destroy(); } // sizes were off
           archive.append(buffer, { name: finalName });
         } else {
           if (!location.local || !fs.existsSync(location.local)) { usedNames.delete(finalName.toLowerCase()); continue; }

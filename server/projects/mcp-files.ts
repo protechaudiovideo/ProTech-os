@@ -7,6 +7,7 @@ import { objectStorageClient } from "./replit_integrations/object_storage";
 import { isAuthenticated } from "./replit_integrations/auth";
 import { assertFeatureEnabled, requireFeature } from "./feature-settings";
 import { MCP_FILE_LIMIT, type McpUpload } from "./mcp-route-adapter";
+import { sendStoredManual } from "./manual-files";
 
 export const uploadInput = z.object({
   fileName: z.string().min(1).max(200).regex(/^[a-zA-Z0-9][a-zA-Z0-9._ -]*$/),
@@ -99,12 +100,20 @@ export function registerManualDownloadRoute(app: Express) {
       if (!manual) return res.status(404).json({ message: "Manual not found" });
       const location = manualLocation(manual.fileUrl);
       if (location.link) return res.status(400).json({ message: "External manual links are not fetched by the server" });
+      // The page (not MCP, whose answer is read in-process and capped at 5 MiB): a stored PDF of any size, on Blob as
+      // a redirect to a signed URL that expires in five minutes.
+      const mcp = Boolean((req as any).mcpFileLimit);
+      if (!mcp && location.objectName) {
+        const sent = await sendStoredManual(res, `projects/${location.objectName}`, path.basename(location.objectName));
+        if (sent === "missing") return res.status(404).json({ message: "File not moved yet", code: "file_not_moved" });
+        return;
+      }
       let stream;
       let size: number;
       if (location.local) {
         const local = await checkedLocalManual(manual.fileUrl);
         size = local.size;
-        if (size > MCP_FILE_LIMIT) return res.status(413).json({ message: "Manual exceeds 5 MiB download limit" });
+        if (mcp && size > MCP_FILE_LIMIT) return res.status(413).json({ message: "Manual exceeds 5 MiB download limit" });
         stream = createReadStream(local.path);
       } else {
         const file = cloudManual(location.objectName!);

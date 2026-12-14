@@ -23,6 +23,7 @@ import { IconButton } from "@/components/ds/icon-button";
 import { cn } from "@/lib/utils";
 import { MANUAL_CATEGORIES, MANUAL_CATEGORY_LABELS, isManualCategory, type ManualCategory } from "@shared/projects/manual-categories";
 import { ManualRestoreDialog } from "@/pages/projects-app/components/manual-restore-dialog";
+import { MANUAL_DIRECT_UPLOAD_OVER, uploadManualDirect } from "@/pages/projects-app/lib/manual-upload";
 
 /** GET /api/manuals adds where each manual's PDF is: stored (opens), link (outside address) or missing (not moved yet). */
 type Manual = ProductManual & { fileStatus?: "stored" | "link" | "missing" };
@@ -79,19 +80,23 @@ export default function Manuals() {
         setUploadProgress({ current: i + 1, total: files.length, fileName: file.name });
 
         try {
-          const formData = new FormData();
-          formData.append("file", file);
-          formData.append("name", name);
-          const res = await projectsFetch("/api/manuals/upload", {
-            method: "POST",
-            body: formData,
-            credentials: "include",
-          });
-          if (!res.ok) {
-            const err = await res.json().catch(() => ({ message: "Upload failed" }));
-            throw new Error(err.message);
+          // ProTech OS: PDFs over 4 MB go straight to file storage (a request through the server stops at about 4.5 MB).
+          let uploaded: { id: string } | null = file.size > MANUAL_DIRECT_UPLOAD_OVER ? await uploadManualDirect(file, name) : null;
+          if (!uploaded) {
+            const formData = new FormData();
+            formData.append("file", file);
+            formData.append("name", name);
+            const res = await projectsFetch("/api/manuals/upload", {
+              method: "POST",
+              body: formData,
+              credentials: "include",
+            });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({ message: "Upload failed" }));
+              throw new Error(err.message);
+            }
+            uploaded = await res.json() as { id: string };
           }
-          const uploaded = await res.json();
           results.uploadedIds.push(uploaded.id);
           results.success++;
         } catch (err: any) {
@@ -520,7 +525,27 @@ export default function Manuals() {
             asChild
             data-testid="button-download-zip"
           >
-            <a href="/api/projects/manuals/download-zip" download>
+            <a
+              href="/api/projects/manuals/download-zip"
+              download
+              aria-label="Download all manuals as a zip"
+              onClick={async (e) => {
+                // ProTech OS: a library too big for one download is said here, not as a failed download.
+                if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+                e.preventDefault();
+                const link = e.currentTarget;
+                const res = await projectsFetch("/api/manuals/download-zip?check=1", { credentials: "include", headers: { Accept: "application/json" } }).catch(() => null);
+                if (res && !res.ok) {
+                  const body = await res.json().catch(() => null) as { message?: string } | null;
+                  toast({ title: "Can't zip all manuals here", description: body?.message ?? "Please try again.", variant: "destructive" });
+                  return;
+                }
+                const go = document.createElement("a");
+                go.href = link.href;
+                go.download = "";
+                go.click();
+              }}
+            >
               <Download className="h-4 w-4" />
             </a>
           </Button>
