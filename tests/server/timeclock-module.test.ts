@@ -328,11 +328,13 @@ describe('Timeclock module', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('Google Calendar reports not connected; GPS addresses come through ProTech OS (Q9, TCK-013)', async () => {
+  it('Google Calendar reports not connected (it is connected in Admin → Integrations, D-44); GPS addresses come through ProTech OS (TCK-013)', async () => {
     await createUser({ email: 'admin@example.com', role: 'admin' });
     const admin = await loggedIn('admin@example.com');
-    expect((await admin.get('/api/timeclock/calendar/status')).body).toMatchObject({ connected: false, message: 'Google Calendar is not connected in ProTech OS yet.' });
-    expect((await admin.get('/api/timeclock/calendar/connect')).status).toBe(503);
+    expect((await admin.get('/api/timeclock/calendar/status')).body).toMatchObject({ connected: false, message: 'Google Calendar is not connected. An admin connects it in Admin → Integrations.', managedIn: '/admin/integrations' });
+    const connect = await admin.get('/api/timeclock/calendar/connect');
+    expect(connect.status).toBe(409);
+    expect(connect.body.url).toBe('/admin/integrations');
     expect((await admin.post('/api/timeclock/admin/calendar-digest')).body.message).toMatch(/not connected/);
     expect(await runCalendarDigest(new Date('2026-12-07T12:00:00Z'))).toMatch(/not connected/);
 

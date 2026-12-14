@@ -3,6 +3,10 @@
 // Flow: OAuth 2.0 authorization code with PKCE and a nonce. The ID token comes straight from
 // Google's token endpoint over TLS, so its claims are checked (issuer, audience, expiry, nonce,
 // verified email) without fetching signing keys (OpenID Connect Core 3.1.3.7).
+// The same redirect address also finishes "Connect Google Calendar" in Admin → Integrations (D-44): those state rows
+// say purpose 'calendar_connect' and go to server/integrations/calendar/connection.ts, which stores the calendar
+// tokens and returns to the admin page. A calendar state is never accepted as a sign-in, and a sign-in state is
+// never accepted as a calendar connect.
 import { Router, type Request } from 'express';
 import { createHash } from 'node:crypto';
 import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
@@ -12,6 +16,7 @@ import { env } from '../env';
 import { randomToken, sha256 } from '../lib/crypto';
 import { audit } from '../core/audit';
 import { createSession, destroySession } from './sessions';
+import { finishCalendarConnect, takeCalendarState } from '../integrations/calendar/connection';
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -54,7 +59,8 @@ export function decodeIdToken(idToken: string): GoogleClaims {
 /** Why a Google sign-in was refused; shown on the sign-in page. */
 type Failure = 'google_cancelled' | 'google_expired' | 'google_failed' | 'google_unverified' | 'google_no_account';
 
-function redirectUri(req: Request): string {
+/** The redirect address registered in Google Cloud for this app (sign-in and the calendar connect share it). */
+export function googleRedirectUri(req: Request): string {
   const base = env().APP_URL ?? `${req.protocol}://${req.headers['x-forwarded-host'] ?? req.headers.host}`;
   return `${base.replace(/\/$/, '')}/api/auth/google/callback`;
 }
@@ -67,7 +73,7 @@ export function googleRoutes(db: Db) {
     const state = randomToken();
     const codeVerifier = randomToken(48);
     const nonce = randomToken();
-    const uri = redirectUri(req);
+    const uri = googleRedirectUri(req);
     await db.delete(oauthStates).where(lt(oauthStates.expiresAt, new Date()));
     await db.insert(oauthStates).values({ stateHash: sha256(state), codeVerifier, nonce, redirectUri: uri, expiresAt: new Date(Date.now() + STATE_MINUTES * 60_000) });
     const params = new URLSearchParams({
@@ -87,13 +93,18 @@ export function googleRoutes(db: Db) {
   r.get('/callback', async (req, res) => {
     const fail = (reason: Failure) => res.redirect(302, `/login?error=${reason}`);
     const { code, state, error } = req.query as Record<string, string | undefined>;
+    // An admin connecting Google Calendar: finish that and go back to Admin → Integrations. No sign-in happens.
+    if (state) {
+      const calendar = await takeCalendarState(db, state);
+      if (calendar) return void res.redirect(302, await finishCalendarConnect(db, req, calendar, { code, error }));
+    }
     if (error || !code || !state) return fail(error === 'access_denied' ? 'google_cancelled' : 'google_failed');
     if (!googleConfigured()) return fail('google_failed');
 
     // Single use: the state row is deleted as it is read.
     const [saved] = await db
       .delete(oauthStates)
-      .where(and(eq(oauthStates.stateHash, sha256(state)), gt(oauthStates.expiresAt, new Date())))
+      .where(and(eq(oauthStates.stateHash, sha256(state)), eq(oauthStates.purpose, 'login'), gt(oauthStates.expiresAt, new Date())))
       .returning();
     if (!saved) return fail('google_expired');
 

@@ -32,7 +32,8 @@ import {
   normalizePlaceSuggestions,
   parseCoordinates,
 } from "./address-geocoding";
-import { CALENDAR_NOT_CONNECTED, isUserCalendarConnected, disconnectUserCalendar } from "./google-calendar";
+import { CALENDAR_NOT_CONNECTED, calendarStatus, getEventsBetween } from "./google-calendar";
+import { sendCalendarDigest } from "./jobs";
 import {
   formatClockInNotification,
   formatClockOutNotification,
@@ -1344,18 +1345,19 @@ export async function registerRoutes(
     }
   });
 
-  // Per-User Google Calendar routes.
-  // ProTech OS: Google Calendar is not connected for ProTech OS yet (Q9; like the Projects module's calendar
-  // lookup). The calendar page and the Settings card show that instead of calling Google; stored
-  // connections are not used.
+  // Google Calendar (TCK-043, TCK-044). ProTech OS has one Google Calendar connection, made by an admin in
+  // Admin → Integrations (D-44), instead of one per person. The Calendar page shows it to Time Clock admins; the
+  // Settings card links to Admin → Integrations instead of having its own Connect button.
+  const CONNECT_ELSEWHERE = "Google Calendar is connected once for all of ProTech OS, in Admin → Integrations.";
   app.get("/api/calendar/connect", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) {
       return res.status(401).json({ message: "Not authenticated" });
     }
-    res.status(503).json({ message: CALENDAR_NOT_CONNECTED });
+    res.status(409).json({ message: CONNECT_ELSEWHERE, url: "/admin/integrations" });
   });
 
+  // The app's per-person tokens (copied from Replit) are not used by ProTech OS; this still deletes the person's own.
   app.post("/api/calendar/disconnect", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) {
@@ -1363,8 +1365,8 @@ export async function registerRoutes(
     }
 
     try {
-      await disconnectUserCalendar(user.id);
-      res.json({ success: true });
+      await storage.deleteUserCalendarCredentials(user.id);
+      res.json({ success: true, message: CONNECT_ELSEWHERE });
     } catch (error) {
       console.error('Calendar disconnect error:', error);
       res.status(500).json({ message: "Failed to disconnect calendar" });
@@ -1378,8 +1380,9 @@ export async function registerRoutes(
     }
 
     try {
-      const status = await isUserCalendarConnected(user.id);
-      res.json(status);
+      const status = await calendarStatus();
+      // It is Ben's calendar: the Calendar page shows it to Time Clock admins only.
+      res.json({ ...status, canView: user.role === "admin" });
     } catch (error) {
       res.json({ connected: false });
     }
@@ -1390,7 +1393,17 @@ export async function registerRoutes(
     if (!user) {
       return res.status(401).json({ message: "Not authenticated" });
     }
-    res.status(503).json({ message: CALENDAR_NOT_CONNECTED });
+    if (user.role !== "admin") {
+      return res.status(403).json({ message: "The calendar connected in Admin → Integrations is shown to Time Clock admins only." });
+    }
+    const weekStart = req.query.weekStart ? new Date(String(req.query.weekStart)) : new Date();
+    if (Number.isNaN(weekStart.getTime())) return res.status(400).json({ message: "Invalid weekStart" });
+    try {
+      res.json(await getEventsBetween(weekStart, new Date(weekStart.getTime() + 7 * 24 * 60 * 60 * 1000)));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Google Calendar could not be read";
+      res.status(message === CALENDAR_NOT_CONNECTED ? 503 : 502).json({ message });
+    }
   });
 
   app.get("/api/settings/excluded-emails", async (req, res) => {
@@ -1944,8 +1957,7 @@ export async function registerRoutes(
     res.json({ status: paycheck.wiseStatus, transferId: paycheck.wiseTransferId, message: WISE_SEND_OFF });
   });
 
-  // Send daily calendar digest (admin only).
-  // ProTech OS: Google Calendar is not connected yet (Q9), so "Send to Slack" reports that.
+  // Send daily calendar digest (admin only): today's events from the calendar connected in Admin → Integrations.
   app.post("/api/admin/calendar-digest", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) {
@@ -1954,7 +1966,13 @@ export async function registerRoutes(
     if (user.role !== "admin") {
       return res.status(403).json({ message: "Admin access required" });
     }
-    res.status(400).json({ message: CALENDAR_NOT_CONNECTED });
+    try {
+      const out = await sendCalendarDigest(new Date(), { manual: true });
+      if (!out.sent) return res.status(400).json({ message: out.message });
+      res.json(out);
+    } catch (error) {
+      res.status(502).json({ message: error instanceof Error ? error.message : "Google Calendar could not be read" });
+    }
   });
 
   // The 7 AM digest, reminders, drive alerts, overtime watch and paycheck generation ran on in-process

@@ -57,7 +57,7 @@ import { db } from "./db";
 import { sql } from "drizzle-orm";
 import { getDToolsSchedulerContract, isDToolsSchedulerEnabled, isDToolsSchedulerRunning } from "./dtools-scheduler";
 import { autoMatchManualsForItems } from "./manual-matching";
-import { findClientInfoInCalendar, calendarConnected } from "./googleCalendar";
+import { findClientInfoInCalendar, calendarConnected, CALENDAR_NOT_CONNECTED } from "./googleCalendar";
 import { AUTH_USER_ROLES } from "@shared/schema/projects";
 import { checkedLocalManual, manualLocation } from "./mcp-files";
 import {
@@ -2145,8 +2145,8 @@ export async function registerRoutes(
         return res.status(404).json({ message: "Project not found" });
       }
       // ProTech OS: say plainly that Google Calendar isn't connected (rather than "no match found"), and don't
-      // record a check that didn't happen.
-      if (!calendarConnected) return res.status(503).json({ message: "Google Calendar is not connected in ProTech OS yet." });
+      // record a check that didn't happen. It reads the calendar connected in Admin → Integrations (D-44).
+      if (!(await calendarConnected())) return res.status(503).json({ message: CALENDAR_NOT_CONNECTED });
       const searchName = project.clientName || project.name;
       const info = await findClientInfoInCalendar(searchName);
       if (!info) {

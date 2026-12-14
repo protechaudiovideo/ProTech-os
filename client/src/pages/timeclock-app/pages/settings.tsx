@@ -4,7 +4,7 @@ import { Button } from "@/pages/timeclock-app/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/pages/timeclock-app/components/ui/card";
 import { Input } from "@/pages/timeclock-app/components/ui/input";
 import { Badge } from "@/pages/timeclock-app/components/ui/badge";
-import { Link2, Link2Off, Loader2, CheckCircle, Calendar, Send, X, Plus, UserX, Clock, Bell, Car, BellRing, ShieldCheck, KeyRound, Copy, Ban } from "lucide-react";
+import { Loader2, CheckCircle, Calendar, Send, X, Plus, UserX, Clock, Bell, Car, BellRing, ShieldCheck, KeyRound, Copy, Ban } from "lucide-react";
 import { Switch } from "@/pages/timeclock-app/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/pages/timeclock-app/components/ui/select";
 import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
@@ -23,9 +23,12 @@ interface NotificationPrefs {
 interface CalendarStatus {
   connected: boolean;
   email?: string;
-  // ProTech OS: Google Calendar is not connected yet (Q9)
   available?: boolean;
   message?: string;
+  // ProTech OS: one Google Calendar for the company, connected in Admin → Integrations (D-44)
+  managedIn?: string;
+  lastSyncAt?: string | null;
+  lastError?: string | null;
 }
 
 interface SettingsProps {
@@ -322,45 +325,6 @@ export default function Settings({ user }: SettingsProps) {
 
   const excludedEmails = excludedData?.emails || [];
 
-  const connectMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest("GET", "/api/calendar/connect");
-      const data = await res.json();
-      return data.url;
-    },
-    onSuccess: (url: string) => {
-      window.location.href = url;
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to connect calendar. Please try again.",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const disconnectMutation = useMutation({
-    mutationFn: async () => {
-      await apiRequest("POST", "/api/calendar/disconnect");
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/calendar/status"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/calendar/events"] });
-      toast({
-        title: "Disconnected",
-        description: "Your Google Calendar has been disconnected.",
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to disconnect calendar. Please try again.",
-        variant: "destructive",
-      });
-    },
-  });
-
   const sendDigestMutation = useMutation({
     mutationFn: async () => {
       const res = await apiRequest("POST", "/api/admin/calendar-digest");
@@ -597,7 +561,9 @@ export default function Settings({ user }: SettingsProps) {
             Google Calendar
           </CardTitle>
           <CardDescription>
-            Connect your personal Google Calendar to view events alongside your time entries
+            Uses the calendar connected in{" "}
+            <a href={status?.managedIn ?? "/admin/integrations"} className="underline" data-testid="link-calendar-admin">Admin → Integrations</a>
+            , for the whole company. It is set up there, not here.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -606,57 +572,30 @@ export default function Settings({ user }: SettingsProps) {
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
           ) : status?.connected ? (
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-                  <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
-                </div>
-                <div>
-                  <p className="font-medium">Connected</p>
-                  {status.email && (
-                    <p className="text-sm text-muted-foreground">{status.email}</p>
-                  )}
-                </div>
+            <div className="flex items-center gap-3" data-testid="section-calendar-connected">
+              <div className="h-10 w-10 shrink-0 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
+                <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => disconnectMutation.mutate()}
-                disabled={disconnectMutation.isPending}
-                data-testid="button-disconnect-calendar"
-              >
-                {disconnectMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                ) : (
-                  <Link2Off className="h-4 w-4 mr-2" />
+              <div className="min-w-0">
+                <p className="font-medium">Connected</p>
+                {status.email && (
+                  <p className="text-sm text-muted-foreground break-all" data-testid="text-calendar-email">{status.email}</p>
                 )}
-                Disconnect
-              </Button>
+                {status.lastSyncAt && (
+                  <p className="text-xs text-muted-foreground" data-testid="text-calendar-last-read">Last read {new Date(status.lastSyncAt).toLocaleString()}</p>
+                )}
+                {status.lastError && <p className="text-xs text-destructive" data-testid="text-calendar-last-error">Last error: {status.lastError}</p>}
+              </div>
             </div>
           ) : (
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center">
-                  <Calendar className="h-5 w-5 text-muted-foreground" />
-                </div>
-                <div>
-                  <p className="font-medium">Not connected</p>
-                  <p className="text-sm text-muted-foreground" data-testid="text-calendar-status">{status?.message ?? "Link your Google account"}</p>
-                </div>
+            <div className="flex items-center gap-3">
+              <div className="h-10 w-10 shrink-0 rounded-full bg-muted flex items-center justify-center">
+                <Calendar className="h-5 w-5 text-muted-foreground" />
               </div>
-              <Button
-                size="sm"
-                onClick={() => connectMutation.mutate()}
-                disabled={connectMutation.isPending || status?.available === false}
-                data-testid="button-connect-calendar"
-              >
-                {connectMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                ) : (
-                  <Link2 className="h-4 w-4 mr-2" />
-                )}
-                Connect
-              </Button>
+              <div className="min-w-0">
+                <p className="font-medium">Not connected</p>
+                <p className="text-sm text-muted-foreground" data-testid="text-calendar-status">{status?.message ?? "An admin connects it in Admin → Integrations."}</p>
+              </div>
             </div>
           )}
         </CardContent>

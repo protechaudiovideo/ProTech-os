@@ -815,7 +815,8 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
   it('not connected: the status says so, Sync Now and the calendar list answer 409, nothing crashes', async () => {
     const a = await admin();
     const st = (await a.get('/api/autosms/calendar/status')).body;
-    expect(st).toMatchObject({ connected: false, message: 'Google Calendar is not connected in ProTech OS yet.', syncEnabled: false, selectedCalendars: [], lastSyncAt: null });
+    // D-44: Auto SMS uses the one calendar connected in Admin → Integrations.
+    expect(st).toMatchObject({ connected: false, message: 'Google Calendar is not connected. An admin connects it in Admin → Integrations.', account: null, managedIn: '/admin/integrations', syncEnabled: false, selectedCalendars: [], lastSyncAt: null });
     const sync = await a.post('/api/autosms/calendar/sync');
     expect(sync.status).toBe(409);
     expect(sync.body.error).toBe('Google Calendar is not connected');

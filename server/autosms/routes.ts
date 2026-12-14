@@ -17,7 +17,8 @@ import { safeEqual, sha256 } from '../lib/crypto';
 import { badRequest, conflict, forbidden, notFound, parseBody } from '../lib/http';
 import { requireModule } from '../access/middleware';
 import { clicksendConfig, clicksendConfigured, validateCredentials, type SendResult } from './clicksend';
-import { isCalendarConnected, listCalendars, NOT_CONNECTED, syncCalendarEvents } from './calendar';
+import { isCalendarConnected, listCalendars, NOT_CONNECTED_STATUS, syncCalendarEvents } from './calendar';
+import { CALENDAR_SETTINGS_PATH, getConnection } from '../integrations/calendar';
 import {
   dedupeKeyFor, deleteEvents, ensureSeeded, ensureSettings, eventById, firstRuleFor, getSettings, listTemplates, log, messagesForEvent, notifyReply,
   parsedFields, pickTemplate, recordOnTimeline, renderFor, statusFromParse, updateEvent, updateSettings,
@@ -361,13 +362,16 @@ export function autosmsRoutes(db: Db) {
     res.json({ success: true });
   });
 
-  // Google Calendar (SMS-010, SMS-011): not connected in ProTech OS yet; the pages say so.
+  // Google Calendar (SMS-010, SMS-011): the calendar connected in Admin → Integrations (D-44).
   r.get('/calendar/status', view, async (_req, res) => {
-    const connected = await isCalendarConnected();
+    const connected = await isCalendarConnected(db);
     const settings = await getSettings(db);
+    const connection = await getConnection(db);
     res.json({
       connected,
-      message: connected ? null : `${NOT_CONNECTED} in ProTech OS yet.`,
+      message: connected ? null : NOT_CONNECTED_STATUS,
+      account: connection?.googleEmail ?? null,
+      managedIn: CALENDAR_SETTINGS_PATH,
       syncEnabled: settings?.calendarSyncEnabled || false,
       selectedCalendars: settings?.calendarIds || [],
       lastSyncAt: settings?.lastSyncAt || null,
@@ -375,7 +379,7 @@ export function autosmsRoutes(db: Db) {
   });
 
   r.get('/calendar/list', view, async (_req, res) => {
-    res.json(await listCalendars());
+    res.json(await listCalendars(db));
   });
 
   r.post('/calendar/sync', edit, async (_req, res) => {

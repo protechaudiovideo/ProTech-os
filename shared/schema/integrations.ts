@@ -7,9 +7,10 @@
 //  - meeting_notes: Fireflies meetings filed on a customer, with their action items (one row per meeting id).
 //  - calendar_bookings: calendar events ProTech OS created or holds for Google Calendar (jobs, service,
 //    consultations). Held until the Google Calendar switch and OUTBOUND_ENABLED are both on.
+//  - google_calendar_connection: the one admin Google Calendar connection (D-44), Ben's own account, sealed tokens.
 import { sql } from 'drizzle-orm';
 import { boolean, index, integer, jsonb, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { core, customers, projects, timelineEvents } from './core';
+import { core, customers, projects, timelineEvents, users } from './core';
 
 // 'plaud' (wave 4B, docs/features/consultations.md): the Plaud recorder card; its webhook secret is generated in the app.
 export const INTEGRATION_KEYS = ['justcall', 'fireflies', 'google_calendar', 'slack', 'plaud'] as const;
@@ -100,6 +101,45 @@ export const calendarBookings = core.table(
   (t) => [index('calendar_bookings_time_idx').on(t.startsAt, t.endsAt)],
 );
 
+/** A calendar on the connected Google account, as calendarList returned it (cached for the picker). */
+export interface GoogleCalendarListEntry {
+  id: string;
+  summary: string;
+  primary: boolean;
+  /** owner | writer | reader | freeBusyReader */
+  accessRole: string | null;
+}
+
+/**
+ * The one admin Google Calendar connection (D-44; docs/features/integrations.md INTG-045..INTG-054): Ben's own
+ * Google account, connected with OAuth in Admin → Integrations. Every module that reads a calendar (Auto SMS,
+ * Time Clock, Projects, the calendar check and bookings) goes through server/integrations/calendar. One row,
+ * id 'default'. The tokens are sealed with DATA_ENCRYPTION_KEY and never leave the server.
+ */
+export const googleCalendarConnection = core.table('google_calendar_connection', {
+  id: text('id').primaryKey(),
+  /** The Google account that was connected (its primary calendar's id). */
+  googleEmail: text('google_email').notNull(),
+  /** { accessToken, refreshToken, accessExpiresAt } sealed with DATA_ENCRYPTION_KEY. */
+  sealedTokens: text('sealed_tokens').notNull(),
+  /** The scopes Google granted, space-separated. */
+  scopes: text('scopes'),
+  /** Calendars ProTech OS reads (ticked in the picker). */
+  calendarIds: text('calendar_ids').array().notNull().default(sql`'{}'::text[]`),
+  /** Where new bookings go, and the first calendar read; one of calendarIds. */
+  defaultCalendarId: text('default_calendar_id'),
+  /** The account's calendars as last listed by Google (for the picker and calendar names). */
+  calendars: jsonb('calendars').$type<GoogleCalendarListEntry[]>().notNull().default([]),
+  connectedById: uuid('connected_by_id').references(() => users.id, { onDelete: 'set null' }),
+  connectedAt: timestamp('connected_at', { withTimezone: true }).notNull().defaultNow(),
+  /** Last time a calendar was read successfully. */
+  lastSyncAt: timestamp('last_sync_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  lastErrorAt: timestamp('last_error_at', { withTimezone: true }),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type GoogleCalendarConnection = typeof googleCalendarConnection.$inferSelect;
 export type IntegrationEvent = typeof integrationEvents.$inferSelect;
 export type MeetingNote = typeof meetingNotes.$inferSelect;
 export type CalendarBooking = typeof calendarBookings.$inferSelect;

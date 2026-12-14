@@ -1,5 +1,6 @@
 // Integrations API (plan 5.12; docs/features/integrations.md):
 //  - /api/admin/integrations: the Integrations admin page (admins only): status, switches, Slack channels, last events
+//    (the Google Calendar connection itself is /api/admin/integrations/google-calendar, ./calendar/routes.ts)
 //  - /api/integrations/calendar: the calendar rule and conflict check (Customers view) and bookings (Customers edit)
 //  - /api/webhooks/justcall, /api/webhooks/fireflies: provider webhooks. No login: a shared secret (in the URL, or
 //    Fireflies' x-hub-signature HMAC), compared in constant time, plus a per-address rate limit. Secrets never
@@ -19,7 +20,8 @@ import { audit } from '../core/audit';
 import { eventCounts, getIntegrationSetting, INTEGRATIONS, recentEvents, recordEvent, setIntegrationSetting, statusFor } from './settings';
 import { handleJustCall } from './justcall';
 import { handleFireflies } from './fireflies';
-import { BookingRejected, calendarIds, checkSlot, saveBooking, writeBlockedReason } from './google-calendar';
+import { BookingRejected, checkSlot, readableCalendarIds, saveBooking, writeBlockedReason } from './google-calendar';
+import { calendarIntegrationStatus, connectionStatus } from './calendar';
 import { notifySlack, SLACK_KIND_LABELS } from './slack';
 import { plaudCardDetails, plaudStatus } from '../proposals/consultations/settings';
 
@@ -40,11 +42,14 @@ export function integrationAdminRoutes(db: Db) {
       const [events, counts] = await Promise.all([recentEvents(db, def.key, 5), eventCounts(db, def.key)]);
       // Plaud's keys are made or pasted on the card itself (consultations, CNS-001), not in the settings.
       const plaud = def.key === 'plaud' ? await plaudCardDetails(db) : null;
+      const calendar = def.key === 'google_calendar';
       return {
         key: def.key, name: def.name, description: def.description, envNeeded: def.envNeeded, sends: def.sends,
-        enabled: setting.enabled, config: setting.config ?? {}, status: plaud ? plaudStatus(plaud, setting.enabled) : statusFor(def.key, setting.enabled),
+        enabled: setting.enabled, config: setting.config ?? {},
+        status: plaud ? plaudStatus(plaud, setting.enabled) : calendar ? await calendarIntegrationStatus(db, setting.enabled) : statusFor(def.key, setting.enabled),
         webhookPath: WEBHOOK_PATHS[def.key] ?? null, lastEvent: events[0] ?? null, recentEvents: events, counts,
-        ...(def.key === 'google_calendar' ? { calendars: calendarIds() } : {}),
+        // The admin Google Calendar connection (D-44): Connect, the calendar picker, Disconnect.
+        ...(calendar ? { calendars: await readableCalendarIds(db), connection: await connectionStatus(db) } : {}),
         ...(plaud ? { plaud } : {}),
       };
     }));
@@ -63,7 +68,8 @@ export function integrationAdminRoutes(db: Db) {
     const config = body.channels ? { ...(before.config ?? {}), channels: { ...((before.config as { channels?: object })?.channels ?? {}), ...body.channels } } : undefined;
     const row = await setIntegrationSetting(db, key.data, { enabled: body.enabled, config }, currentPrincipal(req).userId);
     await audit(db, req, { module: 'core', action: 'integration.updated', entity: 'integration', entityId: key.data, before: { enabled: before.enabled, config: before.config }, after: { enabled: row.enabled, config: row.config } });
-    res.json({ key: row.key, enabled: row.enabled, config: row.config, status: statusFor(key.data, row.enabled) });
+    const status = key.data === 'google_calendar' ? await calendarIntegrationStatus(db, row.enabled) : statusFor(key.data, row.enabled);
+    res.json({ key: row.key, enabled: row.enabled, config: row.config, status });
   });
 
   r.get('/:key/events', async (req, res) => {

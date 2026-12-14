@@ -5,7 +5,7 @@
 //    manage → the app's admin (protech-auth.ts explains the mapping, Q12)
 //  - the app's login, sign-up and own /mcp are ProTech OS's (D-07, plan §5); its tools are timeclock_* (tools.ts)
 //  - Slack posts are ProTech OS notifications (D-16, notifications.ts); timers are ProTech OS jobs (jobs.ts)
-//  - Wise never sends money (Q4); Google Calendar reports "not connected" (Q9)
+//  - Wise never sends money (Q4); Google Calendar is the one connected in Admin → Integrations (D-44)
 import http from "node:http";
 import { type NextFunction, type Request, type Response, Router } from "express";
 // The app was written for Express 4 (route syntax, query parsing), so its routes run on Express 4.

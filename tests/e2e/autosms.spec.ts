@@ -164,7 +164,8 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   await expect(page.getByText('otherwise it is not sent and shows as "Missed"')).toBeVisible();
   await page.getByTestId('tab-calendar').click();
   await expect(page.getByTestId('text-calendar-status')).toHaveText('Not Connected');
-  await expect(page.getByTestId('text-calendar-message')).toHaveText('Google Calendar is not connected in ProTech OS yet.');
+  await expect(page.getByTestId('text-calendar-message')).toHaveText('Google Calendar is not connected. An admin connects it in Admin → Integrations.');
+  await expect(page.getByTestId('link-calendar-admin')).toHaveAttribute('href', '/admin/integrations');
   await expect(page.getByTestId('button-sync-calendar')).toHaveCount(0);
 
   // SMS-056: rules.

@@ -6,7 +6,8 @@
 //    whether each is set, never the key, and whether ProTech OS texting is on
 //  - Schedule: the quiet-hours help text says what really happens (A-SMS-13) and the job interval is labelled as
 //    what it does (A-SMS-16: how early a text may go; the job runs every 10 minutes)
-//  - Calendar: says "Google Calendar is not connected" until Ben connects it for ProTech OS
+//  - Calendar: uses the one Google Calendar connected in Admin → Integrations (D-44); this tab picks which of
+//    those calendars Auto SMS imports (none ticked = all of them), the keyword filters and auto-sync
 //  - access: changing settings, rules and removing opt-outs need Auto SMS "manage"; adding an opt-out needs "edit"
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -503,6 +504,8 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
   const { data: calStatus } = useQuery<{
     connected: boolean;
     message: string | null;
+    account: string | null;
+    managedIn: string;
     syncEnabled: boolean;
     selectedCalendars: string[];
     lastSyncAt: string | null;
@@ -569,6 +572,11 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
                 <p className="font-medium text-sm" data-testid="text-calendar-status">
                   {calStatus?.connected ? "Connected" : "Not Connected"}
                 </p>
+                <p className="text-xs text-muted-foreground" data-testid="text-calendar-managed">
+                  Uses the calendar connected in{" "}
+                  <a href={calStatus?.managedIn ?? "/admin/integrations"} className="underline" data-testid="link-calendar-admin">Admin → Integrations</a>
+                  {calStatus?.account ? ` (${calStatus.account})` : ""}.
+                </p>
                 {!calStatus?.connected && calStatus?.message && (
                   <p className="text-xs text-muted-foreground" data-testid="text-calendar-message">{calStatus.message}</p>
                 )}
@@ -627,7 +635,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
           </CardHeader>
           <CardContent className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Choose which calendars to import events from. Save settings after making changes.
+              Choose which of the calendars ProTech OS reads to import events from (none ticked: all of them). Save settings after making changes.
             </p>
             {calendarsLoading ? (
               <div className="space-y-2">

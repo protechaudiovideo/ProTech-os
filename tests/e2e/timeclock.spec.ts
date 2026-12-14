@@ -147,12 +147,13 @@ test('a reminder opens the Timeclock reminder page; Snooze needs the button (D-1
   await expect(page.getByTestId('text-reminder-result')).toContainText('Invalid or expired link');
 });
 
-test('settings: notifications replace Slack; Google Calendar reports not connected; bots use ProTech OS tokens', async ({ page }) => {
+test('settings: notifications replace Slack; Google Calendar uses Admin → Integrations; bots use ProTech OS tokens', async ({ page }) => {
   await login(page, 'admin@e2e.test');
   await page.goto('/timeclock/settings');
   await expect(page.getByTestId('toggle-row-notifyClockEvents')).toBeVisible();
-  await expect(page.getByTestId('text-calendar-status')).toHaveText('Google Calendar is not connected in ProTech OS yet.');
-  await expect(page.getByTestId('button-connect-calendar')).toBeDisabled();
+  await expect(page.getByTestId('text-calendar-status')).toHaveText('Google Calendar is not connected. An admin connects it in Admin → Integrations.');
+  await expect(page.getByTestId('link-calendar-admin')).toHaveAttribute('href', '/admin/integrations');
+  await expect(page.getByTestId('button-connect-calendar')).toHaveCount(0);
   await expect(page.getByTestId('text-mcp-protech-tokens')).toContainText('Admin → Bot tokens');
 });
 

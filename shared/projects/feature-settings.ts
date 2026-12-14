@@ -42,7 +42,7 @@ export const FEATURE_DEFINITIONS = [
   {
     id: "calendar_sync",
     label: "Calendar sync",
-    description: "Look up client details in Google Calendar.",
+    description: "Look up client details in Google Calendar (the calendar connected in Admin → Integrations).",
     category: "Integrations",
     parent: undefined,
   },

@@ -68,7 +68,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 | D-Tools Cloud API | Project list/detail, change orders, product library | `DTOOLS_API_KEY` (+ Basic auth header hardcoded on Replit; `DTOOLS_BASIC_AUTH` on GitHub) | D-Tools import (read-only), same API |
 | ProTech Package Tracker (ProTrack) | Package status → item status | `PACKAGE_TRACKER_API_KEY` (URL hardcoded `protechtracker.replit.app`) | In-process call to the ProTrack module |
 | ProTech Inventory | Deduct/revert outbox; reserved-notes read | `INVENTORY_BASE_URL`, `INVENTORY_API_KEY`, `REPLIT_DEPLOYMENT` (default URL `protechinventory.replit.app`) | In-process call to the Inventory module |
-| Google Calendar (Replit connector `google-calendar`) | Client address/phone/email lookup | Replit connectors SDK (no env var in code) | ProTech's own Google OAuth app |
+| Google Calendar (Replit connector `google-calendar`) | Client address/phone/email lookup | Replit connectors SDK (no env var in code) | The one admin Google Calendar connection in Admin → Integrations (D-44) |
 | OpenAI via Replit AI Integrations | Technician checklist (gpt-4o), AI manual matching (gpt-4o) | `AI_INTEGRATIONS_OPENAI_API_KEY`, `AI_INTEGRATIONS_OPENAI_BASE_URL` | OpenAI key in Vercel |
 | Replit Object Storage (GCS via sidecar) | Project documents, manuals | `PRIVATE_OBJECT_DIR` (`PUBLIC_OBJECT_SEARCH_PATHS` only in unused boilerplate) | Vercel Blob (private) |
 | Local disk `uploads/manuals` | Legacy manual files, multer temp files | — | Vercel Blob; temp files in memory |
@@ -970,7 +970,7 @@ Not exposed by MCP: login/logout/register/change password, MCP credential manage
 | Own MCP server and credentials | The one ProTech OS MCP endpoint; tools are `projects_<name>`; scopes `projects:read` / `projects:write`. User-admin tools removed. |
 | Replit object storage | ProTech OS private storage under `projects/` (`server/projects/replit_integrations/object_storage.ts`). |
 | In-process timers (D-Tools scheduler, package sweep, inventory worker) | D-Tools import: hourly ProTech OS job `projects-dtools-import` (reads D-Tools; 12-hour interval kept). Inventory deductions and reserved notes: delivered to the Inventory module inside ProTech OS by the job `projects-inventory-sync` every minute (`server/inventory/projects-link.ts`). Package sync: the 30-minute sweep is the job `projects-package-sync`, and every sync reads the ProTrack module's private 127.0.0.1 address (`server/protrack/projects-link.ts`); it stays off by default (Settings → Features → Package sync). The item drawer's Track button opens `/protrack`. No calls to the live Replit apps. |
-| Google Calendar through the Replit connector | Reports "not connected" until Google Calendar is set up for ProTech OS (`docs/attention.md` item 10). |
+| Google Calendar through the Replit connector | Reads the one Google Calendar connected in Admin → Integrations (D-44; integrations.md INTG-045..INTG-054) through the shared calendar service: a name search (`q`) over the calendars ticked there (the app searched only its primary calendar). Not connected: 503 "Google Calendar is not connected. An admin connects it in Admin → Integrations." The Projects Settings "Calendar sync" switch says it uses that calendar, with a link. |
 | Sidebar layout, theme toggle | Section tabs inside the ProTech OS shell; ProTech OS theme. |
 | Request logger with WiFi redaction | Not carried over; the bridge never logs response bodies. |
 
@@ -1005,7 +1005,7 @@ Server tests: `tests/server/projects-features.test.ts` ("features", written for 
 | PRJ-019 CompanyCam link | mcp: contact, CompanyCam and site-address fields…; browser: PRJ-014/018/019/020 … CompanyCam |
 | PRJ-020 WiFi Details card | project-wifi: visibility rule…; REST create/PATCH persist WiFi fields…; browser: PRJ-014/018/019/020 … masked WiFi |
 | PRJ-021 WiFi passwords stay in single reads (changed: no request logger; the bridge logs no bodies) | project-wifi: list mapping and MCP list exclude passwords…; dev request-log redaction… (checks the bridge logs no bodies); CSV and Excel exports contain no WiFi fields |
-| PRJ-022 Client info from Google Calendar (changed: not connected) | features: PRJ-022 "Get Client Info from Calendar" never calls Google, changes no contact field and records the check. Fixed bug: says "no match found" instead of "not connected" |
+| PRJ-022 Client info from Google Calendar (changed: the Admin → Integrations calendar) | features: PRJ-022 not connected: never calls Google, changes no contact field and records no check. Fixed bug: says "no match found" instead of "not connected"; calendar-connection.test.ts "Projects: Get Client Info from Calendar searches the connected calendars" |
 | PRJ-023 Calendar lookup after CSV import (changed: not connected) | features: PRJ-023 a CSV import still succeeds and leaves contact fields empty (no calendar lookup reaches Google) |
 | PRJ-024 Formatted scope display | scripts: scope blocks |
 | PRJ-025 Edit scope on non-D-Tools projects | dtools-scope: PATCH blocks a changed scope on D-Tools projects but allows… (plain project); mcp: … D-Tools scope lock |
