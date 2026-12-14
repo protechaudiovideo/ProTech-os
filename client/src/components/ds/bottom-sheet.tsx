@@ -11,6 +11,7 @@ import { Drawer } from 'vaul';
 import { GlassSurfaceLayer, useGlassPane } from '@/components/ui/glass';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { paneDescriptionClass, paneTitleClass } from '@/components/ui/kit-styles';
 import { useIsPhone } from './use-phone';
 
 export interface BottomSheetProps {
@@ -37,8 +38,8 @@ export function BottomSheet(props: BottomSheetProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className={cn('gap-0 rounded-2xl border-line bg-surface text-ink sm:rounded-2xl', className)} data-testid={testId}>
-        <DialogTitle className="pr-8 text-title text-ink">{title}</DialogTitle>
-        {description ? <DialogDescription className="mt-1 text-small text-ink-muted">{description}</DialogDescription> : <DialogDescription className="sr-only">{title}</DialogDescription>}
+        <DialogTitle className={cn(paneTitleClass, 'pr-8')}>{title}</DialogTitle>
+        {description ? <DialogDescription className={cn(paneDescriptionClass, 'mt-1')}>{description}</DialogDescription> : <DialogDescription className="sr-only">{title}</DialogDescription>}
         {children && <div className="mt-4">{children}</div>}
         {footer && <div className="mt-6 flex flex-wrap justify-end gap-2">{footer}</div>}
       </DialogContent>
@@ -65,10 +66,10 @@ function PhoneSheet({ open, onOpenChange, title, description, children, footer, 
           >
             {glass.on && <GlassSurfaceLayer />}
             <div aria-hidden className="mx-auto mb-3 h-[5px] w-9 shrink-0 rounded-full bg-line" />
-            <Drawer.Title className="text-title text-ink">{title}</Drawer.Title>
-            {description ? <Drawer.Description className="mt-1 text-small text-ink-muted">{description}</Drawer.Description> : <Drawer.Description className="sr-only">{title}</Drawer.Description>}
+            <Drawer.Title className={paneTitleClass}>{title}</Drawer.Title>
+            {description ? <Drawer.Description className={cn(paneDescriptionClass, 'mt-1')}>{description}</Drawer.Description> : <Drawer.Description className="sr-only">{title}</Drawer.Description>}
             {children && <div className="mt-4 min-h-0 overflow-y-auto overscroll-contain">{children}</div>}
-            {footer && <div className="mt-4 flex shrink-0 flex-col gap-2 [&>*]:w-full [&>*]:min-h-11">{footer}</div>}
+            {footer && <div className="mt-4 flex shrink-0 flex-col gap-2 [&>*]:w-full [&>*]:min-h-10">{footer}</div>}
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>

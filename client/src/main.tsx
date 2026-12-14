@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { registerServiceWorker } from './lib/push';
 import './index.css';
+// The shared kit's base for native fields and icons (after index.css: it uses the layers index.css declares).
+import './styles/kit-base.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
