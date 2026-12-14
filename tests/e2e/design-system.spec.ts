@@ -177,11 +177,17 @@ test('inside an app the bar holds its sections: six places at most, the rest beh
   await expect(bar.getByTestId('tab-purchasing-to-order')).toHaveAttribute('aria-current', 'page');
   expect(await bar.getByRole('tab').count()).toBeLessThanOrEqual(6);
   await expect(page.locator('[data-module-tabs]')).toHaveCount(0);
-  // No grid button in front (D-51): the app's pill takes the bar's whole width.
+  // No grid button in front (D-51). The pill fits its places (their row plus its 4px edge), never wider than the
+  // bar's column. (Polled: its width travels for a moment.)
   await expect(bar.getByTestId('tabbar-home')).toHaveCount(0);
-  // (Polled: the bar's morph scales it for a moment.)
   const column = await bar.evaluate((nav) => nav.firstElementChild!.getBoundingClientRect().width);
-  await expect.poll(async () => Math.round((await bar.locator('[data-app-bar] [data-tab-bar-pill]').boundingBox())!.width)).toBe(Math.round(column));
+  const fit = () => bar.evaluate((nav) => {
+    const pill = nav.querySelector('[data-tab-bar-pill]')!.getBoundingClientRect().width;
+    const row = nav.querySelector('[data-bar-row]')!.getBoundingClientRect().width;
+    return Math.round(pill - row);
+  });
+  await expect.poll(fit).toBe(8);
+  expect((await bar.locator('[data-tab-bar-pill]').boundingBox())!.width).toBeLessThanOrEqual(column + 0.5);
   // The room goes to sections: Inventory's five all fit (Logs and Settings were behind More with the grid button),
   // every label whole.
   await page.goto('/inventory');
@@ -212,6 +218,33 @@ test('inside an app the bar holds its sections: six places at most, the rest beh
   await bar.getByTestId('tab-studio').click();
   await expect(page).toHaveURL(/\/proposals\/studio/);
   await expect(bar.getByTestId('tab-studio')).toHaveAttribute('aria-current', 'page');
+});
+
+test('the bar sits in exactly the same place on every page, OS and app (Ben, Dec 14)', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone navigation');
+  await page.setViewportSize({ width: 393, height: 852 });
+  await login(page, 'admin@e2e.test');
+  const pages = ['/', '/inbox', '/more', '/projects', '/inventory', '/protrack', '/timeclock', '/proposals/overview', '/customers', '/purchasing', '/service', '/photos', '/sign', '/admin/users', '/layout', '/onboarding'];
+  const boxes: Record<string, { top: number; height: number; bottom: number; pillTop: number; pillBottom: number }> = {};
+  for (const path of pages) {
+    await page.goto(path);
+    const bar = page.getByTestId('bottom-tab-bar');
+    if (!(await bar.isVisible().catch(() => false))) continue;
+    await page.waitForTimeout(450); // the width's travel
+    boxes[path] = await bar.evaluate((nav) => {
+      const b = nav.getBoundingClientRect();
+      const p = nav.querySelector('[data-tab-bar-pill]')!.getBoundingClientRect();
+      return { top: b.top, height: b.height, bottom: b.bottom, pillTop: p.top, pillBottom: p.bottom };
+    });
+  }
+  const first = boxes['/'];
+  expect(first).toBeTruthy();
+  expect(Object.keys(boxes).length).toBeGreaterThan(8);
+  for (const [path, b] of Object.entries(boxes)) {
+    for (const k of ['top', 'height', 'bottom', 'pillTop', 'pillBottom'] as const) {
+      expect(Math.abs(b[k] - first[k]), `${path} ${k}`).toBeLessThanOrEqual(0.5);
+    }
+  }
 });
 
 /** A one-finger swipe on a touch screen, from one point to another in `steps` moves (Chrome's touch events). */

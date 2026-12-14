@@ -13,7 +13,7 @@ import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useAppBarClaim, useAppBarContext } from '@/shell/app-bar';
-import { BarGlass, BarItemBody, BarStrip, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
+import { BarItemBody, BarStrip, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -182,7 +182,7 @@ export function ModuleTabs({
         {createPortal(
           <AppBar
             tabs={shown} more={extra} moreAriaLabel={moreAriaLabel} moreTestId={moreTestId} label={label}
-            location={location} TabLink={TabLink} morph={bar.store.morph}
+            location={location} TabLink={TabLink}
           />,
           bar.slot,
         )}
@@ -275,9 +275,9 @@ function MoreMenuContent({ groups, location, TabLink, side, className }: { group
  * In the bar the overflow always reads "More" with the ellipsis, whatever the app calls its menu on desktop (Projects'
  * "Settings" holds Settings, Manuals and the audit log; a "Settings" item there read like a second Settings).
  */
-function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLink, morph }: {
+function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLink }: {
   tabs: ModuleTab[]; more: ModuleTab[]; moreAriaLabel?: string; moreTestId: string; label: string;
-  location: string; TabLink: TabLinkComponent; morph: boolean;
+  location: string; TabLink: TabLinkComponent;
 }) {
   const moreText = 'More';
   const withIcon = tabs.some((t) => t.icon);
@@ -296,7 +296,10 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   check.current = () => {
     const els = [...(row.current?.querySelectorAll<HTMLElement>('[data-bar-label]') ?? [])];
     const shownPlaces = places + (places < tabs.length || more.length > 0 ? 1 : 0);
-    if (shownPlaces > 2 && els.some(labelCut)) setCap({ key, max: shownPlaces - 1 });
+    // A label cut short, or the row wider than the room the bar has (the pill fits its row, up to the screen).
+    const rowEl = row.current?.closest<HTMLElement>('[data-bar-row]');
+    const over = !!rowEl && rowEl.scrollWidth > rowEl.clientWidth + 1;
+    if (shownPlaces > 2 && (over || els.some(labelCut))) setCap({ key, max: shownPlaces - 1 });
   };
   useLayoutEffect(() => {
     check.current();
@@ -332,8 +335,8 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   const menuActive = !current && [...overflow, ...more].some((t) => isTabActive(t, location));
   const value = current ? current.href : menuActive ? '(more)' : null;
   return (
-    <div ref={row} className={cn('flex min-w-0 flex-1 items-center gap-2', morph && 'nav-morph')} data-app-bar={label}>
-      <BarGlass className="min-w-0 flex-1 p-[3px]">
+    // Drawn into the bar's one pill (PhoneNav.tsx BottomTabBar), which fits its width to these places.
+    <div ref={row} className="flex h-12 min-w-0 items-center" data-app-bar={label}>
         <BarStrip value={value} label={label}>
           {inPill.map((t) => {
             const on = t === current;
@@ -354,7 +357,7 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
           })}
           {menu.length > 0 && (
             // The lens travels between options with role="tab"; the menu button inside stays a button.
-            <div role="tab" aria-selected={menuActive} className="relative flex min-w-0 flex-auto">
+            <div role="tab" aria-selected={menuActive} className="relative flex min-w-0 shrink">
               <DropdownMenu>
                 <DropdownMenuTrigger
                   className={cn(barItemClass(menuActive, 'label'), 'w-full')}
@@ -368,7 +371,6 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
             </div>
           )}
         </BarStrip>
-      </BarGlass>
     </div>
   );
 }
