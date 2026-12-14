@@ -11,6 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { StatusBadge } from "@/components/ds";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -172,14 +173,15 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
 
   const getReadyStatusBadge = (status: string | null) => {
     switch (status) {
+      // D-45 badges: staged is done (ok), taken to site is moving (info), not staged is waiting (warn).
       case "Yes":
-        return <Badge variant="secondary" className="bg-green-500/10 text-green-700 dark:text-green-400 w-[72px] justify-center">Staged</Badge>;
+        return <StatusBadge tone="ok" className="w-[84px] justify-center">Staged</StatusBadge>;
       case "Taken":
-        return <Badge variant="secondary" className="bg-purple-500/10 text-purple-700 dark:text-purple-400 w-[72px] justify-center">Taken</Badge>;
+        return <StatusBadge tone="info" className="w-[84px] justify-center">Taken</StatusBadge>;
       case "N/A":
-        return <Badge variant="secondary" className="bg-gray-500/10 text-gray-700 dark:text-gray-400 w-[72px] justify-center">N/A</Badge>;
+        return <StatusBadge tone="neutral" className="w-[84px] justify-center">N/A</StatusBadge>;
       default:
-        return <Badge variant="secondary" className="bg-red-500/10 text-red-700 dark:text-red-400 w-[72px] justify-center">Unstaged</Badge>;
+        return <StatusBadge tone="warn" className="w-[84px] justify-center">Unstaged</StatusBadge>;
     }
   };
 
@@ -327,22 +329,23 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
   return (
     <div>
       {/* Mobile card layout */}
-      <div className="md:hidden p-3 space-y-3">
+      {/* Phones (D-45): plain rows with hairlines; the name, the quantities and pickup on one line, then the badges. */}
+      <div className="md:hidden divide-y divide-line">
         {items.map((item) => {
           const isSelected = selectedItems.has(item.id);
           const isReturned = item.lastUpdatedStatus1?.trim().toLowerCase() === "returned";
           return (
             <div
               key={item.id}
-              className={`bg-card rounded-md border transition-all ${isReturned ? "opacity-60" : ""} ${
-                isEditMode && isSelected 
-                  ? 'ring-2 ring-primary/50 border-primary/30 bg-primary/5' 
+              className={`bg-surface transition-colors ${isReturned ? "opacity-60" : ""} ${
+                isEditMode && isSelected
+                  ? 'bg-brand-soft'
                   : ''
               }`}
               data-testid={`row-item-${item.id}`}
             >
               {/* Item name header with view button */}
-              <div className="px-4 pt-3 pb-2 flex items-center justify-between gap-2">
+              <div className="px-3 pt-3 pb-1 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-1 overflow-hidden">
                   <div className={isEditMode ? "visible" : "invisible w-0 overflow-hidden"}>
                     <Checkbox 
@@ -375,7 +378,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                     />
                   ) : (
                     <p
-                      className={`text-sm font-medium ${
+                      className={`text-[15px] font-semibold leading-[22px] text-ink ${
                         scrollingItemId === item.id
                           ? "animate-scroll-text whitespace-nowrap cursor-pointer"
                           : "truncate cursor-pointer"
@@ -415,15 +418,15 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
               </div>
               
               {/* Details section */}
-              <div className="px-4 pb-3 space-y-2" onClick={!isEditMode ? (e) => e.stopPropagation() : undefined}>
+              <div className="px-3 pb-3 space-y-2" onClick={!isEditMode ? (e) => e.stopPropagation() : undefined}>
                 {/* Quantities row */}
-                <div className="flex items-center gap-3 text-sm">
+                <div className="flex items-center gap-3 text-small text-ink-muted">
                   <div className="flex items-center gap-1">
-                    <span className="text-[0.7rem] uppercase tracking-wide text-muted-foreground">REQ</span>
-                    <span className="tabular-nums font-semibold">{item.qtyRequired || 0}</span>
+                    <span>Qty</span>
+                    <span className="font-mono tabular-nums font-medium text-ink">{item.qtyRequired || 0}</span>
                   </div>
                   <div className="flex items-center gap-1">
-                    <span className="text-[0.7rem] uppercase tracking-wide text-muted-foreground">ORD</span>
+                    <span>Ordered</span>
                     {isEditMode ? (
                       <input
                         type="number"
@@ -445,11 +448,11 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                         data-testid={`input-qty-ordered-${item.id}`}
                       />
                     ) : (
-                      <span className="tabular-nums font-semibold">{item.qtyOrdered || 0}</span>
+                      <span className="font-mono tabular-nums font-medium text-ink">{item.qtyOrdered || 0}</span>
                     )}
                   </div>
                   <div className="flex items-center gap-1 min-w-0">
-                    <span className="text-[0.7rem] uppercase tracking-wide text-muted-foreground shrink-0">Pickup</span>
+                    <span className="shrink-0">Pickup</span>
                     {renderPickupLocation(item, isEditMode)}
                   </div>
                 </div>
