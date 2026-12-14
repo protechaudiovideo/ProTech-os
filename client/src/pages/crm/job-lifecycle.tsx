@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Camera, Check, CheckCircle2, ChevronDown, Circle, Copy, Eye, EyeOff, FileText, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from './light-card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -94,8 +94,8 @@ export function StageBar({ jobId, view }: { jobId: string; view: LifecycleView }
     try { await fn(); await refresh(); } catch (err) { fail(err); } finally { setBusy(false); }
   };
   return (
-    <Card className="mb-5" data-testid="card-stage-bar">
-      <CardContent className="space-y-3 py-4">
+    <Card className="mb-4" data-testid="card-stage-bar">
+      <CardContent className="space-y-2.5 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <div className="flex items-center gap-2">
@@ -129,9 +129,9 @@ export function StageBar({ jobId, view }: { jobId: string; view: LifecycleView }
           {view.stages.map((s) => {
             const isCurrent = s.key === view.current?.key;
             return (
-              <li key={s.key} className={cn('flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs',
-                s.done ? 'border-transparent bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300'
-                  : isCurrent ? 'border-primary bg-primary/10 font-semibold text-foreground' : 'text-muted-foreground')}
+              <li key={s.key} className={cn('flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[12px] leading-4',
+                s.done ? 'bg-ok-soft text-ok'
+                  : isCurrent ? 'bg-brand-soft font-semibold text-brand-ink' : 'bg-surface-sunk text-ink-muted')}
                 data-testid={`stage-${s.key}`} data-done={s.done} aria-current={isCurrent ? 'step' : undefined} title={s.detail ?? s.blockers[0] ?? ''}>
                 {s.done ? <CheckCircle2 className="size-3.5" /> : <Circle className="size-3.5" />}
                 {s.label}
@@ -140,15 +140,15 @@ export function StageBar({ jobId, view }: { jobId: string; view: LifecycleView }
           })}
         </ol>
         {view.blocking.length > 0 && (
-          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/40" data-testid="list-blocking">
-            <div className="mb-1 flex items-center gap-1.5 font-medium"><AlertTriangle className="size-4 text-amber-600" /> What’s blocking</div>
-            <ul className="ml-6 list-disc space-y-0.5 text-muted-foreground">
+          <div className="rounded-lg bg-warn-soft/60 px-3 py-2.5 text-small" data-testid="list-blocking">
+            <div className="mb-0.5 flex items-center gap-1.5 font-semibold text-ink"><AlertTriangle className="size-3.5 text-warn" /> What’s blocking</div>
+            <ul className="ml-5 list-disc space-y-0.5 text-ink-muted">
               {view.blocking.map((b) => <li key={b}>{b}</li>)}
             </ul>
           </div>
         )}
         {open && (
-          <div className="divide-y rounded-md border text-sm" data-testid="list-stage-details">
+          <div className="divide-y divide-line rounded-lg border border-line text-sm" data-testid="list-stage-details">
             {view.stages.map((s) => (
               <div key={s.key} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                 <div className="min-w-0">

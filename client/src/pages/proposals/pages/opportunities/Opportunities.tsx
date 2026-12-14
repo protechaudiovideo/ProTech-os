@@ -70,23 +70,24 @@ export default function Opportunities() {
           </Button>
         }
       />
-      <div className="row-between">
-        <div className="row">
+      <div className="row-between dir-controls">
+        <div className="row dir-filter">
           <Segmented<StageFilter>
+            className="seg-bar"
             label="Stage filter"
             value={filter}
             onChange={setFilter}
             options={[
-              { id: 'active', label: `Active (${counts('active')})` },
-              { id: 'on_hold', label: `On Hold (${counts('on_hold')})` },
-              { id: 'won', label: `Won (${counts('won')})` },
-              { id: 'lost', label: `Lost (${counts('lost')})` },
-              { id: 'all', label: `All (${counts('all')})` },
+              { id: 'active', label: 'Active', count: counts('active') },
+              { id: 'on_hold', label: 'On Hold', count: counts('on_hold') },
+              { id: 'won', label: 'Won', count: counts('won') },
+              { id: 'lost', label: 'Lost', count: counts('lost') },
+              { id: 'all', label: 'All', count: counts('all') },
             ]}
           />
         </div>
-        <div className="row">
-          <div className="input-affix" style={{ minWidth: 220 }}>
+        <div className="row dir-tools">
+          <div className="input-affix dir-search" style={{ minWidth: 220 }}>
             <Search size={15} className="affix" aria-hidden />
             <Input aria-label="Search opportunities" placeholder="Search name or client" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>

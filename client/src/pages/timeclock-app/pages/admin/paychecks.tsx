@@ -155,8 +155,8 @@ function AddRecipientDialog({ technicians: employees, onCreated }: { technicians
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" data-testid="button-add-recipient">
-          <UserPlus className="h-4 w-4 mr-2" />
+        <Button variant="outline" size="sm" className="gap-1.5 [&_svg]:size-3.5" data-testid="button-add-recipient">
+          <UserPlus />
           Add Wise Recipient
         </Button>
       </DialogTrigger>
@@ -1164,7 +1164,7 @@ export default function AdminPaychecks() {
     !!calcData && (totalMinutes + ptoMinutes + effectiveOvertimeMinutes) > 0;
 
   return (
-    <div className="p-4 md:p-6 space-y-6">
+    <div className="px-4 pt-3 md:p-6 space-y-3 md:space-y-4">
       <Dialog open={!!recalculatePaycheck} onOpenChange={(open) => {
         if (!open && !recalculateInFlight.current) {
           setRecalculatePaycheck(null);
@@ -1272,8 +1272,8 @@ export default function AdminPaychecks() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="space-y-2 sm:col-span-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="space-y-1.5 sm:col-span-1">
               <Label>Employee</Label>
               <Select value={selectedUserId} onValueChange={(val) => {
                 setSelectedUserId(val);
@@ -1297,11 +1297,12 @@ export default function AdminPaychecks() {
 
             <div className="space-y-2 lg:col-span-2">
               <Label>Pay Period</Label>
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <Input
                   type="date"
                   value={periodStart}
                   onChange={(e) => setPeriodStart(e.target.value)}
+                  className="min-w-0 flex-1 px-2"
                   data-testid="input-period-start"
                 />
                 <span className="text-muted-foreground shrink-0">to</span>
@@ -1309,7 +1310,7 @@ export default function AdminPaychecks() {
                   type="date"
                   value={periodEnd}
                   readOnly
-                  className="text-muted-foreground"
+                  className="min-w-0 flex-1 px-2 text-muted-foreground"
                   data-testid="input-period-end"
                 />
               </div>
@@ -1369,9 +1370,8 @@ export default function AdminPaychecks() {
           </div>
 
           {selectedUserId && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-              <Card>
-                <CardContent className="p-3 md:p-4">
+            <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-line sm:grid-cols-3">
+              <div className="col-span-2 border-b border-line p-3 sm:col-span-1 sm:border-b-0 sm:border-r md:p-4">
                   <div className="flex items-center gap-1.5 mb-1">
                     <Clock className="h-3.5 w-3.5 text-muted-foreground" />
                     <span className="text-xs md:text-xs font-medium text-muted-foreground">
@@ -1381,7 +1381,7 @@ export default function AdminPaychecks() {
                   {calcLoading || calcFetching ? (
                     <Skeleton className="h-7 w-20" />
                   ) : (
-                    <div className="text-lg md:text-2xl font-bold tabular-nums" data-testid="text-total-hours">
+                    <div className="text-[18px] leading-6 md:text-2xl font-semibold tabular-nums" data-testid="text-total-hours">
                       {formatMinutesToDecimal(totalMinutes)} hrs
                     </div>
                   )}
@@ -1395,36 +1395,31 @@ export default function AdminPaychecks() {
                   )}
                   <p className="text-xs mt-2" data-testid="text-calculated-overtime">Calculated OT: {formatMinutesToDecimal(calculatedOvertimeMinutes)} hrs · 1.5x</p>
                   <p className="text-xs" data-testid="text-effective-overtime">Payable OT: {formatMinutesToDecimal(effectiveOvertimeMinutes)} hrs{manualOt !== null ? " (manual override)" : ""}</p>
-                </CardContent>
-              </Card>
+              </div>
 
-              <Card>
-                <CardContent className="p-3 md:p-4">
+              <div className="border-r border-line p-3 md:p-4">
                   <div className="flex items-center gap-1.5 mb-1">
                     <Calculator className="h-3.5 w-3.5 text-muted-foreground" />
                     <span className="text-xs md:text-xs font-medium text-muted-foreground">
                       Rate
                     </span>
                   </div>
-                  <div className="text-lg md:text-2xl font-bold tabular-nums" data-testid="text-rate">
+                  <div className="text-[18px] leading-6 md:text-2xl font-semibold tabular-nums" data-testid="text-rate">
                     {rate > 0 ? formatCurrency(rate) : "$--"}/hr
                   </div>
-                </CardContent>
-              </Card>
+              </div>
 
-              <Card>
-                <CardContent className="p-3 md:p-4">
+              <div className="p-3 md:p-4">
                   <div className="flex items-center gap-1.5 mb-1">
                     <DollarSign className="h-3.5 w-3.5 text-green-600 dark:text-green-400" />
                     <span className="text-xs md:text-xs font-medium text-muted-foreground">
                       Total Pay
                     </span>
                   </div>
-                  <div className="text-lg md:text-2xl font-bold tabular-nums text-green-600 dark:text-green-400" data-testid="text-total-pay">
+                  <div className="text-[18px] leading-6 md:text-2xl font-semibold tabular-nums text-ok" data-testid="text-total-pay">
                     {rate > 0 ? formatCurrency(totalPay) : "$--"}
                   </div>
-                </CardContent>
-              </Card>
+              </div>
             </div>
           )}
 
@@ -1466,7 +1461,7 @@ export default function AdminPaychecks() {
             <Skeleton className="h-40" />
           ) : paychecks.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-8">
-              <Receipt className="h-10 w-10 text-muted-foreground/50 mb-3" />
+              <Receipt className="h-6 w-6 text-muted-foreground/50 mb-2" />
               <h3 className="text-base font-medium mb-1">No paychecks yet</h3>
               <p className="text-muted-foreground text-xs text-center">
                 Create a paycheck above to get started
@@ -1475,50 +1470,42 @@ export default function AdminPaychecks() {
           ) : (
             <>
               {/* Mobile card view */}
-              <div className="md:hidden space-y-3">
+              <div className="md:hidden -mx-4 -mb-4 divide-y divide-line border-t border-line">
                 {paychecks.map((pc) => {
                   const hasRecipient = recipientMap.has(pc.userId);
                   return (
-                    <Card key={pc.id} className="p-3" data-testid={`card-paycheck-${pc.id}`}>
-                      <div className="flex items-start justify-between gap-2 mb-2">
+                    <div key={pc.id} className="px-4 py-2.5" data-testid={`card-paycheck-${pc.id}`}>
+                      <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-medium text-sm truncate">
+                          <div className="font-medium text-[15px] leading-5 [overflow-wrap:anywhere]">
                             {pc.user?.displayName || pc.user?.firstName || "Unknown"}
                           </div>
-                          <div className="text-xs text-muted-foreground">
+                          <div className="text-[12px] leading-4 text-muted-foreground tabular-nums">
                             {formatPayrollDate(pc.periodStart)} - {formatPayrollDate(pc.periodEnd)}
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <div className="font-bold text-sm text-green-600 dark:text-green-400 tabular-nums">
+                          <div className="font-semibold text-[15px] leading-5 text-ok tabular-nums">
                             {formatCurrency(pc.totalPay)}
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Badge variant="secondary" className="text-[10px]">
-                            {formatMinutesToDecimal(pc.totalMinutes)} worked hrs
-                          </Badge>
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] leading-4 text-muted-foreground tabular-nums">
+                          <span>{formatMinutesToDecimal(pc.totalMinutes)} worked hrs</span>
                           {(pc.overtimeMinutes || 0) > 0 && (
-                            <Badge variant="secondary" className="text-[10px]">
-                              +{formatMinutesToDecimal(pc.overtimeMinutes || 0)} OT
-                            </Badge>
+                            <span>· +{formatMinutesToDecimal(pc.overtimeMinutes || 0)} OT</span>
                           )}
                           {(pc.ptoMinutes || 0) > 0 && (
-                            <Badge variant="secondary" className="text-[10px]">
-                              +{formatMinutesToDecimal(pc.ptoMinutes || 0)} paid leave (PTO + sick)
-                            </Badge>
+                            <span>· +{formatMinutesToDecimal(pc.ptoMinutes || 0)} paid leave (PTO + sick)</span>
                           )}
-                          <Badge variant="secondary" className="text-[10px]">
-                            {formatCurrency(pc.hourlyRate)}/hr
-                          </Badge>
+                          <span>· {formatCurrency(pc.hourlyRate)}/hr</span>
                           {pc.autoGenerated && (
                             <Badge variant="outline" className="text-[10px]">Auto</Badge>
                           )}
                           {pc.wiseStatus && <WiseStatusBadge status={pc.wiseStatus} />}
                         </div>
-                        <div className="flex items-center gap-1">
+                        <div className="ml-auto flex items-center gap-1">
                           {canRecalculate(pc) && (
                             <Button size="sm" variant="outline" disabled={!!recalculatePaycheck || deleteMutation.isPending} onClick={() => previewRecalculation(pc)} data-testid={`button-recalculate-paycheck-${pc.id}`}>
                               <Calculator className="h-3.5 w-3.5 mr-1" />Recalculate
@@ -1539,7 +1526,7 @@ export default function AdminPaychecks() {
                           </Button>
                         </div>
                       </div>
-                    </Card>
+                    </div>
                   );
                 })}
               </div>

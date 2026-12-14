@@ -73,21 +73,21 @@ export function AdminPtoSettings({ userId }: { userId?: string }) {
               <h3 className="text-sm font-semibold">Annual allowances · {year}</h3>
               <p className="text-xs text-muted-foreground">Calendar year in Eastern Time. Default zero; no rollover. Pending requests reserve hours. Display convention: 8 hours = 1 day. Always record the actual hours taken.</p>
               {employees.length === 0 && <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">No eligible employees available.</div>}
-              <div className="space-y-3">
+              <div className="overflow-hidden rounded-lg border border-line divide-y divide-line">
                 {employees.map(employee => (
-                  <section key={employee.id} className="rounded-md border p-3 space-y-3">
+                  <section key={employee.id} className="p-3 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <h4 className="min-w-0 break-words text-sm font-medium">{workerName(employee)}{employee.isActive === false ? " · Archived" : ""}</h4>
+                      <h4 className="min-w-0 break-words text-[15px] font-semibold leading-5">{workerName(employee)}{employee.isActive === false ? " · Archived" : ""}</h4>
                       <Button variant="outline" size="sm" disabled={employee.isActive === false} title={employee.isActive === false ? "Reactivate this employee before recording leave." : undefined} data-testid={`button-record-leave-${employee.id}`} onClick={() => openRecord(employee)}>Record leave</Button>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {(["pto", "sick"] as const).map(type => {
                         const balance = findBalance(employee.id, type);
                         return (
-                          <div key={type} className="space-y-2">
+                          <div key={type} className="space-y-1">
                             <div className="flex items-center justify-between gap-2">
-                              <h5 className="text-sm font-medium">{leaveLabel(type)}</h5>
-                              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" aria-label={`Set ${leaveLabel(type)} allowance for ${workerName(employee)}`}
+                              <h5 className="text-[13px] font-medium text-muted-foreground">{leaveLabel(type)}</h5>
+                              <Button variant="ghost" size="sm" className="h-7 min-h-7 px-2 text-xs text-brand" aria-label={`Set ${leaveLabel(type)} allowance for ${workerName(employee)}`}
                                 data-testid={`button-${type}-allowance-${employee.id}`} onClick={() => {
                                   allowance.reset(); setEditing({ balance, leaveType: type }); setHours(String(balance.allowedMinutes / 60));
                                 }}>Set allowance</Button>

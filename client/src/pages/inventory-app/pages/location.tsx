@@ -1034,14 +1034,14 @@ export default function LocationPage() {
   return (
     <>
       <div className="flex-1 overflow-y-auto overflow-x-hidden pb-20 lg:pb-6">
-        <div className="p-4 lg:p-6 space-y-4 max-w-full">
+        <div className="px-4 pt-3 pb-4 lg:p-6 space-y-4 max-w-full">
           {/* Header */}
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-1 min-w-0">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
               <Button 
                 variant="ghost" 
                 size="sm" 
-                className="mb-2 -ml-3" 
+                className="-ml-3 h-8 text-muted-foreground" 
                 data-testid="button-back"
                 onClick={() => {
                   if (folderId) {
@@ -1057,7 +1057,7 @@ export default function LocationPage() {
                 <ArrowLeft className="w-4 h-4 mr-1" />
                 Back
               </Button>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
                 {/* Icon - clickable when unlocked */}
                 {folderId ? (
                   // Folder icon with popover picker
@@ -1065,7 +1065,7 @@ export default function LocationPage() {
                     <PopoverTrigger asChild>
                       <button
                         className={cn(
-                          "w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0 transition-all",
+                          "w-7 h-7 -ml-1 rounded-md flex items-center justify-center flex-shrink-0 transition-all",
                           organizing && "cursor-pointer hover:ring-2 hover:ring-primary/50"
                         )}
                         onClick={() => organizing && setFolderIconPickerOpen(true)}
@@ -1074,7 +1074,7 @@ export default function LocationPage() {
                       >
                         {(() => {
                           const FolderIcon = currentFolder?.icon ? getFolderIcon(currentFolder.icon) : FolderOpen;
-                          return <FolderIcon className="w-5 h-5 text-primary" style={currentFolder?.iconColor ? { color: currentFolder.iconColor } : undefined} />;
+                          return <FolderIcon className="w-4 h-4 text-primary" style={currentFolder?.iconColor ? { color: currentFolder.iconColor } : undefined} />;
                         })()}
                       </button>
                     </PopoverTrigger>
@@ -1149,14 +1149,14 @@ export default function LocationPage() {
                     <PopoverTrigger asChild>
                       <button
                         className={cn(
-                          "w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0 transition-all",
+                          "w-7 h-7 -ml-1 rounded-md flex items-center justify-center flex-shrink-0 transition-all",
                           organizing && "cursor-pointer hover:ring-2 hover:ring-primary/50"
                         )}
                         onClick={() => organizing && setLocationIconPickerOpen(true)}
                         disabled={!organizing}
                         data-testid="button-location-icon"
                       >
-                        <Icon className="w-5 h-5 text-primary" style={location?.iconColor ? { color: location.iconColor } : undefined} />
+                        <Icon className="w-4 h-4 text-primary" style={location?.iconColor ? { color: location.iconColor } : undefined} />
                       </button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-3" align="start">
@@ -1331,8 +1331,8 @@ export default function LocationPage() {
 
             <div className="flex items-center gap-2 flex-shrink-0">
               {canEdit && location && !folderId && (
-                <Button onClick={() => setAddFolderOpen(true)} data-testid="button-add-folder">
-                  <FolderPlus className="w-4 h-4 mr-2" />
+                <Button size="sm" onClick={() => setAddFolderOpen(true)} data-testid="button-add-folder">
+                  <FolderPlus className="w-4 h-4 mr-1.5" />
                   Add Folder
                 </Button>
               )}
@@ -1342,7 +1342,7 @@ export default function LocationPage() {
           {/* Breadcrumbs */}
           {folderId && breadcrumbs && breadcrumbs.length > 0 && (
             <Breadcrumb>
-              <BreadcrumbList>
+              <BreadcrumbList className="text-xs sm:text-sm items-center">
                 <BreadcrumbItem>
                   <BreadcrumbLink asChild>
                     <Link href={`/location/${location?.slug || locationId}`}>
@@ -1384,11 +1384,11 @@ export default function LocationPage() {
 
           {/* Folders List */}
           {!isLoading && folders && folders.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">
+            <div className="space-y-1.5">
+              <p className="px-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {isDragging ? "Drop item into a folder" : `${folders.length} folders`}
               </p>
-              <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+              <div className="rounded-xl bg-card divide-y divide-border/60">
                   {[...folders].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((folder) => {
                       const isDropTarget = dropTargetId === folder.id;
                       const canDrop = isDragging && draggedItem?.folderId !== folder.id;
@@ -1396,10 +1396,10 @@ export default function LocationPage() {
                       const isFolderDragSource = dragSourceFolder?.id === folder.id;
                       
                       return (
-                        <Card
+                        <div
                           key={folder.id}
                           className={cn(
-                            "hover-elevate cursor-pointer transition-colors",
+                            "cursor-pointer transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/50 active:bg-muted/70",
                             isDropTarget && "bg-primary/10 ring-1 ring-primary",
                             canDrop && !isDropTarget && "ring-1 ring-dashed ring-muted-foreground/30",
                             isFolderDragTarget && "bg-primary/10 ring-1 ring-primary",
@@ -1436,8 +1436,8 @@ export default function LocationPage() {
                             }
                           }}
                         >
-                        <CardContent className="p-4 flex items-center justify-between gap-4">
-                          <div className="flex items-center gap-3 min-w-0">
+                        <div className="px-3 min-h-[44px] py-1.5 flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
                             {organizing && (
                               <GripVertical className="w-4 h-4 text-muted-foreground flex-shrink-0 cursor-grab" />
                             )}
@@ -1449,7 +1449,7 @@ export default function LocationPage() {
                               <PopoverTrigger asChild>
                                 <button
                                   className={cn(
-                                    "w-9 h-9 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0 transition-all",
+                                    "w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0 transition-all",
                                     organizing && "cursor-pointer hover:ring-2 hover:ring-primary/50"
                                   )}
                                   onClick={(e) => {
@@ -1565,7 +1565,7 @@ export default function LocationPage() {
                               <>
                               <span 
                                 className={cn(
-                                  "font-medium truncate",
+                                  "text-sm font-medium line-clamp-2 break-words",
                                   organizing && "cursor-pointer hover:bg-muted/50 rounded px-2 py-1 transition-colors"
                                 )}
                                 onClick={(e) => {
@@ -1599,10 +1599,10 @@ export default function LocationPage() {
                                 <Trash2 className="w-4 h-4" />
                               </Button>
                             )}
-                            <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                            <ChevronRight className="w-4 h-4 text-muted-foreground/70" />
                           </div>
-                        </CardContent>
-                        </Card>
+                        </div>
+                        </div>
                       );
                     })}
               </div>
@@ -1843,8 +1843,8 @@ export default function LocationPage() {
             }
 
             return (
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">
+              <div className="space-y-1.5">
+                <p className="px-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   {selectMode 
                     ? `Tap items to select (${selectedIds.size} selected)` 
                     : selectedTags.size > 0 
@@ -1852,7 +1852,7 @@ export default function LocationPage() {
                       : `${items?.length || 0} items${groupEntries.length > 0 ? `, ${groupEntries.length} groups` : ""}`}
                 </p>
                 <div 
-                  className="grid grid-cols-1 gap-1 lg:grid-cols-2 items-start min-h-[100px]"
+                  className="rounded-xl bg-card divide-y divide-border/60 min-h-[44px]"
                   onDragOver={(e) => {
                     // Allow drop on blank space when dragging items/groups/sections
                     if ((dragSourceItem || draggedItem || dragSourceGroup || dragSourceSection) && organizing && !sortAlphabetically) {
@@ -1954,7 +1954,7 @@ export default function LocationPage() {
                         } else if (entry.type === 'group') {
                           const { groupName, groupData } = entry;
                           return (
-                            <div key={`group-${groupName}`} className="rounded-lg border border-dashed border-muted-foreground/30 p-1">
+                            <div key={`group-${groupName}`} className="px-1 py-1">
                               <GroupedItemRow
                                 groupName={groupName}
                                 groupId={groupData.groupId}
@@ -1990,10 +1990,10 @@ export default function LocationPage() {
                         } else {
                           const { item } = entry;
                           return (
-                            <Card 
+                            <div 
                               key={item.id} 
                               className={cn(
-                                "hover-elevate overflow-hidden",
+                                "px-1 py-0.5",
                                 dragTargetItem?.id === item.id && "ring-2 ring-primary",
                                 dragSourceGroup && "ring-1 ring-dashed ring-muted-foreground/30",
                                 dropTargetGroup === "__ungrouped__" && "ring-2 ring-primary bg-primary/10"
@@ -2073,7 +2073,6 @@ export default function LocationPage() {
                                 }
                               }}
                             >
-                              <CardContent className="p-1">
                                 <ItemRow
                                   item={item}
                                   selectable={selectMode}
@@ -2100,8 +2099,7 @@ export default function LocationPage() {
                                   hideDragHandle={sortAlphabetically}
                                   hideProjectStatus={isProjectsLocation}
                                 />
-                              </CardContent>
-                            </Card>
+                            </div>
                           );
                         }
                       })}
@@ -2156,11 +2154,9 @@ export default function LocationPage() {
           {/* Empty States */}
           {!isLoading && !folderId && (!folders || folders.length === 0) && (
             <Card>
-              <CardContent className="p-8 text-center">
-                <div className="w-16 h-16 rounded-full bg-muted mx-auto flex items-center justify-center mb-4">
-                  <Folder className="w-8 h-8 text-muted-foreground" />
-                </div>
-                <h3 className="font-medium text-lg">No folders yet</h3>
+              <CardContent className="px-4 py-6 text-center">
+                <Folder className="w-4 h-4 text-muted-foreground mx-auto mb-2" />
+                <h3 className="font-medium text-sm">No folders yet</h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   This location doesn't have any folders
                 </p>
@@ -2170,11 +2166,9 @@ export default function LocationPage() {
 
           {folderId && !isLoading && (!items || items.length === 0) && (!folders || folders.length === 0) && (!folderGroups || folderGroups.length === 0) && reservedItems.length === 0 && (
             <Card>
-              <CardContent className="p-8 text-center">
-                <div className="w-16 h-16 rounded-full bg-muted mx-auto flex items-center justify-center mb-4">
-                  <Package className="w-8 h-8 text-muted-foreground" />
-                </div>
-                <h3 className="font-medium text-lg">No items yet</h3>
+              <CardContent className="px-4 py-6 text-center">
+                <Package className="w-4 h-4 text-muted-foreground mx-auto mb-2" />
+                <h3 className="font-medium text-sm">No items yet</h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   {canEdit ? "Use the + button to add an item" : "Nothing has been added to this folder yet"}
                 </p>
@@ -2183,7 +2177,7 @@ export default function LocationPage() {
           )}
 
           {!isLoading && reservedItems.length > 0 && (
-            <section className="space-y-3 border-t border-border/70 pt-5" aria-labelledby="reserved-project-items-heading">
+            <section className="space-y-2 pt-2" aria-labelledby="reserved-project-items-heading">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h2 id="reserved-project-items-heading" className="text-base font-semibold">Reserved for projects</h2>
@@ -2191,7 +2185,7 @@ export default function LocationPage() {
                 </div>
                 <Badge variant="secondary">{reservedItems.length}</Badge>
               </div>
-              <div className="space-y-1.5">
+              <div className="rounded-xl bg-card divide-y divide-border/60 px-1 py-0.5">
                 {reservedItems.map((item) => (
                   <ReservedItemRow key={item.id} item={item} />
                 ))}

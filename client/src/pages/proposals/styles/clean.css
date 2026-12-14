@@ -1,0 +1,396 @@
+/*
+ * Clean, compact look for Proposals' internal screens (D-47, Ben Dec 14): the same screens, flows and features,
+ * with less wasted space, small controls, one-row filter bars, lighter sections and quiet status text.
+ * Loaded last. Everything is scoped to .fl-in-shell, so the client-facing proposal document, the client portal
+ * and /pay (outside the shell) are not changed.
+ */
+
+/* ---------- Page rhythm ---------- */
+.fl-root.fl-in-shell .stack-l {
+  gap: 16px;
+}
+.fl-root.fl-in-shell .page-head {
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+.fl-root.fl-in-shell .stack-l > .page-head {
+  margin-bottom: 0;
+}
+.fl-root.fl-in-shell .page-head h1 {
+  font-size: 1.375rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.fl-root.fl-in-shell .page-head .page-sub {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.fl-root.fl-in-shell .page-head > .row {
+  gap: 6px;
+}
+
+/* ---------- Buttons: small (14px labels, 32px; 34px on touch) ---------- */
+.fl-root.fl-in-shell .btn {
+  min-height: 32px;
+  padding: 0 12px;
+  gap: 6px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.fl-root.fl-in-shell .btn svg {
+  width: 15px;
+  height: 15px;
+}
+.fl-root.fl-in-shell .btn-s {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.fl-root.fl-in-shell .btn-s svg {
+  width: 14px;
+  height: 14px;
+}
+.fl-root.fl-in-shell .btn-icon {
+  width: 32px;
+  padding: 0;
+}
+
+/* ---------- Inputs: filled search fields, quiet selects ---------- */
+.fl-root.fl-in-shell .input,
+.fl-root.fl-in-shell .select {
+  min-height: 34px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-color: var(--fl-line);
+  border-radius: 10px;
+}
+.fl-root.fl-in-shell .input-s {
+  min-height: 30px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.fl-root.fl-in-shell .input-affix > .input {
+  background: var(--fl-surface-sunk);
+  border-color: transparent;
+}
+.fl-root.fl-in-shell .input-affix > .input:focus {
+  background: var(--fl-surface);
+  border-color: var(--fl-primary);
+}
+
+/* ---------- Segmented bar: one row, scrolls sideways when narrow, small counts ---------- */
+.fl-root.fl-in-shell .seg {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border: 0;
+  border-radius: 10px;
+  padding: 2px;
+  gap: 0;
+}
+.fl-root.fl-in-shell .seg::-webkit-scrollbar {
+  display: none;
+}
+.fl-root.fl-in-shell .seg button {
+  flex: 1 0 auto;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--fl-ink-2);
+}
+.fl-root.fl-in-shell .seg button[aria-pressed='true'] {
+  font-weight: 600;
+  color: var(--fl-ink);
+}
+.dark .fl-root.fl-in-shell .seg button[aria-pressed='true'] {
+  background: hsl(var(--foreground) / 0.14);
+}
+.fl-root.fl-in-shell .seg .seg-count {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fl-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.fl-root.fl-in-shell .seg svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ---------- Sections: lighter boxes ---------- */
+.fl-root.fl-in-shell .card {
+  border-radius: 12px;
+  box-shadow: none;
+}
+.fl-root.fl-in-shell .card-head {
+  padding: 10px 16px;
+}
+.fl-root.fl-in-shell .card-head h2,
+.fl-root.fl-in-shell .card-head h3 {
+  font-size: 15px;
+}
+.fl-root.fl-in-shell .card-body,
+.fl-root.fl-in-shell .card-pad {
+  padding: 16px;
+}
+.fl-root.fl-in-shell .card-foot {
+  padding: 10px 16px;
+}
+.fl-root.fl-in-shell .banner {
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.fl-root.fl-in-shell .banner svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- Status badges: small and quiet ---------- */
+.fl-root.fl-in-shell .badge {
+  height: 20px;
+  padding: 0 7px;
+  gap: 4px;
+  border-color: transparent;
+  font-size: 12px;
+  font-weight: 600;
+}
+.fl-root.fl-in-shell .badge::before {
+  width: 5px;
+  height: 5px;
+}
+
+/* ---------- Tabs ---------- */
+.fl-root.fl-in-shell .tab {
+  padding: 8px 12px;
+}
+
+/* ---------- Overview ---------- */
+.fl-root.fl-in-shell .stat {
+  padding: 12px 14px;
+  gap: 2px;
+}
+.fl-root.fl-in-shell .stat-value {
+  font-size: 1.25rem;
+}
+.fl-root.fl-in-shell .action-card {
+  padding: 10px 12px;
+  gap: 10px;
+}
+.fl-root.fl-in-shell .action-card > svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- Opportunities board ---------- */
+.fl-root.fl-in-shell .board-col-head {
+  padding: 10px 12px 6px;
+}
+.fl-root.fl-in-shell .opp-card {
+  gap: 4px;
+  padding: 8px 10px;
+}
+
+/* ---------- Proposal editor header ---------- */
+.fl-root.fl-in-shell .qe-title {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  margin: 4px 0 2px;
+}
+.fl-root.fl-in-shell .qe-head {
+  gap: 8px 16px;
+}
+.fl-root.fl-in-shell .qe-head-actions {
+  gap: 6px;
+}
+
+/* ---------- Touch screens: 34px controls (the ProTech OS touch minimum), 32px segments ---------- */
+@media (pointer: coarse) {
+  .fl-root.fl-in-shell .btn,
+  .fl-root.fl-in-shell .btn-s,
+  .fl-root.fl-in-shell .btn-icon,
+  .fl-root.fl-in-shell .btn-icon.btn-s,
+  .fl-root.fl-in-shell .tab {
+    min-height: 34px;
+  }
+  .fl-root.fl-in-shell .btn-icon,
+  .fl-root.fl-in-shell .btn-icon.btn-s {
+    width: 34px;
+  }
+  .fl-root.fl-in-shell .seg button {
+    min-height: 32px;
+  }
+  /* A table's row link reads as a plain line but keeps a 32px tap target (padding the line does not take up). */
+  .fl-root.fl-in-shell .table a.rowlink,
+  .fl-root.fl-in-shell .table td > a:first-child {
+    min-height: 0;
+    padding-block: 6px;
+    margin-block: -6px;
+  }
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 767px) {
+  .fl-root.fl-in-shell .stack-l {
+    gap: 12px;
+  }
+  .fl-root.fl-in-shell .seg button {
+    padding: 0 8px;
+  }
+  .fl-root.fl-in-shell .card-head {
+    padding: 10px 14px;
+  }
+  .fl-root.fl-in-shell .card-body,
+  .fl-root.fl-in-shell .card-pad {
+    padding: 14px;
+  }
+  .fl-root.fl-in-shell .input,
+  .fl-root.fl-in-shell .select {
+    min-height: 36px;
+  }
+
+  .fl-root.fl-in-shell .qe {
+    gap: 12px;
+  }
+  .fl-root.fl-in-shell .qe-title {
+    font-size: 1.25rem;
+  }
+
+  /* Filter bar and tools (Proposals, Opportunities, Projects): the bar takes its own full-width row. */
+  .fl-root.fl-in-shell .dir-controls {
+    gap: 8px;
+  }
+  .fl-root.fl-in-shell .dir-controls > .seg-bar,
+  .fl-root.fl-in-shell .dir-controls > .dir-filter {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+  }
+  .fl-root.fl-in-shell .dir-filter > .seg-bar {
+    width: 100%;
+  }
+  .fl-root.fl-in-shell .dir-controls > .dir-search,
+  .fl-root.fl-in-shell .dir-tools {
+    width: 100%;
+    min-width: 0 !important;
+  }
+  .fl-root.fl-in-shell .dir-tools {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+  .fl-root.fl-in-shell .dir-tools > .dir-search {
+    order: -1;
+    flex: 1 1 200px;
+    min-width: 0 !important;
+  }
+  /* Proposals: search on its own row; "Older versions too" and the sort under it, quiet and small. */
+  .fl-root.fl-in-shell .dir-tools > .dir-versions {
+    flex: 1 1 auto;
+    color: var(--fl-ink-2);
+  }
+  .fl-root.fl-in-shell .dir-tools > .dir-search:has(+ .dir-sort) {
+    flex-basis: 100%;
+  }
+  .fl-root.fl-in-shell .dir-sort {
+    min-height: 32px;
+    margin-left: auto;
+    padding: 0 22px 0 6px;
+    border-color: transparent;
+    background-color: transparent;
+    color: var(--fl-ink-2);
+    text-align: right;
+  }
+
+  /* Phone rows (tables as cards): tighter, the name in full (up to two lines), quiet status text. */
+  .fl-root.fl-in-shell table[data-phone-cards][data-phone-cards] > tbody > tr {
+    padding: 10px 14px;
+    row-gap: 1px;
+    column-gap: 10px;
+  }
+  .fl-root.fl-in-shell table[data-phone-cards] td .truncate {
+    max-width: none !important;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .fl-root.fl-in-shell table[data-phone-cards] .rowlink {
+    font-size: 14px;
+  }
+  .fl-root.fl-in-shell table[data-phone-cards] .rowlink .muted {
+    font-weight: 500;
+  }
+  .fl-root.fl-in-shell .dir-table .dir-title {
+    font-size: 14px;
+    line-height: 1.3;
+    color: var(--fl-ink);
+  }
+  .fl-root.fl-in-shell .dir-table .dir-client {
+    font-size: 13px;
+    color: var(--fl-ink-3);
+  }
+  .fl-root.fl-in-shell table[data-phone-cards] td .money {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  /* An empty cell's "—" placeholder takes a line on a phone card and says nothing there. */
+  .fl-root.fl-in-shell table[data-phone-cards] td:has(> .dash:only-child),
+  .fl-root.fl-in-shell table[data-phone-cards] td:has(> .stack > .dash:only-child) {
+    display: none;
+  }
+  .fl-root.fl-in-shell table[data-phone-cards] .badge {
+    height: auto;
+    padding: 0;
+    background: none;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .fl-root.fl-in-shell table[data-phone-cards] .badge:not([class*='badge-']) {
+    color: var(--fl-ink-3);
+  }
+
+  /* Overview: the four figures two by two. */
+  .fl-root.fl-in-shell .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .fl-root.fl-in-shell .next-actions,
+  .fl-root.fl-in-shell .overview-grid {
+    gap: 8px;
+  }
+  .fl-root.fl-in-shell .stat {
+    padding: 10px 12px;
+  }
+  .fl-root.fl-in-shell .stat-value {
+    font-size: 1.125rem;
+  }
+
+  /* Opportunities: smaller stage chips; the picked stage's list without a heavy column box. */
+  .fl-root.fl-in-shell .board-pick {
+    gap: 6px;
+  }
+  .fl-root.fl-in-shell .board-pick-chip {
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  .fl-root.fl-in-shell .board-col {
+    background: none;
+    border: 0;
+  }
+  .fl-root.fl-in-shell .board-col-head {
+    padding: 0 2px 6px;
+  }
+  .fl-root.fl-in-shell .board-cards {
+    padding: 0;
+  }
+  .fl-root.fl-in-shell .opp-move .select {
+    min-height: 34px;
+  }
+}

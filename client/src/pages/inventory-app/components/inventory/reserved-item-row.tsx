@@ -2,6 +2,7 @@ import * as React from "react";
 import { Link } from "wouter";
 import { Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { toneClasses } from "@/components/ds";
 import { cn } from "@/pages/inventory-app/lib/utils";
 
 export type ReservedItemDisplay = {
@@ -32,16 +33,16 @@ export function ReservedItemRow({ item, className, compact = false }: ReservedIt
   return (
     <div
       className={cn(
-        "flex min-w-0 items-center gap-2 rounded-md border border-amber-500/25 bg-amber-500/[0.045] px-3",
-        compact ? "min-h-9 py-1.5" : "min-h-12 py-2",
+        "flex min-w-0 items-center gap-2 rounded-lg px-3",
+        compact ? "min-h-9 py-1.5" : "min-h-11 py-1.5",
         className
       )}
       data-testid={`row-reserved-item-${item.id}`}
     >
-      <Star className="h-4 w-4 shrink-0 fill-amber-500/15 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+      <Star className="h-3.5 w-3.5 shrink-0 fill-amber-500/15 text-amber-600 dark:text-amber-400" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="truncate text-sm font-medium">{item.name}</span>
+          <span className="line-clamp-2 break-words text-sm font-medium">{item.name}</span>
           {item.reservedLink ? (
             <Link
               href={item.reservedLink}
@@ -49,12 +50,12 @@ export function ReservedItemRow({ item, className, compact = false }: ReservedIt
               data-interactive="true"
               onClick={(event) => event.stopPropagation()}
             >
-              <Badge variant="outline" className="max-w-full gap-1 border-amber-600/40 bg-amber-500/10 text-amber-800 hover:bg-amber-500/20 dark:text-amber-200">
+              <Badge variant="outline" className={`max-w-full gap-1 rounded-md border-0 px-2 py-0 text-xs font-medium shadow-none ${toneClasses.warn}`}>
                 <span className="truncate">Reserved for {projectName}</span>
               </Badge>
             </Link>
           ) : (
-            <Badge variant="outline" className="max-w-full gap-1 border-amber-600/40 bg-amber-500/10 text-amber-800 dark:text-amber-200">
+            <Badge variant="outline" className={`max-w-full gap-1 rounded-md border-0 px-2 py-0 text-xs font-medium shadow-none ${toneClasses.warn}`}>
               <span className="truncate">Reserved for {projectName}</span>
             </Badge>
           )}
@@ -76,7 +77,7 @@ export function ReservedItemRow({ item, className, compact = false }: ReservedIt
           ) : null}
         </div>
       </div>
-      <span className="shrink-0 rounded bg-secondary px-2 py-0.5 text-sm font-medium tabular-nums text-secondary-foreground" aria-label={`Quantity ${quantity ?? 0}`}>
+      <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-sm font-semibold tabular-nums text-foreground" aria-label={`Quantity ${quantity ?? 0}`}>
         {quantity ?? 0}
       </span>
     </div>

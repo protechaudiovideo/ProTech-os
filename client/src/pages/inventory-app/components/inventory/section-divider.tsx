@@ -136,7 +136,7 @@ export function SectionDivider({
     <>
       <div
         className={cn(
-          "col-span-full flex items-center gap-3 min-h-[44px] px-2 transition-all",
+          "col-span-full flex items-center gap-2 min-h-[36px] px-3 pt-3 pb-1 bg-background transition-all",
           (isDragTarget || isItemDropTarget) && "bg-primary/10 ring-2 ring-primary rounded-md"
         )}
         data-testid={`section-divider-${section.id}`}
@@ -178,8 +178,7 @@ export function SectionDivider({
           </div>
         </motion.div>
 
-        <div className="flex-1 flex items-center gap-3">
-          <div className="flex-1 h-px bg-border" />
+        <div className="flex-1 flex items-center gap-3 min-w-0">
           
           {isEditing ? (
             <div className="flex items-center gap-2">
@@ -214,7 +213,7 @@ export function SectionDivider({
           ) : (
             <span
               className={cn(
-                "text-sm font-medium text-muted-foreground uppercase tracking-wider px-3",
+                "text-xs font-medium text-muted-foreground uppercase tracking-wide break-words",
                 canEdit && "cursor-pointer hover:text-foreground"
               )}
               onClick={() => {
@@ -227,8 +226,6 @@ export function SectionDivider({
               {section.name}
             </span>
           )}
-          
-          <div className="flex-1 h-px bg-border" />
         </div>
 
         <motion.div
@@ -248,7 +245,7 @@ export function SectionDivider({
                 className="h-7 w-7 min-h-0 p-0"
                 data-testid={`button-section-menu-${section.id}`}
               >
-                <MoreVertical className="w-4 h-4" />
+                <MoreVertical className="w-4 h-4 text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

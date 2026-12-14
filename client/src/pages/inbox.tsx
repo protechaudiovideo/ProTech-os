@@ -5,8 +5,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ExternalLink, HelpCircle, Send, X } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ds';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -59,22 +58,21 @@ export function InboxPage({ settled = false }: { settled?: boolean }) {
         <PageHeader
           title="Inbox"
           description={settled ? 'Decisions already made. They never come back.' : 'Decisions and approvals waiting for you, grouped by client.'}
-          actions={!settled && data ? <Badge variant="secondary" data-testid="text-inbox-open-count">{data.open} waiting</Badge> : null}
+          className="mb-4"
+          actions={!settled && data ? <StatusBadge tone={data.open ? 'warn' : 'neutral'} testId="text-inbox-open-count">{data.open} waiting</StatusBadge> : null}
         />
         {isLoading ? (
-          <div className="space-y-3">{[0, 1].map((i) => <Skeleton key={i} className="h-28" />)}</div>
+          <div className="space-y-3">{[0, 1].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
         ) : !data?.items.length ? (
-          <Card>
-            <CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-inbox-empty">
-              {settled ? 'Nothing answered yet.' : 'Nothing is waiting for you. New questions and approvals show up here.'}
-            </CardContent>
-          </Card>
+          <p className="rounded-xl border border-line bg-surface px-4 py-6 text-center text-small text-ink-muted" data-testid="text-inbox-empty">
+            {settled ? 'Nothing answered yet.' : 'Nothing is waiting for you. New questions and approvals show up here.'}
+          </p>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-5">
             {data.groups.map((g) => (
               <section key={g.group} aria-label={g.group}>
-                <h2 className="mb-2 font-heading text-sm font-semibold text-muted-foreground" data-testid={`text-inbox-group-${g.group}`}>{g.group}</h2>
-                <div className="space-y-3">
+                <h2 className="px-1 pb-1.5 text-small font-semibold text-ink-muted" data-testid={`text-inbox-group-${g.group}`}>{g.group}</h2>
+                <div data-glass-off="" className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
                   {g.items.map((item) => <InboxCard key={item.id} item={item} canAnswer={canAnswer && !settled} focused={item.id === focus} />)}
                 </div>
               </section>
@@ -109,26 +107,25 @@ function InboxCard({ item, canAnswer, focused }: { item: InboxItemView; canAnswe
   const open = item.status === 'open';
 
   return (
-    <Card className={cn('overflow-hidden', approval && open && 'border-l-4 border-l-amber-500', focused && 'ring-2 ring-primary')} data-testid={`inbox-item-${item.id}`}>
-      <CardContent className="space-y-3 p-4">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <Badge variant={approval ? 'default' : 'secondary'}>{item.typeLabel}</Badge>
-          {item.job && <Link href={`/projects/${item.job.id}`} className="font-medium text-foreground underline-offset-2 hover:underline">{item.job.name}</Link>}
+    <div className={cn('space-y-2.5 px-4 py-3', focused && 'bg-brand-soft/40')} data-testid={`inbox-item-${item.id}`}>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-4 text-ink-muted">
+          <StatusBadge tone={approval && open ? 'warn' : 'neutral'} dot={false}>{item.typeLabel}</StatusBadge>
+          {item.job && <Link href={`/projects/${item.job.id}`} className="inline-flex min-h-8 items-center font-medium text-ink underline-offset-2 hover:underline">{item.job.name}</Link>}
           <span>{item.createdBy ? `From ${item.createdBy}` : null}{item.createdBy ? ' · ' : ''}{ago(item.createdAt)}</span>
-          {!open && <Badge variant="outline" data-testid={`status-inbox-${item.id}`}>{item.statusLabel}</Badge>}
+          {!open && <StatusBadge tone={item.status === 'answered' || item.statusLabel === 'Approved' ? 'ok' : 'neutral'} dot={false} testId={`status-inbox-${item.id}`}>{item.statusLabel}</StatusBadge>}
         </div>
         <div>
-          <p className="font-medium leading-snug" data-testid={`text-inbox-title-${item.id}`}>{item.title}</p>
+          <p className="break-words text-[15px] font-semibold leading-[21px] text-ink" data-testid={`text-inbox-title-${item.id}`}>{item.title}</p>
           {item.body && (
             <>
-              <p className={cn('mt-1 whitespace-pre-line text-sm text-muted-foreground', long && !more && 'line-clamp-4')}>{item.body}</p>
-              {long && <button className="mt-1 text-xs font-medium text-primary" onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button>}
+              <p className={cn('mt-0.5 whitespace-pre-line text-small text-ink-muted', long && !more && 'line-clamp-4')}>{item.body}</p>
+              {long && <button className="inline-flex min-h-8 items-center text-[12px] font-medium text-brand" onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button>}
             </>
           )}
           {item.evidenceUrl && (
             /^https:\/\//i.test(item.evidenceUrl)
-              ? <a href={item.evidenceUrl} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary" data-testid={`link-inbox-why-${item.id}`}><HelpCircle className="size-3.5" /> Why? <ExternalLink className="size-3" /></a>
-              : <Link href={item.evidenceUrl} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary" data-testid={`link-inbox-why-${item.id}`}><HelpCircle className="size-3.5" /> Why?</Link>
+              ? <a href={item.evidenceUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 text-[12px] font-medium text-brand" data-testid={`link-inbox-why-${item.id}`}><HelpCircle className="size-3.5" /> Why? <ExternalLink className="size-3" /></a>
+              : <Link href={item.evidenceUrl} className="inline-flex min-h-8 items-center gap-1 text-[12px] font-medium text-brand" data-testid={`link-inbox-why-${item.id}`}><HelpCircle className="size-3.5" /> Why?</Link>
           )}
         </div>
 
@@ -158,7 +155,7 @@ function InboxCard({ item, canAnswer, focused }: { item: InboxItemView; canAnswe
               {item.options.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {item.options.map((o, i) => (
-                    <Button key={o} size="sm" variant={i === 0 ? 'default' : 'outline'} className="h-auto min-h-9 whitespace-normal text-left" onClick={() => answer.mutate({ answer: o })} disabled={answer.isPending} data-testid={`button-answer-${item.id}-${i}`}>
+                    <Button key={o} size="sm" variant={i === 0 ? 'default' : 'outline'} className="h-auto whitespace-normal text-left" onClick={() => answer.mutate({ answer: o })} disabled={answer.isPending} data-testid={`button-answer-${item.id}-${i}`}>
                       {o}
                     </Button>
                   ))}
@@ -171,7 +168,6 @@ function InboxCard({ item, canAnswer, focused }: { item: InboxItemView; canAnswe
             </div>
           )
         ) : null}
-      </CardContent>
-    </Card>
+    </div>
   );
 }

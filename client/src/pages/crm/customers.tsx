@@ -4,10 +4,9 @@ import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { lazy, Suspense, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, ClipboardList, Copy, Home, Link2, Mail, MapPin, Phone, Plus, Search, Trash2, UserRound } from 'lucide-react';
+import { Building2, ChevronRight, ClipboardList, Copy, Home, Link2, Mail, MapPin, Phone, Plus, Search, Trash2, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from './light-card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -15,6 +14,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
+import { StatusBadge } from '@/components/ds';
+import { actionRow, FilterSwitch, filterBar, Group, GroupNote } from '../grouped';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError, del, get, patch, post } from '@/lib/api';
 import { NotFoundPage, PageHeader } from '../main';
@@ -57,34 +58,22 @@ export function CustomersPage() {
       <PageHeader
         title="Customers"
         description="Everyone ProTech works for, with their addresses, contacts, projects and history."
-        actions={canEdit(level) ? <Button onClick={() => setAdding(true)} data-testid="button-new-customer"><Plus /> New customer</Button> : null}
+        actions={canEdit(level) ? <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-customer"><Plus /> New customer</Button> : null}
       />
-      <div className="mb-4 flex flex-wrap gap-2">
-        <div className="relative min-w-56 flex-1">
+      <div className="mb-4 space-y-2">
+        <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Name, email, phone, address or number" className="pl-8" aria-label="Search customers" data-testid="input-customer-search" />
         </div>
-        <Select value={kind} onValueChange={(v) => { setKind(v as typeof kind); setPage(1); }}>
-          <SelectTrigger className="w-40" aria-label="Type"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All types</SelectItem>
-            <SelectItem value="residential">Residential</SelectItem>
-            <SelectItem value="commercial">Commercial</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={active} onValueChange={(v) => { setActive(v as typeof active); setPage(1); }}>
-          <SelectTrigger className="w-36" aria-label="Status"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="active">Active</SelectItem>
-            <SelectItem value="inactive">Inactive</SelectItem>
-            <SelectItem value="all">All</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className={filterBar}>
+          <FilterSwitch label="Type" value={kind} onChange={(v) => { setKind(v); setPage(1); }} options={[{ value: 'all', label: 'All types' }, { value: 'residential', label: 'Residential' }, { value: 'commercial', label: 'Commercial' }]} />
+          <FilterSwitch label="Status" value={active} onChange={(v) => { setActive(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }]} />
+        </div>
       </div>
       <Card>
         <CardContent className="p-0">
           <Table>
-            <TableHeader>
+            <TableHeader className="max-sm:hidden">
               <TableRow>
                 <TableHead>Customer</TableHead>
                 <TableHead className="hidden md:table-cell">Contact</TableHead>
@@ -102,7 +91,7 @@ export function CustomersPage() {
                       {c.kind === 'commercial' ? <Building2 className="size-3" /> : <Home className="size-3" />}
                       <span>{c.kind === 'commercial' ? 'Commercial' : 'Residential'}</span>
                       {c.number && <span>· {c.number}</span>}
-                      {!c.isActive && <Badge variant="secondary">Inactive</Badge>}
+                      {!c.isActive && <StatusBadge dot={false}>Inactive</StatusBadge>}
                       <DToolsTag show={c.source === 'dtools'} />
                     </div>
                   </TableCell>
@@ -261,122 +250,106 @@ export function CustomerDetailPage({ id }: { id: string }) {
     <CrmNav top />
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        className="mb-3"
         title={c.displayName}
         description={[c.kind === 'commercial' ? 'Commercial' : 'Residential', c.number, c.isActive ? null : 'Inactive in D-Tools'].filter(Boolean).join(' · ')}
-        actions={
-          <div className="flex flex-wrap gap-2" data-testid="customer-quick-actions">
-            {intakeEdit && <Button variant="outline" onClick={startIntake} data-testid="button-customer-start-intake"><ClipboardList /> Start intake</Button>}
-            <QuickActions customerId={id} customerName={c.displayName} />
-            {canEdit(level) && <Button variant="outline" onClick={() => setNewLead(true)} data-testid="button-customer-new-lead"><Plus /> Lead</Button>}
-            {canEdit(level) && <Button variant="outline" onClick={() => (fromDtools ? setNotesOpen(true) : setEditing(true))} data-testid="button-edit-customer">{fromDtools ? 'Edit notes' : 'Edit'}</Button>}
-          </div>
-        }
       />
+      <div className={actionRow} data-glass-off="" data-testid="customer-quick-actions">
+        {intakeEdit && <Button variant="outline" onClick={startIntake} data-testid="button-customer-start-intake"><ClipboardList /> Start intake</Button>}
+        <QuickActions customerId={id} customerName={c.displayName} />
+        {canEdit(level) && <Button variant="outline" onClick={() => setNewLead(true)} data-testid="button-customer-new-lead"><Plus /> Lead</Button>}
+        {canEdit(level) && <Button variant="outline" onClick={() => (fromDtools ? setNotesOpen(true) : setEditing(true))} data-testid="button-edit-customer">{fromDtools ? 'Edit notes' : 'Edit'}</Button>}
+      </div>
       <HiddenNotice customer={c} onRestored={refresh} />
       {fromDtools && (
-        <p className="mb-4 flex items-center gap-2 text-xs text-muted-foreground"><DToolsTag show /> Name, contact details, addresses and projects come from D-Tools{c.dtoolsSyncedAt ? ` (last checked ${dateTime(c.dtoolsSyncedAt)})` : ''}. Change them in D-Tools; notes can be added here.</p>
+        <p className="mb-3 flex items-start gap-2 text-[12px] leading-4 text-ink-muted"><DToolsTag show /> <span>Name, contact details, addresses and projects come from D-Tools{c.dtoolsSyncedAt ? ` (last checked ${dateTime(c.dtoolsSyncedAt)})` : ''}. Change them in D-Tools; notes can be added here.</span></p>
       )}
       <HubNav tabs={hubTabs(user?.access as Record<string, string> | undefined, hub?.tabs && { ...hub.tabs, photos: photoCount?.count ?? null })} tab={tab} onTab={setTab} />
       {tab === 'overview' && (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <div className="space-y-4 lg:col-span-2">
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                  <CardTitle className="text-base">Leads</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {data.leads.length === 0 && <p className="text-sm text-muted-foreground">No leads.</p>}
-                  {data.leads.map((l) => {
-                    const next = l.followUps?.find((f) => !f.doneAt);
-                    return (
-                      <button key={l.id} onClick={() => setLead(l)} className="hover-elevate flex w-full flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-left" data-testid={`lead-${l.id}`}>
-                        <span>
-                          <span className="font-medium">{l.title}</span>
-                          <span className="block text-xs text-muted-foreground">{stageLabel(l.stage)}{l.ownerName ? ` · ${l.ownerName}` : ''}{next ? ` · follow up ${day(next.dueOn)}` : ''}</span>
-                        </span>
-                        <span className="flex items-center gap-2 text-sm">
-                          {l.estimatedValueCents != null && money(l.estimatedValueCents)}
-                          {l.status !== 'open' && <Badge variant={l.status === 'won' ? 'default' : 'secondary'}>{l.status === 'won' ? 'Won' : 'Lost'}</Badge>}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                  <CardTitle className="text-base">Jobs</CardTitle>
-                  {data.projects.length > 0 && <Button variant="ghost" size="sm" onClick={() => setTab('jobs')} data-testid="button-see-jobs">Stages and counts</Button>}
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {data.projects.length === 0 && <p className="text-sm text-muted-foreground">No jobs.</p>}
-                  {data.projects.map((p) => (
-                    <Link key={p.id} href={`/projects/${p.id}`} className="hover-elevate flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2" data-testid={`project-${p.id}`}>
-                      <span>
-                        <span className="font-medium">{p.number ? `${p.number} · ` : ''}{p.name}</span>
-                        <span className="block text-xs text-muted-foreground">{[p.dtoolsStage, p.projectManager].filter(Boolean).join(' · ') || '—'}</span>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+            <div className="space-y-5 lg:col-span-2">
+              <Group title="Leads">
+                {data.leads.length === 0 && <GroupNote>No leads.</GroupNote>}
+                {data.leads.map((l) => {
+                  const next = l.followUps?.find((f) => !f.doneAt);
+                  return (
+                    <button key={l.id} onClick={() => setLead(l)} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-surface-sunk/60 active:bg-surface-sunk" data-testid={`lead-${l.id}`}>
+                      <span className="min-w-0">
+                        <span className="block break-words text-[15px] font-medium leading-[22px]">{l.title}</span>
+                        <span className="block text-small text-ink-muted">{stageLabel(l.stage)}{l.ownerName ? ` · ${l.ownerName}` : ''}{next ? ` · follow up ${day(next.dueOn)}` : ''}</span>
                       </span>
-                      <span className="flex items-center gap-2 text-sm">{p.priceCents != null && money(p.priceCents)} <ProjectStatus status={p.status} /></span>
-                    </Link>
-                  ))}
-                </CardContent>
-              </Card>
+                      <span className="flex shrink-0 items-center gap-2 text-small tabular-nums">
+                        {l.estimatedValueCents != null && money(l.estimatedValueCents)}
+                        {l.status !== 'open' && <StatusBadge tone={l.status === 'won' ? 'ok' : 'neutral'} dot={false}>{l.status === 'won' ? 'Won' : 'Lost'}</StatusBadge>}
+                        <ChevronRight className="size-4 text-ink-muted/70" />
+                      </span>
+                    </button>
+                  );
+                })}
+              </Group>
+              <Group
+                title="Jobs"
+                aside={data.projects.length > 0 && <Button variant="ghost" size="sm" className="-mr-2 text-brand" onClick={() => setTab('jobs')} data-testid="button-see-jobs">Stages and counts</Button>}
+              >
+                {data.projects.length === 0 && <GroupNote>No jobs.</GroupNote>}
+                {data.projects.map((p) => (
+                  <Link key={p.id} href={`/projects/${p.id}`} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 hover:bg-surface-sunk/60 active:bg-surface-sunk" data-testid={`project-${p.id}`}>
+                    <span className="min-w-0">
+                      <span className="block break-words text-[15px] font-medium leading-[22px]">{p.number ? `${p.number} · ` : ''}{p.name}</span>
+                      <span className="block text-small text-ink-muted">{[p.dtoolsStage, p.projectManager].filter(Boolean).join(' · ') || '—'}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2 text-small tabular-nums">{p.priceCents != null && money(p.priceCents)} <ProjectStatus status={p.status} /><ChevronRight className="size-4 text-ink-muted/70" /></span>
+                  </Link>
+                ))}
+              </Group>
               {finances && <BillingCard customerId={id} />}
             </div>
-            <div className="space-y-4">
-              <Card>
-                <CardHeader className="pb-3"><CardTitle className="text-base">Details</CardTitle></CardHeader>
-                <CardContent className="space-y-2 text-sm">
-                  {c.companyName && c.companyName !== c.displayName && <p className="flex gap-2"><Building2 className="size-4 shrink-0 text-muted-foreground" />{c.companyName}</p>}
-                  {[c.email, c.secondaryEmail].filter(Boolean).map((e) => <p key={e} className="flex gap-2"><Mail className="size-4 shrink-0 text-muted-foreground" /><a className="break-all hover:underline" href={`mailto:${e}`}>{e}</a></p>)}
-                  {[c.phone, c.mobile].filter(Boolean).map((p) => <p key={p} className="flex gap-2"><Phone className="size-4 shrink-0 text-muted-foreground" /><a className="hover:underline" href={`tel:${p}`}>{formatPhone(p)}</a></p>)}
-                  {c.notes && <p className="whitespace-pre-wrap border-t pt-2 text-muted-foreground" data-testid="text-customer-notes">{c.notes}</p>}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                  <CardTitle className="text-base">Addresses</CardTitle>
-                  {canEdit(level) && <Button variant="ghost" size="sm" onClick={() => setAddingProperty(true)} data-testid="button-add-property"><Plus /> Add</Button>}
-                </CardHeader>
-                <CardContent className="space-y-3 text-sm">
-                  {data.properties.length === 0 && <p className="text-muted-foreground">No addresses.</p>}
-                  {data.properties.map((p) => (
-                    <div key={p.id} className="flex gap-2">
-                      <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                      <div className="flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5 font-medium">{p.label ?? 'Address'} {p.isBilling && <Badge variant="outline">Billing</Badge>}</div>
-                        <a className="text-muted-foreground hover:underline touch:inline-flex touch:items-center" target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${encodeURIComponent(fullAddress(p))}`}>{fullAddress(p)}</a>
-                      </div>
-                      {canEdit(level) && !p.dtoolsKey && (
-                        <Button variant="ghost" size="icon" aria-label="Remove address" onClick={() => del(`/api/crm/properties/${p.id}`).then(refresh, fail)}><Trash2 /></Button>
-                      )}
+            <div className="space-y-5">
+              <Group title="Details">
+                {c.companyName && c.companyName !== c.displayName && <p className="flex min-h-11 items-center gap-3 px-4 py-2 text-[15px]"><Building2 className="size-4 shrink-0 text-ink-muted" />{c.companyName}</p>}
+                {[c.email, c.secondaryEmail].filter(Boolean).map((e) => <a key={e} className="flex min-h-11 items-center gap-3 break-all px-4 py-2 text-[15px] text-brand hover:bg-surface-sunk/60" href={`mailto:${e}`}><Mail className="size-4 shrink-0 text-ink-muted" />{e}</a>)}
+                {[c.phone, c.mobile].filter(Boolean).map((p) => <a key={p} className="flex min-h-11 items-center gap-3 px-4 py-2 text-[15px] text-brand hover:bg-surface-sunk/60" href={`tel:${p}`}><Phone className="size-4 shrink-0 text-ink-muted" />{formatPhone(p)}</a>)}
+                {c.notes && <p className="whitespace-pre-wrap px-4 py-2.5 text-small text-ink-muted" data-testid="text-customer-notes">{c.notes}</p>}
+                {!c.companyName && !c.email && !c.secondaryEmail && !c.phone && !c.mobile && !c.notes && <GroupNote>—</GroupNote>}
+              </Group>
+              <Group
+                title="Addresses"
+                aside={canEdit(level) && <Button variant="ghost" size="sm" className="-mr-2 text-brand" onClick={() => setAddingProperty(true)} data-testid="button-add-property"><Plus /> Add</Button>}
+              >
+                {data.properties.length === 0 && <GroupNote>No addresses.</GroupNote>}
+                {data.properties.map((p) => (
+                  <div key={p.id} className="flex items-start gap-3 px-4 py-2.5">
+                    <MapPin className="mt-1 size-4 shrink-0 text-ink-muted" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[15px] font-medium leading-[22px]">{p.label ?? 'Address'} {p.isBilling && <StatusBadge dot={false}>Billing</StatusBadge>}</div>
+                      <a className="inline-flex min-h-8 items-center text-small text-brand hover:underline" target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${encodeURIComponent(fullAddress(p))}`}>{fullAddress(p)}</a>
                     </div>
-                  ))}
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                  <CardTitle className="text-base">Contacts</CardTitle>
-                  {canEdit(level) && <Button variant="ghost" size="sm" onClick={() => setAddingContact(true)} data-testid="button-add-contact"><Plus /> Add</Button>}
-                </CardHeader>
-                <CardContent className="space-y-3 text-sm">
-                  {data.contacts.length === 0 && <p className="text-muted-foreground">No other contacts.</p>}
-                  {data.contacts.map((p) => (
-                    <div key={p.id} className="flex gap-2">
-                      <UserRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                      <div className="flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5 font-medium">{p.name} {p.isPrimary && <Badge variant="outline">Primary</Badge>}</div>
-                        {p.role && <div className="text-muted-foreground">{p.role}</div>}
-                        {p.email && <a className="block break-all text-muted-foreground hover:underline" href={`mailto:${p.email}`}>{p.email}</a>}
-                        {[p.phone, p.mobile].filter(Boolean).map((n) => <a key={n} className="block text-muted-foreground hover:underline" href={`tel:${n}`}>{formatPhone(n)}</a>)}
-                      </div>
-                      {canEdit(level) && !p.dtoolsId && (
-                        <Button variant="ghost" size="icon" aria-label="Remove contact" onClick={() => del(`/api/crm/contacts/${p.id}`).then(refresh, fail)}><Trash2 /></Button>
-                      )}
+                    {canEdit(level) && !p.dtoolsKey && (
+                      <Button variant="ghost" size="icon" className="-mr-2 size-8 text-ink-muted" aria-label="Remove address" onClick={() => del(`/api/crm/properties/${p.id}`).then(refresh, fail)}><Trash2 /></Button>
+                    )}
+                  </div>
+                ))}
+              </Group>
+              <Group
+                title="Contacts"
+                aside={canEdit(level) && <Button variant="ghost" size="sm" className="-mr-2 text-brand" onClick={() => setAddingContact(true)} data-testid="button-add-contact"><Plus /> Add</Button>}
+              >
+                {data.contacts.length === 0 && <GroupNote>No other contacts.</GroupNote>}
+                {data.contacts.map((p) => (
+                  <div key={p.id} className="flex items-start gap-3 px-4 py-2.5">
+                    <UserRound className="mt-1 size-4 shrink-0 text-ink-muted" />
+                    <div className="min-w-0 flex-1 text-small">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[15px] font-medium leading-[22px]">{p.name} {p.isPrimary && <StatusBadge dot={false}>Primary</StatusBadge>}</div>
+                      {p.role && <div className="text-ink-muted">{p.role}</div>}
+                      {p.email && <a className="flex min-h-8 items-center break-all text-brand hover:underline" href={`mailto:${p.email}`}>{p.email}</a>}
+                      {[p.phone, p.mobile].filter(Boolean).map((n) => <a key={n} className="flex min-h-8 items-center text-brand hover:underline" href={`tel:${n}`}>{formatPhone(n)}</a>)}
                     </div>
-                  ))}
-                </CardContent>
-              </Card>
+                    {canEdit(level) && !p.dtoolsId && (
+                      <Button variant="ghost" size="icon" className="-mr-2 size-8 text-ink-muted" aria-label="Remove contact" onClick={() => del(`/api/crm/contacts/${p.id}`).then(refresh, fail)}><Trash2 /></Button>
+                    )}
+                  </div>
+                ))}
+              </Group>
               <CustomerLinkCard customerId={id} />
             </div>
           </div>
@@ -402,10 +375,10 @@ export function CustomerDetailPage({ id }: { id: string }) {
 }
 
 export function ProjectStatus({ status }: { status: string }) {
-  if (status === 'active') return <Badge>Active</Badge>;
-  if (status === 'completed') return <Badge variant="secondary">Completed</Badge>;
-  if (status === 'archived') return <Badge variant="outline">Archived</Badge>;
-  return <Badge variant="outline">{status}</Badge>;
+  if (status === 'active') return <StatusBadge tone="info" dot={false}>Active</StatusBadge>;
+  if (status === 'completed') return <StatusBadge tone="ok" dot={false}>Completed</StatusBadge>;
+  if (status === 'archived') return <StatusBadge dot={false}>Archived</StatusBadge>;
+  return <StatusBadge dot={false}>{status}</StatusBadge>;
 }
 
 function NotesDialog({ open, onOpenChange, customer, onSaved }: { open: boolean; onOpenChange: (v: boolean) => void; customer: Customer; onSaved: () => void }) {

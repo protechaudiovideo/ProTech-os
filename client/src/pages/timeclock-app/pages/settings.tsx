@@ -374,7 +374,7 @@ export default function Settings({ user }: SettingsProps) {
   };
 
   return (
-    <div className="p-4 md:p-6 space-y-6">
+    <div className="px-4 pt-3 md:p-6 space-y-3 md:space-y-4">
       <div>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="text-muted-foreground text-sm mt-1">
@@ -394,8 +394,8 @@ export default function Settings({ user }: SettingsProps) {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
                 <label className="text-sm font-medium" data-testid="label-clockin-time">Clock-In Reminder</label>
                 <Select
                   value={reminderTimes?.clockInReminderTime || "09:00"}
@@ -416,7 +416,7 @@ export default function Settings({ user }: SettingsProps) {
                   One reminder is sent at this time for all technicians
                 </p>
               </div>
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <label className="text-sm font-medium" data-testid="label-clockout-time">Clock-Out Reminder</label>
                 <Select
                   value={reminderTimes?.clockOutReminderTime || "17:00"}
@@ -465,7 +465,7 @@ export default function Settings({ user }: SettingsProps) {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
+            <div className="-my-2 divide-y divide-line">
               {[
                 { key: "notifyClockEvents" as const, label: "Clock In / Clock Out", description: "Notify when technicians clock in or out" },
                 { key: "notifyReminders" as const, label: "Reminders", description: "Daily clock-in/out reminders" },
@@ -473,7 +473,7 @@ export default function Settings({ user }: SettingsProps) {
                 { key: "notifyDriveAlerts" as const, label: "Drive Time Alerts", description: "Alert when drive time exceeds 3 hours in a day" },
                 { key: "notifyCalendarDigest" as const, label: "Calendar Digest", description: "Daily calendar schedule" },
               ].map((item) => (
-                <div key={item.key} className="flex items-center justify-between gap-4" data-testid={`toggle-row-${item.key}`}>
+                <div key={item.key} className="flex items-center justify-between gap-4 py-2" data-testid={`toggle-row-${item.key}`}>
                   <div className="space-y-0.5">
                     <div className="text-sm font-medium">{item.label}</div>
                     <div className="text-xs text-muted-foreground">{item.description}</div>

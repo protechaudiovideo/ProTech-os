@@ -2,6 +2,7 @@ import { CalendarWeekView } from "@/pages/timeclock-app/components/calendar-week
 import { WeekNavigation } from "@/pages/timeclock-app/components/week-navigation";
 import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
 import { getWeekStart } from "@/pages/timeclock-app/lib/utils";
+import { PageHeader } from "@/components/page-chrome";
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/pages/timeclock-app/lib/queryClient";
@@ -69,22 +70,15 @@ export default function Calendar({ user }: CalendarProps) {
   };
 
   return (
-    <div className="p-4 md:p-6 space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight">Calendar</h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            View your schedule and appointments
-          </p>
-        </div>
-        <WeekNavigation
-          currentDate={currentWeekStart}
-          onPreviousWeek={handlePreviousWeek}
-          onNextWeek={handleNextWeek}
-          onToday={handleToday}
-          onDateSelect={handleDateSelect}
-        />
-      </div>
+    <div className="px-4 pt-3 md:p-6 space-y-3 md:space-y-4">
+      <PageHeader className="mb-0" title="Calendar" description="View your schedule and appointments" />
+      <WeekNavigation
+        currentDate={currentWeekStart}
+        onPreviousWeek={handlePreviousWeek}
+        onNextWeek={handleNextWeek}
+        onToday={handleToday}
+        onDateSelect={handleDateSelect}
+      />
 
       {statusLoading ? (
         <Card>
@@ -106,8 +100,8 @@ export default function Calendar({ user }: CalendarProps) {
       ) : (
         <Card className="border-dashed">
           <CardHeader className="text-center pb-4">
-            <div className="mx-auto h-12 w-12 rounded-full bg-muted flex items-center justify-center mb-2">
-              <CalendarIcon className="h-6 w-6 text-muted-foreground" />
+            <div className="mx-auto mb-1 flex h-9 w-9 items-center justify-center rounded-full bg-surface-sunk">
+              <CalendarIcon className="h-4 w-4 text-muted-foreground" />
             </div>
             <CardTitle>Google Calendar is not connected</CardTitle>
             <CardDescription>
@@ -117,8 +111,8 @@ export default function Calendar({ user }: CalendarProps) {
           </CardHeader>
           <CardContent className="flex justify-center pb-6">
             <Link href="/settings">
-              <Button data-testid="button-go-to-settings">
-                <Settings className="h-4 w-4 mr-2" />
+              <Button size="sm" data-testid="button-go-to-settings">
+                <Settings />
                 Go to Settings
               </Button>
             </Link>

@@ -129,9 +129,9 @@ export function TimesheetTable({ entries, weekStart }: TimesheetTableProps) {
                       {entry.clockOutTime ? (
                         <div className="flex flex-col items-end">
                           <span>{formatDuration(calculateDuration(entry.clockInTime, entry.clockOutTime) - (entry.breakMinutes || 0))}</span>
-                          {entry.breakMinutes && entry.breakMinutes > 0 && (
+                          {(entry.breakMinutes ?? 0) > 0 && (
                             <span className="text-xs text-amber-600 dark:text-amber-400">
-                              ({formatDuration(entry.breakMinutes)} break)
+                              ({formatDuration(entry.breakMinutes ?? 0)} break)
                             </span>
                           )}
                         </div>
@@ -148,94 +148,87 @@ export function TimesheetTable({ entries, weekStart }: TimesheetTableProps) {
         </div>
       </Card>
 
-      <div className="md:hidden space-y-3" data-testid="card-timesheet-mobile">
+      {/* D-48 clean-up: on phones the week is one grouped list (a small day header with its total, then one compact
+          row per entry: the job name in full, the location and times, the hours at the right), not a card per day. */}
+      <div className="md:hidden overflow-hidden rounded-xl border border-line bg-surface" data-testid="card-timesheet-mobile">
         {weekDates.map((date, dayIndex) => {
           const dayEntries = getEntriesForDay(date);
           const dayTotal = getDayTotal(date);
           const isToday = isSameDay(date, new Date());
 
           return (
-            <Card 
-              key={date.toISOString()} 
-              className={`p-4 ${isToday ? 'border-primary/30 bg-primary/5' : ''}`}
+            <section
+              key={date.toISOString()}
+              className="border-b border-line last:border-b-0"
               data-testid={`card-day-${dayIndex}`}
             >
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <div className={`font-semibold ${isToday ? 'text-primary' : ''}`}>
+              <div className={`flex items-center justify-between gap-2 px-3 py-1.5 ${isToday ? "bg-brand-soft" : "bg-surface-sunk/60"}`}>
+                <div className={`text-[13px] font-semibold leading-[18px] ${isToday ? "text-brand-ink" : "text-ink"}`}>
                   {formatDate(date)}
                 </div>
-                {dayTotal > 0 && (
-                  <div className="text-sm text-muted-foreground">
+                {dayEntries.length === 0 ? (
+                  <div className="text-[12px] leading-4 text-ink-muted">No entries</div>
+                ) : dayTotal > 0 && (
+                  <div className="text-[12px] font-medium leading-4 text-ink-muted tabular-nums">
                     {formatDuration(dayTotal)} total
                   </div>
                 )}
               </div>
 
-              {dayEntries.length === 0 ? (
-                <div className="text-sm text-muted-foreground">No entries</div>
-              ) : (
-                <div className="space-y-3">
-                  {dayEntries.map((entry) => (
-                    <div 
-                      key={entry.id} 
-                      className="p-3 rounded-md bg-muted/30 space-y-2"
-                      data-testid={`mobile-entry-${entry.id}`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <LocationBadge 
-                          type={entry.locationType} 
-                          projectName={entry.project?.name}
-                          size="sm"
-                        />
-                        <div className="text-sm font-medium tabular-nums text-right">
-                          {entry.clockOutTime ? (
-                            <div className="flex flex-col items-end">
-                              <span>{formatDuration(calculateDuration(entry.clockInTime, entry.clockOutTime) - (entry.breakMinutes || 0))}</span>
-                              {entry.breakMinutes && entry.breakMinutes > 0 && (
-                                <span className="text-xs text-amber-600 dark:text-amber-400">
-                                  ({formatDuration(entry.breakMinutes)} break)
-                                </span>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="flex items-center gap-1 text-primary">
-                              <Clock className="h-3 w-3 animate-pulse" />
-                              Active
-                            </span>
-                          )}
-                        </div>
+              {dayEntries.map((entry) => (
+                <div
+                  key={entry.id}
+                  className="flex items-start justify-between gap-3 border-t border-line px-3 py-2 first:border-t-0"
+                  data-testid={`mobile-entry-${entry.id}`}
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    {entry.project?.name && (
+                      <div className="text-[14px] font-medium leading-5 text-ink [overflow-wrap:anywhere]">{entry.project.name}</div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] leading-4 text-ink-muted">
+                      <LocationBadge type={entry.locationType} size="sm" className="px-1.5 py-0 text-[11px] leading-[18px]" />
+                      <span className="tabular-nums">
+                        {formatTime(entry.clockInTime)} – {entry.clockOutTime ? formatTime(entry.clockOutTime) : "In progress"}
+                      </span>
+                    </div>
+                    {entry.address && (
+                      <a
+                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(entry.address)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex min-w-0 items-center gap-1 text-[12px] leading-4 text-ink-muted hover:text-brand hover:underline"
+                        data-testid={`link-address-mobile-${entry.id}`}
+                      >
+                        <MapPin className="h-3 w-3 shrink-0" />
+                        <span className="truncate">{entry.address}</span>
+                      </a>
+                    )}
+                    {entry.notes && (
+                      <div className="truncate text-[12px] leading-4 text-ink-muted">
+                        {entry.notes}
                       </div>
-                      <div className="flex flex-col gap-1 text-sm text-muted-foreground">
-                        <div className="flex items-center gap-2">
-                          <span className="tabular-nums">{formatTime(entry.clockInTime)}</span>
-                          <span>—</span>
-                          <span className="tabular-nums">
-                            {entry.clockOutTime ? formatTime(entry.clockOutTime) : 'In progress'}
+                    )}
+                  </div>
+                  <div className="shrink-0 text-right text-[14px] font-semibold leading-5 tabular-nums text-ink">
+                    {entry.clockOutTime ? (
+                      <div className="flex flex-col items-end">
+                        <span>{formatDuration(calculateDuration(entry.clockInTime, entry.clockOutTime) - (entry.breakMinutes || 0))}</span>
+                        {(entry.breakMinutes ?? 0) > 0 && (
+                          <span className="text-[11px] font-normal leading-4 text-warn">
+                            ({formatDuration(entry.breakMinutes ?? 0)} break)
                           </span>
-                        </div>
-                        {entry.address && (
-                          <a
-                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(entry.address)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-xs text-green-600 hover:text-green-700 dark:text-green-500 dark:hover:text-green-400 hover:underline flex items-center gap-1"
-                            data-testid={`link-address-mobile-${entry.id}`}
-                          >
-                            <MapPin className="h-3 w-3 shrink-0" />
-                            <span className="line-clamp-1">{entry.address}</span>
-                          </a>
                         )}
                       </div>
-                      {entry.notes && (
-                        <div className="text-sm text-muted-foreground truncate">
-                          {entry.notes}
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                    ) : (
+                      <span className="flex items-center gap-1 text-brand">
+                        <Clock className="h-3 w-3 animate-pulse" />
+                        Active
+                      </span>
+                    )}
+                  </div>
                 </div>
-              )}
-            </Card>
+              ))}
+            </section>
           );
         })}
       </div>
