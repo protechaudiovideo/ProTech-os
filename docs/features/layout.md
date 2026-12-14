@@ -2,62 +2,75 @@
 
 Source: `protechaudiovideo/protech-layout` (Next.js 16, built 2026-12). Every feature below exists in the standalone app and must keep working in the ProTech OS `layout` module.
 
-Status key: **Built** = in the standalone app and verified in a browser test · **Roadmap** = named in plan section 4a, not built yet.
+Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `docs/plans/layout-polish.md`) · **Roadmap** = named in plan section 4a, not built yet. The Test column names the test that proves it; rows marked "not yet in a spec" work in the editor but still need a browser test before the exit check.
+
+## Added in ProTech OS (polish plan)
+
+| ID | Feature | Why it exists | Test | Status |
+|---|---|---|---|---|
+| LAY-45 | Plans belong to a job; Layout home lists plans by job with search; a job's plans at /layout/jobs/:id, linked from the job page ("Floor plans") | Plans were free-floating in the standalone app | `tests/server/layout.test.ts` "a plan belongs to a job"; `tests/e2e/layout.spec.ts` (job page link) | Built in ProTech OS |
+| LAY-46 | Access by role: Admin manage (delete plans), Project Manager edit, Technician view (read-only editor, export), Virtual Assistant none; checked on every route | Roles (plan 4a, D-49) | `tests/server/layout.test.ts` "checks access on every route"; `tests/e2e/layout.spec.ts` "technicians open plans read-only" | Built in ProTech OS |
+| LAY-47 | A save names the version it started from; a newer save by someone else shows a bar (Load their version / Keep mine) instead of overwriting; failed saves retry by themselves | The standalone app was last-write-wins | `tests/server/layout.test.ts` "saves with the version it started from"; `tests/e2e/layout.spec.ts` "conflict bar" | Built in ProTech OS |
+| LAY-48 | Drawing bar for rooms and cables with Undo point, Finish and Cancel (no double-click or Enter needed on an iPad) | Touch screens | `tests/e2e/layout.spec.ts` desktop (Finish) | Built in ProTech OS |
+| LAY-49 | Phone layout: compact top bar, floating tool bar (Floors, Add, Draw, Undo, Fit, More), a selection card (rotate, duplicate, delete, details) and bottom sheets; iPad panels slide over the plan | Used mostly on iPhones and iPads | `tests/e2e/layout.spec.ts` phone project | Built in ProTech OS |
+| LAY-58 | Icon key screen: every icon with its full name, by category | Technicians read plans on site | Screenshot `layout-phone-icon-key.png` | Built in ProTech OS |
+| LAY-59 | Plan PDFs no floor has used for a day are deleted when the plan is opened | Removed floors left files behind | `tests/server/layout.test.ts` "opening a plan clears PDFs" | Built in ProTech OS |
+
 
 ## Plans and floors
 
 | ID | Feature | Why it exists | Test | Status |
 |---|---|---|---|---|
-| LAY-01 | Create a design plan with name, client, address and "created by" | The title block on every sheet shows the address and designer, as on Ben's Illustrator plans | Browser: create plan, values appear in title block | Built |
-| LAY-02 | Upload one or more plan PDFs; every page becomes a floor | Builders send multi-page scanned PDFs; each page is a floor | Browser: upload 3 PDFs → 3 floors | Built |
-| LAY-03 | Large PDFs upload straight to private Blob storage | Scans are often over the 4.5 MB function limit | Server: upload token refused without a session; browser: 30 MB upload | Built |
-| LAY-04 | Rotated PDF pages display and export upright, with icons in the same spot | Scanned plans are often stored rotated | Browser: rotated page export matches editor placement | Built |
-| LAY-05 | Rename and remove floors (removing a floor removes its devices, rooms and cables after a confirm) | Floor names show in exports and the room list | Browser | Built |
-| LAY-06 | Set a floor's scale from two clicked points and a typed length (e.g. 12'6") | Needed for cable lengths and auto-placement distances | Unit: feet parser; browser: scale saved | Built |
+| LAY-01 | Create a design plan with name, client, address and "created by" | The title block on every sheet shows the address and designer, as on Ben's Illustrator plans | `tests/server/layout.test.ts` "a plan belongs to a job"; `tests/e2e/layout.spec.ts` (title block address) | Built in ProTech OS |
+| LAY-02 | Upload one or more plan PDFs; every page becomes a floor | Builders send multi-page scanned PDFs; each page is a floor | `tests/server/layout.test.ts` "uploads a small plan PDF", "refuses files that are not PDFs"; `tests/e2e/layout.spec.ts` (2-page PDF → 2 floors) | Built in ProTech OS |
+| LAY-03 | Large PDFs upload straight to private Blob storage | Scans are often over the 4.5 MB function limit | `tests/server/layout.test.ts` "sends big plan PDFs straight to storage" | Built in ProTech OS |
+| LAY-04 | Rotated PDF pages display and export upright, with icons in the same spot | Scanned plans are often stored rotated | `tests/server/layout.test.ts` export test (rotated page); `tests/e2e/layout.spec.ts` (rotated floor size) | Built in ProTech OS |
+| LAY-05 | Rename and remove floors (removing a floor removes its devices, rooms and cables after a confirm) | Floor names show in exports and the room list | Editor (floor menu: rename, move up/down, remove with confirm); not yet in a spec | Built in ProTech OS |
+| LAY-06 | Set a floor's scale from two clicked points and a typed length (e.g. 12'6") | Needed for cable lengths and auto-placement distances | `tests/server/layout.test.ts` "reads typed lengths in feet"; `tests/e2e/layout.spec.ts` desktop (scale dialog) | Built in ProTech OS |
 
 ## Devices
 
 | ID | Feature | Why it exists | Test | Status |
 |---|---|---|---|---|
-| LAY-10 | Built-in ProTech icon set (~30 types) in Ben's 2026 style: S circle, in-wall S, SW, TV, SB, AP, TS, DB, camera, R, sensors, locks, shades, lighting | Ben re-imported his icons into Illustrator on every job | Snapshot of each icon | Built |
-| LAY-11 | Place by clicking a device then the plan (repeatable), or by dragging onto the plan | Fast placement of many speakers | Browser | Built |
-| LAY-12 | Move by dragging; nudge with arrow keys (Shift = ×10) | | Browser | Built |
-| LAY-13 | Rotate with a handle (15° snaps, Shift = free), R / Shift+R, ±90° buttons, or typed degrees; new devices reuse the last rotation of that type | TVs and soundbars sit against walls at any angle | Browser | Built |
-| LAY-14 | Resize one device or many (slider, 75/100/150/200 % buttons, [ and ]) | Ben asked for mass resize (the competitor tool lacked it) | Browser: box-select 4 speakers → 150 % | Built |
-| LAY-15 | Project-wide icon size slider | One setting for tablet view vs large-format print | Browser | Built |
-| LAY-16 | Multi-select: box-drag, Shift-click, Ctrl+A, "Select all of this type on floor", click a type under a room | Bulk edits | Browser | Built |
-| LAY-17 | Duplicate (Ctrl+D), delete, change device type for a selection | | Browser | Built |
-| LAY-18 | Label and note per device; hover card shows type, label, room, note, installed state | Techs need to know what an icon is | Browser hover | Built |
-| LAY-19 | "Installed" checkbox per device (installed icons fade) | Techs mark progress | Browser | Built |
-| LAY-20 | "Auto-placed — review" flag with Approve button | Foundation for auto-placement review | Unit | Built (used by roadmap) |
+| LAY-10 | Built-in ProTech icon set (~30 types) in Ben's 2026 style: S circle, in-wall S, SW, TV, SB, AP, TS, DB, camera, R, sensors, locks, shades, lighting | Ben re-imported his icons into Illustrator on every job | `tests/server/layout.test.ts` "the icon set"; Icon key screen | Built in ProTech OS |
+| LAY-11 | Place by clicking a device then the plan (repeatable), or by dragging onto the plan | Fast placement of many speakers | `tests/e2e/layout.spec.ts` (palette then tap, desktop and phone) | Built in ProTech OS |
+| LAY-12 | Move by dragging; nudge with arrow keys (Shift = ×10) | | Editor (drag, arrow keys); not yet in a spec | Built in ProTech OS |
+| LAY-13 | Rotate with a handle (15° snaps, Shift = free), R / Shift+R, ±90° buttons, or typed degrees; new devices reuse the last rotation of that type | TVs and soundbars sit against walls at any angle | `tests/e2e/layout.spec.ts` (rotate button, phone card) | Built in ProTech OS |
+| LAY-14 | Resize one device or many (slider, 75/100/150/200 % buttons, [ and ]) | Ben asked for mass resize (the competitor tool lacked it) | `tests/e2e/layout.spec.ts` desktop (box-select 3 → 150 %) | Built in ProTech OS |
+| LAY-15 | Project-wide icon size slider | One setting for tablet view vs large-format print | Editor (Plan details slider); not yet in a spec | Built in ProTech OS |
+| LAY-16 | Multi-select: box-drag, Shift-click, Ctrl+A, "Select all of this type on floor", click a type under a room | Bulk edits | `tests/e2e/layout.spec.ts` desktop (box-select) | Built in ProTech OS |
+| LAY-17 | Duplicate (Ctrl+D), delete, change device type for a selection | | Editor (Ctrl+D, Duplicate, Delete, type picker); not yet in a spec | Built in ProTech OS |
+| LAY-18 | Label and note per device; hover card shows type, label, room, note, installed state | Techs need to know what an icon is | `tests/e2e/layout.spec.ts` (label; technician sees the note) | Built in ProTech OS |
+| LAY-19 | "Installed" checkbox per device (installed icons fade) | Techs mark progress | Editor (Installed switch); not yet in a spec | Built in ProTech OS |
+| LAY-20 | "Auto-placed — review" flag with Approve button | Foundation for auto-placement review | `tests/server/layout.test.ts` (document check keeps `flagged`) | Built in ProTech OS |
 
 ## Rooms, cables, legend
 
 | ID | Feature | Why it exists | Test | Status |
 |---|---|---|---|---|
-| LAY-30 | Draw room outlines by clicking corners (Shift = straight lines; close on first point, double-click or Enter) | Groups devices by room; required for auto-placement | Browser | Built |
-| LAY-31 | Edit room outline by dragging corner handles; rename and delete rooms | | Browser | Built |
-| LAY-32 | Left panel lists rooms with device counts by type; devices outside rooms listed separately; nested rooms resolve to the smallest | Mirrors D-Tools floor > room structure | Unit: roomOf | Built |
-| LAY-33 | Cable runs drawn as dashed lines with label and color | Ben asked for optional cable runs | Browser | Built |
-| LAY-34 | Legend + title block per floor: address, "DESIGN PLAN", created by, protech mark, and live "(n) DEVICE" counts of placed icons only | Ben's hand legend counts were wrong in several past plans | Unit: legendRows counts | Built |
-| LAY-35 | Legend drag to move, size slider, hide/show per floor | | Browser | Built |
-| LAY-36 | Layers menu: rooms, room names, cables, labels, legend | Different views for client vs tech | Browser | Built |
+| LAY-30 | Draw room outlines by clicking corners (Shift = straight lines; close on first point, double-click or Enter) | Groups devices by room; required for auto-placement | `tests/e2e/layout.spec.ts` desktop (4 corners → Finish) | Built in ProTech OS |
+| LAY-31 | Edit room outline by dragging corner handles; rename and delete rooms | | `tests/e2e/layout.spec.ts` desktop (rename) | Built in ProTech OS |
+| LAY-32 | Left panel lists rooms with device counts by type; devices outside rooms listed separately; nested rooms resolve to the smallest | Mirrors D-Tools floor > room structure | `tests/server/layout.test.ts` "smallest room" | Built in ProTech OS |
+| LAY-33 | Cable runs drawn as dashed lines with label and color | Ben asked for optional cable runs | `tests/server/layout.test.ts` "cable runs show their length"; `tests/e2e/layout.spec.ts` desktop (label, 30') | Built in ProTech OS |
+| LAY-34 | Legend + title block per floor: address, "DESIGN PLAN", created by, protech mark, and live "(n) DEVICE" counts of placed icons only | Ben's hand legend counts were wrong in several past plans | `tests/server/layout.test.ts` "the legend counts"; `tests/e2e/layout.spec.ts` (legend text) | Built in ProTech OS |
+| LAY-35 | Legend drag to move, size slider, hide/show per floor | | Editor (legend drag, size, hide/show); not yet in a spec | Built in ProTech OS |
+| LAY-36 | Layers menu: rooms, room names, cables, labels, legend | Different views for client vs tech | Editor (Layers menu); screenshot | Built in ProTech OS |
 
 ## Export, editing, storage
 
 | ID | Feature | Why it exists | Test | Status |
 |---|---|---|---|---|
-| LAY-40 | Export PDF, client version (icons, legend, title block) or tech version (+ rooms, room names, cables, labels), choice of floors | Clients get a clean plan; techs get the detailed one | Browser: download, page count and size | Built |
-| LAY-41 | Export keeps each page's original size and the original drawing as vector; icons are vector | Large-format printing | Check page size = source | Built |
-| LAY-42 | Undo / redo (100 steps), keyboard shortcuts | | Browser | Built |
-| LAY-43 | Autosave about 1 s after each change, save status shown, warning on leaving with unsaved changes | | Browser: reload keeps devices | Built |
-| LAY-44 | Pan (H, Space, middle/right drag), wheel and pinch zoom, Fit | Tablet use | Browser | Built |
+| LAY-40 | Export PDF, client version (icons, legend, title block) or tech version (+ rooms, room names, cables, labels), choice of floors | Clients get a clean plan; techs get the detailed one | `tests/server/layout.test.ts` export test; `tests/e2e/layout.spec.ts` (download, 2 pages) | Built in ProTech OS |
+| LAY-41 | Export keeps each page's original size and the original drawing as vector; icons are vector | Large-format printing | `tests/server/layout.test.ts` export test (page sizes); `tests/e2e/layout.spec.ts` (2592×1728) | Built in ProTech OS |
+| LAY-42 | Undo / redo (100 steps), keyboard shortcuts | | Editor (undo/redo buttons and keys); not yet in a spec | Built in ProTech OS |
+| LAY-43 | Autosave about 1 s after each change, save status shown, warning on leaving with unsaved changes | | `tests/server/layout.test.ts` "saves with the version it started from"; `tests/e2e/layout.spec.ts` (reload; conflict bar) | Built in ProTech OS |
+| LAY-44 | Pan (H, Space, middle/right drag), wheel and pinch zoom, Fit | Tablet use | `tests/e2e/layout.spec.ts` (Fit, touch pan); not yet asserted | Built in ProTech OS |
 
 ## Roadmap (plan section 4a)
 
 | ID | Feature | Status |
 |---|---|---|
-| LAY-50 | Link each design plan to a ProTech OS customer, property and project | Roadmap |
+| LAY-50 | Link each design plan to a ProTech OS customer, property and project | Built in ProTech OS (via the job; LAY-45) |
 | LAY-51 | D-Tools proposal import: line items become devices to place, by floor and room | Roadmap |
 | LAY-52 | D-Tools catalog search to add items; new items sent back as a change order or import file | Roadmap |
 | LAY-53 | Prices on hover and per-room totals for Admin only | Roadmap |
