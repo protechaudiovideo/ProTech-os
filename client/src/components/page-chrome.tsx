@@ -335,7 +335,7 @@ function AppBar({ tabs, more, moreLabel, moreAriaLabel, moreTestId, label, locat
               >
                 <BarItemBody on={menuActive} icon={withIcon ? MoreIcon : undefined} label={moreText} />
               </DropdownMenuTrigger>
-              <MoreMenuContent groups={menu} location={location} TabLink={TabLink} side="top" className="min-w-56" />
+              <MoreMenuContent groups={menu} location={location} TabLink={TabLink} side="top" className="min-w-56 rounded-2xl p-1.5 shadow-sheet" />
             </DropdownMenu>
           )}
         </BarStrip>
