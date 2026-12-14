@@ -16,8 +16,8 @@ ProTech Projects ("ProTech Materials Checklist") replaced the Excel materials wo
 | any route, logged out | `client/src/pages/landing.tsx` | Marketing landing page with Sign In / Get Started (signup) buttons. |
 | `/login` | `client/src/pages/login.tsx` | Email + password sign-in card, link to signup. |
 | `/signup` | `client/src/pages/signup.tsx` | Self-registration form (first/last name, email, password with letter+number, confirm). |
-| `/` | `client/src/pages/dashboard.tsx` | Changed (D-45 redesign): the Jobs list, PageHeader with three filter numbers, Active/Completed, search, one row per job with a readiness badge and a "…" menu, + button for New job on phones. Before: project cards (name, client, status badge, item count, % complete), search, Active/Completed tabs, Import and New Project buttons, per-card menu (Export, Duplicate, Mark Complete/Active, Delete). |
-| `/projects/:id` (id or name slug) | `client/src/pages/project-detail.tsx` + components | Project header (editable name, status, address, Contact Info, CompanyCam button, WiFi Details card), Scope of Work, Technician Checklist, Documents button, stat buttons (Total/Unstaged/Staged/Installed), search, view menu (By system / Devices, status filter), package sync truck button, expand/collapse, Add Item, project menu; items grouped Location → System in `MaterialsTable`; mobile edit mode with floating bulk-action bar; item drawer. Changed (D-45 redesign): JobHeader (stage, job number, name, customer and total, address with Directions, one primary action by role: technicians Clock in / Clock out to Time Clock, managers the next stage step on the job page, everything else in "…"), then bands Instructions, Equipment and materials, Packages, Site and contact, Photos, Documents and manuals, Schedule, History; phone search and Edit docked above the tab bar. Before, ProTech OS (D-41): the equipment table came first, right under the title and stat buttons; Contact Info, CompanyCam, WiFi, Scope of Work, Technician Checklist and Documents follow it under "Job details", and the page leaves room at the bottom on phones for the floating search and edit buttons. |
+| `/` | `client/src/pages/dashboard.tsx` | Project cards (name, client, status badge, item count, % complete), search, Active/Completed tabs, Import and New Project buttons, per-card menu (Export, Duplicate, Mark Complete/Active, Delete). |
+| `/projects/:id` (id or name slug) | `client/src/pages/project-detail.tsx` + components | Project header (editable name, status, address, Contact Info, CompanyCam button, WiFi Details card), Scope of Work, Technician Checklist, Documents button, stat buttons (Total/Unstaged/Staged/Installed), search, view menu (By system / Devices, status filter), package sync truck button, expand/collapse, Add Item, project menu; items grouped Location → System in `MaterialsTable`; mobile edit mode with floating bulk-action bar; item drawer. ProTech OS (D-41): the equipment table comes first, right under the title and stat buttons; Contact Info, CompanyCam, WiFi, Scope of Work, Technician Checklist and Documents follow it under "Job details", and the page leaves room at the bottom on phones for the floating search and edit buttons. |
 | `/reports` | `client/src/pages/reports.tsx` | Per-project charts: total cost, cost by system ("Cost by Group"), cost by vendor (top 8), items by status, pickup (staging) status. |
 | `/manuals` | `client/src/pages/manuals.tsx` | Product manual library: bulk PDF upload, search, count, ZIP download, edit mode (rename, delete, bulk delete, AI match, Link to Items). |
 | `/settings` | `client/src/pages/admin-settings.tsx` | Tabs: Account (change password), Features (admin), MCP access (admin, `mcp-admin.tsx`), Dropdown Options (7 categories, add/edit/color/activate/reorder/delete). |
@@ -133,7 +133,6 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 #### PRJ-009 Project list with live counts
 - **What:** Dashboard lists projects newest-updated first with total items, missing, unstaged, staged, installed, tested, total cost, % ready and % complete. Counters skip Returned and dropped rows.
-- **Status:** Changed (D-45 redesign): the Jobs list (route /jobs) shows one ListRow per job: name; customer · D-Tools stage (from the linked job) · project date; one readiness badge (Completed, On hold, Archived, No items, "N waiting" when items are not staged, Installed or Ready). The headline numbers In progress, Waiting on parts and Done this month are filters. Same data and counters.
 - **Why:** PRO-303 (replit.md "PRO-303"); memory note "Unstaged stat definition".
 - **Where:** `server/storage.ts:165` (`getProjects` SQL), `routes.ts:453` (`GET /api/projects`), `dashboard.tsx`.
 - **Proof:** Same-data comparison of counts on copied production data.
@@ -146,7 +145,6 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 #### PRJ-011 Dashboard search and Active/Completed tabs
 - **What:** Search by project or client name; Active tab shows every status except Complete (so On Hold and Archived appear under Active); Completed tab shows Complete.
-- **Status:** Changed (D-45 redesign): Active / Completed is a Segmented control (same `tab-active` / `tab-complete`), search sits under it; same filtering. The headline numbers add In progress (status Active), Waiting on parts (unstaged items) and Done this month as filters.
 - **Why:** Inferred.
 - **Where:** `dashboard.tsx` (tab filter).
 - **Proof:** Browser test.
@@ -165,49 +163,42 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 #### PRJ-014 Edit project name inline
 - **What:** Pencil next to the title; Enter saves, Escape cancels.
-- **Status:** Changed (D-45 redesign): Rename is in the job header's "…" menu (`button-job-more`, then `button-edit-project-name`); the name is edited in place of the title, Enter saves, Escape cancels.
 - **Why:** Inferred.
 - **Where:** `project-detail.tsx` header (~`:715`–`:780`), `routes.ts:798` (`PATCH /api/projects/:id`).
 - **Proof:** Browser test.
 
 #### PRJ-015 Project status changes
 - **What:** Statuses Active, Complete, On Hold, Archived. Mark Complete / Mark Active from the dashboard card or project menu; Archive from the project menu.
-- **Status:** Changed (D-45 redesign): Mark complete / Mark active stay in each job row's "…" menu and in the job header's "…" menu (Archive too). With no linked job, a manager's primary button is Mark complete.
 - **Why:** Notion "SOP: Projects App Equipment Status" (D-Tools Completed → set Projects Complete same day; do not archive client rows).
 - **Where:** `routes.ts:798` (enum), `dashboard.tsx` `markCompleteMutation`, `project-detail.tsx:329` (`markComplete`) and project menu.
 - **Proof:** Server test of enum; browser test.
 
 #### PRJ-016 Duplicate project
 - **What:** Copies name ("<name> (Copy)" from the UI, "Copy of Project" default), date, notes, scope, client name, address and all items; new copy is Active. Phone, email, CompanyCam, WiFi and D-Tools link are not copied.
-- **Status:** Changed (D-45 redesign): Duplicate is in the row "…" menu and the job header's "…" menu.
 - **Why:** Inferred.
 - **Where:** `routes.ts:1029`, `storage.ts:238`.
 - **Proof:** Server test of copied/not-copied fields.
 
 #### PRJ-017 Delete project
 - **What:** Admin/Manager only; confirmation dialog; deletes its document files from storage first, then the project (items, checklist, documents cascade).
-- **Status:** Changed (D-45 redesign): Delete is in the row "…" menu (with its confirm dialog) and the job header's "…" menu.
 - **Why:** replit.md "Project Documents → Lifecycle".
 - **Where:** `routes.ts:850`, dashboard and project menus.
 - **Proof:** Server test: files removed, rows gone, technician gets 403.
 
 #### PRJ-018 Contact Info section
 - **What:** Collapsible section on the project page showing contact name, phone (tel: link), email (mailto: link) and multi-line site address; edit form saves only changed fields; blank clears; failed save keeps the draft. The address also shows under the title.
-- **Status:** Changed (D-45 redesign): in the "Site and contact" band; the site address also shows in the job header with Directions (Apple Maps on Apple devices, Google Maps elsewhere).
 - **Why:** Memory note "Project contact semantics" (reuse existing client fields; Gavin supplies sourced values). Notion SOP Setup §3 "Put the verified Contact line first".
 - **Where:** `components/project-contact-details.tsx`, `routes.ts:798`.
 - **Proof:** `tests/project-contact.browser.mjs`, `server/project-contact.test.ts`.
 
 #### PRJ-019 CompanyCam link
 - **What:** Each project can hold one https link on companycam.com (or a subdomain). Header shows "CompanyCam Photos" button or "CompanyCam link not added yet". Empty clears it. Set via REST and MCP (Grok fills it).
-- **Status:** Changed (D-45 redesign): in the "Photos" band, as a row that opens CompanyCam; a linked job also gets a "Job photos" row to its Photos tab.
 - **Why:** replit.md "CompanyCam link"; Notion: photos go to CompanyCam.
 - **Where:** `shared/company-cam.ts`, `project-detail.tsx` (`section-company-cam`).
 - **Proof:** `server/mcp.test.ts` CompanyCam cases.
 
 #### PRJ-020 WiFi Details card
 - **What:** Current network name/password, "Client wants network change" switch, new network name/password. New network shows only when change is requested or new values exist. Passwords masked with Show/Copy. Fields trimmed, max 200, blank = null. Any signed-in user can edit.
-- **Status:** Changed (D-45 redesign): in the "Site and contact" band.
 - **Why:** replit.md "WiFi Details".
 - **Where:** `components/project-wifi-details.tsx`, `shared/project-wifi.ts`.
 - **Proof:** `server/project-wifi.test.ts`; browser test.
@@ -220,7 +211,6 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 #### PRJ-022 Get client info from Google Calendar
 - **What:** Project menu "Get Client Info from Calendar" searches the primary calendar (1 year back, 3 months ahead) for the client name (or project name), picks the best token match, parses address, phone, email from the event; URL-like locations are never used as addresses. Address fills only if empty; manual sync overwrites phone and email when found. Records last sync time.
-- **Status:** Changed (D-45 redesign): in the job header's "…" menu.
 - **Why:** replit.md "Google Calendar Integration" (primary calendar per user preference).
 - **Where:** `server/googleCalendar.ts`, `routes.ts:2241` (`POST /api/projects/:id/sync-calendar`).
 - **Proof:** Server test with a fake calendar; see audit A-PRJ-08 (overwrite).
@@ -254,7 +244,6 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 #### PRJ-027 Refresh scope from D-Tools
 - **What:** Admin/Manager re-reads the D-Tools scope, formats it, writes only `scope_of_work`; empty D-Tools scope never overwrites; writes an audit entry `scope_refresh_dtools`; reports old/new length.
-- **Status:** Changed (D-45 redesign): in the "Instructions" band (the scope opens from its "Scope of work" button; a one-line preview shows while closed).
 - **Why:** replit.md.
 - **Where:** `routes.ts:508`, `storage.ts:216` (`setProjectScopeOfWork`).
 - **Proof:** `server/dtools-scope.test.ts`.
@@ -308,7 +297,6 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 #### PRJ-035 Upload project documents
 - **What:** Admin/Manager add files (PDF, Word, Excel, CSV, PowerPoint, PNG/JPEG/WebP, TXT, RTF; ≤50 MB) under Floor Plan, Proposal or Other; multiple files with progress; uploader name recorded.
-- **Status:** Changed (D-45 redesign): in the "Documents and manuals" band, with a Product manuals row.
 - **Why:** replit.md "Project Documents"; Notion SOP Setup §3 ("Add project documents under Documents").
 - **Where:** `routes.ts:894` (`POST /api/projects/:id/documents`), `components/project-documents.tsx`.
 - **Proof:** Server test; browser test.
@@ -347,14 +335,12 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 #### PRJ-041 Stat buttons and filters
 - **What:** Total, Unstaged, Staged, Installed counts; clicking filters the list (Unstaged = not staged, not N/A, not installed).
-- **Status:** Changed (D-45 redesign): the four stat buttons sit at the top of the "Equipment and materials" band as plain numbers (same test ids).
 - **Why:** Memory note "Unstaged stat definition" (button count must equal filtered list).
 - **Where:** `project-detail.tsx:549`–`575` (`filteredItems`, `activeFilter`).
 - **Proof:** Same-data test: count equals filtered rows.
 
 #### PRJ-042 Item search and status filter
 - **What:** Search matches name, system, vendor, pickup location, and status (exact word); view menu filters by one status.
-- **Status:** Changed (D-45 redesign): desktop search is in the "Equipment and materials" band; on phones the search and the Edit button are docked in a bar just above the tab bar instead of floating over it.
 - **Why:** Inferred.
 - **Where:** `project-detail.tsx:549` (`filteredItems`).
 - **Proof:** Browser test.
@@ -373,7 +359,6 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 #### PRJ-045 Mobile cards require Edit mode
 - **What:** On phones, items are cards; editing (name, qty ordered, staging tap-cycle No→Yes→Taken, status picker, installed toggle, pickup) works only in Edit mode.
-- **Status:** Changed (D-45 redesign): the phone Edit button is in the bar docked above the tab bar; phone item cards are plain rows with Qty / Ordered / Pickup and design-system badges (Staged, Taken, Unstaged).
 - **Why:** Memory note "Item editing rules".
 - **Where:** `materials-table.tsx` mobile section, `components/mobile-picker.tsx`.
 - **Proof:** Browser test at phone width.
@@ -476,7 +461,6 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 #### PRJ-062 Bulk edit selected items
 - **What:** In Edit mode, select rows / location groups / all, then bulk set Staging (Staged/Taken/Unstaged), Status (any or clear), Pickup Location (any or clear), Installed (Yes/No). Each row goes through the normal update rules.
-- **Status:** Changed (D-45 redesign): the floating bulk bar sits above the phone tab bar.
 - **Why:** Notion training SOP ("Bulk operations").
 - **Where:** `project-detail.tsx:472` (`bulkUpdateMutation`), `:1385`–`1560`.
 - **Proof:** Browser test.
@@ -564,7 +548,6 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 #### PRJ-075 Export to CSV from project page (client-side)
 - **What:** Project menu "Export to CSV" builds an 11-column CSV in the browser (name, system, qty req/ord, cost, extended, status, staging, installed, vendor, pickup) including all rows.
-- **Status:** Changed (D-45 redesign): Export to CSV is in the job header's "…" menu.
 - **Why:** Inferred.
 - **Where:** `project-detail.tsx:290`–`325` (Blob at `:320`).
 - **Proof:** Browser test.

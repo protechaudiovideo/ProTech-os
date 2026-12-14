@@ -52,9 +52,9 @@ function Sections({ children }: { children: ReactNode }) {
     <div className="-m-4 sm:-m-6">
       <ModuleTabs
         className="mb-0 bg-background px-2 sm:px-4"
-        label="Jobs sections"
+        label="Projects sections"
         tabs={[
-          { href: "/", label: "Jobs", icon: FolderKanban, testId: "nav-projects", active: onProjects },
+          { href: "/", label: "Projects", icon: FolderKanban, testId: "nav-projects", active: onProjects },
           { href: "/reports", label: "Reports", icon: BarChart3, testId: "nav-reports", hidden: !(isReady && isEnabled("reports")) },
           { href: "/manuals", label: "Product manuals", icon: BookOpen, testId: "nav-product-manuals", hidden: !(isReady && isEnabled("manuals")) },
         ]}
