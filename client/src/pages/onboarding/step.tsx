@@ -105,7 +105,7 @@ export function StepPage({ id }: { id: string }) {
     <OnbPage>
       <Link href="/onboarding" className="mb-2 inline-flex min-h-9 items-center gap-1 text-small text-brand" data-testid="link-back"><ArrowLeft className="size-4" /> My training</Link>
       <PageHeader
-        title={c?.title ?? v.title}
+        title={v.title}
         description={[KIND_LABEL[v.kind], (c?.estimatedMinutes ?? v.estimatedMinutes) ? `${c?.estimatedMinutes ?? v.estimatedMinutes} min` : null, v.helperLabel].filter(Boolean).join(' · ')}
         actions={<StepBadge v={v} />}
       />

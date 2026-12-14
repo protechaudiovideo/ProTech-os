@@ -31,6 +31,7 @@ test('a manager assigns a path, the technician learns and sends a practical, the
   await login(page, 'pm@e2e.test');
   await page.goto('/onboarding/people');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('People');
+  await expect(page.getByTestId('group-needs-path').or(page.getByTestId('group-in-training')).first()).toBeVisible();
   const assign = page.getByTestId('group-needs-path').getByRole('button', { name: 'Assign path' });
   if (await assign.count()) {
     await assign.first().click();
@@ -100,6 +101,7 @@ test('a manager assigns a path, the technician learns and sends a practical, the
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Reviews');
   if (!phone) {
     await page.getByTestId('group-review-practicals').getByText('First-week ride-along reflection').click();
+    await expect(page.getByTestId(/^rubric-.*-met$/).first()).toBeVisible();
     for (const met of await page.getByTestId(/^rubric-.*-met$/).all()) await met.click();
     await page.getByTestId('input-practical-comments').fill('Good questions, good conduct on site.');
     await page.getByTestId('button-practical-pass').click();
