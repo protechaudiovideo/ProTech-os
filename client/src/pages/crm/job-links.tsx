@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent } from './light-card';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, post } from '@/lib/api';
 import { JobPicker, jobLabel } from '@/components/job-link';

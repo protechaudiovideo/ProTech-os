@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert, ClipboardList, ExternalLink, Server, Speaker, Ticket } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from './light-card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError, post } from '@/lib/api';
@@ -18,6 +18,8 @@ import { cn } from '@/lib/utils';
 import { JOB_LINK_LABELS, type JobLinkModule } from '@shared/job-links';
 import { NotFoundPage, PageHeader } from '../main';
 import { TabStripNav } from '@/components/page-chrome';
+import { StatusBadge } from '@/components/ds';
+import { actionRow, FactRow, Group } from '../grouped';
 import { CrmNav, day, DToolsTag, money, type Project } from './common';
 import { ProjectStatus } from './customers';
 import { CloseoutTab, InvoicesTab, LaborTab } from './job-money';
@@ -111,30 +113,29 @@ export function JobHubPage({ id }: { id: string }) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        className="mb-3"
         title={p.name}
         description={[p.customerName, [p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).join(' · ')].filter(Boolean).join(' · ') || 'Job'}
-        actions={
-          <>
-            {s?.source && (
-              <Badge variant={s.source === 'protech_os' ? 'default' : 'outline'} data-testid="badge-job-source">
-                {s.source === 'protech_os' ? 'Created in ProTech OS' : 'From D-Tools'}
-              </Badge>
-            )}
-            {has(access, 'rackbuilder') && (
-              <Button variant="outline" asChild><Link href={`/rack-builder/jobs/${id}`} data-testid="link-design-racks"><Server /> Design racks{s?.counts.racks ? ` (${s.counts.racks})` : ''}</Link></Button>
-            )}
-            {/* A new speaker design saved to this job (plan 5.11, DES-006). */}
-            {(['origin', 'kgear'] as const).some((m) => ['edit', 'manage'].includes(access?.[m] ?? 'none')) && (
-              <Button variant="outline" asChild><Link href={`/calculator?job=${id}`} data-testid="link-design-speakers"><Speaker /> Design speakers</Link></Button>
-            )}
-            {photoAccess.take && <CameraButton target={{ jobId: id, customerId: p.customerId ?? null, label: p.name }} onAdded={() => setTab('photos')} />}
-            {['edit', 'manage'].includes(access?.parkingtickets ?? 'none') && (
-              <Button variant="outline" asChild><Link href={`/parking-tickets/new?jobId=${id}`} data-testid="link-job-parking-ticket"><Ticket /> Parking ticket</Link></Button>
-            )}
-            {life?.permissions.intake && <Button variant="outline" onClick={startIntake} data-testid="button-start-intake"><ClipboardList /> Start site intake</Button>}
-          </>
-        }
       />
+      <div className={actionRow} data-glass-off="">
+        {s?.source && (
+          <StatusBadge tone={s.source === 'protech_os' ? 'info' : 'neutral'} dot={false} testId="badge-job-source">
+            {s.source === 'protech_os' ? 'Created in ProTech OS' : 'From D-Tools'}
+          </StatusBadge>
+        )}
+        {has(access, 'rackbuilder') && (
+          <Button variant="outline" asChild><Link href={`/rack-builder/jobs/${id}`} data-testid="link-design-racks"><Server /> Design racks{s?.counts.racks ? ` (${s.counts.racks})` : ''}</Link></Button>
+        )}
+        {/* A new speaker design saved to this job (plan 5.11, DES-006). */}
+        {(['origin', 'kgear'] as const).some((m) => ['edit', 'manage'].includes(access?.[m] ?? 'none')) && (
+          <Button variant="outline" asChild><Link href={`/calculator?job=${id}`} data-testid="link-design-speakers"><Speaker /> Design speakers</Link></Button>
+        )}
+        {photoAccess.take && <CameraButton target={{ jobId: id, customerId: p.customerId ?? null, label: p.name }} onAdded={() => setTab('photos')} />}
+        {['edit', 'manage'].includes(access?.parkingtickets ?? 'none') && (
+          <Button variant="outline" asChild><Link href={`/parking-tickets/new?jobId=${id}`} data-testid="link-job-parking-ticket"><Ticket /> Parking ticket</Link></Button>
+        )}
+        {life?.permissions.intake && <Button variant="outline" onClick={startIntake} data-testid="button-start-intake"><ClipboardList /> Start site intake</Button>}
+      </div>
       <CrmNav />
       {life && <StageBar jobId={id} view={life} />}
       <TabStripNav activeKey={tab} className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Job sections">
@@ -181,18 +182,13 @@ function Overview({ p, s, seesMoney, access, life }: { p: Project; s?: Summary; 
   ];
   const linked = s ? (Object.keys(s.links) as JobLinkModule[]).filter((m) => s.links[m].length && has(access, m)) : [];
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <Card className="lg:col-span-2">
-        <CardHeader className="flex flex-row items-center gap-2 space-y-0 pb-3"><CardTitle className="text-base">Job</CardTitle><DToolsTag show={!!p.dtoolsId} /></CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-            {rows.map(([k, v]) => (
-              <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className="mt-0.5 break-words">{v}</dd></div>
-            ))}
-          </dl>
-        </CardContent>
-      </Card>
-      <div className="space-y-4">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-start">
+      <Group className="lg:col-span-2" title={<span className="flex items-center gap-2">Job <DToolsTag show={!!p.dtoolsId} /></span>}>
+        <dl className="divide-y divide-line">
+          {rows.map(([k, v]) => <FactRow key={k} label={k}>{v}</FactRow>)}
+        </dl>
+      </Group>
+      <div className="space-y-5">
         {life && <ScheduleCard jobId={p.id} view={life} />}
         {life?.permissions.runsJobs && <CommsCard jobId={p.id} />}
         <Card>
@@ -212,17 +208,19 @@ function Overview({ p, s, seesMoney, access, life }: { p: Project; s?: Summary; 
           </CardContent>
         </Card>
         {s && (
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">At a glance</CardTitle></CardHeader>
-            <CardContent className="grid grid-cols-2 gap-3 text-sm">
+          <Group title="At a glance">
+            <div className="grid grid-cols-4 gap-x-2 gap-y-3 px-3 py-3">
               {[
                 ['Equipment lines', s.counts.equipmentLines], ['Racks', s.counts.racks], ['Time entries', s.counts.timeEntries], ['Packages', s.counts.packages],
                 ['Sign documents', s.counts.signDocuments], ['Intakes', s.counts.intakes], ['Proposals', s.counts.proposals], ['Designs', s.counts.designs],
               ].map(([k, v]) => (
-                <div key={k as string}><div className="text-xs text-muted-foreground">{k}</div><div className="font-semibold tabular-nums" data-testid={`count-${String(k).toLowerCase().replace(/\s+/g, '-')}`}>{v ?? '—'}</div></div>
+                <div key={k as string} className="min-w-0">
+                  <div className="text-[15px] font-semibold leading-5 tabular-nums text-ink" data-testid={`count-${String(k).toLowerCase().replace(/\s+/g, '-')}`}>{v ?? '—'}</div>
+                  <div className="text-[11px] leading-[14px] text-ink-muted">{k}</div>
+                </div>
               ))}
-            </CardContent>
-          </Card>
+            </div>
+          </Group>
         )}
       </div>
     </div>

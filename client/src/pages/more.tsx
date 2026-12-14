@@ -4,7 +4,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
 import { Bell, LogOut, UserCog } from 'lucide-react';
-import { ListGroup, ListRow, PageHeader, StatusBadge } from '@/components/ds';
+import type { ComponentType } from 'react';
+import { ListGroup, ListRow, PageHeader, StatusBadge, toneClasses, type StatusTone } from '@/components/ds';
+import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { post } from '@/lib/api';
 import type { ModuleWithLevel } from '@/lib/types';
@@ -34,6 +36,11 @@ export function MorePage() {
   }
 
   const icon = (item: NavItem) => (props: { className?: string }) => <NavItemIcon icon={item.icon} {...props} />;
+  // Small 28px icon tiles and tighter rows (Ben, Dec 14): same rows, lighter list.
+  const lead = (Icon: ComponentType<{ className?: string }>, tone: StatusTone = 'info') => (
+    <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg', toneClasses[tone])}><Icon className="size-4" /></span>
+  );
+  const row = 'gap-3 py-2';
   return (
     <div className="mx-auto max-w-2xl" data-testid="page-more">
       <PageHeader title="More" description={`${user.name} · ${user.role}`} className="mb-2" />
@@ -44,8 +51,8 @@ export function MorePage() {
             <ListRow
               key={item.key}
               href={item.href}
-              icon={icon(item)}
-              tone="info"
+              lead={lead(icon(item))}
+              className={row}
               title={item.label}
               meta={descriptions.get(item.key)}
               end={item.count === 'inbox' && (inbox?.open ?? 0) > 0 ? <StatusBadge tone="warn" testId="more-inbox-count">{inbox!.open} open</StatusBadge> : undefined}
@@ -55,10 +62,10 @@ export function MorePage() {
         </ListGroup>
       ))}
       <ListGroup title="You" testId="more-group-you">
-        <ListRow href="/notifications" icon={Bell} title="Notifications" meta="What ProTech OS told you, and how it reaches you" testId="more-notifications" />
-        <ListRow href="/account" icon={UserCog} title="Account" meta={user.email} testId="more-account" />
-        <ListRow href={DESIGN_SYSTEM_ITEM.href} icon={icon(DESIGN_SYSTEM_ITEM)} title="Design system" meta="The components every screen is built from" testId="more-design" />
-        <ListRow onClick={signOut} icon={LogOut} tone="danger" title="Sign out" chevron={false} testId="more-sign-out" />
+        <ListRow href="/notifications" lead={lead(Bell, 'neutral')} className={row} title="Notifications" meta="What ProTech OS told you, and how it reaches you" testId="more-notifications" />
+        <ListRow href="/account" lead={lead(UserCog, 'neutral')} className={row} title="Account" meta={user.email} testId="more-account" />
+        <ListRow href={DESIGN_SYSTEM_ITEM.href} lead={lead(icon(DESIGN_SYSTEM_ITEM), 'neutral')} className={row} title="Design system" meta="The components every screen is built from" testId="more-design" />
+        <ListRow onClick={signOut} lead={lead(LogOut, 'danger')} className={row} title="Sign out" chevron={false} testId="more-sign-out" />
       </ListGroup>
     </div>
   );
