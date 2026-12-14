@@ -1,7 +1,7 @@
 // To order (PUR-020..PUR-027): what each job still needs, grouped by job and sorted by when it must be ordered
 // (order timing from the business rules). Mike or Ben checks the lines, picks vendors where routing could not,
-// and prepares the orders. Jobs not accepted, without a cleared deposit, or not reconciled with D-Tools are
-// blocked for their own equipment lines. Items technicians flagged wait here until Mike or Ben takes them on.
+// and prepares the orders. Jobs not accepted or without a cleared deposit are blocked for their own equipment
+// lines (D-51: nothing waits on a D-Tools comparison any more). Items technicians flagged wait here until Mike or Ben takes them on.
 import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -148,7 +148,6 @@ function JobCard({ job }: { job: JobBlock }) {
                 {job.accepted ? 'Not accepted after all' : 'Mark project accepted'}
               </Button>
             )}
-            {job.reconciled === false && <Button size="sm" variant="link" className="px-1" asChild><Link href={`/jobs/projects/${job.projectId}`}>Reconcile in Projects</Link></Button>}
           </div>
         )}
       </div>

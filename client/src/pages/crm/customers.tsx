@@ -20,7 +20,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { ApiError, del, get, patch, post } from '@/lib/api';
 import { NotFoundPage, PageHeader } from '../main';
 import {
-  ago, canEdit, canManage, CrmNav, dateTime, day, DToolsTag, fullAddress, money, Pager, useCrmLevel, useDebounced,
+  ago, canEdit, canManage, CrmNav, dateTime, day, fullAddress, money, Pager, useCrmLevel, useDebounced,
   type Contact, type Customer, type CustomerRow, type Lead, type Paged, type Project, type Property, type Stage, type TimelineItem,
 } from './common';
 import { LeadDialog, NewLeadDialog } from './pipeline';
@@ -92,7 +92,6 @@ export function CustomersPage() {
                       <span>{c.kind === 'commercial' ? 'Commercial' : 'Residential'}</span>
                       {c.number && <span>· {c.number}</span>}
                       {!c.isActive && <StatusBadge dot={false}>Inactive</StatusBadge>}
-                      <DToolsTag show={c.source === 'dtools'} />
                     </div>
                   </TableCell>
                   <TableCell className="hidden text-sm md:table-cell">
@@ -105,7 +104,7 @@ export function CustomersPage() {
                 </TableRow>
               ))}
               {!isLoading && items.length === 0 && (
-                <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">{query ? 'No customers match.' : 'No customers yet. They appear here after the first D-Tools import.'}</TableCell></TableRow>
+                <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">{query ? 'No customers match.' : 'No customers yet.'}</TableCell></TableRow>
               )}
             </TableBody>
           </Table>
@@ -164,7 +163,7 @@ function CustomerDialog({ open, onOpenChange, onSaved, existing }: { open: boole
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>{existing ? 'Edit customer' : 'New customer'}</DialogTitle>
-            <DialogDescription>{existing ? 'Changes are saved to ProTech OS only.' : 'For someone not in D-Tools yet. Customers from D-Tools arrive on their own.'}</DialogDescription>
+            <DialogDescription>{existing ? 'Changes are saved to ProTech OS only.' : 'A new customer in ProTech OS.'}</DialogDescription>
           </DialogHeader>
           <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {error && <p className="text-sm text-destructive sm:col-span-2">{error}</p>}
@@ -208,7 +207,6 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const { data, isLoading, error } = useQuery<CustomerDetail>({ queryKey: [`/api/crm/customers/${id}`] });
   const { data: stages = [] } = useQuery<Stage[]>({ queryKey: ['/api/crm/stages'] });
   const [editing, setEditing] = useState(false);
-  const [notesOpen, setNotesOpen] = useState(false);
   const [newLead, setNewLead] = useState(false);
   const [lead, setLead] = useState<Lead | null>(null);
   const [addingProperty, setAddingProperty] = useState(false);
@@ -242,7 +240,6 @@ export function CustomerDetailPage({ id }: { id: string }) {
   if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
   if (isLoading || !data) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
   const { customer: c } = data;
-  const fromDtools = Boolean(c.dtoolsId);
   const stageLabel = (k: string) => stages.find((s) => s.key === k)?.label ?? k;
 
   return (
@@ -252,18 +249,15 @@ export function CustomerDetailPage({ id }: { id: string }) {
       <PageHeader
         className="mb-3"
         title={c.displayName}
-        description={[c.kind === 'commercial' ? 'Commercial' : 'Residential', c.number, c.isActive ? null : 'Inactive in D-Tools'].filter(Boolean).join(' · ')}
+        description={[c.kind === 'commercial' ? 'Commercial' : 'Residential', c.number, c.isActive ? null : 'Inactive'].filter(Boolean).join(' · ')}
       />
       <div className={actionRow} data-glass-off="" data-testid="customer-quick-actions">
         {intakeEdit && <Button variant="outline" onClick={startIntake} data-testid="button-customer-start-intake"><ClipboardList /> Start intake</Button>}
         <QuickActions customerId={id} customerName={c.displayName} />
         {canEdit(level) && <Button variant="outline" onClick={() => setNewLead(true)} data-testid="button-customer-new-lead"><Plus /> Lead</Button>}
-        {canEdit(level) && <Button variant="outline" onClick={() => (fromDtools ? setNotesOpen(true) : setEditing(true))} data-testid="button-edit-customer">{fromDtools ? 'Edit notes' : 'Edit'}</Button>}
+        {canEdit(level) && <Button variant="outline" onClick={() => setEditing(true)} data-testid="button-edit-customer">Edit</Button>}
       </div>
       <HiddenNotice customer={c} onRestored={refresh} />
-      {fromDtools && (
-        <p className="mb-3 flex items-start gap-2 text-[12px] leading-4 text-ink-muted"><DToolsTag show /> <span>Name, contact details, addresses and projects come from D-Tools{c.dtoolsSyncedAt ? ` (last checked ${dateTime(c.dtoolsSyncedAt)})` : ''}. Change them in D-Tools; notes can be added here.</span></p>
-      )}
       <HubNav tabs={hubTabs(user?.access as Record<string, string> | undefined, hub?.tabs && { ...hub.tabs, photos: photoCount?.count ?? null })} tab={tab} onTab={setTab} />
       {tab === 'overview' && (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -324,7 +318,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                       <div className="flex flex-wrap items-center gap-1.5 text-[15px] font-medium leading-[22px]">{p.label ?? 'Address'} {p.isBilling && <StatusBadge dot={false}>Billing</StatusBadge>}</div>
                       <a className="inline-flex min-h-8 items-center text-small text-brand hover:underline" target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${encodeURIComponent(fullAddress(p))}`}>{fullAddress(p)}</a>
                     </div>
-                    {canEdit(level) && !p.dtoolsKey && (
+                    {canEdit(level) && (
                       <Button variant="ghost" size="icon" className="-mr-2 size-8 text-ink-muted" aria-label="Remove address" onClick={() => del(`/api/crm/properties/${p.id}`).then(refresh, fail)}><Trash2 /></Button>
                     )}
                   </div>
@@ -344,7 +338,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                       {p.email && <a className="flex min-h-8 items-center break-all text-brand hover:underline" href={`mailto:${p.email}`}>{p.email}</a>}
                       {[p.phone, p.mobile].filter(Boolean).map((n) => <a key={n} className="flex min-h-8 items-center text-brand hover:underline" href={`tel:${n}`}>{formatPhone(n)}</a>)}
                     </div>
-                    {canEdit(level) && !p.dtoolsId && (
+                    {canEdit(level) && (
                       <Button variant="ghost" size="icon" className="-mr-2 size-8 text-ink-muted" aria-label="Remove contact" onClick={() => del(`/api/crm/contacts/${p.id}`).then(refresh, fail)}><Trash2 /></Button>
                     )}
                   </div>
@@ -364,7 +358,6 @@ export function CustomerDetailPage({ id }: { id: string }) {
       {tab === 'timeline' && <Timeline customerId={id} />}
 
       <CustomerDialog open={editing} onOpenChange={setEditing} existing={c} onSaved={refresh} />
-      <NotesDialog open={notesOpen} onOpenChange={setNotesOpen} customer={c} onSaved={refresh} />
       <PropertyDialog open={addingProperty} onOpenChange={setAddingProperty} customerId={id} onSaved={refresh} />
       <ContactDialog open={addingContact} onOpenChange={setAddingContact} customerId={id} onSaved={refresh} />
       <NewLeadDialog open={newLead} onOpenChange={setNewLead} customer={{ id: c.id, displayName: c.displayName }} onSaved={refresh} />
@@ -381,32 +374,6 @@ export function ProjectStatus({ status }: { status: string }) {
   return <StatusBadge dot={false}>{status}</StatusBadge>;
 }
 
-function NotesDialog({ open, onOpenChange, customer, onSaved }: { open: boolean; onOpenChange: (v: boolean) => void; customer: Customer; onSaved: () => void }) {
-  const [notes, setNotes] = useState(customer.notes ?? '');
-  const [error, setError] = useState<string | null>(null);
-  async function save() {
-    try {
-      await patch(`/api/crm/customers/${customer.id}`, { notes: notes || null });
-      onSaved();
-      onOpenChange(false);
-    } catch (err) {
-      setError(errorText(err));
-    }
-  }
-  return (
-    <Dialog open={open} onOpenChange={(v) => { if (v) setNotes(customer.notes ?? ''); onOpenChange(v); }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Notes for {customer.displayName}</DialogTitle>
-          <DialogDescription>Kept in ProTech OS. Gate codes, preferences, anything the team should know.</DialogDescription>
-        </DialogHeader>
-        {error && <p className="text-sm text-destructive">{error}</p>}
-        <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={6} data-testid="input-customer-notes" />
-        <DialogFooter><Button onClick={save} data-testid="button-save-notes">Save</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 function PropertyDialog({ open, onOpenChange, customerId, onSaved }: { open: boolean; onOpenChange: (v: boolean) => void; customerId: string; onSaved: () => void }) {
   const empty = { label: '', address1: '', address2: '', city: '', state: '', postalCode: '' };
@@ -627,9 +594,9 @@ function HiddenNotice({ customer: c, onRestored }: { customer: Customer; onResto
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed px-4 py-3 text-sm" data-testid="notice-hidden-customer">
       <span>
         {c.mergedIntoId ? (
-          <>This is a duplicate D-Tools record, folded into <Link href={`/customers/${c.mergedIntoId}`} className="font-medium underline">{kept?.customer.displayName ?? 'the kept customer'}</Link>. It is hidden from lists and search.</>
+          <>This is a duplicate record, folded into <Link href={`/customers/${c.mergedIntoId}`} className="font-medium underline">{kept?.customer.displayName ?? 'the kept customer'}</Link>. It is hidden from lists and search.</>
         ) : (
-          <>Removed from ProTech OS on {day(c.removedAt)}. It is hidden from lists and search; D-Tools still has it.</>
+          <>Removed from ProTech OS on {day(c.removedAt)}. It is hidden from lists and search.</>
         )}
       </span>
       {canManage(level) && <Button variant="outline" size="sm" onClick={restore} data-testid="button-restore-customer">Restore</Button>}

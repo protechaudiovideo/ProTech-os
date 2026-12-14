@@ -286,7 +286,7 @@ function TicketPage({ id }: { id: string }) {
                   <div className="flex gap-2"><Input className="h-8" placeholder="Invoice number" value={invoice} onChange={(e) => setInvoice(e.target.value)} />
                     <Button size="sm" disabled={!invoice.trim()} onClick={() => act(() => post(`/api/service/tickets/${t.id}/billing/invoiced`, { invoiceNumber: invoice.trim() }), 'Invoice recorded')}>Save</Button></div>
                 )}
-                <p className="text-xs text-muted-foreground">Billable time rounds up to the quarter hour. The invoice itself is made in D-Tools or QuickBooks.</p>
+                <p className="text-xs text-muted-foreground">Billable time rounds up to the quarter hour. The invoice itself is made in QuickBooks.</p>
               </Pad>
             </Section>
           )}

@@ -158,11 +158,11 @@ describe('PUR-020..027 shortages, requests and gates', () => {
     expect(byName['Araknis 310 Switch']).toMatchObject({ unitCostCents: null, priceHidden: true });
   });
 
-  it('blocks the job lines until the deposit cleared (admin only) and the list is reconciled; then the rules approve the order by themselves', async () => {
+  it('blocks the job lines until the deposit cleared (admin only; D-51: no D-Tools reconcile step); then the rules approve the order by themselves', async () => {
     const { asBen, asMike } = await people();
     const j = await job({ reconciled: false });
     const block = (await asMike.get('/api/purchasing/to-order')).body.jobs[0];
-    expect(block.blocked).toEqual(['Deposit not cleared yet', 'Equipment list not reconciled with D-Tools']);
+    expect(block.blocked).toEqual(['Deposit not cleared yet']); // an unreconciled D-Tools report no longer blocks (D-51)
     const switchReq = block.requests.find((r: { itemName: string }) => r.itemName === 'Araknis 310 Switch');
     const blocked = await asMike.post('/api/purchasing/orders/prepare').send({ requestIds: [switchReq.id] });
     expect(blocked.status).toBe(409);
@@ -172,7 +172,6 @@ describe('PUR-020..027 shortages, requests and gates', () => {
     expect((await asMike.post(`/api/purchasing/jobs/${j.list.id}/flags`).send({ depositCleared: true })).status).toBe(403);
     expect((await asBen.post(`/api/purchasing/jobs/${j.list.id}/flags`).send({ depositCleared: true })).status).toBe(200);
     expect(await isDepositCleared(db, { coreProjectId: j.core.id })).toBe(true);
-    await db.update(P.dtoolsDiffReports).set({ reconciledAt: new Date() });
 
     const ok = await asMike.post('/api/purchasing/orders/prepare').send({ requestIds: [switchReq.id] });
     expect(ok.status, JSON.stringify(ok.body)).toBe(201);

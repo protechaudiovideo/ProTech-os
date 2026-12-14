@@ -208,30 +208,21 @@ describe('Accounts and access (changed: ProTech OS sign-in and roles)', () => {
 });
 
 describe('Admin audit log', () => {
-  it('PRJ-008: feature switches, package sync, D-Tools auto-import and scope refreshes are audited; only the app admin reads the log', async () => {
+  it('PRJ-008: feature switches and package sync are audited; only the app admin reads the log', async () => {
     const { pm, va, ed } = await people();
     expect((await pm.patch(P('/settings/features')).send({ id: 'exports', enabled: false })).status).toBe(200);
     expect((await pm.patch(P('/settings/package-sync')).send({ enabled: true })).status).toBe(200); // off by default
-    expect((await pm.patch(P('/admin/dtools/import/settings')).send({ enabled: false })).status).toBe(200);
-    // Scope refresh from D-Tools (fixture) through the real route and storage.
-    process.env.DTOOLS_API_KEY = 'fixture-key';
-    const [linked] = await db.insert(S.projects).values({ name: 'Linked job', dtoolsProjectId: 'dt-audit', scopeOfWork: 'Old', status: 'Active' }).returning();
-    dtoolsFixture.details['dt-audit'] = dtoolsDetail(dtoolsProject('dt-audit'), { scopeOfWork: '<h2>Network</h2><ul><li>Mount AP</li></ul>' });
-    const refreshed = await pm.post(P(`/projects/${linked!.id}/refresh-scope-from-dtools`)).send({});
-    expect(refreshed.status, JSON.stringify(refreshed.body)).toBe(200);
-    expect(refreshed.body).toMatchObject({ changed: true, oldLength: 3 });
-    expect((await pm.get(P(`/projects/${linked!.id}`))).body.scopeOfWork).toBe('Network\n\n- Mount AP');
+    // D-51: the D-Tools auto-import switch and the scope refresh from D-Tools are gone (410), so nothing is audited.
+    expect((await pm.patch(P('/admin/dtools/import/settings')).send({ enabled: false })).status).toBe(410);
 
     const log = await pm.get(P('/admin/audit'));
     expect(log.status).toBe(200);
     const rows = log.body as Array<{ action: string; actorName: string; details: string }>;
-    expect(rows.map((r) => r.action).sort()).toEqual(['feature_toggle', 'feature_toggle', 'feature_toggle', 'scope_refresh_dtools']);
+    expect(rows.map((r) => r.action).sort()).toEqual(['feature_toggle', 'feature_toggle']);
     expect(rows.every((r) => r.actorName === 'Pat Manager')).toBe(true);
     expect(rows.map((r) => r.details)).toEqual(expect.arrayContaining([
       "Changed feature 'exports' from 'true' to 'false'",
       "Changed feature 'package_sync' from 'false' to 'true'",
-      "Changed feature 'dtools_auto_import' from 'true' to 'false'",
-      expect.stringMatching(/^Project 'Linked job' .*scope refreshed from D-Tools \(3 -> \d+ characters\)$/),
     ]));
     expect((await va.get(P('/admin/audit'))).status).toBe(403);
     expect((await ed.get(P('/admin/audit'))).status).toBe(403);
@@ -512,25 +503,7 @@ describe('Technician checklist (fake Claude)', () => {
     expect(after.checklist.sections).toEqual(generated.checklist.sections);
   });
 
-  it('PRJ-032: each D-Tools-imported project gets a checklist after the import commits; an AI failure never rolls the import back', async () => {
-    process.env.DTOOLS_API_KEY = 'fixture-key';
-    const ok = dtoolsProject('dt-ok');
-    const broken = dtoolsProject('dt-broken');
-    dtoolsFixture = {
-      list: [ok, broken],
-      details: {
-        'dt-ok': dtoolsDetail(ok, { scopeOfWork: '<p>Mount the TV</p>', items: [dtoolsItem(1)] }),
-        'dt-broken': dtoolsDetail(broken, { scopeOfWork: '<p>Wire the rack</p>', items: [dtoolsItem(2)] }),
-      },
-    };
-    aiAnswer = ({ user }) => (user.includes('Wire the rack') ? 'not json' : checklistJson([{ title: 'TV', why: 'w', tasks: ['Mount the TV'] }]));
-    const result = await runDToolsImport({ trigger: 'manual', dtoolsProjectIds: ['dt-ok', 'dt-broken'] });
-    expect(result).toMatchObject({ status: 'succeeded', count: 2 });
-    const rows = await db.select({ name: S.projects.name, status: S.technicianChecklists.status })
-      .from(S.technicianChecklists).innerJoin(S.projects, eq(S.projects.id, S.technicianChecklists.projectId)).orderBy(S.projects.name);
-    expect(rows).toEqual([{ name: 'Job dt-broken', status: 'failed' }, { name: 'Job dt-ok', status: 'draft' }]);
-    expect((await db.select().from(S.items)).length).toBe(2);
-  });
+  // PRJ-032 removed (D-51): the D-Tools import that gave each imported project a checklist no longer runs.
 });
 
 // ============================================================================================================
@@ -832,130 +805,26 @@ describe('Imports and exports', () => {
 });
 
 // ============================================================================================================
-describe('D-Tools (fixture API)', () => {
-  it('PRJ-076: the admin picker lists D-Tools projects with "already imported" and imports the selected ones once', async () => {
-    const { pm, ed } = await people();
-    process.env.DTOOLS_API_KEY = 'fixture-key';
-    const one = dtoolsProject('dt-1');
-    const two = dtoolsProject('dt-2');
-    dtoolsFixture = { list: [one, two], details: { 'dt-1': dtoolsDetail(one, { items: [dtoolsItem(1)] }), 'dt-2': dtoolsDetail(two) } };
-    const [local] = await db.insert(S.projects).values({ name: 'Already here', dtoolsProjectId: 'dt-2', status: 'Active' }).returning();
-    expect((await ed.get(P('/dtools/projects'))).status).toBe(403);
-    const list = await pm.get(P('/dtools/projects'));
-    expect(list.status).toBe(200);
-    expect((list.body as Array<{ id: string; alreadyImported: boolean; localProjectId: string | null; number: string }>).map(({ id, alreadyImported, localProjectId, number }) => ({ id, alreadyImported, localProjectId, number }))).toEqual([
-      { id: 'dt-1', alreadyImported: false, localProjectId: null, number: 'P-dt-1' },
-      { id: 'dt-2', alreadyImported: true, localProjectId: local!.id, number: 'P-dt-2' },
-    ]);
-    const imported = await pm.post(P('/dtools/import')).send({ dtoolsProjectIds: ['dt-1'] });
-    expect(imported.status, JSON.stringify(imported.body)).toBe(201);
-    expect(imported.body).toMatchObject({ count: 1, status: 'succeeded' });
-    // SPN-050 (platform review 5.1, intended change): importing projects that are already here merges them
-    // (with a difference report) instead of refusing; still never a second copy.
-    const again = await pm.post(P('/dtools/import')).send({ dtoolsProjectIds: ['dt-1', 'dt-2'] });
-    expect(again.status, JSON.stringify(again.body)).toBe(201);
-    expect(again.body).toMatchObject({ count: 0 });
-    expect(again.body.merged).toHaveLength(2);
-    expect(await db.select().from(S.projects)).toHaveLength(2);
-    expect((await pm.post(P('/dtools/import')).send({ dtoolsProjectIds: [] })).status).toBe(400);
-  });
-
-  it('PRJ-077/078: D-Tools items and projects are mapped field by field; systems are renamed or added', async () => {
-    process.env.DTOOLS_API_KEY = 'fixture-key';
-    const done = dtoolsProject('dt-done', { name: 'Davis Theater', number: 'P-77', clientName: 'Pat Davis', systemState: 'Completed' });
-    const archived = dtoolsProject('dt-arch', { name: 'Old Job', isArchived: true });
-    dtoolsFixture = {
-      list: [done, archived],
-      details: {
-        'dt-done': dtoolsDetail(done, {
-          scopeOfWork: '<p>Install the <b>theater</b></p>',
-          siteAddress: { name: null, addressLine1: '9 Elm St', addressLine2: null, city: 'Media', state: 'PA', postalCode: '19063', country: 'US' },
-          systems: [{ id: 1, name: 'Entertainment' }, { id: 2, name: 'Extra Parts & Materials' }, { id: 3, name: 'Pool Control' }],
-          locations: [{ id: 10, name: 'Theater', fullName: 'Basement > Theater' }],
-          items: [
-            dtoolsItem(1, { brand: 'Sony', model: 'XR-85', partNumber: 'XR85X90L', category: 'Video>Displays>TV', supplier: 'SnapAV', unitCost: 2000, msrp: 2500, discount: 100, quantity: 2, shortDescription: '85in TV', description: '<p>Wall <b>mount</b></p>', systemId: 1, locationId: 10 }),
-            dtoolsItem(2, { name: 'HDMI cable', unitCost: null, msrp: 20, quantity: 3, systemId: 2 }),
-            dtoolsItem(3, { name: 'Client TV', isClientSupplied: true, systemId: 3 }),
-            dtoolsItem(4, { name: 'Programming', type: 'Labor', quantity: 5 }),
-          ],
-        }),
-        'dt-arch': dtoolsDetail(archived),
-      },
-    };
-    const result = await runDToolsImport({ trigger: 'manual', dtoolsProjectIds: ['dt-done', 'dt-arch'] });
-    expect(result).toMatchObject({ status: 'succeeded', count: 2 });
-    const projects = await db.select().from(S.projects).orderBy(S.projects.name);
-    expect(projects.map((p) => ({ name: p.name, status: p.status, clientName: p.clientName, dtoolsProjectNumber: p.dtoolsProjectNumber, projectDate: p.projectDate }))).toEqual([
-      { name: 'Davis Theater', status: 'Complete', clientName: 'Pat Davis', dtoolsProjectNumber: 'P-77', projectDate: '2026-03-04' },
-      { name: 'Old Job', status: 'Archived', clientName: 'Fixture Client', dtoolsProjectNumber: 'P-dt-arch', projectDate: '2026-03-04' },
-    ]);
-    expect(projects[0]!.scopeOfWork).toBe('Install the theater');
-    expect(projects[0]!.siteAddress).toBe('9 Elm St\nMedia, PA\n19063');
-    const rows = await db.select().from(S.items).orderBy(S.items.itemName);
-    expect(rows.map((i) => ({
-      itemName: i.itemName, system: i.system, location: i.location, itemType: i.itemType, brand: i.brand, modelPartSku: i.modelPartSku, category: i.category,
-      vendor: i.vendor, qtyRequired: i.qtyRequired, costPerUnit: Number(i.costPerUnit), discount: i.discount === null ? null : Number(i.discount),
-      extendedCost: Number(i.extendedCost), itemDescription: i.itemDescription, comments: i.comments, lastUpdatedStatus1: i.lastUpdatedStatus1,
-      whoSuppliesItem: i.whoSuppliesItem, inBinReady: i.inBinReady,
-    }))).toEqual([
-      { itemName: 'Client TV', system: 'Pool Control', location: null, itemType: 'Equipment', brand: null, modelPartSku: null, category: null, vendor: null, qtyRequired: 1, costPerUnit: 10, discount: null, extendedCost: 10, itemDescription: null, comments: null, lastUpdatedStatus1: 'Client Supplied', whoSuppliesItem: 'Client', inBinReady: 'N/A' },
-      { itemName: 'HDMI cable', system: 'Sundries', location: null, itemType: 'Equipment', brand: null, modelPartSku: null, category: null, vendor: null, qtyRequired: 3, costPerUnit: 20, discount: null, extendedCost: 60, itemDescription: null, comments: null, lastUpdatedStatus1: null, whoSuppliesItem: null, inBinReady: '- -' },
-      { itemName: 'Sony XR-85', system: 'Audio & Video', location: 'Basement > Theater', itemType: 'Equipment', brand: 'Sony', modelPartSku: 'XR85X90L', category: 'Video', vendor: 'SnapAV', qtyRequired: 2, costPerUnit: 2000, discount: 100, extendedCost: 3900, itemDescription: '85in TV', comments: 'Wall mount', lastUpdatedStatus1: null, whoSuppliesItem: null, inBinReady: '- -' },
-    ]);
-    const systems = (await db.select().from(S.dropdownOptions).where(eq(S.dropdownOptions.type, 'system'))).map((o) => o.value).sort();
-    expect(systems).toEqual(['Audio & Video', 'Pool Control', 'Sundries']);
-  });
-
-  it('PRJ-084 (changed: hourly ProTech OS job): projects-dtools-import runs the 12-hour import only when D-Tools is set up and switched on', async () => {
-    const job = listJobs().find((j) => j.name === 'projects-dtools-import');
-    expect(job?.schedule).toBe('29 * * * *');
-    expect(await runJob(db, 'projects-dtools-import')).toEqual({ status: 'ok', detail: 'D-Tools is not configured' });
-    process.env.DTOOLS_API_KEY = 'fixture-key';
-    await setFeatureRequested('dtools_auto_import', false);
-    expect(await runJob(db, 'projects-dtools-import')).toEqual({ status: 'ok', detail: 'automatic import is switched off' });
-    await setFeatureRequested('dtools_auto_import', true);
-    dtoolsFixture = { list: [dtoolsProject('dt-base')], details: {} };
-    const first = await runJob(db, 'projects-dtools-import');
-    expect(first.status).toBe('ok');
-    expect(JSON.parse(first.detail!)).toMatchObject({ status: 'succeeded', count: 0, baselineEstablished: true });
-    // Not due again for 12 hours: the next hourly run reads the persisted time and skips.
-    const [settings] = await db.select().from(S.dtoolsImportSettings).where(eq(S.dtoolsImportSettings.id, DTOOLS_IMPORT_SETTINGS_ID));
-    expect(settings!.nextCheckAt!.getTime() - settings!.lastCheckedAt!.getTime()).toBe(12 * 60 * 60 * 1000);
-    dtoolsFixture.list.push(dtoolsProject('dt-new'));
-    expect(JSON.parse((await runJob(db, 'projects-dtools-import')).detail!)).toMatchObject({ status: 'skipped' });
-    expect(await db.select().from(S.projects)).toEqual([]);
-  });
-
-  it('PRJ-085: the automatic-import panel shows status and history; pause is audited; Sync now runs while paused without re-enabling', async () => {
-    const { pm, ed } = await people();
-    process.env.DTOOLS_API_KEY = 'fixture-key';
-    const newOne = dtoolsProject('dt-now');
-    dtoolsFixture = { list: [newOne], details: { 'dt-now': dtoolsDetail(newOne, { items: [dtoolsItem(1)] }) } };
-    expect((await ed.get(P('/admin/dtools/import'))).status).toBe(403);
-    const paused = await pm.patch(P('/admin/dtools/import/settings')).send({ enabled: false });
-    expect(paused.status).toBe(200);
-    expect(paused.body.enabled).toBe(false);
-    const run = await pm.post(P('/admin/dtools/import/run')).send({});
-    expect(run.status).toBe(200);
-    expect(run.body).toMatchObject({ status: 'succeeded', baselineEstablished: true });
-    const status = await pm.get(P('/admin/dtools/import'));
-    expect(status.body).toMatchObject({ configured: true, enabled: false, schedulerProcessLifetimeOnly: true });
-    expect(status.body.history).toHaveLength(1);
-    expect(status.body.history[0]).toMatchObject({ trigger: 'manual', status: 'succeeded' });
-    expect((await pm.get(P('/admin/dtools/import/history'))).body.history).toHaveLength(1);
-    expect((await pm.get(P('/admin/dtools/import/status'))).body.enabled).toBe(false);
-    expect(JSON.stringify(status.body)).not.toContain('fixture-key');
-  });
-
-  it('PRJ-087: without a D-Tools key the status says not configured and the picker explains it', async () => {
+describe('D-Tools (removed, D-51)', () => {
+  it('PRJ-076..087 removed: the picker, import, auto-import, Sync now, merge, reconcile and scope refresh answer 410; no job; scope is edited here', async () => {
     const { pm } = await people();
-    expect((await pm.get(P('/dtools/status'))).body).toEqual({ configured: false });
-    const list = await pm.get(P('/dtools/projects'));
-    expect(list.status).toBe(400);
-    expect(list.body.message).toBe('D-Tools API key is not configured');
-    expect((await pm.post(P('/admin/dtools/import/run')).send({})).status).toBe(400);
-    await setFeatureRequested('dtools', false);
-    expect((await pm.get(P('/dtools/status'))).status).toBe(403);
+    process.env.DTOOLS_API_KEY = 'fixture-key';
+    const [linked] = await db.insert(S.projects).values({ name: 'Linked job', dtoolsProjectId: 'dt-gone', scopeOfWork: 'Old', status: 'Active' }).returning();
+    for (const [method, path] of [
+      ['get', '/dtools/projects'], ['post', '/dtools/import'], ['patch', '/admin/dtools/import/settings'], ['post', '/admin/dtools/import/run'],
+      ['post', `/projects/${linked!.id}/refresh-scope-from-dtools`], ['post', `/projects/${linked!.id}/dtools-merge`], ['post', `/projects/${linked!.id}/dtools-diff/reconcile`],
+    ] as const) {
+      const res = await (pm as any)[method](P(path)).send({ enabled: true, dtoolsProjectIds: ['dt-gone'] });
+      expect(res.status, `${method} ${path}`).toBe(410);
+      expect(res.body.code).toBe('dtools_removed');
+    }
+    expect(outbound).toEqual([]); // D-Tools is never called
+    expect(listJobs().some((j) => j.name === 'projects-dtools-import')).toBe(false);
+    // The read-only status stays; the scope of an imported project is now edited in ProTech OS.
+    expect((await pm.get(P('/dtools/status'))).body).toEqual({ configured: true });
+    const edited = await pm.patch(P(`/projects/${linked!.id}`)).send({ scopeOfWork: 'New scope' });
+    expect(edited.status).toBe(200);
+    expect((await pm.get(P(`/projects/${linked!.id}`))).body).toMatchObject({ scopeOfWork: 'New scope', dtoolsProjectId: 'dt-gone' });
   });
 });
 

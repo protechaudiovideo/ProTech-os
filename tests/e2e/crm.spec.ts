@@ -1,4 +1,4 @@
-// Phase 2 workflows in the browser: customers, timeline, pipeline, follow-ups, customer link, D-Tools page.
+// Phase 2 workflows in the browser: customers, timeline, pipeline, follow-ups, customer link, review list.
 import { expect, test, type Page } from '@playwright/test';
 import { PASSWORD } from './users';
 import { openSection } from './nav';
@@ -28,7 +28,7 @@ test('view-only staff can browse imported customers and projects but not change 
   await expect(page.getByText('Jane Smith')).toBeVisible();
   await expect(page.getByTestId('button-edit-customer')).toHaveCount(0);
   await page.getByText('P-2001 · Theater').click();
-  // The D-Tools project page is the job hub (SPN-012): plain title, and no price for field roles.
+  // The project page is the job hub (SPN-012): plain title, and no price for field roles.
   await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
   await expect(page.getByTestId('link-job-customer')).toHaveText('Smith Residence');
   await expect(page.getByText('$25,499.99')).toHaveCount(0);
@@ -36,7 +36,7 @@ test('view-only staff can browse imported customers and projects but not change 
   await openSection(page, 'tab-crm-products');
   await expect(page.getByText('Sonos AMP')).toBeVisible();
   await expect(page.getByText('$450')).toHaveCount(0);
-  await expect(page.getByTestId('tab-crm-d-tools')).toHaveCount(0);
+  await expect(page.getByTestId('tab-crm-review')).toHaveCount(0);
 });
 
 test('a new customer gets an address and a timeline note', async ({ page }, info) => {
@@ -110,25 +110,34 @@ test('admins manage the customer link; the customer opens it without logging in'
   await outsider.close();
 });
 
-test('the D-Tools page is for Customers "manage" and says when keys are missing', async ({ page }) => {
+test('the review list is for Customers "manage"; D-Tools is gone from Customers (D-51)', async ({ page, isMobile }) => {
   await login(page, 'pm@e2e.test'); // Customers: edit
-  await page.goto('/crm/d-tools');
+  await page.goto('/crm/review');
   await expect(page.getByTestId('text-not-found')).toBeVisible();
   await page.goto('/customers');
-  await expect(page.getByTestId('tab-crm-d-tools')).toHaveCount(0);
+  await expect(page.getByTestId('tab-crm-review')).toHaveCount(0);
+  if (!isMobile) await expect(page.getByTestId('tab-crm-projects')).toHaveText('Projects'); // phones: in the bar's More
 
   await page.context().clearCookies();
   await login(page, 'admin@e2e.test');
-  await page.goto('/crm/d-tools');
-  await expect(page.getByTestId('text-dtools-not-configured')).toBeVisible();
-  await expect(page.getByTestId('button-dtools-sync')).toBeDisabled();
-  await expect(page.getByTestId('text-imported-customers')).toHaveText('3');
+  await page.goto('/crm/d-tools'); // the old address opens the review list
+  await expect(page).toHaveURL(/\/crm\/review$/);
+  await expect(page.getByTestId('text-page-title')).toHaveText('Review');
+  await expect(page.getByTestId('button-dtools-sync')).toHaveCount(0);
+  await expect(page.getByText('D-Tools')).toHaveCount(0);
+  // A customer copied from D-Tools carries no D-Tools tag or note and is edited like any other.
+  await page.goto('/customers');
+  await page.getByTestId('input-customer-search').fill('Beach Ave');
+  await page.getByRole('link', { name: 'Smith Residence' }).click();
+  await expect(page.getByTestId('text-page-title')).toHaveText('Smith Residence');
+  await expect(page.getByTestId('button-edit-customer')).toHaveText('Edit');
+  await expect(page.getByText('D-Tools')).toHaveCount(0);
 });
 
-test('a duplicate D-Tools record is folded into the kept customer from the review list', async ({ page }, info) => {
+test('a duplicate record is folded into the kept customer from the review list', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'Uses the one seeded review item; the phone run would find it already resolved.');
   await login(page, 'admin@e2e.test');
-  await page.goto('/crm/d-tools');
+  await page.goto('/crm/review');
   const row = page.locator('[data-testid^="row-review-"]', { hasText: 'John Day / John Day' });
   await expect(row.getByText('C-397')).toBeVisible();
   await expect(row.getByText('1 project')).toBeVisible();
@@ -142,5 +151,5 @@ test('a duplicate D-Tools record is folded into the kept customer from the revie
   await expect(page.locator('[data-testid^="row-customer-"]')).toHaveCount(1);
   await page.getByRole('link', { name: 'John Day' }).click();
   await page.getByTestId('tab-timeline').click();
-  await expect(page.getByText('Duplicate D-Tools record C-185 folded into this customer (same person)')).toBeVisible();
+  await expect(page.getByText('Duplicate record C-185 folded into this customer (same person)')).toBeVisible();
 });

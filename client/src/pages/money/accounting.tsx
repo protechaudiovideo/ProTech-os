@@ -138,7 +138,7 @@ function Sending({ data }: { data: Status }) {
         <p className={`text-xs ${data.writing ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}`} data-testid="text-sending">{data.sendingLabel}</p>
         <div className="space-y-3 border-t border-line pt-3">
           <label className="flex min-h-10 items-center justify-between gap-3">
-            <span>Each job is a sub-customer (like D-Tools)</span>
+            <span>Each job is a sub-customer</span>
             <Switch checked={data.config.jobsAsSubCustomers} disabled={!change} onCheckedChange={(v) => save({ config: { jobsAsSubCustomers: v } }, 'Saved')} data-testid="switch-subcustomers" aria-label="Each job is a sub-customer" />
           </label>
           <div className="grid gap-1.5">

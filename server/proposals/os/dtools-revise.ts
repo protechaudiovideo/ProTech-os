@@ -18,7 +18,7 @@ import { createQuoteRecord, requireOpenOpportunity, requireQuote } from '../serv
 import { contentOf } from '../services/repo';
 import { fieldlinePrincipal, os } from './context';
 
-export const NOT_IN_CATALOG = 'Not in the ProTech OS catalog: kept from D-Tools with its D-Tools name and price. Check it.';
+export const NOT_IN_CATALOG = 'Not in the ProTech OS catalog: kept with its imported name and price. Check it.';
 
 /** The Proposals catalog product for a ProTech OS catalog product (made once, then reused). */
 export async function proposalProductForCore(pctx: AppContext, tenantId: string, p: CoreProduct): Promise<string> {
@@ -66,11 +66,11 @@ export async function revisedContentFromImport(db: Db, pctx: AppContext, tenantI
     lines.push({ ...line, productId });
   }
   if (lines.length > LIMITS.quoteLines) {
-    throw conflict(`This D-Tools quote has ${lines.length} lines; a ProTech OS proposal holds up to ${LIMITS.quoteLines}. Start a new proposal for part of it instead.`, 'too_many_lines');
+    throw conflict(`This imported quote has ${lines.length} lines; a ProTech OS proposal holds up to ${LIMITS.quoteLines}. Start a new proposal for part of it instead.`, 'too_many_lines');
   }
   content.lines = lines;
   content.summary = '';
-  content.revisionNote = `Revised from D-Tools quote ${q.number} (version ${q.version}). Prices are as quoted in D-Tools${custom ? `; ${custom} line${custom === 1 ? ' is' : 's are'} not in the catalog (marked)` : ''}. Apply the pricing rules to bring it up to date.`.slice(0, LIMITS.revisionNote);
+  content.revisionNote = `Revised from imported quote ${q.number} (version ${q.version}). Prices are as originally quoted${custom ? `; ${custom} line${custom === 1 ? ' is' : 's are'} not in the catalog (marked)` : ''}. Apply the pricing rules to bring it up to date.`.slice(0, LIMITS.revisionNote);
   return { content, custom, linked };
 }
 
@@ -81,11 +81,11 @@ export async function reviseImportedQuote(p: CorePrincipal, quoteId: string) {
   let result: { quoteId: string; number: string; version: number; custom: number; linked: number } | null = null;
   await runMutation(ctx, fieldlinePrincipal(p, tenantId), { revision: null, operation: 'dtools.revise', args: { quoteId } }, async (env) => {
     const src = await requireQuote(env, quoteId);
-    if (src.importedFrom !== 'dtools') throw notFound('Imported D-Tools proposal');
-    const opp = await requireOpenOpportunity(env, src.opportunityId, 'revising this D-Tools proposal');
+    if (src.importedFrom !== 'dtools') throw notFound('Imported proposal');
+    const opp = await requireOpenOpportunity(env, src.opportunityId, 'revising this imported proposal');
     const { content, custom, linked } = await revisedContentFromImport(db, ctx, tenantId, src);
     const q = await createQuoteRecord(env, opp, content, { parentQuoteId: src.id });
-    await env.activity('quote.version', `Revised ${src.number} from D-Tools as ${q.number} v${q.version}`, 'quote', q.id);
+    await env.activity('quote.version', `Revised imported ${src.number} as ${q.number} v${q.version}`, 'quote', q.id);
     result = { quoteId: q.id, number: q.number, version: q.version, custom, linked };
     return q.id;
   });

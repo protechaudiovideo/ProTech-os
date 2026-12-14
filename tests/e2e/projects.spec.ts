@@ -47,7 +47,7 @@ test('a project manager creates a project and adds equipment', async ({ page }, 
   await expect(page.getByRole('row', { name: /E2E Sonos Amp/ }).or(page.getByText('E2E Sonos Amp').filter({ visible: true })).first()).toBeVisible();
   await page.screenshot({ path: info.outputPath('projects-detail.png'), fullPage: true });
 
-  // Plan 5.11: Settings, D-Tools sync and the audit log sit in the "Settings" menu at the end of the tabs.
+  // Plan 5.11: Settings and the audit log sit in the "Settings" menu at the end of the tabs.
   await page.getByTestId('tab-more').click();
   await page.getByTestId('nav-settings').click();
   await page.getByTestId('nav-projects').click();
@@ -187,6 +187,12 @@ test('PRJ-014/018/019/020: project header — rename inline (Enter saves, Escape
   await expect.poll(async () => (await api(page, 'GET', `/api/projects/projects/${project.id}`)).body.name).toBe(`E2E Renamed ${tag}`);
 
   await expect(page.getByTestId('text-client-address')).toContainText('12 Oak Lane');
+  // D-51: the address opens Maps; the job's summary (scope, contact, details) sits above the item counts.
+  await expect(page.getByTestId('text-client-address')).toHaveAttribute('href', /maps\.google\.com\/\?q=12%20Oak%20Lane/);
+  const summaryTop = (await page.getByTestId('section-job-details').boundingBox())!.y;
+  expect(summaryTop).toBeLessThan((await page.getByTestId('button-filter-total').boundingBox())!.y);
+  await expect(page.getByTestId('button-refresh-scope-dtools')).toHaveCount(0);
+  await expect(page.getByTestId('panel-dtools-diff')).toHaveCount(0);
   await page.getByTestId('button-toggle-contact-details').click();
   await expect(page.getByTestId('text-client-phone').locator('a')).toHaveAttribute('href', 'tel:610-555-0101');
   await expect(page.getByTestId('text-client-email').locator('a')).toHaveAttribute('href', 'mailto:jordan@example.invalid');
@@ -254,6 +260,15 @@ test('PRJ-038/039/041/042/043: items grouped by Location then System; stat butto
   await expect(rows).toHaveCount(1);
   await pick(page, 'button-item-view-filter', 'menu-status-all');
   await expect(rows).toHaveCount(4);
+
+  // D-51: on phones the end of the page clears the floating Search and edit buttons.
+  if (isMobile) {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.locator('[data-testid="main-content"], [data-shell-main]').first().evaluate((el) => el.scrollTo(0, el.scrollHeight)).catch(() => {});
+    const note = await page.getByTestId('text-dropped-rows-hidden').boundingBox();
+    const bar = await page.getByTestId('input-search-items-mobile').boundingBox();
+    expect(note!.y + note!.height).toBeLessThanOrEqual(bar!.y);
+  }
 
   // PRJ-043: the Devices view lists one row per device name (dropped row skipped).
   await pick(page, 'button-item-view-filter', 'menu-item-view-devices');
@@ -438,7 +453,7 @@ test('PRJ-109: Reports show the total cost of a project without Returned rows', 
   await expect(page.getByTestId('text-total-project-cost')).toHaveText('$20.00');
 });
 
-test('PRJ-087/113: section tabs replace the app sidebar (no links to the Replit apps); D-Tools says it is not configured', async ({ page }) => {
+test('PRJ-087/113: section tabs replace the app sidebar (no links to the Replit apps); no D-Tools sync (D-51)', async ({ page }) => {
   await login(page, 'pm@e2e.test');
   await page.goto('/jobs');
   for (const tab of ['nav-projects', 'nav-reports', 'nav-product-manuals']) {
@@ -446,14 +461,13 @@ test('PRJ-087/113: section tabs replace the app sidebar (no links to the Replit 
   }
   // Plan 5.11: the admin pages are grouped in the "Settings" menu instead of being top-level tabs.
   await page.getByTestId('tab-more').click();
-  for (const tab of ['nav-d-tools-sync', 'nav-settings', 'nav-audit-log']) {
+  for (const tab of ['nav-settings', 'nav-audit-log']) {
     await expect(page.getByTestId(tab), tab).toBeVisible();
   }
   await expect(page.locator('a[href*="replit.app"]')).toHaveCount(0);
   await expect(page.getByText('Connected apps')).toHaveCount(0);
-  await page.getByTestId('nav-d-tools-sync').click();
-  await expect(page).toHaveURL(/\/jobs\/dtools$/);
-  await expect(page.getByTestId('text-dtools-not-configured')).toHaveText('D-Tools Not Configured');
+  await expect(page.getByTestId('nav-d-tools-sync')).toHaveCount(0);
+  await expect(page.getByText('D-Tools')).toHaveCount(0);
 });
 
 test('D-51: product manuals are grouped by type with a one-row filter; a manual whose file was not moved says so', async ({ page }, info) => {

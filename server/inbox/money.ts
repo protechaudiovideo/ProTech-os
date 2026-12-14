@@ -37,7 +37,7 @@ setInvoiceApprovalHandler(async (db, r) => {
     // A milestone with a ProTech OS invoice (docs/features/payments.md PAY-041): approving emails it with its pay link.
     body: r.milestone.invoiceNumber
       ? `${r.jobName}: ${r.milestone.label} (${Number(r.milestone.percent)}%), invoice ${r.milestone.invoiceNumber}. The pre-send check passed. Approve to email it to the client with its pay link (held, with the reason, until invoice emails and sending are on).`
-      : `${r.jobName}: ${r.milestone.label} (${Number(r.milestone.percent)}%). The pre-send check passed. Approve it, then the office sends it from D-Tools/QuickBooks and records the number. Nothing is sent from here.`,
+      : `${r.jobName}: ${r.milestone.label} (${Number(r.milestone.percent)}%). The pre-send check passed. Approve it, then the office sends it from QuickBooks and records the number. Nothing is sent from here.`,
     evidenceUrl: `/projects/${r.milestone.jobId}?tab=invoices`, source: 'money', createdBy: 'Invoicing',
     onAnswer: 'money.invoice', data: { milestoneId: r.milestone.id },
   });

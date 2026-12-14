@@ -123,8 +123,10 @@ describe('LIF-001..006 stage gates', () => {
     res = await mike.post(`/api/lifecycle/jobs/${j.id}/stages/deposit_cleared/confirm`).send({ note: 'Check cleared' });
     expect(res.status).toBe(200);
     expect(stage(res.body, 'deposit_cleared')).toMatchObject({ done: true, how: 'manual' });
-    expect(res.body.current.key).toBe('reconciled');
-    expect(res.body.blocking.join(' ')).toContain('not been compared with D-Tools');
+    // D-51: the materials list is the list (no D-Tools comparison), so the next step is ordering.
+    expect(stage(res.body, 'reconciled')).toMatchObject({ done: true, detail: 'Equipment list in Projects' });
+    expect(res.body.current.key).toBe('ordered');
+    expect(res.body.blocking.join(' ')).toContain('not ordered: Sonos Amp');
     const [a] = await db.select().from(auditLog).where(eq(auditLog.action, 'job.stage_confirmed'));
     expect(a).toBeTruthy();
 

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, ClipboardList, Loader2, Pencil, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -200,26 +199,23 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="gap-1 px-2 h-8 text-muted-foreground"
-          onClick={() => setOpen((current) => !current)}
-          aria-expanded={open}
-          data-testid="button-toggle-technician-checklist"
-        >
-          {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-          <ClipboardList className="h-3.5 w-3.5" />
-          <span className="text-xs font-medium">Technician Checklist</span>
-          {data?.checklist?.status === "draft" && <Badge variant="outline" className="ml-1 text-[10px]">Draft</Badge>}
-          {data?.stale && <Badge variant="secondary" className="ml-1 text-[10px]">Scope changed</Badge>}
-        </Button>
-      </div>
+    <div>
+      {/* D-51: a row in the job's grouped summary; the checklist opens under it. */}
+      <button
+        type="button"
+        className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/40 active:bg-muted/60"
+        onClick={() => setOpen((current) => !current)}
+        aria-expanded={open}
+        data-testid="button-toggle-technician-checklist"
+      >
+        <ClipboardList className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="min-w-0 flex-1 text-[15px] font-medium leading-[22px]">Technician Checklist</span>
+        {data?.checklist?.status === "draft" && <Badge variant="outline" className="text-[10px]">Draft</Badge>}
+        {data?.stale && <Badge variant="secondary" className="text-[10px]">Scope changed</Badge>}
+        {open ? <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
+      </button>
       {open && (
-        <Card>
-          <CardContent className="pt-4 pb-3 space-y-4">
+        <div className="space-y-4 px-4 pb-3 pt-1">
             {isLoading ? (
               <div className="space-y-2">
                 <Skeleton className="h-5 w-48" />
@@ -419,8 +415,7 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
                 )}
               </>
             )}
-          </CardContent>
-        </Card>
+        </div>
       )}
     </div>
   );

@@ -18,7 +18,7 @@ import { registerPackageSyncRoutes } from "./package-sync-routes";
 import { registerManualDownloadRoute } from "./mcp-files";
 import { registerProjectsTools } from "./mcp-tools";
 import { isAuthenticated } from "./replit_integrations/auth";
-import "./jobs";
+// D-51: the hourly D-Tools import job ("projects-dtools-import") was removed; ProTech OS no longer reads from D-Tools.
 
 let ready: Promise<express.Express> | undefined;
 

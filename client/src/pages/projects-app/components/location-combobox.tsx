@@ -27,7 +27,7 @@ const sortNames = (values: Iterable<string>) =>
 
 /**
  * Room picker for an item's Location. Lists rooms already used on this
- * project first, then every room imported from D-Tools. Typing a name that
+ * project first, then every room on imported projects. Typing a name that
  * is not in the list offers to use it as a new room.
  */
 export function LocationCombobox({ projectId, value, onValueChange, "data-testid": testId }: LocationComboboxProps) {
@@ -130,7 +130,7 @@ export function LocationCombobox({ projectId, value, onValueChange, "data-testid
               </CommandGroup>
             )}
             {otherRooms.length > 0 && (
-              <CommandGroup heading="Other D-Tools rooms">
+              <CommandGroup heading="Other rooms">
                 {otherRooms.map(renderOption)}
               </CommandGroup>
             )}

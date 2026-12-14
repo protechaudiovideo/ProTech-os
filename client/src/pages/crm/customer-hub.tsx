@@ -132,7 +132,7 @@ function CountLink({ href, label, value, testId }: { href: string; label: string
 export function JobsTab({ customerId }: { customerId: string }) {
   const { data, isLoading } = useQuery<{ jobs: HubJob[]; seesMoney: boolean; seesFinances: boolean }>({ queryKey: [`/api/crm/customers/${customerId}/jobs`] });
   if (isLoading || !data) return <Loading />;
-  if (!data.jobs.length) return <Empty text="No jobs for this customer yet. Jobs come from D-Tools projects." testId="text-no-jobs" />;
+  if (!data.jobs.length) return <Empty text="No jobs for this customer yet." testId="text-no-jobs" />;
   return (
     <div className="space-y-3">
       {data.jobs.map((j) => (

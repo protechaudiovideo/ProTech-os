@@ -71,7 +71,7 @@ import './kgear/tools';
 import './autosms/jobs';
 import './missioncontrol/jobs';
 import './datamove/jobs';
-import './datamove/dtools/jobs';
+// D-51: the D-Tools move-out worker and its MCP tools (dtools_move_status, dtools_move_quote_check) were removed.
 import './datamove/companycam/jobs';
 import './balances/jobs';
 import './spine/jobs';

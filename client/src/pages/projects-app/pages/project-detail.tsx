@@ -1,6 +1,6 @@
 import { equipmentStatusLabel } from "@shared/projects/equipment-status";
 import { JobLink } from "@/components/job-link";
-import { DToolsDiffPanel } from "@/pages/projects-app/components/dtools-diff";
+import { Group } from "@/pages/grouped";
 import { useParams, Link, useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -83,6 +83,15 @@ import { useToast } from "@/hooks/use-toast";
 import { projectPaths } from "@/pages/projects-app/lib/project-urls";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 import { visibleProjectItems } from "@shared/projects/item-visibility";
+
+/** The scope as one short line for the collapsed row: line breaks and list markers become " · ". */
+function scopePreview(scope: string | null | undefined): string {
+  return (scope ?? "")
+    .split(/\n+/)
+    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim())
+    .filter(Boolean)
+    .join(" · ");
+}
 
 export default function ProjectDetail() {
   const { id: routeId } = useParams<{ id: string }>();
@@ -366,31 +375,6 @@ function ProjectDetailContent({ id }: { id: string }) {
     updated: boolean;
     score: number;
   }
-
-  const refreshScopeMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest("POST", `/api/projects/${id}/refresh-scope-from-dtools`);
-      return res.json() as Promise<{ changed: boolean; message?: string }>;
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", id] });
-      queryClient.invalidateQueries({ queryKey: ["/api/projects"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", id, "technician-checklist"] });
-      toast({
-        title: data.changed ? "Scope refreshed" : "Scope unchanged",
-        description: data.message,
-      });
-    },
-    onError: (error: Error) => {
-      const raw = error?.message || "";
-      let description = "Could not refresh the scope from D-Tools.";
-      try {
-        const body = JSON.parse(raw.slice(raw.indexOf(":") + 1));
-        if (typeof body?.message === "string") description = body.message;
-      } catch {}
-      toast({ title: "Refresh failed", description, variant: "destructive" });
-    },
-  });
 
   const syncCalendarMutation = useMutation({
     mutationFn: async () => {
@@ -711,102 +695,233 @@ function ProjectDetailContent({ id }: { id: string }) {
   return (
       <div className="flex-1 overflow-auto overflow-x-hidden">
         {/* Phones: the shell keeps the last section clear of the bar and this page's accessory (index.css, D-51). */}
-        <div className="px-4 pt-3 pb-4 sm:p-6 md:pb-12 max-w-7xl mx-auto space-y-4 min-w-0" data-testid="project-detail-content">
-        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-          <div className="min-w-0 w-full space-y-1">
-            <div className="flex items-start gap-1.5">
-              <Link href="/">
-                <Button variant="ghost" size="icon" className="-ml-2 h-8 w-8 min-h-0 shrink-0" data-testid="button-back">
-                  <ArrowLeft className="h-4 w-4" />
-                </Button>
-              </Link>
-              {editingName ? (
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={nameText}
-                    onChange={(e) => setNameText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        const trimmed = nameText.trim();
-                        if (trimmed && trimmed !== project.name) {
-                          updateProjectMutation.mutate({ name: trimmed });
-                        }
-                        setEditingName(false);
-                      } else if (e.key === "Escape") {
-                        setEditingName(false);
-                      }
-                    }}
-                    autoFocus
-                    className="text-2xl font-semibold tracking-tight h-auto py-1 max-w-md"
-                    data-testid="input-project-name"
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => {
+        <div className="px-4 pt-3 pb-4 sm:px-6 sm:pt-6 md:pb-12 max-w-7xl mx-auto space-y-4 min-w-0" data-testid="project-detail-content">
+        {/* D-51 (Ben: "the scope of work and the contact and all that stuff ... more organized at the top"): a clean
+            header (name, status, address with a map link, the linked job), then the job's summary as grouped rows
+            (iOS Settings style), then the item counts and the equipment list. Nothing else moved. */}
+        <header className="min-w-0 space-y-1" data-testid="project-header">
+          <div className="flex items-start gap-1.5">
+            <Link href="/">
+              <Button variant="ghost" size="icon" className="-ml-2 h-8 w-8 min-h-0 shrink-0" data-testid="button-back">
+                <ArrowLeft className="h-4 w-4" />
+              </Button>
+            </Link>
+            {editingName ? (
+              <div className="flex items-center gap-2">
+                <Input
+                  value={nameText}
+                  onChange={(e) => setNameText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
                       const trimmed = nameText.trim();
                       if (trimmed && trimmed !== project.name) {
                         updateProjectMutation.mutate({ name: trimmed });
                       }
                       setEditingName(false);
-                    }}
-                    data-testid="button-save-project-name"
-                  >
-                    <Check className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => setEditingName(false)}
-                    data-testid="button-cancel-project-name"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
+                    } else if (e.key === "Escape") {
+                      setEditingName(false);
+                    }
+                  }}
+                  autoFocus
+                  className="text-2xl font-semibold tracking-tight h-auto py-1 max-w-md"
+                  data-testid="input-project-name"
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => {
+                    const trimmed = nameText.trim();
+                    if (trimmed && trimmed !== project.name) {
+                      updateProjectMutation.mutate({ name: trimmed });
+                    }
+                    setEditingName(false);
+                  }}
+                  data-testid="button-save-project-name"
+                >
+                  <Check className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setEditingName(false)}
+                  data-testid="button-cancel-project-name"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <>
+                <h1 className="min-w-0 pt-0.5 text-xl font-semibold leading-snug tracking-tight break-words" data-testid="text-project-name">
+                  {project.name}
+                </h1>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 min-h-0 shrink-0 text-muted-foreground"
+                  onClick={() => {
+                    setNameText(project.name);
+                    setEditingName(true);
+                  }}
+                  data-testid="button-edit-project-name"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </Button>
+                <StatusBadge
+                  className="ml-auto mt-1.5 shrink-0"
+                  tone={project.status === "Complete" ? "ok" : project.status === "On Hold" ? "warn" : project.status === "Archived" ? "neutral" : "info"}
+                >
+                  {project.status}
+                </StatusBadge>
+              </>
+            )}
+          </div>
+          <div className="ml-8 min-w-0 space-y-1">
+            {project.siteAddress && (
+              <a
+                href={`https://maps.google.com/?q=${encodeURIComponent(project.siteAddress.replace(/\s*\n\s*/g, ", "))}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-w-0 items-start gap-1 text-sm text-muted-foreground hover:text-foreground"
+                title="Open in Maps"
+                data-testid="text-client-address"
+              >
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span className="min-w-0 whitespace-pre-line break-words">{project.siteAddress}</span>
+              </a>
+            )}
+            {/* SPN-005: the job this list belongs to. */}
+            <JobLink module="projects" recordId={project.id} />
+          </div>
+        </header>
+
+        <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
+          <Group
+            as="div"
+            title={<span id="job-details-heading">Job details</span>}
+            testId="section-job-details"
+          >
+            <Collapsible open={scopeOpen} onOpenChange={setScopeOpen}>
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
+                  className="flex min-h-11 w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-muted/40 active:bg-muted/60"
+                  data-testid="button-toggle-scope"
+                >
+                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-medium leading-[22px]">Scope of Work</span>
+                    {!scopeOpen && (
+                      <span className="line-clamp-2 text-[13px] leading-[18px] text-muted-foreground">
+                        {scopePreview(project.scopeOfWork) || "No scope of work yet"}
+                      </span>
+                    )}
+                  </span>
+                  {scopeOpen ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
+                </button>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div className="px-4 pb-3 pt-1">
+                    {editingScope ? (
+                      <div className="space-y-2">
+                        <Textarea
+                          value={scopeText}
+                          onChange={(e) => setScopeText(e.target.value)}
+                          placeholder="Enter scope of work details..."
+                          className="min-h-[120px] text-sm"
+                          data-testid="input-scope-of-work"
+                        />
+                        <div className="flex flex-wrap gap-2 justify-end">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => formatScopeMutation.mutate(scopeText)}
+                            disabled={featureSettingsLoading || !aiScopeFormattingEnabled || !scopeText.trim() || formatScopeMutation.isPending}
+                            title={aiScopeFormattingEnabled ? "Clean up spacing, headings and bullets without changing wording" : "AI scope formatting is disabled in Settings"}
+                            data-testid="button-format-scope"
+                          >
+                            {formatScopeMutation.isPending ? (
+                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            ) : (
+                              <Sparkles className="mr-2 h-4 w-4" />
+                            )}
+                            {formatScopeMutation.isPending ? "Formatting…" : "Auto Format"}
+                          </Button>
+                          {!aiScopeFormattingEnabled && !featureSettingsLoading && (
+                            <span className="self-center text-xs text-muted-foreground">
+                              AI scope formatting is disabled in Settings.
+                            </span>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setEditingScope(false);
+                              setScopeText(project?.scopeOfWork || "");
+                            }}
+                            data-testid="button-cancel-scope"
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              updateProjectMutation.mutate({ scopeOfWork: scopeText || null } as Partial<Project>);
+                              setEditingScope(false);
+                            }}
+                            disabled={updateProjectMutation.isPending}
+                            data-testid="button-save-scope"
+                          >
+                            Save
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        className="cursor-pointer group min-h-[40px] rounded-md"
+                        onClick={() => {
+                          setScopeText(project?.scopeOfWork || "");
+                          setEditingScope(true);
+                        }}
+                        data-testid="text-scope-of-work"
+                      >
+                        {project?.scopeOfWork ? (
+                          <FormattedScope value={project.scopeOfWork} />
+                        ) : (
+                          <p className="text-sm text-muted-foreground italic">Click to add scope of work...</p>
+                        )}
+                        <Pencil className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 float-right mt-1" />
+                      </div>
+                    )}
                 </div>
+              </CollapsibleContent>
+            </Collapsible>
+            <ProjectContactDetails key={project.id} project={project} />
+            <div data-testid="section-company-cam">
+              {project.companyCamUrl ? (
+                <a
+                  href={project.companyCamUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-11 items-center gap-3 px-4 py-2 hover:bg-muted/40 active:bg-muted/60"
+                  data-testid="link-company-cam"
+                >
+                  <Camera className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1 text-[15px] font-medium leading-[22px]">CompanyCam Photos</span>
+                  <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </a>
               ) : (
-                <>
-                  <h1 className="min-w-0 pt-0.5 text-xl font-semibold leading-snug tracking-tight break-words" data-testid="text-project-name">
-                    {project.name}
-                  </h1>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 min-h-0 shrink-0 text-muted-foreground"
-                    onClick={() => {
-                      setNameText(project.name);
-                      setEditingName(true);
-                    }}
-                    data-testid="button-edit-project-name"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
-                  <StatusBadge
-                    className="ml-auto mt-1.5"
-                    tone={project.status === "Complete" ? "ok" : project.status === "On Hold" ? "warn" : project.status === "Archived" ? "neutral" : "info"}
-                  >
-                    {project.status}
-                  </StatusBadge>
-                </>
+                <span className="flex min-h-11 items-center gap-3 px-4 py-2 text-[15px] text-muted-foreground" data-testid="text-company-cam-missing">
+                  <Camera className="h-4 w-4 shrink-0" />
+                  CompanyCam link not added yet
+                </span>
               )}
             </div>
-            {project.siteAddress && (
-              <div className="ml-8 space-y-0.5">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-sm text-muted-foreground">
-                  {project.siteAddress && (
-                    <span className="flex items-center gap-1" data-testid="text-client-address">
-                      <MapPin className="h-3.5 w-3.5 shrink-0" />
-                      {project.siteAddress}
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-            {/* SPN-005 / SPN-052: the job this list belongs to, and how it compares with D-Tools. */}
-            <div className="ml-8 space-y-2">
-              <JobLink module="projects" recordId={project.id} />
-              <DToolsDiffPanel projectId={project.id} linked={!!(project.dtoolsProjectId || project.coreProjectId)} />
-            </div>
-          </div>
+            <TechnicianChecklist projectId={id} scopeOfWork={project.scopeOfWork} />
+            <ProjectDocuments projectId={id || ""} />
+          </Group>
+          <Group as="div" bodyClassName="divide-y-0">
+            <ProjectWifiDetails key={`wifi-${project.id}`} project={project} />
+          </Group>
         </div>
 
         <div className="grid grid-cols-4 w-full min-w-0 rounded-xl bg-card divide-x divide-border/60">
@@ -1158,9 +1273,10 @@ function ProjectDetailContent({ id }: { id: string }) {
                             onOpenChange={() => toggleGroup(groupKey)}
                           >
                             <Card className="overflow-visible rounded-xl border-0 shadow-none">
+                              {/* z-20: above the item rows but under the phone bar (z-30) and its floating buttons (D-51). */}
                               <CollapsibleTrigger asChild>
                                 <CardHeader 
-                                  className="cursor-pointer px-3 py-2.5 space-y-0 rounded-xl sticky top-0 z-40 bg-card transition-colors hover:bg-muted/40"
+                                  className="cursor-pointer px-3 py-2.5 space-y-0 rounded-xl sticky top-0 z-20 bg-card transition-colors hover:bg-muted/40"
                                   data-testid={`header-system-${system.toLowerCase().replace(/\s+/g, '-')}`}
                                 >
                                   <div className="flex items-center justify-between">
@@ -1241,155 +1357,6 @@ function ProjectDetailContent({ id }: { id: string }) {
           )}
         </div>
 
-        {/* ProTech OS (D-41): the equipment table comes first; contact, CompanyCam, Wi-Fi, scope, checklist and
-            documents follow it here, unchanged. */}
-        <section className="space-y-6" aria-labelledby="job-details-heading" data-testid="section-job-details">
-          <h2 id="job-details-heading" className="text-lg font-semibold tracking-tight">Job details</h2>
-          <div>
-            <ProjectContactDetails key={project.id} project={project} />
-            <div className="pt-2" data-testid="section-company-cam">
-              {project.companyCamUrl ? (
-                <Button asChild size="sm" variant="outline" className="gap-2">
-                  <a
-                    href={project.companyCamUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="link-company-cam"
-                  >
-                    <Camera className="h-4 w-4" />
-                    CompanyCam Photos
-                    <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
-                  </a>
-                </Button>
-              ) : (
-                <span className="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="text-company-cam-missing">
-                  <Camera className="h-3.5 w-3.5" />
-                  CompanyCam link not added yet
-                </span>
-              )}
-            </div>
-          </div>
-
-          <ProjectWifiDetails key={`wifi-${project.id}`} project={project} />
-
-          <Collapsible open={scopeOpen} onOpenChange={setScopeOpen}>
-            <div className="flex items-center gap-2">
-              <CollapsibleTrigger asChild>
-                <Button variant="ghost" size="sm" className="gap-1 px-2 h-8 text-muted-foreground" data-testid="button-toggle-scope">
-                  {scopeOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                  <FileText className="h-3.5 w-3.5" />
-                  <span className="text-xs font-medium">Scope of Work</span>
-                </Button>
-              </CollapsibleTrigger>
-            </div>
-            <CollapsibleContent>
-              <Card className="mt-2">
-                <CardContent className="pt-4 pb-3">
-                  {project.dtoolsProjectId ? (
-                    <div className="space-y-2" data-testid="text-scope-of-work">
-                      {project.scopeOfWork ? (
-                        <FormattedScope value={project.scopeOfWork} />
-                      ) : (
-                        <p className="text-sm text-muted-foreground italic">No scope of work from D-Tools yet.</p>
-                      )}
-                      <div className="flex flex-wrap items-center gap-2 justify-end">
-                        <span className="text-xs text-muted-foreground">Scope of work comes from D-Tools.</span>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => refreshScopeMutation.mutate()}
-                          disabled={refreshScopeMutation.isPending}
-                          data-testid="button-refresh-scope-dtools"
-                        >
-                          {refreshScopeMutation.isPending ? (
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          ) : (
-                            <RefreshCw className="mr-2 h-4 w-4" />
-                          )}
-                          {refreshScopeMutation.isPending ? "Refreshing…" : "Refresh scope from D-Tools"}
-                        </Button>
-                      </div>
-                    </div>
-                  ) : editingScope ? (
-                    <div className="space-y-2">
-                      <Textarea
-                        value={scopeText}
-                        onChange={(e) => setScopeText(e.target.value)}
-                        placeholder="Enter scope of work details..."
-                        className="min-h-[120px] text-sm"
-                        data-testid="input-scope-of-work"
-                      />
-                      <div className="flex flex-wrap gap-2 justify-end">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => formatScopeMutation.mutate(scopeText)}
-                          disabled={featureSettingsLoading || !aiScopeFormattingEnabled || !scopeText.trim() || formatScopeMutation.isPending}
-                          title={aiScopeFormattingEnabled ? "Clean up spacing, headings and bullets without changing wording" : "AI scope formatting is disabled in Settings"}
-                          data-testid="button-format-scope"
-                        >
-                          {formatScopeMutation.isPending ? (
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          ) : (
-                            <Sparkles className="mr-2 h-4 w-4" />
-                          )}
-                          {formatScopeMutation.isPending ? "Formatting…" : "Auto Format"}
-                        </Button>
-                        {!aiScopeFormattingEnabled && !featureSettingsLoading && (
-                          <span className="self-center text-xs text-muted-foreground">
-                            AI scope formatting is disabled in Settings.
-                          </span>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setEditingScope(false);
-                            setScopeText(project?.scopeOfWork || "");
-                          }}
-                          data-testid="button-cancel-scope"
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            updateProjectMutation.mutate({ scopeOfWork: scopeText || null } as Partial<Project>);
-                            setEditingScope(false);
-                          }}
-                          disabled={updateProjectMutation.isPending}
-                          data-testid="button-save-scope"
-                        >
-                          Save
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      className="cursor-pointer group min-h-[40px] rounded-md p-2 -m-2"
-                      onClick={() => {
-                        setScopeText(project?.scopeOfWork || "");
-                        setEditingScope(true);
-                      }}
-                      data-testid="text-scope-of-work"
-                    >
-                      {project?.scopeOfWork ? (
-                        <FormattedScope value={project.scopeOfWork} />
-                      ) : (
-                        <p className="text-sm text-muted-foreground italic">Click to add scope of work...</p>
-                      )}
-                      <Pencil className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 float-right mt-1" />
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </CollapsibleContent>
-          </Collapsible>
-
-          <TechnicianChecklist projectId={id} scopeOfWork={project.scopeOfWork} />
-
-          <ProjectDocuments projectId={id || ""} />
-        </section>
       </div>
 
       <ItemDrawer 

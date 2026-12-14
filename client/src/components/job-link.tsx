@@ -93,7 +93,7 @@ export function JobPicker({ current, onClose, onPick }: { current: JobRef | null
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Link to a job</DialogTitle>
-          <DialogDescription>Jobs are the projects from D-Tools in Customers. {current ? `Now: ${jobLabel(current)}.` : ''}</DialogDescription>
+          <DialogDescription>Jobs are the projects in Customers. {current ? `Now: ${jobLabel(current)}.` : ''}</DialogDescription>
         </DialogHeader>
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />

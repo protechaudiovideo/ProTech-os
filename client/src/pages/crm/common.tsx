@@ -1,7 +1,6 @@
 // Shared bits for the Customers (CRM) screens: types, sub-navigation, formatting and paging.
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { atLeast, type AccessLevel } from '@shared/modules';
@@ -79,10 +78,10 @@ export function CrmNav({ top = false }: { top?: boolean }) {
     { href: '/customers', label: 'Customers', testId: 'tab-crm-customers' },
     { href: '/pipeline', label: 'Pipeline', testId: 'tab-crm-pipeline' },
     { href: '/follow-ups', label: 'Follow-ups', testId: 'tab-crm-follow-ups' },
-    // Renamed from "Projects" (D-41): these are D-Tools projects; the sidebar's Projects module is separate.
-    { href: '/projects', label: 'D-Tools projects', testId: 'tab-crm-projects' },
+    // The jobs list (D-51: no longer called "D-Tools projects"); the sidebar's Projects module is separate.
+    { href: '/projects', label: 'Projects', testId: 'tab-crm-projects' },
     { href: '/products', label: 'Products', testId: 'tab-crm-products' },
-    { href: '/crm/d-tools', label: 'D-Tools and review', testId: 'tab-crm-d-tools', hidden: !canManage(level) },
+    { href: '/crm/review', label: 'Review', testId: 'tab-crm-review', hidden: !canManage(level) },
     { href: '/crm/job-links', label: 'Job links', testId: 'tab-crm-job-links', hidden: !canManage(level) },
   ];
   return <ModuleTabs tabs={tabs} label="Customers sections" bleed={top} />;
@@ -100,12 +99,6 @@ export function Pager({ page, pageSize, total, onPage }: { page: number; pageSiz
       </div>
     </div>
   );
-}
-
-/** Shows a small "D-Tools" tag on records that are kept in step with D-Tools. */
-export function DToolsTag({ show }: { show: boolean }) {
-  if (!show) return null;
-  return <Badge variant="outline" title="Kept in step with D-Tools. Change it in D-Tools.">D-Tools</Badge>;
 }
 
 export function useDebounced<T>(value: T, ms = 250) {

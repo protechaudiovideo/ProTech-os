@@ -98,7 +98,7 @@ export async function createMilestoneSchedule(db: Db, jobId: string, input: Sche
   else if (proposal && proposal.totalCents > 0) { totalCents = proposal.totalCents; totalSource = 'proposal'; }
   else {
     const [p] = (await db.execute(sql`select price_cents from core.projects where id = ${jobId}`)).rows as Row[];
-    if (p?.price_cents == null || Number(p.price_cents) <= 0) throw badRequest('There is no accepted proposal or D-Tools price for this job. Type the contract total.', 'total_needed');
+    if (p?.price_cents == null || Number(p.price_cents) <= 0) throw badRequest('There is no accepted proposal or job price for this job. Type the contract total.', 'total_needed');
     totalCents = Number(p.price_cents);
     totalSource = 'dtools';
   }
