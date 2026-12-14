@@ -292,8 +292,6 @@
     transition: transform .3s ease;
     z-index: 40;
     box-shadow: var(--shadow-lg);
-    /* The phone tab bar floats over the bottom of the screen; keep the footer buttons (print, copy, client link) clear of it. */
-    padding-bottom: calc(20px + var(--shell-bottom-inset, 0px));
   }
   .intake .sidebar.open { transform: translateX(0); }
   .intake .menu-toggle { display: inline-flex; align-items: center; }
@@ -322,6 +320,8 @@
    phones a small "Sections" pill that no longer pushes the page down. */
 .intake-staff { --hairline: hsl(var(--line)); }
 .intake-staff .sidebar { background: hsl(var(--surface)); border-right-color: hsl(var(--line)); padding: 16px 12px; }
+/* Phone drawer: the tab bar floats over the bottom of the screen; keep the footer buttons (print, copy, client link) clear of it. */
+@media (max-width: 880px) { .intake .sidebar { padding-bottom: calc(20px + var(--shell-bottom-inset, 0px)); } }
 .intake-staff .project-switcher { margin-bottom: 14px; }
 .intake-staff .project-row { gap: 4px; margin-bottom: 6px; }
 .intake-staff .project-row select { height: 32px; border-radius: 10px; font-size: 13px; }
