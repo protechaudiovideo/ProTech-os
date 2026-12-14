@@ -16,6 +16,8 @@ Fieldline is ProTech's proposal and project workspace: clients, opportunities (l
 
 Navigation groups (`client/components/AppShell.tsx:41-63`): Work, Library, Money, Connect. Routes from `client/App.tsx:35-64`.
 
+Changed (D-45 redesign): in ProTech OS the internal screens are on the design system (`docs/design-system/`). The groups are the shared module tabs (ModuleTabs, on phones the "New" menu is an icon); every page title is the shared PageHeader (`components/ui` `PageHeader` wraps `components/ds`); type is the system font with money in mono; Fieldline's colours, corners and shadows map to the design-system tokens (signal = warn, success = ok, info = brand; only the TEST purple stays), and status badges use the design system's meanings. The client-facing proposal document, the client portal and the pay pages are unchanged. Before and after: `docs/design-system/screens/proposals-{before,after}-*.png`.
+
 | Route | Page file | What it shows |
 | --- | --- | --- |
 | `/login` | `client/pages/auth/Login.tsx` | Email + password sign-in. |
@@ -214,7 +216,7 @@ Postgres; every business table has `tenant_id` (`migrations/0001_init.sql`, `000
 #### FLD-018 Board and list views
 - **What:** Kanban board and list, stage filters, drag cards between stages with a keyboard/select-menu alternative, linked proposal versions and project.
 - **Where:** `client/pages/opportunities/Opportunities.tsx`.
-- **Status:** ✅
+- **Status:** ✅ Changed (D-45 redesign): the shared PageHeader with three headline numbers that filter (Open pipeline, Proposals Sent, On Hold), stage views as a Segmented control (Active, Won, Lost, All), the + button for a new opportunity on phones, and on phones the list view is design-system rows (name; client · decision date · versions; budget over the stage badge). Desktop keeps the table; the board is unchanged. Stage badges use the design system's meanings (`StatusBadges.tsx`).
 - **Proof:** Browser test.
 
 ### Proposals
@@ -235,7 +237,7 @@ Postgres; every business table has `tenant_id` (`migrations/0001_init.sql`, `000
 #### FLD-021 Proposal directory
 - **What:** List of proposals with status filters, search, sort, expired highlight, new-proposal action.
 - **Where:** `client/pages/quotes/QuotesDirectory.tsx`; `client/lib/metrics.ts:15`.
-- **Status:** ✅
+- **Status:** ✅ Changed (D-45 redesign): the shared PageHeader with three headline numbers that filter (Waiting on client, Accepted this month, Drafts), the main views as a Segmented control (All, Active, Accepted, Declined), the + button for a new proposal on phones. Phones list proposals as design-system rows: the proposal's name; customer · number and version · valid-until, expired or accepted date; the total in figures over one status badge (Draft neutral, Presented waiting, Accepted done, Declined problem). Desktop keeps the table, on the tokens. `?status=`, `?waiting=1` links still open the matching filter.
 - **Proof:** Browser test.
 
 #### FLD-022 Editor: explicit save, unsaved and locked states
@@ -567,7 +569,7 @@ Postgres; every business table has `tenant_id` (`migrations/0001_init.sql`, `000
 #### FLD-071 Overview dashboard
 - **What:** Pipeline value, presented/awaiting, booked value, active projects, upcoming tasks, stage counts, recent proposals, next actions, activity — all from saved data using the same filters as the directories.
 - **Where:** `client/pages/overview/Overview.tsx`; `client/lib/metrics.ts:7-60`.
-- **Status:** ✅
+- **Status:** ✅ Changed (D-45 redesign): the shared PageHeader with the Proposals list's three headline numbers (each opens the list filtered) and Import a call (the + button on phones). On phones the key figures, next actions and recent proposals are design-system rows; desktop keeps its cards and table, on the tokens.
 - **Proof:** Browser test with seeded data.
 
 #### FLD-072 Global search
