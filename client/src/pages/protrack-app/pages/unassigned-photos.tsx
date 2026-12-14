@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
-import { Button } from "@/pages/protrack-app/components/ui/button";
-import { Card, CardContent } from "@/pages/protrack-app/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -10,15 +10,15 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/pages/protrack-app/components/ui/dialog";
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/protrack-app/components/ui/select";
-import { useToast } from "@/pages/protrack-app/hooks/use-toast";
+} from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
 import { useUpload } from "@/pages/protrack-app/hooks/use-upload";
 import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
 import { 
@@ -37,8 +37,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/pages/protrack-app/components/ui/dropdown-menu";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/pages/protrack-app/components/ui/tabs";
+} from "@/components/ui/dropdown-menu";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Link, useSearch } from "wouter";
 import type { Package as PackageType, UnassignedPhoto } from "@shared/schema/protrack";
 import { formatDistanceToNow } from "date-fns";

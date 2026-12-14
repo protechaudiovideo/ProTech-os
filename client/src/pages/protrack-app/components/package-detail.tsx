@@ -3,13 +3,13 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-} from "@/pages/protrack-app/components/ui/dialog";
+} from "@/components/ui/dialog";
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
-} from "@/pages/protrack-app/components/ui/sheet";
+} from "@/components/ui/sheet";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,35 +19,35 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/pages/protrack-app/components/ui/alert-dialog";
+} from "@/components/ui/alert-dialog";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/protrack-app/components/ui/select";
+} from "@/components/ui/select";
 import { DELIVERY_LOCATION_PRESETS } from "@/pages/protrack-app/components/package-list-row";
 import type { ProcessedLocation, PackageWithLabels } from "@shared/schema/protrack";
-import { Button } from "@/pages/protrack-app/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { CarrierIcon, getCarrierLabel, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
 import { StatusBadge } from "@/pages/protrack-app/components/status-badge";
 import { StatusSelector } from "@/pages/protrack-app/components/status-selector";
 import { ProgressTracker } from "@/pages/protrack-app/components/progress-tracker";
 import { PackageLabelSelector } from "@/pages/protrack-app/components/label-manager";
 import { DeliveryMap } from "@/pages/protrack-app/components/delivery-map";
-import { useToast } from "@/pages/protrack-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { isUnauthorizedError } from "@/pages/protrack-app/lib/authUtils";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useIsMobile } from "@/pages/protrack-app/hooks/use-mobile";
-import { Input } from "@/pages/protrack-app/components/ui/input";
-import { Textarea } from "@/pages/protrack-app/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/pages/protrack-app/components/ui/popover";
+} from "@/components/ui/popover";
 import { 
   MapPin, 
   Clock, 
@@ -66,7 +66,7 @@ import {
   Undo2,
   Ban
 } from "lucide-react";
-import { Calendar } from "@/pages/protrack-app/components/ui/calendar";
+import { Calendar } from "@/components/ui/calendar";
 import type { Package, TrackingEvent, Label, PackageStatus } from "@shared/schema/protrack";
 import { formatRelativeEST, formatEstimatedDeliveryFull, formatEventTimestamp } from "@/pages/protrack-app/lib/date-utils";
 import { useState, useEffect, useRef } from "react";

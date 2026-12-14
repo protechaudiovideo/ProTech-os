@@ -1,6 +1,6 @@
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "@/pages/protrack-app/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { EmailScanCard } from "@/pages/protrack-app/components/email-scan-card";
 import { AmazonConnectionCard } from "@/pages/protrack-app/components/amazon-connection-card";
 import { NotificationSettings } from "@/pages/protrack-app/components/notification-settings";

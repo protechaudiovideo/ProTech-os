@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/pages/protrack-app/components/ui/card";
-import { Badge } from "@/pages/protrack-app/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { SiAmazon } from "@/pages/protrack-app/components/brand-icons";
 import { CheckCircle, Mail, Package, RefreshCw, Info } from "lucide-react";
 

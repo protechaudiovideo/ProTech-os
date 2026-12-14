@@ -1,4 +1,4 @@
-import { Badge } from "@/pages/protrack-app/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { X } from "lucide-react";
 import type { Label } from "@shared/schema/protrack";
 

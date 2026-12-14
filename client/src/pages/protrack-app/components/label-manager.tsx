@@ -1,24 +1,24 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Button } from "@/pages/protrack-app/components/ui/button";
-import { Input } from "@/pages/protrack-app/components/ui/input";
-import { Label as FormLabel } from "@/pages/protrack-app/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label as FormLabel } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@/pages/protrack-app/components/ui/dialog";
+} from "@/components/ui/dialog";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/pages/protrack-app/components/ui/popover";
+} from "@/components/ui/popover";
 import { LabelBadge } from "@/pages/protrack-app/components/label-badge";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { isUnauthorizedError } from "@/pages/protrack-app/lib/authUtils";
-import { useToast } from "@/pages/protrack-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { Tags, Plus, Pencil, Trash2 } from "lucide-react";
 import type { Label } from "@shared/schema/protrack";
 

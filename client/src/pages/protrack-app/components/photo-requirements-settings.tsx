@@ -1,6 +1,6 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/pages/protrack-app/components/ui/card";
-import { Switch } from "@/pages/protrack-app/components/ui/switch";
-import { Label } from "@/pages/protrack-app/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { Camera, CameraOff } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";

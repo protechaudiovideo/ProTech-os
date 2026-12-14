@@ -1,19 +1,19 @@
 import { useState, useMemo } from "react";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { useQuery } from "@tanstack/react-query";
-import { Button } from "@/pages/protrack-app/components/ui/button";
-import { Card, CardContent } from "@/pages/protrack-app/components/ui/card";
-import { Badge } from "@/pages/protrack-app/components/ui/badge";
-import { Skeleton } from "@/pages/protrack-app/components/ui/skeleton";
-import { Input } from "@/pages/protrack-app/components/ui/input";
-import { Label } from "@/pages/protrack-app/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/pages/protrack-app/components/ui/select";
+} from "@/components/ui/select";
 import { format, formatDistanceToNow, isToday, isYesterday } from "date-fns";
 import { PageHeader } from "@/components/page-chrome";
 import {
