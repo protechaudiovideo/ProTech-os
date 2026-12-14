@@ -21,6 +21,7 @@ const SheetOverlay = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof SheetPrimitive.Overlay>
 >(({ className, ...props }, ref) => (
   <SheetPrimitive.Overlay
+    data-covers-bar=""
     className={cn(
       'fixed inset-0 z-50 bg-black/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
       useOverlayLayers().overlay,
@@ -66,6 +67,7 @@ const SheetContent = React.forwardRef<
     {showOverlay && <SheetOverlay />}
     <SheetPrimitive.Content
       ref={ref}
+      data-covers-bar=""
       className={cn(sheetVariants({ side }), useOverlayLayers().dialog, className)}
       {...props}
     >

@@ -53,7 +53,7 @@ function PhoneSheet({ open, onOpenChange, title, description, children, footer, 
       <Drawer.Root open={open} onOpenChange={onOpenChange}>
         {trigger && <Drawer.Trigger asChild>{trigger}</Drawer.Trigger>}
         <Drawer.Portal>
-          <Drawer.Overlay data-glass-skip="" className="fixed inset-0 z-50 bg-black/40" />
+          <Drawer.Overlay data-covers-bar="" data-glass-skip="" className="fixed inset-0 z-50 bg-black/40" />
           <Drawer.Content
             ref={glass.ref}
             {...glass.props}

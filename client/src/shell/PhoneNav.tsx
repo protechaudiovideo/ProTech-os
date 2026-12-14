@@ -1,11 +1,14 @@
 // The phone's floating bar (D-45, D-46, D-50; docs/design-system/component-BottomTabBar.md; UI-041..UI-043): one
 // liquid-glass pill at the bottom of the screen below md that changes with where you are.
 //
-//  - On OS pages (Today, Inbox, More, ...) it holds the OS tabs: Today, Projects, Packages or Inbox, Clock, More,
+//  - On OS pages (Today, Inbox, Apps, ...) it holds the OS tabs: Today, Projects, Packages or Inbox, Clock, Apps,
 //    chosen by the person's permissions (nav-model.ts phoneTabs). A red count only for things that need action.
 //  - Inside an app, the app's own section tabs take the pill's place (the shared ModuleTabs draws them into the
-//    bar's slot, shell/app-bar.tsx), with a round Home button in front that goes back to Today, and the app's rarely
-//    used pages behind a trailing More. The swap is a quick morph (none with reduced motion).
+//    bar's slot, shell/app-bar.tsx), with a round grid button in front that goes to the Apps page (D-51), and the
+//    app's rarely used pages behind a trailing More (always "More" with the ellipsis). The swap is a quick morph
+//    (none with reduced motion).
+//  - Anything that covers the screen (a dialog, a sheet, the photo viewer, the side panel: marked data-covers-bar)
+//    hides the bar, an app's accessory and the + button until it closes (index.css).
 //
 // Icons 20px over an 11px label; the pill is 56px tall, floating 8px above the bottom edge (above the iPhone home
 // bar); it never scrolls away. While it is mounted html[data-tab-bar] is set, which gives --shell-bottom-bar its
@@ -40,14 +43,14 @@ const TAB_BAR_OPTICS: GlassOptics = {
   dark: { tint: 0.72, borderColor: '#ffffff', borderAlpha: 0.16 },
 };
 
-/** The tab that shows as current: the one whose pages these are, else More (the rest of the app is under More). */
+/** The tab that shows as current: the one whose pages these are, else Apps (the rest of the OS is on Apps). */
 export function currentTab(tabs: ReadonlyArray<PhoneTab>, location: string): PhoneTab['key'] | null {
-  const hit = tabs.find((t) => t.key !== 'more' && isNavActive(t, location));
+  const hit = tabs.find((t) => t.key !== 'apps' && isNavActive(t, location));
   if (hit) return hit.key;
-  return tabs.some((t) => t.key === 'more') ? 'more' : null;
+  return tabs.some((t) => t.key === 'apps') ? 'apps' : null;
 }
 
-/** A piece of the bar's clear glass: the tab pill, or the round Home button in front of an app's tabs. */
+/** A piece of the bar's clear glass: the tab pill, or the round grid button in front of an app's tabs. */
 export function BarGlass({ children, className, testId }: { children: ReactNode; className?: string; testId?: string }) {
   const pill = useGlassHost<HTMLDivElement>(true);
   return (
@@ -126,7 +129,11 @@ export interface TabBarViewProps {
   className?: string;
 }
 
-/** Room the labels need, in px (a 500 11px label, or a 600 12px one without icons), measured in the page's font. */
+/**
+ * Room the labels need, in px (a 500 11px label, or a 600 12px one without icons), measured in the font a bar label
+ * is drawn in. This is only the first guess: canvas may not know the system font (Safari and -apple-system), so the
+ * bar also checks the labels as drawn (labelCut) and gives up a place while one is cut short.
+ */
 let measure: CanvasRenderingContext2D | null | undefined;
 export function labelWidth(label: string, withIcon: boolean) {
   if (measure === undefined) {
@@ -136,25 +143,47 @@ export function labelWidth(label: string, withIcon: boolean) {
       measure = null;
     }
   }
-  if (!measure) return label.length * (withIcon ? 6 : 6.6);
-  measure.font = `${withIcon ? 500 : 600} ${withIcon ? 11 : 12}px ${getComputedStyle(document.body).fontFamily}`;
-  return measure.measureText(label).width;
+  if (!measure) return label.length * (withIcon ? 6.4 : 7);
+  const drawn = document.querySelector('[data-shell-bar] [data-bar-label]');
+  const cs = getComputedStyle(drawn ?? document.body);
+  measure.font = `${withIcon ? 500 : 600} ${withIcon ? 11 : 12}px ${cs.fontFamily}`;
+  const spacing = Number.parseFloat(cs.letterSpacing);
+  // A little extra: SF is wider than most fallbacks.
+  return measure.measureText(label).width * 1.04 + (drawn && Number.isFinite(spacing) ? spacing * label.length : 0);
+}
+
+/**
+ * Whether a bar label is cut short as drawn. Not from scrollWidth alone (WebKit can report no overflow on an
+ * ellipsised line): the label's text is also measured whole, in its own computed font, by a hidden copy inside it.
+ */
+export function labelCut(el: HTMLElement) {
+  if (el.scrollWidth > el.clientWidth + 1) return true;
+  const probe = document.createElement('span');
+  probe.textContent = el.textContent;
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;white-space:nowrap;width:auto;max-width:none;overflow:visible;padding:0;margin:0;border:0';
+  el.appendChild(probe);
+  // Both in screen pixels, so the bar's morph (a scale) does not matter.
+  const whole = probe.getBoundingClientRect().width;
+  const box = el.getBoundingClientRect().width;
+  probe.remove();
+  return whole > box + 0.5;
 }
 
 /**
  * How many of an app's places fit the phone bar without cutting a label short (D-50): at most five, the More item
- * included when there is one; never fewer than three.
+ * included when there is one; down to two (one section and More) when even three would cut a label.
  */
 export function barPlaces(labels: string[], moreLabel: string, hasMore: boolean, withIcon: boolean, max = 5) {
   // The pill's inner width: the bar's column (16px sides, at most 448px), less Home (56px), the gap and the pill's edge.
   const width = typeof window === 'undefined' ? 320 : Math.min(window.innerWidth - 32, 448) - 56 - 8 - 8;
   const need = (l: string) => Math.max(44, labelWidth(l, withIcon) + 16);
-  for (let k = Math.min(max, labels.length + (hasMore ? 1 : 0)); k >= 3; k--) {
+  for (let k = Math.min(max, labels.length + (hasMore ? 1 : 0)); k >= 2; k--) {
     const all = !hasMore && k >= labels.length;
     const shown = all ? labels : [...labels.slice(0, k - 1), moreLabel];
     if (shown.reduce((sum, l) => sum + need(l), 0) <= width) return all ? labels.length : k - 1;
   }
-  return Math.min(2, labels.length);
+  return Math.min(1, labels.length);
 }
 
 /** The OS tabs' pill. */
@@ -191,6 +220,7 @@ function BarFrame({ children, fixed = true, className }: { children: ReactNode; 
     <nav
       aria-label="Main"
       data-testid={fixed ? 'bottom-tab-bar' : undefined}
+      data-shell-bar={fixed ? '' : undefined}
       // Sheets and menus that open over the bar picture the page under it, not the bar's own glass.
       data-glass-skip={fixed ? '' : undefined}
       className={cn('px-4', fixed && 'pointer-events-none fixed inset-x-0 bottom-0 z-30 md:hidden', className)}
@@ -210,11 +240,11 @@ export function TabBarView({ fixed = true, className, ...rest }: TabBarViewProps
   );
 }
 
-/** The round Home button in front of an app's tabs: back to Today (the OS tabs come back with it). */
+/** The round grid button in front of an app's tabs: to the Apps page, every app (D-51; the OS tabs come back). */
 export function HomeButton() {
   return (
     <BarGlass className="size-14 shrink-0">
-      <Link href="~/" aria-label="Home" data-testid="tabbar-home" className="flex size-full items-center justify-center rounded-full text-ink outline-offset-[-4px]">
+      <Link href="~/more" aria-label="Apps" data-testid="tabbar-home" className="flex size-full items-center justify-center rounded-full text-ink outline-offset-[-4px]">
         <LayoutGrid className="size-5" aria-hidden />
       </Link>
     </BarGlass>
@@ -240,8 +270,8 @@ export function BottomTabBar({ tabs, location, inboxUser, store, slotRef }: {
   useEffect(() => { if (taken) wasTaken.current = true; }, [taken]);
   const { data } = useQuery<{ open: number }>({ queryKey: ['/api/inbox/count'], refetchInterval: 60_000, enabled: inboxUser });
   const open = inboxUser ? data?.open ?? 0 : 0;
-  // The count goes on the Inbox tab, or on More when the inbox is one of More's rows.
-  const counts = tabs.some((t) => t.key === 'inbox') ? { inbox: open } : { more: open };
+  // The count goes on the Inbox tab, or on Apps when the inbox is one of the Apps page's rows.
+  const counts = tabs.some((t) => t.key === 'inbox') ? { inbox: open } : { apps: open };
   return (
     <BarFrame>
       {!taken && <OsPill tabs={tabs} current={currentTab(tabs, location)} counts={counts} className={morph ? 'nav-morph' : undefined} />}
