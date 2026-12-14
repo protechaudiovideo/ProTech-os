@@ -2030,7 +2030,7 @@ export async function registerRoutes(
 
       if (!isDToolsConfigured()) {
         console.log("AI match: D-Tools not configured");
-        return res.status(400).json({ message: "D-Tools is not configured" });
+        return res.status(400).json({ message: "The product library is not available" });
       }
 
       // Cut list A11: Claude instead of OpenAI (server/projects/claude.ts). Without a key nothing is renamed and the
@@ -2041,7 +2041,7 @@ export async function registerRoutes(
       const productLibrary = await fetchDToolsProductLibrary();
       console.log(`AI match: product library has ${productLibrary.length} items`);
       if (productLibrary.length === 0) {
-        return res.status(400).json({ message: "No products found in D-Tools library" });
+        return res.status(400).json({ message: "No products found in the product library" });
       }
 
       const productList = productLibrary.map((entry, i) => {
@@ -2167,7 +2167,7 @@ Respond with ONLY a JSON object: {"name": "Brand Model", "dtoolsIndex": <number 
   app.get("/api/dtools/product-library", isAuthenticated, requireRole(["Admin", "Manager"]), requireFeature("dtools"), async (_req, res) => {
     try {
       if (!isDToolsConfigured()) {
-        return res.status(400).json({ message: "D-Tools is not configured" });
+        return res.status(400).json({ message: "The product library is not available" });
       }
       const products = await fetchDToolsProductLibrary();
       res.json({ products, count: products.length });
