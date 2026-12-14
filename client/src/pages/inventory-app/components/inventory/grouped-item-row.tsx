@@ -31,7 +31,7 @@ import { Input } from "@/pages/inventory-app/components/ui/input";
 import { Label } from "@/pages/inventory-app/components/ui/label";
 import { ItemRow } from "./item-row";
 import { cn } from "@/pages/inventory-app/lib/utils";
-import { useLock } from "@/pages/inventory-app/lib/edit-mode";
+import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { apiRequest, queryClient } from "@/pages/inventory-app/lib/queryClient";
 import { useToast } from "@/pages/inventory-app/hooks/use-toast";
 import type { Item } from "@shared/schema/inventory";
@@ -86,7 +86,8 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
   const [newGroupName, setNewGroupName] = useState(groupName);
   const [draggedItemInGroup, setDraggedItemInGroup] = useState<Item | null>(null);
   const [dropTargetItemId, setDropTargetItemId] = useState<string | null>(null);
-  const { isLocked, resetTimer } = useLock();
+  const { user } = useAuth();
+  const canEdit = user?.role !== "viewer";
   const { toast } = useToast();
 
   const safeItems = items || [];
@@ -102,7 +103,6 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/items"] });
-      resetTimer();
       setRenameOpen(false);
     },
     onError: (error: any) => {
@@ -130,7 +130,6 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/items"] });
       queryClient.invalidateQueries({ queryKey: ["/api/folder-groups"] });
-      resetTimer();
     },
     onError: (error: any) => {
       toast({
@@ -161,7 +160,6 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/items"] });
-      resetTimer();
     },
     onError: (error: any) => {
       toast({
@@ -322,7 +320,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
         <div
           className={cn(
             "overflow-hidden flex-shrink-0 transition-all duration-200 ease-out",
-            !isLocked ? "w-7 opacity-100" : "w-0 opacity-0 -ml-2"
+            canEdit ? "w-7 opacity-100" : "w-0 opacity-0 -ml-2"
           )}
         >
           <DropdownMenu>
@@ -381,7 +379,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
                 selectable={selectable}
                 selected={selectedIds?.has(item.id)}
                 onSelectChange={(selected) => onSelectChange?.(item.id, selected)}
-                draggable={!isLocked}
+                draggable={canEdit && !!selectable}
                 onDragStart={handleItemDragStartInGroup}
                 onDragEnd={handleItemDragEndInGroup}
                 isDragTarget={dropTargetItemId === item.id}

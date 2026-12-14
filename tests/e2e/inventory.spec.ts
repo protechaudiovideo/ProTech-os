@@ -56,7 +56,8 @@ test('roles: a technician can work in Inventory; a virtual assistant only looks'
 
 // ---------------------------------------------------------------------------------------------------------
 // Feature tests for the browser-only behaviour in docs/features/inventory.md (Feature → test map). Desktop
-// only: they use the desktop lock button and action bar; the phone layout is covered by the tests above.
+// only: they use the desktop select button and action bar; the phone layout is covered by the tests above.
+// There is no edit lock any more (cut list A3, Dec 14 2026): editing follows the person's Inventory role.
 // Each test makes its own folder in Warehouse through the app's API, so runs do not see each other's items.
 // ---------------------------------------------------------------------------------------------------------
 const RUN = Date.now().toString(36);
@@ -88,49 +89,40 @@ async function openFolder(page: Page, url: string, folderName: string) {
   await expect(page.getByTestId('text-folder-name')).toHaveText(folderName);
 }
 
-test('INV-008/009: an admin sets a 30-second lock; unlocking enables editing with a countdown, and the folder locks again by itself', async ({ page }, info) => {
-  test.skip(info.project.name !== 'desktop', 'Desktop lock button; one run is enough.');
-  test.setTimeout(120_000);
-  await login(page, 'admin@e2e.test');
-  const { warehouse, folder, items: [item] } = await folderWith(page, 'Lock test', [{ name: `Lock Amp ${RUN}`, quantity: 2 }]);
-  try {
-    await page.goto('/inventory/settings');
-    await page.getByTestId('select-lock-timeout').click();
-    const saved = page.waitForResponse((r) => r.url().endsWith('/api/inventory/settings') && r.request().method() === 'PATCH');
-    await page.getByRole('option', { name: '30 seconds' }).click();
-    expect((await saved).status()).toBe(200);
+test('INV-008 (changed: no edit lock): a technician edits stock straight away and organizes folders in select mode; a virtual assistant sees no edit controls', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'One run is enough.');
+  await login(page, 'tech@e2e.test');
+  const { warehouse, folder, items: [item], url } = await folderWith(page, 'Role edit test', [{ name: `Role Amp ${RUN}`, quantity: 2 }]);
+  // A plain tap on a folder opens it; renaming and deleting folders wait for select mode.
+  await page.goto(`/inventory/location/${warehouse.slug}`);
+  await expect(page.getByTestId(`button-delete-folder-${folder.id}`)).toHaveCount(0);
+  await page.getByTestId('button-select-mode-desktop').click();
+  await expect(page.getByTestId(`button-delete-folder-${folder.id}`)).toBeVisible();
+  await page.getByTestId('button-select-mode-desktop').click();
+  await page.getByTestId(`text-folder-card-name-${folder.id}`).click();
+  await expect(page.getByTestId('text-folder-name')).toHaveText(folder.name);
+  await expect(page.getByTestId(`text-qty-${item!.id}`)).toBeEnabled();
+  await expect(page.getByTestId(`button-qty-plus-${item!.id}`)).toBeVisible();
+  await expect(page.getByTestId('button-add-new-desktop')).toBeVisible();
+  await expect(page.getByTestId('button-edit-mode-toggle-desktop')).toHaveCount(0);
+  await expect(page.getByTestId('desktop-action-bar')).toHaveCount(0); // select mode is off until asked for
 
-    // Move inside the app (a reload would start from the default 90 s again).
-    // Plan 5.11: the locations are on the Inventory tab (the app's second sidebar became tabs).
-    await page.getByTestId('nav-inventory').click();
-    await page.getByTestId(`card-location-${warehouse.id}`).first().click();
-    await page.getByTestId(`text-folder-card-name-${folder.id}`).click();
-    await expect(page.getByTestId('text-folder-name')).toHaveText(folder.name);
-    const qty = page.getByTestId(`text-qty-${item!.id}`);
-    await expect(qty).toBeDisabled(); // the app starts locked
-
-    const toggle = page.getByTestId('button-edit-mode-toggle-desktop');
-    await toggle.click();
-    await expect(qty).toBeEnabled();
-    await expect(page.getByTestId('desktop-action-bar')).toBeVisible();
-    await expect(toggle).toContainText(/\b(30|29|28|27|26|25)s\b/);
-
-    await expect(qty).toBeDisabled({ timeout: 45_000 });
-    await expect(page.getByTestId('desktop-action-bar')).toHaveCount(0);
-  } finally {
-    await api(page, 'PATCH', '/settings', { lockTimeoutSeconds: 90 });
-  }
+  await page.context().clearCookies();
+  await login(page, 'va@e2e.test');
+  await openFolder(page, url, folder.name);
+  await expect(page.getByTestId(`text-qty-${item!.id}`)).toBeDisabled();
+  await expect(page.getByTestId('button-add-new-desktop')).toHaveCount(0);
+  await expect(page.getByTestId('button-select-mode-desktop')).toHaveCount(0);
 });
 
-test('INV-010/026: steppers and tap-to-type while unlocked save after a pause and leave one merged audit entry when the lock comes back', async ({ page }, info) => {
-  test.skip(info.project.name !== 'desktop', 'Desktop lock button; one run is enough.');
+test('INV-010/026: steppers and tap-to-type save after a pause, each save audited at once', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'One run is enough.');
   await login(page, 'tech@e2e.test');
   const { folder, items: [item, zero], url } = await folderWith(page, 'Stepper test', [{ name: `Stepper Amp ${RUN}`, quantity: 10 }, { name: `Zero Amp ${RUN}`, quantity: 0 }]);
   await openFolder(page, url, folder.name);
   const patches: string[] = [];
   page.on('request', (r) => { if (r.method() === 'PATCH' && r.url().endsWith(`/api/inventory/items/${item!.id}`)) patches.push(r.postData() ?? ''); });
 
-  await page.getByTestId('button-edit-mode-toggle-desktop').click();
   const plus = page.getByTestId(`button-qty-plus-${item!.id}`);
   const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(`/api/inventory/items/${item!.id}`));
   await plus.click();
@@ -140,7 +132,7 @@ test('INV-010/026: steppers and tap-to-type while unlocked save after a pause an
   await saved; // one save after the 1.5 s pause
   await page.waitForTimeout(500);
   expect(patches).toHaveLength(1);
-  expect(JSON.parse(patches[0]!)).toMatchObject({ quantity: 13, skipAuditLog: true, deferAlerts: true });
+  expect(JSON.parse(patches[0]!)).toEqual({ quantity: 13 });
 
   // Tap the number to type one.
   await page.getByTestId(`text-qty-${item!.id}`).click();
@@ -154,25 +146,19 @@ test('INV-010/026: steppers and tap-to-type while unlocked save after a pause an
   await page.getByTestId(`button-qty-minus-${zero!.id}`).click();
   await expect(page.getByTestId(`text-qty-${zero!.id}`)).toHaveText('0');
 
-  const flushed = page.waitForResponse((r) => r.url().endsWith('/api/inventory/audit-logs/flush'));
-  await page.getByTestId('button-edit-mode-toggle-desktop').click();
-  expect((await flushed).status()).toBe(200);
   const logs = ((await api(page, 'GET', '/audit-logs?entityType=item')).body as Json[]).filter((l) => l.entityId === item!.id);
-  expect(logs.map((l) => l.action).sort()).toEqual(['created', 'updated']);
-  expect(logs.find((l) => l.action === 'updated')!.afterValues).toEqual({ quantity: 7 });
+  expect(logs.map((l) => l.action).sort()).toEqual(['created', 'updated', 'updated']);
+  expect(logs.filter((l) => l.action === 'updated').map((l) => l.afterValues)).toEqual(expect.arrayContaining([{ quantity: 13 }, { quantity: 7 }]));
   expect((await api(page, 'GET', `/items/${item!.id}`)).body.quantity).toBe(7);
 });
 
-test('INV-027: tapping a sundry’s status badge while unlocked cycles it to the next status', async ({ page }, info) => {
-  test.skip(info.project.name !== 'desktop', 'Desktop lock button; one run is enough.');
+test('INV-027: tapping a sundry’s status badge cycles it to the next status', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'One run is enough.');
   await login(page, 'tech@e2e.test');
   const { folder, items: [tape], url } = await folderWith(page, 'Status test', [{ name: `Status Tape ${RUN}`, category: 'consumable', consumableStatus: 'good' }]);
   await openFolder(page, url, folder.name);
   const badge = page.getByTestId(`button-status-${tape!.id}`);
-  await badge.click(); // locked: nothing happens
   await expect(badge).toHaveText('good');
-  await page.getByTestId('button-edit-mode-toggle-desktop').click();
-  await expect(page.getByTestId('button-edit-mode-toggle-desktop')).toHaveClass(/bg-sky-500/); // unlocked
   const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(`/api/inventory/items/${tape!.id}`));
   await badge.click();
   await saved;
@@ -207,12 +193,13 @@ test('INV-021/041: A–Z or manual order per folder, remembered after a reload, 
   await expect(page.getByTestId('button-sort-toggle')).toContainText('Manual');
 });
 
-test('INV-030/031: while unlocked, tapping rows selects them; the selection bar offers move, delete and batch edit, and batch edit sets the quantity', async ({ page }, info) => {
+test('INV-030/031: in select mode, tapping rows selects them; the selection bar offers move, delete and batch edit, and batch edit sets the quantity', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'Desktop action bar; one run is enough.');
   await login(page, 'tech@e2e.test');
   const { folder, items: [a, b], url } = await folderWith(page, 'Select test', [{ name: `Select One ${RUN}`, quantity: 1 }, { name: `Select Two ${RUN}`, quantity: 2 }]);
   await openFolder(page, url, folder.name);
-  await page.getByTestId('button-edit-mode-toggle-desktop').click();
+  await page.getByTestId('button-select-mode-desktop').click();
+  await expect(page.getByTestId('button-select-mode-desktop')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('desktop-nav-move')).toContainText('Move (0)');
   await page.getByTestId(`text-name-${a!.id}`).click();
   await page.getByTestId(`text-name-${b!.id}`).click();
@@ -228,6 +215,11 @@ test('INV-030/031: while unlocked, tapping rows selects them; the selection bar 
   expect((await applied).status()).toBe(200);
   await expect(page.getByTestId(`text-qty-${a!.id}`)).toHaveText('6');
   await expect(page.getByTestId(`text-qty-${b!.id}`)).toHaveText('6');
+
+  // Leaving select mode drops the selection and the bar.
+  await page.getByTestId('button-select-mode-desktop').click();
+  await expect(page.getByTestId('desktop-action-bar')).toHaveCount(0);
+  await expect(page.getByText('2 items selected')).toHaveCount(0);
 });
 
 test('INV-024: adding an item from a folder page with the + button puts it in that folder', async ({ page }, info) => {
@@ -235,7 +227,6 @@ test('INV-024: adding an item from a folder page with the + button puts it in th
   await login(page, 'tech@e2e.test');
   const { folder, url } = await folderWith(page, 'Add test', []);
   await openFolder(page, url, folder.name);
-  await page.getByTestId('button-edit-mode-toggle-desktop').click();
   await page.getByTestId('button-add-new-desktop').click();
   const name = `Added Router ${RUN.toUpperCase()}`; // the form capitalizes each word
   await page.getByTestId('input-item-name').fill(name);
@@ -295,16 +286,15 @@ test('INV-038: search finds items, filters by category, and keeps the query afte
   await expect(page.getByTestId('page-inventory').getByTestId('input-search')).toHaveValue(token);
 });
 
-// BUG (INV-006/INV-088, changed: ProTech OS replaces the app's user admin and MCP tokens): the Settings page still
-// shows the app's User Management card (client/src/pages/inventory-app/pages/settings.tsx:878-1000, "Add User",
-// role select, delete) and its MCP Access card (settings.tsx:338 and :361, mcp-access-card.tsx). Their routes
-// (POST/PATCH/DELETE /api/inventory/users, /api/inventory/mcp/tokens) were removed, so every action there fails
-// with 404. Fix: drop both cards (or replace them with a link to ProTech OS Admin → Users and → Bot tokens).
-test('INV-006/088 (changed): Settings offers no user or MCP-token controls that ProTech OS removed', async ({ page }, info) => {
+// INV-006/INV-088 (changed): ProTech OS replaces the app's user admin and MCP tokens, so Settings links there.
+// Cut list A1/A2/A3/A9 (Dec 14 2026) also took out the Slack, SMS, Product Catalog and Lock Timeout cards.
+test('INV-006/088 (changed): Settings offers no user, MCP-token, Slack, SMS, catalog or lock controls', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'One run is enough.');
   await login(page, 'admin@e2e.test');
   await page.goto('/inventory/settings');
-  await expect(page.getByTestId('select-lock-timeout')).toBeVisible();
+  await expect(page.getByTestId('card-protech-users')).toBeVisible();
+  await expect(page.getByTestId('button-export-csv')).toBeVisible();
   await expect(page.getByTestId('button-create-user')).toHaveCount(0);
   await expect(page.getByTestId('card-mcp-access')).toHaveCount(0);
+  for (const id of ['select-lock-timeout', 'switch-slack-enabled', 'switch-sms-enabled', 'button-upload-csv']) await expect(page.getByTestId(id)).toHaveCount(0);
 });

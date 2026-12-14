@@ -2,6 +2,10 @@
 
 Repo `protechaudiovideo/protech-inventory` @ 64af036 · Replit app "ProTech Inventory" (replId 23ce8421-8c49-46e2-9c0e-ea3f14ebe970) · Template A
 Status: **built in ProTech OS (Phase 3)**. See "ProTech OS status" at the end.
+**Cut list A1/A2/A3/A9 (Ben, Dec 14 2026, `docs/platform-redesign-2026-12.md` §3):** voice search (INV-057 to
+INV-066), inventory by text message (INV-067 to INV-072), the edit lock with its countdown (INV-008 to INV-011),
+and the dead Slack card (INV-050) and user editor (INV-006) were removed from ProTech OS. Their IDs are marked
+"Removed" below and are never reused; the descriptions stay as a record of the Replit app.
 
 Source basis: the Replit code is the running version and wins where it differs from GitHub. The only
 behavior-relevant difference found is the Replit `.replit` file, which sets
@@ -14,8 +18,8 @@ copy (see the Phase 0 diff report).
 ## Summary
 
 ProTech Inventory is the source of truth for ProTech's own stock: what is on hand in the van, the
-packout, the warehouse and the Projects lockers. Technicians use it on their phones (mobile-first, with
-an edit lock so nothing changes by accident). Admins use it on a desktop for settings, users and the
+packout, the warehouse and the Projects lockers. Technicians use it on their phones (mobile-first; the
+Replit app had an edit lock, removed in ProTech OS, where editing follows the person's Inventory role). Admins use it on a desktop for settings, users and the
 audit log. Bots (GrokBot, Gavin, buyer bots) read and update it through the MCP endpoint. The Projects
 app reserves, moves and deducts stock through API-key webhooks.
 
@@ -33,18 +37,18 @@ app reserves, moves and deducts stock through API-key webhooks.
 | `/low-stock` | `client/src/pages/low-stock.tsx` | Summary cards (total, critical, low, wire), items grouped by location, restock suggestion text, progress bar, dismiss button. |
 | `/low-stock/:locationSlug` | `client/src/pages/low-stock-location.tsx` | Low-stock items for one location, with dismiss. |
 | `/logs` | `client/src/pages/logs.tsx` | Audit log list with user and date filters, before/after values, CSV export. |
-| `/settings` | `client/src/pages/settings.tsx` | Slack, SMS bridge (ClickSend), approved numbers, SMS test, inbound webhook URL, Product Catalog (voice aliases), CSV export, lock timeout, user management, MCP Access card. |
-| `/sms-logs` | `client/src/pages/sms-logs.tsx` | Inbound SMS history with status filter (accepted / failed / rejected). |
+| `/settings` | `client/src/pages/settings.tsx` | Slack, SMS bridge (ClickSend), approved numbers, SMS test, inbound webhook URL, Product Catalog (voice aliases), CSV export, lock timeout, user management, MCP Access card. ProTech OS (Dec 14 2026): only CSV export and a link to ProTech OS Admin → Users and Bot tokens remain. |
+| `/sms-logs` | `client/src/pages/sms-logs.tsx` | Inbound SMS history with status filter (accepted / failed / rejected). Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9). |
 | (any other) | `client/src/pages/not-found.tsx` | 404 page. |
 | `/oauth/authorize` (server-rendered) | `server/mcp/oauth-consent.ts` | MCP OAuth consent page (Allow / Deny). |
-| Global shell | `client/src/components/layout/main-layout.tsx` | Sidebar (Inventory, Search, Low Stock, Logs, Settings + location list + add location), mobile bottom bar with search, voice button, add (+) button, lock toggle with countdown, theme toggle, logout, selection action bar (move / delete). |
+| Global shell | `client/src/components/layout/main-layout.tsx` | Sidebar (Inventory, Search, Low Stock, Logs, Settings + location list + add location), mobile bottom bar with search, voice button, add (+) button, lock toggle with countdown, theme toggle, logout, selection action bar (move / delete). ProTech OS (Dec 14 2026): the voice button and lock toggle are gone; the bar has add (+), search, and a select button that turns on select mode (move / delete / batch edit, and the folder organize controls). |
 
 ## Data
 
 | Table | What it holds | Notes |
 | --- | --- | --- |
 | `users` | Accounts: name, email (stored lower-case), bcrypt hash, role (admin/technician/viewer), disabled flag, last login, reset token + expiry | First user becomes admin |
-| `app_settings` | Singleton row id=1: allowed email domain, lock timeout, Slack webhook URL/enabled/channel, icon color, SMS enabled, ClickSend username/API key/number | Holds integration secrets in the DB (not env) |
+| `app_settings` | Singleton row id=1: allowed email domain, lock timeout, Slack webhook URL/enabled/channel, icon color, SMS enabled, ClickSend username/API key/number | Holds integration secrets in the DB (not env). Since Dec 14 2026 only `icon_color` is read; the lock, Slack and SMS/ClickSend columns are unused and wait for Ben's OK to drop |
 | `locations` | Van / packout / warehouse locations, slug, icon color, sort order | "Projects" location is special (reserved stock) |
 | `folders` | Nested folders per location (parentFolderId), slug, icon, color, order | Project folders live under "Projects" |
 | `folder_groups` | Named item groups inside a folder | Unique (folder_id, name) |
@@ -55,9 +59,9 @@ app reserves, moves and deducts stock through API-key webhooks.
 | `project_item_inventory_links` | Manual Projects line → inventory item mapping | Set by a tech/admin |
 | `project_deduction_flags` | Review flags: `revert` and `reserved_conflict`, details JSON, resolvedAt | One open flag per kind per line (partial unique indexes) |
 | `alert_outbox` | Queued Gavin webhook alerts per flag, attempts, next attempt, status | Transactional outbox |
-| `sms_approved_numbers` | Phone allowlist for the SMS bridge | |
-| `sms_logs` | Every inbound SMS: sender, body, status, reason, parsed intent, result, audit id | Unique message_id for dedupe |
-| `voice_aliases` | Spoken name → canonical product name (D-Tools catalog) | Fed into GPT prompts |
+| `sms_approved_numbers` | Phone allowlist for the SMS bridge | Unused since Dec 14 2026 (cut list A2); kept until Ben approves dropping it |
+| `sms_logs` | Every inbound SMS: sender, body, status, reason, parsed intent, result, audit id | Unique message_id for dedupe. Unused since Dec 14 2026 (cut list A2); kept until Ben approves dropping it |
+| `voice_aliases` | Spoken name → canonical product name (D-Tools catalog) | Fed into GPT prompts. Unused since Dec 14 2026 (cut list A1/A2: nothing else read the catalog); kept until Ben approves dropping it |
 | `mcp_tokens` | MCP bearer tokens (SHA-256 hash), owner, expiry, revoked, oauthGrantId | Manual tokens and OAuth access tokens |
 | `oauth_clients`, `oauth_codes`, `oauth_grants`, `oauth_refresh_tokens` | MCP OAuth 2.1 dynamic clients, single-use codes, grants, rotating refresh tokens | Hashes only |
 | `conversations`, `messages` | Replit AI chat template tables (`shared/models/chat.ts`) | Not used by any registered route (dead) |
@@ -68,11 +72,11 @@ app reserves, moves and deducts stock through API-key webhooks.
 
 | Service | Used for | Env var names / where configured | What replaces it in ProTech OS (plan §5) |
 | --- | --- | --- | --- |
-| OpenAI GPT (Replit AI Integrations, model `gpt-5.1`) | Parse voice and SMS commands into JSON intents | `AI_INTEGRATIONS_OPENAI_API_KEY`, `AI_INTEGRATIONS_OPENAI_BASE_URL` | ProTech OS OpenAI key (provider key in Vercel) |
-| OpenAI Whisper | Voice transcription | `OPENAI_API_KEY` | Same OpenAI key |
-| ffmpeg (Replit nix package) | Convert recorded audio to 16 kHz mono WAV before Whisper | `.replit` `[nix] packages` | Needs a Vercel-compatible approach (bundled ffmpeg or skip conversion); decide in Phase 1 |
+| OpenAI GPT (Replit AI Integrations, model `gpt-5.1`) | Parse voice and SMS commands into JSON intents | `AI_INTEGRATIONS_OPENAI_API_KEY`, `AI_INTEGRATIONS_OPENAI_BASE_URL` | Removed with voice and SMS (cut list A1/A2, Dec 14 2026); Inventory no longer calls OpenAI |
+| OpenAI Whisper | Voice transcription | `OPENAI_API_KEY` | Removed (cut list A1, Dec 14 2026) |
+| ffmpeg (Replit nix package) | Convert recorded audio to 16 kHz mono WAV before Whisper | `.replit` `[nix] packages` | Removed (cut list A1, Dec 14 2026) |
 | Slack incoming webhook | Low-stock, low-wire and "order placed" messages | Stored in `app_settings.slack_webhook_url` (DB, not env) | Slack webhooks (provider key in Vercel) |
-| ClickSend | Inbound SMS commands webhook + reply texts | Stored in `app_settings` (`clicksend_username`, `clicksend_api_key`, `clicksend_number`) | ClickSend (shared with Auto SMS); off until Ben switches it on |
+| ClickSend | Inbound SMS commands webhook + reply texts | Stored in `app_settings` (`clicksend_username`, `clicksend_api_key`, `clicksend_number`) | Removed from Inventory (cut list A2, Dec 14 2026); Auto SMS keeps its own ClickSend client |
 | MCP (Streamable HTTP + OAuth 2.1) | Bot access to all inventory functions | `SESSION_SECRET`; issuer hard-coded `https://protechinventory.replit.app` | One ProTech OS MCP endpoint, tools kept by name under an inventory prefix, GrokBot token |
 | Projects app → Inventory | Legacy status webhook, exactly-once deductions, reserved notes, test alert | `PROJECTS_API_KEY` (`x-api-key`), `PROJECT_DEDUCTION_REVERT_MODE` | Becomes an in-codebase call between the Projects and Inventory modules (keep the HTTP routes until Projects moves) |
 | Gavin alert webhook | Signed stock-conflict alerts to the Gavin bot | `GAVIN_ALERT_WEBHOOK_URL`, `GAVIN_ALERT_WEBHOOK_SECRET`, `REPLIT_DEPLOYMENT` | Outbound webhook / GrokBot notification; outbox sender → Vercel Schedule (every minute) |
@@ -116,7 +120,7 @@ app reserves, moves and deducts stock through API-key webhooks.
 - **Where:** `server/routes.ts:233` (`requireAdmin`), viewer checks on every folder/group/section/item write (`server/routes.ts:807`–`:1945`), `server/integrations/project-deduction-routes.ts:21` (`writer`), `client/src/lib/edit-mode.tsx` (`enableEditMode` refuses viewers).
 - **Proof:** Role test per route (admin / technician / viewer).
 
-#### INV-006 Admin user management
+#### INV-006 Admin user management — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** Admins list users, create users with a role, change role, disable, and delete users. Admins cannot disable or delete themselves. Every change is audited.
 - **Why:** replit.md; self-protection rules in code.
 - **Where:** `server/routes.ts:2080`–`:2165`, `client/src/pages/settings.tsx` (User Management card).
@@ -130,25 +134,33 @@ app reserves, moves and deducts stock through API-key webhooks.
 
 ### Edit lock (accidental-edit protection)
 
-#### INV-008 Lock / unlock with countdown
+Removed in ProTech OS (cut list A3, Ben, Dec 14 2026). Editing follows the person's ProTech OS Inventory level
+(view, edit, manage), checked on the server for every request as before. Every change is audited and alerts are
+sent at once; `POST /api/alerts/flush` and `POST /api/audit-logs/flush` are gone, and the old `skipAuditLog` /
+`deferAlerts` flags are ignored. Quick stock edits (steppers, typed quantities, status, the item menu, add) are
+always there for people who can edit. Picking rows for Move, Delete and Batch edit, and renaming, recoloring,
+reordering and deleting folders and sections, are behind a select button (INV-030) so a plain tap still opens a
+folder; long-press on an item also turns select mode on.
+
+#### INV-008 Lock / unlock with countdown — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** The app starts locked. Unlocking (toggle button or long-press on an item) enables editing; a countdown re-locks after the timeout (default 90 s). Every edit resets the timer.
 - **Why:** replit.md "Lock Mechanism": prevents accidental edits on mobile.
 - **Where:** `client/src/lib/edit-mode.tsx`, `client/src/hooks/use-long-press.ts`, `client/src/components/layout/main-layout.tsx` (lock toggle), `client/src/components/inventory/item-row.tsx:140`.
 - **Proof:** Browser test: unlock, wait for timeout, controls lock again.
 
-#### INV-009 Lock timeout setting
+#### INV-009 Lock timeout setting — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** Admin picks the lock timeout in Settings; saved to `app_settings.lock_timeout_seconds`.
 - **Why:** replit.md "configurable timeout". Note: only the admin's open tab uses the new value; nobody else loads the saved value (audit A-INV-10).
 - **Where:** `client/src/pages/settings.tsx:840-870`, `client/src/lib/edit-mode.tsx`.
 - **Proof:** Browser test.
 
-#### INV-010 Deferred audit entries while unlocked
+#### INV-010 Deferred audit entries while unlocked — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** While unlocked, item edits are saved immediately but sent with `skipAuditLog`; the client collects before/after per item and posts one merged audit entry per item when the lock re-engages. Folder moves are always audited at once.
 - **Why:** Keeps the log readable (one entry per edit session) — replit.md "Deferred Alerts"; Inferred for audit.
 - **Where:** `client/src/lib/edit-mode.tsx` (`flushPendingAuditLogs`), `server/routes.ts:555` (`POST /api/audit-logs/flush`), `server/routes.ts:1470-1502`.
 - **Proof:** Browser test: three quantity taps while unlocked → one audit row after lock.
 
-#### INV-011 Deferred Slack alerts while unlocked
+#### INV-011 Deferred Slack alerts while unlocked — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** While unlocked the server returns `pendingAlerts` instead of sending; the client queues them (one per item+type) and posts them on lock. The server re-checks the item's current state and only sends alerts that are still true.
 - **Why:** replit.md "Deferred Alerts" and "Smart Validation".
 - **Where:** `server/routes.ts:1504-1594`, `server/routes.ts:488` (`POST /api/alerts/flush`), `client/src/lib/edit-mode.tsx`.
@@ -267,7 +279,7 @@ app reserves, moves and deducts stock through API-key webhooks.
 - **Proof:** Server test.
 
 #### INV-030 Multi-select
-- **What:** Select items; a selection bar offers Move, Batch edit and Delete.
+- **What:** Select items; a selection bar offers Move, Batch edit and Delete. ProTech OS (Dec 14 2026): select mode has its own button (it used to come with unlocking) and also shows the folder rename, recolor, reorder and delete controls; long-press on an item also turns it on.
 - **Why:** replit.md: "Select and Move" is the mobile alternative to drag.
 - **Where:** `client/src/lib/selection-context.tsx`, `main-layout.tsx`.
 - **Proof:** Browser test.
@@ -390,7 +402,7 @@ app reserves, moves and deducts stock through API-key webhooks.
 - **Where:** `server/routes.ts:1523-1543`.
 - **Proof:** Server test.
 
-#### INV-050 Slack settings
+#### INV-050 Slack settings — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** Admin turns Slack on/off and sets the webhook URL and channel name.
 - **Why:** replit.md "Slack Integration".
 - **Where:** `client/src/pages/settings.tsx:371-430`, `server/routes.ts:2063` (`PATCH /api/settings`).
@@ -438,61 +450,64 @@ app reserves, moves and deducts stock through API-key webhooks.
 
 ### Voice inventory
 
-#### INV-057 Record and transcribe voice
+Removed in ProTech OS (cut list A1, Ben, Dec 14 2026): the mic button, `/api/voice/*`, the transcript normalizer,
+the matcher, the Product Catalog (voice aliases) card and routes, and the voice MCP tools.
+
+#### INV-057 Record and transcribe voice — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** Hold-to-speak or tap-to-speak recording (echo cancel, noise suppression). Server checks size (≥ 2,000 bytes), converts to WAV with ffmpeg, sends to Whisper with an AV-terms prompt, returns transcript + normalized transcript and an error code (EMPTY_TRANSCRIPT, FILE_TOO_SMALL, FORMAT_ERROR, TRANSCRIPTION_FAILED).
 - **Why:** replit.md "OpenAI Integration"; attached prompts about iOS transcription failures.
 - **Where:** `server/routes.ts:2315` (`POST /api/voice/transcribe`), `client/src/hooks/use-audio-recorder.ts`, `client/src/components/voice-inventory.tsx`.
 - **Proof:** Server test with a fixture audio file and fake Whisper.
 
-#### INV-058 Browser speech fallback
+#### INV-058 Browser speech fallback — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** If Whisper fails, the client falls back to the browser's Web Speech API.
 - **Why:** replit.md "Web Speech API Fallback".
 - **Where:** `client/src/hooks/use-speech-to-text.ts`, `voice-inventory.tsx`.
 - **Proof:** Browser test with Whisper fake failing.
 
-#### INV-059 Transcript normalizer
+#### INV-059 Transcript normalizer — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** Converts spoken terms to inventory spellings ("LV one" → "LV1", "cat six" → "cat6", wire gauges, units, plurals).
 - **Why:** replit.md "Transcript Normalizer".
 - **Where:** `server/transcript-normalizer.ts`, `server/routes.ts:2442` (`POST /api/voice/normalize`).
 - **Proof:** Unit test table of inputs/outputs.
 
-#### INV-060 Edit transcript and debug panel
+#### INV-060 Edit transcript and debug panel — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** User can correct a misheard transcript (re-normalized on the server). A debug panel shows blob/MIME/conversion/STT info in dev or with `?debugVoice=1`.
 - **Why:** replit.md "Manual Transcript Edit", "Debug Mode".
 - **Where:** `voice-inventory.tsx`.
 - **Proof:** Browser test.
 
-#### INV-061 GPT intent parsing
+#### INV-061 GPT intent parsing — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** GPT (`gpt-5.1`, JSON mode) turns the transcript into action (add / remove / set / status / item_create / item_delete), quantity, item text, status, location, folder, category, confidence and clarification. Location names (minus Projects) and up to 200 relevant catalog names are put in the prompt. Bad output falls back to "needs clarification".
 - **Why:** replit.md "Voice Aliases … Integration"; prompt text in code.
 - **Where:** `server/routes.ts:2456-2593` (`POST /api/voice/parse`).
 - **Proof:** Server test with fake GPT returning fixed JSON.
 
-#### INV-062 Voice item matching
+#### INV-062 Voice item matching — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** Items are filtered by spoken location (name, slug, then type) and folder, then fuzzy-matched (variants, synonyms, Levenshtein, token overlap; top 10). One candidate is auto-chosen only if its score ≥ 0.9; otherwise "item_ambiguous" or "item_not_found".
 - **Why:** Code in `server/voice-matching.ts`; thresholds in `server/routes.ts:2678-2689`.
 - **Where:** `server/voice-matching.ts`, `server/routes.ts:2595-2690`.
 - **Proof:** Same-data comparison of match candidates for a fixed phrase set.
 
-#### INV-063 Confirm voice change
+#### INV-063 Confirm voice change — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** User confirms (can change action, quantity, status, item). Add/remove/set or status is applied; removing more than on hand is refused. Audited as `voice_<action>`.
 - **Why:** replit.md "Voice Commands".
 - **Where:** `server/routes.ts:2706` (`POST /api/voice/confirm`), `voice-inventory.tsx`.
 - **Proof:** Server test.
 
-#### INV-064 Voice create item
+#### INV-064 Voice create item — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** "Add a new item called X" opens the Add Item modal pre-filled (UI). MCP/bot path `POST /api/voice/create` creates directly (sundries start "good"), audited `voice_create`.
 - **Why:** replit.md "Voice Item Create".
 - **Where:** `voice-inventory.tsx:242-260`, `server/routes.ts:2790`.
 - **Proof:** Browser + server test.
 
-#### INV-065 Voice delete item
+#### INV-065 Voice delete item — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** "Delete the X" shows item details and asks for confirmation, then deletes and audits `voice_delete` with the transcript.
 - **Why:** replit.md "Voice Item Delete".
 - **Where:** `server/routes.ts:2867`, `voice-inventory.tsx`.
 - **Proof:** Browser test.
 
-#### INV-066 Product catalog (voice aliases) from D-Tools
+#### INV-066 Product catalog (voice aliases) from D-Tools — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** Admin uploads a CSV. D-Tools exports (Brand + Model columns) become aliases Model → "Brand Model", de-duplicated; otherwise two columns (spoken, item) with optional header. Add/replace all, list, delete one.
 - **Why:** replit.md "Voice Aliases (CSV Upload)", "D-Tools Format". Note replit.md says Part Number/Short Description are also mapped; code maps Model only (Open question 6).
 - **Where:** `server/routes.ts:3384-3497`, `settings.tsx:700-810`.
@@ -500,37 +515,40 @@ app reserves, moves and deducts stock through API-key webhooks.
 
 ### SMS bridge (ClickSend)
 
-#### INV-067 Inbound SMS commands
+Removed in ProTech OS (cut list A2, Ben, Dec 14 2026): `/api/sms/*` (inbound webhook, approved numbers, logs,
+test), the SMS logs page, the SMS settings card and the SMS MCP tools. Auto SMS keeps its own ClickSend client.
+
+#### INV-067 Inbound SMS commands — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** ClickSend posts inbound texts to `/api/sms/inbound`. If the bridge is on and the sender is approved, the text goes through the same GPT parse + matching pipeline and the change is applied. Always answers 200.
 - **Why:** replit.md "ClickSend SMS Voice Bridge" (e.g. Siri dictation by techs).
 - **Where:** `server/routes.ts:3985`, `:3500` (`processSmsCommand`).
 - **Proof:** Server test with fake GPT and fake ClickSend.
 
-#### INV-068 SMS safety rules
+#### INV-068 SMS safety rules — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** Unclear/low-confidence commands are refused; "create item" and "delete item" are refused via SMS; one match needs score ≥ 0.6, and several matches need ≥ 0.9; removing more than on hand is refused.
 - **Why:** replit.md "Safety Restrictions" / "Auto-Apply" (doc says ≥ 0.9; code uses the thresholds above — Open question 5).
 - **Where:** `server/routes.ts:3598-3880`.
 - **Proof:** Server test table.
 
-#### INV-069 SMS auto-create when nothing matches
+#### INV-069 SMS auto-create when nothing matches — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** For add/set with a named location and no match (or best match < 0.6), a new item is created in the first top-level folder of that location (or a new "General" folder), audited `sms_item_create`.
 - **Why:** Inferred (contradicts replit.md "item_create disabled via SMS" — Open question 5).
 - **Where:** `server/routes.ts:3681-3750`, `:3760-3828`.
 - **Proof:** Server test.
 
-#### INV-070 SMS dedupe and logging
+#### INV-070 SMS dedupe and logging — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** Duplicate ClickSend message IDs are ignored (in-memory for 60 s plus DB). Every message is logged with status accepted / failed / rejected and the reason (not_in_approved_list, empty_message, …).
 - **Why:** replit.md "message ID deduplication for idempotency".
 - **Where:** `server/routes.ts:3981-4075`, `client/src/pages/sms-logs.tsx`, `server/routes.ts:3371` (`GET /api/sms/logs`).
 - **Proof:** Server test sending the same message twice.
 
-#### INV-071 SMS reply texts
+#### INV-071 SMS reply texts — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** After processing, a reply is sent in the background via ClickSend, e.g. "Added 5 Cat6: 4 → 9 (Warehouse > test)" or "Could not process: …". The from-number gets a +1 prefix.
 - **Why:** replit.md "SMS Reply Confirmations".
 - **Where:** `server/routes.ts:3916` (`sendSmsReply`), `:3956` (`buildReplyMessage`).
 - **Proof:** Server test with fake ClickSend.
 
-#### INV-072 SMS settings, approved numbers and test
+#### INV-072 SMS settings, approved numbers and test — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)
 - **What:** Admin toggles the bridge, enters ClickSend credentials and number, manages approved numbers (E.164 check, no duplicates), sends a test message through the pipeline (logged as `test-…`), copies the inbound webhook URL, opens SMS logs.
 - **Why:** replit.md "Admin UI".
 - **Where:** `settings.tsx:441-700`, `server/routes.ts:3328-3368`, `server/routes.ts` (`POST /api/sms/test`, after `/api/sms/inbound`).
@@ -671,6 +689,8 @@ app reserves, moves and deducts stock through API-key webhooks.
 ## MCP tools
 
 All 80 tools from `server/mcp/tools.ts` (identical on Replit and GitHub). "Admin" = admin role only. Read = available to viewers.
+Cut list A1/A2/A3 (Ben, Dec 14 2026) removed 16 of them (marked below): 64 remain in `server/inventory/mcp/tools.ts`, and
+ProTech OS offers 61 as `inventory_*` (the four user tools are dropped; `check_availability` was added).
 
 | Tool name | Read/write | What it does | Where |
 | --- | --- | --- | --- |
@@ -724,29 +744,29 @@ All 80 tools from `server/mcp/tools.ts` (identical on Replit and GitHub). "Admin
 | `get_inventory_stats` | read | Totals, recents, low stock | `GET /api/stats` |
 | `get_public_settings` | read | Icon color | `GET /api/settings/public` |
 | `get_settings` | read (admin) | Settings, secrets redacted | `GET /api/settings` |
-| `update_settings` | write (admin) | Slack/SMS/lock/domain settings | `PATCH /api/settings` |
+| `update_settings` | write (admin) | Slack/SMS/lock/domain settings (only the icon color is still read, Dec 14 2026) | `PATCH /api/settings` |
 | `list_users` | read (admin) | Users and roles | `GET /api/users` |
 | `create_user` | write (admin) | Create user | `POST /api/users` |
 | `update_user` | write (admin) | Role / disabled | `PATCH /api/users/:id` |
 | `delete_user` | write (admin, destructive) | Delete user | `DELETE /api/users/:id` |
 | `list_audit_logs` | read | Audit history with filters | `GET /api/audit-logs` |
 | `export_audit_logs_csv` | read | Audit CSV | `GET /api/audit-logs/export` |
-| `flush_alerts` | write | Send queued alerts (re-validated) | `POST /api/alerts/flush` |
-| `list_sms_approved_numbers` | read (admin) | SMS allowlist | `GET /api/sms/approved-numbers` |
-| `add_sms_approved_number` | write (admin) | Add allowed sender | `POST /api/sms/approved-numbers` |
-| `delete_sms_approved_number` | write (admin, destructive) | Remove allowed sender | `DELETE /api/sms/approved-numbers/:id` |
-| `list_sms_logs` | read (admin) | SMS history | `GET /api/sms/logs` |
-| `run_sms_command` | write (admin) | Run text through SMS pipeline (can change stock) | `POST /api/sms/test` |
-| `list_voice_aliases` | read (admin) | Catalog aliases | `GET /api/voice-aliases` |
-| `create_voice_alias` | write (admin) | Add alias | `POST /api/voice-aliases` |
-| `delete_voice_alias` | write (admin, destructive) | Remove alias | `DELETE /api/voice-aliases/:id` |
-| `import_voice_aliases_csv` | write (admin, destructive) | Import/replace aliases | `POST /api/voice-aliases/upload-csv` |
-| `transcribe_audio` | read (POST) | Whisper transcription, no changes | `POST /api/voice/transcribe` |
-| `normalize_transcript` | read (POST) | Normalize transcript | `POST /api/voice/normalize` |
-| `parse_voice_command` | read (POST) | GPT parse + candidates, no changes | `POST /api/voice/parse` |
-| `confirm_voice_command` | write | Apply parsed command | `POST /api/voice/confirm` |
-| `create_item_from_voice` | write | Create item from voice | `POST /api/voice/create` |
-| `delete_item_from_voice` | write (destructive) | Delete item from voice | `POST /api/voice/delete` |
+| `flush_alerts` | write | Send queued alerts (re-validated). **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/alerts/flush` |
+| `list_sms_approved_numbers` | read (admin) | SMS allowlist. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `GET /api/sms/approved-numbers` |
+| `add_sms_approved_number` | write (admin) | Add allowed sender. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/sms/approved-numbers` |
+| `delete_sms_approved_number` | write (admin, destructive) | Remove allowed sender. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `DELETE /api/sms/approved-numbers/:id` |
+| `list_sms_logs` | read (admin) | SMS history. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `GET /api/sms/logs` |
+| `run_sms_command` | write (admin) | Run text through SMS pipeline (can change stock). **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/sms/test` |
+| `list_voice_aliases` | read (admin) | Catalog aliases. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `GET /api/voice-aliases` |
+| `create_voice_alias` | write (admin) | Add alias. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/voice-aliases` |
+| `delete_voice_alias` | write (admin, destructive) | Remove alias. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `DELETE /api/voice-aliases/:id` |
+| `import_voice_aliases_csv` | write (admin, destructive) | Import/replace aliases. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/voice-aliases/upload-csv` |
+| `transcribe_audio` | read (POST) | Whisper transcription, no changes. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/voice/transcribe` |
+| `normalize_transcript` | read (POST) | Normalize transcript. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/voice/normalize` |
+| `parse_voice_command` | read (POST) | GPT parse + candidates, no changes. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/voice/parse` |
+| `confirm_voice_command` | write | Apply parsed command. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/voice/confirm` |
+| `create_item_from_voice` | write | Create item from voice. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/voice/create` |
+| `delete_item_from_voice` | write (destructive) | Delete item from voice. **Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9)** | `POST /api/voice/delete` |
 | `sync_project_item` | write (admin, destructive) | Legacy Projects webhook with server key | `POST /api/integrations/projects/webhook` |
 | `list_project_deductions` | read | Deduction ledger + revertMode | `GET /api/integrations/projects/deductions` |
 | `link_project_item` | write (destructive) | Link line → item, retry once | `POST /api/integrations/projects/links` |
@@ -775,28 +795,28 @@ All 80 tools from `server/mcp/tools.ts` (identical on Replit and GitHub). "Admin
 
 | Replit app | ProTech OS |
 | --- | --- |
-| Email/password sign-in, sign-up, forgot password, user management (INV-001 to INV-007) | ProTech OS sign-in and Admin → Users. Inventory level: manage = the app's admin, edit = technician, view = viewer (looks only; voice transcription still allowed). Open question 2 is answered by this: the unusable reset flow is gone. |
+| Email/password sign-in, sign-up, forgot password, user management (INV-001 to INV-007) | ProTech OS sign-in and Admin → Users. Inventory level: manage = the app's admin, edit = technician, view = viewer (looks only). Open question 2 is answered by this: the unusable reset flow is gone. |
 | Own MCP server, tokens and OAuth | The one ProTech OS MCP endpoint; tools are `inventory_<name>`; the four user tools are removed. Tools call the app's routes as the bot token's owner. |
 | Slack webhook alerts (low stock, low wire, order placed) | ProTech OS notifications to everyone with Inventory **manage** (D-16). The Slack URL setting is ignored. |
-| ClickSend SMS replies | Off until `OUTBOUND_ENABLED=true`. The inbound SMS webhook and the Projects webhook (`PROJECTS_API_KEY`) sit behind ProTech OS sign-in, so outside services can't reach them yet. |
+| ClickSend SMS replies | Removed with the SMS bridge (cut list A2, Dec 14 2026). The Projects webhook (`PROJECTS_API_KEY`) sits behind ProTech OS sign-in, so outside services can't reach it yet. |
 | Gavin alert webhook and 60-second outbox timer | Alerts wait in `alert_outbox` until `OUTBOUND_ENABLED=true` (only a local test receiver is ever posted to before that). The app had sent whenever the webhook URL was set. |
 | Item photos on local disk (`uploads/`) | ProTech OS private storage under `inventory/uploads/`; photo URLs keep the `/uploads/<file>` form. Old photos need exporting (open question 4). |
-| ffmpeg audio conversion | Vercel has no ffmpeg, so the original recording goes to Whisper unconverted (the app's own fallback). |
-| OpenAI client created at start-up | Created on first use, so the app runs without a key; voice and SMS parsing need `OPENAI_API_KEY`. |
+| ffmpeg audio conversion, OpenAI client | Removed with voice search and the SMS bridge (cut list A1/A2, Dec 14 2026). Inventory no longer calls OpenAI. |
+| Edit lock with countdown, deferred audit entries and alerts (INV-008 to INV-011) | Removed (cut list A3, Dec 14 2026): editing follows the ProTech OS Inventory level; each change is audited and alerted at once; select mode (pick rows, organize folders) has its own button. |
 | Light/dark toggle | Removed (D-41): the ProTech OS shell's theme applies. |
 | Brand and account corner (D-41) | The sidebar and phone header read "Inventory" (renamed from "Inventory Pro", D-41) with no logo tile or "Inventory Manager" subtitle. The profile block (name, role, theme, sign out) and the phone account menu were removed; the shell shows who is signed in and signs out. |
 
-**Open questions, as built.** 1: all 80 tools kept except the four user-admin ones (76 tools); bots need new names and a ProTech OS token. 3, 5, 6, 8: code behaviour kept. 7: `api_keys` and chat tables not carried over. 9: `flag` mode by default, `restore` available through `PROJECT_DEDUCTION_REVERT_MODE`.
+**Open questions, as built.** 1: all 80 tools kept except the four user-admin ones (76 tools); bots need new names and a ProTech OS token. Since Dec 14 2026 (cut list A1/A2/A3) the 16 voice, alias, SMS and flush tools are gone too: 61 `inventory_*` tools with `check_availability`. Open questions 5 and 6 (SMS rules, D-Tools alias import) no longer apply. 3, 5, 6, 8: code behaviour kept. 7: `api_keys` and chat tables not carried over. 9: `flag` mode by default, `restore` available through `PROJECT_DEDUCTION_REVERT_MODE`.
 
 **Projects → Inventory.** The Projects module's outbox delivers stock events to this module's own receiver over a private 127.0.0.1 server with a per-process key (`server/inventory/projects-link.ts`, job `projects-inventory-sync` every minute), and reads reserved-stock notes the same way. Nothing calls the Replit apps. `PROJECTS_API_KEY` still works for the Replit Projects app if it is set. Locking fix: Drizzle writes `FOR UPDATE OF "inventory"."items"`, which Postgres refuses, so `integrations/project-deductions.ts` locks by the bare table name.
 
 **Tests.** Module tests: `tests/server/inventory-module.test.ts` (roles, items, alerts, tools, a Projects item moving to the van taking stock out once, Gavin alerts held while outbound is off). The app's four integration scripts, ported: `tests/server/inventory/` (25 tests: deductions, restores, Projects link, reserved items). Browser: `tests/e2e/inventory.spec.ts`. Screenshot: `docs/parity/inventory-location-desktop.png`.
 
-**Phase 6 (data move).** Copier `server/datamove/copiers/inventory.ts` (`SRC_INVENTORY_DATABASE_URL`; tests `tests/server/datamove/projects-inventory.test.ts`). Copied with their ids and columns: locations, folders, groups, sections, items (photo URLs as stored; the photos come from the export bundle, open question 4), audit log, the Projects deduction ledger, explicit Projects links, review flags, the Gavin alert outbox (unsent alerts stay held until `OUTBOUND_ENABLED=true`), SMS approved numbers and log, voice aliases, and the settings row (production's replaces the one ProTech OS start-up creates; the ClickSend username, API key and number are copied as stored, in plain text as the app kept them, since this module still reads them from the row). **The ClickSend key should be replaced:** rotate it in ClickSend and enter the new key in Inventory → Settings (audit A-SMS-03: the same key was exposed in Auto SMS settings responses and logs). Projects item ids are kept on both sides, so reserved copies, the ledger, links and flags still point at the copied Projects items (checked in the test, which then runs `projects-inventory-sync` on the copied data). `audit_logs.user_id` gets the ProTech OS user with the same email, or empty if none (listed). Not copied: users, sessions, MCP tokens and OAuth tables, the chat tables and `api_keys` (open question 7), and the Slack webhook URL (ignored by ProTech OS, D-16). If Inventory started in ProTech OS before the copy, its seeded default locations and folders stay beside production's (shown as extra rows).
+**Phase 6 (data move).** Copier `server/datamove/copiers/inventory.ts` (`SRC_INVENTORY_DATABASE_URL`; tests `tests/server/datamove/projects-inventory.test.ts`). Copied with their ids and columns: locations, folders, groups, sections, items (photo URLs as stored; the photos come from the export bundle, open question 4), audit log, the Projects deduction ledger, explicit Projects links, review flags, the Gavin alert outbox (unsent alerts stay held until `OUTBOUND_ENABLED=true`), SMS approved numbers and log, voice aliases, and the settings row (production's replaces the one ProTech OS start-up creates; the ClickSend username, API key and number are copied as stored, in plain text as the app kept them). Since Dec 14 2026 (cut list A1/A2) nothing reads the SMS tables, the voice aliases or the ClickSend columns; they are copied so nothing is lost until Ben approves dropping them. **The ClickSend key should still be rotated** in ClickSend (audit A-SMS-03: the same key was exposed in Auto SMS settings responses and logs). Projects item ids are kept on both sides, so reserved copies, the ledger, links and flags still point at the copied Projects items (checked in the test, which then runs `projects-inventory-sync` on the copied data). `audit_logs.user_id` gets the ProTech OS user with the same email, or empty if none (listed). Not copied: users, sessions, MCP tokens and OAuth tables, the chat tables and `api_keys` (open question 7), and the Slack webhook URL (ignored by ProTech OS, D-16). If Inventory started in ProTech OS before the copy, its seeded default locations and folders stay beside production's (shown as extra rows).
 
 ### Feature → test map
 
-Server tests: `tests/server/inventory-features.test.ts` ("features", OpenAI stubbed and every outside host refused), `tests/server/inventory-module.test.ts` ("module"), the ported app scripts in `tests/server/inventory/` ("deductions", "restores", "link", "reserved"), and the ProTech OS sign-in and MCP tests `tests/server/auth.test.ts` ("auth") and `tests/server/platform.test.ts` ("platform"). Browser tests: `tests/e2e/inventory.spec.ts` ("browser", desktop only). The map found three bugs. Two came from the move into ProTech OS and are fixed: INV-033 (the `inventory_read_item_image` tool) and INV-006/088 (Settings offered the removed user and MCP-token controls; it now points to ProTech OS Admin). One was also in the Replit app and is fixed after Ben's go-ahead: INV-067 (SMS sender matching now compares whole numbers). Uncovered: INV-058, INV-092, INV-093 (reasons in the table).
+Server tests: `tests/server/inventory-features.test.ts` ("features", every outside host refused), `tests/server/inventory-module.test.ts` ("module"), the ported app scripts in `tests/server/inventory/` ("deductions", "restores", "link", "reserved"), and the ProTech OS sign-in and MCP tests `tests/server/auth.test.ts` ("auth") and `tests/server/platform.test.ts` ("platform"). Browser tests: `tests/e2e/inventory.spec.ts` ("browser", desktop only). The map found three bugs. Two came from the move into ProTech OS and are fixed: INV-033 (the `inventory_read_item_image` tool) and INV-006/088 (Settings offered the removed user and MCP-token controls; it now points to ProTech OS Admin). One was also in the Replit app and is fixed after Ben's go-ahead: INV-067 (SMS sender matching now compares whole numbers; the SMS bridge was later removed). Uncovered: INV-092, INV-093 (reasons in the table). Removed IDs (cut list A1/A2/A3/A9) are proven gone by features: "Removed features" (their routes answer 404) and the browser tests for INV-008 and INV-006/088.
 
 | Feature | Test |
 | --- | --- |
@@ -805,12 +825,12 @@ Server tests: `tests/server/inventory-features.test.ts` ("features", OpenAI stub
 | INV-003 Password rules (changed: ProTech OS rules) | auth: rejects a short password |
 | INV-004 Forgot / reset password (changed: admin invite link; open question 2) | auth: an admin invites a user, who sets a password through the link; features: ProTech OS sign-in replaces the app’s (forgot/reset 404) |
 | INV-005 Three roles (changed: from the Inventory level) | module: follows the ProTech OS role levels; features: role levels per route (technician and viewer, voice normalize/parse for viewers) |
-| INV-006 Admin user management (changed: ProTech OS Admin → Users) | module: follows the ProTech OS role levels (read-only user list, create 404); features: ProTech OS sign-in replaces the app’s (create/change/delete 404); browser: Settings offers no user or MCP-token controls (was a bug, fixed) |
+| INV-006 Admin user management (changed: ProTech OS Admin → Users) — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | module: follows the ProTech OS role levels (read-only user list, create 404); features: the app’s user-admin routes are gone; browser: Settings offers no user controls |
 | INV-007 Long-lived session (changed: ProTech OS session) | auth: signs in … httpOnly session cookie; logs out and the old cookie stops working |
-| INV-008 Lock / unlock with countdown | browser: INV-008/009 30-second lock, countdown, locks again by itself|
-| INV-009 Lock timeout setting | features: the lock timeout is saved by an admin and audited; browser: INV-008/009 |
-| INV-010 Deferred audit entries | features: edits sent while unlocked skip the audit log; the flush writes one entry with only changed fields; browser: INV-010/026 one merged audit entry after lock |
-| INV-011 Deferred alerts | features: deferred alerts come back as pendingAlerts; the flush re-checks and sends only those still true |
+| INV-008 Lock / unlock with countdown — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the flush routes are gone (404), each change is audited and alerted at once, old lock flags ignored; browser: INV-008 (changed: no edit lock) |
+| INV-009 Lock timeout setting — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the flush routes are gone (404), each change is audited and alerted at once, old lock flags ignored; browser: INV-008 (changed: no edit lock) |
+| INV-010 Deferred audit entries — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the flush routes are gone (404), each change is audited and alerted at once, old lock flags ignored; browser: INV-008 (changed: no edit lock) |
+| INV-011 Deferred alerts — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the flush routes are gone (404), each change is audited and alerted at once, old lock flags ignored; browser: INV-008 (changed: no edit lock) |
 | INV-012 Default locations and folders | features: an empty database gets Van Stock (10), Packout (3), Warehouse (3) |
 | INV-013 Location CRUD | features: admins create, rename, recolor, reorder, delete; non-empty refused; audited; module: technicians refused |
 | INV-014 Readable slugs | features: slugs unique, follow renames, back-filled at start-up, slug or UUID resolves |
@@ -825,8 +845,8 @@ Server tests: `tests/server/inventory-features.test.ts` ("features", OpenAI stub
 | INV-023 Sundry tracking modes | features: each category keeps its own fields (status by default, quantity with threshold) |
 | INV-024 Add item | features: adding an item uses or creates its group, ignores a client origin, audited; browser: INV-024 add from a folder page |
 | INV-025 Edit item | features: editing writes only the changed fields to the audit log |
-| INV-026 Quick quantity steppers | browser: INV-010/026 steppers, tap-to-type, never below 0, one save after the pause|
-| INV-027 Tap to cycle sundry status | browser: INV-027 status badge cycles while unlocked|
+| INV-026 Quick quantity steppers | browser: INV-010/026 steppers, tap-to-type, never below 0, one save after the pause, each save audited|
+| INV-027 Tap to cycle sundry status | browser: INV-027 status badge cycles|
 | INV-028 Duplicate item | features: duplicate (inventory_duplicate_item) without Projects identity, origin or group id |
 | INV-029 Delete item(s) | features: delete one or many, audited with the whole item |
 | INV-030 Multi-select | browser: INV-030/031 rows select, selection bar Move/Delete counts|
@@ -849,29 +869,29 @@ Server tests: `tests/server/inventory-features.test.ts` ("features", OpenAI stub
 | INV-047 Low-stock alert, threshold (changed: notification) | features: a device or equipment quantity crossing its threshold notifies |
 | INV-048 Low-wire alert (changed: notification) | features: wire crossing its low length notifies |
 | INV-049 “Order placed” alert (changed: notification) | features: marking an item ordered sends one “Order placed” notification |
-| INV-050 Slack settings (changed: Slack URL ignored) | features: Slack settings are saved, alerts go to notifications, nothing is posted to Slack |
+| INV-050 Slack settings (changed: Slack URL ignored) — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: the old Slack settings are still accepted by the API, alerts go to notifications, nothing is posted to Slack; browser: Settings shows no Slack card |
 | INV-051 Audit log of every change | features: every kind of change lands in the audit log; deductions: one audit per applied ledger, flag and resolution; restores: one restore audit per restored cycle |
 | INV-052 Move audit source and actor | reserved: manual project-to-project moves and splits record who, when, source (api/mcp/ui); forward moves … the webhook audit names its service actor |
 | INV-053 Audit log page | features: lists the newest 500, filters, “Deleted User”; browser: INV-053/054 log shows who changed what |
 | INV-054 Audit log CSV export | features: audit CSV header and rows; browser: INV-053/054 CSV download |
 | INV-055 Inventory CSV export | features: inventory CSV lists every non-reserved item with folder and location |
 | INV-056 Inventory CSV import | features: CSV import into a folder (Name column, fallbacks, row errors, audited) |
-| INV-057 Record and transcribe (changed: no ffmpeg on Vercel, key optional) | features: transcribe (too small, missing, no key → TRANSCRIPTION_FAILED, stubbed Whisper, empty, format error) |
-| INV-058 Browser speech fallback | uncovered: needs a microphone and the browser’s Web Speech API, which the headless test browser lacks |
-| INV-059 Transcript normalizer | features: the transcript normalizer table and `/voice/normalize` |
-| INV-060 Edit transcript and debug panel | features: the transcript normalizer (`/voice/normalize`, used by the edit); the screen needs a recording first and is not browser-tested |
-| INV-061 GPT intent parsing | features: parse sends the normalized transcript to GPT (stubbed) with locations (not Projects) and catalog names; bad output → needs clarification |
-| INV-062 Voice item matching | features: matching filters by location and folder; ≥ 0.9 picks one; item_ambiguous / item_not_found |
-| INV-063 Confirm voice change | features: confirm add/remove/set/status, over-removal refused, voice_<action> audit |
-| INV-064 Voice create item | features: voice create (sundries start “good”) and voice delete, audited with the transcript |
-| INV-065 Voice delete item | features: voice create … and voice delete removes one, audited with the transcript |
-| INV-066 Product catalog (voice aliases) | features: D-Tools CSV, two-column CSV, add, replace all, list, delete |
-| INV-067 Inbound SMS commands (changed: behind ProTech OS sign-in) | features: inbound texts (off, rejected, applied, logged, always 200); features: a sender with no number or only the last digits is not approved (bug also in the Replit app, fixed on Ben's go-ahead) |
-| INV-068 SMS safety rules | features: SMS safety (unclear, create/delete refused, 0.6 / 0.9 thresholds, over-removal) |
-| INV-069 SMS auto-create | features: SMS auto-create in the first top-level folder or a new General folder |
-| INV-070 SMS dedupe and logging | features: a repeated ClickSend message ID is processed once; inbound texts (logged accepted/failed/rejected with reason) |
-| INV-071 SMS reply texts (changed: held until OUTBOUND_ENABLED) | features: replies held while outbound is off; then ClickSend (stubbed) replies with the summary and a +1 from-number |
-| INV-072 SMS settings, approved numbers, test | features: SMS settings (E.164, no duplicates, test command logged as test-…, logs filtered by status); module/features: technicians refused |
+| INV-057 Record and transcribe (changed: no ffmpeg on Vercel, key optional) — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-058 Browser speech fallback — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-059 Transcript normalizer — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-060 Edit transcript and debug panel — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-061 GPT intent parsing — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-062 Voice item matching — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-063 Confirm voice change — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-064 Voice create item — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-065 Voice delete item — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-066 Product catalog (voice aliases) — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-067 Inbound SMS commands (changed: behind ProTech OS sign-in) — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-068 SMS safety rules — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-069 SMS auto-create — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-070 SMS dedupe and logging — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-071 SMS reply texts (changed: held until OUTBOUND_ENABLED) — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
+| INV-072 SMS settings, approved numbers, test — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: removed features — the voice, product-catalog and SMS routes answer 404; the tools are gone from MCP |
 | INV-073 Legacy Projects status webhook | features: Locker creates/combines, Inventory moves in, Van removes item and empty folder, audited, wrong key refused; reserved: forward moves … legacy webhook |
 | INV-074 Reserved-stock guard on the legacy webhook | reserved: an open reserved_conflict hard-locks … the legacy webhook; mount titles … unknown-origin stock is never consumed |
 | INV-075 Exactly-once deductions | deductions: scenarios 1-10; untracked quantities, oversell serialization (11-15); module: takes stock out when a Projects item goes to the van |
@@ -885,7 +905,7 @@ Server tests: `tests/server/inventory-features.test.ts` ("features", OpenAI stub
 | INV-083 Deduction review tools | deductions: MCP tools: retries, filtered reads and role restrictions; revert flags … (resolve, viewer refused) |
 | INV-084 Reserved notes for Projects | link: reserved notes: key and batch checks, plain-text notes, read-only |
 | INV-085 Reserved stock and origin tracking | reserved: search, availability and the reserved sections; forward moves record the origin |
-| INV-086 MCP endpoint (changed: one ProTech OS endpoint, inventory_*) | module: offers the app’s tools as inventory_*; features: 76 of the 80 tools on /mcp, calls go through the app’s routes |
+| INV-086 MCP endpoint (changed: one ProTech OS endpoint, inventory_*) | module: offers the app’s tools as inventory_*; features: 61 inventory_* tools on /mcp (76 of the 80 before cut list A1/A2/A3), calls go through the app’s routes |
 | INV-087 MCP role filtering and live re-check (changed: ProTech OS levels and scopes) | features: role filtering and live re-check (view-level token, admin tools refused, role change, deactivated); deductions: MCP tools … role restrictions |
 | INV-088 Manual MCP tokens (changed: ProTech OS bot tokens) | platform: only the token hash is stored …; tokens cannot reach admin routes, and revoked tokens stop working; browser: Settings offers no MCP-token controls (was a bug, fixed) |
 | INV-089 MCP OAuth (changed: removed; bots use ProTech OS bot tokens) | platform: lists and calls tools over MCP |

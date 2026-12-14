@@ -7,7 +7,6 @@ export interface AddItemInitialValues {
   quantity?: number;
   locationId?: string;
   folderId?: string;
-  fromVoice?: boolean;
 }
 
 interface AddItemContextType {

@@ -41,7 +41,6 @@ import {
   Truck,
 } from "lucide-react";
 import { Checkbox } from "@/pages/inventory-app/components/ui/checkbox";
-import { useLock } from "@/pages/inventory-app/lib/edit-mode";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { useDragDrop } from "@/pages/inventory-app/lib/drag-drop";
 import { queryClient, apiRequest, inventoryFetch, inventoryUrl } from "@/pages/inventory-app/lib/queryClient";
@@ -69,7 +68,6 @@ interface ItemCardProps {
 }
 
 export function ItemCard({ item, selectable, selected, onSelectChange, hideProjectStatus }: ItemCardProps) {
-  const { isLocked, resetTimer, addPendingAuditLog } = useLock();
   const { user } = useAuth();
   const { toast } = useToast();
   const { setDraggedItem, isDragging, draggedItem } = useDragDrop();
@@ -90,26 +88,11 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
 
   const updateMutation = useMutation({
     mutationFn: async (updates: Partial<Item>) => {
-      // Defer alerts and skip audit log when in edit mode (unlocked)
-      const payload = { ...updates, deferAlerts: !isLocked, skipAuditLog: !isLocked };
-      return apiRequest("PATCH", `/api/items/${item.id}`, payload);
-    },
-    onMutate: (updates: Partial<Item>) => {
-      // Track changes for audit log when in edit mode
-      if (!isLocked) {
-        addPendingAuditLog({
-          itemId: item.id,
-          itemName: item.name,
-          folderId: item.folderId,
-          beforeState: { ...item },
-          afterState: updates,
-        });
-      }
+      return apiRequest("PATCH", `/api/items/${item.id}`, updates);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/items"] });
       queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
-      resetTimer();
     },
     onError: (error) => {
       toast({
@@ -228,7 +211,6 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
         throw new Error(error.message || "Upload failed");
       }
       queryClient.invalidateQueries({ queryKey: ["/api/items"] });
-      resetTimer();
     } catch (error: any) {
       toast({ title: "Upload failed", description: error.message, variant: "destructive" });
     } finally {
@@ -244,7 +226,6 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
       });
       if (!res.ok) throw new Error("Failed to delete image");
       queryClient.invalidateQueries({ queryKey: ["/api/items"] });
-      resetTimer();
     } catch (error: any) {
       toast({ title: "Failed to remove image", description: error.message, variant: "destructive" });
     }
@@ -253,7 +234,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
   const isUpdating = updateMutation.isPending;
 
   const handleDragStart = (e: React.DragEvent) => {
-    if (isLocked || !canEdit) {
+    if (!canEdit) {
       e.preventDefault();
       return;
     }
@@ -279,13 +260,13 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
       <Card 
         className={cn(
           "hover-elevate transition-all",
-          canEdit && !isLocked && !selectable && "cursor-grab",
+          canEdit && !selectable && "cursor-grab",
           selectable && "cursor-pointer",
           isBeingDragged && "opacity-50 ring-2 ring-primary",
           selected && "ring-2 ring-primary bg-primary/5"
         )} 
         data-testid={`card-item-${item.id}`}
-        draggable={canEdit && !isLocked && !selectable}
+        draggable={canEdit && !selectable}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
         onClick={selectable ? handleCardClick : undefined}
@@ -322,12 +303,12 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  item.imageUrl ? setImageViewOpen(true) : (canEdit && !isLocked && fileInputRef.current?.click());
+                  item.imageUrl ? setImageViewOpen(true) : (canEdit && fileInputRef.current?.click());
                 }}
                 disabled={uploading}
                 className={cn(
                   "w-12 h-12 rounded-md bg-muted flex items-center justify-center flex-shrink-0 overflow-hidden relative",
-                  canEdit && !isLocked && !item.imageUrl && "cursor-pointer hover:bg-muted/80"
+                  canEdit && !item.imageUrl && "cursor-pointer hover:bg-muted/80"
                 )}
                 data-testid={`button-thumbnail-${item.id}`}
               >
@@ -360,7 +341,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
               </div>
             </div>
 
-            {canEdit && !isLocked && (
+            {canEdit && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" className="flex-shrink-0" data-testid={`button-item-menu-${item.id}`}>
@@ -403,7 +384,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
               <Button
                 variant="outline"
                 size="icon"
-                disabled={isLocked || isUpdating}
+                disabled={!canEdit || isUpdating}
                 onClick={() => handleQuantityChange(-1)}
                 data-testid={`button-qty-minus-${item.id}`}
               >
@@ -424,11 +405,11 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                 />
               ) : (
                 <button
-                  onClick={() => !isLocked && setEditingQty(true)}
-                  disabled={isLocked}
+                  onClick={() => canEdit && setEditingQty(true)}
+                  disabled={!canEdit}
                   className={cn(
                     "w-20 h-10 rounded-md text-xl font-bold tabular-nums transition-colors",
-                    !isLocked && "hover:bg-muted cursor-pointer"
+                    canEdit && "hover:bg-muted cursor-pointer"
                   )}
                   data-testid={`text-qty-${item.id}`}
                 >
@@ -439,7 +420,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
               <Button
                 variant="outline"
                 size="icon"
-                disabled={isLocked || isUpdating}
+                disabled={!canEdit || isUpdating}
                 onClick={() => handleQuantityChange(1)}
                 data-testid={`button-qty-plus-${item.id}`}
               >
@@ -467,11 +448,11 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                 </div>
               ) : (
                 <button
-                  onClick={() => !isLocked && setEditingLength(true)}
-                  disabled={isLocked}
+                  onClick={() => canEdit && setEditingLength(true)}
+                  disabled={!canEdit}
                   className={cn(
                     "text-2xl font-bold tabular-nums transition-colors px-4 py-2 rounded-md",
-                    !isLocked && "hover:bg-muted cursor-pointer"
+                    canEdit && "hover:bg-muted cursor-pointer"
                   )}
                   data-testid={`text-length-${item.id}`}
                 >
@@ -487,12 +468,12 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
           {item.category === "consumable" && item.sundryTrackingMode !== "quantity" && (
             <div className="flex justify-center">
               <button
-                onClick={() => !isLocked && handleStatusCycle()}
-                disabled={isLocked || isUpdating}
+                onClick={() => canEdit && handleStatusCycle()}
+                disabled={!canEdit || isUpdating}
                 className={cn(
                   "px-4 py-2 rounded-full text-sm font-medium border transition-all flex items-center gap-1.5",
                   statusColors[item.consumableStatus as ConsumableStatus],
-                  !isLocked && "cursor-pointer hover:opacity-80"
+                  canEdit && "cursor-pointer hover:opacity-80"
                 )}
                 data-testid={`button-status-${item.id}`}
               >

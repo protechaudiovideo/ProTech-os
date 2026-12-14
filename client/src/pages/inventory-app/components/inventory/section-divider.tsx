@@ -21,7 +21,8 @@ import {
   DropdownMenuTrigger,
 } from "@/pages/inventory-app/components/ui/dropdown-menu";
 import { cn } from "@/pages/inventory-app/lib/utils";
-import { useLock } from "@/pages/inventory-app/lib/edit-mode";
+import { useAuth } from "@/pages/inventory-app/lib/auth";
+import { useSelection } from "@/pages/inventory-app/lib/selection-context";
 import { apiRequest, queryClient } from "@/pages/inventory-app/lib/queryClient";
 import { useToast } from "@/pages/inventory-app/hooks/use-toast";
 import { useTouchDrag } from "@/pages/inventory-app/hooks/use-touch-drag";
@@ -59,7 +60,10 @@ export function SectionDivider({
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(section.name);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const { isLocked, resetTimer } = useLock();
+  const { user } = useAuth();
+  const { selectMode } = useSelection();
+  // Renaming and deleting sections wait for select mode, like folders (the edit lock is gone, cut list A3).
+  const canEdit = user?.role !== "viewer" && selectMode;
   const { toast } = useToast();
 
   // Touch drag hook available for future mobile support
@@ -77,7 +81,6 @@ export function SectionDivider({
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/folder-sections"] });
-      resetTimer();
       setIsEditing(false);
     },
     onError: (error: any) => {
@@ -95,7 +98,6 @@ export function SectionDivider({
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/folder-sections"] });
-      resetTimer();
     },
     onError: (error: any) => {
       toast({
@@ -213,10 +215,10 @@ export function SectionDivider({
             <span
               className={cn(
                 "text-sm font-medium text-muted-foreground uppercase tracking-wider px-3",
-                !isLocked && "cursor-pointer hover:text-foreground"
+                canEdit && "cursor-pointer hover:text-foreground"
               )}
               onClick={() => {
-                if (!isLocked) {
+                if (canEdit) {
                   setIsEditing(true);
                 }
               }}
@@ -233,8 +235,8 @@ export function SectionDivider({
           className="overflow-hidden flex-shrink-0"
           initial={false}
           animate={{ 
-            width: (!isLocked && !isEditing) ? 28 : 0,
-            opacity: (!isLocked && !isEditing) ? 1 : 0
+            width: (canEdit && !isEditing) ? 28 : 0,
+            opacity: (canEdit && !isEditing) ? 1 : 0
           }}
           transition={{ type: "spring", stiffness: 300, damping: 28 }}
         >

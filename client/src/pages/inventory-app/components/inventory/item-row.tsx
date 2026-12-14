@@ -32,7 +32,7 @@ import {
   Truck,
   FolderInput,
 } from "lucide-react";
-import { useLock, useEditMode } from "@/pages/inventory-app/lib/edit-mode";
+import { useSetSelectMode } from "@/pages/inventory-app/lib/selection-context";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { queryClient, apiRequest } from "@/pages/inventory-app/lib/queryClient";
 import { useToast } from "@/pages/inventory-app/hooks/use-toast";
@@ -102,8 +102,7 @@ export const ItemRow = memo(function ItemRow({
   hideDragHandle,
   hideProjectStatus,
 }: ItemRowProps) {
-  const { isLocked, resetTimer, addPendingAlert, addPendingAuditLog } = useLock();
-  const { enableEditMode } = useEditMode();
+  const setSelectMode = useSetSelectMode();
   const { user } = useAuth();
   const { toast } = useToast();
   const canEdit = user?.role !== "viewer";
@@ -138,49 +137,21 @@ export const ItemRow = memo(function ItemRow({
   const longPressHandlers = useLongPress({
     threshold: 600,
     onLongPress: () => {
-      if (canEdit && isLocked) {
-        enableEditMode();
+      if (canEdit && !selectable) {
+        setSelectMode(true);
       }
     },
   });
 
   const updateMutation = useMutation({
     mutationFn: async (updates: Partial<Item>) => {
-      // Defer alerts and skip audit log when in edit mode (unlocked)
-      const payload = { ...updates, deferAlerts: !isLocked, skipAuditLog: !isLocked };
-      const response = await apiRequest("PATCH", `/api/items/${item.id}`, payload);
+      const response = await apiRequest("PATCH", `/api/items/${item.id}`, updates);
       return response.json();
     },
-    onMutate: (updates: Partial<Item>) => {
-      // Track changes for audit log when in edit mode
-      if (!isLocked) {
-        addPendingAuditLog({
-          itemId: item.id,
-          itemName: item.name,
-          folderId: item.folderId,
-          beforeState: { ...item },
-          afterState: updates,
-        });
-      }
-    },
-    onSuccess: (data: any) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/items"] });
       queryClient.invalidateQueries({ queryKey: ["/api/items/search"], exact: false });
       queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
-      resetTimer();
-      
-      // Queue any pending alerts returned from the server
-      if (data?.pendingAlerts && Array.isArray(data.pendingAlerts)) {
-        for (const alert of data.pendingAlerts) {
-          addPendingAlert({
-            itemId: item.id,
-            itemName: item.name,
-            alertType: alert.alertType,
-            status: alert.status,
-            locationPath: alert.locationPath,
-          });
-        }
-      }
     },
     onError: (error) => {
       setPendingQty(null);
@@ -218,7 +189,6 @@ export const ItemRow = memo(function ItemRow({
       setDuplicating(true);
       try {
         await onDuplicate(item);
-        resetTimer();
       } catch (error: any) {
         toast({
           title: "Duplicate failed",
@@ -331,7 +301,7 @@ export const ItemRow = memo(function ItemRow({
           e.preventDefault();
           onDrop?.(item);
         }}
-        {...(canEdit && isLocked ? longPressHandlers : {})}
+        {...(canEdit && !selectable ? longPressHandlers : {})}
       >
         {/* Drag handle - CSS transition for better performance */}
         <div
@@ -381,8 +351,8 @@ export const ItemRow = memo(function ItemRow({
                   return; // Don't stop propagation, let row handle it
                 }
                 e.stopPropagation();
-                // When locked: scroll text if it overflows
-                if (isLocked && textRef.current) {
+                // Scroll the name if it overflows
+                if (textRef.current) {
                   const el = textRef.current;
                   const overflow = el.scrollWidth - el.clientWidth;
                   if (overflow > 0) {
@@ -442,7 +412,7 @@ export const ItemRow = memo(function ItemRow({
               <div
                 className={cn(
                   "overflow-hidden transition-all duration-200 ease-out",
-                  isLocked ? "w-0 opacity-0 -mr-1" : "w-7 opacity-100"
+                  !canEdit ? "w-0 opacity-0 -mr-1" : "w-7 opacity-100"
                 )}
               >
                 <Button
@@ -474,11 +444,11 @@ export const ItemRow = memo(function ItemRow({
                 />
               ) : (
                 <button
-                  onClick={(e) => { e.stopPropagation(); !isLocked && setEditingQty(true); }}
-                  disabled={isLocked}
+                  onClick={(e) => { e.stopPropagation(); canEdit && setEditingQty(true); }}
+                  disabled={!canEdit}
                   className={cn(
                     "px-2 py-0.5 min-w-[2rem] text-center rounded text-sm font-medium tabular-nums bg-secondary text-secondary-foreground transition-colors",
-                    !isLocked && "hover:bg-muted cursor-pointer"
+                    canEdit && "hover:bg-muted cursor-pointer"
                   )}
                   data-testid={`text-qty-${item.id}`}
                 >
@@ -489,7 +459,7 @@ export const ItemRow = memo(function ItemRow({
               <div
                 className={cn(
                   "overflow-hidden transition-all duration-200 ease-out",
-                  isLocked ? "w-0 opacity-0 -ml-1" : "w-7 opacity-100"
+                  !canEdit ? "w-0 opacity-0 -ml-1" : "w-7 opacity-100"
                 )}
               >
                 <Button
@@ -528,15 +498,15 @@ export const ItemRow = memo(function ItemRow({
               <button
                 onClick={(e) => { 
                   e.stopPropagation(); 
-                  if (!isLocked) {
+                  if (canEdit) {
                     setTempLength(String(Math.round(parseFloat(String(item.wireLengthFt)) || 0)));
                     setEditingLength(true);
                   }
                 }}
-                disabled={isLocked}
+                disabled={!canEdit}
                 className={cn(
                   "px-2 py-0.5 rounded text-sm font-medium tabular-nums bg-secondary text-secondary-foreground transition-colors whitespace-nowrap",
-                  !isLocked && "hover:bg-muted cursor-pointer"
+                  canEdit && "hover:bg-muted cursor-pointer"
                 )}
                 data-testid={`text-length-${item.id}`}
               >
@@ -549,11 +519,11 @@ export const ItemRow = memo(function ItemRow({
           {item.category === "consumable" && item.sundryTrackingMode !== "quantity" && (
             <Badge
               variant="secondary"
-              onClick={(e) => { e.stopPropagation(); !isLocked && handleStatusCycle(); }}
+              onClick={(e) => { e.stopPropagation(); canEdit && handleStatusCycle(); }}
               className={cn(
                 "capitalize flex-shrink-0 cursor-default",
                 statusColors[item.consumableStatus as ConsumableStatus],
-                !isLocked && "cursor-pointer"
+                canEdit && "cursor-pointer"
               )}
               data-testid={`button-status-${item.id}`}
             >
@@ -586,7 +556,7 @@ export const ItemRow = memo(function ItemRow({
           <div
             className={cn(
               "overflow-hidden flex-shrink-0 transition-all duration-200 ease-out",
-              (canEdit && !isLocked) ? "w-7 opacity-100" : "w-0 opacity-0 -ml-2"
+              canEdit ? "w-7 opacity-100" : "w-0 opacity-0 -ml-2"
             )}
           >
             <DropdownMenu>

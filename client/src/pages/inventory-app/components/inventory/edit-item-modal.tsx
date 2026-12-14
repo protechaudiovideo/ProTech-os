@@ -31,7 +31,6 @@ import { Loader2, X, Plus, Camera, ImageIcon } from "lucide-react";
 import { Badge } from "@/pages/inventory-app/components/ui/badge";
 import { queryClient, apiRequest, inventoryFetch, inventoryUrl } from "@/pages/inventory-app/lib/queryClient";
 import { useToast } from "@/pages/inventory-app/hooks/use-toast";
-import { useLock } from "@/pages/inventory-app/lib/edit-mode";
 import { useEditModalReporter } from "@/pages/inventory-app/lib/edit-modal-context";
 import type { Item, FolderGroup } from "@shared/schema/inventory";
 
@@ -63,7 +62,6 @@ interface EditItemModalProps {
 
 export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) {
   const { toast } = useToast();
-  const { isLocked, addPendingAuditLog } = useLock();
   const setEditModalOpen = useEditModalReporter();
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
@@ -151,20 +149,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
         salePrice: data.salePrice || null,
         groupName: data.groupName?.trim() || null,
         variantLabel: data.variantLabel?.trim() || null,
-        deferAlerts: !isLocked,
-        skipAuditLog: !isLocked,
       };
-      
-      // Track changes for consolidated audit log when in edit mode
-      if (!isLocked) {
-        addPendingAuditLog({
-          itemId: item.id,
-          itemName: data.name || item.name,
-          folderId: item.folderId,
-          beforeState: { ...item },
-          afterState: payload,
-        });
-      }
       
       await apiRequest("PATCH", `/api/items/${item.id}`, payload);
       

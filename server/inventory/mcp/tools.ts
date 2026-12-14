@@ -3,8 +3,6 @@ import {
   insertItemSchema, insertFolderSchema, insertFolderGroupSchema,
   insertFolderSectionSchema, insertLocationSchema, updateAppSettingsSchema,
   batchUpdateItemsSchema, createUserSchema, projectWebhookSchema,
-  voiceParseRequestSchema, voiceConfirmRequestSchema,
-  voiceCreateRequestSchema, voiceDeleteRequestSchema,
 } from "@shared/schema/inventory";
 import { deductionLinkSchema, deductionListSchema, deductionFlagListSchema } from "@shared/inventory/project-deductions";
 import { sendTestReservedConflictAlert } from "./test-reserved-conflict-alert";
@@ -21,7 +19,7 @@ interface ToolDefinition {
 export interface ApiInventoryTool extends ToolDefinition {
   method: "GET" | "POST" | "PATCH" | "DELETE";
   path: string;
-  upload?: { field: string; kind: "csv" | "image" | "audio" };
+  upload?: { field: string; kind: "csv" | "image" };
   duplicate?: boolean;
 }
 export type InventoryTool = ApiInventoryTool | (ToolDefinition & { execute: () => Promise<unknown> });
@@ -54,8 +52,7 @@ const userUpdates = z.object({
   isDisabled: z.boolean().optional(),
 });
 
-// Every destination is fixed here. Clients cannot supply arbitrary URLs,
-// HTTP headers, or skip-audit/deferred-alert flags.
+// Every destination is fixed here. Clients cannot supply arbitrary URLs or HTTP headers.
 export const inventoryTools: InventoryTool[] = [
   read("get_current_user", "Read the account and role used by this MCP connection.", "/api/auth/me"),
   read("list_locations", "List all inventory locations, including Projects.", "/api/locations"),
@@ -119,37 +116,13 @@ export const inventoryTools: InventoryTool[] = [
   read("get_inventory_stats", "Read inventory totals and low-stock statistics.", "/api/stats"),
   read("get_public_settings", "Read shared appearance settings.", "/api/settings/public"),
   read("get_settings", "Read app settings; saved secret values are redacted.", "/api/settings", empty, true),
-  write("update_settings", "Update app settings, Slack and SMS integration configuration. Existing secret values are never returned.", "PATCH", "/api/settings", dataArgs(updateAppSettingsSchema), true),
+  write("update_settings", "Update app settings. Existing secret values are never returned.", "PATCH", "/api/settings", dataArgs(updateAppSettingsSchema), true),
   read("list_users", "Read users and roles; password hashes and reset tokens are never returned.", "/api/users", empty, true),
   write("create_user", "Create a user with an admin, technician or viewer role.", "POST", "/api/users", dataArgs(createUserSchema), true),
   write("update_user", "Update a user's role or disabled state.", "PATCH", "/api/users/:id", editArgs(userUpdates), true),
   write("delete_user", "Delete a user; obtain user approval first. Existing self-deletion restrictions apply.", "DELETE", "/api/users/:id", idArgs, true, true),
   read("list_audit_logs", "Read audit history, optionally filtered by user, entity and dates.", "/api/audit-logs", logsQuery),
   read("export_audit_logs_csv", "Export the full audit history as CSV text.", "/api/audit-logs/export"),
-  write("flush_alerts", "Deliver queued inventory alerts via the app's notification channels.", "POST", "/api/alerts/flush",
-    dataArgs(z.object({ alerts: z.array(z.object({ itemId: id, itemName: z.string(), alertType: z.string(), status: z.string().optional(), locationPath: z.string().optional() })).max(1000) }))),
-  read("list_sms_approved_numbers", "List approved SMS command senders.", "/api/sms/approved-numbers", empty, true),
-  write("add_sms_approved_number", "Authorize a phone number to send inventory commands.", "POST", "/api/sms/approved-numbers",
-    dataArgs(z.object({ phone: z.string().min(1), label: z.string().optional() })), true),
-  write("delete_sms_approved_number", "Remove SMS authorization for a phone number.", "DELETE", "/api/sms/approved-numbers/:id", idArgs, true, true),
-  read("list_sms_logs", "Read SMS command processing history.", "/api/sms/logs", empty, true),
-  write("run_sms_command", "Process a text command through the SMS bridge. This can change inventory; obtain approval for requested changes.", "POST", "/api/sms/test",
-    dataArgs(z.object({ message: z.string().min(1) })), true),
-  read("list_voice_aliases", "Read spoken-name to product-name aliases.", "/api/voice-aliases", empty, true),
-  write("create_voice_alias", "Create a spoken product-name alias.", "POST", "/api/voice-aliases",
-    dataArgs(z.object({ spokenName: z.string().min(1), canonicalName: z.string().min(1) })), true),
-  write("delete_voice_alias", "Remove a product-name alias.", "DELETE", "/api/voice-aliases/:id", idArgs, true, true),
-  write("import_voice_aliases_csv", "Import aliases from CSV, optionally replacing existing aliases.", "POST", "/api/voice-aliases/upload-csv",
-    dataArgs(z.object({ csvContent: z.string().min(1).max(4_000_000), replaceExisting: z.boolean().default(false) })), true, true),
-  { ...write("transcribe_audio", "Transcribe base64 audio into an inventory command without executing it.", "POST", "/api/voice/transcribe",
-    z.object(fileArgs)), readOnly: true, upload: { field: "audio", kind: "audio" } },
-  { ...write("normalize_transcript", "Normalize product names in a transcript without modifying inventory.", "POST", "/api/voice/normalize",
-    dataArgs(z.object({ transcript: z.string().min(1) }))), readOnly: true },
-  { ...write("parse_voice_command", "Parse a transcript and find candidate items, without executing changes.", "POST", "/api/voice/parse",
-    dataArgs(voiceParseRequestSchema)), readOnly: true },
-  write("confirm_voice_command", "Execute a parsed inventory command on a chosen item, with audit history.", "POST", "/api/voice/confirm", dataArgs(voiceConfirmRequestSchema)),
-  write("create_item_from_voice", "Create an item from a confirmed voice command.", "POST", "/api/voice/create", dataArgs(voiceCreateRequestSchema)),
-  write("delete_item_from_voice", "Delete an item from a confirmed voice command.", "POST", "/api/voice/delete", dataArgs(voiceDeleteRequestSchema), false, true),
   write("sync_project_item", "Apply a Projects webhook event using the server's integration credential. May move/create/delete inventory according to project status; obtain approval first.", "POST", "/api/integrations/projects/webhook",
     dataArgs(projectWebhookSchema), true, true),
   read("list_project_deductions", "Read the Projects deduction ledger and current revertMode (flag or restore), filtered by result, project ID or project name. Includes cycle and restore records.", "/api/integrations/projects/deductions",

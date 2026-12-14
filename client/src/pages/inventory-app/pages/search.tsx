@@ -37,7 +37,6 @@ import { cn } from "@/pages/inventory-app/lib/utils";
 import type { Item, ItemCategory, ConsumableStatus, Location } from "@shared/schema/inventory";
 import { Link, useLocation } from "wouter";
 import { MapPin, Folder, ChevronRight } from "lucide-react";
-import { useLock } from "@/pages/inventory-app/lib/edit-mode";
 import { useSelection } from "@/pages/inventory-app/lib/selection-context";
 import { useAddAction } from "@/pages/inventory-app/lib/add-action-context";
 import type { ItemWithReservation } from "@shared/inventory/reserved-items";
@@ -70,7 +69,7 @@ type GroupedResults = {
 type SortBy = "name" | "quantity" | "status" | "updatedAt";
 type SortOrder = "asc" | "desc";
 
-// Memoized wrapper for ungrouped item - receives selectMode as prop, never calls useLock
+// Memoized wrapper for ungrouped item - receives selectMode as prop, so rows do not re-render on selection changes
 const SearchItemRow = memo(function SearchItemRow({
   item,
   locationSlug,
@@ -121,7 +120,7 @@ const SearchItemRow = memo(function SearchItemRow({
   );
 });
 
-// Memoized wrapper for grouped items - receives selectMode as prop, never calls useLock
+// Memoized wrapper for grouped items - receives selectMode as prop, so rows do not re-render on selection changes
 const SearchGroupedRow = memo(function SearchGroupedRow({
   groupName,
   items,
@@ -183,8 +182,7 @@ const SearchGroupedRow = memo(function SearchGroupedRow({
 });
 
 export default function SearchPage() {
-  const { isLocked } = useLock();
-  const { selectedIds, toggleSelection, clearSelection, isSelected } = useSelection();
+  const { selectMode, selectedIds, toggleSelection, clearSelection, isSelected } = useSelection();
   const { registerAddAction, unregisterAddAction } = useAddAction();
   const [, navigate] = useLocation();
   const [query, setQuery] = useState(() => sessionStorage.getItem("search:query") || "");
@@ -213,9 +211,7 @@ export default function SearchPage() {
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [batchEditOpen, setBatchEditOpen] = useState(false);
   const { openAddItem } = useAddItem();
-  
-  // Selection mode is active when edit mode is active (unlocked)
-  const selectMode = !isLocked;
+
   const { data: locations = [] } = useQuery<Location[]>({
     queryKey: ["/api/locations"],
   });
@@ -237,13 +233,6 @@ export default function SearchPage() {
     window.addEventListener("inventory-search-query", handleMobileSearch);
     return () => window.removeEventListener("inventory-search-query", handleMobileSearch);
   }, []);
-
-  // Clear selections when locking (exiting edit mode)
-  useEffect(() => {
-    if (isLocked) {
-      clearSelection();
-    }
-  }, [isLocked, clearSelection]);
 
   // Register add action handler for the floating + button
   useEffect(() => {

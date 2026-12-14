@@ -7,7 +7,6 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/pages/inventory-app/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/pages/inventory-app/lib/auth";
 import { ThemeProvider } from "@/pages/inventory-app/lib/theme";
-import { EditModeProvider } from "@/pages/inventory-app/lib/edit-mode";
 import { EditModalProvider } from "@/pages/inventory-app/lib/edit-modal-context";
 import { DragDropProvider } from "@/pages/inventory-app/lib/drag-drop";
 import { SelectionProvider } from "@/pages/inventory-app/lib/selection-context";
@@ -28,7 +27,6 @@ const LogsPage = lazy(() => import("@/pages/inventory-app/pages/logs"));
 const SettingsPage = lazy(() => import("@/pages/inventory-app/pages/settings"));
 const LowStockPage = lazy(() => import("@/pages/inventory-app/pages/low-stock"));
 const LowStockLocationPage = lazy(() => import("@/pages/inventory-app/pages/low-stock-location"));
-const SmsLogsPage = lazy(() => import("@/pages/inventory-app/pages/sms-logs"));
 
 function LoadingScreen() {
   return (
@@ -193,11 +191,6 @@ function ProtectedRoutes() {
                   <SettingsPage />
                 </ProtectedContent>
               </Route>
-              <Route path="/sms-logs">
-                <ProtectedContent pageKey="sms-logs">
-                  <SmsLogsPage />
-                </ProtectedContent>
-              </Route>
               <Route>
                 <NotFound />
               </Route>
@@ -228,23 +221,21 @@ export default function InventoryApp() {
         <TooltipProvider>
           <AuthProvider>
             <NavigationDirectionProvider>
-              <EditModeProvider>
-                <EditModalProvider>
-                  <DragDropProvider>
-                    <SelectionProvider>
-                      <AddActionProvider>
-                        <AddItemProvider>
-                          <WouterRouter base={INVENTORY_BASE}>
-                            <div className="inventory-app -m-4 sm:-m-6" data-testid="page-inventory">
-                              <Router />
-                            </div>
-                          </WouterRouter>
-                        </AddItemProvider>
-                      </AddActionProvider>
-                    </SelectionProvider>
-                  </DragDropProvider>
-                </EditModalProvider>
-              </EditModeProvider>
+              <EditModalProvider>
+                <DragDropProvider>
+                  <SelectionProvider>
+                    <AddActionProvider>
+                      <AddItemProvider>
+                        <WouterRouter base={INVENTORY_BASE}>
+                          <div className="inventory-app -m-4 sm:-m-6" data-testid="page-inventory">
+                            <Router />
+                          </div>
+                        </WouterRouter>
+                      </AddItemProvider>
+                    </AddActionProvider>
+                  </SelectionProvider>
+                </DragDropProvider>
+              </EditModalProvider>
             </NavigationDirectionProvider>
           </AuthProvider>
         </TooltipProvider>
