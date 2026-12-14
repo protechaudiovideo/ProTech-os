@@ -26,6 +26,19 @@ type Drag =
 const BLUE = '#2563c9';
 
 export function fitPlan() { window.dispatchEvent(new Event('layout-fit')); }
+/** A room name's size on the plan (page units): it shrinks to fit its room and is hidden when it would be smaller than
+ *  9 screen pixels (zoomed out on a phone), so neighbouring names never run into each other. The selected room always
+ *  shows its name. The export PDF draws room names itself (shared/layout/export.ts) and is unchanged. */
+function roomLabelSize(points: Pt[], name: string, want: number, s: number): number | null {
+  if (!points.length) return null;
+  const xs = points.map((q) => q[0]);
+  const ys = points.map((q) => q[1]);
+  const rw = Math.max(...xs) - Math.min(...xs);
+  const rh = Math.max(...ys) - Math.min(...ys);
+  const size = Math.min(want, (rw * 1.1) / Math.max(1, name.length * 0.62), rh * 0.6);
+  return size * s >= 9 ? size : null;
+}
+
 export function zoomPlan(f: number) { window.dispatchEvent(new CustomEvent('layout-zoom', { detail: f })); }
 
 export default function PlanCanvas({ floor }: { floor: Floor }) {
@@ -451,12 +464,13 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
           {layers.rooms && floorRooms.map((r) => {
             const isSel = sel.room === r.id;
             const c = centroid(r.points);
+            const labelSize = isSel ? Math.max(hpx(11), W / 160) : roomLabelSize(r.points, r.name, Math.max(hpx(11), W / 160), s);
             return (
               <g key={r.id} data-testid="plan-room">
                 <polygon points={r.points.map((q) => q.join(',')).join(' ')} fill={isSel ? 'rgba(37,99,201,0.14)' : 'rgba(37,99,201,0.05)'}
                   stroke={isSel ? BLUE : 'rgba(37,99,201,0.55)'} strokeWidth={hpx(isSel ? 2 : 1.2)} strokeDasharray={`${hpx(6)} ${hpx(4)}`} />
-                {layers.roomNames && (
-                  <text x={c[0]} y={c[1]} fontSize={Math.max(hpx(11), W / 160)} fill={BLUE} textAnchor="middle" dominantBaseline="central" fontWeight={600}
+                {layers.roomNames && labelSize !== null && (
+                  <text x={c[0]} y={c[1]} fontSize={labelSize} fill={BLUE} textAnchor="middle" dominantBaseline="central" fontWeight={600}
                     style={{ pointerEvents: 'none' }} opacity={0.85}>
                     {r.name}
                   </text>

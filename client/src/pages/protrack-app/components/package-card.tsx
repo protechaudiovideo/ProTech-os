@@ -774,21 +774,23 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
 
         {/* Where it is, when it comes (or came), and the photo buttons. */}
         <div className={`flex items-center justify-between gap-2 text-xs text-muted-foreground`}>
-          <div className="flex min-w-0 items-center gap-1">
-            <MapPin className="h-3 w-3 flex-shrink-0" />
-            <span className="truncate" data-testid={`text-location-${pkg.id}`}>
-              {displayLocation}
-            </span>
-            <span aria-hidden className="shrink-0 px-0.5">·</span>
+          {/* Two short lines, location then delivery, so a long delivery time never cuts the location off. */}
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <p className="flex min-w-0 items-start gap-1">
+              <MapPin className="mt-0.5 h-3 w-3 flex-shrink-0" />
+              <span className="min-w-0 break-words" data-testid={`text-location-${pkg.id}`}>
+                {displayLocation}
+              </span>
+            </p>
             {pkg.status !== 'delivered' ? (
-              <p className="shrink-0 whitespace-nowrap">
+              <p className="min-w-0">
                 Est. delivery:{" "}
                 <span className="font-medium text-foreground" data-testid={`text-eta-${pkg.id}`}>
                   {estimatedDelivery || "Pending"}
                 </span>
               </p>
             ) : (
-              <p className="shrink-0 whitespace-nowrap">
+              <p className="min-w-0">
                 Delivered:{" "}
                 {deliveryTime ? (
                   <Tooltip>

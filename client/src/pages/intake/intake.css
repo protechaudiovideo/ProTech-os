@@ -292,6 +292,8 @@
     transition: transform .3s ease;
     z-index: 40;
     box-shadow: var(--shadow-lg);
+    /* The phone tab bar floats over the bottom of the screen; keep the footer buttons (print, copy, client link) clear of it. */
+    padding-bottom: calc(20px + var(--shell-bottom-inset, 0px));
   }
   .intake .sidebar.open { transform: translateX(0); }
   .intake .menu-toggle { display: inline-flex; align-items: center; }

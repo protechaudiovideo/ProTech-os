@@ -7,7 +7,7 @@ import {
   BookOpen, ChevronRight, ClipboardCheck, GraduationCap, HardHat, LifeBuoy, ListChecks, Package, ScrollText, Shield, Users, Wrench,
 } from 'lucide-react';
 import { ModuleTabs, type ModuleTab } from '@/components/page-chrome';
-import { StatusBadge, type StatusTone, toneClasses } from '@/components/ds';
+import { StatusBadge, type StatusTone, toneText } from '@/components/ds';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -59,7 +59,7 @@ export function Row({ title, meta, icon: Icon, tone = 'neutral', end, badge, hre
   const body = (
     <>
       {Icon && (
-        <span aria-hidden className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg', toneClasses[tone])}>
+        <span aria-hidden className={cn('mt-0.5 flex shrink-0', toneText[tone])}>
           <Icon className="size-4" />
         </span>
       )}

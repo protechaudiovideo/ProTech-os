@@ -103,7 +103,7 @@ export function ToolsPage() {
             return (
               <li key={t.accessId} data-testid={`tool-${t.name}`}>
                 <button type="button" onClick={() => setOpen(isOpen ? null : t.accessId)} aria-expanded={isOpen} className="flex min-h-11 w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-surface-sunk/60">
-                  <span aria-hidden className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-sunk text-ink-muted"><Smartphone className="size-4" /></span>
+                  <span aria-hidden className="mt-0.5 flex shrink-0 text-ink-muted"><Smartphone className="size-4" /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-[15px] font-semibold leading-[21px]">{t.name}</span>
                     <span className="block text-small text-ink-muted">{t.category}{t.blocksFirstDay ? ' · Needed on day one' : ''}</span>
