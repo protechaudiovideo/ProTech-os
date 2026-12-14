@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
+import { toneClasses } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -72,7 +73,8 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
   const handleNameClick = (itemId: string, e: React.MouseEvent<HTMLParagraphElement>) => {
     e.stopPropagation();
     const el = e.currentTarget;
-    if (el.scrollWidth > el.clientWidth) {
+    // Names wrap to two lines; tapping a longer one shows it in full.
+    if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth || scrollingItemId === itemId) {
       setScrollingItemId(scrollingItemId === itemId ? null : itemId);
     }
   };
@@ -170,32 +172,35 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
     },
   });
 
+  // Quiet badges (component-Badge.md): small, no outline, soft ground.
+  const quietBadge = "rounded-md border-0 px-2 py-0.5 text-xs font-medium shadow-none";
+
   const getReadyStatusBadge = (status: string | null) => {
     switch (status) {
       case "Yes":
-        return <Badge variant="secondary" className="bg-green-500/10 text-green-700 dark:text-green-400 w-[72px] justify-center">Staged</Badge>;
+        return <Badge variant="secondary" className={`${quietBadge} ${toneClasses.ok} w-[72px] justify-center`}>Staged</Badge>;
       case "Taken":
-        return <Badge variant="secondary" className="bg-purple-500/10 text-purple-700 dark:text-purple-400 w-[72px] justify-center">Taken</Badge>;
+        return <Badge variant="secondary" className={`${quietBadge} ${toneClasses.info} w-[72px] justify-center`}>Taken</Badge>;
       case "N/A":
-        return <Badge variant="secondary" className="bg-gray-500/10 text-gray-700 dark:text-gray-400 w-[72px] justify-center">N/A</Badge>;
+        return <Badge variant="secondary" className={`${quietBadge} ${toneClasses.neutral} w-[72px] justify-center`}>N/A</Badge>;
       default:
-        return <Badge variant="secondary" className="bg-red-500/10 text-red-700 dark:text-red-400 w-[72px] justify-center">Unstaged</Badge>;
+        return <Badge variant="secondary" className={`${quietBadge} ${toneClasses.neutral} w-[72px] justify-center`}>Unstaged</Badge>;
     }
   };
 
   const getInstalledBadge = (status: string | null) => {
     switch (status) {
       case "Yes":
-        return <CheckCircle2 className="h-4 w-4 text-green-500" />;
+        return <CheckCircle2 className="h-3.5 w-3.5 text-ok" />;
       case "No":
-        return <XCircle className="h-4 w-4 text-red-500" />;
+        return <XCircle className="h-3.5 w-3.5 text-muted-foreground" />;
       default:
         return <span className="text-xs text-muted-foreground">-</span>;
     }
   };
 
   const getStatusBadge = (status: string | null, trackingIcon?: React.ReactNode) => {
-    const baseClass = "w-[120px] justify-center truncate gap-1";
+    const baseClass = `${quietBadge} w-[112px] justify-center truncate gap-1`;
     // SPN-040: stored "Staples" shows as "NextFab".
     const label = (text: string) => <>{trackingIcon}{equipmentStatusLabel(text)}</>;
     if (!status || status === "-" || status === "- -") {
@@ -327,24 +332,24 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
   return (
     <div>
       {/* Mobile card layout */}
-      <div className="md:hidden p-3 space-y-3">
+      <div className="md:hidden divide-y divide-border/60">
         {items.map((item) => {
           const isSelected = selectedItems.has(item.id);
           const isReturned = item.lastUpdatedStatus1?.trim().toLowerCase() === "returned";
           return (
             <div
               key={item.id}
-              className={`bg-card rounded-md border transition-all ${isReturned ? "opacity-60" : ""} ${
+              className={`transition-colors last:rounded-b-xl ${isReturned ? "opacity-60" : ""} ${
                 isEditMode && isSelected 
-                  ? 'ring-2 ring-primary/50 border-primary/30 bg-primary/5' 
+                  ? 'bg-primary/5' 
                   : ''
               }`}
               data-testid={`row-item-${item.id}`}
             >
               {/* Item name header with view button */}
-              <div className="px-4 pt-3 pb-2 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 flex-1 overflow-hidden">
-                  <div className={isEditMode ? "visible" : "invisible w-0 overflow-hidden"}>
+              <div className="px-3 pt-2.5 pb-1.5 flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <div className={isEditMode ? "flex" : "hidden"}>
                     <Checkbox 
                       checked={isSelected} 
                       onCheckedChange={() => onToggleSelect?.(item.id)}
@@ -375,10 +380,8 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                     />
                   ) : (
                     <p
-                      className={`text-sm font-medium ${
-                        scrollingItemId === item.id
-                          ? "animate-scroll-text whitespace-nowrap cursor-pointer"
-                          : "truncate cursor-pointer"
+                      className={`text-sm font-medium leading-snug break-words cursor-pointer ${
+                        scrollingItemId === item.id ? "" : "line-clamp-2"
                       }`}
                       onClick={(e) => handleNameClick(item.id, e)}
                       data-testid={`text-item-name-${item.id}`}
@@ -403,7 +406,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="-mr-1 -mt-0.5 h-7 w-7 min-h-0 text-muted-foreground"
                         onClick={() => onItemClick(item.id)}
                         data-testid={`button-view-${item.id}`}
                       >
@@ -415,9 +418,9 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
               </div>
               
               {/* Details section */}
-              <div className="px-4 pb-3 space-y-2" onClick={!isEditMode ? (e) => e.stopPropagation() : undefined}>
+              <div className="px-3 pb-2.5 space-y-1.5" onClick={!isEditMode ? (e) => e.stopPropagation() : undefined}>
                 {/* Quantities row */}
-                <div className="flex items-center gap-3 text-sm">
+                <div className="flex items-center gap-3 text-xs">
                   <div className="flex items-center gap-1">
                     <span className="text-[0.7rem] uppercase tracking-wide text-muted-foreground">REQ</span>
                     <span className="tabular-nums font-semibold">{item.qtyRequired || 0}</span>
@@ -485,7 +488,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                     </div>
                     {/* Installed - toggle: No → Yes → No */}
                     <button
-                      className={`flex items-center gap-1 px-1.5 py-1 rounded-sm bg-muted/50 ${isEditMode ? "cursor-pointer" : "cursor-default"}`}
+                      className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md ${isEditMode ? "cursor-pointer" : "cursor-default"}`}
                       onClick={() => {
                         if (!isEditMode) return;
                         const next = item.installed === "Yes" ? "No" : "Yes";
