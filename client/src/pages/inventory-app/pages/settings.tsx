@@ -67,11 +67,9 @@ export default function SettingsPage() {
           <Card>
             <CardHeader>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center">
-                  <Download className="w-5 h-5 text-primary" />
-                </div>
+                <Download aria-hidden className="w-4 h-4 shrink-0 text-primary" />
                 <div>
-                  <CardTitle className="text-lg">Data Export</CardTitle>
+                  <CardTitle>Data Export</CardTitle>
                   <CardDescription>
                     Export your entire inventory as CSV
                   </CardDescription>
@@ -93,11 +91,9 @@ export default function SettingsPage() {
           <Card data-testid="card-protech-users">
             <CardHeader>
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center">
-                  <Users className="w-5 h-5 text-primary" />
-                </div>
+                <Users aria-hidden className="w-4 h-4 shrink-0 text-primary" />
                 <div>
-                  <CardTitle className="text-lg">Users and bot access</CardTitle>
+                  <CardTitle>Users and bot access</CardTitle>
                   <CardDescription>
                     People and their Inventory access are managed in ProTech OS under <a className="underline" href="/admin/users">Admin → Users</a>; bot tokens under <a className="underline" href="/admin/tokens">Admin → Bot tokens</a>.
                   </CardDescription>

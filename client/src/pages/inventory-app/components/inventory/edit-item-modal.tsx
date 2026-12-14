@@ -270,7 +270,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                   <Button
                     type="button"
                     variant="outline"
-                    className="flex-1 h-12"
+                    className="flex-1"
                     onClick={() => cameraInputRef.current?.click()}
                     data-testid="button-edit-take-photo"
                   >
@@ -280,7 +280,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                   <Button
                     type="button"
                     variant="outline"
-                    className="flex-1 h-12"
+                    className="flex-1"
                     onClick={() => fileInputRef.current?.click()}
                     data-testid="button-edit-choose-photo"
                   >
@@ -298,7 +298,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                 <FormItem>
                   <FormLabel>Item Name *</FormLabel>
                   <FormControl>
-                    <Input {...field} placeholder="Enter item name" className="h-10" data-testid="input-edit-item-name" />
+                    <Input {...field} placeholder="Enter item name" data-testid="input-edit-item-name" />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -314,7 +314,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                     <FormLabel>Category *</FormLabel>
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
-                        <SelectTrigger className="h-10" data-testid="select-edit-category">
+                        <SelectTrigger data-testid="select-edit-category">
                           <SelectValue placeholder="Select category" />
                         </SelectTrigger>
                       </FormControl>
@@ -342,14 +342,12 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                           <Input 
                             {...field} 
                             placeholder="Enter group name" 
-                            className="h-10" 
                             data-testid="input-edit-custom-group"
                           />
                         </FormControl>
                         <Button 
                           type="button" 
                           variant="outline" 
-                          className="h-10"
                           onClick={() => {
                             setShowCustomGroupInput(false);
                             field.onChange("");
@@ -372,7 +370,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                         value={field.value || "__none__"}
                       >
                         <FormControl>
-                          <SelectTrigger className="h-10" data-testid="select-edit-group">
+                          <SelectTrigger data-testid="select-edit-group">
                             <SelectValue placeholder="No group" />
                           </SelectTrigger>
                         </FormControl>
@@ -409,7 +407,6 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                           inputMode="numeric"
                           min={0}
                           onChange={(e) => field.onChange(parseInt(e.target.value, 10) || 0)}
-                          className="h-10"
                           data-testid="input-edit-quantity"
                         />
                       </FormControl>
@@ -435,7 +432,6 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                             const val = e.target.value;
                             field.onChange(val === "" ? undefined : parseInt(val, 10) || 0);
                           }}
-                          className="h-10"
                           data-testid="input-edit-low-stock-threshold"
                         />
                       </FormControl>
@@ -457,7 +453,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                       <FormLabel>Condition</FormLabel>
                       <Select onValueChange={field.onChange} value={field.value || ""}>
                         <FormControl>
-                          <SelectTrigger className="h-10" data-testid="select-edit-condition">
+                          <SelectTrigger data-testid="select-edit-condition">
                             <SelectValue placeholder="Select condition" />
                           </SelectTrigger>
                         </FormControl>
@@ -486,7 +482,6 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                           inputMode="numeric"
                           min={0}
                           step="1"
-                          className="h-10"
                           data-testid="input-edit-wire-length"
                           onChange={(e) => {
                             const val = e.target.value;
@@ -517,7 +512,6 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                         min={0}
                         step="1"
                         placeholder="Optional"
-                        className="h-10"
                         data-testid="input-edit-wire-low-stock-length"
                         onChange={(e) => {
                           const val = e.target.value;
@@ -542,7 +536,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                       <FormLabel>Tracking Mode</FormLabel>
                       <Select onValueChange={field.onChange} value={field.value || "status"}>
                         <FormControl>
-                          <SelectTrigger className="h-10" data-testid="select-edit-tracking-mode">
+                          <SelectTrigger data-testid="select-edit-tracking-mode">
                             <SelectValue placeholder="Select tracking mode" />
                           </SelectTrigger>
                         </FormControl>
@@ -565,7 +559,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                           <FormLabel>Status</FormLabel>
                           <Select onValueChange={field.onChange} value={field.value}>
                             <FormControl>
-                              <SelectTrigger className="h-10" data-testid="select-edit-status">
+                              <SelectTrigger data-testid="select-edit-status">
                                 <SelectValue placeholder="Select status" />
                               </SelectTrigger>
                             </FormControl>
@@ -597,7 +591,6 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                               type="number"
                               inputMode="numeric"
                               min={0}
-                              className="h-10"
                               data-testid="input-edit-sundry-quantity"
                               {...field}
                               value={field.value ?? ""}
@@ -619,7 +612,6 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                               type="number"
                               inputMode="numeric"
                               min={0}
-                              className="h-10"
                               data-testid="input-edit-sundry-threshold"
                               {...field}
                               value={field.value ?? ""}
@@ -646,7 +638,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                     value={field.value || "none"}
                   >
                     <FormControl>
-                      <SelectTrigger className="h-10" data-testid="select-edit-project-status">
+                      <SelectTrigger data-testid="select-edit-project-status">
                         <SelectValue placeholder="No project status" />
                       </SelectTrigger>
                     </FormControl>
@@ -677,10 +669,10 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                       }
                     }}
                     placeholder="Add tag"
-                    className="h-10 flex-1"
+                    className="flex-1"
                     data-testid="input-edit-tag"
                   />
-                  <Button type="button" variant="outline" onClick={handleAddTag} className="h-12" data-testid="button-edit-add-tag">
+                  <Button type="button" variant="outline" onClick={handleAddTag} data-testid="button-edit-add-tag">
                     <Plus className="w-4 h-4" />
                   </Button>
                 </div>
@@ -707,7 +699,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                   <FormItem>
                     <FormLabel>Cost</FormLabel>
                     <FormControl>
-                      <Input {...field} type="number" inputMode="decimal" step="0.01" placeholder="0.00" className="h-10" data-testid="input-edit-cost" />
+                      <Input {...field} type="number" inputMode="decimal" step="0.01" placeholder="0.00" data-testid="input-edit-cost" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -720,7 +712,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                   <FormItem>
                     <FormLabel>Sale Price</FormLabel>
                     <FormControl>
-                      <Input {...field} type="number" inputMode="decimal" step="0.01" placeholder="0.00" className="h-10" data-testid="input-edit-sale-price" />
+                      <Input {...field} type="number" inputMode="decimal" step="0.01" placeholder="0.00" data-testid="input-edit-sale-price" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

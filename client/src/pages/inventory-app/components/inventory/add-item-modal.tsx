@@ -503,13 +503,11 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                           value={pickerCustomGroupName}
                           onChange={(e) => setPickerCustomGroupName(e.target.value)}
                           placeholder="Enter new group name"
-                          className="h-10"
                           data-testid="input-picker-custom-group"
                         />
                         <Button
                           type="button"
                           variant="outline"
-                          className="h-10"
                           onClick={() => {
                             setShowPickerCustomGroup(false);
                             setPickerCustomGroupName("");
@@ -574,7 +572,6 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                         field.onBlur();
                       }}
                       placeholder="Enter item name"
-                      className="h-10"
                       data-testid="input-item-name"
                     />
                   </FormControl>
@@ -593,7 +590,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                     <FormLabel>Category *</FormLabel>
                     <Select onValueChange={field.onChange} defaultValue={field.value}>
                       <FormControl>
-                        <SelectTrigger className="h-10" data-testid="select-category">
+                        <SelectTrigger data-testid="select-category">
                           <SelectValue placeholder="Select category" />
                         </SelectTrigger>
                       </FormControl>
@@ -627,7 +624,6 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                             setQuantityDraft(val);
                             field.onChange(val === "" ? undefined : parseInt(val, 10));
                           }}
-                          className="h-10"
                           data-testid="input-quantity"
                         />
                       </FormControl>
@@ -650,14 +646,12 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                             <Input 
                               {...field} 
                               placeholder="Enter group name" 
-                              className="h-10" 
                               data-testid="input-custom-group"
                             />
                           </FormControl>
                           <Button 
                             type="button" 
                             variant="outline" 
-                            className="h-10"
                             onClick={() => {
                               setShowCustomGroupInput(false);
                               field.onChange("");
@@ -680,7 +674,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                           value={field.value || "__none__"}
                         >
                           <FormControl>
-                            <SelectTrigger className="h-10" data-testid="select-group">
+                            <SelectTrigger data-testid="select-group">
                               <SelectValue placeholder="No group" />
                             </SelectTrigger>
                           </FormControl>
@@ -724,7 +718,6 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                               const val = e.target.value;
                               field.onChange(val === "" ? undefined : parseInt(val, 10) || 0);
                             }}
-                            className="h-10"
                             data-testid="input-low-stock-threshold"
                           />
                         </FormControl>
@@ -747,7 +740,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                       <FormLabel>Condition</FormLabel>
                       <Select onValueChange={field.onChange} value={field.value || ""}>
                         <FormControl>
-                          <SelectTrigger className="h-10" data-testid="select-condition">
+                          <SelectTrigger data-testid="select-condition">
                             <SelectValue placeholder="Select condition" />
                           </SelectTrigger>
                         </FormControl>
@@ -776,7 +769,6 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                           inputMode="numeric"
                           min={0}
                           step="1"
-                          className="h-10"
                           data-testid="input-wire-length"
                           onChange={(e) => {
                             const val = e.target.value;
@@ -807,7 +799,6 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                         min={0}
                         step="1"
                         placeholder="Optional"
-                        className="h-10"
                         data-testid="input-wire-low-stock-length"
                         onChange={(e) => {
                           const val = e.target.value;
@@ -832,7 +823,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                       <FormLabel>Tracking Mode</FormLabel>
                       <Select onValueChange={field.onChange} value={field.value || "status"}>
                         <FormControl>
-                          <SelectTrigger className="h-10" data-testid="select-tracking-mode">
+                          <SelectTrigger data-testid="select-tracking-mode">
                             <SelectValue placeholder="Select tracking mode" />
                           </SelectTrigger>
                         </FormControl>
@@ -855,7 +846,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                           <FormLabel>Status</FormLabel>
                           <Select onValueChange={field.onChange} defaultValue={field.value}>
                             <FormControl>
-                              <SelectTrigger className="h-10" data-testid="select-status">
+                              <SelectTrigger data-testid="select-status">
                                 <SelectValue placeholder="Select status" />
                               </SelectTrigger>
                             </FormControl>
@@ -887,7 +878,6 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                               type="text"
                               inputMode="numeric"
                               pattern="[0-9]*"
-                              className="h-10"
                               data-testid="input-sundry-quantity"
                               {...field}
                               value={quantityDraft}
@@ -914,7 +904,6 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                                 type="number"
                                 inputMode="numeric"
                                 min={0}
-                                className="h-10"
                                 data-testid="input-sundry-threshold"
                                 {...field}
                                 value={field.value ?? ""}
@@ -971,10 +960,10 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                         }
                       }}
                       placeholder="Add tag"
-                      className="h-10 flex-1"
+                      className="flex-1"
                       data-testid="input-tag"
                     />
-                    <Button type="button" variant="outline" onClick={handleAddTag} className="h-12" data-testid="button-add-tag">
+                    <Button type="button" variant="outline" onClick={handleAddTag} data-testid="button-add-tag">
                       <Plus className="w-4 h-4" />
                     </Button>
                   </div>
@@ -1005,7 +994,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                     render={({ field }) => (
                       <FormItem>
                         <FormControl>
-                          <Input {...field} type="number" inputMode="decimal" step="0.01" placeholder="0.00" className="h-10" data-testid="input-cost" />
+                          <Input {...field} type="number" inputMode="decimal" step="0.01" placeholder="0.00" data-testid="input-cost" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -1026,7 +1015,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                     render={({ field }) => (
                       <FormItem>
                         <FormControl>
-                          <Input {...field} type="number" inputMode="decimal" step="0.01" placeholder="0.00" className="h-10" data-testid="input-sale-price" />
+                          <Input {...field} type="number" inputMode="decimal" step="0.01" placeholder="0.00" data-testid="input-sale-price" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -1083,7 +1072,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                       <Button
                         type="button"
                         variant="outline"
-                        className="flex-1 h-12"
+                        className="flex-1"
                         onClick={() => cameraInputRef.current?.click()}
                         data-testid="button-take-photo"
                       >
@@ -1093,7 +1082,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                       <Button
                         type="button"
                         variant="outline"
-                        className="flex-1 h-12"
+                        className="flex-1"
                         onClick={() => fileInputRef.current?.click()}
                         data-testid="button-choose-photo"
                       >

@@ -202,10 +202,10 @@ export function MoveItemsModal({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-sm rounded-2xl">
+      <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <ArrowRight className="w-5 h-5" />
+            <ArrowRight className="w-4 h-4" />
             Move {itemIds.length} item{itemIds.length !== 1 ? "s" : ""}
           </DialogTitle>
         </DialogHeader>

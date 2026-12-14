@@ -340,7 +340,7 @@ export default function LowStockPage() {
           {!isLoading && !isMobile && sortedItems.length > 0 && (
             <div className="space-y-6">
               <h2 className="text-lg font-semibold flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5 text-amber-500" />
+                <AlertTriangle className="w-4 h-4 text-amber-500" />
                 Items Needing Attention
               </h2>
 
