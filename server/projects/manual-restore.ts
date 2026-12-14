@@ -9,6 +9,12 @@
 //   POST /api/manuals/:id/restore/complete   after a direct upload: checks the PDF arrived
 //
 // Admins and managers only (the app's manual-upload rights), and only for a manual whose PDF is currently missing.
+//
+// New manuals over 4 MB (Choose PDFs, or "Add as new manuals" after a restore) go the same way on Blob:
+//   POST /api/manuals/upload-plan      {name, fileName, size, contentType} → a token for a fresh projects/manuals/ key
+//   POST /api/manuals/upload-complete  {file, name, fileName}               → checks it arrived, then adds the manual
+// On local storage the plan says "server" and the page uses the normal upload (POST /api/manuals/upload).
+import { randomBytes } from "node:crypto";
 import express, { type Express, type Request, type Response, type NextFunction } from "express4";
 import { getStorage, MAX_UPLOAD_BYTES, storageHas, storedSize } from "../platform/files";
 import { isAuthenticated, requireRole } from "./replit_integrations/auth";
@@ -48,7 +54,56 @@ const send = (res: Response, error: unknown) => {
   return res.status(500).json({ message: "The PDF could not be restored. Please try again." });
 };
 
+/** A stored file name this server hands out for a direct upload: "<ms>-<6 hex>-<safe name>". */
+const DIRECT_FILE = /^\d{13}-[a-f0-9]{6}-[A-Za-z0-9._-]{1,200}$/;
+
 export function registerManualRestoreRoutes(app: Express) {
+  app.post("/api/manuals/upload-plan", ...guard, async (req, res) => {
+    try {
+      const size = Number(req.body?.size);
+      const fileName = typeof req.body?.fileName === "string" ? req.body.fileName.trim().slice(0, 300) : "";
+      if (!fileName) throw new RestoreError(400, "The file needs a name.", "no_name");
+      if (req.body?.contentType !== "application/pdf" && !/\.pdf$/i.test(fileName)) throw new RestoreError(400, "Only PDF files are allowed.", "not_pdf");
+      if (!Number.isInteger(size) || size < 1) throw new RestoreError(400, "The file is empty.", "empty");
+      if (size > MANUAL_RESTORE_MAX_BYTES) throw new RestoreError(413, "Manual PDFs can be up to 100 MB.", "too_large");
+      const files = getStorage();
+      if (!files.grantUpload) return res.json({ mode: "server" });
+      const safe = fileName.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/^[._]+/, "").slice(-120) || "manual.pdf";
+      const file = `${Date.now()}-${randomBytes(3).toString("hex")}-${safe}`;
+      const key = `projects/manuals/${file}`;
+      const clientToken = await files.grantUpload(key, { maxBytes: size, validForMs: UPLOAD_WINDOW_MS });
+      res.json({ mode: "direct", pathname: key, clientToken, file, completeUrl: "/api/manuals/upload-complete" });
+    } catch (error) {
+      send(res, error);
+    }
+  });
+
+  app.post("/api/manuals/upload-complete", ...guard, async (req, res) => {
+    try {
+      const file = typeof req.body?.file === "string" ? req.body.file : "";
+      if (!DIRECT_FILE.test(file) || file.includes("..")) throw new RestoreError(400, "That upload is not one this server started.", "bad_file");
+      const fileUrl = `/os-manuals/manuals/${file}`;
+      if ((await storage.getProductManuals()).some((m) => m.fileUrl === fileUrl)) throw new RestoreError(409, "That manual was already added.", "already_added");
+      const key = `projects/manuals/${file}`;
+      const files = getStorage();
+      const size = await storedSize(files, key);
+      if (size === null) throw new RestoreError(400, "The file has not arrived yet. Please try again.", "not_received");
+      if (size > MANUAL_RESTORE_MAX_BYTES) {
+        await files.delete(key).catch(() => undefined);
+        throw new RestoreError(413, "Manual PDFs can be up to 100 MB.", "too_large");
+      }
+      const fileName = typeof req.body?.fileName === "string" && req.body.fileName.trim() ? req.body.fileName.trim().slice(0, 300) : file;
+      const name = typeof req.body?.name === "string" && req.body.name.trim() ? req.body.name.trim().slice(0, 300) : fileName.replace(/\.pdf$/i, "");
+      const manual = await storage.createProductManual({
+        name, fileName, fileUrl, fileSize: size, uploadedBy: (req as any).user?.claims?.sub || null,
+      });
+      forgetStoredManualFiles();
+      res.status(201).json(manual);
+    } catch (error) {
+      send(res, error);
+    }
+  });
+
   app.post("/api/manuals/:id/restore", ...guard, async (req, res) => {
     try {
       const size = Number(req.body?.size);

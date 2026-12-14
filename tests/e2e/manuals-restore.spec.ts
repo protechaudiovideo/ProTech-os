@@ -90,7 +90,10 @@ test('an admin restores missing manual PDFs from a zip; a second run finds them 
   await stillMissing.locator('summary').click();
   await expect(stillMissing).toContainText(`${tag} Not in the zip`);
   for (const name of ['Sonos: Amp', 'Luma 510 camera', 'Araknis Switch']) await expect(stillMissing).not.toContainText(`${tag} ${name}`);
-  await page.getByTestId('button-restore-close').click();
+  // The PDF that matched nothing is added as a new manual through the page's normal upload.
+  await page.getByTestId('button-restore-add-unmatched').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('list-manuals')).toContainText(`${tag} Unknown remote`);
 
   // The rows now open their own PDFs.
   for (const [key, label] of [['amp', 'amp'], ['cam', 'cam'], ['sw', 'switch']] as const) {
@@ -114,6 +117,8 @@ test('an admin restores missing manual PDFs from a zip; a second run finds them 
   await expect(page.getByTestId('dialog-restore-manuals')).toBeVisible();
   await page.getByTestId('input-restore-zip').setInputFiles({ name: 'Product_Manuals.zip', mimeType: 'application/zip', buffer: zip });
   await expect(page.getByTestId('text-restore-plan')).toHaveText('Nothing to restore from this zip.');
-  await expect(page.getByTestId('restore-plan')).toContainText('4 manuals already have their file');
+  // All five PDFs are now there: four that were before, and the one just added (found by its name).
+  await expect(page.getByTestId('restore-plan')).toContainText('5 manuals already have their file');
+  await expect(page.getByTestId('restore-plan')).toContainText('0 PDFs with no matching manual');
   expect(errors).toEqual([]);
 });
