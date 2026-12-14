@@ -158,7 +158,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
           )}
         </DialogTrigger>
       )}
-      <DialogContent className="min-w-0 grid-cols-[minmax(0,1fr)] max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
+      <DialogContent className="tc-datetime-fields min-w-0 grid-cols-[minmax(0,1fr)] max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle>Add Manual Time Entry</DialogTitle>
         </DialogHeader>

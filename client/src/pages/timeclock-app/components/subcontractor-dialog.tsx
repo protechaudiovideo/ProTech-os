@@ -35,7 +35,7 @@ export function SubcontractorDialog({ worker, onClose }: { worker: Worker | null
   });
   return (
     <Dialog open onOpenChange={(open) => !open && !save.isPending && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="tc-datetime-fields max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{worker ? "Edit Subcontractor" : "Add Subcontractor"}</DialogTitle>
           <DialogDescription>Tracking only. Admins record their project hours. No sign-in, employee role, payroll, or PTO access.</DialogDescription>

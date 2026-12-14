@@ -1773,14 +1773,18 @@ export async function registerRoutes(
 
   // ============= PRODUCT MANUALS =============
 
-  app.get("/api/manuals", isAuthenticated, requireFeature("manuals"), async (_req, res) => {
+  app.get("/api/manuals", isAuthenticated, requireFeature("manuals"), async (req, res) => {
     try {
+      const category = typeof req.query.category === "string" ? req.query.category : undefined;
+      if (category !== undefined && !isManualCategory(category)) return res.status(400).json({ message: "Unknown category" });
       let manuals = await storage.getProductManuals();
       // ProTech OS (D-51): rows from before categories, or copied by the data move, get theirs on first read.
       if (manuals.some((m) => !m.category)) {
         await storage.classifyUncategorizedManuals();
         manuals = await storage.getProductManuals();
       }
+      // ?category=audio: one category only (the page filters its own copy, so its counts stay whole).
+      if (category) manuals = manuals.filter((m) => m.category === category);
       // fileStatus: "stored" | "link" | "missing" (the PDF has not been moved from the Replit app yet).
       const statuses = await manualFileStatuses(manuals);
       res.json(manuals.map((m) => ({ ...m, fileStatus: statuses.get(m.id) ?? "stored" })));
