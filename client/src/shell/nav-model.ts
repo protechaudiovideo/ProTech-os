@@ -138,3 +138,24 @@ export function phoneTabs(user: Me): PhoneTab[] {
 
 /** Extra rows at the end of More: the design-system showcase (everyone signed in). */
 export const DESIGN_SYSTEM_ITEM: NavItem = { key: 'design', label: 'Design system', href: '/design', icon: Palette, testId: 'more-design', paths: ['/design'], exact: true };
+
+/**
+ * OS pages (D-50): the phone bar keeps the OS tabs here, and a page's own section tabs (Inbox's Waiting | Answered)
+ * stay in the page. Everywhere else, an app's section tabs take over the bar.
+ */
+export const OS_PATHS = ['/', '/inbox', '/more', '/my-day', '/notifications', '/account', '/design'];
+
+export function isOsPage(location: string) {
+  return OS_PATHS.some((p) => (p === '/' ? location === '/' || location === '' : location === p || location.startsWith(`${p}/`)));
+}
+
+/** The app (sidebar entry) whose pages these are, for the phone header's title; Admin pages are one "Admin". */
+export function currentModule(groups: NavGroup[], location: string): { label: string; icon: NavItem['icon'] } | null {
+  for (const g of groups) {
+    if (g.key === 'top') continue;
+    const hit = g.items.find((item) => isNavActive(item, location));
+    if (hit) return g.key === 'admin' ? { label: 'Admin', icon: Shield } : { label: hit.label, icon: hit.icon };
+  }
+  if (location.startsWith('/admin/') || location === '/job-settings') return { label: 'Admin', icon: Shield };
+  return null;
+}
