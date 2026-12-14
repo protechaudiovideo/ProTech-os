@@ -35,6 +35,9 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
 interface Track { x: number; y: number; t: number; lastX: number; lastT: number; v: number; phase: 'pending' | 'drag' }
 
+/** The finger's speed when it let go (px/ms, towards open); a finger that stopped first did not flick. */
+const flick = (t: Track) => (performance.now() - t.lastT > 100 ? 0 : t.v);
+
 /** Whether something else already covers the screen (a dialog, a sheet, the photo viewer): no edge swipe then. */
 function screenCovered() {
   return !!document.querySelector('[data-covers-bar]:not([data-apps-panel-scrim])');
@@ -76,6 +79,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     const keepOpen = Math.abs(velocity) > FLICK ? velocity > 0 : amount > (openRef.current ? 1 - OPEN_AT : OPEN_AT);
     setShown(keepOpen);
     setDrag(null);
+    if (keepOpen) setMounted(true);
     if (keepOpen !== openRef.current) onOpenChange(keepOpen);
     else if (!keepOpen) setMounted(false);
   }, [onOpenChange]);
@@ -118,7 +122,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
       track = null;
       if (was.phase !== 'drag') return;
       e.preventDefault();
-      finish(clamp01((was.x - was.lastX) / panelWidth()), was.v);
+      finish(clamp01((was.x - was.lastX) / panelWidth()), flick(was));
     };
     const cancel = () => {
       if (track?.phase === 'drag') finish(0, 0);
@@ -173,7 +177,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
       if (was.phase !== 'drag') return;
       // No tap on what the finger ended on.
       e.preventDefault();
-      finish(clamp01(1 - (was.lastX - was.x) / panelWidth()), was.v);
+      finish(clamp01(1 - (was.lastX - was.x) / panelWidth()), flick(was));
     };
     const cancel = () => {
       if (track?.phase === 'drag') finish(1, 0);
@@ -209,7 +213,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     };
   }, [open, onOpenChange]);
 
-  if (!mounted || !user) return null;
+  if ((!mounted && !dragging) || !user) return null;
   const amount = drag ?? (shown ? 1 : 0);
   const still = dragging || reducedMotion();
   const ease = `${SLIDE_MS}ms cubic-bezier(.32,.72,0,1)`;

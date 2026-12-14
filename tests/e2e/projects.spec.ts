@@ -333,6 +333,37 @@ test('PRJ-045/062: phone cards change only in Edit mode; bulk edit sets staging 
   await expect(page.getByTestId('button-toggle-edit-mode')).toBeVisible();
 });
 
+test('D-51: on a phone the job page’s search and pencil sit 8px above the bar, and the page’s end scrolls clear of them', async ({ page, isMobile }, info) => {
+  test.skip(!isMobile, 'phone accessory');
+  const tag = tagFor(info.project.name);
+  await login(page, 'pm@e2e.test');
+  await page.goto('/jobs');
+  const project = await makeProject(page, { name: `E2E Accessory ${tag}` });
+  for (let i = 0; i < 6; i++) await makeItem(page, project.id, { itemName: `E2E Accessory ${i}`, qtyRequired: 1, location: 'Den', system: 'Network' });
+  await openProject(page, project);
+  const accessory = page.getByTestId('project-accessory');
+  await expect(accessory.getByTestId('input-search-items-mobile')).toBeVisible();
+  await expect(accessory.getByTestId('button-toggle-edit-mode')).toBeVisible();
+  // One row, 8px above the bar, like ProTrack's and Inventory's.
+  const acc = (await accessory.boundingBox())!;
+  const bar = (await page.getByTestId('bottom-tab-bar').boundingBox())!;
+  expect(Math.round(bar.y - (acc.y + acc.height))).toBe(8);
+  const search = (await accessory.getByTestId('input-search-items-mobile').boundingBox())!;
+  const pencil = (await accessory.getByTestId('button-toggle-edit-mode').boundingBox())!;
+  expect(Math.round(search.y + search.height)).toBe(Math.round(pencil.y + pencil.height));
+  // The end of the page scrolls fully above the accessory.
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(200);
+  }
+  const end = await page.evaluate(() => {
+    const content = document.querySelector('[data-testid="project-detail-content"]')!;
+    const last = content.lastElementChild!.getBoundingClientRect();
+    return last.bottom;
+  });
+  expect(end).toBeLessThanOrEqual(acc.y);
+});
+
 test('PRJ-048/049: Add Item opens the drawer in create mode; the details drawer shows Inventory status and Activity', async ({ page, isMobile }, info) => {
   const tag = tagFor(info.project.name);
   await login(page, 'pm@e2e.test');

@@ -711,7 +711,7 @@ function ProjectDetailContent({ id }: { id: string }) {
   return (
       <div className="flex-1 overflow-auto overflow-x-hidden">
         {/* Phones: the shell keeps the last section clear of the bar and this page's accessory (index.css, D-51). */}
-        <div className="px-4 pt-3 pb-4 sm:p-6 md:pb-12 max-w-7xl mx-auto space-y-4 min-w-0">
+        <div className="px-4 pt-3 pb-4 sm:p-6 md:pb-12 max-w-7xl mx-auto space-y-4 min-w-0" data-testid="project-detail-content">
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="min-w-0 w-full space-y-1">
             <div className="flex items-start gap-1.5">
