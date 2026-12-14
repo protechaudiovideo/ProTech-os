@@ -4,7 +4,7 @@
 import { useMutation } from "@tanstack/react-query";
 import type { ManualEntryInput } from "@shared/schema/timeclock";
 import { apiRequest, queryClient } from "@/pages/timeclock-app/lib/queryClient";
-import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 
 export function useRecordDay(userRole: string | null | undefined) {
   const { toast } = useToast();

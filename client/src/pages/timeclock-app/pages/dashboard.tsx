@@ -1,7 +1,7 @@
 import { useState, lazy, Suspense } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/pages/timeclock-app/lib/queryClient";
-import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { ClockInForm } from "@/pages/timeclock-app/components/clock-in-form";
 import { ClockOutCard } from "@/pages/timeclock-app/components/clock-out-card";
 import { ClockStatusBanner } from "@/pages/timeclock-app/components/clock-status-banner";
@@ -9,14 +9,14 @@ import { ClockOutRequestDialog } from "@/pages/timeclock-app/components/clock-ou
 import { ManualEntryDialog } from "@/pages/timeclock-app/components/manual-entry-dialog";
 import { PtoDialog } from "@/pages/timeclock-app/components/pto-card";
 import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
-import { Skeleton } from "@/pages/timeclock-app/components/ui/skeleton";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/pages/timeclock-app/components/ui/dropdown-menu";
+} from "@/components/ui/dropdown-menu";
 import { Clock, LogIn, LogOut, CalendarPlus } from "lucide-react";
 import { getWeekStart } from "@/pages/timeclock-app/lib/utils";
 import type { TimeEntryWithProject, Project, ClockInInput, User, ClockInRequest, ManualEntryInput } from "@shared/schema/timeclock";

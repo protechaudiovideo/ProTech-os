@@ -3,14 +3,14 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { Clock, Loader2, MapPin } from "lucide-react";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
-import { Input } from "@/pages/timeclock-app/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { AddressAutocomplete } from "@/pages/timeclock-app/components/address-autocomplete";
-import { Textarea } from "@/pages/timeclock-app/components/ui/textarea";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/pages/timeclock-app/components/ui/form";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/pages/timeclock-app/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { apiRequest, queryClient } from "@/pages/timeclock-app/lib/queryClient";
-import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
 
 interface ClockOutRequestDialogProps {

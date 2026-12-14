@@ -1,6 +1,6 @@
-import { Card } from "@/pages/timeclock-app/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/pages/timeclock-app/components/ui/table";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/pages/timeclock-app/components/ui/tooltip";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LocationBadge } from "@/pages/timeclock-app/components/location-badge";
 import { formatTime, formatDate, formatDuration, calculateDuration, isSameDay, getWeekDates } from "@/pages/timeclock-app/lib/utils";
 import type { TimeEntryWithProject } from "@shared/schema/timeclock";

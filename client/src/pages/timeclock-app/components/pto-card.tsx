@@ -1,11 +1,11 @@
 import { useId, useState } from "react";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
-import { Badge } from "@/pages/timeclock-app/components/ui/badge";
-import { Skeleton } from "@/pages/timeclock-app/components/ui/skeleton";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/pages/timeclock-app/components/ui/dialog";
-import { Input } from "@/pages/timeclock-app/components/ui/input";
-import { Label } from "@/pages/timeclock-app/components/ui/label";
-import { Textarea } from "@/pages/timeclock-app/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { easternToday, leaveLabel, ptoDate, ptoDays, ptoHours, usePto, useRequestLeave, type LeaveType, type PtoBalance } from "@/pages/timeclock-app/hooks/use-pto";
 
 export function PtoBalanceSummary({ balance, unit = "hours" }: { balance?: PtoBalance; unit?: "hours" | "days" }) {

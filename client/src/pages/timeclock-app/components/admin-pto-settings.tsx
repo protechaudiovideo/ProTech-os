@@ -1,18 +1,18 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Calendar } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/pages/timeclock-app/components/ui/card";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
-import { Badge } from "@/pages/timeclock-app/components/ui/badge";
-import { Input } from "@/pages/timeclock-app/components/ui/input";
-import { Label } from "@/pages/timeclock-app/components/ui/label";
-import { Textarea } from "@/pages/timeclock-app/components/ui/textarea";
-import { Skeleton } from "@/pages/timeclock-app/components/ui/skeleton";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/pages/timeclock-app/components/ui/dialog";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PtoBalanceSummary, PtoYearSelect } from "@/pages/timeclock-app/components/pto-card";
 import { easternToday, leaveLabel, ptoDate, ptoHours, usePto, usePtoAllowance, useRecordLeave, useReviewPto, type LeaveType, type PtoBalance, type PtoRequest } from "@/pages/timeclock-app/hooks/use-pto";
 import { isSubcontractor, workerName, type WorkerIdentity } from "@/pages/timeclock-app/lib/workers";
-import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 
 type Employee = WorkerIdentity & { id: string; isActive?: boolean | null };
 type ReviewStatus = "approved" | "rejected" | "cancelled";

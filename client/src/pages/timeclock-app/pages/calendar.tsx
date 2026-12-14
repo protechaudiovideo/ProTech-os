@@ -5,11 +5,11 @@ import { getWeekStart } from "@/pages/timeclock-app/lib/utils";
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/pages/timeclock-app/lib/queryClient";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/pages/timeclock-app/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Calendar as CalendarIcon, Loader2, Settings } from "lucide-react";
 import { useLocation, Link } from "wouter";
-import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import type { User } from "@shared/schema/timeclock";
 
 interface CalendarStatus {

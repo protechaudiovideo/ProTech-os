@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Building2, Laptop, HardHat, Wrench, Car, Users, Loader2 } from "lucide-react";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { ProjectSelector } from "@/pages/timeclock-app/components/project-selector";
 import { cn, getLocationLabel } from "@/pages/timeclock-app/lib/utils";
 import type { ClockInInput, LocationType, Project, TimeEntryWithProject } from "@shared/schema/timeclock";

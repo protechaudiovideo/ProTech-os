@@ -5,8 +5,8 @@ import { useState } from "react";
 import { useSearch, Link } from "wouter";
 import { useMutation } from "@tanstack/react-query";
 import { AlarmClock, Loader2, Palmtree, LogOut } from "lucide-react";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/pages/timeclock-app/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { apiRequest, queryClient } from "@/pages/timeclock-app/lib/queryClient";
 
 type Result = { title: string; message: string };

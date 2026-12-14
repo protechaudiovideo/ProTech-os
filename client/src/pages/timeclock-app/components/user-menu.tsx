@@ -6,8 +6,8 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/pages/timeclock-app/components/ui/dropdown-menu";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
+} from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
 import type { User } from "@shared/schema/timeclock";
 import { canAdjustTimes } from "@shared/timeclock/permissions";
 

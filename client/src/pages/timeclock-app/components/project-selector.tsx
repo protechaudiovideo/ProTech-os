@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, MapPin, Plus, Search } from "lucide-react";
 import type { Project } from "@shared/schema/timeclock";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
-import { Input } from "@/pages/timeclock-app/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/pages/timeclock-app/components/ui/popover";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/pages/timeclock-app/lib/utils";
 
 interface ProjectSelectorProps {

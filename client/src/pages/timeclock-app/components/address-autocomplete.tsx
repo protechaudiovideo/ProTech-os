@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Input } from "@/pages/timeclock-app/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { AlertCircle, Loader2, MapPin } from "lucide-react";
 import { searchAddresses, type AddressSuggestion } from "@/pages/timeclock-app/lib/geocoding";
 import { cn } from "@/pages/timeclock-app/lib/utils";

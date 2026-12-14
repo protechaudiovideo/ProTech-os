@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Clock, ArrowLeft, LogIn, LogOut, Loader2, CheckCircle, XCircle, AlertCircle } from "lucide-react";
 import { Link } from "wouter";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
-import { Card, CardContent } from "@/pages/timeclock-app/components/ui/card";
-import { Badge } from "@/pages/timeclock-app/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import type { ClockInRequest, ClockOutRequest } from "@shared/schema/timeclock";
 
 function formatDateTime(date: Date | string) {

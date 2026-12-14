@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon } from "lucide-react";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
-import { Calendar } from "@/pages/timeclock-app/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/pages/timeclock-app/components/ui/popover";
+import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDate, getWeekStart, getWeekEnd } from "@/pages/timeclock-app/lib/utils";
 
 interface WeekNavigationProps {

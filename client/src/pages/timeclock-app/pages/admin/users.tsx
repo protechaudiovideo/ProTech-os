@@ -7,18 +7,18 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { queryClient, apiRequest } from "@/pages/timeclock-app/lib/queryClient";
-import { useToast } from "@/pages/timeclock-app/hooks/use-toast";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
-import { Input } from "@/pages/timeclock-app/components/ui/input";
-import { Card, CardContent } from "@/pages/timeclock-app/components/ui/card";
-import { Badge } from "@/pages/timeclock-app/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/pages/timeclock-app/components/ui/table";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/pages/timeclock-app/components/ui/dialog";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/pages/timeclock-app/components/ui/form";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/pages/timeclock-app/components/ui/select";
-import { Skeleton } from "@/pages/timeclock-app/components/ui/skeleton";
-import { Switch } from "@/pages/timeclock-app/components/ui/switch";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/pages/timeclock-app/components/ui/tooltip";
+import { useToast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Plus, Pencil, Search, Users, Trash2, Loader2, BellRing, BellOff, RotateCcw } from "lucide-react";
 import {
   AlertDialog,
@@ -29,7 +29,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/pages/timeclock-app/components/ui/alert-dialog";
+} from "@/components/ui/alert-dialog";
 import { type User } from "@shared/schema/timeclock";
 import { cn } from "@/pages/timeclock-app/lib/utils";
 

@@ -1,4 +1,4 @@
-import { Badge } from "@/pages/timeclock-app/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Building2, Laptop, HardHat, Wrench, Car, Users } from "lucide-react";
 import { cn, getLocationLabel } from "@/pages/timeclock-app/lib/utils";
 import type { LocationType } from "@shared/schema/timeclock";

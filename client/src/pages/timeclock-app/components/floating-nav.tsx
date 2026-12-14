@@ -1,5 +1,5 @@
 import { Clock, Calendar, FileText, BarChart3 } from "lucide-react";
-import { Button } from "@/pages/timeclock-app/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { useLocation } from "wouter";
 import { useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
