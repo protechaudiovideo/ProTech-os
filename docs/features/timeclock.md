@@ -113,6 +113,7 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Why:** `client/src/App.tsx` and `client/src/components/floating-nav.tsx`.
 - **Where:** `client/src/App.tsx`, `client/src/components/user-menu.tsx`, `client/src/components/floating-nav.tsx`.
 - **Proof:** role browser tests.
+- **Status:** Changed (D-45 redesign): The floating bottom bar (`floating-nav.tsx`) is gone: on phones the shell's bottom tab bar ("Clock") opens Time Clock and the module tabs switch between Clock in, Timesheets and Reports or Calendar; the admin pages stay in the Settings menu at the end of the tabs. Same pages for the same roles.
 
 #### TCK-006 Light/dark theme
 - **What:** Theme toggle in the header, saved in the browser (`timetrack-theme`), light by default.
@@ -133,6 +134,7 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Why:** replit.md "Location Types"; one active shift per person.
 - **Where:** `server/routes.ts:303` (`POST /api/time-entries/clock-in`), `client/src/components/clock-in-form.tsx`, `client/src/pages/dashboard.tsx`.
 - **Proof:** server test (clock in, double clock-in refused) + browser test.
+- **Status:** Changed (D-45 redesign): The home page is phone first: the state is the page title ("Clocked out", with the last clock-out under it), the six location types are large tiles two to a row, then one full-width blue "Clock in" button with the GPS note under it. Same six types, same order.
 
 #### TCK-011 Project required for job types
 - **What:** On-Site, Service Call and Consultation need a project; the project picker appears only for these. Other types clear the project. ProTech OS: the requirement is a company setting, on by default (Settings → "Project on job clock-ins", MNY-054 in money-service.md); hours on a job's project feed its labor variance. Open clocks over 12 hours notify the worker and admins (MNY-055).
@@ -151,6 +153,7 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Why:** Location-based tracking (replit.md overview); `clockInSchema` refinement in `shared/schema.ts:144-159`.
 - **Where:** `client/src/components/clock-in-form.tsx`, `client/src/lib/geocoding.ts` `reverseGeocode`, `server/routes.ts:325-337`.
 - **Proof:** server test (coordinate validation) + browser test with mocked geolocation.
+- **Status:** Changed (D-45 redesign): The GPS note sits under the Clock in button (address, "Waiting for GPS location…", or why the entry will be saved without coordinates, with Retry).
 
 #### TCK-014 Add a project while clocking in
 - **What:** If the searched project does not exist, "Add new project" opens a small form (client name, address with suggestions, pre-filled with the GPS address). The new project is selected right away. Project name = client name.
@@ -163,6 +166,7 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **Why:** Mobile usability (tests/project-experience.spec.ts "home selection collapses").
 - **Where:** `client/src/components/project-selector.tsx`.
 - **Proof:** browser test.
+- **Status:** Changed (D-45 redesign): Jobs are list rows (customer name over the address); the chosen job shows as a selected row with "Change project".
 
 #### TCK-016 Optional notes at clock-in
 - **What:** "Add notes" checkbox reveals a notes box saved on the entry.
@@ -173,6 +177,7 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **What:** "Clock Out" closes the open entry now. If on break, the break is ended first and added to break minutes. An optional note entered on the card replaces the entry's notes only if not empty.
 - **Where:** `server/routes.ts:451` (`POST /api/time-entries/clock-out`), `client/src/components/clock-out-card.tsx`.
 - **Proof:** server test (break folded in, notes kept).
+- **Status:** Changed (D-45 redesign): "Clock out" is the screen's one primary (blue) button, right under the live shift state, with "Add a note" above it; "Take a break" is the secondary button under it.
 
 #### TCK-018 Breaks
 - **What:** "Take a Break" stores the break start; "Resume Work" adds the elapsed whole minutes to break minutes. Refused if not clocked in, already on break, or not on break.
@@ -184,12 +189,14 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **What:** While clocked in, a banner shows "Clocked In"/"On Break", location badge, start time, live worked time (excluding breaks), break time, and project + address linked to Google Maps. Active shift refreshes every 10 s.
 - **Where:** `client/src/components/clock-status-banner.tsx`, `client/src/pages/dashboard.tsx`.
 - **Proof:** browser test.
+- **Status:** Changed (D-45 redesign): The banner became the page title: "Clocked in" (or "On break") with the time worked as a large running clock (h:mm:ss), the time clocked in, any break, and the location type, job and address (opens Google Maps).
 
 #### TCK-020 Switch activity without clocking out
 - **What:** From the Current Shift card the user taps another location type. Non-job types switch at once; job types need a project and a confirm button. The server closes the current entry (folding in any running break and appending the optional note) and opens the new one at the same instant, in one transaction. The new entry's address is the project's address. Switching to the same project is blocked; a stale or already-closed entry returns 409. The target project must be active.
 - **Why:** Techs move between drive, warehouse and jobs all day; the switch must be atomic so no time is lost or doubled (server test "repeated concurrent switches close and create exactly once").
 - **Where:** `server/routes.ts:366` (`POST /api/time-entries/switch`), `server/storage.ts:116` `orchestrateTimeEntrySwitch`, `client/src/components/switch-activity.tsx`.
 - **Proof:** server test `server/time-entry-switch.test.ts`; browser test `tests/switch-activity.spec.ts`.
+- **Status:** Changed (D-45 redesign): The six activities are the same large tiles as at clock-in, below Clock out and the break button.
 
 #### TCK-021 Slack post on clock in / clock out / switch
 - **What:** Clock-in posts "<emoji> *Name* clocked in at 9:05 AM - On-Site (Project)" plus the address; clock-out posts hours worked and break; a switch posts both. Sent to `SLACK_WEBHOOK_URL` unless the worker's `notifyClockEvents` is off.
@@ -235,11 +242,13 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **What:** Admin page with Clock-In and Clock-Out tabs (counts), each card showing worker, submitted time, "Record a Day" badge, requested times, break, location/project, address, notes; Approve or Reject (optional reason). Lists refresh every 30 s. Approving a clock-in also posts the clock-in to Slack; approving a clock-out posts hours worked.
 - **Where:** `client/src/pages/admin/requests.tsx`, `server/routes.ts:969-1086, 1195-1297`.
 - **Proof:** browser test + server test (already-processed refused).
+- **Status:** Changed (D-45 redesign): Page header with the pending clock-in and clock-out counts as headline numbers.
 
 #### TCK-037 My Requests page
 - **What:** Shows the user's pending clock-in ("Clock-In Request"/"Clock-In Adjustment") and clock-out requests, refreshed every 10 s. Home page shows a "Time Change Pending" banner.
 - **Where:** `client/src/pages/my-requests.tsx`, `server/routes.ts:958, 1183`, `client/src/pages/dashboard.tsx`.
 - **Proof:** browser test.
+- **Status:** Changed (D-45 redesign): Page title in the design system's header; request states are badges (Pending amber, Approved green, Rejected red).
 
 #### TCK-038 Every time-entry change is audited (Slack feed)
 - **What:** Every create/update/delete of a time entry through the audited paths (manual entry, admin edit, request approval or auto-apply, MCP, user delete) writes an outbox record in the same transaction. A worker (every 15 s, plus right after a change) posts to a fixed Slack channel (#timeclock-changes, id hard-coded) as the bot: action, actor (name, username, role, id), technician, each changed field "old → new" in Eastern time, source, entry id, event id. Delivery is at-least-once with leases, heartbeats and exponential backoff (5 s doubling to 1 h). Actor data is reduced to id/username/displayName/role (never passwords). Text is escaped so names cannot @-mention.
@@ -253,16 +262,19 @@ All tables are in `shared/schema.ts`. Times are stored as `timestamp` without zo
 - **What:** Monday–Sunday week with previous/next/today and a date picker. Each day lists entries (location badge with project, clock in/out, address link, hours after break, break, notes) and a day total; open entries show "Active".
 - **Where:** `client/src/pages/timesheet.tsx`, `client/src/components/timesheet-table.tsx`, `client/src/components/week-navigation.tsx`, `server/routes.ts:279` (`GET /api/time-entries?weekStart=`).
 - **Proof:** browser test `tests/timesheet-order.spec.ts`.
+- **Status:** Changed (D-45 redesign): Page header with the week's headline numbers (Work hours, Overtime, Drive time) and the week range; the week switcher is full width on phones. On phones each day is a list group (date, day total) and each entry a row: job or location, times, address link, notes, and the hours as a figure (or an "Active" badge).
 
 #### TCK-041 Weekly summary cards
 - **What:** "Work Hours" = closed hours minus breaks minus the drive-time exclusion (TCK-100) with "X drive excluded"; per-type totals; Drive Time total with "Y counts toward hours".
 - **Where:** `client/src/components/summary-cards.tsx`.
 - **Proof:** same-data comparison with the drive-time rule.
+- **Status:** Changed (D-45 redesign): The summary cards became list rows ("This week by location") with the hours as figures; Work hours, overtime and drive time are also the page's headline numbers.
 
 #### TCK-042 Admin manual entry on the timesheet
 - **What:** Admins see a "Manual Entry" button on their own timesheet (entry for themselves).
 - **Where:** `client/src/pages/timesheet.tsx`, `server/routes.ts:565`.
 - **Proof:** browser test.
+- **Status:** Changed (D-45 redesign): "Add entry" is the page's primary button on desktop and the floating + button on phones.
 
 #### TCK-043 Personal Google Calendar view
 - **What:** Each user can connect their own Google Calendar (read-only) in Settings, then see a week grid (Sunday start, 3 events per day + "more") or a day list (time, calendar name, location linked to Google Maps, description). Events come from all visible calendars of the account (50 per calendar per week).
@@ -808,6 +820,7 @@ the app. They act as the app's `project_manager` (set automatically for the buil
 | --- | --- |
 | TCK-001–003 sign-in, sign-up, session (D-07, A-TCK-25) | ProTech OS login. There are no sign-up, login or logout routes. On first use, a ProTech OS person is linked to their Timeclock worker row (matched by email, ignoring case), or a new row is made. Archived workers, and workers whose sign-in is turned off, cannot use Timeclock. |
 | TCK-004/005 roles | Set by the ProTech OS Timeclock level (table above), and checked on the server for every request. |
+| Phone-first redesign (D-45) | Changed (D-45 redesign): Time Clock is rebuilt on the design system (docs/design-system/). The home page states "Clocked out" or "Clocked in" with the running time, large location tiles, job rows and one full-width primary button (Clock in / Clock out); timesheets, reports, requests, projects, users, paychecks and settings use the shared page header, list rows with hours as figures and status badges for approval states. The module's floating nav (`floating-nav.tsx`) was deleted; the shell's bottom tab bar and the module tabs replace it, and "new" actions (Add project, Add entry) are the floating + button on phones. Dialogs still sit above the phone keyboard and above the app's lists. Before and after: `docs/design-system/screens/timeclock-{before,after}-*.png`. Changed IDs: TCK-005, TCK-010, TCK-013, TCK-015, TCK-017, TCK-019, TCK-020, TCK-036, TCK-037, TCK-040, TCK-041, TCK-042. |
 | TCK-006 theme | The app's header switch was removed (D-41): the ProTech OS shell's light/dark setting applies. The unused `theme-toggle.tsx` and `user-menu.tsx` files were deleted (cut list A9). ProTech colours and fonts (A-TCK-26: no Google Fonts). |
 | Header, menu and greeting (D-41) | The header reads "Timeclock" (renamed from "TimeTrack Pro", D-41) with no clock logo tile. The avatar menu is a neutral "Timeclock menu" button with the same admin links, Reports, My Requests and Settings; its name block and Sign Out were removed (the shell signs out). The dashboard's "Welcome back" line was removed. "PTO / Sick" is a text link under the location choices rather than a filled tile among them (same dialog). The bottom tab bar floats on phones (pages leave room for it) and is docked in the header from 768 px wide, so it never covers the timesheet. |
 | TCK-007 installable app | ProTech OS's own manifest, icons and service worker: all of ProTech OS installs to the home screen. |
@@ -865,7 +878,7 @@ and `mcp_idempotency_records` tables.
 | TCK-016 Optional notes at clock-in | app browser: project-experience.spec.ts (compact clock-in… optional notes) |
 | TCK-017 Clock out | module: clocks in with GPS… (clock-out with notes); browser: a technician clocks in…; app browser: switch-activity.spec.ts |
 | TCK-018 Breaks | module: clocks in with GPS… (already on break); browser: a technician clocks in… takes a break |
-| TCK-019 Live shift banner | browser: a technician clocks in… (Clocked In / On Break, project); app browser: switch-activity.spec.ts |
+| TCK-019 Live shift banner (Changed (D-45 redesign)) | browser: a technician clocks in… (Clocked in / On break, project); app browser: switch-activity.spec.ts |
 | TCK-020 Switch activity | app server: time-entry-switch.test.ts; module: clocks in with GPS… (switch; a stale entry gets 409); app browser: switch-activity.spec.ts |
 | TCK-021 Clock event posts (changed: notifications) | module: clocks in with GPS… managers get the clock events (and the company switch turns them off) |
 | TCK-030 Request a late clock-in | features: TCK-030/031/032/034/035…; module: time-change requests… |

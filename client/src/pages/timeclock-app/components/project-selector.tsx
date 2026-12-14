@@ -28,12 +28,13 @@ interface ProjectSelectorProps {
   className?: string;
 }
 
+// Each job is a list row (D-45): the customer's name over one meta line with the address.
 function ProjectDetails({ project }: { project: Project }) {
   return (
     <div className="min-w-0">
-      <div className="truncate text-sm font-medium">{project.clientName || project.name}</div>
+      <div className="truncate text-[15px] font-semibold leading-[22px] text-ink">{project.clientName || project.name}</div>
       {project.address && (
-        <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+        <div className="flex items-center gap-1 text-small text-ink-muted">
           <MapPin className="h-3 w-3 shrink-0" />
           <span className="truncate">{project.address}</span>
         </div>
@@ -109,8 +110,8 @@ export function ProjectSelector({
             setOpen(false);
           }}
           className={cn(
-            "w-full border-b p-2.5 text-left text-sm transition-colors hover:bg-muted/50",
-            !value && "bg-primary/10 font-medium",
+            "flex min-h-11 w-full items-center border-b border-line px-4 py-2 text-left text-[15px] text-ink transition-colors hover:bg-surface-sunk/60",
+            !value && "bg-brand-soft font-medium text-brand-ink",
           )}
           data-testid={`${testIdPrefix}-clear`}
         >
@@ -126,13 +127,13 @@ export function ProjectSelector({
             onClick={() => selectProject(project)}
             aria-pressed={isSelected}
             className={cn(
-              "flex w-full items-start justify-between gap-2 border-b p-2.5 text-left transition-colors last:border-b-0 hover:bg-muted/50",
-              isSelected && "bg-primary/10 ring-1 ring-inset ring-primary/30",
+              "flex min-h-11 w-full items-center justify-between gap-2 border-b border-line px-4 py-2 text-left transition-colors last:border-b-0 hover:bg-surface-sunk/60 active:bg-surface-sunk",
+              isSelected && "bg-brand-soft hover:bg-brand-soft",
             )}
             data-testid={`${testIdPrefix}-${project.id}`}
           >
             <ProjectDetails project={project} />
-            {isSelected && <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />}
+            {isSelected && <Check className="h-4 w-4 shrink-0 text-brand" />}
           </button>
         );
       })}
@@ -140,7 +141,7 @@ export function ProjectSelector({
         <button
           type="button"
           onClick={() => onAddProject(search.trim())}
-          className="flex w-full items-center gap-2 p-2.5 text-left text-sm font-medium text-primary transition-colors hover:bg-muted/50"
+          className="flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left text-[15px] font-medium text-brand transition-colors hover:bg-surface-sunk/60"
           data-testid={addTestId || `${testIdPrefix}-add`}
         >
           <Plus className="h-4 w-4" />
@@ -148,7 +149,7 @@ export function ProjectSelector({
         </button>
       )}
       {choices.length === 0 && !(onAddProject && normalizedSearch) && (
-        <div className="p-3 text-center text-sm text-muted-foreground">{emptyMessage}</div>
+        <div className="px-4 py-3 text-center text-small text-ink-muted">{emptyMessage}</div>
       )}
     </>
   );
@@ -156,7 +157,7 @@ export function ProjectSelector({
   const picker = (
     <div className="space-y-2">
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
         <Input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -165,7 +166,7 @@ export function ProjectSelector({
           data-testid={searchTestId || `${testIdPrefix}-search`}
         />
       </div>
-      <div className={cn("overflow-y-auto rounded-md border", collapseOnSelect ? "max-h-24 sm:max-h-40" : "max-h-40")}>{options}</div>
+      <div className={cn("overflow-y-auto rounded-xl border border-line bg-surface shadow-card", collapseOnSelect ? "max-h-[136px] sm:max-h-44" : "max-h-44")}>{options}</div>
     </div>
   );
 
@@ -196,13 +197,14 @@ export function ProjectSelector({
   return (
     <div className={cn("space-y-2", className)}>
       {selected && (
-        <div className="flex flex-wrap items-start justify-between gap-2 rounded-md border border-primary/40 bg-primary/10 p-2.5" data-testid={`${testIdPrefix}-selected`}>
+        <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 rounded-xl border border-brand bg-brand-soft px-4 py-2" data-testid={`${testIdPrefix}-selected`}>
           <ProjectDetails project={selected} />
           {collapseOnSelect ? (
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
+              className="min-h-9 text-brand"
               aria-expanded={open}
               onClick={() => {
                 setSearch("");
@@ -212,7 +214,7 @@ export function ProjectSelector({
             >
               {open ? "Cancel" : "Change project"}
             </Button>
-          ) : <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />}
+          ) : <Check className="h-4 w-4 shrink-0 text-brand" />}
         </div>
       )}
       {(!collapseOnSelect || !selected || open) && picker}

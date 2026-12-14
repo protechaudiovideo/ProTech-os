@@ -1,4 +1,6 @@
 import { JobLink } from "@/components/job-link";
+import { PageHeader } from "@/components/page-chrome";
+import { useFab, useIsPhone } from "@/components/ds";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -124,6 +126,9 @@ export default function AdminProjects() {
     }
     setDialogOpen(true);
   };
+  const isPhone = useIsPhone();
+  // On desktop the header button carries this test id, so the + button is only registered on phones.
+  useFab(isPhone ? { label: "Add project", icon: Plus, onClick: () => handleOpenDialog(), testId: "button-add-project" } : null);
 
   const handleSubmit = (data: InsertProject) => {
     // Auto-fill name from clientName if not editing
@@ -150,21 +155,25 @@ export default function AdminProjects() {
   const archivedCount = projects.filter(p => p.status === "archived").length;
 
   return (
-    <div className="min-w-0 p-4 md:p-6 space-y-6" data-testid="projects-page">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight">Projects</h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Manage jobs and projects for time tracking
-          </p>
-        </div>
+    <div className="min-w-0 space-y-4 px-4 pt-4 md:space-y-6 md:px-6 md:pt-6" data-testid="projects-page">
+      <div className="flex items-end justify-between gap-3 flex-wrap">
+        <PageHeader
+          className="mb-0"
+          title="Projects"
+          description="Jobs people clock in to"
+          stats={[
+            { label: "Active", value: activeCount },
+            { label: "Archived", value: archivedCount },
+          ]}
+        />
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogTrigger asChild>
+          {/* The "new" action: the + button on phones (useFab below), this button on desktop. */}
+          {!isPhone && <DialogTrigger asChild>
             <Button className="gap-2" onClick={() => handleOpenDialog()} data-testid="button-add-project">
               <Plus className="h-4 w-4" />
-              Add Project
+              Add project
             </Button>
-          </DialogTrigger>
+          </DialogTrigger>}
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{editingProject ? "Edit Project" : "Add New Project"}</DialogTitle>

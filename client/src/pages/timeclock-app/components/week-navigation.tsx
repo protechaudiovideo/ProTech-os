@@ -31,10 +31,12 @@ export function WeekNavigation({ currentDate, onPreviousWeek, onNextWeek, onToda
   };
 
   return (
-    <div className="flex items-center gap-2 flex-wrap">
+    <div className="flex w-full min-w-0 items-center gap-2 md:w-auto">
       <Button 
         variant="outline" 
         size="icon" 
+        className="size-11 shrink-0"
+        aria-label="Previous week"
         onClick={onPreviousWeek}
         data-testid="button-prev-week"
       >
@@ -45,11 +47,11 @@ export function WeekNavigation({ currentDate, onPreviousWeek, onNextWeek, onToda
         <PopoverTrigger asChild>
           <Button 
             variant="outline" 
-            className="min-w-[200px] justify-center gap-2"
+            className="min-h-11 min-w-0 flex-1 justify-center gap-2 md:min-w-[220px] md:flex-none"
             data-testid="button-date-picker"
           >
             <CalendarIcon className="h-4 w-4" />
-            <span className="font-medium">
+            <span className="truncate font-medium">
               {formatDate(weekStart)} — {formatDate(weekEnd)}
             </span>
           </Button>
@@ -83,6 +85,8 @@ export function WeekNavigation({ currentDate, onPreviousWeek, onNextWeek, onToda
       <Button 
         variant="outline" 
         size="icon" 
+        className="size-11 shrink-0"
+        aria-label="Next week"
         onClick={onNextWeek}
         data-testid="button-next-week"
       >
