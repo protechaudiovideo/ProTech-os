@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Search } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from './light-card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -15,6 +15,8 @@ import { NotFoundPage, PageHeader } from '../main';
 import { canManage, CrmNav, day, DToolsTag, money, Pager, useCrmLevel, useDebounced, type Paged, type Project } from './common';
 import { ProjectStatus } from './customers';
 import { PROJECT_STAGES } from '@shared/project-stages';
+import { cn } from '@/lib/utils';
+import { FilterSwitch, filterBar } from '../grouped';
 
 interface ProjectRow { id: string; name: string; number: string | null; status: string; stage: string | null; priceCents: number | null; projectManager: string | null; customerId: string | null; customerName: string | null }
 
@@ -41,25 +43,22 @@ export function ProjectsPage() {
     <CrmNav top />
     <div className="mx-auto max-w-6xl">
       <PageHeader title="D-Tools projects" description="Each project is a job, sorted by its stage as in D-Tools (Deposit Paid to Completed): open it to see its equipment, time, packages and documents." />
-      <div className="mb-4 flex flex-wrap gap-2">
-        <div className="relative min-w-56 flex-1">
+      <div className="mb-4 space-y-2">
+        <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Project name, number or customer" className="pl-8" aria-label="Search projects" data-testid="input-project-search" />
         </div>
-        <Select value={status} onValueChange={(v) => { setStatus(v as typeof status); setPage(1); }}>
-          <SelectTrigger className="w-36" aria-label="Status"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="active">Active</SelectItem><SelectItem value="completed">Completed</SelectItem><SelectItem value="archived">Archived</SelectItem><SelectItem value="all">All</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 pb-1" role="group" aria-label="Project stage" data-testid="group-project-stage">
-        <Button size="sm" variant={stage === '' ? 'default' : 'outline'} onClick={() => { setStage(''); setPage(1); }} data-testid="chip-stage-all">All ({allCount})</Button>
-        {chips.map((st) => (
-          <Button key={st} size="sm" variant={stage.toLowerCase() === st.toLowerCase() ? 'default' : 'outline'} className="shrink-0" onClick={() => { setStage(st); setPage(1); }} data-testid={`chip-stage-${st.toLowerCase().replace(/\s+/g, '-')}`}>
-            {st} ({countFor(st)})
-          </Button>
-        ))}
+        <div className={filterBar}>
+          <FilterSwitch label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }]} />
+          <div className="flex shrink-0 gap-1.5 md:flex-wrap" role="group" aria-label="Project stage" data-testid="group-project-stage">
+          <button type="button" aria-pressed={stage === ''} className={cn('min-h-8 shrink-0 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', stage === '' ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted hover:text-ink')} onClick={() => { setStage(''); setPage(1); }} data-testid="chip-stage-all">All ({allCount})</button>
+          {chips.map((st) => (
+            <button key={st} type="button" aria-pressed={stage.toLowerCase() === st.toLowerCase()} className={cn('min-h-8 shrink-0 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', stage.toLowerCase() === st.toLowerCase() ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted hover:text-ink')} onClick={() => { setStage(st); setPage(1); }} data-testid={`chip-stage-${st.toLowerCase().replace(/\s+/g, '-')}`}>
+              {st} ({countFor(st)})
+            </button>
+          ))}
+          </div>
+        </div>
       </div>
       <Card>
         <CardContent className="p-0">
@@ -77,7 +76,7 @@ export function ProjectsPage() {
                 <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/projects/${p.id}`)} data-testid={`row-project-${p.id}`}>
                   <TableCell>
                     <div className="font-medium">{p.number ? `${p.number} · ` : ''}{p.name}</div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><ProjectStatus status={p.status} />{p.stage && <span className="rounded border px-1.5 py-0.5 lg:hidden" data-testid={`text-project-stage-${p.id}`}>{p.stage}</span>}{p.projectManager && <span>{p.projectManager}</span>}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><ProjectStatus status={p.status} />{p.stage && <span className="lg:hidden" data-testid={`text-project-stage-${p.id}`}>{p.stage}</span>}{p.projectManager && <span>{p.projectManager}</span>}</div>
                   </TableCell>
                   <TableCell className="hidden text-sm md:table-cell" data-phone="sub">{p.customerName ?? '—'}</TableCell>
                   <TableCell className="hidden text-sm lg:table-cell" data-phone="end2">{p.stage ?? '—'}</TableCell>

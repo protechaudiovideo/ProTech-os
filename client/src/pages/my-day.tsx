@@ -5,9 +5,10 @@ import { useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, CheckCircle2, Clock, ExternalLink, MapPin, NotebookPen, Phone, Ticket } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ds';
+import { Group } from './grouped';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from './crm/light-card';
 import { useToast } from '@/hooks/use-toast';
 import { PageHeader } from '@/components/page-chrome';
 import { useAuth } from '@/hooks/use-auth';
@@ -39,21 +40,18 @@ export function MyDayPage() {
       {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-6">
           {data.jobs.length === 0 && (
-            <Card><CardContent className="py-8 text-center text-sm text-muted-foreground" data-testid="text-no-job-today">Nothing is scheduled for you today.</CardContent></Card>
+            <Card><CardContent className="py-6 text-center text-small text-ink-muted" data-testid="text-no-job-today">Nothing is scheduled for you today.</CardContent></Card>
           )}
           {data.jobs.map((j) => <DayJobCard key={j.id} j={j} />)}
           {data.upcoming.length > 0 && (
-            <Card>
-              <CardHeader className="pb-3"><CardTitle className="text-base">Coming up</CardTitle></CardHeader>
-              <CardContent className="space-y-2 text-sm">
-                {data.upcoming.map((u) => (
-                  <Link key={u.id} href={`/projects/${u.id}`} className="flex items-center justify-between gap-2 hover:underline">
-                    <span className="min-w-0 truncate">{u.customerName ? `${u.customerName} · ` : ''}{u.name}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{longDate(u.installStart)}</span>
-                  </Link>
-                ))}
-              </CardContent>
-            </Card>
+            <Group title="Coming up">
+              {data.upcoming.map((u) => (
+                <Link key={u.id} href={`/projects/${u.id}`} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 text-[15px] hover:bg-surface-sunk/60">
+                  <span className="min-w-0 break-words">{u.customerName ? `${u.customerName} · ` : ''}{u.name}</span>
+                  <span className="shrink-0 text-small text-ink-muted">{longDate(u.installStart)}</span>
+                </Link>
+              ))}
+            </Group>
           )}
         </div>
       )}
@@ -70,18 +68,18 @@ function DayJobCard({ j }: { j: DayJob }) {
   const fail = (err: unknown) => toast({ title: 'Not saved', description: errorText(err), variant: 'destructive' });
   const t = j.readiness.totals;
   return (
-    <section className="space-y-3" data-testid={`my-day-job-${j.id}`}>
+    <section className="space-y-5" data-testid={`my-day-job-${j.id}`}>
       <Card>
-        <CardContent className="space-y-3 py-4">
+        <CardContent className="space-y-3 py-3.5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <h2 className="font-heading text-lg font-semibold leading-tight" data-testid="text-day-job-name">{j.name}</h2>
-              {j.customerName && <div className="text-sm text-muted-foreground">{j.customerName}</div>}
+              <h2 className="text-title text-ink" data-testid="text-day-job-name">{j.name}</h2>
+              {j.customerName && <div className="text-small text-ink-muted">{j.customerName}</div>}
             </div>
-            {j.assignedToMe && <Badge variant="secondary" className="shrink-0">Your job</Badge>}
+            {j.assignedToMe && <StatusBadge tone="info" dot={false} className="mt-1">Your job</StatusBadge>}
           </div>
           {j.address && (
-            <a href={j.mapsUrl ?? '#'} target="_blank" rel="noreferrer" className="flex items-start gap-2 text-sm text-primary hover:underline" data-testid="link-directions">
+            <a href={j.mapsUrl ?? '#'} target="_blank" rel="noreferrer" className="flex min-h-8 items-start gap-2 text-[15px] text-brand hover:underline" data-testid="link-directions">
               <MapPin className="mt-0.5 size-4 shrink-0" /><span className="break-words">{j.address}</span>
             </a>
           )}
@@ -95,23 +93,18 @@ function DayJobCard({ j }: { j: DayJob }) {
               ? <Button variant="outline" asChild><a href={`tel:${j.customerPhone}`}><Phone /> Call client</a></Button>
               : <Button variant="outline" asChild><Link href={`/projects/${j.id}`}><ExternalLink /> Open job</Link></Button>}
           </div>
-          {j.customerPhone && <Link href={`/projects/${j.id}`} className="block text-xs text-primary hover:underline" data-testid="link-open-job">Open the job</Link>}
+          {j.customerPhone && <Link href={`/projects/${j.id}`} className="inline-flex min-h-8 items-center text-small font-medium text-brand hover:underline" data-testid="link-open-job">Open the job</Link>}
         </CardContent>
       </Card>
       {reporting && <DailyReportForm jobId={j.id} onDone={() => { setReporting(false); void refresh(); }} />}
       {capturing && <AddChangeDialog jobId={j.id} money={false} onClose={() => setCapturing(false)} />}
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-          <CardTitle className="text-base">Equipment</CardTitle>
-          <span className="text-xs text-muted-foreground" data-testid="text-day-equipment">{t.ready} of {t.lines} here</span>
-        </CardHeader>
-        <CardContent className="p-0"><ReadinessLines lines={j.readiness.lines} /></CardContent>
-      </Card>
-      <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-base">Logins and Wi-Fi</CardTitle></CardHeader>
-        <CardContent><LoginsList jobId={j.id} logins={j.logins} canReveal /></CardContent>
-      </Card>
+      <Group title="Equipment" aside={<span data-testid="text-day-equipment">{t.ready} of {t.lines} here</span>} divided={false}>
+        <ReadinessLines lines={j.readiness.lines} />
+      </Group>
+      <Group title="Logins and Wi-Fi" divided={false} bodyClassName="px-4 py-3">
+        <LoginsList jobId={j.id} logins={j.logins} canReveal />
+      </Group>
       <SundriesCard jobId={j.id} sundries={j.readiness.sundries} canTick onChange={refresh} onFail={fail} />
       {j.readiness.pullList.length > 0 && <PullList pull={j.readiness.pullList} />}
     </section>
