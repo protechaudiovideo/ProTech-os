@@ -2,7 +2,7 @@
 // search, notifications, light/dark switch and the account menu. On phones (below md) a floating bottom bar is the
 // main way around, the sidebar stays a drawer behind the header's menu button, and a page's + button floats above the
 // bar (D-45: PhoneNav.tsx, components/ds/fab.tsx). Inside an app the bar shows the app's sections and the header
-// names the app (D-48: app-bar.tsx). What a person can open comes from one model (nav-model.ts).
+// names the app (D-50: app-bar.tsx). What a person can open comes from one model (nav-model.ts).
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -40,7 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const groups = user ? buildNav(user, allModules) : [];
   const tabs = user ? phoneTabs(user) : [];
   const inboxUser = !!user && (user.access.missioncontrol ?? 'none') !== 'none';
-  // The phone bar's state (D-48): which app's tabs hold it, and the slot they are drawn into.
+  // The phone bar's state (D-50): which app's tabs hold it, and the slot they are drawn into.
   const [store] = useState(() => new AppBarStore());
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const phone = useIsPhone();

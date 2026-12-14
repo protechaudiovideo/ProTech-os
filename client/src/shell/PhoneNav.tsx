@@ -1,4 +1,4 @@
-// The phone's floating bar (D-45, D-46, D-48; docs/design-system/component-BottomTabBar.md; UI-041..UI-043): one
+// The phone's floating bar (D-45, D-46, D-50; docs/design-system/component-BottomTabBar.md; UI-041..UI-043): one
 // liquid-glass pill at the bottom of the screen below md that changes with where you are.
 //
 //  - On OS pages (Today, Inbox, More, ...) it holds the OS tabs: Today, Projects, Packages or Inbox, Clock, More,
@@ -142,7 +142,7 @@ export function labelWidth(label: string, withIcon: boolean) {
 }
 
 /**
- * How many of an app's places fit the phone bar without cutting a label short (D-48): at most five, the More item
+ * How many of an app's places fit the phone bar without cutting a label short (D-50): at most five, the More item
  * included when there is one; never fewer than three.
  */
 export function barPlaces(labels: string[], moreLabel: string, hasMore: boolean, withIcon: boolean, max = 5) {

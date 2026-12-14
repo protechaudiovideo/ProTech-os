@@ -140,7 +140,7 @@ export function phoneTabs(user: Me): PhoneTab[] {
 export const DESIGN_SYSTEM_ITEM: NavItem = { key: 'design', label: 'Design system', href: '/design', icon: Palette, testId: 'more-design', paths: ['/design'], exact: true };
 
 /**
- * OS pages (D-48): the phone bar keeps the OS tabs here, and a page's own section tabs (Inbox's Waiting | Answered)
+ * OS pages (D-50): the phone bar keeps the OS tabs here, and a page's own section tabs (Inbox's Waiting | Answered)
  * stay in the page. Everywhere else, an app's section tabs take over the bar.
  */
 export const OS_PATHS = ['/', '/inbox', '/more', '/my-day', '/notifications', '/account', '/design'];

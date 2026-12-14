@@ -46,7 +46,7 @@ Never all caps, never letter-spaced labels, never text under 12px.
 
 ## Navigation on phones
 
-One floating glass bar at the bottom of the screen, the same in every app; what is in it changes with where you are (D-48, `client/src/shell/PhoneNav.tsx`, `shell/app-bar.tsx`).
+One floating glass bar at the bottom of the screen, the same in every app; what is in it changes with where you are (D-50, `client/src/shell/PhoneNav.tsx`, `shell/app-bar.tsx`).
 
 - **On OS pages** (Today, Inbox, More, notifications, account) the bar holds the OS tabs: Today, Projects, Packages or Inbox, Clock, More. The tabs can differ by role.
 - **Inside an app** the bar morphs into that app's sections (the same labels, links and test ids as its desktop tabs), with a round **Home** button in front that goes back to Today. Five places at most: when an app has more, the first four stay and the rest join the app's rarely used pages behind the bar's last item (More, or Settings where the app called its menu that). The current section is under the glass lens. The swap is a quick morph; none with reduced motion.

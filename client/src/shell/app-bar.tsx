@@ -1,4 +1,4 @@
-// The phone's one floating bar (D-48): which app, if any, holds it right now. The shell draws the bar
+// The phone's one floating bar (D-50): which app, if any, holds it right now. The shell draws the bar
 // (PhoneNav.tsx); on OS pages (Today, Inbox, More, ...) it shows the OS tabs, and inside an app the app's section
 // tabs take their place. An app's section tabs are the shared ModuleTabs (components/page-chrome.tsx): on a phone,
 // the first ModuleTabs on the page claims the bar and draws its tabs into the bar's slot through a React portal, so

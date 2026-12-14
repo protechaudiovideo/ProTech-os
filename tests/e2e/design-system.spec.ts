@@ -59,7 +59,7 @@ test('the tab bar is the phone navigation; desktop keeps the sidebar', async ({ 
     await page.getByTestId('button-sidebar-toggle').click();
     await expect(page.getByTestId('nav-home')).toBeVisible();
     await page.keyboard.press('Escape');
-    // Tapping a tab goes there. Time Clock is an app, so the bar turns into its sections (D-48), the current one
+    // Tapping a tab goes there. Time Clock is an app, so the bar turns into its sections (D-50), the current one
     // marked, with Home in front; Home brings back the OS tabs on Today.
     await page.getByTestId('tabbar-clock').click();
     await expect(page).toHaveURL(/\/timeclock/);
@@ -81,7 +81,7 @@ test('tabs follow the role: Inbox for admins, Packages for technicians', async (
   expect(await tabKeys(page)).toEqual(['today', 'jobs', 'inbox', 'clock', 'more']);
   await page.getByTestId('tabbar-jobs').click();
   await expect(page).toHaveURL(/\/jobs/);
-  // Packages moved under More for admins (back to the OS tabs with Home first: Projects is an app, D-48).
+  // Packages moved under More for admins (back to the OS tabs with Home first: Projects is an app, D-50).
   await page.getByTestId('tabbar-home').click();
   await page.getByTestId('tabbar-more').click();
   await expect(page.getByTestId('more-module-protrack')).toBeVisible();
@@ -142,7 +142,7 @@ test('More lists every module the person can open, grouped like the sidebar', as
     } else {
       await expect(page.getByTestId('more-group-admin')).toHaveCount(0);
     }
-    // A row opens its module, and the bar shows that app's sections (D-48), with Home in front.
+    // A row opens its module, and the bar shows that app's sections (D-50), with Home in front.
     await page.getByTestId('more-module-crm').click();
     await expect(page).toHaveURL(/\/customers/);
     const bar = page.getByTestId('bottom-tab-bar');

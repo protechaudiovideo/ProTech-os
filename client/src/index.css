@@ -525,12 +525,12 @@ html { background: hsl(var(--background)); }
    height with the home-bar strip, content gets room under its last line, and floating module bars and the + button
    sit above the bar. A page's + button (useFab) sets html[data-fab] so the content also clears the button. */
 @media (max-width: 767px) {
-  /* D-46, D-48: the bar is a 56px glass pill floating --tab-bar-gap above the bottom edge (8px, or above the iPhone home
+  /* D-46, D-50: the bar is a 56px glass pill floating --tab-bar-gap above the bottom edge (8px, or above the iPhone home
      bar), so the strip it takes is the pill and the gap. */
   :root[data-tab-bar] { --tab-bar-gap: max(8px, calc(env(safe-area-inset-bottom) - 12px)); --shell-bottom-bar: calc(56px + var(--tab-bar-gap)); --shell-bottom-safe: 0px; }
   :root[data-tab-bar][data-fab] { --shell-fab-space: 72px; }
   :root[data-tab-bar] [data-shell-main] { padding-bottom: calc(1.5rem + var(--shell-bottom-bar) + var(--shell-fab-space, 0px)); }
-  /* A module's own floating bar (marked data-floating-bar) is the bar's accessory (D-48, iOS 26 "bottom accessory"):
+  /* A module's own floating bar (marked data-floating-bar) is the bar's accessory (D-50, iOS 26 "bottom accessory"):
      it sits 8px above the bar (--shell-accessory-bottom); the + button goes above it. */
   :root:has([data-floating-bar]) { --shell-fab-lift: 60px; }
 }
@@ -538,7 +538,7 @@ html { background: hsl(var(--background)); }
 :root { --shell-accessory-bottom: calc(36px + env(safe-area-inset-bottom)); }
 @media (max-width: 767px) { :root[data-tab-bar] { --shell-accessory-bottom: calc(8px + var(--shell-bottom-inset)); } }
 
-/* D-48: the phone bar morphs when it changes between the OS tabs and an app's sections (none with reduced motion,
+/* D-50: the phone bar morphs when it changes between the OS tabs and an app's sections (none with reduced motion,
    see the rule at the end of this file). */
 .nav-morph { animation: nav-morph .32s cubic-bezier(.2, .9, .25, 1.15) both; transform-origin: 50% 100%; }
 @keyframes nav-morph {

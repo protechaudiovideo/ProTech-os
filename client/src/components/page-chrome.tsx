@@ -2,7 +2,7 @@
 // actions (PageHeader), and one row of underline section tabs (ModuleTabs), modelled on the Customers pages.
 // The shell owns identity, theme, user and search; a module owns only its tabs and its content.
 //
-//  - ModuleTabs sits at the top of a module, right under the shell header, on desktop. On phones (D-48) it becomes
+//  - ModuleTabs sits at the top of a module, right under the shell header, on desktop. On phones (D-50) it becomes
 //    the floating bar at the bottom of the screen in place of the OS tabs. Rarely used pages (settings, audit logs,
 //    admin) go in a menu at the end of the row (the bar's More) instead of being top-level tabs.
 //  - PageHeader (components/ds/page-header.tsx, re-exported here) is the page's only title: no brand bars, welcome
@@ -116,7 +116,7 @@ export function isTabActive(tab: ModuleTab, location: string) {
 
 const tabClass = (active: boolean) =>
   cn(
-    // D-48: a compact underline row, 13px labels and 14px icons; the current tab is ink with a 2px brand underline.
+    // D-50: a compact underline row, 13px labels and 14px icons; the current tab is ink with a 2px brand underline.
     'relative flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium outline-offset-[-3px] transition-colors',
     'after:pointer-events-none after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full',
     active ? 'text-foreground after:bg-primary' : 'text-muted-foreground hover:text-foreground after:bg-transparent',
@@ -128,7 +128,7 @@ export type TabLinkComponent = ComponentType<{
   role?: string; 'aria-selected'?: boolean; 'aria-label'?: string;
 }>;
 
-/** How many places the phone bar has for an app's sections at most, the More item included (D-48). */
+/** How many places the phone bar has for an app's sections at most, the More item included (D-50). */
 const BAR_SLOTS = 5;
 
 /**
@@ -136,7 +136,7 @@ const BAR_SLOTS = 5;
  * shows as active while one of its pages is open. `bleed` stretches the row edge to edge under the shell header (the
  * shell's main area has p-4 / sm:p-6). `end` sits at the right end (status chips, a page's actions).
  *
- * On phones (D-48) the first ModuleTabs on an app's page becomes the floating bar at the bottom of the screen: its
+ * On phones (D-50) the first ModuleTabs on an app's page becomes the floating bar at the bottom of the screen: its
  * tabs replace the OS tabs there (shell/app-bar.tsx, shell/PhoneNav.tsx), same labels, links and test ids. The bar
  * shows up to five places: when there are more, the first four tabs stay and the rest join the `more` pages behind
  * the bar's More item. Only `end` stays at the top of the page. A second ModuleTabs on a page, and the tabs of an OS
@@ -268,7 +268,7 @@ function MoreMenuContent({ groups, location, TabLink, side, className }: { group
 }
 
 /**
- * An app's sections in the phone bar (D-48): the round Home button, then the app's tabs in the glass pill, the
+ * An app's sections in the phone bar (D-50): the round Home button, then the app's tabs in the glass pill, the
  * current one under the lens, and More (the overflow and the app's rarely used pages) at the end.
  */
 function AppBar({ tabs, more, moreLabel, moreAriaLabel, moreTestId, label, location, TabLink, morph }: {
