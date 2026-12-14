@@ -2,9 +2,8 @@ import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Building2, Laptop, HardHat, Wrench, Car, Users, MapPin, Loader2, CalendarPlus } from "lucide-react";
+import { MapPin, Loader2, CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -143,56 +142,31 @@ export function ClockInForm({ projects, onClockIn, isLoading, headerAction, user
     onClockIn(payload);
   };
 
-  const getGpsStatusDisplay = () => {
+  // The GPS note under Clock in: where this entry will be pinned, or why it will not be.
+  const gpsNote = (() => {
     switch (gpsStatus) {
       case "loading":
         return (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            <span>Getting location...</span>
-          </div>
+          <p className="flex items-center justify-center gap-1.5 text-small text-ink-muted" data-testid="text-gps-status">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            Waiting for GPS location...
+          </p>
         );
       case "success":
-        return (
-          <div className="flex items-start gap-2 text-sm text-green-600 dark:text-green-500 max-w-full">
-            <MapPin className="h-4 w-4 shrink-0 mt-0.5" />
-            {addressLoading ? (
-              <span>Getting address...</span>
-            ) : resolvedAddress ? (
+        return gpsCoords ? (
+          <p className="flex max-w-full flex-wrap items-start justify-center gap-1.5 text-center text-small text-ok" data-testid="text-gps-status">
+            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            {addressLoading ? "Looking up address..." : resolvedAddress ? (
               <span className="break-words" title={resolvedAddress}>{resolvedAddress}</span>
-            ) : (
-              <span>Location captured</span>
-            )}
-          </div>
-        );
+            ) : `${gpsCoords.latitude.toFixed(4)}, ${gpsCoords.longitude.toFixed(4)}`}
+          </p>
+        ) : null;
       case "denied":
-        return (
-          <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-500">
-            <MapPin className="h-4 w-4" />
-            <span>Location access denied</span>
-            <Button 
-              type="button" 
-              variant="ghost" 
-              size="sm"
-              onClick={requestGpsLocation}
-              className="h-6 px-2 text-xs"
-            >
-              Retry
-            </Button>
-          </div>
-        );
       case "error":
         return (
-          <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-500">
-            <MapPin className="h-4 w-4" />
-            <span>{gpsError}</span>
-            <Button 
-              type="button" 
-              variant="ghost" 
-              size="sm"
-              onClick={requestGpsLocation}
-              className="h-6 px-2 text-xs"
-            >
+          <div className="flex flex-wrap items-center justify-center gap-x-2 text-center text-small text-warn" data-testid="text-gps-status">
+            <span>{gpsStatus === "denied" ? "Location access denied" : gpsError}. The entry will be saved without GPS.</span>
+            <Button type="button" variant="ghost" size="sm" onClick={requestGpsLocation} className="min-h-8 text-brand" data-testid="button-gps-retry">
               Retry
             </Button>
           </div>
@@ -200,115 +174,102 @@ export function ClockInForm({ projects, onClockIn, isLoading, headerAction, user
       default:
         return null;
     }
-  };
+  })();
+
+  const visibleOptions = locationOptions.filter(option => !remoteOnly || option.type === "remote");
 
   return (
-    <Card className="border-2" data-testid="card-clock-in">
-      <CardHeader className="p-4 pb-2">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-xl">
-            Clock-In
-          </CardTitle>
-          {headerAction}
-        </div>
-      </CardHeader>
-      <CardContent className="px-4 pb-4">
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-2">
+    <section className="w-full min-w-0" data-testid="card-clock-in">
+      {headerAction}
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
+          <FormField
+            control={form.control}
+            name="locationType"
+            render={({ field }) => (
+              <FormItem className="space-y-2">
+                <FormLabel className="block px-1 text-small font-semibold text-ink-muted">
+                  Where are you working? <span className="text-danger">*</span>
+                </FormLabel>
+                {/* Large choices, two to a row (D-45): the whole tile is the target, thumb-sized. */}
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Location type">
+                  {visibleOptions.map((option) => {
+                    const Icon = option.icon;
+                    const isSelected = field.value === option.type;
+                    return (
+                      <button
+                        key={option.type}
+                        type="button"
+                        onClick={() => {
+                          field.onChange(option.type);
+                          if (option.type !== "on-site" && option.type !== "service-call" && option.type !== "consultation") {
+                            form.setValue("projectId", undefined);
+                          }
+                        }}
+                        className={cn(
+                          "flex min-h-12 min-w-0 items-center gap-2.5 rounded-xl border px-3 text-left text-[15px] font-medium leading-[20px] transition-colors",
+                          "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand",
+                          isSelected
+                            ? "border-brand bg-brand-soft text-brand-ink"
+                            : "border-line bg-surface text-ink shadow-card hover:bg-surface-sunk/60",
+                        )}
+                        data-testid={`button-location-${option.type}`}
+                        aria-pressed={isSelected}
+                      >
+                        <Icon className={cn("h-[18px] w-[18px] shrink-0", isSelected ? "text-brand-ink" : "text-ink-muted")} />
+                        <span className="truncate">{option.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {/* A leave request, not a location: a plain link under the choices. */}
+                {onOpenLeave && (
+                  <button
+                    type="button"
+                    onClick={onOpenLeave}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-[15px] font-medium text-brand focus-visible:outline-2 focus-visible:outline-brand"
+                    data-testid="button-location-leave"
+                  >
+                    <CalendarPlus className="h-4 w-4" />
+                    PTO / Sick
+                  </button>
+                )}
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          {isJobType && (
             <FormField
               control={form.control}
-              name="locationType"
+              name="projectId"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-base font-semibold">
-                    Location Type <span className="text-destructive">*</span>
+                <FormItem className="space-y-2">
+                  <FormLabel className="block px-1 text-small font-semibold text-ink-muted">
+                    Job {requiresProject && <span className="text-danger">*</span>}
                   </FormLabel>
-                  <div className="grid grid-cols-2 gap-2 mt-2">
-                    {locationOptions.filter(option => !remoteOnly || option.type === "remote").map((option) => {
-                      const Icon = option.icon;
-                      const isSelected = field.value === option.type;
-                      return (
-                        <button
-                          key={option.type}
-                          type="button"
-                          onClick={() => {
-                            field.onChange(option.type);
-                            if (option.type !== "on-site" && option.type !== "service-call" && option.type !== "consultation") {
-                              form.setValue("projectId", undefined);
-                            }
-                          }}
-                          className={cn(
-                            "flex min-h-11 items-center justify-center gap-2 px-2 py-1 rounded-md border-2 transition-all text-center",
-                            "hover-elevate active-elevate-2",
-                            isSelected
-                              ? "border-primary bg-primary/5"
-                              : "border-border hover:border-muted-foreground/30"
-                          )}
-                          data-testid={`button-location-${option.type}`}
-                          aria-pressed={isSelected}
-                        >
-                          <Icon className={cn(
-                            "h-4 w-4",
-                            isSelected ? "text-primary" : "text-muted-foreground"
-                          )} />
-                          <span className={cn(
-                            "font-medium text-xs",
-                            isSelected ? "text-primary" : "text-foreground"
-                          )}>
-                            {option.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {/* ProTech OS (D-41): a leave request, not a location, so it is a secondary link below the
-                      location choices rather than a filled tile among them. */}
-                  {onOpenLeave && (
-                    <button
-                      type="button"
-                      onClick={onOpenLeave}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      data-testid="button-location-leave"
-                    >
-                      <CalendarPlus className="h-4 w-4" />
-                      PTO / Sick
-                    </button>
-                  )}
+                  <ProjectSelector
+                    projects={projects}
+                    collapseOnSelect
+                    value={field.value}
+                    selectedProject={newlyCreatedProject?.id === field.value ? newlyCreatedProject : undefined}
+                    onValueChange={(projectId) => {
+                      field.onChange(projectId);
+                      if (projectId !== newlyCreatedProject?.id) setNewlyCreatedProject(undefined);
+                    }}
+                    onAddProject={handleOpenAddProjectDialog}
+                    testIdPrefix="button-project"
+                    searchTestId="input-project-search"
+                    addTestId="button-add-new-project"
+                  />
                   <FormMessage />
                 </FormItem>
               )}
             />
+          )}
 
-            {isJobType && (
-              <FormField
-                control={form.control}
-                name="projectId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-base font-semibold">
-                      Select Project/Job {requiresProject && <span className="text-destructive">*</span>}
-                    </FormLabel>
-                    <ProjectSelector
-                      projects={projects}
-                      collapseOnSelect
-                      value={field.value}
-                      selectedProject={newlyCreatedProject?.id === field.value ? newlyCreatedProject : undefined}
-                      onValueChange={(projectId) => {
-                        field.onChange(projectId);
-                        if (projectId !== newlyCreatedProject?.id) setNewlyCreatedProject(undefined);
-                      }}
-                      onAddProject={handleOpenAddProjectDialog}
-                      testIdPrefix="button-project"
-                      searchTestId="input-project-search"
-                      addTestId="button-add-new-project"
-                    />
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
-
-            <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm font-medium">
+          <div className="space-y-2">
+            <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2.5 px-1 text-[15px] font-medium text-ink">
               <Checkbox
                 checked={showNotes}
                 onCheckedChange={(checked) => {
@@ -325,7 +286,7 @@ export function ClockInForm({ projects, onClockIn, isLoading, headerAction, user
               name="notes"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Notes (optional)</FormLabel>
+                  <FormLabel className="sr-only">Notes (optional)</FormLabel>
                   <FormControl>
                     <Textarea
                       placeholder="Add any notes about this shift..."
@@ -339,43 +300,22 @@ export function ClockInForm({ projects, onClockIn, isLoading, headerAction, user
                 </FormItem>
               )}
             />}
+          </div>
 
+          <div className="space-y-2">
             <Button
               type="submit"
-              className="w-full h-12 text-base font-semibold"
+              size="lg"
+              className="min-h-12 w-full text-[17px]"
               disabled={isLoading || (!remoteOnly && !selectedType) || (requiresProject && !selectedProjectId)}
               data-testid="button-clock-in"
             >
-              {isLoading ? "Clocking In..." : "Clock In"}
+              {isLoading ? "Clocking in..." : "Clock in"}
             </Button>
-            
-            {gpsStatus === "success" && gpsCoords && (
-              <div className="text-center text-xs text-green-600 dark:text-green-500 flex items-start justify-center gap-1 max-w-full flex-wrap">
-                <MapPin className="h-3 w-3 shrink-0 mt-0.5" />
-                {addressLoading ? (
-                  "Looking up address..."
-                ) : resolvedAddress ? (
-                  <span className="break-words text-center" title={resolvedAddress}>
-                    {resolvedAddress}
-                  </span>
-                ) : (
-                  `${gpsCoords.latitude.toFixed(4)}, ${gpsCoords.longitude.toFixed(4)}`
-                )}
-              </div>
-            )}
-            {(gpsStatus === "denied" || gpsStatus === "error") && (
-              <div className="text-center text-xs text-amber-600 dark:text-amber-500">
-                GPS location not available - entry will be saved without coordinates
-              </div>
-            )}
-            {gpsStatus === "loading" && (
-              <div className="text-center text-xs text-muted-foreground">
-                Waiting for GPS location...
-              </div>
-            )}
-          </form>
-        </Form>
-      </CardContent>
+            {gpsNote}
+          </div>
+        </form>
+      </Form>
 
       <Dialog open={addProjectDialogOpen} onOpenChange={setAddProjectDialogOpen}>
         <DialogContent>
@@ -442,6 +382,6 @@ export function ClockInForm({ projects, onClockIn, isLoading, headerAction, user
           </Form>
         </DialogContent>
       </Dialog>
-    </Card>
+    </section>
   );
 }

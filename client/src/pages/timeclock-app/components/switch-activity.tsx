@@ -60,8 +60,8 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
 
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-2" data-testid="switch-activity">
-      <legend className="mb-1 text-sm font-semibold">Switch activity</legend>
-      <p className="text-xs text-muted-foreground">
+      <legend className="px-1 text-small font-semibold text-ink-muted">Switch activity</legend>
+      <p className="px-1 text-small text-ink-muted">
         Ends this entry and starts the next automatically.
         {activeShift.breakStartTime && " Switching also ends your break."}
       </p>
@@ -78,19 +78,20 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
               aria-pressed={target ? target === type : current}
               data-testid={`button-switch-${type}`}
               className={cn(
-                "flex min-w-0 min-h-11 items-center justify-center gap-2 rounded-md border-2 px-2 py-1 text-xs font-medium transition-colors disabled:opacity-50",
-                (target ? target === type : current) ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50",
+                "flex min-h-11 min-w-0 items-center gap-2.5 rounded-xl border px-3 text-left text-[15px] font-medium leading-[20px] transition-colors disabled:opacity-50",
+                "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand",
+                (target ? target === type : current) ? "border-brand bg-brand-soft text-brand-ink" : "border-line bg-surface text-ink shadow-card hover:bg-surface-sunk/60",
               )}
             >
-              <Icon className="h-4 w-4 shrink-0" />
-              {label}
+              <Icon className="h-[18px] w-[18px] shrink-0" />
+              <span className="truncate">{label}</span>
             </button>
           );
         })}
       </div>
       {requiresProject && (
         <div className="space-y-2" data-testid="switch-project-picker">
-          <p className="text-sm font-medium">Select project/job</p>
+          <p className="px-1 text-small font-semibold text-ink-muted">Job</p>
           <ProjectSelector
             projects={projects}
             value={projectId}
@@ -103,13 +104,14 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
             <Button
               type="button"
               variant="outline"
+              className="min-h-11"
               disabled={disabled}
               onClick={() => { setTarget(undefined); setProjectId(""); }}
               data-testid="button-cancel-switch"
             >Cancel</Button>
             <Button
               type="button"
-              className="min-w-0 flex-1 px-2"
+              className="min-h-11 min-w-0 flex-1 px-2"
               disabled={disabled || !selectedProject || sameActivity}
               data-testid="button-confirm-switch"
               onClick={() => onSwitch({
@@ -122,10 +124,10 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
               {switching ? "Switching..." : `Switch to ${getLocationLabel(target!)}`}
             </Button>
           </div>
-          {sameActivity && <p className="text-xs text-muted-foreground">You’re already working on this project.</p>}
+          {sameActivity && <p className="px-1 text-small text-ink-muted">You’re already working on this project.</p>}
         </div>
       )}
-      {switching && <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />Switching activity…</p>}
+      {switching && <p role="status" className="flex items-center gap-2 px-1 text-small text-ink-muted"><Loader2 className="h-3 w-3 animate-spin" />Switching activity…</p>}
     </fieldset>
   );
 }

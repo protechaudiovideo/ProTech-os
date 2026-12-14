@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { ApprovalBadge } from "@/pages/timeclock-app/components/approval-badge";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -126,7 +127,7 @@ export function PtoDialog({ userId, canRequestLeave = false, open, onOpenChange 
                   <div key={request.id} className="rounded-md border p-3 space-y-2" data-testid={`pto-request-${request.id}`}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="text-sm"><p className="font-medium">{leaveLabel(request.leaveType)} · {ptoDate(request.date)}</p><p>{ptoDays(request.minutes, 5)} days</p></div>
-                      <Badge variant={request.status === "approved" ? "default" : "secondary"} className="capitalize">{request.status}</Badge>
+                      <ApprovalBadge status={request.status} />
                     </div>
                     {request.notes && <p className="break-words text-xs text-muted-foreground">{request.notes}</p>}
                     {request.reviewNote && <p className="break-words text-xs">Review: {request.reviewNote}</p>}

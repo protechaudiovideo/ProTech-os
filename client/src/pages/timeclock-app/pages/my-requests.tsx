@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
+import { ApprovalBadge } from "@/pages/timeclock-app/components/approval-badge";
+import { PageHeader } from "@/components/page-chrome";
 import { Clock, ArrowLeft, LogIn, LogOut, Loader2, CheckCircle, XCircle, AlertCircle } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -33,31 +35,7 @@ function formatRelativeTime(date: Date | string) {
 }
 
 function getStatusBadge(status: string) {
-  switch (status) {
-    case "pending":
-      return (
-        <Badge variant="outline" className="gap-1">
-          <AlertCircle className="h-3 w-3" />
-          Pending
-        </Badge>
-      );
-    case "approved":
-      return (
-        <Badge variant="default" className="gap-1 bg-green-600">
-          <CheckCircle className="h-3 w-3" />
-          Approved
-        </Badge>
-      );
-    case "rejected":
-      return (
-        <Badge variant="destructive" className="gap-1">
-          <XCircle className="h-3 w-3" />
-          Rejected
-        </Badge>
-      );
-    default:
-      return <Badge variant="outline">{status}</Badge>;
-  }
+  return <ApprovalBadge status={status} />;
 }
 
 export default function MyRequests() {
@@ -103,12 +81,7 @@ export default function MyRequests() {
             <ArrowLeft className="h-5 w-5" />
           </Button>
         </Link>
-        <div>
-          <h1 className="font-heading text-2xl font-semibold tracking-tight">My Requests</h1>
-          <p className="text-muted-foreground mt-1">
-            View your pending time change requests
-          </p>
-        </div>
+        <PageHeader className="mb-0 min-w-0" title="My requests" description="Your time changes waiting for approval" />
       </div>
 
       {totalRequests === 0 ? (
