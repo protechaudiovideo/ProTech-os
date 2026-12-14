@@ -308,8 +308,10 @@ export default function AdminSettings() {
                   const definitions = FEATURE_DEFINITIONS.filter((definition) => {
                     const normalized = String(definition.category).toLowerCase().replace(/[\s/-]+/g, "_");
                     const id = String(definition.id);
+                    // D-51: D-Tools is no longer used, so its switches are not shown (their stored values stay).
+                    if (id === "dtools" || id === "dtools_auto_import") return false;
                     if (category === "connections") return normalized.includes("connection") || normalized.includes("outside") || normalized.includes("integration")
-                      || ["external_app_links", "inventory_webhook", "package_sync", "calendar_sync", "dtools", "dtools_auto_import"].includes(id);
+                      || ["external_app_links", "inventory_webhook", "package_sync", "calendar_sync"].includes(id);
                     if (category === "ai_automation") return normalized.includes("ai") || normalized.includes("automation")
                       || ["ai_scope_formatting", "ai_checklist", "manual_matching", "ai_manual_matching"].includes(id);
                     return normalized.includes("doc") || normalized.includes("report")

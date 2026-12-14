@@ -14,12 +14,6 @@ import { companyCamUrlField } from "@shared/projects/company-cam";
 import { wifiTextField, wifiChangeRequestedField } from "@shared/projects/project-wifi";
 import { formatDToolsScope } from "@shared/projects/dtools-scope-format";
 import {
-  DTOOLS_NOT_LINKED_CODE,
-  DTOOLS_NOT_LINKED_MESSAGE,
-  DTOOLS_SCOPE_LOCKED_CODE,
-  DTOOLS_SCOPE_LOCKED_MESSAGE,
-} from "@shared/projects/dtools-scope-rules";
-import {
   applyPickupRules,
   INVALID_PICKUP_LOCATION_CODE,
   LOCKER_PICKUP,
@@ -48,9 +42,10 @@ import {
 } from "@shared/schema/projects";
 import { z } from "zod";
 import { EQUIPMENT_STATUSES, HUMAN_REQUIRED_CODE, marksStagedOrInstalled, normalizeEquipmentStatus } from "@shared/projects/equipment-status";
-import { fetchDToolsChangeOrders, fetchDToolsProjects, fetchDToolsProjectDetail, isDToolsConfigured, fetchDToolsProductLibrary, type DToolsProductEntry } from "./dtools";
-import { ensureDToolsImportSchema, getDToolsImportStatus, runDToolsImport, setDToolsImportEnabled } from "./dtools-import";
-import { latestDToolsDiff, mergeDToolsIntoProject, reconcileDToolsDiff } from "./dtools-merge";
+import { isDToolsConfigured, fetchDToolsProductLibrary, type DToolsProductEntry } from "./dtools";
+import { ensureDToolsImportSchema, getDToolsImportStatus } from "./dtools-import";
+import { latestDToolsDiff } from "./dtools-merge";
+import { dtoolsRemoved } from "../lib/dtools-removed";
 import { db } from "./db";
 import { sql } from "drizzle-orm";
 import { getDToolsSchedulerContract, isDToolsSchedulerEnabled, isDToolsSchedulerRunning } from "./dtools-scheduler";
@@ -503,66 +498,8 @@ export async function registerRoutes(
 
   // Re-reads the scope from D-Tools for a linked project and writes only the
   // scope_of_work column. An empty D-Tools scope never overwrites the stored one.
-  app.post("/api/projects/:id/refresh-scope-from-dtools", isAuthenticated, requireRole(["Admin", "Manager"]), requireFeature("dtools"), async (req, res) => {
-    try {
-      const project = await storage.getProject(req.params.id);
-      if (!project) {
-        return res.status(404).json({ message: "Project not found" });
-      }
-      if (!project.dtoolsProjectId) {
-        return res.status(400).json({ message: DTOOLS_NOT_LINKED_MESSAGE, code: DTOOLS_NOT_LINKED_CODE });
-      }
-      if (!isDToolsConfigured()) {
-        return res.status(503).json({ message: "D-Tools is not configured" });
-      }
-      let detail;
-      try {
-        detail = await fetchDToolsProjectDetail(project.dtoolsProjectId);
-      } catch (error: any) {
-        console.error(`D-Tools scope refresh failed for project ${project.id}:`, error?.message || "unknown error");
-        return res.status(502).json({ message: "Could not get this project from D-Tools. Try again later." });
-      }
-      if (!detail) {
-        return res.status(404).json({ message: "This project was not found in D-Tools" });
-      }
-      const oldScope = project.scopeOfWork ?? "";
-      const newScope = formatDToolsScope(detail.scopeOfWork);
-      if (!newScope) {
-        return res.json({
-          projectId: project.id,
-          changed: false,
-          oldLength: oldScope.length,
-          newLength: oldScope.length,
-          message: "D-Tools has no scope of work for this project. The stored scope was left unchanged.",
-        });
-      }
-      const changed = newScope !== oldScope;
-      if (changed) {
-        await storage.setProjectScopeOfWork(project.id, newScope);
-      }
-      const actor = (req as any).user;
-      try {
-        await authStorage.createAuditLog({
-          actorId: actor?.id || actor?.claims?.sub || "unknown",
-          actorName: `${actor?.firstName || ""} ${actor?.lastName || ""}`.trim() || actor?.email || "Unknown user",
-          action: "scope_refresh_dtools",
-          details: `Project '${project.name}' (${project.id}): scope ${changed ? "refreshed" : "already matched"} from D-Tools (${oldScope.length} -> ${newScope.length} characters)`,
-        });
-      } catch (error: any) {
-        console.error("Could not record scope refresh audit entry:", error?.message || "unknown error");
-      }
-      res.json({
-        projectId: project.id,
-        changed,
-        oldLength: oldScope.length,
-        newLength: newScope.length,
-        message: changed ? "Scope of work refreshed from D-Tools." : "Scope of work already matches D-Tools.",
-      });
-    } catch (error) {
-      console.error("Error refreshing scope from D-Tools:", error);
-      res.status(500).json({ message: "Could not refresh the scope from D-Tools" });
-    }
-  });
+  // D-51: D-Tools is no longer used; this only started D-Tools work, so it answers 410 Gone.
+  app.post("/api/projects/:id/refresh-scope-from-dtools", isAuthenticated, requireRole(["Admin", "Manager"]), dtoolsRemoved);
 
   // ============= TECHNICIAN CHECKLIST =============
   app.get("/api/projects/:id/technician-checklist", isAuthenticated, async (req, res) => {
@@ -823,19 +760,10 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Invalid project data", errors: parsed.error.flatten() });
       }
 
-      // D-Tools-linked projects take their scope only from D-Tools (import or
-      // "Refresh scope from D-Tools"). Re-sending the stored value is allowed.
+      // D-51: the scope of work is edited here for every project, including ones imported from D-Tools (D-Tools is
+      // no longer read, so it can no longer be refreshed from there).
       const updates = { ...parsed.data };
-      if (updates.scopeOfWork !== undefined) {
-        const existing = await storage.getProject(req.params.id);
-        if (existing?.dtoolsProjectId) {
-          if ((updates.scopeOfWork ?? "").trim() !== (existing.scopeOfWork ?? "").trim()) {
-            return res.status(400).json({ message: DTOOLS_SCOPE_LOCKED_MESSAGE, code: DTOOLS_SCOPE_LOCKED_CODE });
-          }
-          delete updates.scopeOfWork;
-        }
-      }
-      
+
       const project = await storage.updateProject(req.params.id, updates);
       if (!project) {
         return res.status(404).json({ message: "Project not found" });
@@ -2252,99 +2180,20 @@ Respond with ONLY a JSON object: {"name": "Brand Model", "dtoolsIndex": <number 
     }
   });
 
-  app.patch("/api/admin/dtools/import/settings", isAuthenticated, requireAdmin, async (req, res) => {
-    const parsed = z.object({ enabled: z.boolean() }).safeParse(req.body);
-    if (!parsed.success) {
-      return res.status(400).json({ message: "enabled must be a boolean" });
-    }
-    try {
-      const before = await getFeatureSettings();
-      const status = await setDToolsImportEnabled(parsed.data.enabled);
-      await auditFeatureToggle(
-        req,
-        "dtools_auto_import",
-        before.requestedFeatures.dtools_auto_import,
-        parsed.data.enabled,
-      );
-      res.json({
-        ...status,
-        running: isDToolsSchedulerRunning(),
-        scheduler: getDToolsSchedulerContract(),
-      });
-    } catch (error: any) {
-      console.error("Error updating D-Tools automatic import setting:", error?.message || error);
-      res.status(500).json({ message: "Failed to update D-Tools automatic import setting" });
-    }
-  });
+  // D-51: D-Tools is no longer used; this only started D-Tools work, so it answers 410 Gone.
+  app.patch("/api/admin/dtools/import/settings", isAuthenticated, requireAdmin, dtoolsRemoved);
 
-  app.post("/api/admin/dtools/import/run", isAuthenticated, requireAdmin, requireFeature("dtools"), async (req, res) => {
-    try {
-      if (!isDToolsConfigured()) return res.status(400).json({ message: "D-Tools API key is not configured" });
-      const result = await runDToolsImport({
-        trigger: "automatic",
-        force: true,
-        createdById: (req as any).user?.claims?.sub || null,
-      });
-      res.json(result);
-    } catch (error) {
-      console.error("D-Tools sync now failed:", error);
-      res.status(500).json({ message: "Failed to run D-Tools sync" });
-    }
-  });
+  // D-51: D-Tools is no longer used; this only started D-Tools work, so it answers 410 Gone.
+  app.post("/api/admin/dtools/import/run", isAuthenticated, requireAdmin, dtoolsRemoved);
 
-  app.get("/api/dtools/projects", isAuthenticated, requireAdmin, requireFeature("dtools"), async (_req, res) => {
-    try {
-      if (!isDToolsConfigured()) {
-        return res.status(400).json({ message: "D-Tools API key is not configured" });
-      }
-      const dtoolsProjects = await fetchDToolsProjects();
-
-      const allProjects = await storage.getProjects();
-      const linkedDToolsIds = new Set(
-        allProjects
-          .filter((p) => p.dtoolsProjectId)
-          .map((p) => p.dtoolsProjectId)
-      );
-
-      const enriched = dtoolsProjects.map((dp) => ({
-        ...dp,
-        alreadyImported: linkedDToolsIds.has(dp.id),
-        localProjectId: allProjects.find((p) => p.dtoolsProjectId === dp.id)?.id || null,
-      }));
-
-      res.json(enriched);
-    } catch (error: any) {
-      console.error("Error fetching D-Tools projects:", error);
-      res.status(500).json({ message: error.message || "Failed to fetch D-Tools projects" });
-    }
-  });
+  // D-51: D-Tools is no longer used; this only started D-Tools work, so it answers 410 Gone.
+  app.get("/api/dtools/projects", isAuthenticated, requireAdmin, dtoolsRemoved);
 
   // ---------- SPN-050..053: merge from D-Tools and the difference report ----------
 
   // Re-reads the job's D-Tools project and merges its lines into this list (never a second copy).
-  app.post("/api/projects/:id/dtools-merge", isAuthenticated, requireRole(["Admin", "Manager"]), requireFeature("dtools"), async (req, res) => {
-    try {
-      if (!isDToolsConfigured()) return res.status(400).json({ message: "D-Tools API key is not configured" });
-      const project = await storage.getProject(req.params.id);
-      if (!project) return res.status(404).json({ message: "Project not found" });
-      let dtoolsId = project.dtoolsProjectId;
-      if (!dtoolsId && project.coreProjectId) {
-        const job = await db.execute(sql`SELECT dtools_id FROM core.projects WHERE id = ${project.coreProjectId}`);
-        dtoolsId = ((job.rows[0] as { dtools_id?: string | null } | undefined)?.dtools_id) ?? null;
-      }
-      if (!dtoolsId) return res.status(400).json({ message: "This project is not linked to a D-Tools project. Link it to its job first." });
-      const detail = await fetchDToolsProjectDetail(dtoolsId);
-      if (!detail) return res.status(404).json({ message: "D-Tools did not return that project" });
-      let changeOrders: Awaited<ReturnType<typeof fetchDToolsChangeOrders>> = [];
-      try { changeOrders = await fetchDToolsChangeOrders(dtoolsId); } catch { /* merge without change orders, as the import does */ }
-      const user = (req as any).user;
-      const report = await db.transaction((tx) => mergeDToolsIntoProject(tx, project, detail, detail, changeOrders, user?.id ?? null));
-      res.json(report);
-    } catch (error: any) {
-      console.error("Error merging from D-Tools:", error?.message ?? error);
-      res.status(500).json({ message: "Failed to merge from D-Tools" });
-    }
-  });
+  // D-51: D-Tools is no longer used; this only started D-Tools work, so it answers 410 Gone.
+  app.post("/api/projects/:id/dtools-merge", isAuthenticated, requireRole(["Admin", "Manager"]), dtoolsRemoved);
 
   app.get("/api/projects/:id/dtools-diff", isAuthenticated, async (req, res) => {
     const project = await storage.getProject(req.params.id);
@@ -2354,64 +2203,11 @@ Respond with ONLY a JSON object: {"name": "Brand Model", "dtoolsIndex": <number 
   });
 
   // Only a person, in the app, marks the differences reconciled (purchasing will require it).
-  app.post("/api/projects/:id/dtools-diff/reconcile", isAuthenticated, requireRole(["Admin", "Manager"]), async (req, res) => {
-    if ((req as any).principal?.via !== "session") {
-      return res.status(403).json({ message: "Only a person can mark the equipment list reconciled.", code: HUMAN_REQUIRED_CODE });
-    }
-    const user = (req as any).user;
-    const report = await reconcileDToolsDiff(req.params.id, { id: user.id, name: [user.firstName, user.lastName].filter(Boolean).join(" ") });
-    if (!report) return res.status(404).json({ message: "There is no D-Tools difference report for this project yet." });
-    await authStorage.createAuditLog({ actorId: user.id, actorName: [user.firstName, user.lastName].filter(Boolean).join(" "), action: "dtools_reconciled", details: `Project ${req.params.id}, report ${report.id}` });
-    res.json(report);
-  });
+  // D-51: D-Tools is no longer used; this only started D-Tools work, so it answers 410 Gone.
+  app.post("/api/projects/:id/dtools-diff/reconcile", isAuthenticated, requireRole(["Admin", "Manager"]), dtoolsRemoved);
 
-  app.post("/api/dtools/import", isAuthenticated, requireAdmin, requireFeature("dtools"), async (req, res) => {
-    try {
-      const importSchema = z.object({
-        dtoolsProjectIds: z.array(z.string()).min(1),
-      });
-
-      const parsed = importSchema.safeParse(req.body);
-      if (!parsed.success) {
-        return res.status(400).json({ message: "Invalid request", errors: parsed.error.flatten() });
-      }
-
-      const user = (req as any).user;
-      if (!isDToolsConfigured()) {
-        const failedResult = await runDToolsImport({
-          trigger: "manual",
-          dtoolsProjectIds: parsed.data.dtoolsProjectIds,
-          createdById: user?.claims?.sub || null,
-        });
-        return res.status(400).json({
-          message: "D-Tools API key is not configured",
-          runId: failedResult.runId,
-        });
-      }
-      const result = await runDToolsImport({
-        trigger: "manual",
-        dtoolsProjectIds: parsed.data.dtoolsProjectIds,
-        createdById: user?.claims?.sub || null,
-      });
-
-      if (result.candidates === 0 && result.imported.length === 0 && result.errors.length === 0 && !result.merged?.length) {
-        return res.status(400).json({ message: "All selected projects have already been imported" });
-      }
-
-      res.status(result.status === "failed" && result.imported.length === 0 && !result.merged?.length ? 500 : 201).json({
-        imported: result.imported,
-        count: result.count,
-        merged: result.merged,
-        errors: result.errors.length > 0 ? result.errors : undefined,
-        message: result.errors.length > 0 ? "One or more D-Tools projects could not be imported" : undefined,
-        runId: result.runId,
-        status: result.status,
-      });
-    } catch (error: any) {
-      console.error("Error importing D-Tools projects:", error);
-      res.status(500).json({ message: error.message || "Failed to import D-Tools projects" });
-    }
-  });
+  // D-51: D-Tools is no longer used; this only started D-Tools work, so it answers 410 Gone.
+  app.post("/api/dtools/import", isAuthenticated, requireAdmin, dtoolsRemoved);
 
   return httpServer;
 }

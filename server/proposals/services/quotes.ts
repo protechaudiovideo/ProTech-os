@@ -159,7 +159,7 @@ export async function writeQuote(env: WriteEnv, q: Quote, totals: QuoteTotals): 
   if (written.changes === 0) throw conflict(IMPORTED_READ_ONLY, 'quote_imported');
 }
 
-export const IMPORTED_READ_ONLY = 'This proposal was imported from D-Tools and is kept as read-only history. Use Revise to make a new ProTech OS version.';
+export const IMPORTED_READ_ONLY = 'This proposal was imported and is kept as read-only history. Use Revise to make a new ProTech OS version.';
 
 /** Creates a new Open quote record on an open opportunity. Moves New/Discovery opportunities to Estimating. */
 export async function createQuoteRecord(

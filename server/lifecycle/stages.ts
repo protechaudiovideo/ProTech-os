@@ -71,18 +71,17 @@ function auto(key: StageKey, f: Facts): { done: boolean; detail?: string; blocke
     case 'proposal':
       if (summary.links.proposals.length) return { done: true, detail: 'Proposal linked' };
       if (summary.proposalDrafts) return { done: true, detail: 'Proposal in progress in ProTech OS' };
-      if (job.dtoolsId) return { done: true, detail: 'D-Tools project' };
+      if (job.dtoolsId) return { done: true, detail: 'Imported project' };
       return { done: false, blockers: ['No proposal linked to this job.'] };
     case 'accepted':
       if (summary.links.proposals.length) return { done: true, detail: 'Proposal accepted (project in Proposals)' };
-      if (pastSales) return { done: true, detail: `D-Tools stage: ${[job.dtoolsStageGroup, job.dtoolsStage].filter(Boolean).join(' · ') || job.status}` };
+      if (pastSales) return { done: true, detail: `Stage: ${[job.dtoolsStageGroup, job.dtoolsStage].filter(Boolean).join(' · ') || job.status}` };
       return null;
     case 'deposit_cleared': return f.depositCleared ? { done: true, detail: 'Deposit marked cleared in Purchasing' } : null;
     case 'reconciled':
-      if (summary.equipment.reconciled === true) return { done: true, detail: 'Equipment list matches D-Tools' };
-      if (summary.equipment.reconciled === false) return { done: false, blockers: [`${summary.equipment.needsReview} D-Tools difference(s) to review in Projects.`] };
+      // D-51: nothing is compared with D-Tools any more; the job's materials list in ProTech OS is the list.
       if (!readiness.hasMaterialsList) return { done: false, blockers: ['No materials list is linked to this job.'] };
-      return { done: false, blockers: ['The materials list has not been compared with D-Tools yet.'] };
+      return { done: true, detail: summary.equipment.reconciled === true ? 'Equipment list reconciled' : 'Equipment list in Projects' };
     case 'ordered': {
       if (!readiness.hasMaterialsList || !readiness.lines.length) return { done: false, blockers: ['No equipment lines yet.'] };
       const notOrdered = readiness.lines.filter((l) => l.short > 0);

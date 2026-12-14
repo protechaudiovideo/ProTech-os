@@ -40,7 +40,7 @@ async function setUpJob(db: Db, e: QuoteAcceptedEvent, firingId: string): Promis
   const quote = await getQuote(ctx.db, tenantId, e.quoteId);
   if (!quote) return { status: 'skipped', summary: 'The proposal no longer exists.' };
   // Imported D-Tools history never runs the acceptance automation (D-43).
-  if (quote.importedFrom === 'dtools') return { status: 'skipped', summary: `${quote.number} was imported from D-Tools: nothing to set up.` };
+  if (quote.importedFrom === 'dtools') return { status: 'skipped', summary: `${quote.number} was imported: nothing to set up.` };
   if (quote.status !== 'accepted') return { status: 'skipped', summary: `${quote.number} is not Accepted any more.` };
   const done: string[] = [];
 

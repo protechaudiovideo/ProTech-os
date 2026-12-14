@@ -13,7 +13,7 @@ const like = (q: string) => `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
 
 registerTool({
   name: 'crm_search_customers', module: 'crm', access: 'read',
-  description: 'Find customers by name, email, phone, address or D-Tools number. Returns up to 20.',
+  description: 'Find customers by name, email, phone, address or customer number. Returns up to 20.',
   input: { query: z.string().min(2).max(100) },
   async handler({ query }, { db }) {
     return db
