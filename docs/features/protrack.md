@@ -18,8 +18,8 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 | `/` or `/landing` (logged out) | `client/src/pages/landing.tsx` | Login form (email, password). Link to register. |
 | `/register` (logged out) | `client/src/pages/register.tsx` | Sign-up form: first name, email, password, confirm password. |
 | `/` (logged in) | `client/src/pages/home.tsx` | Main dashboard. Sticky header: ProTrack logo, theme toggle, **Add Package**, sync button with "last email sync" time under it, user menu (Settings, Audit Logs for admins, Log out). Stats cards. Status tabs with counts: All (deployed), Pending, In Transit, Out for Delivery, Delivered, Exception, Processed, Canceled. Search box, carrier filter, label filter, grid/list toggle (desktop), select mode, CSV export. Package cards (grid) or rows (list). Bulk action bar. Dialogs: add package, process location, delete confirms. Package detail sheet. |
-| (sheet on `/`) | `client/src/components/package-detail.tsx` | Package detail: name, tracking number (copy, carrier link), carrier, status, progress tracker, estimated/actual delivery, P.O., delivery location, notes, labels, photos and camera, storage location and "Processed by", tracking history (toggle), delivery map (removed, cut list A4), Cancel Order / Restore, mark picked up, process, delete. Full screen on phone. |
-| `/photos` | `client/src/pages/unassigned-photos.tsx` | Photo gallery. Tabs: All (unassigned + photos already on packages) and Unlinked. Take/upload photos, assign to a package, delete, select many and bulk delete. |
+| (sheet on `/`) | `client/src/components/package-detail.tsx` | (ProTech OS, D-45: the package's own screen, see TRK-024.) Package detail: name, tracking number (copy, carrier link), carrier, status, progress tracker, estimated/actual delivery, P.O., delivery location, notes, labels, photos and camera, storage location and "Processed by", tracking history (toggle), delivery map (removed, cut list A4), Cancel Order / Restore, mark picked up, process, delete. Full screen on phone. |
+| `/photos` | `client/src/pages/unassigned-photos.tsx` | Photo gallery (ProTech OS, D-45: "Received photos", see TRK-047). Tabs: All (unassigned + photos already on packages) and Unlinked. Take/upload photos, assign to a package, delete, select many and bulk delete. |
 | `/settings` | `client/src/pages/settings.tsx` | Admins: Email Integration (Gmail), Amazon Orders (info card; removed, cut list A4), Notifications (Slack toggles), Package Processing (photo requirement), User Management, MCP Integration. Everyone: Labels (list + manager). |
 | `/audit-logs` | `client/src/pages/audit-logs.tsx` | Admin only (others see a "not allowed" message). Activity log grouped by day (Today, Yesterday, date), filters: action group, user, start/end date, search; refresh button. |
 | any other path | `client/src/pages/not-found.tsx` | 404 page. |
@@ -126,6 +126,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-010 Status tabs and counts
 - **What:** Tabs All (= "Deployed": everything except processed and canceled), Pending, In Transit, Out for Delivery, Delivered, Exception, Processed, Canceled. Counts come from the server: deployed / processed / canceled.
+- **Status:** Changed (D-45 redesign): Active / Processed / Returns sit under the page title (a segmented switch, both sizes) instead of the status tabs and the phone pill; the Active count is the server's deployed count. The other statuses (out for delivery, in transit, waiting for tracking, delivered, exception, canceled) are in Filter; Canceled is only there.
 - **Why:** replit.md "Canceled Packages"; Processed is the "filed" end state.
 - **Where:** `client/src/pages/home.tsx:430-445`, tabs around `:997-1060`; `server/routes.ts:369` (`GET /api/packages/counts`), `server/storage.ts:289-315`.
 - **Proof:** same-data comparison of the three counts; browser test of each tab's filter.
@@ -138,42 +139,49 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-012 Search and filters
 - **What:** Search matches tracking number, name, carrier or P.O. (300 ms debounce for the processed query). Filters by carrier and by one label. Changing a filter resets the page and selection.
+- **Status:** Changed (D-45 redesign): Search sits under the switch; carrier, label and (on Active) status are chips in a Filter sheet (a dialog on desktop), with a "Showing … · Clear" line while any is on. A search or filter with no result says so and offers Clear filter.
 - **Why:** Inferred: find a box by client name (P.O. holds the client name per Notion naming SOP).
 - **Where:** `client/src/pages/home.tsx:160-169`, `:425-460`, `client/src/components/package-filters.tsx`.
 - **Proof:** browser test: searching a P.O. value finds the package.
 
 #### TRK-013 Deployed sort order
 - **What:** Deployed packages are sorted Picked up, Delivered, Out for delivery, In transit, Pending (others last).
+- **Status:** Changed (D-45 redesign): Active packages are grouped, in this order: Needs a look (exception), Delivered (picked up first), Out for delivery, Arriving (in transit), Waiting for tracking (pending, unknown); inside a group the soonest arrival first. Problems moved from last to first.
 - **Why:** Inferred: what is physically here comes first.
 - **Where:** `client/src/pages/home.tsx:426-460`.
 - **Proof:** browser test with one package per status.
 
 #### TRK-014 Stats cards
 - **What:** Five cards: Total Packages (deployed), Pending, In Transit, Out for Delivery, Delivered. On phones a tap on a card sets the status filter.
+- **Status:** Changed (D-45 redesign): Three headline numbers under the title, each a filter (tap again to clear): Arriving today (out for delivery, or due today and not here), In transit, Problems (exceptions, red when any). The total is the Active count on the switch.
 - **Why:** design_guidelines.md "Dashboard Stats".
 - **Where:** `client/src/pages/home.tsx:617-631` (counts), `:736` (render), `client/src/components/stats-cards.tsx`.
 - **Proof:** same-data comparison of the numbers.
 
 #### TRK-015 Grid or list view
 - **What:** Desktop users switch between cards and compact rows; the choice is saved in the browser (`protrack-view-mode`). Phones always use cards. ProTech OS: the compact list is the default on desktop (D-41).
+- **Status:** Changed (D-45 redesign): The card grid and the grid/list toggle are gone (and `protrack-view-choice` with them): one row design. A row is the package's name over carrier · P.O. · tracking number (labels as a small neutral chip on wider screens), one status badge with the app-wide colours, and a chevron; the whole row opens the package. Desktop rows add ship-to, expected/delivered day and photo count columns, and an inline Process button on delivered packages.
 - **Why:** replit.md "Package List Views".
 - **Where:** `client/src/pages/home.tsx:124-158`, `client/src/components/package-card.tsx`, `client/src/components/package-list-row.tsx`.
 - **Proof:** browser test at desktop and phone widths.
 
 #### TRK-016 Sync button: email scan, then carrier refresh
 - **What:** One button runs the email scan and then refreshes all active packages from carriers, one after the other. A small "last email sync" time (Eastern) shows the last completed scan.
+- **Status:** Changed (D-45 redesign): "Check now" sits in the page's context line ("From emails · checked Dec 14, 3:05 PM"), on phones and desktop alike.
 - **Why:** Code comment "sequential to avoid duplicate notifications"; scan first "to get P.O. numbers".
 - **Where:** `client/src/pages/home.tsx:182-213`, `:282-305`.
 - **Proof:** browser test with fake Gmail/carriers: both calls run in order; timestamp updates.
 
 #### TRK-017 Select mode and bulk actions
 - **What:** Select packages (or select all in view), then bulk Delete (confirm), Process (location dialog), or Restore (unarchive).
+- **Status:** Changed (D-45 redesign): "Select" in the page header turns the rows into checkboxes (Select all / Done in the header) with an action bar docked above the tab bar: Process, Add label (new: adds one label to every selected package, without the one-package rename of TRK-032), Delete (a confirm that says photos and history go too), Cancel; on Processed, Mark active instead of Process. Long-press is gone.
 - **Why:** replit.md "Bulk Operations".
 - **Where:** `client/src/pages/home.tsx:488-555`, bulk bar `:762-1095`.
 - **Proof:** browser test of each bulk action.
 
 #### TRK-018 CSV export
 - **What:** Exports the current view as `packages-YYYY-MM-DD.csv` with Tracking Number, Carrier, Name, Status, Estimated Delivery. On the Processed tab it fetches every page first.
+- **Status:** Changed (D-45 redesign): Export CSV is in the ProTrack menu ("…"), on phones too.
 - **Why:** Inferred: share or archive lists outside the app.
 - **Where:** `client/src/pages/home.tsx:558-612`.
 - **Proof:** browser test: file has header and one row per package.
@@ -192,12 +200,14 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-021 Empty and loading states
 - **What:** Skeleton cards while loading; empty-state illustration when there are no packages.
+- **Status:** Changed (D-45 redesign): Design-system empty states (no packages yet with Add package; filtered to nothing with Clear filter; nothing processed yet) and skeleton rows.
 - **Why:** design_guidelines.md "Empty State", "Skeleton Loading".
 - **Where:** `client/src/pages/home.tsx:1108-1118`, `client/src/components/empty-state.tsx`, `client/src/components/skeleton-card.tsx`.
 - **Proof:** screenshot comparison.
 
 #### TRK-022 Phone bottom bar and card gestures
 - **What:** On phones a floating bottom bar shows **Deployed** and **Processed** tab buttons and a blue camera button that slides out **Take Photo** (opens `/photos?mode=camera`) and **Photos** (`/photos`). While the detail sheet or select mode is open the bar switches to **Deployed / Process / Delete** actions (plus Cancel in select mode). Long-pressing a card (750 ms) starts select mode. Desktop cards show **Process** (or **Deployed** on processed cards) and a delete icon. Amazon cards show a status phrase ("Order placed", "On the way", ...) instead of a carrier location; other cards show the carrier location or "Awaiting scan".
+- **Status:** Changed (D-45 redesign): The floating Active/Processed/camera pill is retired. Phones: the shell's + button is **Take photo** (camera at once, the photo goes to Received photos, which opens on Unlinked); Add package is in the header; Processed is on the switch; the open package's Process / Delete moved into the package. Received photos to link show as a row above the list. Long-press select is gone (Select in the header). Amazon's status phrases show in the package ("Amazon says").
 - **Why:** design_guidelines.md "Mobile-First Considerations"; inferred: receiving happens on a phone.
 - **Where:** `client/src/pages/home.tsx:1380-1572`, `client/src/components/package-card.tsx` (`handleTouchStart`, `getAmazonLocationFromStatus`).
 - **Proof:** browser test at phone width: long-press selects, bottom-bar actions work.
@@ -206,6 +216,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-023 Add a package by hand
 - **What:** Form with tracking number (at least 5 characters), carrier (FedEx default, UPS, USPS, Amazon, Other), package name (required), P.O. (required) and one optional label. Duplicate tracking numbers are refused. The app fetches carrier data at once; if none, it adds a "Package tracking started" event. Sends the new-package Slack message (source "Manual Entry") and logs `create`.
+- **Status:** Changed (D-45 redesign): A bottom sheet on phones (a dialog on desktop) with labels above 44px fields, native carrier and label pickers, and errors that say how to fix them.
 - **Why:** Training SOP: "search for the actual tracking number before Add Package. If new, use tracking number, verified carrier, a useful package name" (Notion "01 · Projects app setup…", https://app.notion.com/p/41bef63881a681cb8da9f01d0b27a283).
 - **Where:** `server/routes.ts:411-492` (`POST /api/packages`), `client/src/components/add-package-form.tsx:62-95`.
 - **Proof:** server test with fake carrier: package + events created; duplicate → 400; Slack fake called once.
@@ -213,36 +224,42 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 #### TRK-024 Package detail sheet
 - **What:** Shows all package fields, a 4-step progress stepper (Ordered → In Transit → Out for Delivery → Delivered; red on exception; compact bar on cards), tracking history (toggle), and an OpenStreetMap map of events that have coordinates (no carrier integration fills coordinates today, so it shows "No location data available").
 - **Status:** Changed (Ben, Dec 14 2026: cut list A4): the delivery map was removed; the rest of the sheet stays. Event coordinates are still stored and returned by the API and MCP tools.
+- **Status:** Changed (D-45 redesign): The package is its own screen: full screen on a phone (back button, the phone's back gesture closes it; the address carries `?package=<id>`), a large dialog on desktop. Top: the status badge with Change, the name with Rename, carrier · number · P.O., one primary action that follows the state (Mark received → Add photo → Process; Mark active when processed; Restore package when canceled) and a square "…" with the rest. Then bands: Tracking (number with copy and edit, expected or delivered day, last seen, updated, the carrier link, and a timeline of the tracking events with the steps still to come), P.O. and labels (with notes), Delivery location (ship-to, storage location, processed by), Photos, Activity (source, added, and for admins the package's entries from the activity log).
 - **Why:** design_guidelines.md "Package Detail Modal", "Progress Tracker".
 - **Where:** `client/src/components/package-detail.tsx`, `client/src/components/progress-tracker.tsx`, `client/src/components/delivery-map.tsx`; `server/routes.ts:494` (`GET /api/packages/:id`), `:1202` (`GET /api/packages/:id/events`).
 - **Proof:** browser test opens detail and toggles history.
 
 #### TRK-025 Rename a package (and lock the name)
 - **What:** Edit or clear the name. Any name change marks it "manually edited" so later emails never overwrite it.
+- **Status:** Changed (D-45 redesign): Rename only on the package's screen (rows no longer edit).
 - **Why:** Code comment "Mark name as manually edited when user changes it". Naming rule: name = item name only, no SO numbers, vendor, client names or dashes ("SOP: ProTrack Naming (owner Remy)", https://app.notion.com/p/41cef63881a681d790acda4268ff4f54). The app does not enforce the rule.
 - **Where:** `server/routes.ts:533-536`, `client/src/components/package-detail.tsx:163`, `package-card.tsx:232`, `package-list-row.tsx:142`.
 - **Proof:** server test: PATCH name sets `nameManuallyEdited`; a later scan does not rename it.
 
 #### TRK-026 Edit the tracking number
 - **What:** Change or clear the tracking number from the detail view; logged as `edit_tracking`.
+- **Status:** Changed (D-45 redesign): In the Tracking band.
 - **Why:** Inferred: fix a mistyped number.
 - **Where:** `client/src/components/package-detail.tsx:331`, `server/routes.ts:619-622`.
 - **Proof:** server test: audit row "Tracking number changed from X to Y".
 
 #### TRK-027 Edit the P.O. (client or company)
 - **What:** Edit or clear the P.O. field from card, row or detail.
+- **Status:** Changed (D-45 redesign): Only on the package's screen (P.O. and labels band); rows no longer edit.
 - **Why:** Notion naming SOP: P.O. = residential client name, or company name, or "Business Expenses"; no SO numbers, vendor or tracking. ProTech Projects searches packages by this field (TRK-071).
 - **Where:** `client/src/components/package-detail.tsx:250`, `package-card.tsx:247`, `package-list-row.tsx:128`; audit at `server/routes.ts:636-638`.
 - **Proof:** browser test; external API returns the package by the new P.O.
 
 #### TRK-028 Delivery location
 - **What:** Set where the box is being shipped: presets Staples, On Site, Ben's House, or custom text, or clear.
+- **Status:** Changed (D-45 redesign): Only on the package's screen: Ship to → Change opens a sheet with the presets, "Somewhere else…" and Clear.
 - **Why:** Notion Rule 44: the ProTech ship-to at Staples is exactly "Staples"; a client site is "{FirstName}'s House" (SOP: Orders Ledger…, https://app.notion.com/p/3f0ef63881a6812a9df5fb59e384db2d).
 - **Where:** `client/src/components/package-list-row.tsx:51` (presets), `package-card.tsx:51`, `package-detail.tsx:287-310`, `:1140-1170`.
 - **Proof:** browser test of preset, custom and clear.
 
 #### TRK-029 Notes
 - **What:** Free-text notes (stored in `description`) editable in the detail view.
+- **Status:** Changed (D-45 redesign): In the P.O. and labels band.
 - **Why:** Inferred.
 - **Where:** `client/src/components/package-detail.tsx:371`.
 - **Proof:** browser test.
@@ -261,6 +278,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-032 Adding a label can rename the package
 - **What:** When a label is added from a card or the label picker, a non-Amazon package that was not renamed by hand is renamed to "<Label> Package" (e.g. "Snap AV Package").
+- **Status:** Changed (D-45 redesign): Labels are added on the package's screen (the card picker is gone); same rename rule. Bulk Add label does not rename.
 - **Why:** Code comment "Preserve user-entered package names when labels change"; "Only update name if not manually edited and not an Amazon package".
 - **Where:** `client/src/components/package-card.tsx:182-215`, `client/src/components/label-manager.tsx:270-330`.
 - **Proof:** browser test: unnamed UPS package + label "ADI" → name "ADI Package"; manually named package keeps its name.
@@ -269,12 +287,14 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-033 Manual status change
 - **What:** Set status to pending, in transit, out for delivery, delivered, picked up, processed, exception or canceled. Adds a tracking event ("Marked as …"). Delivered sets the actual delivery time. Same status with no location = no-op.
+- **Status:** Changed (D-45 redesign): Change (next to the status badge, or "…" → Change status) opens a sheet of statuses; Processed asks for the location. "Mark received" (delivered) is the primary action while a package is not here yet.
 - **Why:** Inferred: carriers miss scans; staff correct them.
 - **Where:** `server/routes.ts:662-775` (`PATCH /api/packages/:id/status`).
 - **Proof:** server test per status.
 
 #### TRK-034 Process a package into a storage location
 - **What:** Processing requires a location: Locker, On-Site, Van, Ben's House or Custom (typed). The `__custom` placeholder and blanks are refused (`LOCATION_REQUIRED`). Stores who processed it. Adds event "Processed - stored in <Location>", logs `process`, sends the "Package Processed" Slack message.
+- **Status:** Changed (D-45 redesign): One Process sheet for a package and for many: Locker preselected, On-Site, Van, Ben's House or "Somewhere else…" (typed). One package uses the status route (audited "process"); many use bulk process.
 - **Why:** replit.md "Package Processing Flow". Notion: on Staples delivery, Gavin photographs the box and processes it to the locker in ProTrack; processing is manual only, bots must never auto-process (Rule 71, https://app.notion.com/p/3f0ef63881a6812a9df5fb59e384db2d).
 - **Where:** `server/routes.ts:681-698`, `:738-749`; UI dialog `client/src/pages/home.tsx:1297-1330`, `package-detail.tsx:845-875`, `:1385-1413`.
 - **Proof:** server test: no location → 400; location saved with processedBy and event.
@@ -287,6 +307,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-036 Move a processed package
 - **What:** Change the storage location of a processed package; adds event "Storage location changed to …" and audit `edit_location`.
+- **Status:** Changed (D-45 redesign): Stored in → Move opens a sheet with the locations or a typed one.
 - **Why:** replit.md "Storage Location (editable dropdown with Custom option)".
 - **Where:** `server/routes.ts:516-525`, `:563-572`; `client/src/components/package-detail.tsx:531`.
 - **Proof:** server test.
@@ -317,6 +338,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-041 Cancel and un-cancel an order
 - **What:** "Cancel Order" sets status canceled; canceled packages leave Deployed and Processed and show only on the Canceled tab; "Restore" sets them back to pending. Audit `cancel` / `restore`.
+- **Status:** Changed (D-45 redesign): "…" → Cancel order asks first (a sheet instead of the browser's confirm); canceled packages are under Filter → Canceled, where the package's primary action is Restore package.
 - **Why:** replit.md "Canceled Packages": kept in the DB so email syncs never re-create them.
 - **Where:** `client/src/components/package-detail.tsx:1245-1280` ("Cancel Order" / "Restore Package"); `server/routes.ts:750-753`.
 - **Proof:** browser test; scan test: canceled package unchanged after a scan.
@@ -337,12 +359,14 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-044 Camera capture on a package
 - **What:** From a card or detail: take a photo, choose from camera roll, or pick from "received photos" (unassigned); take another; remove a photo; go straight to Process from the photo dialog. Photo count badge on cards.
+- **Status:** Changed (D-45 redesign): Photos band: Take photo and Add from library (camera roll or received photos, in sheets); "Add photo" is the package's primary action while it has none. The "Photo saved — add another?" sheet keeps Take another, Choose from library, Done and Process.
 - **Why:** Inferred: receive-and-photograph on a phone in one flow.
 - **Where:** `client/src/components/camera-capture.tsx:27-400`.
 - **Proof:** browser test on phone width.
 
 #### TRK-045 Remove a photo
 - **What:** Remove one photo from a package; audit `remove_photo` with the new count. The file stays in storage.
+- **Status:** Changed (D-45 redesign): A tap on a thumbnail opens the photo large with Remove photo (the hover-only delete button did not work on phones).
 - **Why:** Inferred.
 - **Where:** `server/routes.ts:1272-1314` (`DELETE /api/packages/:id/photos`), `client/src/components/camera-capture.tsx:373`.
 - **Proof:** server test.
@@ -355,6 +379,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-047 Photos page (unassigned photos)
 - **What:** Page titled "Received Packages". Floating camera and gallery buttons take or upload photos without a package (`/photos?mode=camera` opens the camera at once). Tabs "All Photos" (unlinked + already on packages) and "Unlinked". Link an unlinked photo to an active (not archived) package, delete one, enlarge a photo, or select many / "Delete All" (linked ones are only removed from their package).
+- **Status:** Changed (D-45 redesign): Titled "Received photos", with a way back to Packages, All photos / Unlinked as a switch, photo tiles, the + button to take a photo and Upload in the header, Select with Delete / Delete all in a bar, and linking in a sheet with a package search.
 - **Why:** Inferred: photograph boxes first, match them to packages later.
 - **Where:** `client/src/pages/unassigned-photos.tsx`, `server/routes.ts:1317-1419` (`GET/POST /api/unassigned-photos`, `PATCH/DELETE /api/unassigned-photos/:id`, `POST /api/unassigned-photos/:id/assign`).
 - **Proof:** browser test: upload, assign, photo moves to package and leaves the unlinked list.
@@ -381,6 +406,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-051 Tag packages with labels
 - **What:** Add or remove labels on a package (card, row, detail, add form). Audit `add_label` / `remove_label`.
+- **Status:** Changed (D-45 redesign): On the package's screen, and in bulk from Select (TRK-017).
 - **Why:** Inferred: group by vendor or job.
 - **Where:** `server/routes.ts:1495-1564`, `/api/package-labels-map` at `:1433`.
 - **Proof:** server test.
@@ -786,6 +812,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-115 Theme
 - **What:** Light, dark or system theme toggle (saved as `packtrack-theme`). Inter and Manrope fonts, ProTrack sky-blue logo tile. ProTech OS: the toggle and logo tile were removed (D-41); the shell's theme switch applies.
+- **Status:** Changed (D-45 redesign): Design-system tokens and system font, light and dark; no colours of ProTrack's own (labels keep the colour a person picked as a small dot).
 - **Why:** replit.md "Styling"; design_guidelines.md.
 - **Where:** `client/src/components/theme-provider.tsx`, `theme-toggle.tsx`, `client/src/index.css`.
 - **Proof:** screenshot comparison in both themes.
@@ -798,6 +825,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 
 #### TRK-117 Phone-friendly app
 - **What:** Mobile layout (full-screen detail sheet, cards only), app icons and a service worker so it can be added to the home screen.
+- **Status:** Changed (D-45 redesign): Phone first on the shell's tab bar: rows, a full-screen package, bottom sheets, the + button.
 - **Why:** design_guidelines.md "Mobile-First Considerations".
 - **Where:** `client/index.html`, `client/public/*`, `client/src/hooks/use-mobile.tsx`.
 - **Proof:** phone-width screenshots.
@@ -814,6 +842,7 @@ Ben: "add a returns section to the package tracker as a place for the returns to
 
 #### TRK-119 Returns tab
 - **What:** ProTrack → **Returns** (`/protrack/returns`, next to Packages and Received photos): each return package with the item, vendor, RMA, carrier and tracking number, where the carrier has it (Label created → In transit → Delivered to vendor, or Carrier problem), days since drop-off, and the purchase return's status ("Sent back", "Waiting for refund", "Refunded"…). Never an amount. Tapping one opens the purchase return for people with Purchasing view; for others, or for a package marked as a return by hand, it opens the package. Phone-friendly (one column, full-width rows).
+- **Status:** Changed (D-45 redesign): Rows in the design system: the item, then vendor · RMA · carrier and number, then the refund status and days since drop-off, with the carrier step as the one badge; the same Active / Processed / Returns switch as Packages; a design-system empty state.
 - **Why:** Ben, Dec 13.
 - **Where:** `GET /api/protrack/packages/returns` (`server/protrack/routes.ts`), `client/src/pages/protrack-app/pages/returns.tsx`, `ProtrackApp.tsx`.
 - **Proof:** server test (the tab lists it; a technician gets no link and no amounts); browser test (desktop and phone), `mobile.spec.ts`.
@@ -832,6 +861,7 @@ Ben: "add a returns section to the package tracker as a place for the returns to
 
 #### TRK-122 "This is a return" by hand
 - **What:** In a package's detail, **This is a return** (ProTrack edit) moves it to the Returns tab; **Not a return: back to Packages** moves it back. Audited.
+- **Status:** Changed (D-45 redesign): In the package's "…" menu.
 - **Why:** Packages already in ProTrack (an Amazon return label scanned from email) can be moved.
 - **Where:** `POST /api/protrack/packages/:id/return`, `package-detail.tsx` (`button-toggle-return`).
 - **Proof:** server test "a package marked as a return by hand…".
@@ -952,7 +982,28 @@ module tests refuse every request that is not to 127.0.0.1.
 | TRK-108/109 external API | Only the Projects module calls it, over ProTrack's private 127.0.0.1 server with a per-process key (`server/protrack/projects-link.ts`); it is not reachable from outside. One joined label query instead of one per package. |
 | Projects ↔ ProTrack (PRJ-089–094) | Projects' package sync calls that private address instead of `protechtracker.replit.app` (`setTrackerEndpoint` in `server/projects/package-sync.ts`). The Projects "Track" button opens `/protrack`. Package sync stays off by default; switched on, opening a project, the truck button, `projects_sync_packages` and the new job `projects-package-sync` (every 30 minutes, the app's timer) all work. |
 | TRK-110–114 MCP | The one ProTech OS endpoint: tools `protrack_<name>` with the app's names, inputs, guards and redaction. ProTech OS bot tokens (`protrack:read` / `protrack:write`) replace ptmcp_ credentials; the app's admin-scope tools also need ProTrack manage. User-admin tools are dropped. Unknown extra arguments are dropped instead of refused. |
-| TRK-115/117 look | ProTech OS theme, fonts, light/dark switch and home-screen install. The app's header, cards, tabs, sheet and phone bottom bar are kept. The Slack and Google logos are drawn locally (no icon package). |
+| TRK-115/117 look | ProTech OS theme, fonts, light/dark switch and home-screen install. The Slack and Google logos are drawn locally (no icon package). Since the D-45 redesign the app's cards, tabs, sheet and phone bottom bar are replaced by the design system (next section). |
+
+### D-45 redesign (Ben, Dec 14 2026)
+
+Packages, a package, Returns and Received photos were rebuilt phone first on the approved design system
+(docs/design-system/, `client/src/components/ds`); data, API and behaviour are unchanged (no server change). Each
+feature above that changed says "Changed (D-45 redesign)". In short:
+
+| Before | Now |
+| --- | --- |
+| Module tab strip (Packages, Returns, Received photos, Settings menu) | Active / Processed / Returns under the title of Packages and Returns; the "ProTrack menu" ("…") has Received photos, Settings, Activity log and Export CSV; Settings, the activity log and Received photos have a "Packages" back link |
+| Five stat cards | Three headline numbers that filter: Arriving today, In transit, Problems |
+| Status tabs; carrier and label dropdowns | Filter sheet (status, carrier, label chips) |
+| Cards (phone) / compact list (desktop) and the grid/list toggle | One row design in groups; desktop rows add columns and an inline Process |
+| Pencils, copy buttons, status, label and location pickers in cards and rows | Only on the package's own screen |
+| Detail sheet (phone) / modal (desktop) | The package's own screen: full screen on phones (back gesture closes it), a dialog on desktop; one state-dependent primary action and "…"; bands |
+| Floating Active/Processed/camera pill and its Process / Delete for the open package | + button (Take photo); Processed on the switch; Process and Delete in the package |
+| Long-press to select; select-all toolbar on desktop | Select in the header, action bar (Process / Mark active, Add label, Delete, Cancel) |
+| `confirm()` and `prompt()` boxes | Confirm and choice sheets that say what is lost |
+
+Screens before and after: `docs/design-system/screens/packages-before-*.png` and `packages-after-*.png`
+(`tests/e2e/packages-screens.spec.ts`, `PKG_SHOTS=after`).
 
 ### Defaults for open questions (Ben did not answer)
 
@@ -997,42 +1048,42 @@ copy) is never overwritten: the app's row is reported as a conflict.
 | TRK-009 Shared list | module: TRK-009/010/011; browser: a technician adds a package…; a virtual assistant can look… |
 | TRK-010 Status tabs and counts | module: TRK-009/010/011; browser: photos are private… (Processed tab) |
 | TRK-011 Processed paging | module: TRK-009/010/011 |
-| TRK-012 Search and filters | browser: a technician adds a package by hand, finds it by P.O.… |
-| TRK-013 Deployed sort order | browser: dashboard: deployed order, stats, list view, sync, select and bulk delete |
-| TRK-014 Stats cards | browser: dashboard… |
-| TRK-015 Grid or list view | browser: dashboard… (desktop) |
-| TRK-016 Sync button | browser: dashboard… (scan, then refresh-all, in order) |
-| TRK-017 Select mode and bulk actions | browser: dashboard… (select all / long-press, bulk delete); module: TRK-031, TRK-035, TRK-033/040/041 (bulk restore) |
-| TRK-018 CSV export (A-TRK-18) | browser: CSV export escapes quotes and formula starts |
+| TRK-012 Search and filters (changed: D-45) | browser: a technician adds a package by hand, finds it by P.O.… (clear filter); dashboard… (filter sheet, headline number filter) |
+| TRK-013 Deployed sort order (changed: D-45 groups) | browser: dashboard: grouped order, headline numbers, filters, sync, select, bulk label and bulk delete |
+| TRK-014 Stats cards (changed: D-45 headline numbers) | browser: dashboard… (Active count, Problems and In transit numbers, Problems filter) |
+| TRK-015 Grid or list view (changed: D-45 one row design) | browser: dashboard… (no grid toggle or cards); a technician adds a package… (row content, nothing edited in a row) |
+| TRK-016 Sync button (changed: D-45 Check now) | browser: dashboard… (scan, then refresh-all, in order) |
+| TRK-017 Select mode and bulk actions (changed: D-45 Select + action bar) | browser: dashboard… (Select, a tap selects, select all, bulk label, bulk delete); photos are private… (Mark active on Processed); module: TRK-031, TRK-035, TRK-033/040/041 (bulk restore) |
+| TRK-018 CSV export (A-TRK-18; changed: D-45 menu) | browser: CSV export escapes quotes and formula starts (desktop and phone) |
 | TRK-019 Carrier links | rules: TRK-019 |
 | TRK-020 Amazon order link | module: TRK-020 |
-| TRK-021 Empty and loading states | not done: screenshot comparison (components unchanged) |
-| TRK-022 Phone bottom bar and gestures | browser (phone): dashboard… (long-press, bottom-bar Delete); photos are private… (bottom-bar Process); phone: the camera button slides out… |
+| TRK-021 Empty and loading states (changed: D-45) | browser: a technician adds a package… (filtered to nothing, Clear filter); screenshots `packages-after-*` |
+| TRK-022 Phone bottom bar and gestures (changed: D-45 + button) | browser (phone): the + button photographs a box into Received photos; the floating pill is gone; dashboard… (no floating bar) |
 | TRK-023 Add a package | module: TRK-023; browser: a technician adds a package… |
-| TRK-024 Detail sheet (changed: no map, cut list A4) | browser: a technician adds a package… (detail, first event; no delivery map) |
-| TRK-025 Rename and lock | module: TRK-025…030; TRK-063/086/089 (hand-edited name kept by a scan) |
+| TRK-024 Detail sheet (changed: no map, cut list A4; D-45 own screen) | browser: a technician adds a package… (own screen, first event on the timeline, ?package= and back, Mark received → Add photo) |
+| TRK-025 Rename and lock (changed: D-45) | module: TRK-025…030; TRK-063/086/089 (hand-edited name kept by a scan); browser: a technician adds a package… (rename on the package locks it) |
 | TRK-026 Edit tracking number | module: TRK-025…030 |
-| TRK-027 Edit P.O. | module: TRK-025…030; the private lookup … filters by P.O. |
-| TRK-028 Delivery location | module: TRK-025…030 |
+| TRK-027 Edit P.O. (changed: D-45) | module: TRK-025…030; the private lookup … filters by P.O.; browser: a technician adds a package… |
+| TRK-028 Delivery location (changed: D-45) | module: TRK-025…030; browser: a technician adds a package… (Ship to → Staples) |
 | TRK-029 Notes | module: TRK-025…030 |
 | TRK-030 Field-level audit | module: TRK-025…030 |
 | TRK-031 Delete | module: TRK-031; browser: dashboard… |
-| TRK-032 Label renames package | browser: labels: add one from a card… |
+| TRK-032 Label renames package (changed: D-45) | browser: labels: add one on a package…; dashboard… (bulk label does not rename) |
 | TRK-033 Manual status | module: TRK-033/040/041 |
-| TRK-034 Process into a location | module: processing needs a location and…; browser: photos are private… |
+| TRK-034 Process into a location (changed: D-45 sheet) | module: processing needs a location and…; browser: photos are private… (Add photo, then Process, Locker, processed by) |
 | TRK-035 Bulk process | module: TRK-035 |
 | TRK-036 Move processed package | module: processing needs a location and… (Storage location changed to Van) |
 | TRK-037 Photo before pick-up | module: TRK-037/038 |
 | TRK-038 Pick-up message | module: TRK-037/038 |
 | TRK-039 Bulk pick up (dropped, A-TRK-12) | module: routes are gone (`/packages/bulk-archive` 404) |
 | TRK-040 Restore | module: TRK-033/040/041 |
-| TRK-041 Cancel and restore | module: TRK-033/040/041; TRK-063/086/089 (canceled unchanged by a scan) |
+| TRK-041 Cancel and restore (changed: D-45) | module: TRK-033/040/041; TRK-063/086/089 (canceled unchanged by a scan); browser: a canceled order leaves Active… |
 | TRK-042 Photo setting | module: processing needs a location and… (A-TRK-08); app: mcp business guards |
 | TRK-043 Upload to storage (changed) | module: upload, serve to signed-in people only…; browser: photos are private… |
-| TRK-044 Camera capture | browser: photos are private… ("Photo saved — Add another photo?") |
+| TRK-044 Camera capture (changed: D-45) | browser: photos are private… ("Photo saved" sheet with Process) |
 | TRK-045 Remove a photo | module: two uploads at once keep both photos; remove one… |
 | TRK-046 Photo message | module: upload, serve… (Package Photo Added) |
-| TRK-047 Photos page | browser: the received-photos page…; module: TRK-047 |
+| TRK-047 Photos page (changed: D-45) | browser: the received-photos page… (link sheet with search); the + button photographs a box…; module: TRK-047 |
 | TRK-048 Serve photos (changed: behind login) | module: upload, serve to signed-in people only… (401 signed out) |
 | TRK-049 Full-size viewer | browser: the received-photos page… (enlarged photo loads) |
 | TRK-050 Shared labels | module: shared labels…; browser: labels… |
@@ -1100,11 +1151,11 @@ copy) is never overwritten: the app's row is reported as a conflict.
 | TRK-112 MCP auth and scopes | module: the app's tool names under protrack_… (scopes, manage) |
 | TRK-113 MCP privacy | app: mcp (recursive redaction); module: outputs are redacted… |
 | TRK-114 MCP business guards | app: mcp (guards, archive blocks before writing); module: business guards… |
-| TRK-115 Theme (changed: ProTech OS theme) | not done: screenshot comparison |
+| TRK-115 Theme (changed: ProTech OS theme; D-45) | screenshots `docs/design-system/screens/packages-{before,after}-*` (light and dark) |
 | TRK-116 Eastern time | rules: TRK-116 |
 | TRK-117 Phone-friendly | browser: every test runs on the phone project too |
 | TRK-118 Return packages (new) | `purchasing-returns.test.ts`: a base64 label…; browser `returns.spec.ts` |
-| TRK-119 Returns tab (new) | `purchasing-returns.test.ts`: a base64 label…; browser `returns.spec.ts`, `mobile.spec.ts` |
+| TRK-119 Returns tab (new; changed: D-45 rows) | `purchasing-returns.test.ts`: a base64 label…; browser `returns.spec.ts` (row is the link, the switch back to Active), `mobile.spec.ts` |
 | TRK-120 Kept out of receiving (new) | `purchasing-returns.test.ts`: a base64 label…, a person marks it dropped off…; browser `returns.spec.ts` |
 | TRK-121 Followed until the vendor has it (new) | `purchasing-returns.test.ts`: a person marks it dropped off… |
 | TRK-122 "This is a return" by hand (new) | `purchasing-returns.test.ts`: a package marked as a return by hand… |
