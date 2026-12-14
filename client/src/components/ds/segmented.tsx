@@ -35,7 +35,7 @@ export function Segmented<T extends string = string>({ options, value, onChange,
   if (import.meta.env.DEV && (options.length < 2 || options.length > 4)) {
     console.warn('Segmented: use 2 to 4 options; more than four belong in tabs or a filter sheet.');
   }
-  const { on: glass, ref: root } = useGlassHost<HTMLDivElement>(true);
+  const { on: glass, ref: root, covered } = useGlassHost<HTMLDivElement>(true);
   return (
     <div
       ref={root}
@@ -45,7 +45,7 @@ export function Segmented<T extends string = string>({ options, value, onChange,
       className={cn('relative isolate inline-flex gap-[2px] rounded-xl bg-surface-sunk p-[3px]', fill && 'max-md:flex max-md:w-full', className)}
       data-testid={testId}
     >
-      {glass && <GlassLens value={value} orientation="horizontal" />}
+      {glass && <GlassLens value={value} orientation="horizontal" disabled={covered} />}
       {options.map((o) => {
         const on = o.value === value;
         return (

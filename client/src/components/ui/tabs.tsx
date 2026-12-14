@@ -39,7 +39,7 @@ const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
 >(({ className, children, ...props }, ref) => {
-  const { on, ref: setRef } = useGlassHost<HTMLDivElement>(true, ref);
+  const { on, ref: setRef, covered } = useGlassHost<HTMLDivElement>(true, ref);
   const value = React.useContext(TabsValueContext);
   return (
     <TabsPrimitive.List
@@ -51,7 +51,7 @@ const TabsList = React.forwardRef<
       )}
       {...props}
     >
-      {on && <GlassLens value={value ?? null} />}
+      {on && <GlassLens value={value ?? null} disabled={covered} />}
       {children}
     </TabsPrimitive.List>
   );

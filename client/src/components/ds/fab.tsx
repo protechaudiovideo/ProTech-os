@@ -12,7 +12,8 @@
 // /design showcase or a page that places its own.
 //
 // Liquid Glass (D-46): the button is tinted glass in the brand blue (the kit's GlassLayer on our own button or link),
-// that swells under a press like the kit's GlassButton. Without WebGL2 it keeps its solid CSS look.
+// that holds still (it floats over the list, and swelling glass melts into glass passing under it); a press scales
+// it as before. Without WebGL2 it keeps its solid CSS look.
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { Plus } from 'lucide-react';
@@ -35,11 +36,12 @@ export function Fab({ label, icon: Icon = Plus, onClick, href, testId = 'button-
   const glass = useGlassHost<HTMLElement>(true);
   const inner = (
     <>
-      {glass.on && <GlassLayer material="tinted" pull={false} />}
+      {/* It floats over the list: it does not swell, so buttons passing under it never melt into it. */}
+      {glass.on && <GlassLayer material="tinted" swell={false} pull={false} disabled={glass.covered} />}
       <Icon className="size-6" />
     </>
   );
-  const host = { 'data-glass-host': glass.on ? '' : undefined, className: cn(fabClass, glass.on && 'active:scale-100', className) };
+  const host = { 'data-glass-host': glass.on ? '' : undefined, className: cn(fabClass, className) };
   if (href) return <Link ref={glass.ref as (el: HTMLAnchorElement | null) => void} href={href} aria-label={label} title={label} {...host} data-testid={testId} onClick={onClick}>{inner}</Link>;
   return <button ref={glass.ref as (el: HTMLButtonElement | null) => void} type="button" aria-label={label} title={label} {...host} data-testid={testId} onClick={onClick}>{inner}</button>;
 }

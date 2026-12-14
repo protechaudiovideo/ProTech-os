@@ -62,10 +62,10 @@ export interface ButtonProps
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, glass = true, children, ...props }, ref) => {
     const wanted = glass && GLASS_VARIANTS.has(variant ?? 'default') && GLASS_SIZES.has(size ?? 'default');
-    const { on, ref: setRef } = useGlassHost<HTMLButtonElement>(wanted, ref);
+    const { on, ref: setRef, covered } = useGlassHost<HTMLButtonElement>(wanted, ref);
     const Comp = asChild ? Slot : 'button';
     // The glass layer must be the host's first child (on the slotted element with asChild).
-    const layer = on ? <GlassLayer material="tinted" pull={false} /> : null;
+    const layer = on ? <GlassLayer material="tinted" pull={false} disabled={covered} /> : null;
     let content: React.ReactNode;
     if (asChild && React.isValidElement<{ children?: React.ReactNode }>(children)) {
       content = React.cloneElement(children, undefined, layer, children.props.children);

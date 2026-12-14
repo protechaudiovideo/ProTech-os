@@ -72,7 +72,7 @@ export function TabBarView({ tabs, current, counts = {}, fixed = true, className
         className="pointer-events-auto relative mx-auto max-w-md rounded-full border border-line bg-surface/85 p-1 shadow-sheet backdrop-blur-xl backdrop-saturate-150"
         style={pill.on ? SURFACE_STYLE : undefined}
       >
-        {pill.on && <GlassLayer material="clear" tint={TAB_BAR_TINT} blur={8} swell={false} pull={false} optics={TAB_BAR_OPTICS} />}
+        {pill.on && <GlassLayer material="clear" tint={TAB_BAR_TINT} blur={8} swell={false} pull={false} optics={TAB_BAR_OPTICS} disabled={pill.covered} />}
         <div
           ref={strip.ref}
           role="tablist"
@@ -81,7 +81,7 @@ export function TabBarView({ tabs, current, counts = {}, fixed = true, className
           className="relative isolate grid min-h-[52px] rounded-full"
           style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
         >
-          {strip.on && <GlassLens value={current} orientation="horizontal" />}
+          {strip.on && <GlassLens value={current} orientation="horizontal" disabled={strip.covered} />}
           {tabs.map((t) => {
             const on = current === t.key;
             const n = counts[t.key] ?? 0;

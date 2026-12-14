@@ -89,7 +89,36 @@ export function useGlassHost<T extends Element>(wanted: boolean, forwarded?: Rea
   React.useLayoutEffect(() => {
     setAllowed(!!node && wanted && context && !node.closest(NO_GLASS_SELECTOR) && !reducedTransparency() && glassCapable());
   }, [node, wanted, context]);
-  return { on: allowed && !!node, ref, node };
+  const covered = useUnderModal(allowed ? node : null);
+  return { on: allowed && !!node, ref, node, covered };
+}
+
+/**
+ * Glass under an open modal (a dialog or a sheet; Radix marks everything outside it `data-aria-hidden`) stops drawing
+ * and keeps its CSS look until the modal closes: it is dimmed and inert anyway, and glass buttons that overlap on the
+ * screen melt into one body (the kit's cohesion) even when one lies under the modal and one on it.
+ */
+let coverVersion = 0;
+const coverListeners = new Set<() => void>();
+let coverObserver: MutationObserver | null = null;
+function subscribeCover(listener: () => void) {
+  coverListeners.add(listener);
+  if (!coverObserver && typeof MutationObserver !== 'undefined') {
+    coverObserver = new MutationObserver(() => {
+      coverVersion++;
+      for (const l of coverListeners) l();
+    });
+    coverObserver.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-aria-hidden'] });
+  }
+  return () => {
+    coverListeners.delete(listener);
+  };
+}
+/** True while `node` lies under an open modal. */
+export function useUnderModal(node: Element | null): boolean {
+  const version = React.useSyncExternalStore(subscribeCover, () => coverVersion, () => 0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return React.useMemo(() => !!node?.closest('[data-aria-hidden]'), [node, version]);
 }
 
 /**
@@ -130,7 +159,9 @@ const SURFACE_SHADOW = '0 10px 30px rgb(0 0 0 / 0.12), 0 2px 8px rgb(0 0 0 / 0.0
 export function GlassSurfaceLayer({ backdrop, shadow = true }: { backdrop?: string; shadow?: boolean }) {
   return (
     <>
-      <GlassLayer material="clear" tint={SURFACE_TINT} blur={SURFACE_BLUR} swell={false} pull={false} optics={SURFACE_OPTICS} backdrop={backdrop} />
+      {/* Other glass behind the surface (a button, the + button) is left out of its picture: under a heavy frost it
+          would only show as a smear of its canvas. */}
+      <GlassLayer material="clear" tint={SURFACE_TINT} blur={SURFACE_BLUR} swell={false} pull={false} optics={SURFACE_OPTICS} backdrop={backdrop} except="[data-glass-host]" />
       {/* The drop shadow, under the glass: the host's own box-shadow goes once the glass draws. */}
       {shadow && <span aria-hidden data-glass-shadow="" className="pointer-events-none absolute inset-0 rounded-[inherit]" style={{ zIndex: -2, boxShadow: SURFACE_SHADOW }} />}
     </>
