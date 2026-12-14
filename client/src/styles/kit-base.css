@@ -75,6 +75,6 @@
 
 /* 4. Menu rows and select-list rows show focus with their soft blue highlight, not the page-wide focus ring
    (index.css :focus-visible, unlayered, which would otherwise draw a thick ring around the chosen row). */
-:is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"])[data-radix-collection-item]:focus-visible {
+:is([role="menu"], [role="listbox"]) :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"]):focus-visible {
   outline: none;
 }
