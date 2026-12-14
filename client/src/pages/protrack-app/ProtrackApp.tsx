@@ -104,7 +104,7 @@ export default function ProtrackApp() {
         <TooltipProvider>
           <PhotoDialogProvider>
             <WouterRouter base={PROTRACK_BASE}>
-              <div className="protrack-app -m-4 sm:-m-6" data-testid="page-protrack">
+              <div className="protrack-app -m-4 sm:-m-6" data-testid="page-protrack" data-tap-native>
                 <Router />
               </div>
             </WouterRouter>

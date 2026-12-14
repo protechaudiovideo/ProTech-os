@@ -21,9 +21,10 @@ async function login(page: Page, email: string) {
   await expect(page.getByTestId('grid-modules')).toBeVisible();
 }
 
-/** ProTrack opens in the compact list on desktop (D-41); tests that work on the cards pick the card grid first. */
+/** ProTrack opens in the compact list on desktop (D-41) and on the cards on phones; tests that work on the cards
+ *  pick the card grid first. */
 async function pickCardGrid(page: Page) {
-  await page.evaluate(() => localStorage.setItem('protrack-view-mode', 'grid'));
+  await page.evaluate(() => localStorage.setItem('protrack-view-choice', 'grid'));
 }
 
 async function api(page: Page, method: string, path: string, body?: unknown) {
@@ -95,15 +96,21 @@ test('dashboard: deployed order, stats, list view, sync, select and bulk delete 
   await expect(page.getByTestId('stat-total-packages')).toHaveText(String(counts.deployed));
   // TRK-013: delivered sorts before pending.
   await app(page).getByTestId('input-search').first().fill(po);
-  // TRK-015: the compact list is the default (D-41), on phones too (plan 5.11), and the chosen view is remembered.
+  // TRK-015: desktop opens on the compact list (D-41), phones on the cards as in the standalone ProTrack; only a
+  // view chosen on the toggle is remembered.
   {
+    expect(await page.evaluate(() => localStorage.getItem('protrack-view-choice'))).toBeNull();
+    if (info.project.name === 'phone') {
+      await expect(app(page).locator('[data-testid^="card-package-"]')).toHaveCount(2);
+      await page.getByTitle('List view').click();
+      expect(await page.evaluate(() => localStorage.getItem('protrack-view-choice'))).toBe('list');
+    }
     const rows = app(page).locator('[data-testid^="list-row-package-"]');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toHaveAttribute('data-testid', `list-row-package-${delivered.id}`);
     await expect(rows.nth(1)).toHaveAttribute('data-testid', `list-row-package-${pending.id}`);
-    expect(await page.evaluate(() => localStorage.getItem('protrack-view-mode'))).toBe('list');
     await page.getByTitle('Grid view').click();
-    expect(await page.evaluate(() => localStorage.getItem('protrack-view-mode'))).toBe('grid');
+    expect(await page.evaluate(() => localStorage.getItem('protrack-view-choice'))).toBe('grid');
   }
   const cards = app(page).locator('[data-testid^="card-package-"]');
   await expect(cards).toHaveCount(2);
@@ -220,7 +227,10 @@ test('labels: add one from a card; an unnamed package takes the label name (TRK-
   const made = await api(page, 'POST', '/packages', { trackingNumber: tracking(info), carrier: 'ups', poNumber: 'Label test' });
   const id = made.body.id as string;
   await page.reload();
-  await page.getByTestId(`button-add-label-${id}`).click();
+  // On phones the floating bottom bar can sit over the card; scroll it to the middle as a person would.
+  const addLabel = page.getByTestId(`button-add-label-${id}`);
+  await addLabel.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await addLabel.click();
   await page.getByTestId('button-add-new-label').click();
   await page.getByTestId('input-new-label-name').fill(`ADI ${info.project.name}`);
   await page.getByTestId('button-create-label').click();

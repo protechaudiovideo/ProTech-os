@@ -121,24 +121,28 @@ export default function Home() {
   const [processCustomLocation, setProcessCustomLocation] = useState('');
   const [packageToProcess, setPackageToProcess] = useState<string | null>(null);
   
-  // View mode state with localStorage persistence (grid = cards, list = table rows). ProTech OS (D-41): the compact
-  // list is the default; a remembered choice of the card grid is still respected.
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('protrack-view-mode');
-      return saved === 'grid' ? 'grid' : 'list';
-    }
-    return 'list';
-  });
-  
-  // Detect if mobile screen (< 640px, matches sm: breakpoint)
+  // View mode (grid = cards, list = rows). As in the standalone ProTrack, phones open on the cards; desktop opens on
+  // the compact list (D-41). Only a choice made on the toggle is remembered (a new key: the old one also held
+  // defaults saved without anyone choosing).
   const [isMobile, setIsMobile] = useState(() => {
     if (typeof window !== 'undefined') {
       return window.innerWidth < 640;
     }
     return false;
   });
-  
+  const [viewMode, setViewModeState] = useState<'grid' | 'list'>(() => {
+    if (typeof window === 'undefined') return 'list';
+    try {
+      const saved = localStorage.getItem('protrack-view-choice');
+      if (saved === 'grid' || saved === 'list') return saved;
+    } catch { /* private mode */ }
+    return window.innerWidth < 640 ? 'grid' : 'list';
+  });
+  const setViewMode = (mode: 'grid' | 'list') => {
+    setViewModeState(mode);
+    try { localStorage.setItem('protrack-view-choice', mode); } catch { /* private mode */ }
+  };
+
   // Listen for window resize to update mobile detection
   useEffect(() => {
     const handleResize = () => {
@@ -147,12 +151,7 @@ export default function Home() {
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
-  
-  // Persist the chosen view. ProTech OS (plan 5.11): phones get the compact list too (16 packages filled 8 phone
-  // screens as cards); the card view, with its long-press selection, is one tap away on the toggle.
-  useEffect(() => {
-    try { localStorage.setItem('protrack-view-mode', viewMode); } catch { /* private mode */ }
-  }, [viewMode]);
+
   const effectiveViewMode = viewMode;
 
   useEffect(() => {

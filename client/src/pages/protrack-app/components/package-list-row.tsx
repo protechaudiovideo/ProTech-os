@@ -252,7 +252,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex min-w-0 items-center gap-2">
             {isEditingName ? (
               <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                 <Input
@@ -279,7 +279,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               </div>
             ) : (
               <>
-                <span className="font-medium text-sm truncate max-w-[120px] sm:max-w-[200px] md:max-w-[350px] lg:max-w-[500px]" data-testid={`text-package-name-${pkg.id}`}>
+                <span className="font-medium text-sm truncate min-w-0 sm:max-w-[200px] md:max-w-[350px] lg:max-w-[500px]" data-testid={`text-package-name-${pkg.id}`}>
                   {displayName}
                 </span>
                 <button

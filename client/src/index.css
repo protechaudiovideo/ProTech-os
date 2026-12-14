@@ -329,19 +329,27 @@ html { background: hsl(var(--background)); }
 
 /* UI-030 Tap targets: every button, link-like control and tab is at least 40px on touch screens. Running-text
    links (display: inline) are not affected (min-height does not apply to inline boxes). Checkboxes, switches and
-   radios keep their size: their row label is the target. `data-tap="inline"` opts a control out. */
+   radios keep their size: their row label is the target. `data-tap="inline"` opts a control out, and
+   `data-tap-native` a whole screen that was designed for phones with its own sizes (ProTrack), which gets 32px. */
 @media (pointer: coarse) {
-  :where(button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], summary, select, a[href]):not([role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [data-tap="inline"]) {
+  :where(button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], summary, select, a[href]):not([role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [data-tap="inline"], [data-tap-native] *) {
     min-height: 40px;
   }
   /* Width only where it is set by class (icon buttons such as size-8 or h-9 w-9): a min-width on any other flex
      item would let it shrink below its text. */
-  :where(button, [role="button"], [role="tab"], a[href]):is([class*="size-"], [class^="w-"], [class*=" w-"]):not([role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [data-tap="inline"]) {
+  :where(button, [role="button"], [role="tab"], a[href]):is([class*="size-"], [class^="w-"], [class*=" w-"]):not([role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [data-tap="inline"], [data-tap-native] *) {
     min-width: 40px;
   }
   /* Icon-only buttons without a size class (an svg alone, or with a screen-reader label). */
-  :where(button, [role="button"], a[href]):is(:has(> svg:only-child), :has(> svg:first-child + .sr-only:last-child)):not([role="checkbox"], [role="switch"], [role="radio"], [data-tap="inline"]) {
+  :where(button, [role="button"], a[href]):is(:has(> svg:only-child), :has(> svg:first-child + .sr-only:last-child)):not([role="checkbox"], [role="switch"], [role="radio"], [data-tap="inline"], [data-tap-native] *) {
     min-width: 40px; flex-shrink: 0;
+  }
+  /* Screens designed for phones with their own, tighter layout (ProTrack): 32px, so rows stay compact. */
+  [data-tap-native] :where(button, [role="button"], [role="tab"], [role="combobox"], a[href]):not([role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [data-tap="inline"]) {
+    min-height: 32px;
+  }
+  [data-tap-native] :where(button, [role="button"], a[href]):is(:has(> svg:only-child), :has(> svg:first-child + .sr-only:last-child), [class*="size-"], [class*=" w-"], [class^="w-"]):not([role="checkbox"], [role="switch"], [role="radio"], [data-tap="inline"]) {
+    min-width: 32px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
   }
   /* ...and min-height must not let a control shrink below its content in a column that is short of room. */
   :where([class*="flex-col"]) > :where(button, [role="button"], a[href]) { flex-shrink: 0; }
