@@ -383,6 +383,9 @@ export const productManuals = pgTable("product_manuals", {
   fileSize: integer("file_size"),
   uploadedBy: varchar("uploaded_by"),
   createdAt: timestamp("created_at").defaultNow(),
+  /** ProTech OS (D-51): networking, audio, video, control, power, cameras, shades or other (shared/projects/manual-categories.ts).
+   * Worked out from the name when a manual is added (older rows: when the list is first read); admins can change it. */
+  category: varchar("category", { length: 40 }),
 });
 
 export const insertProductManualSchema = createInsertSchema(productManuals).omit({

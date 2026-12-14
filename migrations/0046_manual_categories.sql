@@ -1,0 +1,1 @@
+ALTER TABLE "projects"."product_manuals" ADD COLUMN "category" varchar(40);
