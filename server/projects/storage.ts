@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { withPickupDefault } from "@shared/projects/item-defaults";
+import { classifyManual, type ManualCategory } from "@shared/projects/manual-categories";
 import { mapProjectDetailRow, mapProjectListRow } from "./project-row-mapping";
 import { 
   projects, 
@@ -130,6 +131,8 @@ export interface IStorage {
   getProductManual(id: string): Promise<ProductManual | undefined>;
   createProductManual(manual: InsertProductManual): Promise<ProductManual>;
   updateProductManualName(id: string, name: string): Promise<void>;
+  updateProductManualCategory(id: string, category: ManualCategory): Promise<void>;
+  classifyUncategorizedManuals(): Promise<number>;
   updateProductManualFileUrl(id: string, fileUrl: string): Promise<void>;
   deleteProductManual(id: string): Promise<void>;
 
@@ -582,12 +585,43 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createProductManual(manual: InsertProductManual): Promise<ProductManual> {
-    const [created] = await db.insert(productManuals).values(manual).returning();
+    // ProTech OS (D-51): every new manual gets its category from its name unless one is given.
+    const category = manual.category ?? classifyManual(manual.name, manual.fileName);
+    const [created] = await db.insert(productManuals).values({ ...manual, category }).returning();
     return created;
   }
 
   async updateProductManualName(id: string, name: string): Promise<void> {
-    await db.update(productManuals).set({ name }).where(eq(productManuals.id, id));
+    // A category that was worked out from the old name follows the new one (AI matching renames uploads to the
+    // product's name); one an admin chose stays.
+    const [current] = await db.select().from(productManuals).where(eq(productManuals.id, id));
+    const automatic = current && (!current.category || current.category === classifyManual(current.name, current.fileName));
+    const set = automatic ? { name, category: classifyManual(name, current.fileName) } : { name };
+    await db.update(productManuals).set(set).where(eq(productManuals.id, id));
+  }
+
+  async updateProductManualCategory(id: string, category: ManualCategory): Promise<void> {
+    await db.update(productManuals).set({ category }).where(eq(productManuals.id, id));
+  }
+
+  /** Gives every manual without a category (rows from before D-51, rows the data move copies) its category. Idempotent. */
+  async classifyUncategorizedManuals(): Promise<number> {
+    const rows = await db
+      .select({ id: productManuals.id, name: productManuals.name, fileName: productManuals.fileName })
+      .from(productManuals)
+      .where(sql`${productManuals.category} is null`);
+    const byCategory = new Map<ManualCategory, string[]>();
+    for (const row of rows) {
+      const category = classifyManual(row.name, row.fileName);
+      byCategory.set(category, [...(byCategory.get(category) ?? []), row.id]);
+    }
+    for (const [category, ids] of byCategory) {
+      await db
+        .update(productManuals)
+        .set({ category })
+        .where(and(inArray(productManuals.id, ids), sql`${productManuals.category} is null`));
+    }
+    return rows.length;
   }
 
   async updateProductManualFileUrl(id: string, fileUrl: string): Promise<void> {

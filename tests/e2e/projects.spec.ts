@@ -1,6 +1,8 @@
 // Projects (the Replit materials checklist) in the browser, inside ProTech OS.
 import { expect, test, type Page } from '@playwright/test';
+import pg from 'pg';
 import { PASSWORD } from './users';
+import { E2E_DB } from '../../playwright.config';
 
 async function login(page: Page, email: string) {
   await page.goto('/login');
@@ -435,4 +437,77 @@ test('PRJ-087/113: section tabs replace the app sidebar (no links to the Replit 
   await expect(page.getByText('Connected apps')).toHaveCount(0);
   await expect(page.getByTestId('nav-d-tools-sync')).toHaveCount(0);
   await expect(page.getByText('D-Tools')).toHaveCount(0);
+});
+
+test('D-51: product manuals are grouped by type with a one-row filter; a manual whose file was not moved says so', async ({ page }, info) => {
+  const tag = `E2E ${info.project.name}`;
+  await login(page, 'pm@e2e.test');
+  await page.goto('/jobs/manuals');
+  await expect(page.getByTestId('text-page-title')).toBeVisible();
+  // Two manuals through the app's own API (a stored PDF and a link), one as the data move copies it (its PDF
+  // still on Replit, no category yet).
+  const made = await page.evaluate(async (tag) => {
+    const form = new FormData();
+    form.append('file', new File(['%PDF-1.4\n% e2e\n'], 'amp.pdf', { type: 'application/pdf' }));
+    form.append('name', `${tag} Sonos Amp user guide`);
+    const up = await fetch('/api/projects/manuals/upload', { method: 'POST', body: form });
+    const link = await fetch('/api/projects/manuals/add-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: `${tag} Araknis AN-310 switch with a very long name that has to wrap onto a second line`, url: 'https://example.invalid/switch.pdf' }) });
+    return { up: up.status, upBody: await up.json(), link: link.status };
+  }, tag);
+  expect(made.up).toBe(201);
+  expect(made.upBody.category).toBe('audio');
+  expect(made.link).toBe(201);
+  const c = new pg.Client({ connectionString: E2E_DB });
+  await c.connect();
+  let missingId: string;
+  try {
+    missingId = (await c.query(
+      `insert into projects.product_manuals (name, file_name, file_url, file_size) values ($1, 'x.pdf', $2, 2048) returning id`,
+      [`${tag} Luma 510 bullet camera`, `/os-manuals/manuals/e2e-not-moved-${info.project.name}.pdf`],
+    )).rows[0].id;
+  } finally { await c.end(); }
+  await page.reload();
+
+  // The filter row: All plus the types that have manuals, with counts.
+  const filter = page.getByTestId('filter-manual-category');
+  await expect(filter.getByTestId('filter-manual-category-all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(filter.getByTestId('filter-manual-category-cameras')).toBeVisible();
+  await page.getByTestId('input-search-manuals').fill(tag);
+  await expect(filter.getByTestId('filter-manual-category-all')).toContainText('3');
+  await expect(page.getByTestId('group-manuals-audio')).toContainText(`${tag} Sonos Amp user guide`);
+  await expect(page.getByTestId('group-manuals-networking')).toContainText('wrap onto a second line'); // full name, never cut short
+  await filter.getByTestId('filter-manual-category-audio').click();
+  await expect(page.getByTestId('group-manuals-audio')).toBeVisible();
+  await expect(page.getByTestId('group-manuals-networking')).toHaveCount(0);
+  await filter.getByTestId('filter-manual-category-all').click();
+
+  // The not-moved manual: a note, no link, and its menu's Open is disabled.
+  const missingRow = page.getByTestId(`card-manual-${missingId}`);
+  await expect(missingRow).toHaveAttribute('data-file-status', 'missing');
+  await expect(page.getByTestId(`text-manual-not-moved-${missingId}`)).toHaveText('File not moved yet');
+  await expect(missingRow.locator('a[href]')).toHaveCount(0);
+  await page.getByTestId(`button-manual-menu-${missingId}`).click();
+  await expect(page.getByTestId(`button-view-manual-${missingId}`)).toHaveAttribute('data-disabled', '');
+  // Admins (and managers) move a manual to another type from the same menu.
+  await page.getByTestId('menu-manual-category-shades').click();
+  await expect(page.getByTestId('group-manuals-shades')).toContainText(`${tag} Luma 510 bullet camera`);
+  // Opening the missing file directly gives a page, not JSON.
+  const direct = await page.request.get(`/api/projects/_root/os-manuals/manuals/e2e-not-moved-${info.project.name}.pdf`, { headers: { Accept: 'text/html' } });
+  expect(direct.status()).toBe(404);
+  expect(await direct.text()).toContain('File not moved yet');
+
+  // Small plain icons (16px), and the pencil button never covers the last row once scrolled to the end.
+  const icon = page.getByTestId(`card-manual-${made.upBody.id}`).locator('svg').first();
+  expect((await icon.boundingBox())!.width).toBeLessThanOrEqual(16.5);
+  const rows = page.locator('[data-testid^="card-manual-"]');
+  // Scroll whatever scrolls the page (the window on phones, the shell's main area on desktop) to its end.
+  await rows.last().evaluate((el) => {
+    let p = el.parentElement;
+    while (p && !(p.scrollHeight > p.clientHeight && /(auto|scroll)/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+    (p ?? document.scrollingElement!).scrollTop = 1e9;
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
+  const last = await rows.last().boundingBox();
+  const fab = await page.getByTestId('button-toggle-edit-mode').boundingBox();
+  expect(last!.y + last!.height).toBeLessThanOrEqual(fab!.y + 1);
 });

@@ -127,7 +127,7 @@ export function AdminPtoSettings({ userId }: { userId?: string }) {
         )}
       </CardContent>
       <Dialog open={!!editing} onOpenChange={open => { if (!open && !allowance.isPending) setEditing(null); }}>
-        <DialogContent className="min-w-0 grid-cols-[minmax(0,1fr)] max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
+        <DialogContent className="tc-datetime-fields min-w-0 grid-cols-[minmax(0,1fr)] max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
           <DialogHeader><DialogTitle>Annual {leaveLabel(editing?.leaveType)} allowance</DialogTitle><DialogDescription>{editing?.balance.displayName} · {year} (Eastern Time)</DialogDescription></DialogHeader>
           <form className="space-y-4" onSubmit={e => {
             e.preventDefault();
@@ -144,7 +144,7 @@ export function AdminPtoSettings({ userId }: { userId?: string }) {
         </DialogContent>
       </Dialog>
       <Dialog open={!!recordFor} onOpenChange={open => { if (!open && !record.isPending) setRecordFor(null); }}>
-        <DialogContent className="min-w-0 grid-cols-[minmax(0,1fr)] max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
+        <DialogContent className="tc-datetime-fields min-w-0 grid-cols-[minmax(0,1fr)] max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
           <DialogHeader><DialogTitle>Record paid leave</DialogTitle><DialogDescription>{workerName(recordFor)} · Saves approved leave and updates unpaid payroll. Check history first to avoid duplicating calendar-recorded leave.</DialogDescription></DialogHeader>
           <form className="min-w-0 space-y-4 [&_input]:max-w-full" onSubmit={e => {
             e.preventDefault();
@@ -172,7 +172,7 @@ export function AdminPtoSettings({ userId }: { userId?: string }) {
         </DialogContent>
       </Dialog>
       <Dialog open={!!review} onOpenChange={open => { if (!open && !update.isPending) setReview(null); }}>
-        <DialogContent className="min-w-0 grid-cols-[minmax(0,1fr)] max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
+        <DialogContent className="tc-datetime-fields min-w-0 grid-cols-[minmax(0,1fr)] max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
           <DialogHeader><DialogTitle>{reviewTitle}</DialogTitle><DialogDescription>{review && `${leaveLabel(review.request.leaveType)} · ${ptoDate(review.request.date)} · ${ptoHours(review.request.minutes)} hrs. ${review.status === "approved" ? "This adds straight-time pay." : review.status === "cancelled" ? "This restores the balance and removes the leave from unpaid payroll. Already-paid leave cannot be cancelled." : "Reserved hours will return to the employee’s balance."}`}</DialogDescription></DialogHeader>
           <form className="space-y-4" onSubmit={e => {
             e.preventDefault();

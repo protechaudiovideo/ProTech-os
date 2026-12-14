@@ -53,6 +53,8 @@ import { autoMatchManualsForItems } from "./manual-matching";
 import { findClientInfoInCalendar, calendarConnected, CALENDAR_NOT_CONNECTED } from "./googleCalendar";
 import { AUTH_USER_ROLES } from "@shared/schema/projects";
 import { checkedLocalManual, manualLocation } from "./mcp-files";
+import { forgetStoredManualFiles, manualFileStatuses, manualUnavailablePage } from "./manual-files";
+import { isManualCategory } from "@shared/projects/manual-categories";
 import {
   ensureFeatureSettingsSchema,
   getFeatureSettings,
@@ -323,7 +325,18 @@ export async function registerRoutes(
       res.send(buffer);
     } catch (error: any) {
       console.error("[os-manuals] Error serving manual:", error?.message || error);
-      res.status(404).json({ message: "File not found" });
+      // ProTech OS (D-51): a missing file is a manual whose PDF has not been moved from the Replit app yet. A browser
+      // opening the manual gets a plain page that says so (never raw JSON); API callers keep the JSON answer.
+      const notMoved = error?.code === 404;
+      const message = notMoved ? "File not moved yet" : "File not found";
+      res.status(404);
+      if (req.accepts(["json", "html"]) === "html") {
+        const fileUrl = `/os-manuals/${req.params.objectPath}`;
+        const manual = (await storage.getProductManuals().catch(() => [])).find((m) => m.fileUrl === fileUrl);
+        res.setHeader("Cache-Control", "no-store");
+        return res.type("html").send(manualUnavailablePage({ name: manual?.name, notMoved }));
+      }
+      res.json({ message, code: notMoved ? "file_not_moved" : "file_unavailable" });
     }
   });
 
@@ -338,6 +351,8 @@ export async function registerRoutes(
 
   (async () => {
     try {
+      // ProTech OS (D-51): manuals without a category get one from their name (idempotent; the list does it too).
+      await storage.classifyUncategorizedManuals();
       if (!(await isFeatureEnabled("manuals"))) return;
       const allManuals = await storage.getProductManuals();
       const localManuals = allManuals.filter(m => m.fileUrl?.startsWith("/uploads/"));
@@ -1686,10 +1701,21 @@ export async function registerRoutes(
 
   // ============= PRODUCT MANUALS =============
 
-  app.get("/api/manuals", isAuthenticated, requireFeature("manuals"), async (_req, res) => {
+  app.get("/api/manuals", isAuthenticated, requireFeature("manuals"), async (req, res) => {
     try {
-      const manuals = await storage.getProductManuals();
-      res.json(manuals);
+      const category = typeof req.query.category === "string" ? req.query.category : undefined;
+      if (category !== undefined && !isManualCategory(category)) return res.status(400).json({ message: "Unknown category" });
+      let manuals = await storage.getProductManuals();
+      // ProTech OS (D-51): rows from before categories, or copied by the data move, get theirs on first read.
+      if (manuals.some((m) => !m.category)) {
+        await storage.classifyUncategorizedManuals();
+        manuals = await storage.getProductManuals();
+      }
+      // ?category=audio: one category only (the page filters its own copy, so its counts stay whole).
+      if (category) manuals = manuals.filter((m) => m.category === category);
+      // fileStatus: "stored" | "link" | "missing" (the PDF has not been moved from the Replit app yet).
+      const statuses = await manualFileStatuses(manuals);
+      res.json(manuals.map((m) => ({ ...m, fileStatus: statuses.get(m.id) ?? "stored" })));
     } catch (error) {
       console.error("Error fetching manuals:", error);
       res.status(500).json({ message: "Failed to fetch manuals" });
@@ -1721,6 +1747,7 @@ export async function registerRoutes(
         fileSize: req.file.size,
         uploadedBy: user?.claims?.sub || null,
       });
+      forgetStoredManualFiles();
 
       res.status(201).json(manual);
     } catch (error) {
@@ -1773,6 +1800,7 @@ export async function registerRoutes(
         fs.unlinkSync(local.path);
       }
       await storage.deleteProductManual(req.params.id);
+      forgetStoredManualFiles();
       res.json({ success: true });
     } catch (error) {
       console.error("Error deleting manual:", error);
@@ -1824,7 +1852,19 @@ export async function registerRoutes(
 
   app.patch("/api/manuals/:id", isAuthenticated, requireRole(["Admin", "Manager"]), requireFeature("manual_uploads"), async (req, res) => {
     try {
-      const { name } = req.body;
+      const { name, category } = req.body ?? {};
+      // ProTech OS (D-51): the same call changes a manual's category (admins and managers, from its row menu).
+      if (category !== undefined) {
+        if (!isManualCategory(category)) return res.status(400).json({ message: "Unknown category" });
+        if (name !== undefined && (typeof name !== "string" || name.trim().length === 0)) {
+          return res.status(400).json({ message: "Name is required" });
+        }
+        const manual = await storage.getProductManual(req.params.id);
+        if (!manual) return res.status(404).json({ message: "Manual not found" });
+        if (name !== undefined) await storage.updateProductManualName(req.params.id, name.trim());
+        await storage.updateProductManualCategory(req.params.id, category);
+        return res.json({ success: true });
+      }
       if (!name || typeof name !== "string" || name.trim().length === 0) {
         return res.status(400).json({ message: "Name is required" });
       }
@@ -1876,10 +1916,18 @@ export async function registerRoutes(
         usedNames.add(finalName.toLowerCase());
 
         if (location.objectName) {
-          const buffer = await downloadFromObjectStorage(location.objectName, mcpFileLimit ? mcpFileLimit - sourceBytes : undefined);
+          let buffer: Buffer;
+          try {
+            buffer = await downloadFromObjectStorage(location.objectName, mcpFileLimit ? mcpFileLimit - sourceBytes : undefined);
+          } catch (error: any) {
+            // ProTech OS (D-51): a manual whose PDF has not been moved over yet is left out, not a broken archive.
+            if (error?.code === 404) { usedNames.delete(finalName.toLowerCase()); continue; }
+            throw error;
+          }
           sourceBytes += buffer.length;
           archive.append(buffer, { name: finalName });
         } else {
+          if (!location.local || !fs.existsSync(location.local)) { usedNames.delete(finalName.toLowerCase()); continue; }
           const local = await checkedLocalManual(manual.fileUrl);
           sourceBytes += local.size;
           if (mcpFileLimit && sourceBytes > mcpFileLimit) {

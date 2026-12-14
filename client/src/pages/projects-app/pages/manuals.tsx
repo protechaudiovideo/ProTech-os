@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -10,10 +10,25 @@ import { Progress } from "@/components/ui/progress";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient, projectsFetch, projectsUrl } from "@/pages/projects-app/lib/queryClient";
-import { Upload, Trash2, FileText, Search, BookOpen, X, Loader2, Sparkles, CheckCircle2, XCircle, Pencil, Check, Link2, Download } from "lucide-react";
+import { Upload, Trash2, FileText, Search, BookOpen, X, Loader2, Sparkles, CheckCircle2, XCircle, Pencil, Check, Link2, Download, MoreHorizontal, ExternalLink } from "lucide-react";
 import type { ProductManual } from "@shared/schema/projects";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 import { FeatureUnavailable } from "@/pages/projects-app/components/feature-gate";
+import { useAuth } from "@/pages/projects-app/hooks/use-auth";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
+  DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { IconButton } from "@/components/ds/icon-button";
+import { cn } from "@/lib/utils";
+import { MANUAL_CATEGORIES, MANUAL_CATEGORY_LABELS, isManualCategory, type ManualCategory } from "@shared/projects/manual-categories";
+
+/** GET /api/manuals adds where each manual's PDF is: stored (opens), link (outside address) or missing (not moved yet). */
+type Manual = ProductManual & { fileStatus?: "stored" | "link" | "missing" };
+type CategoryFilter = "all" | ManualCategory;
+
+const NOT_MOVED_NOTE = "This manual's PDF is still in the old Projects app. It opens here once the manual files are moved over.";
+const categoryOf = (manual: Manual): ManualCategory => (isManualCategory(manual.category) ? manual.category : "other");
 
 export default function Manuals() {
   const { toast } = useToast();
@@ -22,6 +37,10 @@ export default function Manuals() {
   const manualMatchingEnabled = Boolean(features?.manual_matching);
   const aiManualMatchingEnabled = Boolean(features?.ai_manual_matching);
   const [searchTerm, setSearchTerm] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
+  const { user } = useAuth();
+  // Admins and managers change a manual's category from its row menu (the same rights as renaming).
+  const canChangeCategory = manualUploadsEnabled && (user?.role === "admin" || user?.role === "manager");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number; fileName: string } | null>(null);
   const [selectedManualIds, setSelectedManualIds] = useState<Set<string>>(new Set());
@@ -32,7 +51,7 @@ export default function Manuals() {
   const editInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { data: manuals = [], isLoading } = useQuery<ProductManual[]>({
+  const { data: manuals = [], isLoading } = useQuery<Manual[]>({
     queryKey: ["/api/manuals"],
   });
 
@@ -175,6 +194,19 @@ export default function Manuals() {
     },
   });
 
+  const categoryMutation = useMutation({
+    mutationFn: async ({ id, category }: { id: string; category: ManualCategory }) => {
+      await apiRequest("PATCH", `/api/manuals/${id}`, { category });
+    },
+    onSuccess: (_data, { category }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/manuals"] });
+      toast({ title: `Moved to ${MANUAL_CATEGORY_LABELS[category]}` });
+    },
+    onError: () => {
+      toast({ title: "Failed to change category", variant: "destructive" });
+    },
+  });
+
   const aiMatchMutation = useMutation({
     mutationFn: async (manualIds: string[]) => {
       if (!aiManualMatchingEnabled) throw new Error("AI manual matching is disabled in Settings.");
@@ -279,12 +311,30 @@ export default function Manuals() {
     aiMatchMutation.mutate(ids);
   };
 
-  const filteredManuals = manuals
+  const searchedManuals = useMemo(() => manuals
     .filter((m) =>
       m.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       m.fileName.toLowerCase().includes(searchTerm.toLowerCase())
     )
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })),
+  [manuals, searchTerm]);
+  // Counts follow the search, so the filter row says how many of the found manuals are in each category.
+  const categoryCounts = useMemo(() => {
+    const counts = Object.fromEntries(MANUAL_CATEGORIES.map((c) => [c, 0])) as Record<ManualCategory, number>;
+    for (const m of searchedManuals) counts[categoryOf(m)]++;
+    return counts;
+  }, [searchedManuals]);
+  const filteredManuals = categoryFilter === "all" ? searchedManuals : searchedManuals.filter((m) => categoryOf(m) === categoryFilter);
+  // Grouped by category in a fixed order, A–Z inside each group.
+  const groups = MANUAL_CATEGORIES
+    .map((category) => ({ category, manuals: filteredManuals.filter((m) => categoryOf(m) === category) }))
+    .filter((g) => g.manuals.length > 0);
+  const filterOptions: Array<{ value: CategoryFilter; label: string; count: number }> = [
+    { value: "all", label: "All", count: searchedManuals.length },
+    ...MANUAL_CATEGORIES
+      .filter((c) => categoryCounts[c] > 0 || c === categoryFilter)
+      .map((c) => ({ value: c as CategoryFilter, label: MANUAL_CATEGORY_LABELS[c], count: categoryCounts[c] })),
+  ];
 
   const formatFileSize = (bytes: number | null) => {
     if (!bytes) return "Unknown";
@@ -324,7 +374,7 @@ export default function Manuals() {
   }, [showFloatingBar]);
 
   return (
-    <div className="p-4 md:p-6 max-w-4xl mx-auto space-y-6">
+    <div className={cn("p-4 md:p-6 max-w-4xl mx-auto space-y-5", isEditMode ? "pb-44 md:pb-44" : "pb-28 md:pb-28")} data-testid="page-manuals">
       <div>
         <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">Product Manuals</h1>
         <p className="text-muted-foreground mt-1">
@@ -461,6 +511,30 @@ export default function Manuals() {
         )}
       </div>
 
+      {manuals.length > 0 && (
+        <div className="no-scrollbar -mx-4 -mt-2 flex items-center gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="Manual type" data-testid="filter-manual-category">
+          {filterOptions.map((option) => {
+            const active = categoryFilter === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setCategoryFilter(option.value)}
+                className={cn(
+                  "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-medium transition-colors",
+                  active ? "bg-brand-soft text-brand-ink" : "bg-surface-sunk text-ink-muted hover:text-ink",
+                )}
+                data-testid={`filter-manual-category-${option.value}`}
+              >
+                {option.label}
+                <span className={cn("tabular-nums font-normal", active ? "text-brand-ink/80" : "opacity-80")}>{option.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {isEditMode && filteredManuals.length > 0 && (
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
@@ -519,145 +593,66 @@ export default function Manuals() {
       {isLoading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-16 w-full" />
+            <Skeleton key={i} className="h-12 w-full" />
           ))}
         </div>
       ) : filteredManuals.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-            <BookOpen className="h-12 w-12 text-muted-foreground/50 mb-4" />
-            <h3 className="text-lg font-medium">
-              {searchTerm ? "No manuals found" : "No manuals uploaded yet"}
+          <CardContent className="flex flex-col items-center justify-center py-10 text-center">
+            <BookOpen className="h-6 w-6 text-muted-foreground/60 mb-3" />
+            <h3 className="text-[15px] font-semibold">
+              {searchTerm || categoryFilter !== "all" ? "No manuals found" : "No manuals uploaded yet"}
             </h3>
             <p className="text-sm text-muted-foreground mt-1">
               {searchTerm
                 ? "Try a different search term"
-                : "Upload product manuals above. They'll be automatically matched to items in your projects."}
+                : categoryFilter !== "all"
+                  ? `No manuals in ${MANUAL_CATEGORY_LABELS[categoryFilter]} yet.`
+                  : "Upload product manuals above. They'll be automatically matched to items in your projects."}
             </p>
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-2">
-          {filteredManuals.map((manual) => {
-            const aiResult = getAiResult(manual.id);
-            return (
-              <Card key={manual.id} className="group" data-testid={`card-manual-${manual.id}`}>
-                <CardContent className="flex items-center gap-4 py-3 px-4">
-                  {isEditMode && (
-                    <Checkbox
-                      checked={selectedManualIds.has(manual.id)}
-                      onCheckedChange={() => toggleManualSelection(manual.id)}
-                      data-testid={`checkbox-manual-${manual.id}`}
-                    />
-                  )}
-                  <div className="mt-0.5 flex shrink-0">
-                    <FileText className="h-4 w-4 text-red-600 dark:text-red-400" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    {isEditMode && editingManualId === manual.id ? (
-                      <div className="flex items-center gap-2">
-                        <Input
-                          ref={editInputRef}
-                          value={editingName}
-                          onChange={(e) => setEditingName(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") submitRename();
-                            if (e.key === "Escape") cancelEditing();
-                          }}
-                          className="h-7 text-sm"
-                          data-testid={`input-rename-manual-${manual.id}`}
-                        />
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7 shrink-0 text-green-600"
-                          onClick={submitRename}
-                          disabled={renameMutation.isPending}
-                          data-testid={`button-confirm-rename-${manual.id}`}
-                        >
-                          {renameMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7 shrink-0"
-                          onClick={cancelEditing}
-                          data-testid={`button-cancel-rename-${manual.id}`}
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <p
-                          className={`font-medium truncate ${isEditMode ? "cursor-pointer hover:text-primary" : ""}`}
-                          onClick={() => isEditMode && startEditing(manual)}
-                          title={isEditMode ? "Click to rename" : undefined}
-                          data-testid={`text-manual-name-${manual.id}`}
-                        >
-                          {manual.name}
-                        </p>
-                        {isEditMode && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-6 w-6 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
-                            onClick={() => startEditing(manual)}
-                            data-testid={`button-edit-manual-${manual.id}`}
-                          >
-                            <Pencil className="h-3 w-3" />
-                          </Button>
-                        )}
-                        {aiResult?.matched && (
-                          <Badge variant="outline" className="text-green-600 border-green-300 shrink-0 text-[10px] px-1.5 py-0">
-                            AI matched
-                          </Badge>
-                        )}
-                      </div>
-                    )}
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span>{formatFileSize(manual.fileSize)}</span>
-                      {manual.createdAt && (
-                        <>
-                          <span>·</span>
-                          <span>{new Date(manual.createdAt).toLocaleDateString()}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      asChild
-                      data-testid={`button-view-manual-${manual.id}`}
-                    >
-                      <a href={projectsUrl(manual.fileUrl)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
-                        <FileText className="h-4 w-4" />
-                      </a>
-                    </Button>
-                    {isEditMode && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => deleteMutation.mutate(manual.id)}
-                        disabled={deleteMutation.isPending}
-                        data-testid={`button-delete-manual-${manual.id}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+        <div className="space-y-4" data-testid="list-manuals">
+          {groups.map((group) => (
+            <section key={group.category} className="min-w-0" data-testid={`group-manuals-${group.category}`}>
+              <h2 className="flex items-baseline gap-1.5 px-1 pb-1.5 text-[13px] font-semibold leading-[18px] text-ink-muted">
+                {MANUAL_CATEGORY_LABELS[group.category]}
+                <span className="font-normal tabular-nums">{group.manuals.length}</span>
+              </h2>
+              <ul data-glass-off="" className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+                {group.manuals.map((manual) => (
+                  <ManualRow
+                    key={manual.id}
+                    manual={manual}
+                    isEditMode={isEditMode}
+                    selected={selectedManualIds.has(manual.id)}
+                    onToggleSelected={() => toggleManualSelection(manual.id)}
+                    editing={isEditMode && editingManualId === manual.id}
+                    editingName={editingName}
+                    setEditingName={setEditingName}
+                    editInputRef={editInputRef}
+                    onStartEditing={() => startEditing(manual)}
+                    onSubmitRename={submitRename}
+                    onCancelEditing={cancelEditing}
+                    renamePending={renameMutation.isPending}
+                    aiMatched={!!getAiResult(manual.id)?.matched}
+                    sizeLabel={formatFileSize(manual.fileSize)}
+                    canChangeCategory={canChangeCategory}
+                    onChangeCategory={(category) => categoryMutation.mutate({ id: manual.id, category })}
+                    onDelete={() => deleteMutation.mutate(manual.id)}
+                    deletePending={deleteMutation.isPending}
+                    onNotMoved={() => toast({ title: "File not moved yet", description: NOT_MOVED_NOTE })}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
       )}
 
       {isEditMode && createPortal(
-        <div className={`fixed left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 transition-all duration-300 ease-out ${isBarActive ? "bottom-10 opacity-100" : "-bottom-20 opacity-0"}`}>
+        <div className={`fixed left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 transition-all duration-300 ease-out ${isBarActive ? "bottom-[calc(6rem+var(--shell-bottom-inset))] opacity-100" : "-bottom-20 opacity-0"}`}>
           <div className="flex items-center gap-1.5 bg-card border shadow-lg rounded-full px-3 py-2">
             <Button
               variant="ghost"
@@ -730,5 +725,160 @@ export default function Manuals() {
         document.body
       )}
     </div>
+  );
+}
+
+interface ManualRowProps {
+  manual: Manual;
+  isEditMode: boolean;
+  selected: boolean;
+  onToggleSelected: () => void;
+  editing: boolean;
+  editingName: string;
+  setEditingName: (name: string) => void;
+  editInputRef: RefObject<HTMLInputElement | null>;
+  onStartEditing: () => void;
+  onSubmitRename: () => void;
+  onCancelEditing: () => void;
+  renamePending: boolean;
+  aiMatched: boolean;
+  sizeLabel: string;
+  canChangeCategory: boolean;
+  onChangeCategory: (category: ManualCategory) => void;
+  onDelete: () => void;
+  deletePending: boolean;
+  onNotMoved: () => void;
+}
+
+/**
+ * One manual as a compact list row (D-51): a plain 16px icon, the full name (wraps, never cut short), one meta line,
+ * and one small icon button at the end. Tapping the name opens the PDF; a manual whose file has not been moved over
+ * yet says so and does not link anywhere.
+ */
+function ManualRow({
+  manual, isEditMode, selected, onToggleSelected, editing, editingName, setEditingName, editInputRef, onStartEditing,
+  onSubmitRename, onCancelEditing, renamePending, aiMatched, sizeLabel, canChangeCategory, onChangeCategory, onDelete,
+  deletePending, onNotMoved,
+}: ManualRowProps) {
+  const missing = manual.fileStatus === "missing";
+  const isLink = manual.fileStatus === "link" || /^https?:\/\//i.test(manual.fileUrl);
+  const href = missing ? undefined : projectsUrl(manual.fileUrl);
+  const category = categoryOf(manual);
+  const nameClass = "block break-words text-[15px] font-medium leading-5 text-ink [overflow-wrap:anywhere]";
+
+  const name = editing ? (
+    <div className="flex items-center gap-2">
+      <Input
+        ref={editInputRef}
+        value={editingName}
+        onChange={(e) => setEditingName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") onSubmitRename();
+          if (e.key === "Escape") onCancelEditing();
+        }}
+        className="h-8 text-sm"
+        data-testid={`input-rename-manual-${manual.id}`}
+      />
+      <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-ok" onClick={onSubmitRename} disabled={renamePending} data-testid={`button-confirm-rename-${manual.id}`}>
+        {renamePending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+      </Button>
+      <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={onCancelEditing} data-testid={`button-cancel-rename-${manual.id}`}>
+        <X className="h-4 w-4" />
+      </Button>
+    </div>
+  ) : isEditMode ? (
+    <button type="button" data-tap="inline" className={cn(nameClass, "text-left hover:text-brand")} onClick={onStartEditing} title="Tap to rename" data-testid={`text-manual-name-${manual.id}`}>
+      {manual.name}
+    </button>
+  ) : missing ? (
+    <button type="button" data-tap="inline" className={cn(nameClass, "text-left")} onClick={onNotMoved} aria-disabled="true" data-testid={`text-manual-name-${manual.id}`}>
+      {manual.name}
+    </button>
+  ) : (
+    <a href={href} target="_blank" rel="noopener noreferrer" data-tap="inline" className={cn(nameClass, "hover:text-brand")} data-testid={`text-manual-name-${manual.id}`}>
+      {manual.name}
+    </a>
+  );
+
+  return (
+    <li className="flex min-h-11 items-start gap-3 px-4 py-2.5" data-testid={`card-manual-${manual.id}`} data-category={category} data-file-status={manual.fileStatus ?? "stored"}>
+      {isEditMode && (
+        <Checkbox className="mt-0.5" checked={selected} onCheckedChange={onToggleSelected} aria-label={`Select ${manual.name}`} data-testid={`checkbox-manual-${manual.id}`} />
+      )}
+      {isLink ? (
+        <ExternalLink aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-muted" />
+      ) : (
+        <FileText aria-hidden className={cn("mt-0.5 size-4 shrink-0", missing ? "text-ink-muted/60" : "text-ink-muted")} />
+      )}
+      <div className="min-w-0 flex-1">
+        {name}
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] leading-[18px] text-ink-muted">
+          {isLink ? <span>Link</span> : <span>{sizeLabel}</span>}
+          {manual.createdAt && (
+            <>
+              <span aria-hidden>·</span>
+              <span>{new Date(manual.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
+            </>
+          )}
+          {aiMatched && (
+            <>
+              <span aria-hidden>·</span>
+              <span className="text-ok">AI matched</span>
+            </>
+          )}
+        </div>
+        {missing && (
+          <p className="mt-0.5 text-[13px] leading-[18px] text-warn" data-testid={`text-manual-not-moved-${manual.id}`}>File not moved yet</p>
+        )}
+      </div>
+      {isEditMode ? (
+        <IconButton
+          icon={Trash2}
+          tone="danger"
+          aria-label={`Delete ${manual.name}`}
+          onClick={onDelete}
+          disabled={deletePending}
+          className="-my-1 -mr-2"
+          testId={`button-delete-manual-${manual.id}`}
+        />
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconButton icon={MoreHorizontal} aria-label={`More for ${manual.name}`} className="-my-1 -mr-2" testId={`button-manual-menu-${manual.id}`} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            {missing ? (
+              <DropdownMenuItem disabled data-testid={`button-view-manual-${manual.id}`}>
+                <FileText /> File not moved yet
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem asChild data-testid={`button-view-manual-${manual.id}`}>
+                <a href={href} target="_blank" rel="noopener noreferrer">
+                  {isLink ? <ExternalLink /> : <FileText />} Open manual
+                </a>
+              </DropdownMenuItem>
+            )}
+            {canChangeCategory ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Category</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={category} onValueChange={(value) => isManualCategory(value) && value !== category && onChangeCategory(value)}>
+                  {MANUAL_CATEGORIES.map((c) => (
+                    <DropdownMenuRadioItem key={c} value={c} data-testid={`menu-manual-category-${c}`}>
+                      {MANUAL_CATEGORY_LABELS[c]}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </>
+            ) : (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>{MANUAL_CATEGORY_LABELS[category]}</DropdownMenuLabel>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </li>
   );
 }

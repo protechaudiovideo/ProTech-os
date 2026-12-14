@@ -724,6 +724,8 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 
 ### Product manuals
 
+**ProTech OS (D-51, Dec 14).** The library is a compact list grouped by type (Networking, Audio, TVs & video, Control, Power, Cameras, Shades, Other), A–Z inside each, with a one-row filter (counts follow the search) above it; full names wrap, icons are plain 16px, and each row has one small "…" menu (Open; Category for admins and managers). `product_manuals.category` (migration 0046) is set from the name and file name by `shared/projects/manual-categories.ts` (keyword and brand rules, first match wins) on upload and add-link; rows without one (older rows, data-move copies) get it on start-up and on the next list read; a rename re-derives it unless an admin chose it. `GET /api/manuals` adds `fileStatus` (`stored`, `link`, `missing`; `?category=` filters) from one storage listing of `projects/manuals/` (`server/projects/manual-files.ts`, cached a minute). A `missing` manual shows "File not moved yet" and does not link; opening a missing file in a browser gets a plain page, never JSON, and the ZIP leaves it out. Its PDF arrives with the Projects file export (docs/phase-6-plan.md "Files").
+
 #### PRJ-101 Manual library and upload
 - **What:** List/search manuals (name or file), count badge; Admin/Manager upload many PDFs (≤50 MB each) with progress; name from file name; files go to object storage (falls back to local disk if storage fails).
 - **Why:** replit.md "Product Manuals Database".

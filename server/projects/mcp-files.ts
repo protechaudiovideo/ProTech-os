@@ -108,6 +108,8 @@ export function registerManualDownloadRoute(app: Express) {
         stream = createReadStream(local.path);
       } else {
         const file = cloudManual(location.objectName!);
+        // ProTech OS (D-51): the row was copied but its PDF has not been moved from the Replit app yet.
+        if (!(await file.exists())[0]) return res.status(404).json({ message: "File not moved yet", code: "file_not_moved" });
         const [metadata] = await file.getMetadata();
         size = Number(metadata.size);
         if (!Number.isFinite(size) || size > MCP_FILE_LIMIT) return res.status(413).json({ message: "Manual exceeds 5 MiB download limit" });
