@@ -46,6 +46,11 @@ if (vercel) {
   console.log(`Embedded ${Object.keys(assets).length} static files (${Math.round(bytes / 1024)} KB).`);
 }
 
+// Packages are left in node_modules, except these large pure-JavaScript ones: loading them file by file was about
+// 1,000 of the files a cold start read (date-fns alone 302), which made opening the app slow. Bundled, they are
+// one file. Nothing with native parts or files of its own goes here (sharp, Chromium, Playwright stay outside).
+const BUNDLED = /^(date-fns|@anthropic-ai\/sdk|stripe|openai|exceljs|pdf-lib|@pdf-lib\/[^/]+|xlsx)(\/|$)/;
+
 await build({
   entryPoints: [vercel ? 'server/vercel.ts' : 'server/index.ts'],
   outfile: vercel ? 'dist/vercel/handler.mjs' : 'dist/server/index.mjs',
@@ -53,7 +58,22 @@ await build({
   platform: 'node',
   target: 'node22',
   format: 'esm',
-  packages: 'external',
+  // Bundled CommonJS packages call require() for Node's own modules; give the ES module bundle one.
+  banner: { js: "import { createRequire as __protechRequire } from 'node:module'; const require = __protechRequire(import.meta.url);" },
+  plugins: [
+    {
+      name: 'external-packages',
+      setup(b) {
+        // A bundled package's own dependencies (pdf-lib's tslib, ...) are bundled with it: Vercel's file tracer
+        // cannot see a require() inside the bundle, so left outside they would be missing there.
+        b.onResolve({ filter: /^[^./]/ }, (args) =>
+          args.path.startsWith('@shared') || BUNDLED.test(args.path) || args.importer.includes(`${sep}node_modules${sep}`)
+            ? undefined
+            : { path: args.path, external: true },
+        );
+      },
+    },
+  ],
   alias: { '@shared': './shared' },
   sourcemap: true,
   logLevel: 'info',

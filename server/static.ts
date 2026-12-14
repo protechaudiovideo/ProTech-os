@@ -35,7 +35,7 @@ export function staticApp(opts: { indexHtml: string; assets: Record<string, Stat
   const cache = new Map<string, Buffer>();
   return (req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-    if (req.path.startsWith('/api/') || req.path === '/mcp') return next();
+    if (req.path === '/api' || req.path.startsWith('/api/') || req.path === '/mcp' || req.path.startsWith('/mcp/')) return next();
     const asset = Object.hasOwn(opts.assets, req.path) ? opts.assets[req.path] : undefined;
     if (asset) {
       let bytes = cache.get(req.path);

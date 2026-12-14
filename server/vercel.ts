@@ -15,13 +15,22 @@ let api: Promise<Express> | null = null;
 async function buildApi(): Promise<Express> {
   const db = getDb();
   await ensureBuiltInRoles(db);
-  // Origin's speaker and amplifier catalog on a fresh database (ORG-053); start even if it fails.
-  await ensureOriginCatalog(db).catch((err) => console.error('Origin catalog seed failed', err));
+  // Origin's speaker and amplifier catalog on a fresh database (ORG-053). Not awaited: it only matters on a new
+  // database, and a cold start should not wait on its transaction.
+  void ensureOriginCatalog(db).catch((err) => console.error('Origin catalog seed failed', err));
   return createApp(db);
 }
 
 const app = express();
 app.disable('x-powered-by');
+// The web app's page and files first: they need no database, so a cold start shows the app without waiting for
+// the API to start (and the database to wake). API paths and /mcp pass through to the API below.
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  next();
+});
+app.use(staticApp({ indexHtml: INDEX_HTML, assets: STATIC_ASSETS }));
 app.use(async (req, res, next) => {
   try {
     const inner = await (api ??= buildApi().catch((err) => {
@@ -38,6 +47,5 @@ app.use(async (req, res, next) => {
     }
   }
 });
-app.use(staticApp({ indexHtml: INDEX_HTML, assets: STATIC_ASSETS }));
 
 export default app;

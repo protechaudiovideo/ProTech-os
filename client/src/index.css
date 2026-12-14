@@ -300,6 +300,13 @@ button, a[href], [role="tab"], [role="menuitem"] { transition: background-color 
 }
 /* ---- phone layer ---- */
 html, body { overflow-x: clip; }
+/* Behind anything that does not cover the screen (overscroll, the strip under the home indicator). */
+html { background: hsl(var(--background)); }
+/* Home Screen app: the status bar draws over the page with white text (index.html black-translucent), so in light
+   mode its strip gets the dark header colour to keep the time and battery readable. */
+@media (display-mode: standalone) {
+  :root:not(.dark) body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: env(safe-area-inset-top); background: #1e1e1e; z-index: 100; pointer-events: none; }
+}
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .mobile-sheet { position: absolute; top: 0; bottom: 0; z-index: 45; width: min(380px, 90vw); display: flex; flex-direction: column; min-height: 0; background: hsl(var(--sidebar)); box-shadow: var(--shadow-lg); padding-bottom: env(safe-area-inset-bottom); }
