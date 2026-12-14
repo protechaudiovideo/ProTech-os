@@ -533,7 +533,11 @@ export const ItemRow = memo(function ItemRow({
               variant="outline"
               className={cn(
                 "capitalize flex-shrink-0 border-0 rounded-md px-2 py-0.5 text-xs font-medium shadow-none",
-                item.projectStatus === "on_site" ? toneClasses.ok : toneClasses.neutral,
+                // Soft tints that keep each place's own colour, so technicians still tell them apart at a glance.
+                item.projectStatus === "inventory" && "bg-blue-500/10 text-blue-700 dark:text-blue-300",
+                item.projectStatus === "locker" && "bg-purple-500/10 text-purple-700 dark:text-purple-300",
+                item.projectStatus === "van" && "bg-orange-500/10 text-orange-700 dark:text-orange-300",
+                item.projectStatus === "on_site" && toneClasses.ok,
               )}
               data-testid={`badge-project-status-${item.id}`}
             >

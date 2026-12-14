@@ -184,7 +184,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
       case "N/A":
         return <Badge variant="secondary" className={`${quietBadge} ${toneClasses.neutral} w-[72px] justify-center`}>N/A</Badge>;
       default:
-        return <Badge variant="secondary" className={`${quietBadge} ${toneClasses.neutral} w-[72px] justify-center`}>Unstaged</Badge>;
+        return <Badge variant="secondary" className={`${quietBadge} ${toneClasses.danger} w-[72px] justify-center`}>Unstaged</Badge>;
     }
   };
 
