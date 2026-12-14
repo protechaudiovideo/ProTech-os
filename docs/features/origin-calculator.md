@@ -530,6 +530,7 @@ Files used at runtime: speaker datasheet PDFs in `attached_assets/` (27 usable P
 - **Proof:** Server test + browser test.
 
 #### ORG-077 Analytics
+- **Status:** Removed (Ben, Dec 14 2026: cut list A7). Usage numbers for a one-company tool; the calculator, saved projects and Database page stay.
 - **What:** Admin/superadmin see total users, total projects, projects created this month (server local time), top 10 speakers by quantity across saved projects, top 5 amps by count in saved results, and the 10 most recently updated projects with owner name and email.
 - **Why:** replit.md "Analytics".
 - **Where:** `api/routes/admin.ts:35-118`, `web/pages/analytics.tsx`.
@@ -590,7 +591,7 @@ None. The app has no MCP endpoint.
 Module key `origin` (Project Manager edit, Technician view, Virtual Assistant none; admins manage). Native rebuild like Sign:
 - Server: `server/origin/engine.ts` (the calculator, ported line for line), `server/origin/catalog.ts` (catalog load, start-up seed, datasheet matching), `server/origin/routes.ts` (API under `/api/origin`, public shared view under `/api/public/origin`), `server/origin/xlsx-import.ts` + `scripts/origin-import-xlsx.ts` (master-spreadsheet import). Seed data: `server/origin/data/*.json` (the app's 134 speakers and 20 amps).
 - Database: Postgres schema `origin` (`shared/schema/origin.ts`, migration `0011_origin.sql`) with the app's table and column names: `speaker_specs`, `amplifier_specs`, `saved_configs` (owner is a ProTech OS user), `datasheets`. The catalog is seeded at start-up when empty (`ensureOriginCatalog`, next to the built-in roles in `server/index.ts` and `server/vercel.ts`).
-- Client: `client/src/pages/origin/*` at `/calculator/origin` (Dashboard), `/calculator/origin/project-builder`, `/calculator/origin/database`, `/calculator/origin/analytics` (the Origin side of the one "Speaker & amp calculator", see below; the old `/origin/...` addresses redirect there), and the public `/origin/shared/<token>` (unchanged, so links already sent keep working). Section tabs replace the app's sidebar. The pages are the app's own files; the dark Origin palette is mapped onto ProTech OS theme tokens (`origin.css`), so they follow light and dark mode.
+- Client: `client/src/pages/origin/*` at `/calculator/origin` (Dashboard), `/calculator/origin/project-builder`, `/calculator/origin/database` (the Analytics page was removed, cut list A7) (the Origin side of the one "Speaker & amp calculator", see below; the old `/origin/...` addresses redirect there), and the public `/origin/shared/<token>` (unchanged, so links already sent keep working). Section tabs replace the app's sidebar. The pages are the app's own files; the dark Origin palette is mapped onto ProTech OS theme tokens (`origin.css`), so they follow light and dark mode.
 - Rules document: `docs/origin/CALCULATOR_RULES.md` (the app's, with §5 changed to the D-13 scale).
 - Engine proof: `tests/server/fixtures/origin/golden.json` holds 138 projects (the §17 rule cases, edge cases and 120 seeded random projects with Lo-Z overrides, 100ft+ runs, Dante and consolidation) plus find-amplifier and check-matching inputs, each with the output of the **app's own engine code**, run unchanged against its own seed catalog in Postgres. The port reproduces all of them exactly.
 
@@ -599,7 +600,7 @@ Module key `origin` (Project Manager edit, Technician view, Virtual Assistant no
 | Area | In ProTech OS |
 | --- | --- |
 | ORG-068 sign-up, ORG-069 sign-in, ORG-070 password reset, ORG-071 first Super Admin setup, ORG-072 break-glass reset, ORG-078 welcome email | Replaced by ProTech OS login (D-07: no self sign-up, no dealer accounts). No Origin emails remain, so nothing goes through Resend; A-ORG-19 (unescaped name in emails) is moot. |
-| ORG-073 roles, ORG-074 role permission editor, ORG-075 gated menu, ORG-076 user management | Replaced by ProTech OS roles and admin (D-14). view = calculator, specs, datasheets, PDF, own projects read-only; edit = also save, overwrite, duplicate, delete, share (the app's normal user); manage = also the Database page, catalog edits, datasheet uploads and Analytics (the app's Admin and Super Admin, incl. the Database page only Super Admin had). Checked on the server per request (ORG-052 holds: a changed level applies at once). |
+| ORG-073 roles, ORG-074 role permission editor, ORG-075 gated menu, ORG-076 user management | Replaced by ProTech OS roles and admin (D-14). view = calculator, specs, datasheets, PDF, own projects read-only; edit = also save, overwrite, duplicate, delete, share (the app's normal user); manage = also the Database page, catalog edits and datasheet uploads (and Analytics until it was removed, cut list A7) (the app's Admin and Super Admin, incl. the Database page only Super Admin had). Checked on the server per request (ORG-052 holds: a changed level applies at once). |
 | Guests | The app's calculator was open to guests. In ProTech OS it needs a login with Origin access; only the shared-project view is public. |
 | ORG-067 shared view | Public page `/origin/shared/<token>` outside the shell. It recalculates through the share link (`POST /api/public/origin/shared/:token/calculate`, rate limited) because the calculator API needs a login. A-ORG-11: it sends the builder's fields (Lo-Z wattage, 100ft+) and reads the saved text values as numbers, so it shows the owner's rack (the app dropped those fields, and with typed quantities its calculate call was refused and no rack showed). |
 | ORG-079 security headers / CORS, ORG-080 health | ProTech OS same-origin API, its headers and `/api/health` (A-ORG-05). |
@@ -610,7 +611,7 @@ Module key `origin` (Project Manager edit, Technician view, Virtual Assistant no
 | ORG-036, ORG-057 status scale | D-13: one scale everywhere (≥ 90 Risk, ≥ 85 High, ≥ 80 Above Target, ≥ 30 Optimal, else Oversized). The gauge's "Low" became "Oversized"; channel utilisation colours (builder > 95 / > 85, shared page ≥ 70 / ≥ 40) follow the same scale. |
 | ORG-004 (A-ORG-09) | Groups with quantity ≤ 0 are skipped in Hi-Z too (the app bought an empty ProA125.1). |
 | A-ORG-10 | Demands are keyed by zone position + group position: two zones with the same name stay separate, and the same speaker twice in a zone reports each group. Results for every other project are unchanged (golden test). |
-| ORG-077 analytics | Same numbers, counted in SQL (A-ORG-21). "Total users" counts ProTech OS users. |
+| ORG-077 analytics | Removed (Ben, Dec 14 2026: cut list A7): the page, its tab and `GET /api/origin/admin/analytics` are gone. |
 | ORG-081 scripts | `import-xlsx` ported (`scripts/origin-import-xlsx.ts`; tested with a generated workbook). The stress test became the golden same-data test. `seed-admin` and `test:catalog-access` are replaced by ProTech OS login and the role tests. |
 | ORG-063 open from Dashboard | Same sessionStorage hand-off; the load effect runs after the zone list is set up (as first ported, only the first zone of an opened project showed). |
 | Amplifier with an existing model | 409 "An amplifier with this model already exists" instead of the app's 500. |
@@ -691,8 +692,8 @@ Server: `tests/server/origin-engine.test.ts` ("engine") and `tests/server/origin
 | ORG-066 Share link | api: share link: 32-hex token…; browser: build… (share, copy, revoke) |
 | ORG-067 Public shared view | api: share link…; the shared rack is calculated with the owner's wattage override…; browser: build… (opened with no account, then revoked) |
 | ORG-068–072 Accounts | Replaced by ProTech OS login (D-07); api: needs a login |
-| ORG-073–076 Roles, permissions, users | Replaced by ProTech OS roles (D-14); api: access by ProTech OS role (6 tests); browser: Lo-Z controls (technician), Analytics… (VA has no Origin) |
-| ORG-077 Analytics | api: counts users and projects…; browser: Analytics for manage… |
+| ORG-073–076 Roles, permissions, users | Replaced by ProTech OS roles (D-14); api: access by ProTech OS role (6 tests); browser: Lo-Z controls (technician), Analytics is gone… (VA has no Origin) |
+| ORG-077 Analytics (removed: cut list A7) | api: the analytics route is gone, even for manage; browser: Analytics is gone, even for manage… |
 | ORG-078 Welcome email | Replaced (no sign-up, D-07) |
 | ORG-079 Headers / CORS | Replaced by the ProTech OS platform (same-origin check in its platform tests) |
 | ORG-080 Health check | Replaced by `/api/health` |
@@ -709,8 +710,7 @@ Server: `tests/server/origin-engine.test.ts` ("engine") and `tests/server/origin
 
 ### Bugs in the app, ported as they are (for Ben)
 
-- The saved-project speaker count joins the form's text values: a project with 2 and 4 speakers in two zones shows "00204 speakers" on the Dashboard and in the Load list, and Analytics counts each text quantity as 1.
-- Analytics "Top Speakers" shows speaker ids, not names: saved projects carry no speaker names.
+- The saved-project speaker count joins the form's text values: a project with 2 and 4 speakers in two zones shows "00204 speakers" on the Dashboard and in the Load list (Analytics, removed by cut list A7, also counted each text quantity as 1).
 - The PDF uses "⚠", "✓" and "✗", which jsPDF's built-in font cannot draw.
 - CALCULATOR_RULES.md Test A describes a 2 + 2 split; the code gives 3 + 1 (same amp and price). Noted in the ProTech OS copy.
 - Seed data: ProA1200.1 has no BTL 100 V value while the other 2RU amps do (A-ORG-20, data for Ben).
@@ -724,7 +724,7 @@ Plan §5.11: *"One speaker/amp calculator with a brand switch (Origin or KGEAR) 
 | Route | File | What it shows |
 | --- | --- | --- |
 | `/calculator` | `client/src/pages/calculator/CalculatorApp.tsx` | Opens the engine used last in this browser, else the first one the person can open. With `?job=<id>` it goes straight to that engine's builder. |
-| `/calculator/origin/...` | same + `client/src/pages/origin/*` | Origin's section tabs (Dashboard, Project builder, Database and Analytics for manage), then the page title "Speaker & amp calculator" with the **Origin \| KGEAR** switch, then the Origin page. |
+| `/calculator/origin/...` | same + `client/src/pages/origin/*` | Origin's section tabs (Dashboard, Project builder, and Database for manage), then the page title "Speaker & amp calculator" with the **Origin \| KGEAR** switch, then the Origin page. |
 | `/calculator/kgear` | same + `client/src/pages/kgear/calculator.tsx` | The page title with the switch, then KGEAR's Project builder. |
 | `/origin`, `/origin/<section>`, `/kgear`, `/m/origin`, `/m/kgear` | `client/src/App.tsx` `calculatorRedirect` | Redirect to the same place on the new page, query kept (only for people with that engine). |
 
@@ -734,7 +734,7 @@ Plan §5.11: *"One speaker/amp calculator with a brand switch (Origin or KGEAR) 
 | DES-002 | Each engine keeps its own permission (module keys `origin` and `kgear`, unchanged in `shared/modules.ts`): the switch offers only the engines the person can open, an engine they cannot open is "not found", and its API still answers 403. The sidebar (Design tools) and the home grid show one **Speaker & amp calculator** entry when either engine is open to the person | Keep the role rules (technician: Origin view, KGEAR edit) | `client/src/lib/module-nav.ts` `navModules`, `AppShell.tsx`, `main.tsx` | B "each engine keeps its permission…", B `shell.spec.ts` (modules per role, calculator merged) |
 | DES-003 | A design is saved to a job: before the first save the builder shows "No job yet · Pick job" (Origin also in the Save dialog), opening the calculator with `?job=<id>` presets it, and the job is attached right after saving; a saved design shows "Job: name · customer" with Change. The saved-design lists (Origin Dashboard and Load, KGEAR Load) show each design's job (`job` on `GET /api/origin/configs` and `/api/kgear/projects`). KGEAR "Save As" of a linked design keeps its job | "Saves to the job"; designs were not tied to a customer or job | `client/src/components/design-job.tsx`, `project-builder.tsx`, `kgear/calculator.tsx`, `server/spine/links.ts` `jobRefs` | S "the owner of an Origin design…", B "a design is saved to a job and opens from the job hub" |
 | DES-004 | Who may set a design's job (`PUT /api/jobs/links/origin\|kgear/:id`): its owner signed in with that calculator's "edit", plus admins and Customers managers as for every module (SPN-005). Others and bot tokens get 403. The job link's "Change" shows by the same rule | The designer attaches their own design | `server/spine/routes.ts` `canEditRecordLink` | S "the owner of an Origin design…", S "KGEAR: a technician (KGEAR edit) links their own design…" |
-| DES-005 | Origin's inner UI uses the shared look: label-above 36 px fields with the input border (was the app's dense 13 px boxes with labels inside), shared buttons (Open, Save, Share, Add zone, Generate amplifier rack), the shared dialog for Save, cards with the theme border and radius, sentence-case section headings under the one page title. KGEAR already used the shared components; its old "Project Builder" page title became a section heading | Origin was the outlier (UI review) | `origin.css`, `project-builder.tsx`, `dashboard.tsx`, `database.tsx`, `analytics.tsx` | B `origin.spec.ts`, `kgear.spec.ts` (unchanged test ids) |
+| DES-005 | Origin's inner UI uses the shared look: label-above 36 px fields with the input border (was the app's dense 13 px boxes with labels inside), shared buttons (Open, Save, Share, Add zone, Generate amplifier rack), the shared dialog for Save, cards with the theme border and radius, sentence-case section headings under the one page title. KGEAR already used the shared components; its old "Project Builder" page title became a section heading | Origin was the outlier (UI review) | `origin.css`, `project-builder.tsx`, `dashboard.tsx`, `database.tsx` (and `analytics.tsx` until cut list A7) | B `origin.spec.ts`, `kgear.spec.ts` (unchanged test ids) |
 | DES-006 | From a job: the job hub's "Attached to this job" opens a design in the calculator (`?design=<id>` loads it; only the owner's own designs open, as before), and **Design speakers** on the job opens the calculator with the job chosen | Designs live with the job | `crm/job.tsx` `moduleHref`, `CalculatorApp.tsx` | B "a design is saved to a job and opens from the job hub" |
 
 Tests changed on purpose: `tests/e2e/shell.spec.ts` (Origin and KGEAR count as one "calculator" entry in the grid and sidebar) and `tests/e2e/kgear.spec.ts` (opened from the calculator card, then the KGEAR switch; `/kgear` checked as a redirect). `tests/e2e/origin.spec.ts` is unchanged and now also proves the `/origin/...` redirects.

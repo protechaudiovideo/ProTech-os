@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { BookOpenCheck, Bot, FileAudio, FileUp, Mic, Sparkles, Upload } from 'lucide-react';
+import { Bot, FileAudio, FileUp, Mic, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { LIMITS } from '@shared/proposals/constants';
@@ -26,14 +26,9 @@ export default function Studio() {
         title="Proposal Studio"
         sub="Turn recorded client calls into grounded proposal drafts priced from your catalog."
         actions={
-          <>
-            <Link className="btn" to="/studio/example">
-              <BookOpenCheck aria-hidden /> Example proposal
-            </Link>
-            <Button variant="primary" icon={<Upload aria-hidden />} onClick={() => setImporting(true)}>
-              Import transcript
-            </Button>
-          </>
+          <Button variant="primary" icon={<Upload aria-hidden />} onClick={() => setImporting(true)}>
+            Import transcript
+          </Button>
         }
       />
       <section className="studio-paths" aria-label="Ways to work">

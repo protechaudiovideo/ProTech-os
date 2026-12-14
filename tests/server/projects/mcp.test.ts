@@ -36,7 +36,6 @@ import { Readable } from "node:stream";
 import request from "supertest";
 import express from "express4";
 import multer from "multer";
-import * as XLSX from "xlsx";
 import { eq, like } from "drizzle-orm";
 import { db, resetDb } from "../helpers";
 import { auditLog } from "@shared/schema";
@@ -44,7 +43,7 @@ import { projects } from "@shared/schema/projects";
 import { resetProjectsApp } from "../../../server/projects";
 import { MCP_TOOL_MANIFEST, safeOutput } from "../../../server/projects/mcp-tools";
 import { routeOperation, MCP_FILE_LIMIT } from "../../../server/projects/mcp-route-adapter";
-import { validatedUpload, manualLocation, validateWorkbookContainer } from "../../../server/projects/mcp-files";
+import { validatedUpload, manualLocation } from "../../../server/projects/mcp-files";
 import { appBodyParsers } from "../../../server/projects/body-parsers";
 import { botTokens, callTool, listTools, removeEmptyUploadDirs } from "./bot-tools";
 
@@ -237,25 +236,15 @@ describe("route adapter, safe projection and file validation", () => {
     assert.equal(res.status, 413);
   });
 
-  it("file validation rejects traversal, malformed data, excessive rows and unsafe workbook containers", () => {
+  it("file validation rejects traversal and malformed data (the CSV / Excel import kinds went with cut list A10)", () => {
     assert.throws(() => validatedUpload("document", { fileName: "../secret.txt", data: "YQ==" }));
     assert.throws(() => validatedUpload("document", { fileName: "secret.env", data: "YQ==" }));
     assert.throws(() => validatedUpload("manual", { fileName: "fake.pdf", data: Buffer.from("not a PDF").toString("base64") }));
-    assert.throws(() => validatedUpload("csv", { fileName: "data.csv", data: Buffer.from("name\n" + "row\n".repeat(1001)).toString("base64") }), /1000 rows/);
     assert.throws(() => validatedUpload("document", { fileName: "file.txt", data: "YQ==junk" }));
     assert.throws(() => validatedUpload("document", { fileName: "file.txt", data: Buffer.alloc(MCP_FILE_LIMIT + 1).toString("base64") }));
     assert.throws(() => manualLocation("/uploads/manuals/../../.env"));
     assert.throws(() => manualLocation("/os-manuals/manuals/../../private"));
     assert.throws(() => manualLocation("/etc/passwd"));
     assert.deepEqual(manualLocation("https://example.invalid/manual.pdf"), { link: true });
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([["Item Name"], ["Example"]]), "Project");
-    const data = XLSX.write(workbook, { type: "buffer", bookType: "xlsx", compression: true }) as Buffer;
-    assert.doesNotThrow(() => validateWorkbookContainer(data));
-    assert.doesNotThrow(() => validatedUpload("excel", { fileName: "project.xlsx", data: data.toString("base64") }));
-    const malicious = Buffer.from(data);
-    const directory = malicious.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
-    malicious.writeUInt32LE(30 * 1024 * 1024, directory + 24);
-    assert.throws(() => validateWorkbookContainer(malicious), /expanded XLSX/);
   });
 });

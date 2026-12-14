@@ -58,7 +58,7 @@ ProTech OS until the switches in section 4 are on.
 | `GAVIN_ALERT_WEBHOOK_URL`, `GAVIN_ALERT_WEBHOOK_SECRET` | Inventory's alerts to Gavin | `OUTBOUND_ENABLED` |
 | `BALANCES_PAYMENTS_ENABLED=true` | Paying distributor invoices for real | `OUTBOUND_ENABLED`; Admin only; $25,000 stop |
 | `SNAPAV_*`, `SNAPONE_*`, `ORIGIN_*` | Account Balances readers | `DATA_ENCRYPTION_KEY` |
-| `OPENAI_API_KEY` | AI features (Proposals, Inventory voice, Projects checklists) | |
+| `OPENAI_API_KEY` | AI features (Proposals, Inventory voice). Projects' AI checklist and manual identification use the Claude key (`ANTHROPIC_API_KEY` or the one pasted on Admin → Integrations) since cut list A11 | |
 | `UPS_*`, `FEDEX_*`, `USPS_*` | ProTrack carrier tracking (read-only) | |
 | `WISE_API_TOKEN`, `GOOGLE_PLACES_API_KEY` | Timeclock Wise status/quotes, address search | |
 | Projects → Settings → Features → Package sync | Projects reading ProTrack | |

@@ -50,11 +50,7 @@ export const requireAdmin = (req: Request, res: Response, next: NextFunction) =>
   next();
 };
 
-const managedByProTechOS = () => {
-  throw new Error("Users are managed in ProTech OS (Admin → Users).");
-};
-
-/** The audit-log part of the app's auth storage. Users themselves live in ProTech OS. */
+/** The audit-log part of the app's auth storage. Users themselves live in ProTech OS (Admin → Users). */
 export const authStorage = {
   async createAuditLog(log: InsertAdminAuditLog) {
     const [row] = await db.insert(adminAuditLogs).values(log).returning();
@@ -63,10 +59,4 @@ export const authStorage = {
   async getAuditLogs(limit = 100, offset = 0) {
     return db.select().from(adminAuditLogs).orderBy(desc(adminAuditLogs.createdAt)).limit(limit).offset(offset);
   },
-  getUser: managedByProTechOS,
-  getAllUsers: managedByProTechOS,
-  getActiveAdminCount: managedByProTechOS,
-  updateUserRole: managedByProTechOS,
-  updateUserStatus: managedByProTechOS,
-  deleteUser: managedByProTechOS,
 };

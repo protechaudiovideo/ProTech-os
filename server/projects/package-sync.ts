@@ -20,16 +20,16 @@ export async function packageSyncEnabled(database: Database | Tx, lock = false) 
 }
 
 // ProTech OS: where Projects reaches ProTrack. In ProTech OS both are modules of one codebase, so instead of the
-// Replit app's address (protechtracker.replit.app with PACKAGE_TRACKER_API_KEY) the ProTrack module registers its
-// private 127.0.0.1 server and a per-process key here (server/protrack/projects-link.ts). Nothing leaves the
-// server. Unset (as in the app's own tests), the app's original address and key apply unchanged.
+// Replit app's address the ProTrack module registers its private 127.0.0.1 server and a per-process key here
+// (server/protrack/projects-link.ts, loaded by server/app.ts). Nothing leaves the server. The app's fallback to
+// protechtracker.replit.app with PACKAGE_TRACKER_API_KEY was removed (cut list A9): unregistered, sync fails closed.
 export type TrackerEndpoint = { baseUrl: string; apiKey: string };
 let trackerEndpoint: (() => Promise<TrackerEndpoint>) | undefined;
 export function setTrackerEndpoint(fn: (() => Promise<TrackerEndpoint>) | undefined) {
   trackerEndpoint = fn;
 }
 
-export function createTrackerFetcher(apiKey: string | undefined, request: typeof fetch = fetch, baseUrl = "https://protechtracker.replit.app"): Tracker {
+export function createTrackerFetcher(apiKey: string | undefined, baseUrl: string, request: typeof fetch = fetch): Tracker {
   return async (name, includeExplicitLinks) => {
   if (!apiKey) throw new Error("Package tracker credential is not configured");
   // Explicit links can override the PO; include the full result set in that case.
@@ -54,11 +54,9 @@ export function createTrackerFetcher(apiKey: string | undefined, request: typeof
   };
 }
 export const fetchTrackerPackages: Tracker = async (name, links) => {
-  if (trackerEndpoint) {
-    const linked = await trackerEndpoint();
-    return createTrackerFetcher(linked.apiKey, fetch, linked.baseUrl)(name, links);
-  }
-  return createTrackerFetcher(process.env.PACKAGE_TRACKER_API_KEY)(name, links);
+  if (!trackerEndpoint) throw new Error("ProTrack is not linked to Projects in this process");
+  const linked = await trackerEndpoint();
+  return createTrackerFetcher(linked.apiKey, linked.baseUrl)(name, links);
 };
 
 export async function syncProjectPackages(projectId: string, trigger: string,

@@ -217,11 +217,13 @@ test('Database page: browse, search, add, edit and delete (ORG-049, ORG-050, ORG
   await expect(page.getByText('2Ω per ch').locator('visible=true').first()).toBeVisible();
 });
 
-test('Analytics for manage; roles without Origin do not see it (ORG-077, ORG-075)', async ({ page, browser }) => {
+test('Analytics is gone, even for manage (ORG-077 removed, cut list A7); roles without Origin do not see Origin (ORG-075)', async ({ page, browser }) => {
   await login(page, 'admin@e2e.test');
+  await page.goto('/calculator/origin');
+  await expect(page.getByTestId('link-origin-database')).toBeVisible();
+  await expect(page.getByTestId('link-origin-analytics')).toHaveCount(0);
   await page.goto('/origin/analytics');
-  await expect(page.getByTestId('stat-total-users')).toHaveText(/\d+/);
-  await expect(page.getByText('Top Speakers')).toBeVisible();
+  await expect(page.getByTestId('text-origin-not-found')).toBeVisible();
 
   const ctx = await browser.newContext();
   const va = await ctx.newPage();

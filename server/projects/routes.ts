@@ -9,7 +9,6 @@ import { preservesScopeWording } from "./scope-formatting";
 import { isAuthenticated, requireRole, requireAdmin, authStorage } from "./replit_integrations/auth";
 import multer from "multer";
 import * as XLSX from "xlsx";
-import { mapCsvItemRow, parseCsvRecords } from "./csv-import";
 import { activePickupLocationOptions } from "./pickup-locations";
 import { companyCamUrlField } from "@shared/projects/company-cam";
 import { wifiTextField, wifiChangeRequestedField } from "@shared/projects/project-wifi";
@@ -27,7 +26,6 @@ import {
   officialPickupSpelling,
   ON_SITE_PICKUP,
   PICKUP_FIELDS,
-  sanitizeImportedPickups,
   type PickupValidationError,
 } from "@shared/projects/pickup-locations";
 
@@ -83,6 +81,14 @@ function humanRequired(req: any, change: Record<string, unknown>, before?: Recor
   return { message: "Only a person can mark equipment staged or installed. Ask Mike or a technician to confirm it in the app.", code: HUMAN_REQUIRED_CODE };
 }
 
+/** The structured output Claude returns for one manual (PRJ-107, cut list A11). */
+const MANUAL_MATCH_JSON_SCHEMA = {
+  type: "object",
+  properties: { name: { type: "string" }, dtoolsIndex: { type: "integer" } },
+  required: ["name", "dtoolsIndex"],
+  additionalProperties: false,
+};
+
 // Used during CSV/Excel imports (fire-and-forget) and by the manual sync endpoint.
 async function syncProjectClientInfoFromCalendar(projectId: string, fallbackName: string): Promise<void> {
   if (!(await isFeatureEnabled("calendar_sync"))) return;
@@ -122,7 +128,7 @@ function technicianChecklistResponse(
     pendingExpired,
   };
 }
-import OpenAI from "openai";
+import { askClaudeForJson, ClaudeNotConfiguredError, projectsClaude } from "./claude";
 import { loadPdfParse } from "../platform/pdf-parse";
 import { objectStorageClient } from "./replit_integrations/object_storage";
 let PDFParse: any;
@@ -200,33 +206,6 @@ function fileUrlToObjectName(fileUrl: string): string | null {
   }
   return null;
 }
-
-const upload = multer({ 
-  storage: multer.memoryStorage(),
-  limits: {
-    fileSize: 10 * 1024 * 1024, // 10MB limit
-  },
-  fileFilter: (req, file, cb) => {
-    const allowedMimes = [
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'application/vnd.ms-excel',
-      'application/octet-stream', // Some browsers send this for Excel files
-      'text/csv',
-      'application/csv',
-    ];
-    const allowedExtensions = ['.xlsx', '.xls', '.csv'];
-    
-    const hasValidExt = allowedExtensions.some(ext => file.originalname.toLowerCase().endsWith(ext));
-    
-    // Require valid extension (MIME types can be unreliable across browsers)
-    if (!hasValidExt) {
-      cb(new Error('Only Excel files (.xlsx, .xls) or CSV files (.csv) are allowed'));
-      return;
-    }
-    
-    cb(null, true);
-  },
-});
 
 // ProTech OS: uploads are only staged on disk before they go to storage. Vercel's app folder is read-only,
 // so there they are staged in the system temp folder; elsewhere in <cwd>/uploads as in the Replit app.
@@ -1543,453 +1522,9 @@ export async function registerRoutes(
     }
   });
 
-  // ============= EXCEL IMPORT/EXPORT =============
-  
-  // Column mapping from Excel headers to database fields
-  const columnMapping: Record<string, string> = {
-    "location": "location",
-    "room": "location",
-    "area": "location",
-    "zone": "location",
-    "group": "system",
-    "system": "system",
-    "entertainment": "system",
-    "audio & video": "system",
-    "audio/video": "system",
-    "av": "system",
-    "item type": "itemType",
-    "item name / description": "itemName",
-    "item name": "itemName",
-    "name": "itemName",
-    "short description": "itemDescription",
-    "description": "itemDescription",
-    "qty required": "qtyRequired",
-    "quantity": "qtyRequired",
-    "qty ordered": "qtyOrdered",
-    "qty from locker": "qtyFromLocker",
-    "pick up location 1": "pickupLocation1",
-    "pickup location 1": "pickupLocation1",
-    "pick up location 2": "pickupLocation2",
-    "pickup location 2": "pickupLocation2",
-    "last updated status 1": "lastUpdatedStatus1",
-    "status 1": "lastUpdatedStatus1",
-    "last updated status 2": "lastUpdatedStatus2",
-    "status 2": "lastUpdatedStatus2",
-    "in a bin/ready for pickup": "inBinReady",
-    "in a bin": "inBinReady",
-    "ready for pickup": "inBinReady",
-    "install location": "installLocation",
-    "installed?": "installed",
-    "installed": "installed",
-    "serial / mac / ip": "serialMacIp",
-    "serial": "serialMacIp",
-    "mac": "serialMacIp",
-    "cost (per unit)": "costPerUnit",
-    "cost per unit": "costPerUnit",
-    "cost": "costPerUnit",
-    "msrp": "costPerUnit",
-    "discount": "discount",
-    "discount %": "discount",
-    "discount amount": "discount",
-    "extended cost": "extendedCost",
-    "warranty / return window": "warrantyReturnWindow",
-    "warranty": "warrantyReturnWindow",
-    "invoice / po #": "invoicePoNumber",
-    "invoice": "invoicePoNumber",
-    "po #": "invoicePoNumber",
-    "comments / notes": "comments",
-    "brand": "brand",
-    "manufacturer": "brand",
-    "part number": "modelPartSku",
-    "part #": "modelPartSku",
-    "model": "_model",
-    "model number": "_model",
-    "sku": "modelPartSku",
-    "model / part # / sku": "modelPartSku",
-    "supplier": "whoSuppliesItem",
-    "who supplies": "whoSuppliesItem",
-    "who supplies item": "whoSuppliesItem",
-    "project name": "_projectName",
-    "comments": "comments",
-    "notes": "comments",
-    "backend": "backend",
-    "category": "category",
-    "vendor": "vendor",
-    "client supplied": "_clientSupplied",
-    "client": "_clientSupplied",
-    "order date": "orderDate",
-    "estimated arrival date": "estimatedArrivalDate",
-    "actual arrival date": "actualArrivalDate",
-    "tested / provisioned?": "testedProvisioned",
-    "tested": "testedProvisioned",
-    "provisioned": "testedProvisioned",
-  };
-
-  app.post("/api/import/excel", isAuthenticated, requireRole(["Admin", "Manager"]), (upload.single("file") as any), async (req, res) => {
-    try {
-      if (!req.file) {
-        return res.status(400).json({ message: "No file uploaded" });
-      }
-
-      const user = (req as any).user;
-      const workbook = XLSX.read(req.file.buffer, { type: "buffer" });
-      let pickupOptionsCache: string[] | undefined;
-      const importPickupOptions = async () => (pickupOptionsCache ??= await activePickupLocationOptions());
-      
-      const result = {
-        success: true,
-        projectsCreated: 0,
-        itemsCreated: 0,
-        rowsSkipped: 0,
-        unmappedColumns: [] as string[],
-        errors: [] as string[],
-        projects: [] as { name: string; itemCount: number; id: string }[],
-      };
-
-      // Skip template sheet
-      const sheetsToImport = workbook.SheetNames.filter(
-        name => !name.toLowerCase().includes("template")
-      );
-
-      for (const sheetName of sheetsToImport) {
-        try {
-          const worksheet = workbook.Sheets[sheetName];
-          const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 }) as any[][];
-          
-          if (jsonData.length < 2) {
-            result.rowsSkipped++;
-            continue;
-          }
-
-          // First row is headers
-          const headers = (jsonData[0] as string[]).map(h => String(h || "").toLowerCase().trim());
-          
-          // Track unmapped columns
-          headers.forEach(header => {
-            if (header && !columnMapping[header] && !result.unmappedColumns.includes(header)) {
-              result.unmappedColumns.push(header);
-            }
-          });
-
-          // Create project for this sheet
-          const project = await storage.createProject({
-            name: sheetName,
-            status: "Active",
-            createdById: user?.claims?.sub || null,
-          });
-          result.projectsCreated++;
-
-          let sheetItemCount = 0;
-
-          // Process data rows
-          for (let i = 1; i < jsonData.length; i++) {
-            const row = jsonData[i];
-            if (!row || row.length === 0) {
-              result.rowsSkipped++;
-              continue;
-            }
-
-            // Build item from row
-            const itemData: Partial<InsertItem> = {
-              projectId: project.id,
-              updatedByUserId: user?.claims?.sub || null,
-            };
-
-            let hasItemName = false;
-            
-            headers.forEach((header, colIndex) => {
-              let cellValue = row[colIndex];
-              if (cellValue === undefined || cellValue === null || cellValue === "") return;
-
-              const fieldName = columnMapping[header];
-              if (!fieldName) return;
-
-              if (fieldName === "itemName" && cellValue) {
-                hasItemName = true;
-              }
-
-              // Transform "Entertainment" to "Audio & Video" for the system field
-              if (fieldName === "system" && String(cellValue).toLowerCase() === "entertainment") {
-                cellValue = "Audio & Video";
-              }
-              
-              // Transform "Extra Parts & Materials" to "Sundries" for the system field
-              if (fieldName === "system" && String(cellValue).toLowerCase() === "extra parts & materials") {
-                cellValue = "Sundries";
-              }
-
-              // Handle different data types
-              if (["qtyRequired", "qtyOrdered", "qtyFromLocker"].includes(fieldName)) {
-                (itemData as any)[fieldName] = parseInt(String(cellValue)) || 0;
-              } else if (fieldName === "costPerUnit" || fieldName === "discount") {
-                const numValue = parseFloat(String(cellValue).replace(/[$,%]/g, "")) || 0;
-                (itemData as any)[fieldName] = String(numValue);
-              } else if (["orderDate", "estimatedArrivalDate", "actualArrivalDate"].includes(fieldName)) {
-                // Handle Excel date serial numbers
-                if (typeof cellValue === "number") {
-                  const date = XLSX.SSF.parse_date_code(cellValue);
-                  if (date) {
-                    (itemData as any)[fieldName] = `${date.y}-${String(date.m).padStart(2, '0')}-${String(date.d).padStart(2, '0')}`;
-                  }
-                } else {
-                  (itemData as any)[fieldName] = String(cellValue);
-                }
-              } else {
-                (itemData as any)[fieldName] = String(cellValue);
-              }
-            });
-
-            // Construct itemName from Brand + Model (overrides any existing itemName that may include part numbers)
-            const tempModel = (itemData as any)._model;
-            const brand = (itemData as any).brand || "";
-            if (brand || tempModel) {
-              // Build item name from Brand + Model only (not Part Number)
-              const nameParts = [brand, tempModel].filter(Boolean);
-              if (nameParts.length > 0) {
-                (itemData as any).itemName = nameParts.join(" ");
-                hasItemName = true;
-              }
-            }
-            // Remove temporary _model field
-            delete (itemData as any)._model;
-
-            // Skip rows without item names (likely section headers)
-            if (!hasItemName) {
-              result.rowsSkipped++;
-              continue;
-            }
-
-            // Transform system to "Sundries" if item name is "Extra Parts & Materials"
-            const itemName = (itemData as any).itemName || "";
-            if (itemName.toLowerCase() === "extra parts & materials") {
-              (itemData as any).system = "Sundries";
-            }
-
-            // Unknown pickup values become empty; the import never fails on them.
-            for (const dropped of sanitizeImportedPickups(itemData as Record<string, unknown>, await importPickupOptions())) {
-              console.warn(`Excel import: cleared unknown ${dropped.field} ${JSON.stringify(dropped.value)} (project ${JSON.stringify(project.name)}, sheet ${JSON.stringify(sheetName)}, row ${i + 1})`);
-            }
-
-            await storage.createItem(itemData as InsertItem);
-            result.itemsCreated++;
-            sheetItemCount++;
-          }
-
-          const importedItems = await storage.getItemsByProject(project.id);
-          autoMatchManualsForItems(importedItems.map(i => ({
-            id: i.id, itemName: i.itemName, brand: i.brand, modelPartSku: i.modelPartSku,
-          }))).catch(err => console.error("Auto-match manuals failed:", err.message));
-
-          result.projects.push({
-            name: sheetName,
-            itemCount: sheetItemCount,
-            id: project.id,
-          });
-
-        } catch (sheetError: any) {
-          result.errors.push(`Error processing sheet "${sheetName}": ${sheetError.message}`);
-        }
-      }
-
-      res.json(result);
-    } catch (error: any) {
-      console.error("Error importing Excel:", error);
-      res.status(500).json({ message: error.message || "Failed to import Excel file" });
-    }
-  });
-
-  // Import CSV with auto-mapping
-  app.post("/api/import/csv", isAuthenticated, requireRole(["Admin", "Manager"]), (upload.single("file") as any), async (req, res) => {
-    try {
-      if (!req.file) {
-        return res.status(400).json({ message: "No file uploaded" });
-      }
-
-      const user = (req as any).user;
-      const defaultProjectName = req.body.projectName || req.file.originalname.replace(/\.csv$/i, "");
-      let pickupOptionsCache: string[] | undefined;
-      const importPickupOptions = async () => (pickupOptionsCache ??= await activePickupLocationOptions());
-      
-      const result = {
-        success: true,
-        projectsCreated: 0,
-        itemsCreated: 0,
-        rowsSkipped: 0,
-        skippedRows: [] as { rowNumber: number; reason: string }[],
-        unmappedColumns: [] as string[],
-        errors: [] as string[],
-        projects: [] as { name: string; itemCount: number; id: string }[],
-      };
-
-      // Parse CSV content using Papa Parse (handles multi-line cells correctly)
-      const csvContent = req.file.buffer.toString("utf-8");
-      const parseResult = parseCsvRecords(csvContent);
-      
-      if (parseResult.errors.length > 0) {
-        console.warn("CSV parse warnings:", parseResult.errors);
-      }
-      
-      const rows = parseResult.records;
-      
-      if (rows.length < 2) {
-        return res.status(400).json({ message: "CSV file must have at least a header row and one data row" });
-      }
-
-      const headers = rows[0].values.map(h => String(h || "").toLowerCase().trim());
-      
-      // Check if there's a "project name" column
-      const projectNameColIndex = headers.findIndex(h => columnMapping[h] === "_projectName");
-      
-      // Track unmapped columns (exclude internal markers like _projectName)
-      headers.forEach(header => {
-        const mapped = columnMapping[header];
-        if (header && !mapped && !result.unmappedColumns.includes(header)) {
-          result.unmappedColumns.push(header);
-        }
-      });
-
-      // Group rows by project name if column exists
-      const projectsMap = new Map<string, { id: string; itemCount: number }>();
-
-      // Find system column index and collect unique system values
-      const systemColIndex = headers.findIndex(h => columnMapping[h] === "system");
-      const uniqueSystems = new Set<string>();
-      
-      if (systemColIndex >= 0) {
-        for (let i = 1; i < rows.length; i++) {
-          const row = rows[i].values;
-          if (!row || row.length === 0) continue;
-          
-          let systemValue = row[systemColIndex];
-          if (systemValue && typeof systemValue === "string") {
-            systemValue = systemValue.trim();
-            if (systemValue.toLowerCase() === "entertainment") {
-              systemValue = "Audio & Video";
-            }
-            if (systemValue.toLowerCase() === "extra parts & materials") {
-              systemValue = "Sundries";
-            }
-            if (systemValue) {
-              uniqueSystems.add(systemValue);
-            }
-          }
-        }
-      }
-
-      // Create missing system dropdown options
-      if (uniqueSystems.size > 0) {
-        const existingOptions = await storage.getDropdownOptionsByType("system");
-        const existingValues = new Set(existingOptions.map(o => o.value.toLowerCase()));
-        
-        for (const systemValue of Array.from(uniqueSystems)) {
-          if (!existingValues.has(systemValue.toLowerCase())) {
-            await storage.createDropdownOption({
-              type: "system",
-              value: systemValue,
-            });
-          }
-        }
-      }
-
-      // Process data rows
-      for (let i = 1; i < rows.length; i++) {
-        const record = rows[i];
-        const row = record.values;
-
-        // Get project name from row or use default
-        let projectName = defaultProjectName;
-        if (projectNameColIndex >= 0 && row[projectNameColIndex]) {
-          projectName = row[projectNameColIndex];
-        }
-
-        // Validate mapped item fields before creating a project. This prevents
-        // section/description-only rows from leaving empty projects behind.
-        const mappedItem = mapCsvItemRow(headers, row, columnMapping);
-        if (mappedItem.skipReason) {
-          result.rowsSkipped++;
-          result.skippedRows.push({
-            rowNumber: record.rowNumber,
-            reason: mappedItem.skipReason,
-          });
-          continue;
-        }
-
-        // Get or create project
-        let projectInfo = projectsMap.get(projectName);
-        if (!projectInfo) {
-          const project = await storage.createProject({
-            name: projectName,
-            status: "Active",
-            createdById: user?.claims?.sub || null,
-          });
-          projectInfo = { id: project.id, itemCount: 0 };
-          projectsMap.set(projectName, projectInfo);
-          result.projectsCreated++;
-        }
-
-        // Build item from mapped fields. Missing optional trailing columns are valid.
-        const itemData: Partial<InsertItem> & Record<string, unknown> = {
-          ...mappedItem.itemData,
-          projectId: projectInfo.id,
-          updatedByUserId: user?.claims?.sub || null,
-        };
-
-        const itemName = (itemData as any).itemName || "";
-
-        // Transform system to "Sundries" if item name is "Extra Parts & Materials"
-        if (itemName.toLowerCase() === "extra parts & materials") {
-          (itemData as any).system = "Sundries";
-        }
-
-        // Handle client supplied items
-        const clientSupplied = (itemData as any)._clientSupplied;
-        if (clientSupplied && String(clientSupplied).toLowerCase() === "yes") {
-          (itemData as any).lastUpdatedStatus1 = "Client Supplied";
-          (itemData as any).inBinReady = "Yes";
-        }
-        delete (itemData as any)._clientSupplied;
-
-        // Unknown pickup values become empty; the import never fails on them.
-        for (const dropped of sanitizeImportedPickups(itemData as Record<string, unknown>, await importPickupOptions())) {
-          console.warn(`CSV import: cleared unknown ${dropped.field} ${JSON.stringify(dropped.value)} (project ${JSON.stringify(projectName)}, row ${record.rowNumber})`);
-        }
-
-        await storage.createItem(itemData as InsertItem);
-        result.itemsCreated++;
-        projectInfo.itemCount++;
-      }
-
-      // Auto-match manuals for all imported projects
-      const projectEntries = Array.from(projectsMap.values());
-      for (const info of projectEntries) {
-        const importedItems = await storage.getItemsByProject(info.id);
-        autoMatchManualsForItems(importedItems.map(i => ({
-          id: i.id, itemName: i.itemName, brand: i.brand, modelPartSku: i.modelPartSku,
-        }))).catch(err => console.error("Auto-match manuals failed:", err.message));
-      }
-
-      // Pull client info from Google Calendar for each imported project (non-blocking per project)
-      projectsMap.forEach((info, name) => {
-        syncProjectClientInfoFromCalendar(info.id, name).catch(err =>
-          console.error(`Calendar client info sync failed for "${name}":`, err.message)
-        );
-      });
-
-      // Build projects result
-      projectsMap.forEach((info, name) => {
-        result.projects.push({
-          name,
-          itemCount: info.itemCount,
-          id: info.id,
-        });
-      });
-
-      res.json(result);
-    } catch (error: any) {
-      console.error("Error importing CSV:", error);
-      res.status(500).json({ message: error.message || "Failed to import CSV file" });
-    }
-  });
+  // ============= EXCEL / CSV EXPORT =============
+  // The CSV and Excel job imports (Jobs → Import, PRJ-066..070) were removed (cut list A10, Ben Dec 14 2026): an
+  // accepted proposal now creates the job (server/proposals/os/handoff.ts).
 
   // Export project to Excel
   app.get("/api/projects/:id/export/excel", isAuthenticated, requireFeature("exports"), async (req, res) => {
@@ -2522,10 +2057,9 @@ export async function registerRoutes(
         return res.status(400).json({ message: "D-Tools is not configured" });
       }
 
-      const openai = new OpenAI({
-        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-      });
+      // Cut list A11: Claude instead of OpenAI (server/projects/claude.ts). Without a key nothing is renamed and the
+      // request fails as before (500 "Failed to run AI matching").
+      if (!(await projectsClaude())) throw new ClaudeNotConfiguredError("AI manual matching: no Claude key is set");
 
       console.log("AI match: fetching D-Tools product library...");
       const productLibrary = await fetchDToolsProductLibrary();
@@ -2575,13 +2109,12 @@ export async function registerRoutes(
             console.log(`AI match: could not read PDF for "${manual.name}", using filename only`);
           }
 
-          console.log(`AI match: calling OpenAI for "${manual.name}" (pdf text: ${pdfText.length} chars)...`);
-          const response = await openai.chat.completions.create({
-            model: "gpt-4o",
-            messages: [
-              {
-                role: "system",
-                content: `You are a product identification expert for audio/video installation equipment. You will be given a filename and text from a product manual/datasheet PDF.
+          console.log(`AI match: calling Claude for "${manual.name}" (pdf text: ${pdfText.length} chars)...`);
+          const content = await askClaudeForJson({
+            effort: "low",
+            maxTokens: 4_000,
+            schema: MANUAL_MATCH_JSON_SCHEMA,
+            system: `You are a product identification expert for audio/video installation equipment. You will be given a filename and text from a product manual/datasheet PDF.
 
 Your job is to identify the product and provide a clean product name.
 
@@ -2602,18 +2135,9 @@ NAMING RULES:
 - If the PDF is about a specific model (e.g. "Zigbee IO"), do NOT name it after a different model (e.g. "CORE 1") just because they share a brand
 - Always respond with a product name — never return an empty name
 
-Respond with ONLY a JSON object: {"name": "Brand Model", "dtoolsIndex": <number or -1>}`
-              },
-              {
-                role: "user",
-                content: `Filename: ${manual.fileName || manual.name}\n\nPDF Text (first 3000 chars):\n${pdfText || "(no text extracted - image-based PDF)"}\n\n---\nD-Tools Product Database:\n${productList}`
-              }
-            ],
-            temperature: 0.1,
-            max_tokens: 150,
+Respond with ONLY a JSON object: {"name": "Brand Model", "dtoolsIndex": <number or -1>}`,
+            user: `Filename: ${manual.fileName || manual.name}\n\nPDF Text (first 3000 chars):\n${pdfText || "(no text extracted - image-based PDF)"}\n\n---\nD-Tools Product Database:\n${productList}`,
           });
-
-          const content = response.choices[0]?.message?.content || "";
           let matchResult: { name: string; dtoolsIndex: number } = { name: "", dtoolsIndex: -1 };
           try {
             const jsonStr = content.replace(/```json\n?|\n?```/g, "").trim();

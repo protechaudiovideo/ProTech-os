@@ -35,7 +35,6 @@ import { StatusBadge } from "@/pages/protrack-app/components/status-badge";
 import { StatusSelector } from "@/pages/protrack-app/components/status-selector";
 import { ProgressTracker } from "@/pages/protrack-app/components/progress-tracker";
 import { PackageLabelSelector } from "@/pages/protrack-app/components/label-manager";
-import { DeliveryMap } from "@/pages/protrack-app/components/delivery-map";
 import { useToast } from "@/pages/protrack-app/hooks/use-toast";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { isUnauthorizedError } from "@/pages/protrack-app/lib/authUtils";
@@ -1202,13 +1201,6 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
           <p className="text-sm text-muted-foreground">No photos yet. Tap the camera icon to add one.</p>
         )}
       </div>
-
-      {events.length > 0 && events.some(e => e.latitude && e.longitude) && (
-        <div className="border-t border-border pt-4 sm:pt-3">
-          <h3 className="font-heading font-semibold mb-4">Delivery Route</h3>
-          <DeliveryMap trackingEvents={events} className="h-56" />
-        </div>
-      )}
 
       <div className="border-t border-border pt-4 sm:pt-3">
         <h3 className="font-heading font-semibold mb-4">Tracking History</h3>

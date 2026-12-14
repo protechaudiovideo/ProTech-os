@@ -6,7 +6,6 @@ import {
   canonicalPickupLocation,
   INVALID_PICKUP_LOCATION_CODE,
   officialPickupSpelling,
-  sanitizeImportedPickups,
 } from "@shared/projects/pickup-locations";
 import { routeOperation } from "../../../server/projects/mcp-route-adapter";
 
@@ -59,13 +58,6 @@ test("an unchanged nonstandard stored value is accepted and kept exactly as stor
   const other: Record<string, unknown> = { itemName: "Switch" };
   assert.equal(applyPickupRules(other, OPTIONS, { pickupLocation1: "Warehouse" }), null);
   assert.deepEqual(other, { itemName: "Switch" });
-});
-
-test("imports turn unknown values into empty and report them", () => {
-  const data: Record<string, unknown> = { pickupLocation1: "Warehouse", pickupLocation2: "LOCKER", itemName: "TV" };
-  const dropped = sanitizeImportedPickups(data, OPTIONS);
-  assert.deepEqual(dropped, [{ field: "pickupLocation1", value: "Warehouse" }]);
-  assert.deepEqual(data, { pickupLocation1: "", pickupLocation2: "Locker", itemName: "TV" });
 });
 
 test("MCP route adapter passes the pickup validation message through", async () => {

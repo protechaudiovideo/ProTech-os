@@ -1,6 +1,8 @@
-// Mission Control: the app's `src/pages/inbox.tsx`, the live container (queries, answers, sync). ProTech OS changes:
-//  - the signed-in person comes from ProTech OS (D-30a) or is the device screen (D-30b); "Sign in" goes to the
-//    ProTech OS login, "Log out" / "Switch account" sign out of ProTech OS
+// Mission Control: the app's `src/pages/inbox.tsx`, the live container (queries, answers, sync) of what a TV or wall
+// screen shows (D-30b). ProTech OS changes:
+//  - only a device screen opens it: the copy inside the ProTech OS shell was removed (cut list A5, Ben Dec 14 2026);
+//    people answer the same questions in the main Inbox (/inbox)
+//  - "Sign in" goes to the ProTech OS login; "Log out" / "Switch account" end the screen's login
 //  - calls go to /api/missioncontrol/... through the module's small fetch helper instead of the Orval client
 //  - a sync request saved while ProTech OS sending is off shows as saved
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -28,7 +30,7 @@ export async function signOut() {
 }
 
 /** LIVE container: auth + API calls. All rendering lives in TvDashboard. */
-export default function Inbox({ standalone = false }: { standalone?: boolean }) {
+export default function Inbox() {
   const { user } = useAuth();
   const qc = useQueryClient();
   // MC-033: every 10 seconds and when the window regains focus.
@@ -91,7 +93,6 @@ export default function Inbox({ standalone = false }: { standalone?: boolean }) 
 
   return (
     <TvDashboard
-      standalone={standalone}
       delivery={q.data?.delivery}
       view={view}
       userName={user ? (user.kind === 'device' ? user.name : user.name.split(/\s+/)[0]) : null}

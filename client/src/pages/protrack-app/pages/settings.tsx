@@ -2,7 +2,6 @@ import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/pages/protrack-app/components/ui/button";
 import { EmailScanCard } from "@/pages/protrack-app/components/email-scan-card";
-import { AmazonConnectionCard } from "@/pages/protrack-app/components/amazon-connection-card";
 import { NotificationSettings } from "@/pages/protrack-app/components/notification-settings";
 import { PhotoRequirementsSettings } from "@/pages/protrack-app/components/photo-requirements-settings";
 import { LabelManager } from "@/pages/protrack-app/components/label-manager";
@@ -39,11 +38,6 @@ export default function Settings() {
               <section>
                 <h2 className="font-heading text-lg font-semibold mb-3">Email Integration</h2>
                 <EmailScanCard isAdmin={true} />
-              </section>
-
-              <section>
-                <h2 className="font-heading text-lg font-semibold mb-3">Amazon Orders</h2>
-                <AmazonConnectionCard isAdmin={true} />
               </section>
 
               <section>

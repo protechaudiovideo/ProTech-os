@@ -9,7 +9,6 @@ import { originPath } from "./lib/paths";
 import Dashboard from "./dashboard";
 import ProjectBuilder from "./project-builder";
 import DatabasePage from "./database";
-import AnalyticsPage from "./analytics";
 import SharedProject from "./shared-project";
 
 /** `header` is the calculator page's title with the Origin | KGEAR switch, shown under Origin's section tabs. */
@@ -22,7 +21,6 @@ export default function OriginApp({ header }: { header?: ReactNode }) {
         <Route path={originPath("dashboard")}><Redirect to={originPath()} /></Route>
         <Route path={originPath("project-builder")} component={ProjectBuilder} />
         {canManage && <Route path={originPath("database")} component={DatabasePage} />}
-        {canManage && <Route path={originPath("analytics")} component={AnalyticsPage} />}
         <Route>
           <div className="py-20 text-center text-sm text-muted-foreground" data-testid="text-origin-not-found">Page not found.</div>
         </Route>

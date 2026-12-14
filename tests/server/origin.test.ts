@@ -1,5 +1,5 @@
 // Origin Calculator module API: catalog, calculator, saved projects, sharing, Database page,
-// analytics, datasheets, the start-up seed, the spreadsheet import and role access.
+// datasheets, the start-up seed, the spreadsheet import and role access.
 import { readFileSync } from 'node:fs';
 import XLSX from 'xlsx';
 import request from 'supertest';
@@ -46,23 +46,20 @@ describe('access by ProTech OS role (D-14, ORG-075)', () => {
     expect((await tech.post('/api/origin/configs').send({ name: 'x', config: { zones: [] } })).status).toBe(403);
     expect((await tech.post('/api/origin/configs/1/share')).status).toBe(403);
     expect((await tech.post('/api/origin/specs/speakers').send({ name: 'X' })).status).toBe(403);
-    expect((await tech.get('/api/origin/admin/analytics')).status).toBe(403);
   });
 
-  it('Project Manager (edit) saves and shares, but the Database edits and Analytics need manage', async () => {
+  it('Project Manager (edit) saves and shares, but the Database edits need manage', async () => {
     const pm = await as('project_manager');
     expect((await pm.post('/api/origin/configs').send({ name: 'Job', config: { zones: [] } })).status).toBe(201);
     expect((await pm.post('/api/origin/specs/speakers').send({ name: 'X' })).status).toBe(403);
     expect((await pm.put('/api/origin/specs/amplifiers/1').send({ price: 1 })).status).toBe(403);
     expect((await pm.delete('/api/origin/specs/speakers/1')).status).toBe(403);
     expect((await pm.post('/api/origin/datasheets/upload')).status).toBe(403);
-    expect((await pm.get('/api/origin/admin/analytics')).status).toBe(403);
   });
 
   it('Admin (manage) has the app Super Admin powers', async () => {
     const admin = await as('admin');
     expect((await admin.post('/api/origin/specs/speakers').send({ name: 'New One' })).status).toBe(201);
-    expect((await admin.get('/api/origin/admin/analytics')).status).toBe(200);
   });
 
   it('a lowered per-user level takes effect on the next request (ORG-052)', async () => {
@@ -341,22 +338,10 @@ describe('saved projects (ORG-061..066)', () => {
   });
 });
 
-describe('analytics (ORG-077)', () => {
-  it('counts users and projects, top speakers and amplifiers, recent activity', async () => {
-    const admin = await as('admin', 'admin@example.com', 'Ada Admin');
-    const pm = await as('project_manager', 'pm@example.com', 'Pat Manager');
-    const rack = (names: string[]) => ({ amplifierRack: names.map((amplifierName) => ({ amplifierName })) });
-    await pm.post('/api/origin/configs').send({ name: 'P1', config: { zones: [zone('A', [{ speakerId: '5', quantity: 4 }, { speakerId: '7', quantity: 1 }])], result: rack(['ProA125.1', 'ProA250.2']) } });
-    await pm.post('/api/origin/configs').send({ name: 'P2', config: { zones: [zone('A', [{ speakerId: '7', quantity: 6 }, { speakerId: '9' }])], result: rack(['ProA125.1']) } });
-    await admin.post('/api/origin/configs').send({ name: 'P3', config: { zones: 'bad' } });
-    const a = (await admin.get('/api/origin/admin/analytics')).body;
-    expect(a).toMatchObject({ totalUsers: 2, totalProjects: 3, projectsThisMonth: 3 });
-    // The app counts saved form values, which carry no speaker names, so the id is shown (as in the app).
-    expect(a.topSpeakers).toEqual([{ id: '7', name: '7', count: 7 }, { id: '5', name: '5', count: 4 }, { id: '9', name: '9', count: 1 }]);
-    expect(a.topAmplifiers).toEqual([{ model: 'ProA125.1', count: 2 }, { model: 'ProA250.2', count: 1 }]);
-    expect(a.recentActivity.map((r: any) => [r.projectName, r.userName, r.email])).toEqual([
-      ['P3', 'Ada Admin', 'admin@example.com'], ['P2', 'Pat Manager', 'pm@example.com'], ['P1', 'Pat Manager', 'pm@example.com'],
-    ]);
+describe('analytics (ORG-077, removed: cut list A7)', () => {
+  it('the analytics route is gone, even for manage', async () => {
+    const admin = await as('admin');
+    expect((await admin.get('/api/origin/admin/analytics')).status).toBe(404);
   });
 });
 

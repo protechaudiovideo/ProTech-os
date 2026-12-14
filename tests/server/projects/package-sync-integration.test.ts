@@ -75,14 +75,14 @@ describe("Deterministic package sync: test database and mocked tracker", () => {
       return new Response(JSON.stringify({ packages: [{ id: 123, poNumber: project.name }] }),
         { headers: { "Content-Type": "application/json" } });
     }) as typeof fetch;
-    const adapter = createTrackerFetcher("mock-only", mockFetch);
+    const adapter = createTrackerFetcher("mock-only", "http://127.0.0.1:9", mockFetch);
     assert.equal((await adapter(project.name, false))[0]!.id, "123");
     assert.equal(new URL(captured[0]!).searchParams.get("po"), project.name);
     await adapter(project.name, true);
     assert.equal(new URL(captured[1]!).search, "");
-    await assert.rejects(createTrackerFetcher(undefined, mockFetch)(project.name, false), /not configured/);
+    await assert.rejects(createTrackerFetcher(undefined, "http://127.0.0.1:9", mockFetch)(project.name, false), /not configured/);
     assert.equal(captured.length, 2);
-    const incomplete = createTrackerFetcher("mock-only", (async () => new Response(
+    const incomplete = createTrackerFetcher("mock-only", "http://127.0.0.1:9", (async () => new Response(
       JSON.stringify({ packages: [], hasMore: true }))) as typeof fetch);
     await assert.rejects(incomplete(project.name, false), /incomplete/);
   });
@@ -262,7 +262,6 @@ describe("Deterministic package sync: test database and mocked tracker", () => {
 
   it("ProTech OS MCP (projects_* tools): link/unlink, filtered logs, sync output, and read-only denial", async () => {
     const originalFetch = globalThis.fetch;
-    const previousKey = process.env.PACKAGE_TRACKER_API_KEY;
     // The real route uses the real tracker adapter; only its fetch is the mock tracker (no network).
     const trackerHosts: string[] = [];
     globalThis.fetch = (async (input: string | URL | Request) => {
@@ -272,7 +271,6 @@ describe("Deterministic package sync: test database and mocked tracker", () => {
       const mocked = await tracker(projectName || project.name, !url.searchParams.has("po"));
       return new Response(JSON.stringify({ packages: mocked }), { headers: { "Content-Type": "application/json" } });
     }) as typeof fetch;
-    process.env.PACKAGE_TRACKER_API_KEY = "mock-only";
     try {
       const { mint } = await botTokens("Package Tester");
       const client = await mint(["projects:read", "projects:write"]);
@@ -299,8 +297,6 @@ describe("Deterministic package sync: test database and mocked tracker", () => {
       assert.notEqual((await callTool(client, "unlink_package_item", { body: pair })).isError, true);
     } finally {
       globalThis.fetch = originalFetch;
-      if (previousKey === undefined) delete process.env.PACKAGE_TRACKER_API_KEY;
-      else process.env.PACKAGE_TRACKER_API_KEY = previousKey;
     }
   });
 
