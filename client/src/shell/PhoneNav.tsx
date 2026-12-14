@@ -84,9 +84,11 @@ export function BarStrip({ value, label, children, className }: { value: string 
 }
 
 /** One tab's look: the flat highlight the lens settles into, a 20px icon over an 11px label (or a 12px label alone). */
-export const barItemClass = (on: boolean) =>
+export const barItemClass = (on: boolean, fit: 'equal' | 'label' = 'equal') =>
   cn(
-    'relative flex min-h-12 min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-0.5 rounded-full px-1 outline-offset-[-4px] select-none',
+    'relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full outline-offset-[-4px] select-none',
+    // The OS tabs share the pill equally; an app's sections take their label's width and share what is left.
+    fit === 'equal' ? 'flex-1 basis-0 px-1' : 'flex-auto px-2',
     on ? 'text-brand-ink [[data-glass-traveling]_&]:text-ink' : 'text-ink',
   );
 
@@ -122,6 +124,37 @@ export interface TabBarViewProps {
   /** false: drawn in place (the /design showcase) instead of fixed to the bottom of the screen. */
   fixed?: boolean;
   className?: string;
+}
+
+/** Room the labels need, in px (a 500 11px label, or a 600 12px one without icons), measured in the page's font. */
+let measure: CanvasRenderingContext2D | null | undefined;
+export function labelWidth(label: string, withIcon: boolean) {
+  if (measure === undefined) {
+    try {
+      measure = document.createElement('canvas').getContext('2d');
+    } catch {
+      measure = null;
+    }
+  }
+  if (!measure) return label.length * (withIcon ? 6 : 6.6);
+  measure.font = `${withIcon ? 500 : 600} ${withIcon ? 11 : 12}px ${getComputedStyle(document.body).fontFamily}`;
+  return measure.measureText(label).width;
+}
+
+/**
+ * How many of an app's places fit the phone bar without cutting a label short (D-48): at most five, the More item
+ * included when there is one; never fewer than three.
+ */
+export function barPlaces(labels: string[], moreLabel: string, hasMore: boolean, withIcon: boolean, max = 5) {
+  // The pill's inner width: the bar's column (16px sides, at most 448px), less Home (56px), the gap and the pill's edge.
+  const width = typeof window === 'undefined' ? 320 : Math.min(window.innerWidth - 32, 448) - 56 - 8 - 8;
+  const need = (l: string) => Math.max(44, labelWidth(l, withIcon) + 16);
+  for (let k = Math.min(max, labels.length + (hasMore ? 1 : 0)); k >= 3; k--) {
+    const all = !hasMore && k >= labels.length;
+    const shown = all ? labels : [...labels.slice(0, k - 1), moreLabel];
+    if (shown.reduce((sum, l) => sum + need(l), 0) <= width) return all ? labels.length : k - 1;
+  }
+  return Math.min(2, labels.length);
 }
 
 /** The OS tabs' pill. */

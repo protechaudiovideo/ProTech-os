@@ -13,7 +13,7 @@ import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
 import { ChevronDown, MoreHorizontal, Settings } from 'lucide-react';
 import { useAppBarClaim, useAppBarContext } from '@/shell/app-bar';
-import { BarGlass, BarItemBody, BarStrip, HomeButton, barItemClass } from '@/shell/PhoneNav';
+import { BarGlass, BarItemBody, BarStrip, HomeButton, barItemClass, barPlaces } from '@/shell/PhoneNav';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -128,7 +128,7 @@ export type TabLinkComponent = ComponentType<{
   role?: string; 'aria-selected'?: boolean; 'aria-label'?: string;
 }>;
 
-/** How many places the phone bar has for an app's sections, the More item included (D-48). */
+/** How many places the phone bar has for an app's sections at most, the More item included (D-48). */
 const BAR_SLOTS = 5;
 
 /**
@@ -174,7 +174,7 @@ export function ModuleTabs({
     return (
       <>
         {end && (
-          <div className={cn('flex min-h-10 min-w-0 items-center justify-end gap-2', bleed ? '-mx-4 -mt-4 mb-3 bg-background px-4 sm:-mx-6 sm:-mt-6 sm:px-6' : 'mb-3', className)} data-module-tabs="end">
+          <div className={cn('flex min-h-11 min-w-0 items-center justify-end gap-2', bleed ? '-mx-4 -mt-4 mb-2 px-4' : className ? 'px-4 pt-1' : 'mb-2')} data-module-tabs="end">
             {end}
           </div>
         )}
@@ -275,14 +275,16 @@ function AppBar({ tabs, more, moreLabel, moreAriaLabel, moreTestId, label, locat
   tabs: ModuleTab[]; more: ModuleTab[]; moreLabel?: string; moreAriaLabel?: string; moreTestId: string; label: string;
   location: string; TabLink: TabLinkComponent; morph: boolean;
 }) {
-  const fits = more.length === 0 ? tabs.length <= BAR_SLOTS : tabs.length < BAR_SLOTS;
-  const inPill = fits ? tabs : tabs.slice(0, BAR_SLOTS - 1);
-  const overflow = fits ? [] : tabs.slice(BAR_SLOTS - 1);
+  const moreText = moreLabel ?? 'More';
+  const withIcon = tabs.some((t) => t.icon);
+  // As many sections as fit with their whole label (five places at most); the rest go behind More.
+  const places = barPlaces(tabs.map((t) => t.label), moreText, more.length > 0, withIcon, BAR_SLOTS);
+  const inPill = tabs.slice(0, places);
+  const overflow = tabs.slice(places);
   const menu = [...(overflow.length ? [{ items: overflow }] : []), ...groupTabs(more)];
   const current = inPill.find((t) => isTabActive(t, location));
   const menuActive = !current && [...overflow, ...more].some((t) => isTabActive(t, location));
   const value = current ? current.href : menuActive ? '(more)' : null;
-  const moreText = moreLabel ?? 'More';
   const MoreIcon = /settings/i.test(moreText) ? Settings : MoreHorizontal;
   return (
     <div className={cn('flex min-w-0 flex-1 items-center gap-2', morph && 'nav-morph')} data-app-bar={label}>
@@ -299,7 +301,7 @@ function AppBar({ tabs, more, moreLabel, moreAriaLabel, moreTestId, label, locat
                 aria-selected={on}
                 aria-current={on ? 'page' : undefined}
                 aria-label={t.label}
-                className={barItemClass(on)}
+                className={barItemClass(on, 'label')}
                 data-testid={t.testId ?? `tab-${slug(t.label)}`}
               >
                 <BarItemBody on={on} icon={t.icon} label={t.label} />
@@ -311,11 +313,11 @@ function AppBar({ tabs, more, moreLabel, moreAriaLabel, moreTestId, label, locat
               <DropdownMenuTrigger
                 role="tab"
                 aria-selected={menuActive}
-                className={barItemClass(menuActive)}
+                className={barItemClass(menuActive, 'label')}
                 aria-label={moreAriaLabel ?? moreLabel ?? 'More sections'}
                 data-testid={moreTestId}
               >
-                <BarItemBody on={menuActive} icon={tabs.some((t) => t.icon) ? MoreIcon : undefined} label={moreText} />
+                <BarItemBody on={menuActive} icon={withIcon ? MoreIcon : undefined} label={moreText} />
               </DropdownMenuTrigger>
               <MoreMenuContent groups={menu} location={location} TabLink={TabLink} side="top" className="min-w-56" />
             </DropdownMenu>
