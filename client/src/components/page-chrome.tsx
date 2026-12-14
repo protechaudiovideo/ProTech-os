@@ -13,7 +13,7 @@ import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useAppBarClaim, useAppBarContext } from '@/shell/app-bar';
-import { BarGlass, BarItemBody, BarStrip, HomeButton, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
+import { BarGlass, BarItemBody, BarStrip, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -128,8 +128,9 @@ export type TabLinkComponent = ComponentType<{
   role?: string; 'aria-selected'?: boolean; 'aria-label'?: string;
 }>;
 
-/** How many places the phone bar has for an app's sections at most, the More item included (D-50). */
-const BAR_SLOTS = 5;
+/** How many places the phone bar has for an app's sections at most, the More item included (D-50; six since the
+ * grid button left the bar, D-51). */
+const BAR_SLOTS = 6;
 
 /**
  * Section tabs. `more` items go in a menu at the end of the row (label `moreLabel`, or ⋯ when omitted); the menu
@@ -138,7 +139,7 @@ const BAR_SLOTS = 5;
  *
  * On phones (D-50) the first ModuleTabs on an app's page becomes the floating bar at the bottom of the screen: its
  * tabs replace the OS tabs there (shell/app-bar.tsx, shell/PhoneNav.tsx), same labels, links and test ids. The bar
- * shows up to five places: when there are more, the first four tabs stay and the rest join the `more` pages behind
+ * shows up to six places: when there are more, the first five tabs stay and the rest join the `more` pages behind
  * the bar's More item. Only `end` stays at the top of the page. A second ModuleTabs on a page, and the tabs of an OS
  * page (Inbox), stay in the page as a row.
  */
@@ -268,8 +269,9 @@ function MoreMenuContent({ groups, location, TabLink, side, className }: { group
 }
 
 /**
- * An app's sections in the phone bar (D-50): the round grid button (to the Apps page, D-51), then the app's tabs in
- * the glass pill, the current one under the lens, and More (the overflow and the app's rarely used pages) at the end.
+ * An app's sections in the phone bar (D-50): the app's tabs in the glass pill, the bar's full width (D-51: no grid
+ * button in front; the side panel is the way to other apps), the current one under the lens, and More (the overflow
+ * and the app's rarely used pages) at the end.
  * In the bar the overflow always reads "More" with the ellipsis, whatever the app calls its menu on desktop (Projects'
  * "Settings" holds Settings, Manuals and the audit log; a "Settings" item there read like a second Settings).
  */
@@ -279,11 +281,11 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
 }) {
   const moreText = 'More';
   const withIcon = tabs.some((t) => t.icon);
-  // As many sections as fit with their whole label (five places at most); the rest go behind More. Labels are never
+  // As many sections as fit with their whole label (six places at most); the rest go behind More. Labels are never
   // cut short: the estimate from the measured labels is checked against the bar as drawn, and while a label is cut,
   // one place fewer. The check runs again whenever the bar or its text may have changed size: after every render,
   // when the bar or a label resizes, when fonts finish loading (iOS draws in SF, which can arrive after the first
-  // layout), and on resize or rotation, which also start over from five places.
+  // layout), and on resize or rotation, which also start over from six places.
   const labels = tabs.map((t) => t.label);
   const key = `${labels.join('|')}|${more.length > 0}`;
   const [cap, setCap] = useState({ key, max: BAR_SLOTS });
@@ -331,7 +333,6 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   const value = current ? current.href : menuActive ? '(more)' : null;
   return (
     <div ref={row} className={cn('flex min-w-0 flex-1 items-center gap-2', morph && 'nav-morph')} data-app-bar={label}>
-      <HomeButton />
       <BarGlass className="min-w-0 flex-1 p-[3px]">
         <BarStrip value={value} label={label}>
           {inPill.map((t) => {

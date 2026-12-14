@@ -4,9 +4,11 @@
 //  - On OS pages (Today, Inbox, Apps, ...) it holds the OS tabs: Today, Projects, Packages or Inbox, Clock, Apps,
 //    chosen by the person's permissions (nav-model.ts phoneTabs). A red count only for things that need action.
 //  - Inside an app, the app's own section tabs take the pill's place (the shared ModuleTabs draws them into the
-//    bar's slot, shell/app-bar.tsx), with a round grid button in front that goes to the Apps page (D-51), and the
-//    app's rarely used pages behind a trailing More (always "More" with the ellipsis). The swap is a quick morph
-//    (none with reduced motion).
+//    bar's slot, shell/app-bar.tsx), the pill the bar's full width (no grid button in front any more, D-51: Ben
+//    "remove the app button on each app and make the bottom bar have room for an extra button"), and the app's
+//    rarely used pages behind a trailing More (always "More" with the ellipsis). The swap is a quick morph (none with
+//    reduced motion). From inside an app the other apps are the side panel's: the left-edge swipe or the header's
+//    menu button (AppsPanel.tsx).
 //  - Anything that covers the screen (a dialog, a sheet, the photo viewer, the side panel: marked data-covers-bar)
 //    hides the bar, an app's accessory and the + button until it closes (index.css).
 //
@@ -24,7 +26,6 @@
 import { useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { LayoutGrid } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { GlassLens } from '@/components/liquid-glass/glass-lens';
 import { GlassLayer, SURFACE_STYLE, useGlassHost } from '@/components/ui/glass';
@@ -50,7 +51,7 @@ export function currentTab(tabs: ReadonlyArray<PhoneTab>, location: string): Pho
   return tabs.some((t) => t.key === 'apps') ? 'apps' : null;
 }
 
-/** A piece of the bar's clear glass: the tab pill, or the round grid button in front of an app's tabs. */
+/** The bar's clear glass: the OS tabs' pill, or an app's. */
 export function BarGlass({ children, className, testId }: { children: ReactNode; className?: string; testId?: string }) {
   const pill = useGlassHost<HTMLDivElement>(true);
   return (
@@ -171,12 +172,12 @@ export function labelCut(el: HTMLElement) {
 }
 
 /**
- * How many of an app's places fit the phone bar without cutting a label short (D-50): at most five, the More item
- * included when there is one; down to two (one section and More) when even three would cut a label.
+ * How many of an app's places fit the phone bar without cutting a label short (D-50, D-51): at most six, the More
+ * item included when there is one; down to two (one section and More) when even three would cut a label.
  */
-export function barPlaces(labels: string[], moreLabel: string, hasMore: boolean, withIcon: boolean, max = 5) {
-  // The pill's inner width: the bar's column (16px sides, at most 448px), less Home (56px), the gap and the pill's edge.
-  const width = typeof window === 'undefined' ? 320 : Math.min(window.innerWidth - 32, 448) - 56 - 8 - 8;
+export function barPlaces(labels: string[], moreLabel: string, hasMore: boolean, withIcon: boolean, max = 6) {
+  // The pill's inner width: the bar's column (16px sides, at most 448px), less the pill's edge (3px padding, 1px border).
+  const width = typeof window === 'undefined' ? 320 : Math.min(window.innerWidth - 32, 448) - 8;
   const need = (l: string) => Math.max(44, labelWidth(l, withIcon) + 16);
   for (let k = Math.min(max, labels.length + (hasMore ? 1 : 0)); k >= 2; k--) {
     const all = !hasMore && k >= labels.length;
@@ -237,17 +238,6 @@ export function TabBarView({ fixed = true, className, ...rest }: TabBarViewProps
     <BarFrame fixed={fixed} className={className}>
       <OsPill {...rest} />
     </BarFrame>
-  );
-}
-
-/** The round grid button in front of an app's tabs: to the Apps page, every app (D-51; the OS tabs come back). */
-export function HomeButton() {
-  return (
-    <BarGlass className="size-14 shrink-0">
-      <Link href="~/more" aria-label="Apps" data-testid="tabbar-home" className="flex size-full items-center justify-center rounded-full text-ink outline-offset-[-4px]">
-        <LayoutGrid className="size-5" aria-hidden />
-      </Link>
-    </BarGlass>
   );
 }
 

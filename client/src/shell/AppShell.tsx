@@ -2,7 +2,7 @@
 // search, notifications, light/dark switch and the account menu. On phones (below md) a floating bottom bar is the
 // main way around and a page's + button floats above the bar (D-45: PhoneNav.tsx, components/ds/fab.tsx). Inside an
 // app the bar shows the app's sections and the header names the app (D-50: app-bar.tsx). In place of the sidebar,
-// phones have the side panel: every app, the same list as the Apps page, swiped in from the right edge or opened with
+// phones have the side panel: every app, the same list as the Apps page, swiped in from the left edge or opened with
 // the header's menu button (D-51: AppsPanel.tsx, AppDirectory.tsx). What a person can open comes from one model
 // (nav-model.ts).
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';

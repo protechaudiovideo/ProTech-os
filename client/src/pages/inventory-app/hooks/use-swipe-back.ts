@@ -63,7 +63,8 @@ export function useSwipeBack(options: SwipeBackOptions = {}) {
       if (isNavigating.current) return;
       
       const touch = e.touches[0];
-      if (touch.clientX <= edgeWidth) {
+      // On phones the left edge opens the shell's side panel (D-51, shell/AppsPanel.tsx): no swipe back there.
+      if (touch.clientX <= edgeWidth && !document.documentElement.hasAttribute("data-edge-panel")) {
         touchStartX.current = touch.clientX;
         touchStartY.current = touch.clientY;
         isEdgeSwipe.current = true;
