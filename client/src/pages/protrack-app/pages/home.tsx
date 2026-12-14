@@ -1,1491 +1,613 @@
-import { useState, useMemo, useEffect } from "react";
-import { createPortal } from "react-dom";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { motion, AnimatePresence } from "framer-motion";
-import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
-import { usePhotoDialog } from "@/pages/protrack-app/contexts/photo-dialog-context";
+// ProTrack → Packages, phone first on the design system (D-45; docs/features/protrack.md, "Changed (D-45
+// redesign)"). The page header says where packages come from and when email was last checked (with Check now), and
+// three headline numbers that filter the list: arriving today, in transit, problems. Under it: Active / Processed /
+// Returns, then search and Filter (status, carrier, label). Active packages sit in groups (Needs a look, Delivered,
+// Out for delivery, Arriving, Waiting for tracking) as plain rows that open the package. "Select" in the header turns
+// the rows into checkboxes with an action bar (Process, Add label, Delete; Mark active on Processed). The phone's +
+// button takes a photo of a box into Received photos; Add package is in the header.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
+import { Camera, CheckCheck, Download, Filter, Images, Package as PackageIcon, Plus, RefreshCw, RotateCcw, Search, Tags, Trash2, X } from "lucide-react";
+import { BottomSheet, EmptyState, ListGroup, ListRow, PageHeader, useFab, useIsPhone, type HeadlineNumber } from "@/components/ds";
 import { Button } from "@/components/ui/button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { PackageCard } from "@/pages/protrack-app/components/package-card";
-import { PackageListRow } from "@/pages/protrack-app/components/package-list-row";
-import { PageHeader } from "@/components/page-chrome";
-import { StatsCards } from "@/pages/protrack-app/components/stats-cards";
-import { EmptyState } from "@/pages/protrack-app/components/empty-state";
+import { Input } from "@/components/ui/input";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
+import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
+import { formatDateEST } from "@/pages/protrack-app/lib/date-utils";
 import { AddPackageForm } from "@/pages/protrack-app/components/add-package-form";
 import { PackageDetail } from "@/pages/protrack-app/components/package-detail";
-import { PackageFilters } from "@/pages/protrack-app/components/package-filters";
-import { SkeletonCard, SkeletonStats } from "@/pages/protrack-app/components/skeleton-card";
-import { Badge } from "@/components/ui/badge";
-import { useToast } from "@/hooks/use-toast";
-import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
-import { 
-  Package, 
-  Plus, 
-  MoreHorizontal,
-  Settings,
-  RefreshCw,
-  Clock,
-  Trash2,
-  CheckSquare,
-  Square,
-  Download,
-  X,
-  ArrowLeft,
-  Camera,
-  CheckCheck,
-  RotateCcw,
-  ClipboardList,
-  Search,
-  Filter,
-  Check,
-  Images,
-  LayoutGrid,
-  List,
-  Tags
-} from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Link, useLocation } from "wouter";
-import type { Package as PackageType, PackageWithLabels, Carrier, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { isToday } from "date-fns";
-import { formatDateEST } from "@/pages/protrack-app/lib/date-utils";
+import { PackageRow, PackageRowSkeleton } from "@/pages/protrack-app/components/package-row";
+import { PackagesSegmented, ProtrackMenu, usePackageCounts } from "@/pages/protrack-app/components/packages-chrome";
+import { ChoiceList, ChoiceRow, ConfirmSheet, ProcessSheet } from "@/pages/protrack-app/components/sheets";
+import { useReceivedPhotoCapture } from "@/pages/protrack-app/hooks/use-received-photo";
+import { usePackageParam } from "@/pages/protrack-app/hooks/use-package-param";
+import { GROUP_ORDER, GROUP_TITLES, arrivingToday, compareInGroup, groupOf, type GroupKey } from "@/pages/protrack-app/lib/package-status";
+import type { Carrier, Label, PackageStatus, PackageWithLabels, UnassignedPhoto } from "@shared/schema/protrack";
 
 const PROCESSED_PAGE_SIZE = 20;
 
-interface ProcessedPackagesPage {
-  packages: PackageWithLabels[];
-  total: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
-}
+interface ProcessedPackagesPage { packages: PackageWithLabels[]; total: number; page: number; pageSize: number; totalPages: number }
+interface EmailSyncSettings { lastEmailScan: string | null }
 
-interface PackageCounts {
-  deployed: number;
-  processed: number;
-  canceled: number;
-}
+type StatusFilter = "all" | "today" | PackageStatus;
+type View = "active" | "processed";
 
-interface EmailSyncSettings {
-  lastEmailScan: string | null;
-}
+const STATUS_FILTERS: Array<{ value: StatusFilter; label: string }> = [
+  { value: "all", label: "All active" },
+  { value: "today", label: "Arriving today" },
+  { value: "out_for_delivery", label: "Out for delivery" },
+  { value: "in_transit", label: "In transit" },
+  { value: "pending", label: "Waiting for tracking" },
+  { value: "delivered", label: "Delivered" },
+  { value: "exception", label: "Exception" },
+  { value: "canceled", label: "Canceled" },
+];
+const CARRIERS: Array<{ value: Carrier | "all"; label: string }> = [
+  { value: "all", label: "All carriers" },
+  { value: "fedex", label: "FedEx" },
+  { value: "ups", label: "UPS" },
+  { value: "usps", label: "USPS" },
+  { value: "amazon", label: "Amazon" },
+  { value: "other", label: "Other" },
+];
 
 export default function Home() {
-  const { user } = useAuth();
   const { toast } = useToast();
-  const { isPhotoDialogOpen } = usePhotoDialog();
+  const phone = useIsPhone();
   const [, navigate] = useLocation();
-  const [showAddPackage, setShowAddPackage] = useState(false);
-  const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
-  // ProTech OS: Today and the shell's search link here with ?q=<tracking number or PO> (TOD-041).
-  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
-  const [statusFilter, setStatusFilter] = useState<PackageStatus | "all">("all");
+  const params = new URLSearchParams(window.location.search);
+  const [view, setViewState] = useState<View>(() => (params.get("view") === "processed" ? "processed" : "active"));
+  // Today and the shell's search link here with ?q=<tracking number or PO> (TOD-041).
+  const [search, setSearch] = useState(() => params.get("q") ?? "");
+  const [debouncedSearch, setDebouncedSearch] = useState(search.trim());
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [carrierFilter, setCarrierFilter] = useState<Carrier | "all">("all");
   const [labelFilter, setLabelFilter] = useState<string | null>(null);
-  const [selectedPackages, setSelectedPackages] = useState<Set<string>>(new Set());
-  const [selectionMode, setSelectionMode] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [showSingleDeleteConfirm, setShowSingleDeleteConfirm] = useState(false);
-  const [packageToDelete, setPackageToDelete] = useState<string | null>(null);
   const [processedPage, setProcessedPage] = useState(1);
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [sheet, setSheet] = useState<null | "add" | "filters" | "process" | "delete" | "label">(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [openId, openPackage, closePackage] = usePackageParam();
+  const listTop = useRef<HTMLDivElement>(null);
 
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false); // Track if a mutation is in progress
-  const [showProcessLocationDialog, setShowProcessLocationDialog] = useState(false);
-  const [processSelectedLocation, setProcessSelectedLocation] = useState('');
-  const [processCustomLocation, setProcessCustomLocation] = useState('');
-  const [packageToProcess, setPackageToProcess] = useState<string | null>(null);
-  
-  // View mode (grid = cards, list = rows). As in the standalone ProTrack, phones open on the cards; desktop opens on
-  // the compact list (D-41). Only a choice made on the toggle is remembered (a new key: the old one also held
-  // defaults saved without anyone choosing).
-  const [isMobile, setIsMobile] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return window.innerWidth < 640;
-    }
-    return false;
-  });
-  const [viewMode, setViewModeState] = useState<'grid' | 'list'>(() => {
-    if (typeof window === 'undefined') return 'list';
-    try {
-      const saved = localStorage.getItem('protrack-view-choice');
-      if (saved === 'grid' || saved === 'list') return saved;
-    } catch { /* private mode */ }
-    return window.innerWidth < 640 ? 'grid' : 'list';
-  });
-  const setViewMode = (mode: 'grid' | 'list') => {
-    setViewModeState(mode);
-    try { localStorage.setItem('protrack-view-choice', mode); } catch { /* private mode */ }
+  const setView = (v: View) => {
+    setViewState(v);
+    const u = new URL(window.location.href);
+    if (v === "processed") u.searchParams.set("view", "processed"); else u.searchParams.delete("view");
+    window.history.replaceState(window.history.state, "", u);
   };
 
-  // Listen for window resize to update mobile detection
   useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 640);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  const effectiveViewMode = viewMode;
-
-  useEffect(() => {
-    const timeout = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
-    return () => window.clearTimeout(timeout);
+    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(t);
   }, [search]);
-
   useEffect(() => {
     setProcessedPage(1);
-    setSelectedPackages(new Set());
-    setSelectionMode(false);
-  }, [search, statusFilter, carrierFilter, labelFilter]);
+    setSelected(new Set());
+    setSelectMode(false);
+  }, [search, statusFilter, carrierFilter, labelFilter, view]);
 
-  const { data: packages = [], isLoading: isActiveLoading } = useQuery<PackageWithLabels[]>({
+  const { data: packages = [], isLoading: activeLoading } = useQuery<PackageWithLabels[]>({
     queryKey: ["/api/packages", "active"],
-    refetchInterval: 30000, // Refresh every 30 seconds
-    refetchOnWindowFocus: true, // Refresh when user returns to tab
-  });
-
-  const { data: packageCounts } = useQuery<PackageCounts>({
-    queryKey: ["/api/packages", "counts"],
     refetchInterval: 30000,
     refetchOnWindowFocus: true,
   });
-
-  const {
-    data: emailSettings,
-    isLoading: isEmailSettingsLoading,
-    isError: isEmailSettingsError,
-  } = useQuery<EmailSyncSettings>({
+  const { data: counts } = usePackageCounts();
+  const { data: emailSettings, isLoading: emailLoading, isError: emailError } = useQuery<EmailSyncSettings>({
     queryKey: ["/api/email/settings"],
     refetchInterval: 30000,
     refetchOnWindowFocus: true,
   });
+  const { data: labels = [] } = useQuery<Label[]>({ queryKey: ["/api/labels"] });
+  const { data: unassigned = [] } = useQuery<UnassignedPhoto[]>({ queryKey: ["/api/unassigned-photos"], refetchInterval: 60000 });
 
-  // This is the last completed email scan, not a sync attempt or carrier refresh.
-  const lastEmailScan = emailSettings?.lastEmailScan;
-  const lastEmailScanDate = typeof lastEmailScan === "string"
-    ? new Date(lastEmailScan)
-    : null;
-  const lastSyncLabel = isEmailSettingsLoading
-    ? "…"
-    : isEmailSettingsError
-      ? "Unavailable"
-      : lastEmailScan === null
-        ? "Never synced"
-        : lastEmailScanDate && !Number.isNaN(lastEmailScanDate.getTime())
-          ? formatDateEST(lastEmailScanDate, "M/d h:mma").toLowerCase()
-          : "Unavailable";
-  const lastSyncIndicator = (
-    <span
-      className="absolute right-0 top-full mt-0.5 inline-flex items-center gap-0.5 whitespace-nowrap text-[9px] leading-[10px] text-muted-foreground"
-      title="Last completed email sync (Eastern Time)"
-      aria-label={`Last completed email sync: ${lastSyncLabel}`}
-    >
-      <Clock className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-      <span>{lastSyncLabel}</span>
-    </span>
-  );
-
-  const processedQueryString = useMemo(() => {
-    const params = new URLSearchParams({
-      page: String(processedPage),
-      limit: String(PROCESSED_PAGE_SIZE),
-    });
-    if (debouncedSearch) params.set("search", debouncedSearch);
-    if (carrierFilter !== "all") params.set("carrier", carrierFilter);
-    if (labelFilter) params.set("label", labelFilter);
-    return params.toString();
+  const processedQuery = useMemo(() => {
+    const p = new URLSearchParams({ page: String(processedPage), limit: String(PROCESSED_PAGE_SIZE) });
+    if (debouncedSearch) p.set("search", debouncedSearch);
+    if (carrierFilter !== "all") p.set("carrier", carrierFilter);
+    if (labelFilter) p.set("label", labelFilter);
+    return p.toString();
   }, [processedPage, debouncedSearch, carrierFilter, labelFilter]);
-
-  const {
-    data: processedData,
-    isLoading: isProcessedLoading,
-    isFetching: isProcessedFetching,
-  } = useQuery<ProcessedPackagesPage>({
-    queryKey: ["/api/packages", "processed", processedQueryString],
-    queryFn: async () => {
-      const response = await apiRequest("GET", `/api/packages/processed?${processedQueryString}`);
-      return response.json();
-    },
-    enabled: statusFilter === "processed",
+  const { data: processedData, isLoading: processedLoading, isFetching: processedFetching } = useQuery<ProcessedPackagesPage>({
+    queryKey: ["/api/packages", "processed", processedQuery],
+    queryFn: async () => (await apiRequest("GET", `/api/packages/processed?${processedQuery}`)).json(),
+    enabled: view === "processed",
     refetchInterval: 30000,
     refetchOnWindowFocus: true,
   });
-
   useEffect(() => {
-    if (processedData && processedPage > processedData.totalPages) {
-      setProcessedPage(processedData.totalPages);
-    }
+    if (processedData && processedData.totalPages > 0 && processedPage > processedData.totalPages) setProcessedPage(processedData.totalPages);
   }, [processedData, processedPage]);
-
-  const isLoading = statusFilter === "processed" ? isProcessedLoading : isActiveLoading;
   const processedPackages = processedData?.packages ?? [];
+  const isLoading = view === "processed" ? processedLoading : activeLoading;
 
-  // Derive selectedPackage from the currently loaded active and processed packages
-  const selectedPackage = useMemo(() => {
-    if (!selectedPackageId) return null;
-    return packages.find(p => p.id === selectedPackageId)
-      || processedPackages.find(p => p.id === selectedPackageId)
-      || null;
-  }, [selectedPackageId, packages, processedPackages]);
-
-  // Handle opening detail - set both package ID and open state
-  const handleOpenDetail = (pkgId: string) => {
-    setSelectedPackageId(pkgId);
-    setDetailOpen(true);
-  };
-
-  // Handle closing detail - close first (for animation), then clear ID after delay
-  // Prevent closing while a mutation is in progress to avoid race conditions
-  const handleCloseDetail = (open: boolean) => {
-    if (!open) {
-      // Don't close if a mutation is pending - prevents accidental closes during processing
-      if (isProcessing) {
-        return;
-      }
-      setDetailOpen(false);
-      // Clear the package ID after animation completes (300ms matches sheet animation)
-      setTimeout(() => setSelectedPackageId(null), 350);
-    }
-  };
-
-  // Sync mutation - scans emails for new packages THEN refreshes existing ones (sequential to avoid duplicate notifications)
-  const syncMutation = useMutation({
+  // Email check, then carrier refresh, one after the other (TRK-016).
+  const sync = useMutation({
     mutationFn: async () => {
-      // Run email scan first to get P.O. numbers and status updates from emails
-      const scanRes = await apiRequest('POST', '/api/email/scan').then(r => r.json()).catch(() => ({ newPackages: 0 }));
-      // Then refresh from carrier APIs (uses updated package data including P.O.)
-      const refreshRes = await apiRequest('POST', '/api/packages/refresh-all').then(r => r.json()).catch(() => ({ refreshed: 0, total: 0 }));
-      return { scan: scanRes, refresh: refreshRes };
+      const scan = await apiRequest("POST", "/api/email/scan").then((r) => r.json()).catch(() => ({ packagesFound: 0 }));
+      const refresh = await apiRequest("POST", "/api/packages/refresh-all").then((r) => r.json()).catch(() => ({ refreshed: 0 }));
+      return { scan, refresh };
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
     },
-    onError: () => {
-      toast({
-        title: "Sync failed",
-        description: "Failed to sync packages",
-        variant: "destructive",
-      });
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/email/settings"] });
-    },
+    onError: () => toast({ title: "Couldn't check now", description: "Try again in a minute.", variant: "destructive" }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["/api/email/settings"] }),
   });
 
-  // Bulk delete mutation
-  const bulkDeleteMutation = useMutation({
-    mutationFn: async (packageIds: string[]) => {
-      const res = await apiRequest('POST', '/api/packages/bulk-delete', { packageIds });
-      return res.json();
+  const endSelect = () => { setSelectMode(false); setSelected(new Set()); };
+  const bulkDelete = useMutation({
+    mutationFn: async (ids: string[]) => (await apiRequest("POST", "/api/packages/bulk-delete", { packageIds: ids })).json(),
+    onSuccess: (_d, ids) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
+      toast({ title: ids.length === 1 ? "Package deleted" : `${ids.length} packages deleted` });
+      setSheet(null);
+      endSelect();
     },
-    onMutate: () => {
-      setIsProcessing(true);
-    },
+    onError: () => toast({ title: "Couldn't delete", description: "Try again.", variant: "destructive" }),
+  });
+  const bulkUnarchive = useMutation({
+    mutationFn: async (ids: string[]) => (await apiRequest("POST", "/api/packages/bulk-unarchive", { packageIds: ids })).json(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
-      setSelectedPackages(new Set());
-      setSelectionMode(false);
-      setDetailOpen(false); // Close detail after successful delete
+      toast({ title: "Back in Active", description: "The selected packages are active again." });
+      endSelect();
     },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to delete packages",
-        variant: "destructive",
-      });
-    },
-    onSettled: () => {
-      setIsProcessing(false);
-    },
+    onError: () => toast({ title: "Couldn't restore", description: "Try again.", variant: "destructive" }),
   });
-
-  // Bulk process mutation
-  const bulkProcessMutation = useMutation({
-    mutationFn: async ({ packageIds, processedLocation }: { packageIds: string[]; processedLocation: ProcessedLocation }) => {
-      const res = await apiRequest('POST', '/api/packages/bulk-process', { packageIds, processedLocation });
-      return res.json();
-    },
-    onMutate: () => {
-      // Prevent accidental dialog closes while processing
-      setIsProcessing(true);
-    },
-    onSuccess: (data: { processed: number; skippedForPhotos: number; skippedPackages: string[] }) => {
-      // Show toast FIRST before any state/query changes to avoid race conditions
-      if (data.skippedForPhotos > 0) {
-        toast({
-          title: "Photos required",
-          description: `${data.skippedForPhotos} package(s) skipped - take at least 1 photo before marking as processed`,
-          variant: "destructive",
-        });
-      } else if (data.processed > 0) {
-        toast({
-          title: "Packages processed",
-          description: `${data.processed} package(s) marked as processed`,
-        });
-        // Only close detail and reset selection if something was actually processed
-        setDetailOpen(false);
+  // Add one label to every selected package. Only the label: the one-package rule that renames a package to
+  // "<Label> Package" (TRK-032) is not applied in bulk, so names that came from emails are never overwritten at once.
+  const bulkLabel = useMutation({
+    mutationFn: async (label: Label) => {
+      const list = view === "processed" ? processedPackages : packages;
+      for (const id of selected) {
+        if (list.find((x) => x.id === id)?.labels?.some((l) => l.id === label.id)) continue;
+        await apiRequest("POST", `/api/packages/${id}/labels/${label.id}`);
       }
-      
-      // Then invalidate queries and reset state
+    },
+    onSuccess: (_d, label) => {
       queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
-      setSelectedPackages(new Set());
-      setSelectionMode(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/package-labels-map"] });
+      toast({ title: `Label “${label.name}” added` });
+      setSheet(null);
+      endSelect();
     },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to process packages",
-        variant: "destructive",
-      });
-    },
-    onSettled: () => {
-      // Always clear processing state when done
-      setIsProcessing(false);
-    },
+    onError: () => toast({ title: "Couldn't add the label", description: "Try again.", variant: "destructive" }),
   });
 
-  // Bulk unarchive mutation (mark back to active)
-  const bulkUnarchiveMutation = useMutation({
-    mutationFn: async (packageIds: string[]) => {
-      const res = await apiRequest('POST', '/api/packages/bulk-unarchive', { packageIds });
-      return res.json();
-    },
-    onMutate: () => {
-      setIsProcessing(true);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
-      setSelectedPackages(new Set());
-      setSelectionMode(false);
-      setDetailOpen(false); // Close detail after successful unarchive
-      toast({
-        title: "Packages restored",
-        description: "Selected packages have been restored to active",
-      });
-    },
-    onError: () => {
-      toast({
-        title: "Error",
-        description: "Failed to restore packages",
-        variant: "destructive",
-      });
-    },
-    onSettled: () => {
-      setIsProcessing(false);
-    },
+  const active = useMemo(() => packages.filter((p) => p.status !== "processed" && p.status !== "canceled"), [packages]);
+  const stats = useMemo(() => ({
+    today: active.filter(arrivingToday).length,
+    transit: active.filter((p) => p.status === "in_transit").length,
+    problems: active.filter((p) => p.status === "exception").length,
+  }), [active]);
+
+  const shown = useMemo(() => {
+    if (view === "processed") return processedPackages;
+    const q = search.trim().toLowerCase();
+    return packages.filter((p) => {
+      if (statusFilter === "canceled") { if (p.status !== "canceled") return false; }
+      else if (p.status === "processed" || p.status === "canceled") return false;
+      if (q && !(p.trackingNumber.toLowerCase().includes(q) || p.name?.toLowerCase().includes(q) || p.carrier.toLowerCase().includes(q) || p.poNumber?.toLowerCase().includes(q))) return false;
+      if (statusFilter === "today" && !arrivingToday(p)) return false;
+      if (statusFilter === "pending" && p.status !== "pending" && p.status !== "unknown") return false;
+      if (!["all", "today", "canceled", "pending"].includes(statusFilter) && p.status !== statusFilter) return false;
+      if (carrierFilter !== "all" && p.carrier !== carrierFilter) return false;
+      if (labelFilter && !p.labels?.some((l) => l.id === labelFilter)) return false;
+      return true;
+    });
+  }, [view, processedPackages, packages, search, statusFilter, carrierFilter, labelFilter]);
+
+  const groups = useMemo(() => {
+    if (view === "processed") return [] as Array<{ key: GroupKey; items: PackageWithLabels[] }>;
+    const by = new Map<GroupKey, PackageWithLabels[]>();
+    for (const p of shown) {
+      const k = groupOf(p);
+      by.set(k, [...(by.get(k) ?? []), p]);
+    }
+    return GROUP_ORDER.filter((k) => by.has(k)).map((k) => ({ key: k, items: by.get(k)!.sort(compareInGroup) }));
+  }, [view, shown]);
+  // The order on screen, for "select all".
+  const ordered = view === "processed" ? shown : groups.flatMap((g) => g.items);
+
+  const filterCount = (view === "active" && statusFilter !== "all" ? 1 : 0) + (carrierFilter !== "all" ? 1 : 0) + (labelFilter ? 1 : 0);
+  const clearFilters = () => { setStatusFilter("all"); setCarrierFilter("all"); setLabelFilter(null); setSearch(""); };
+  const toggleStat = (f: StatusFilter) => { setView("active"); setStatusFilter((cur) => (cur === f ? "all" : f)); };
+
+  const toggle = (id: string) => setSelected((cur) => {
+    const next = new Set(cur);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
   });
+  const allSelected = ordered.length > 0 && ordered.every((p) => selected.has(p.id));
+  const selectAll = () => setSelected(allSelected ? new Set() : new Set(ordered.map((p) => p.id)));
 
-  const { data: labels = [] } = useQuery<Label[]>({
-    queryKey: ["/api/labels"],
+  // The phone's + button: photograph a box into Received photos, then show it there to link.
+  const fabCapture = useReceivedPhotoCapture({
+    testId: "input-fab-camera-file",
+    onSaved: () => navigate("/photos?view=unlinked"),
   });
-
-  const packageLabelsMap = useMemo(() => {
-    const map: Record<string, string[]> = {};
-    for (const pkg of packages) {
-      if (pkg.labels && pkg.labels.length > 0) {
-        map[pkg.id] = pkg.labels.map(l => l.id);
-      }
-    }
-    return map;
-  }, [packages]);
-
-  const filteredPackages = useMemo(() => {
-    if (statusFilter === "processed") {
-      return processedPackages;
-    }
-
-    const statusOrder: Record<string, number> = {
-      picked_up: 6,
-      delivered: 4,
-      out_for_delivery: 3,
-      in_transit: 2,
-      pending: 1,
-    };
-    
-    return packages
-      .filter((pkg) => {
-        // Canceled tab: only show canceled packages
-        if (statusFilter === "canceled") {
-          if (pkg.status !== "canceled") return false;
-        } else {
-          // Deployed tab: hide processed and canceled packages
-          if (pkg.status === "processed" || pkg.status === "canceled") return false;
-        }
-        
-        if (search) {
-          const searchLower = search.toLowerCase();
-          const matchesSearch =
-            pkg.trackingNumber.toLowerCase().includes(searchLower) ||
-            pkg.name?.toLowerCase().includes(searchLower) ||
-            pkg.carrier.toLowerCase().includes(searchLower) ||
-            pkg.poNumber?.toLowerCase().includes(searchLower);
-          if (!matchesSearch) return false;
-        }
-        
-        if (statusFilter !== "all" && statusFilter !== "canceled" && pkg.status !== statusFilter) return false;
-        if (carrierFilter !== "all" && pkg.carrier !== carrierFilter) return false;
-        
-        if (labelFilter) {
-          const pkgLabels = packageLabelsMap[pkg.id] || [];
-          if (!pkgLabels.includes(labelFilter)) return false;
-        }
-        
-        return true;
-      })
-      .sort((a, b) => {
-        // Deployed packages: sort by status priority
-        return (statusOrder[b.status] || 0) - (statusOrder[a.status] || 0);
-      });
-  }, [packages, processedPackages, search, statusFilter, carrierFilter, labelFilter, packageLabelsMap]);
-
-  const deployedCount = packageCounts?.deployed
-    ?? packages.filter(pkg => pkg.status !== "processed" && pkg.status !== "canceled").length;
-  const processedCount = packageCounts?.processed ?? processedData?.total ?? 0;
-  const canceledCount = packageCounts?.canceled
-    ?? packages.filter(pkg => pkg.status === "canceled").length;
-  const totalPackageCount = deployedCount + processedCount + canceledCount;
-  const processedResultStart = processedData && processedData.total > 0
-    ? (processedData.page - 1) * processedData.pageSize + 1
-    : 0;
-  const processedResultEnd = processedData
-    ? Math.min(processedData.page * processedData.pageSize, processedData.total)
-    : 0;
-
-  const handleSelectAll = () => {
-    if (filteredPackages.length === 0) return;
-    if (filteredPackages.every(pkg => selectedPackages.has(pkg.id))) {
-      setSelectedPackages(new Set());
-      setSelectionMode(false);
-    } else {
-      setSelectedPackages(new Set(filteredPackages.map(p => p.id)));
-    }
-  };
-
-  const handleSelectPackage = (pkgId: string) => {
-    const next = new Set(selectedPackages);
-    if (next.has(pkgId)) next.delete(pkgId);
-    else next.add(pkgId);
-    if (next.size === 0) setSelectionMode(false);
-    setSelectedPackages(next);
-  };
-
-  const handleBulkDelete = () => {
-    if (selectedPackages.size === 0) return;
-    setShowDeleteConfirm(true);
-  };
-
-  const confirmBulkDelete = () => {
-    bulkDeleteMutation.mutate(Array.from(selectedPackages));
-    setShowDeleteConfirm(false);
-  };
-
-  const handleBulkProcess = () => {
-    if (selectedPackages.size === 0) return;
-    setPackageToProcess(null); // null means bulk mode
-    setProcessSelectedLocation('');
-    setProcessCustomLocation('');
-    setShowProcessLocationDialog(true);
-  };
-
-  const handleSingleProcess = (pkgId: string) => {
-    setPackageToProcess(pkgId);
-    setProcessSelectedLocation('');
-    setProcessCustomLocation('');
-    setShowProcessLocationDialog(true);
-  };
-
-  const handleSingleDelete = (pkgId: string) => {
-    setPackageToDelete(pkgId);
-    setShowSingleDeleteConfirm(true);
-  };
-  
-  const handleConfirmBulkProcess = () => {
-    const finalLocation = processSelectedLocation === '__custom' ? processCustomLocation.trim() : processSelectedLocation;
-    if (!finalLocation) {
-      toast({
-        title: "Location required",
-        description: "Please select or enter a storage location",
-        variant: "destructive",
-      });
-      return;
-    }
-    const packageIds = packageToProcess ? [packageToProcess] : Array.from(selectedPackages);
-    bulkProcessMutation.mutate({ packageIds, processedLocation: finalLocation });
-    setShowProcessLocationDialog(false);
-    setProcessSelectedLocation('');
-    setProcessCustomLocation('');
-    setPackageToProcess(null);
-  };
-
-  const handleBulkUnarchive = () => {
-    if (selectedPackages.size === 0) return;
-    bulkUnarchiveMutation.mutate(Array.from(selectedPackages));
-  };
+  useFab(selectMode || openId ? null : { label: "Take photo", icon: Camera, onClick: fabCapture.openCamera, testId: "button-fab" });
 
   const handleExportCSV = async () => {
-    if (filteredPackages.length === 0) return;
+    if (shown.length === 0) return;
     setIsExporting(true);
-
     try {
-      let packagesToExport = filteredPackages;
-
-      if (statusFilter === "processed") {
-        const firstPageParams = new URLSearchParams(processedQueryString);
-        firstPageParams.set("page", "1");
-        const firstResponse = await apiRequest("GET", `/api/packages/processed?${firstPageParams.toString()}`);
-        const firstPage: ProcessedPackagesPage = await firstResponse.json();
-        packagesToExport = [...firstPage.packages];
-
+      let rows: PackageWithLabels[] = view === "processed" ? [] : ordered;
+      if (view === "processed") {
+        const first = new URLSearchParams(processedQuery);
+        first.set("page", "1");
+        const firstPage: ProcessedPackagesPage = await (await apiRequest("GET", `/api/packages/processed?${first}`)).json();
+        rows = [...firstPage.packages];
         for (let page = 2; page <= firstPage.totalPages; page += 1) {
-          const pageParams = new URLSearchParams(firstPageParams);
-          pageParams.set("page", String(page));
-          const response = await apiRequest("GET", `/api/packages/processed?${pageParams.toString()}`);
-          const result: ProcessedPackagesPage = await response.json();
-          packagesToExport.push(...result.packages);
+          const p = new URLSearchParams(first);
+          p.set("page", String(page));
+          const result: ProcessedPackagesPage = await (await apiRequest("GET", `/api/packages/processed?${p}`)).json();
+          rows.push(...result.packages);
         }
       }
-
-      const headers = ['Tracking Number', 'Carrier', 'Name', 'Status', 'Estimated Delivery'];
-      const rows = packagesToExport.map(pkg => [
-        pkg.trackingNumber,
-        pkg.carrier,
-        pkg.name || '',
-        pkg.status,
-        pkg.estimatedDelivery ? formatDateEST(pkg.estimatedDelivery, 'MM/dd/yyyy') : ''
-      ]);
-
+      const headers = ["Tracking Number", "Carrier", "Name", "Status", "Estimated Delivery"];
       // A-TRK-18: quotes inside a cell are doubled, and a cell that starts like a formula is neutralized.
-      const csvCell = (cell: string) => `"${(/^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell).replace(/"/g, '""')}"`;
-      const csvContent = [
-        headers.join(','),
-        ...rows.map(row => row.map(csvCell).join(','))
-      ].join('\n');
-
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `packages-${new Date().toISOString().split('T')[0]}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      const cell = (c: string) => `"${(/^[=+\-@\t\r]/.test(c) ? `'${c}` : c).replace(/"/g, '""')}"`;
+      const csv = [headers.join(","), ...rows.map((p) => [p.trackingNumber, p.carrier, p.name || "", p.status, p.estimatedDelivery ? formatDateEST(p.estimatedDelivery, "MM/dd/yyyy") : ""].map(cell).join(","))].join("\n");
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `packages-${new Date().toISOString().split("T")[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (error) {
-      toast({
-        title: "Export failed",
-        description: error instanceof Error ? error.message : "Unable to export packages",
-        variant: "destructive",
-      });
+      toast({ title: "Export failed", description: error instanceof Error ? error.message : "Try again.", variant: "destructive" });
     } finally {
       setIsExporting(false);
     }
   };
 
-  const stats = useMemo(() => {
-    // Dashboard stats only represent packages currently in the deployed workflow.
-    const activePackages = packages.filter(
-      (p) => p.status !== "processed" && p.status !== "canceled",
-    );
-    return {
-      total: activePackages.length,
-      pending: activePackages.filter((p) => p.status === "pending").length,
-      shipped: activePackages.filter((p) => p.status === "in_transit").length,
-      outForDelivery: activePackages.filter((p) => p.status === "out_for_delivery").length,
-      deliveredToday: activePackages.filter(
-        (p) => p.status === "delivered"
-      ).length,
-    };
-  }, [packages]);
+  // The context line: where packages come from and when email was last checked (Eastern time).
+  const last = emailSettings?.lastEmailScan ? new Date(emailSettings.lastEmailScan) : null;
+  const checked = emailLoading ? "…" : emailError ? "unavailable" : !last || Number.isNaN(last.getTime()) ? null : formatDateEST(last, "MMM d, h:mm a");
+  const description = selectMode ? (
+    <span data-testid="text-selected-count">{selected.size} selected</span>
+  ) : (
+    <span className="inline-flex flex-wrap items-center gap-x-1">
+      <span>From emails · <span data-testid="text-last-sync">{checked ? `checked ${checked}` : "not checked yet"}</span></span>
+      <button
+        type="button"
+        onClick={() => sync.mutate()}
+        disabled={sync.isPending}
+        className="-my-1.5 inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 font-semibold text-brand hover:bg-brand-soft disabled:opacity-60"
+        aria-label="Check email and carriers now"
+        data-testid="button-sync"
+      >
+        <RefreshCw className={cn("size-3.5", sync.isPending && "animate-spin")} aria-hidden />
+        {sync.isPending ? "Checking…" : "Check now"}
+      </button>
+    </span>
+  );
 
-  const allDelivered = useMemo(() => {
-    const activePackages = packages.filter((p) => !p.isArchived);
-    return activePackages.length > 0 && activePackages.every((p) => p.status === "delivered");
-  }, [packages]);
+  const headline: HeadlineNumber[] = [
+    { value: stats.today, label: "Arriving today", onClick: () => toggleStat("today"), active: view === "active" && statusFilter === "today", tone: stats.today ? "info" : undefined, testId: "stat-arriving-today" },
+    { value: stats.transit, label: "In transit", onClick: () => toggleStat("in_transit"), active: view === "active" && statusFilter === "in_transit", testId: "stat-in-transit" },
+    { value: stats.problems, label: stats.problems === 1 ? "Problem" : "Problems", onClick: () => toggleStat("exception"), active: view === "active" && statusFilter === "exception", tone: stats.problems ? "danger" : undefined, testId: "stat-problems" },
+  ];
+
+  const actions = selectMode ? (
+    <>
+      <Button variant="secondary" className="min-h-10" onClick={selectAll} disabled={ordered.length === 0} data-testid="button-select-all">{allSelected ? "Deselect all" : "Select all"}</Button>
+      <Button variant="outline" className="min-h-10" onClick={endSelect} data-testid="button-select-cancel">Done</Button>
+    </>
+  ) : (
+    <>
+      <Button variant="outline" className="min-h-10" onClick={() => setSelectMode(true)} disabled={ordered.length === 0} data-testid="button-select">Select</Button>
+      <ProtrackMenu>
+        <DropdownMenuItem onSelect={handleExportCSV} disabled={shown.length === 0 || isExporting} data-testid="button-export-csv"><Download />{isExporting ? "Exporting…" : "Export CSV"}</DropdownMenuItem>
+      </ProtrackMenu>
+      <Button
+        variant={phone ? "secondary" : "default"}
+        size={phone ? "icon" : "default"}
+        className={phone ? "size-10" : "min-h-10"}
+        onClick={() => setSheet("add")}
+        aria-label="Add package"
+        data-testid="button-add-package"
+      >
+        <Plus className={phone ? "!size-5" : undefined} />{!phone && "Add package"}
+      </Button>
+    </>
+  );
+
+  const totalEver = (counts?.deployed ?? active.length) + (counts?.processed ?? 0) + (counts?.canceled ?? 0);
+  const filtered = !!search.trim() || filterCount > 0;
 
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="mx-auto max-w-5xl" data-testid="page-packages">
+      {/* On phones the actions sit beside the title (the context line runs full width under both). */}
+      <div className="relative">
+        <PageHeader title="Packages" description={description} actions={phone ? undefined : actions} stats={selectMode ? undefined : headline} className="mb-4" />
+        {phone && <div className="absolute right-0 top-[-3px] flex items-center gap-2" data-testid="header-actions">{actions}</div>}
+      </div>
 
-        <main className="container mx-auto px-4 py-6 space-y-6 pb-20">
-          <PageHeader
-            className="mb-0"
-            title="Packages"
-            description="Incoming packages from vendor and carrier emails"
-            actions={
-              <Button onClick={() => setShowAddPackage(true)} className="gap-2" data-testid="button-add-package">
-                <Plus className="h-4 w-4" />
-                Add package
-              </Button>
-            }
+      <PackagesSegmented value={view} onChange={setView} className="md:min-w-[360px]" />
+
+      <div className="mt-3 flex items-center gap-2" ref={listTop}>
+        <div className="relative min-w-0 flex-1 md:max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
+          <Input
+            type="search"
+            inputMode="search"
+            placeholder="Search name, tracking, P.O."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="h-11 rounded-xl border-control-border bg-surface pl-9 text-base md:h-10 md:text-sm"
+            aria-label="Search packages"
+            data-testid="input-search"
           />
+        </div>
+        <Button variant={filterCount ? "secondary" : "outline"} className="min-h-11 shrink-0 md:min-h-10" onClick={() => setSheet("filters")} data-testid="button-filters">
+          <Filter />Filter{filterCount ? ` · ${filterCount}` : ""}
+        </Button>
+      </div>
+      {filterCount > 0 && (
+        <p className="mt-2 flex flex-wrap items-center gap-x-2 text-small text-ink-muted" data-testid="text-active-filters">
+          Showing {[
+            view === "active" && statusFilter !== "all" ? STATUS_FILTERS.find((s) => s.value === statusFilter)?.label : null,
+            carrierFilter !== "all" ? CARRIERS.find((c) => c.value === carrierFilter)?.label : null,
+            labelFilter ? labels.find((l) => l.id === labelFilter)?.name : null,
+          ].filter(Boolean).join(" · ")}
+          <button type="button" onClick={() => { setStatusFilter("all"); setCarrierFilter("all"); setLabelFilter(null); }} className="inline-flex min-h-8 items-center rounded-lg px-1.5 font-semibold text-brand hover:bg-brand-soft" data-testid="button-clear-filters">Clear</button>
+        </p>
+      )}
 
+      {/* Photos of boxes taken before their package was in ProTrack, waiting to be linked. */}
+      {view === "active" && !selectMode && unassigned.length > 0 && (
+        <ListGroup className="mt-1">
+          <ListRow icon={Images} tone="warn" title="Received photos to link" meta={`${unassigned.length} ${unassigned.length === 1 ? "photo is" : "photos are"} not on a package yet`} href="/photos?view=unlinked" testId="row-received-photos" />
+        </ListGroup>
+      )}
+
+      <div className="pb-2" data-testid="package-list">
         {isLoading ? (
-          <SkeletonStats />
+          <ListGroup title="Loading packages…">{[1, 2, 3, 4].map((i) => <PackageRowSkeleton key={i} />)}</ListGroup>
+        ) : shown.length === 0 ? (
+          <div className="mt-4 rounded-xl border border-line bg-surface">
+            {filtered ? (
+              <EmptyState
+                title={search.trim() ? `No ${view === "processed" ? "processed " : ""}packages match “${search.trim()}”` : "No packages match these filters"}
+                description="Check the spelling, or clear the search and filters."
+                onClearFilter={clearFilters}
+                testId="empty-packages"
+              />
+            ) : view === "processed" ? (
+              <EmptyState icon={CheckCheck} title="Nothing processed yet" description="A package moves here once it is photographed and stored in a location." testId="empty-packages" />
+            ) : totalEver === 0 ? (
+              <EmptyState
+                icon={PackageIcon}
+                title="No packages yet"
+                description="Packages arrive here from vendor and carrier emails. A package that has no email can be added by hand."
+                action={<Button onClick={() => setSheet("add")}><Plus />Add package</Button>}
+                testId="empty-packages"
+              />
+            ) : (
+              <EmptyState icon={CheckCheck} title="Nothing on the way" description="Every package is processed. New ones arrive from emails." testId="empty-packages" />
+            )}
+          </div>
+        ) : view === "processed" ? (
+          <ListGroup title={`Processed · ${processedData?.total ?? shown.length}`} testId="group-processed">
+            {shown.map((p) => (
+              <PackageRow key={p.id} pkg={p} selectMode={selectMode} selected={selected.has(p.id)} onOpen={() => openPackage(p.id)} onToggle={() => toggle(p.id)} />
+            ))}
+          </ListGroup>
         ) : (
-          <StatsCards 
-            totalPackages={stats.total}
-            pending={stats.pending}
-            shipped={stats.shipped}
-            outForDelivery={stats.outForDelivery}
-            deliveredToday={stats.deliveredToday}
-            activeFilter={statusFilter}
-            onFilterChange={setStatusFilter}
-          />
+          groups.map((g) => (
+            <ListGroup key={g.key} title={`${GROUP_TITLES[g.key]} · ${g.items.length}`} testId={`group-${g.key}`}>
+              {g.items.map((p) => (
+                <PackageRow
+                  key={p.id}
+                  pkg={p}
+                  selectMode={selectMode}
+                  selected={selected.has(p.id)}
+                  onOpen={() => openPackage(p.id)}
+                  onToggle={() => toggle(p.id)}
+                  onProcess={() => { setSelected(new Set([p.id])); setSheet("process"); }}
+                />
+              ))}
+            </ListGroup>
+          ))
         )}
 
-        <div className="space-y-4">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="relative w-48">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="pl-9"
-                    data-testid="input-search"
-                  />
-                </div>
-                
-                <div className="flex items-center gap-1">
-                  {selectionMode && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleSelectAll}
-                      disabled={filteredPackages.length === 0}
-                      className="sm:hidden"
-                      data-testid="button-select-all"
-                    >
-                      {filteredPackages.length > 0 && filteredPackages.every(pkg => selectedPackages.has(pkg.id)) ? 'Deselect All' : 'Select All'}
-                    </Button>
-                  )}
-                  
-                  {/* View toggle (phones too, plan 5.11) */}
-                  <div className="flex items-center border rounded-md">
-                    <Button
-                      variant={viewMode === 'grid' ? 'default' : 'ghost'}
-                      size="icon"
-                      className="rounded-r-none h-9 w-9"
-                      onClick={() => setViewMode('grid')}
-                      data-testid="button-view-grid"
-                      title="Grid view"
-                    >
-                      <LayoutGrid className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant={viewMode === 'list' ? 'default' : 'ghost'}
-                      size="icon"
-                      className="rounded-l-none h-9 w-9"
-                      onClick={() => setViewMode('list')}
-                      data-testid="button-view-list"
-                      title="List view"
-                    >
-                      <List className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={handleExportCSV}
-                    disabled={filteredPackages.length === 0 || isExporting}
-                    data-testid="button-export-csv"
-                    title="Export CSV"
-                    className="hidden sm:inline-flex"
-                  >
-                    <Download className="h-4 w-4" />
-                  </Button>
-                  <div className="relative hidden sm:flex">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => syncMutation.mutate()}
-                      disabled={syncMutation.isPending}
-                      data-testid="button-sync"
-                      className="hidden sm:inline-flex"
-                    >
-                      <RefreshCw className={`h-4 w-4 mr-1 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
-                      Sync
-                    </Button>
-                    {lastSyncIndicator}
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center justify-between">
-                <h2 className="font-heading text-lg font-semibold flex items-center gap-2">
-                  {statusFilter === "processed" ? "Processed" : statusFilter === "canceled" ? "Canceled" : "Active"}
-                  <Badge variant="secondary" className="text-xs font-normal" data-testid="badge-section-count">
-                    {statusFilter === "processed" ? processedCount : statusFilter === "canceled" ? canceledCount : deployedCount}
-                  </Badge>
-                </h2>
-                <div className="flex items-center gap-1 sm:hidden">
-                  <div className="relative flex">
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => syncMutation.mutate()}
-                      disabled={syncMutation.isPending}
-                      data-testid="button-sync-mobile"
-                      aria-label="Sync"
-                    >
-                      <RefreshCw className={`h-4 w-4 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
-                    </Button>
-                    {lastSyncIndicator}
-                  </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button 
-                        variant={carrierFilter !== "all" ? "default" : "outline"} 
-                        size="icon"
-                        data-testid="button-carrier-filter"
-                      >
-                        <Filter className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {[
-                      { value: "all", label: "All Carriers" },
-                      { value: "fedex", label: "FedEx" },
-                      { value: "ups", label: "UPS" },
-                      { value: "usps", label: "USPS" },
-                      { value: "amazon", label: "Amazon" },
-                      { value: "other", label: "Other" },
-                    ].map((option) => (
-                      <DropdownMenuItem 
-                        key={option.value} 
-                        onClick={() => setCarrierFilter(option.value as Carrier | "all")}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        {option.label}
-                        {carrierFilter === option.value && <Check className="h-4 w-4" />}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                  </DropdownMenu>
-                  {labels.length > 0 && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant={labelFilter ? "default" : "outline"}
-                          size="icon"
-                          data-testid="button-label-filter"
-                          title="Filter by label"
-                        >
-                          <Tags className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          onClick={() => setLabelFilter(null)}
-                          className="flex items-center justify-between gap-2"
-                        >
-                          All labels
-                          {!labelFilter && <Check className="h-4 w-4" />}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        {labels.map((label) => (
-                          <DropdownMenuItem
-                            key={label.id}
-                            onClick={() => setLabelFilter(label.id)}
-                            className="flex items-center justify-between gap-2"
-                            data-testid={`button-filter-label-${label.id}`}
-                          >
-                            <span className="flex items-center gap-2">
-                              <span
-                                className="h-2.5 w-2.5 rounded-full"
-                                style={{ backgroundColor: label.color }}
-                              />
-                              {label.name}
-                            </span>
-                            {labelFilter === label.id && <Check className="h-4 w-4" />}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button 
-                      variant={carrierFilter !== "all" ? "default" : "outline"} 
-                      size="sm"
-                      data-testid="button-carrier-filter-desktop"
-                      className="hidden sm:inline-flex"
-                    >
-                      <Filter className="h-4 w-4 mr-1" />
-                      {carrierFilter !== "all" ? carrierFilter.toUpperCase() : "Filter"}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    {[
-                      { value: "all", label: "All Carriers" },
-                      { value: "fedex", label: "FedEx" },
-                      { value: "ups", label: "UPS" },
-                      { value: "usps", label: "USPS" },
-                      { value: "amazon", label: "Amazon" },
-                      { value: "other", label: "Other" },
-                    ].map((option) => (
-                      <DropdownMenuItem 
-                        key={option.value} 
-                        onClick={() => setCarrierFilter(option.value as Carrier | "all")}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        {option.label}
-                        {carrierFilter === option.value && <Check className="h-4 w-4" />}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                {labels.length > 0 && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant={labelFilter ? "default" : "outline"}
-                        size="sm"
-                        data-testid="button-label-filter-desktop"
-                        className="hidden sm:inline-flex"
-                      >
-                        <Tags className="h-4 w-4 mr-1" />
-                        {labels.find((label) => label.id === labelFilter)?.name ?? "Label"}
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        onClick={() => setLabelFilter(null)}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        All labels
-                        {!labelFilter && <Check className="h-4 w-4" />}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      {labels.map((label) => (
-                        <DropdownMenuItem
-                          key={label.id}
-                          onClick={() => setLabelFilter(label.id)}
-                          className="flex items-center justify-between gap-2"
-                          data-testid={`button-filter-label-${label.id}`}
-                        >
-                          <span className="flex items-center gap-2">
-                            <span
-                              className="h-2.5 w-2.5 rounded-full"
-                              style={{ backgroundColor: label.color }}
-                            />
-                            {label.name}
-                          </span>
-                          {labelFilter === label.id && <Check className="h-4 w-4" />}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </div>
+        {view === "processed" && processedData && processedData.total > PROCESSED_PAGE_SIZE && (
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p className="text-small text-ink-muted" data-testid="text-processed-page-summary">
+              {(processedData.page - 1) * processedData.pageSize + 1}–{Math.min(processedData.page * processedData.pageSize, processedData.total)} of {processedData.total}
+            </p>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" className="min-h-10" disabled={processedPage <= 1 || processedFetching} onClick={() => { setProcessedPage((p) => Math.max(1, p - 1)); listTop.current?.scrollIntoView({ block: "start" }); }} data-testid="button-processed-previous">Previous</Button>
+              <span className="text-small font-medium text-ink" data-testid="text-processed-page">Page {processedData.page} of {processedData.totalPages}</span>
+              <Button variant="outline" className="min-h-10" disabled={processedPage >= processedData.totalPages || processedFetching} onClick={() => { setProcessedPage((p) => Math.min(processedData.totalPages, p + 1)); listTop.current?.scrollIntoView({ block: "start" }); }} data-testid="button-processed-next">Next</Button>
             </div>
+          </div>
+        )}
+        {selectMode && <div aria-hidden className="h-24" />}
+      </div>
 
-            <div className="hidden sm:flex items-center gap-1 overflow-x-auto pb-1 border-b border-border">
-              <Button
-                variant={statusFilter === "all" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("all")}
-                data-testid="tab-status-all"
-              >
-                All
-              </Button>
-              <Button
-                variant={statusFilter === "pending" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("pending")}
-                data-testid="tab-status-pending"
-              >
-                Pending
-              </Button>
-              <Button
-                variant={statusFilter === "in_transit" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("in_transit")}
-                data-testid="tab-status-in-transit"
-              >
-                In Transit
-              </Button>
-              <Button
-                variant={statusFilter === "out_for_delivery" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("out_for_delivery")}
-                data-testid="tab-status-out-for-delivery"
-              >
-                Out for Delivery
-              </Button>
-              <Button
-                variant={statusFilter === "delivered" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("delivered")}
-                data-testid="tab-status-delivered"
-              >
-                Delivered
-              </Button>
-              <Button
-                variant={statusFilter === "exception" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("exception")}
-                data-testid="tab-status-exception"
-              >
-                Exception
-              </Button>
-              <Button
-                variant={statusFilter === "processed" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("processed")}
-                data-testid="tab-status-processed"
-              >
-                Processed
-              </Button>
-              <Button
-                variant={statusFilter === "canceled" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("canceled")}
-                data-testid="tab-status-canceled"
-              >
-                Canceled
-              </Button>
-            </div>
-
-            {/* Desktop selection is always available without entering mobile long-press mode. */}
-            <div className="hidden sm:flex items-center gap-3 rounded-lg border bg-card px-3 py-2" data-testid="desktop-bulk-toolbar">
-              <label className="flex items-center gap-2 text-sm cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={filteredPackages.length > 0 && filteredPackages.every(pkg => selectedPackages.has(pkg.id))}
-                  onChange={handleSelectAll}
-                  disabled={isLoading || filteredPackages.length === 0 || isProcessing}
-                  className="h-4 w-4 accent-primary"
-                  data-testid="checkbox-select-all-desktop"
-                />
-                Select all shown
-              </label>
-              {selectedPackages.size > 0 && (
-                <>
-                  <span className="text-sm text-muted-foreground">{selectedPackages.size} selected</span>
-                  <div className="ml-auto flex items-center gap-2">
-                    {statusFilter === "processed" ? (
-                      <Button size="sm" variant="outline" onClick={handleBulkUnarchive} disabled={isProcessing}>
-                        <RotateCcw className="h-4 w-4 mr-1" /> Active
-                      </Button>
-                    ) : statusFilter !== "canceled" ? (
-                      <Button size="sm" variant="outline" onClick={handleBulkProcess} disabled={isProcessing} data-testid="button-desktop-process">
-                        <CheckCheck className="h-4 w-4 mr-1" /> Process
-                      </Button>
-                    ) : null}
-                    <Button size="sm" variant="destructive" onClick={handleBulkDelete} disabled={isProcessing} data-testid="button-desktop-delete">
-                      <Trash2 className="h-4 w-4 mr-1" /> Delete
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => { setSelectedPackages(new Set()); setSelectionMode(false); }}>
-                      Clear
-                    </Button>
-                  </div>
-                </>
-              )}
-            </div>
-
-            {isLoading ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {[1, 2, 3, 4].map((i) => (
-                  <SkeletonCard key={i} />
-                ))}
-              </div>
-            ) : filteredPackages.length === 0 ? (
-              totalPackageCount === 0 ? (
-                <EmptyState 
-                  type="no-packages" 
-                  onAddPackage={() => setShowAddPackage(true)} 
-                />
-              ) : allDelivered && statusFilter !== "processed" ? (
-                <EmptyState 
-                  type="all-delivered" 
-                  onAddPackage={() => setShowAddPackage(true)} 
-                />
-              ) : (
-                <EmptyState type="no-results" />
-              )
-            ) : effectiveViewMode === 'list' ? (
-              /* List View - Table-style rows */
-              <motion.div 
-                key={`${statusFilter}-list`}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="bg-card border rounded-lg overflow-hidden"
-                onClick={(e) => {
-                  const target = e.target as HTMLElement;
-                  if (selectionMode && !target.closest('[data-package-card]')) {
-                    setSelectionMode(false);
-                    setSelectedPackages(new Set());
-                  }
-                }}
-              >
-                {filteredPackages.map((pkg) => (
-                  <PackageListRow
-                    key={pkg.id}
-                    pkg={pkg}
-                    onClick={() => handleOpenDetail(pkg.id)}
-                    isSelected={selectedPackages.has(pkg.id)}
-                    isEditMode={selectionMode}
-                    onSelect={() => handleSelectPackage(pkg.id)}
-                  />
-                ))}
-              </motion.div>
+      {/* Select mode: the actions for the selected packages, docked above the tab bar. */}
+      {selectMode && (
+        <div
+          className="fixed inset-x-0 z-30 border-t border-line bg-surface/95 backdrop-blur supports-[backdrop-filter]:bg-surface/85 md:inset-x-auto md:left-1/2 md:bottom-6 md:-translate-x-1/2 md:rounded-2xl md:border md:shadow-sheet"
+          style={{ bottom: phone ? "var(--shell-bottom-inset)" : undefined }}
+          data-testid="bulk-action-bar"
+          role="toolbar"
+          aria-label={`${selected.size} selected`}
+        >
+          <div className="mx-auto flex max-w-lg items-stretch justify-around gap-1 px-2 py-1.5 md:gap-2 md:px-3">
+            {view === "processed" ? (
+              <BarButton icon={RotateCcw} label="Mark active" onClick={() => bulkUnarchive.mutate([...selected])} disabled={!selected.size || bulkUnarchive.isPending} testId="button-bulk-mark-active" />
             ) : (
-              /* Grid View - Card layout (default, always on mobile) */
-              <motion.div 
-                key={`${statusFilter}-grid`}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="grid grid-cols-1 md:grid-cols-2 gap-4"
-                onClick={(e) => {
-                  const target = e.target as HTMLElement;
-                  if (selectionMode && !target.closest('[data-package-card]')) {
-                    setSelectionMode(false);
-                    setSelectedPackages(new Set());
-                  }
-                }}
-              >
-                {filteredPackages.map((pkg, index) => (
-                  <motion.div
-                    key={pkg.id}
-                    initial={{ opacity: 0, y: 15 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.2, delay: index * 0.03, ease: "easeOut" }}
-                  >
-                    <PackageCard
-                      pkg={pkg}
-                      onClick={() => selectionMode ? handleSelectPackage(pkg.id) : handleOpenDetail(pkg.id)}
-                      onLongPress={() => {
-                        if (!selectionMode) {
-                          setSelectionMode(true);
-                          setSelectedPackages(new Set([pkg.id]));
-                        }
-                      }}
-                      isSelected={selectedPackages.has(pkg.id)}
-                      isEditMode={selectionMode}
-                      onSelect={() => handleSelectPackage(pkg.id)}
-                      onProcess={() => handleSingleProcess(pkg.id)}
-                      onDelete={() => handleSingleDelete(pkg.id)}
-                      onUnarchive={() => bulkUnarchiveMutation.mutate([pkg.id])}
-                      actionsDisabled={isProcessing}
-                    />
-                  </motion.div>
-                ))}
-              </motion.div>
+              <BarButton icon={CheckCheck} label="Process" onClick={() => setSheet("process")} disabled={!selected.size || statusFilter === "canceled"} testId="button-bulk-process" />
             )}
-
-          {statusFilter === "processed" && processedData && processedData.total > 0 && (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
-              <p className="text-sm text-muted-foreground" data-testid="text-processed-page-summary">
-                Showing {processedResultStart}–{processedResultEnd} of {processedData.total}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={processedPage <= 1 || isProcessedFetching}
-                  onClick={() => {
-                    setProcessedPage(page => Math.max(1, page - 1));
-                    setSelectedPackages(new Set());
-                    setSelectionMode(false);
-                  }}
-                  data-testid="button-processed-previous"
-                >
-                  Previous
-                </Button>
-                <span className="min-w-[80px] text-center text-sm font-medium" data-testid="text-processed-page">
-                  Page {processedData.page} of {processedData.totalPages}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={processedPage >= processedData.totalPages || isProcessedFetching}
-                  onClick={() => {
-                    setProcessedPage(page => Math.min(processedData.totalPages, page + 1));
-                    setSelectedPackages(new Set());
-                    setSelectionMode(false);
-                  }}
-                  data-testid="button-processed-next"
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          )}
-
+            <BarButton icon={Tags} label="Add label" onClick={() => setSheet("label")} disabled={!selected.size || labels.length === 0} testId="button-bulk-label" />
+            <BarButton icon={Trash2} label="Delete" onClick={() => setSheet("delete")} disabled={!selected.size} danger testId="button-bulk-delete" />
+            <BarButton icon={X} label="Cancel" onClick={endSelect} testId="button-bulk-cancel" />
+          </div>
         </div>
-        </main>
-
-      <AddPackageForm 
-        open={showAddPackage} 
-        onOpenChange={setShowAddPackage} 
-      />
-
-      <PackageDetail
-        pkg={selectedPackage}
-        open={detailOpen}
-        onOpenChange={handleCloseDetail}
-        onMutationStateChange={setIsProcessing}
-      />
-
-      <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <AlertDialogContent className="max-w-[320px] rounded-xl shadow-2xl z-[300]" overlayClassName="z-[300]">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete packages?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will permanently delete {selectedPackages.size} package{selectedPackages.size !== 1 ? 's' : ''}. This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="button-delete-cancel">Cancel</AlertDialogCancel>
-            <AlertDialogAction 
-              onClick={confirmBulkDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              data-testid="button-delete-confirm"
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={showSingleDeleteConfirm} onOpenChange={setShowSingleDeleteConfirm}>
-        <AlertDialogContent className="max-w-[320px] rounded-xl shadow-2xl z-[300]" overlayClassName="z-[300]">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete package?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will permanently delete this package. This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="button-single-delete-cancel">Cancel</AlertDialogCancel>
-            <AlertDialogAction 
-              onClick={() => {
-                if (packageToDelete) {
-                  bulkDeleteMutation.mutate([packageToDelete]);
-                }
-                setPackageToDelete(null);
-                setShowSingleDeleteConfirm(false);
-              }}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              data-testid="button-single-delete-confirm"
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Location selection dialog for processing */}
-      <AlertDialog open={showProcessLocationDialog} onOpenChange={setShowProcessLocationDialog}>
-        <AlertDialogContent className="max-w-[320px] rounded-xl shadow-2xl z-[300]" overlayClassName="z-[300]">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Select Storage Location</AlertDialogTitle>
-            <AlertDialogDescription>
-              Where will this package be stored?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="py-4 space-y-3">
-            <Select value={processSelectedLocation} onValueChange={(val) => {
-              setProcessSelectedLocation(val);
-              if (val !== '__custom') setProcessCustomLocation('');
-            }}>
-              <SelectTrigger className="w-full" data-testid="select-process-location">
-                <SelectValue placeholder="Select location..." />
-              </SelectTrigger>
-              <SelectContent className="z-[300]">
-                <SelectItem value="locker" data-testid="option-locker">Locker</SelectItem>
-                <SelectItem value="on_site" data-testid="option-on-site">On-Site</SelectItem>
-                <SelectItem value="van" data-testid="option-van">Van</SelectItem>
-                <SelectItem value="Ben's House" data-testid="option-bens-house">Ben's House</SelectItem>
-                <SelectItem value="__custom" data-testid="option-custom">Custom...</SelectItem>
-              </SelectContent>
-            </Select>
-            {processSelectedLocation === '__custom' && (
-              <Input
-                placeholder="Enter location..."
-                value={processCustomLocation}
-                onChange={(e) => setProcessCustomLocation(e.target.value)}
-                data-testid="input-custom-process-location"
-                autoFocus
-              />
-            )}
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel 
-              onClick={() => {
-                setShowProcessLocationDialog(false);
-                setProcessSelectedLocation('');
-                setProcessCustomLocation('');
-                setPackageToProcess(null);
-              }}
-              data-testid="button-process-location-cancel"
-            >
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction 
-              onClick={handleConfirmBulkProcess}
-              disabled={!processSelectedLocation || (processSelectedLocation === '__custom' && !processCustomLocation.trim())}
-              data-testid="button-process-location-confirm"
-            >
-              Confirm
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Sticky floating bottom navigation bar - rendered in portal to be above sheet */}
-      {!isPhotoDialogOpen && !showAddPackage && !showDeleteConfirm && createPortal(
-        <div data-floating-bar className={`protrack-portal fixed bottom-[max(calc(46px+env(safe-area-inset-bottom)),calc(12px+var(--shell-bottom-inset)))] z-[200] safe-area-pb pointer-events-auto sm:hidden ${
-          (detailOpen && selectedPackage) || selectionMode
-            ? 'right-4'
-            : 'left-1/2 -translate-x-1/2'
-        }`}>
-          <div className={`glass-panel rounded-full flex items-center ${
-            (detailOpen && selectedPackage) || selectionMode
-              ? 'px-1.5 py-1.5 gap-2' 
-              : 'px-3 py-2 gap-2 justify-between w-[min(calc(100vw-2rem),21rem)]'
-          }`}>
-            {detailOpen && selectedPackage ? (
-            <>
-              <Button
-                variant="secondary"
-                size="icon"
-                onClick={() => handleCloseDetail(false)}
-                data-testid="button-detail-cancel"
-                className="rounded-full h-10 w-10"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </Button>
-              {selectedPackage.status === 'processed' ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    bulkUnarchiveMutation.mutate([selectedPackage.id]);
-                  }}
-                  disabled={bulkUnarchiveMutation.isPending}
-                  data-testid="button-detail-mark-active"
-                  className="rounded-full px-5 h-10 gap-2 text-sm"
-                >
-                  <RotateCcw className="h-5 w-5" />
-                  Active
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setPackageToProcess(selectedPackage.id);
-                    setProcessSelectedLocation('');
-                    setProcessCustomLocation('');
-                    setShowProcessLocationDialog(true);
-                  }}
-                  disabled={bulkProcessMutation.isPending}
-                  data-testid="button-detail-process"
-                  className="rounded-full px-5 h-10 gap-2 text-sm bg-green-50 text-green-600 hover:bg-green-100 border-green-100 dark:bg-green-950/20 dark:text-green-400 dark:hover:bg-green-950/30 dark:border-green-900/30"
-                >
-                  <CheckCheck className="h-5 w-5" />
-                  Process
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => {
-                  if (selectedPackage && confirm('Delete this package? This cannot be undone.')) {
-                    bulkDeleteMutation.mutate([selectedPackage.id]);
-                    handleCloseDetail(false);
-                  }
-                }}
-                disabled={bulkDeleteMutation.isPending}
-                data-testid="button-detail-delete"
-                className="rounded-full h-10 w-10 bg-red-50 text-destructive hover:text-destructive hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/30"
-              >
-                <Trash2 className="h-5 w-5" />
-              </Button>
-            </>
-          ) : selectionMode ? (
-            <>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => {
-                  setSelectionMode(false);
-                  setSelectedPackages(new Set());
-                }}
-                data-testid="button-bottom-cancel"
-                className="rounded-full h-10 w-10"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </Button>
-              {statusFilter === "processed" ? (
-                <Button
-                  variant="secondary"
-                  onClick={handleBulkUnarchive}
-                  disabled={selectedPackages.size === 0 || bulkUnarchiveMutation.isPending}
-                  data-testid="button-bottom-mark-active"
-                  className="rounded-full px-5 h-10 gap-2 text-sm"
-                >
-                  <RotateCcw className="h-5 w-5" />
-                  Active
-                </Button>
-              ) : (
-                <Button
-                  variant="outline"
-                  onClick={handleBulkProcess}
-                  disabled={selectedPackages.size === 0 || bulkProcessMutation.isPending}
-                  data-testid="button-bottom-process"
-                  className="rounded-full px-5 h-10 gap-2 text-sm bg-green-50 text-green-600 hover:bg-green-100 border-green-100 dark:bg-green-950/20 dark:text-green-400 dark:hover:bg-green-950/30 dark:border-green-900/30"
-                >
-                  <CheckCheck className="h-5 w-5" />
-                  Process
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={handleBulkDelete}
-                disabled={selectedPackages.size === 0 || bulkDeleteMutation.isPending}
-                data-testid="button-bottom-delete"
-                className="rounded-full h-10 w-10 bg-red-50 text-destructive hover:text-destructive hover:bg-red-100 dark:bg-red-950/20 dark:hover:bg-red-950/30"
-              >
-                <Trash2 className="h-5 w-5" />
-              </Button>
-            </>
-          ) : (
-            <>
-              <div 
-                className={`transition-all duration-300 ease-out ${
-                  cameraMenuOpen 
-                    ? 'opacity-0 pointer-events-none scale-95' 
-                    : 'opacity-100 scale-100'
-                }`}
-              >
-                <button
-                  onPointerDown={() => setStatusFilter("all")}
-                  data-testid="button-bottom-active"
-                  className={`inline-flex items-center rounded-full px-4 h-10 gap-1.5 text-sm justify-center font-medium ${
-                    statusFilter !== "processed" 
-                      ? "bg-blue-500/10 text-blue-600 dark:text-blue-400" 
-                      : "text-muted-foreground"
-                  }`}
-                >
-                  <Package className="h-4 w-4 flex-shrink-0" />
-                  Active
-                </button>
-              </div>
-              <div className="relative flex items-center">
-                <div 
-                  className={`absolute right-full flex items-center transition-all duration-300 ease-out ${
-                    cameraMenuOpen 
-                      ? 'opacity-100 translate-x-0 mr-2' 
-                      : 'opacity-0 translate-x-4 pointer-events-none'
-                  }`}
-                >
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      navigate('/photos?mode=camera');
-                      setCameraMenuOpen(false);
-                    }}
-                    className="rounded-full px-5 h-10 gap-2 text-sm whitespace-nowrap"
-                    data-testid="button-slide-take-photos"
-                  >
-                    <Camera className="h-5 w-5" />
-                    Take Photo
-                  </Button>
-                </div>
-                <Button
-                  variant="ghost"
-                  onClick={() => setCameraMenuOpen(!cameraMenuOpen)}
-                  className="rounded-full h-11 w-11 p-0"
-                  style={{ backgroundColor: '#3b82f6', color: 'white' }}
-                  data-testid="button-bottom-camera-menu"
-                >
-                  <Camera className="h-6 w-6" />
-                </Button>
-                <div 
-                  className={`absolute left-full flex items-center transition-all duration-300 ease-out ${
-                    cameraMenuOpen 
-                      ? 'opacity-100 translate-x-0 ml-2' 
-                      : 'opacity-0 -translate-x-4 pointer-events-none'
-                  }`}
-                >
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      navigate('/photos');
-                      setCameraMenuOpen(false);
-                    }}
-                    className="rounded-full px-5 h-10 gap-2 text-sm whitespace-nowrap"
-                    data-testid="button-slide-picked-up"
-                  >
-                    <Images className="h-5 w-5" />
-                    Received
-                  </Button>
-                </div>
-              </div>
-              <div 
-                className={`transition-all duration-300 ease-out ${
-                  cameraMenuOpen 
-                    ? 'opacity-0 pointer-events-none scale-95' 
-                    : 'opacity-100 scale-100'
-                }`}
-              >
-                <button
-                  onPointerDown={() => setStatusFilter("processed")}
-                  data-testid="button-bottom-processed"
-                  className={`inline-flex items-center rounded-full px-4 h-10 gap-1.5 text-sm justify-center font-medium ${
-                    statusFilter === "processed" 
-                      ? "bg-green-500/10 text-green-600 dark:text-green-400" 
-                      : "text-muted-foreground"
-                  }`}
-                >
-                  <CheckCheck className="h-4 w-4 flex-shrink-0" />
-                  Processed
-                </button>
-              </div>
-            </>
-          )}
-          </div>
-        </div>,
-        document.body
       )}
+
+      <AddPackageForm open={sheet === "add"} onOpenChange={(o) => setSheet(o ? "add" : null)} />
+      <PackageDetail
+        packageId={openId}
+        initial={openId ? [...packages, ...processedPackages].find((p) => p.id === openId) ?? null : null}
+        open={!!openId}
+        onOpenChange={(o) => { if (!o) closePackage(); }}
+      />
+      <ProcessSheet
+        open={sheet === "process"}
+        onOpenChange={(o) => { setSheet(o ? "process" : null); if (!o && !selectMode) setSelected(new Set()); }}
+        packageIds={[...selected]}
+        title={selected.size === 1 ? ordered.find((p) => selected.has(p.id))?.name ?? undefined : undefined}
+        onDone={() => endSelect()}
+      />
+      <ConfirmSheet
+        open={sheet === "delete"}
+        onOpenChange={(o) => setSheet(o ? "delete" : null)}
+        title={selected.size === 1 ? "Delete 1 package?" : `Delete ${selected.size} packages?`}
+        description="Their photos, labels and tracking history are deleted too. This can't be undone."
+        confirmLabel="Delete"
+        pending={bulkDelete.isPending}
+        onConfirm={() => bulkDelete.mutate([...selected])}
+        testId="button-delete"
+      />
+      <BottomSheet
+        open={sheet === "label"}
+        onOpenChange={(o) => setSheet(o ? "label" : null)}
+        title={selected.size === 1 ? "Add a label" : `Add a label to ${selected.size} packages`}
+        description="New labels are made in Settings or on a package."
+        testId="sheet-bulk-label"
+      >
+        <ChoiceList label="Label">
+          {labels.map((l) => (
+            <ChoiceRow key={l.id} selected={false} onClick={() => !bulkLabel.isPending && bulkLabel.mutate(l)} testId={`option-bulk-label-${l.id}`}>
+              <span className="inline-flex items-center gap-2"><span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: l.color }} />{l.name}</span>
+            </ChoiceRow>
+          ))}
+        </ChoiceList>
+      </BottomSheet>
+      <FilterSheet
+        open={sheet === "filters"}
+        onOpenChange={(o) => setSheet(o ? "filters" : null)}
+        view={view}
+        status={statusFilter}
+        carrier={carrierFilter}
+        label={labelFilter}
+        labels={labels}
+        onStatus={setStatusFilter}
+        onCarrier={setCarrierFilter}
+        onLabel={setLabelFilter}
+        onClear={() => { setStatusFilter("all"); setCarrierFilter("all"); setLabelFilter(null); }}
+        count={view === "processed" ? processedData?.total ?? 0 : shown.length}
+      />
+      {fabCapture.elements}
     </div>
+  );
+}
+
+function BarButton({ icon: Icon, label, onClick, disabled, danger, testId }: { icon: typeof Trash2; label: string; onClick: () => void; disabled?: boolean; danger?: boolean; testId: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={cn(
+        "flex min-h-12 min-w-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-label md:min-w-20",
+        "hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand disabled:pointer-events-none disabled:opacity-40",
+        danger ? "text-danger" : "text-brand",
+      )}
+      data-testid={testId}
+    >
+      <Icon className="size-[22px]" aria-hidden />
+      {label}
+    </button>
+  );
+}
+
+function Chip({ on, onClick, children, testId }: { on: boolean; onClick: () => void; children: React.ReactNode; testId?: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn(
+        "inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-[14px] font-medium",
+        on ? "bg-brand-soft text-brand-ink" : "bg-surface-sunk text-ink hover:bg-line",
+        "focus-visible:outline-2 focus-visible:outline-brand",
+      )}
+      data-testid={testId}
+    >
+      {children}
+    </button>
+  );
+}
+
+function FilterSheet({ open, onOpenChange, view, status, carrier, label, labels, onStatus, onCarrier, onLabel, onClear, count }: {
+  open: boolean; onOpenChange: (o: boolean) => void; view: View;
+  status: StatusFilter; carrier: Carrier | "all"; label: string | null; labels: Label[];
+  onStatus: (s: StatusFilter) => void; onCarrier: (c: Carrier | "all") => void; onLabel: (l: string | null) => void; onClear: () => void; count: number;
+}) {
+  return (
+    <BottomSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Filter packages"
+      description={view === "processed" ? "Processed packages, by carrier and label." : "Active packages, by status, carrier and label."}
+      testId="sheet-filters"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClear} data-testid="button-filters-clear">Clear filters</Button>
+          <Button onClick={() => onOpenChange(false)} data-testid="button-filters-done">Show {count} {count === 1 ? "package" : "packages"}</Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        {view === "active" && (
+          <fieldset>
+            <legend className="mb-2 text-small font-semibold text-ink-muted">Status</legend>
+            <div className="flex flex-wrap gap-2">
+              {STATUS_FILTERS.map((s) => (
+                <Chip key={s.value} on={status === s.value} onClick={() => onStatus(s.value)} testId={`filter-status-${s.value}`}>
+                  {s.value !== "all" && s.value !== "today" && <span aria-hidden className={cn("size-1.5 rounded-full bg-current", s.value === "exception" ? "text-danger" : "opacity-50")} />}
+                  {s.label}
+                </Chip>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        <fieldset>
+          <legend className="mb-2 text-small font-semibold text-ink-muted">Carrier</legend>
+          <div className="flex flex-wrap gap-2">
+            {CARRIERS.map((c) => <Chip key={c.value} on={carrier === c.value} onClick={() => onCarrier(c.value)} testId={`filter-carrier-${c.value}`}>{c.label}</Chip>)}
+          </div>
+        </fieldset>
+        {labels.length > 0 && (
+          <fieldset>
+            <legend className="mb-2 text-small font-semibold text-ink-muted">Label</legend>
+            <div className="flex flex-wrap gap-2">
+              <Chip on={!label} onClick={() => onLabel(null)} testId="filter-label-all">All labels</Chip>
+              {labels.map((l) => (
+                <Chip key={l.id} on={label === l.id} onClick={() => onLabel(l.id)} testId={`button-filter-label-${l.id}`}>
+                  <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: l.color }} />{l.name}
+                </Chip>
+              ))}
+            </div>
+          </fieldset>
+        )}
+      </div>
+    </BottomSheet>
   );
 }
