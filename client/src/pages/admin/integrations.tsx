@@ -1,6 +1,7 @@
 // Admin → Integrations (plan 5.12; docs/features/integrations.md INTG-001..INTG-005): JustCall, Fireflies, Google
 // Calendar and Slack. Each shows whether it is connected (keys in the environment + its switch on), its on/off
 // switch (default off), what it received or sent last, and its own settings (Slack channels, the calendar check).
+// Google Calendar also has the one admin connection (D-44): Connect, the calendar picker and Disconnect.
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -18,6 +19,7 @@ import { PageHeader } from '../main';
 import { AdminNav } from './nav';
 import { ClientPortalCard } from './client-portal-card';
 import { CompanyCamCard } from './companycam-card';
+import { GoogleCalendarConnectionSection, type CalendarConnection } from './google-calendar-section';
 
 interface EventRow { id: string; kind: string; status: string; summary: string; createdAt: string }
 interface KeyState { source: 'settings' | 'pasted' | null; hint: string | null }
@@ -45,6 +47,7 @@ interface Integration {
   recentEvents: EventRow[];
   counts: { total: number; last30: number };
   calendars?: string[];
+  connection?: CalendarConnection;
   plaud?: PlaudDetails;
 }
 interface ListResponse { items: Integration[]; slackKinds: Array<{ key: string; label: string }> }
@@ -132,6 +135,7 @@ function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: 
         {item.key === 'fireflies' && (
           <p className="text-muted-foreground">Meetings with no clear customer wait on the <Link href="/crm/d-tools" className="underline">review list</Link>. Action items stay on the meeting note until the approvals inbox is ready.</p>
         )}
+        {item.key === 'google_calendar' && item.connection && <GoogleCalendarConnectionSection connection={item.connection} />}
         {item.key === 'google_calendar' && <CalendarSection item={item} />}
         {item.key === 'slack' && <SlackSection item={item} kinds={slackKinds} />}
         {item.key === 'plaud' && item.plaud && <PlaudSection details={item.plaud} />}
@@ -228,7 +232,7 @@ function CalendarSection({ item }: { item: Integration }) {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
   return (
     <div className="space-y-2">
-      {item.calendars && item.calendars.length > 0 && <p className="text-xs text-muted-foreground">Calendars checked: {item.calendars.join(', ')}</p>}
+      {item.calendars && item.calendars.length > 0 && !item.connection?.connected && <p className="text-xs text-muted-foreground">Calendars checked: {item.calendars.join(', ')}</p>}
       <details className="rounded-md border px-3 py-2">
         <summary className="flex cursor-pointer items-center gap-2 font-medium"><CalendarCheck className="size-4" /> Check an event against the rules</summary>
         <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); check.mutate(); }}>

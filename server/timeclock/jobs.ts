@@ -6,7 +6,8 @@
 //    drive time alerts (every 15 min) and delivery of the time-change audit outbox (the app polled every 15 s).
 //  - timeclock-overtime-watch (hourly): the 32-hour warning, on the one overtime rule (D-12).
 //  - timeclock-paychecks (daily): automatic next paychecks, caught up period by period (audit A-TCK-29).
-//  - timeclock-calendar-digest (weekdays 7 AM Eastern): reports that Google Calendar is not connected (Q9).
+//  - timeclock-calendar-digest (weekdays 7 AM Eastern): today's events from the Google Calendar connected in
+//    Admin → Integrations (D-44), filtered as in the app, as a Time Clock notification (TCK-156).
 import crypto from "node:crypto";
 import { registerJob } from "../platform/jobs";
 import { easternParts, payrollDateRange } from "@shared/timeclock/payroll-period";
@@ -20,14 +21,17 @@ import { drainTimeChangeAudits } from "./time-change-audit";
 import {
   formatDailyClockInReminder,
   formatDailyClockOutReminder,
+  formatDailyCalendarDigest,
   formatDriveTimeAlert,
   formatFollowUpClockInReminder,
   formatFollowUpClockOutReminder,
   formatOvertimeWarning,
 } from "./notify-format";
-import { sendClocktrackSlackNotification, sendOvertimeSlackNotification } from "./notifications";
+import { sendCalendarDigestToSlack, sendClocktrackSlackNotification, sendOvertimeSlackNotification } from "./notifications";
 import { reminderActionToken } from "./signing";
-import { CALENDAR_NOT_CONNECTED, calendarConnected } from "./google-calendar";
+import { CALENDAR_NOT_CONNECTED, digestOwner, easternDay, filterDigestEvents, getTodayEvents } from "./google-calendar";
+import { calendarConnected, getConnection } from "../integrations/calendar";
+import { db } from "./db";
 
 /** Who paycheck auto-generation records as the creator (audit A-TCK-29: was whichever admin came first). */
 export const SYSTEM_ACTOR_ID = "system";
@@ -234,12 +238,38 @@ export async function autoGeneratePaychecks(): Promise<string[]> {
   return log;
 }
 
-/** The 7 AM weekday digest. ProTech OS: Google Calendar is not connected (Q9), so it only reports that. */
+/** The calendars the digest reads, as in the app (TCK-156). */
+export const DIGEST_CALENDAR_WORDS = ["ProTech", "Vital"];
+
+/**
+ * Today's digest from the connected Google Calendar: calendars named "ProTech" / "Vital", minus events with an
+ * excluded guest, "install" titles and internal meetings. Sent as a Time Clock notification (D-16), so nothing leaves
+ * ProTech OS. `manual` is the Settings page's "Send to Slack" button (sent again on each press).
+ */
+export async function sendCalendarDigest(now: Date = new Date(), opts: { manual?: boolean } = {}): Promise<{ sent: boolean; eventCount: number; message: string }> {
+  if (!(await calendarConnected(db))) return { sent: false, eventCount: 0, message: CALENDAR_NOT_CONNECTED };
+  const owner = await digestOwner();
+  const connection = await getConnection(db);
+  const events = filterDigestEvents(await getTodayEvents(DIGEST_CALENDAR_WORDS, now), owner?.digestExcludedEmails ?? [], connection?.googleEmail ?? null);
+  const name = owner ? nameOf(owner) : "Ben";
+  const day = easternDay(now);
+  const sent = await sendCalendarDigestToSlack(formatDailyCalendarDigest(events, name), {
+    url: "/timeclock/calendar",
+    ...(opts.manual ? {} : { dedupeKey: `timeclock:calendar-digest:${day.dateKey}` }),
+  });
+  return { sent, eventCount: events.length, message: `Digest sent: ${events.length} event${events.length === 1 ? "" : "s"}.` };
+}
+
+/** The 7 AM weekday digest (TCK-156), when the company switch "Calendar Digest" is on. */
 export async function runCalendarDigest(now: Date = new Date()): Promise<string> {
   const et = easternParts(now);
   if (et.hour !== 7 || et.weekday < 1 || et.weekday > 5) return "Not 7 AM on a weekday in Eastern time.";
-  if (!calendarConnected) return CALENDAR_NOT_CONNECTED;
-  return "Digest sent.";
+  if (!(await getCompanySettings()).notifyCalendarDigest) return "The calendar digest is switched off in Time Clock settings.";
+  try {
+    return (await sendCalendarDigest(now)).message;
+  } catch (err) {
+    return `Calendar could not be read: ${err instanceof Error ? err.message : String(err)}`;
+  }
 }
 
 registerJob({

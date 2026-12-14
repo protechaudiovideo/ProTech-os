@@ -32,7 +32,7 @@ test('admin sees each connection, switches Slack on and holds a test message', a
   await expect(page.getByTestId('text-page-title')).toHaveText('Integrations');
   await expect(page.getByTestId('text-status-justcall')).toHaveText('Off — add JUSTCALL_WEBHOOK_SECRET in settings to turn on');
   await expect(page.getByTestId('text-status-fireflies')).toContainText('FIREFLIES_WEBHOOK_SECRET and FIREFLIES_API_KEY');
-  await expect(page.getByTestId('text-status-google_calendar')).toContainText('GOOGLE_CALENDAR_CREDENTIALS and GOOGLE_CALENDAR_IDS');
+  await expect(page.getByTestId('text-status-google_calendar')).toHaveText('Not connected — press Connect Google Calendar below');
   const slack = page.getByTestId('card-integration-slack');
   await expect(slack.getByTestId('text-status-slack')).toHaveText('Off — switch it on to start');
   await expect(slack.getByTestId('text-last-event-slack')).toContainText('Nothing yet');

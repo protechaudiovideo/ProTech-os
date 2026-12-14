@@ -27,8 +27,9 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
     description: 'When a meeting transcript is ready, its summary and action items are filed as a meeting note on the customer. Each meeting is filed once.',
   },
   {
+    // The admin connection (Connect Google Calendar, D-44) needs no keys here; the service-account keys are the fallback.
     key: 'google_calendar', name: 'Google Calendar', sends: true, envNeeded: ['GOOGLE_CALENDAR_CREDENTIALS', 'GOOGLE_CALENDAR_IDS'],
-    description: 'Jobs, service calls and consultations are checked against the calendar rules and every listed calendar before booking. Events are written to Google only when this is on and sending is on.',
+    description: 'Your Google Calendar, connected once for all of ProTech OS: Auto SMS, Time Clock, Projects and the calendar check read the calendars you tick here. Jobs, service calls and consultations are checked against the calendar rules before booking. Events are written to Google only when this switch is on and sending is on.',
   },
   {
     key: 'slack', name: 'Slack', sends: true, envNeeded: ['SLACK_BOT_TOKEN'],

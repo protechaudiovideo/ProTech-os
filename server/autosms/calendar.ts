@@ -1,8 +1,8 @@
 // Google Calendar sync (protech-auto-sms `server/google-calendar.ts`, SMS-001..011).
-// The app reached Google through the Replit connector. ProTech OS will use its own Google OAuth app (plan §5);
-// until Ben connects Google Calendar the provider below answers "not connected": the module says so, the
-// 10-minute job skips the sync, and nothing calls Google. `googleCalendarApi(accessToken)` is the REST client
-// that the OAuth connection will hand in through `setCalendarProvider`.
+// The app reached Google through the Replit connector. ProTech OS reads the one Google Calendar connected in
+// Admin → Integrations (D-44), through the calendar service (server/integrations/calendar). Auto SMS reads the
+// calendars ticked on its own Calendar tab, among those ProTech OS reads; when none of those is ticked there, it
+// reads all of them. Reading only fills the event list: texting stays behind Auto SMS's own switches and OUTBOUND_ENABLED.
 // Fixes from the audit: a calendar that fails to load keeps its events (A-SMS-08); events that have already
 // started are no longer deleted as "not seen" (A-SMS-09); all-day events start at midnight in the app's time zone
 // (A-SMS-10); one lookup of the stored calendar events per sync (A-SMS-25).
@@ -11,6 +11,7 @@ import { smsEvents, type SmsEvent } from '@shared/schema';
 import { zonedMidnight } from '@shared/autosms/format';
 import type { Db } from '../db';
 import { conflict } from '../lib/http';
+import { calendarConnected, listCalendars as connectedCalendars, listEventsPage, NOT_CONNECTED_MESSAGE } from '../integrations/calendar';
 import { deleteEvents, ensureSeeded, getSettings, log, parsedFields, statusFromParse, updateEvent, updateSettings } from './core';
 import { parseEvent } from './parser';
 import { now } from './scheduler';
@@ -24,57 +25,51 @@ export interface GCalEvent {
   end?: { dateTime?: string | null; date?: string | null } | null;
 }
 
+/** What Auto SMS needs from a calendar: the calendars it may read, and a page of events. */
 export interface CalendarApi {
   listCalendars(): Promise<{ id: string; summary: string; primary: boolean }[]>;
   listEvents(q: { calendarId: string; timeMin: string; timeMax: string; pageToken?: string }): Promise<{ items: GCalEvent[]; nextPageToken?: string | null }>;
 }
 
 export const NOT_CONNECTED = 'Google Calendar is not connected';
+/** The status line on the Calendar tab when nothing is connected. */
+export const NOT_CONNECTED_STATUS = NOT_CONNECTED_MESSAGE;
 
-let provider: () => Promise<CalendarApi | null> = async () => null;
-
-/** Hands the module a Calendar client (the ProTech OS Google connection, or a fake in tests); null = not connected. */
-export function setCalendarProvider(p: (() => Promise<CalendarApi | null>) | null) {
-  provider = p ?? (async () => null);
+/** The connected calendar through the shared service, or null when nothing is connected. */
+async function serviceCalendar(db: Db): Promise<CalendarApi | null> {
+  if (!(await calendarConnected(db))) return null;
+  return {
+    listCalendars: () => connectedCalendars(db),
+    listEvents: (q) => listEventsPage(db, q),
+  };
 }
 
-export async function isCalendarConnected(): Promise<boolean> {
+let override: (() => Promise<CalendarApi | null>) | null = null;
+
+/** Tests: hand in a fake calendar (null goes back to the connected calendar). */
+export function setCalendarProvider(p: (() => Promise<CalendarApi | null>) | null) {
+  override = p;
+}
+
+const provider = (db: Db) => (override ? override() : serviceCalendar(db));
+
+export async function isCalendarConnected(db: Db): Promise<boolean> {
   try {
-    return (await provider()) !== null;
+    return (await provider(db)) !== null;
   } catch {
     return false;
   }
 }
 
-async function client(): Promise<CalendarApi> {
-  const api = await provider();
+async function client(db: Db): Promise<CalendarApi> {
+  const api = await provider(db);
   if (!api) throw conflict(NOT_CONNECTED, 'calendar_not_connected');
   return api;
 }
 
-export async function listCalendars() {
-  return (await client()).listCalendars();
-}
-
-type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
-
-/** Google Calendar API v3 over REST, the same calls the app made through googleapis. */
-export function googleCalendarApi(accessToken: string, fetchImpl: FetchLike = (u, i) => fetch(u, i)): CalendarApi {
-  const call = async <T,>(path: string, params: Record<string, string | undefined> = {}): Promise<T> => {
-    const qs = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined));
-    const res = await fetchImpl(`https://www.googleapis.com/calendar/v3${path}${qs.size ? `?${qs}` : ''}`, { headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' } });
-    if (!res.ok) throw new Error(`Google Calendar ${res.status}`);
-    return (await res.json()) as T;
-  };
-  return {
-    async listCalendars() {
-      const data = await call<{ items?: Array<{ id?: string; summary?: string; primary?: boolean }> }>('/users/me/calendarList');
-      return (data.items || []).map((item) => ({ id: item.id || '', summary: item.summary || 'Untitled', primary: item.primary || false }));
-    },
-    async listEvents({ calendarId, timeMin, timeMax, pageToken }) {
-      return call(`/calendars/${encodeURIComponent(calendarId)}/events`, { timeMin, timeMax, singleEvents: 'true', orderBy: 'startTime', maxResults: '250', pageToken });
-    },
-  };
+/** The calendars Auto SMS can pick from: the ones ProTech OS reads (ticked in Admin → Integrations). */
+export async function listCalendars(db: Db) {
+  return (await client(db)).listCalendars();
 }
 
 export interface SyncResult {
@@ -92,19 +87,24 @@ export interface SyncResult {
 export async function syncCalendarEvents(db: Db, force = false): Promise<SyncResult> {
   await ensureSeeded(db);
   const empty: SyncResult = { created: 0, updated: 0, deleted: 0, total: 0, skippedByFilter: 0 };
-  if (force) await client();
+  if (force) await client(db);
   const settings = await getSettings(db);
   if (!settings) return empty;
   if (!force && !settings.calendarSyncEnabled) return empty;
 
-  const calendarIds = settings.calendarIds || [];
-  if (calendarIds.length === 0) return empty;
-
-  const calendar = await provider();
+  const calendar = await provider(db);
   if (!calendar) {
     log(`${NOT_CONNECTED}; calendar sync skipped`, 'calendar-sync');
     return empty;
   }
+
+  // Auto SMS's own ticks, among the calendars ProTech OS reads; none of them ticked here means all of them.
+  const readable = (await calendar.listCalendars()).map((c) => c.id);
+  const chosen = settings.calendarIds || [];
+  const picked = chosen.filter((id) => readable.includes(id));
+  const calendarIds = picked.length ? picked : readable;
+  for (const id of chosen.filter((c) => !readable.includes(c))) log(`Calendar ${id} is not ticked in Admin → Integrations; skipped`, 'calendar-sync');
+  if (calendarIds.length === 0) return empty;
 
   const filters = (settings.calendarFilters || []).map((f) => f.toLowerCase().trim()).filter(Boolean);
   const filterMode = settings.calendarFilterMode || 'include';

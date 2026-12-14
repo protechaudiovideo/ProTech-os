@@ -1,16 +1,16 @@
-// Google Calendar integration (Replit connector: google-calendar)
-// Scans the user's calendars for a meeting matching a client/project name and
-// extracts the client's address, phone, and email from the event description.
-// ProTech OS: the Replit Google Calendar connector does not exist here yet. Until Google Calendar is
-// connected for ProTech OS (docs/attention.md), the lookup reports that clearly instead of calling Google.
-/** False until Google Calendar is connected for ProTech OS; the sync route then says so instead of "no match". */
-export const calendarConnected = false;
+// Client details from Google Calendar (the app's Replit google-calendar connector; PRJ-021..023).
+// Searches the calendar for a meeting matching a client/project name and extracts the client's address, phone and
+// email from the event description. ProTech OS reads the one Google Calendar connected in Admin → Integrations
+// (D-44) through the calendar service (server/integrations/calendar): the calendars ticked there, read-only.
+import { getDb } from "../db";
+import { calendarConnected as connected, listCalendars, listEventsPage, NOT_CONNECTED_MESSAGE } from "../integrations/calendar";
 
-const connectors = {
-  async proxy(..._args: unknown[]): Promise<Response> {
-    throw new Error("Google Calendar is not connected in ProTech OS yet.");
-  },
-};
+/** True when a Google Calendar is connected for ProTech OS; the sync route says so instead of "no match". */
+export async function calendarConnected(): Promise<boolean> {
+  return connected(getDb());
+}
+
+export const CALENDAR_NOT_CONNECTED = NOT_CONNECTED_MESSAGE;
 
 interface CalendarEvent {
   id: string;
@@ -99,16 +99,7 @@ export function parseClientInfoFromText(text: string, location?: string): Omit<C
   return info;
 }
 
-async function calendarGet(path: string): Promise<any> {
-  const response = await connectors.proxy("google-calendar", `/calendar/v3${path}`, { method: "GET" });
-  if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Google Calendar API error ${response.status}: ${body.slice(0, 300)}`);
-  }
-  return response.json();
-}
-
-// Search all calendars for events matching the given client/project name.
+// Search the connected calendars for events matching the given client/project name.
 // Returns extracted client info from the best-matching event, or null.
 export async function findClientInfoInCalendar(searchName: string): Promise<ClientInfo | null> {
   if (!searchName?.trim()) return null;
@@ -117,28 +108,22 @@ export async function findClientInfoInCalendar(searchName: string): Promise<Clie
   const timeMin = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
   const timeMax = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
 
-  // Only search the primary calendar (ProTech - Audio & Video), per user preference
-  const calendarIds: string[] = ["primary"];
+  // The app searched only its account's primary calendar (ProTech - Audio & Video); ProTech OS searches the
+  // calendars ticked in Admin → Integrations.
+  const db = getDb();
+  const calendarIds = (await listCalendars(db)).map((c) => c.id);
 
   let best: { event: CalendarEvent; score: number } | null = null;
 
   for (const calId of calendarIds) {
-    const params = new URLSearchParams({
-      q: searchName,
-      singleEvents: "true",
-      orderBy: "startTime",
-      timeMin,
-      timeMax,
-      maxResults: "50",
-    });
-    let data: any;
+    let items: CalendarEvent[];
     try {
-      data = await calendarGet(`/calendars/${encodeURIComponent(calId)}/events?${params.toString()}`);
+      items = (await listEventsPage(db, { calendarId: calId, q: searchName, timeMin, timeMax, maxResults: 50 })).items as CalendarEvent[];
     } catch (e) {
       // Skip calendars we can't read
       continue;
     }
-    for (const event of (data.items || []) as CalendarEvent[]) {
+    for (const event of items) {
       if (!event.description && !event.location) continue;
       const score = nameMatchScore(searchName, `${event.summary || ""} ${event.description || ""}`);
       if (score > 0 && (!best || score > best.score)) {

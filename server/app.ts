@@ -42,6 +42,7 @@ import { spineRoutes } from './spine/routes';
 import { catalogRoutes } from './spine/catalog';
 import { businessRulesRoutes } from './rules/routes';
 import { calendarRoutes, integrationAdminRoutes, integrationWebhookRoutes } from './integrations/routes';
+import { calendarConnectionRoutes } from './integrations/calendar/routes';
 import { lifecycleRoutes } from './lifecycle';
 import { moneyRoutes, publicPayRoutes, stripeWebhookRoutes } from './money';
 import { accountingRoutes } from './accounting';
@@ -137,6 +138,8 @@ export function createApp(db: Db) {
   api.use('/admin/datamove/companycam', companyCamMoveRoutes(db));
   api.use('/admin/datamove', datamoveRoutes(db));
   api.use('/admin/integrations/plaud', plaudAdminRoutes(db));
+  // The one admin Google Calendar connection (D-44): Connect, the calendar picker, Disconnect.
+  api.use('/admin/integrations/google-calendar', calendarConnectionRoutes(db));
   api.use('/admin/integrations', integrationAdminRoutes(db));
   api.use('/admin', adminRoutes(db));
   api.use('/notifications', requireUser, notificationRoutes(db));

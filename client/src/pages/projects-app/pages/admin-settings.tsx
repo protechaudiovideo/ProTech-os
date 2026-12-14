@@ -341,6 +341,11 @@ export default function AdminSettings() {
                               <div className="min-w-0 space-y-1">
                                 <Label htmlFor={`feature-toggle-${id}`} className="font-medium">{definition.label}</Label>
                                 <p className="text-sm text-muted-foreground">{definition.description}</p>
+                                {id === "calendar_sync" && (
+                                  <p className="text-xs text-muted-foreground" data-testid="text-calendar-sync-managed">
+                                    Uses the calendar connected in <a href="/admin/integrations" className="underline">Admin → Integrations</a>.
+                                  </p>
+                                )}
                                 {!parentEnabled && (
                                   <p className="text-xs text-amber-600 dark:text-amber-400">
                                     Unavailable while {parentDefinition?.label || "its parent feature"} is disabled. Your preference is saved.

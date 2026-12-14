@@ -21,7 +21,7 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | Fieldline | [fieldline.md](fieldline.md) | FLD | 81 | see file | 9 |
 | Customers (new, Phase 2; customer hub, plan 5.11) | [crm.md](crm.md) | CRM, CRM-HUB | 21 + 10 | 10 | 0 |
 | Platform spine (new, Phase 7) | [platform-spine.md](platform-spine.md) | SPN | 32 | 5 | 0 |
-| Integrations (new, plan 5.12) | [integrations.md](integrations.md) | INTG | 32 | 1 | 3 |
+| Integrations (new, plan 5.12; one admin Google Calendar, D-44) | [integrations.md](integrations.md) | INTG | 41 | 1 | 3 |
 | One look across ProTech OS (plan 5.11) | [design-system.md](design-system.md) | UI | 24 | – | 0 |
 | Job lifecycle, readiness, change orders, daily report (plan 5.3, 5.5, 5.6) | [lifecycle.md](lifecycle.md) | LIF | 45 | 3 | 0 |
 | Purchasing and the GrokBot connector (plan 5.4; request a return, Ben Dec 13) | [purchasing.md](purchasing.md) | PUR | 67 | 13 | 0 |
@@ -38,6 +38,6 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | CompanyCam move: every CompanyCam photo into ProTech OS (Ben, Dec 13) | [companycam-move.md](companycam-move.md) | CCM | 47 | 1 | 0 |
 | Files: company folders and a folder for every customer and job (Ben, Dec 13) | [files.md](files.md) | FIL | 29 | 2 | 0 |
 | Parking tickets: photograph, read with Claude, Ben approves, Penny (GrokBot) pays on the PPA site (Ben, Dec 13) | [parking-tickets.md](parking-tickets.md) | PKT | 49 | 6 | 0 |
-| **Total** | | | **1,746** | | **125** |
+| **Total** | | | **1,755** | | **125** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.

@@ -15,9 +15,10 @@ import type { User } from "@shared/schema/timeclock";
 interface CalendarStatus {
   connected: boolean;
   email?: string;
-  // ProTech OS: Google Calendar is not connected yet (Q9)
   available?: boolean;
   message?: string;
+  // ProTech OS: the company calendar connected in Admin → Integrations (D-44), shown to Time Clock admins
+  canView?: boolean;
 }
 
 interface CalendarProps {
@@ -91,17 +92,26 @@ export default function Calendar({ user }: CalendarProps) {
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
           </CardContent>
         </Card>
-      ) : status?.connected ? (
+      ) : status?.connected && status.canView ? (
         <CalendarWeekView weekStart={currentWeekStart} />
+      ) : status?.connected ? (
+        <Card className="border-dashed">
+          <CardHeader className="text-center pb-4">
+            <CardTitle>Company calendar</CardTitle>
+            <CardDescription data-testid="text-calendar-admins-only">
+              The calendar connected in Admin → Integrations is shown to Time Clock admins only.
+            </CardDescription>
+          </CardHeader>
+        </Card>
       ) : (
         <Card className="border-dashed">
           <CardHeader className="text-center pb-4">
             <div className="mx-auto h-12 w-12 rounded-full bg-muted flex items-center justify-center mb-2">
               <CalendarIcon className="h-6 w-6 text-muted-foreground" />
             </div>
-            <CardTitle>Connect Your Google Calendar</CardTitle>
+            <CardTitle>Google Calendar is not connected</CardTitle>
             <CardDescription>
-              Link your personal Google Calendar to see your events and appointments here
+              An admin connects the company's Google Calendar once, in Admin → Integrations
             </CardDescription>
             {status?.message && <p className="text-sm text-muted-foreground" data-testid="text-calendar-not-connected">{status.message}</p>}
           </CardHeader>

@@ -115,6 +115,13 @@ export const oauthStates = core.table('oauth_states', {
   nonce: text('nonce').notNull(),
   redirectUri: text('redirect_uri').notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  /**
+   * 'login' (Sign in with Google) or 'calendar_connect' (an admin connecting Google Calendar in Admin → Integrations,
+   * D-44). Both come back to /api/auth/google/callback; a calendar connect never signs anyone in.
+   */
+  purpose: text('purpose').notNull().default('login'),
+  /** The signed-in admin who started a calendar connect; the callback must come back to that same person. */
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
   createdAt: createdAt(),
 });
 
