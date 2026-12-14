@@ -124,8 +124,8 @@ export interface PhoneTab {
 export function phoneTabs(user: Me): PhoneTab[] {
   const tabs: PhoneTab[] = [{ key: 'today', label: 'Today', href: '/', icon: Sunrise, paths: ['/'], exact: true }];
   // Jobs: the Projects module (/jobs); without it, the D-Tools job list under Customers (/projects).
-  if (can(user, 'projects')) tabs.push({ key: 'jobs', label: 'Jobs', href: '/jobs', icon: FolderKanban, paths: ['/jobs', '/projects', '/my-day'] });
-  else if (can(user, 'crm')) tabs.push({ key: 'jobs', label: 'Jobs', href: '/projects', icon: FolderKanban, paths: ['/projects'] });
+  if (can(user, 'projects')) tabs.push({ key: 'jobs', label: 'Projects', href: '/jobs', icon: FolderKanban, paths: ['/jobs', '/projects', '/my-day'] });
+  else if (can(user, 'crm')) tabs.push({ key: 'jobs', label: 'Projects', href: '/projects', icon: FolderKanban, paths: ['/projects'] });
   const inbox: PhoneTab = { key: 'inbox', label: 'Inbox', href: '/inbox', icon: CheckSquare, paths: ['/inbox'], count: 'inbox' };
   const packages: PhoneTab = { key: 'packages', label: 'Packages', href: '/protrack', icon: Package, paths: ['/protrack'] };
   if (user.isAdmin && can(user, 'missioncontrol')) tabs.push(inbox);
