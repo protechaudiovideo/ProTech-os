@@ -220,9 +220,9 @@ export default function AdminUsers() {
             </div>
             <div>
               <span className="font-medium">{workerName(user)}</span>
-              {!isSubcontractor(user) && (user as WorkerIdentity).loginEnabled === false && <Badge variant="secondary" className="ml-2 text-xs">Sign-in disabled</Badge>}
+              {!isSubcontractor(user) && (user as WorkerIdentity).loginEnabled === false && <Badge variant="secondary" className="ml-2">Sign-in disabled</Badge>}
               <div className="text-xs text-muted-foreground">{isSubcontractor(user) ? "Subcontractor · Tracking only" : "Employee"}{(user as WorkerIdentity).vendorCompany ? ` · ${(user as WorkerIdentity).vendorCompany}` : ""}</div>
-              {inactive && <Badge variant="secondary" className="ml-2 text-xs">Archived</Badge>}
+              {inactive && <Badge variant="secondary" className="ml-2">Archived</Badge>}
             </div>
           </div>
         </TableCell>
@@ -349,8 +349,8 @@ export default function AdminUsers() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[15px] font-medium leading-5 [overflow-wrap:anywhere]">
                 {workerName(user)}
-                {!isSubcontractor(user) && (user as WorkerIdentity).loginEnabled === false && <Badge variant="secondary" className="text-xs">Sign-in disabled</Badge>}
-                {inactive && <Badge variant="secondary" className="text-xs">Archived</Badge>}
+                {!isSubcontractor(user) && (user as WorkerIdentity).loginEnabled === false && <Badge variant="secondary">Sign-in disabled</Badge>}
+                {inactive && <Badge variant="secondary">Archived</Badge>}
               </div>
               <div className="text-[12px] leading-4 text-muted-foreground [overflow-wrap:anywhere]">{isSubcontractor(user) ? "Subcontractor · No sign-in" : `Employee · ${user.username || user.email || "No username"}`}</div>
               {(user as WorkerIdentity).vendorCompany && <div className="text-xs text-muted-foreground">{(user as WorkerIdentity).vendorCompany}</div>}

@@ -91,15 +91,11 @@ export function NotificationSettings() {
       <CardContent className="space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className={`h-10 w-10 rounded-md flex items-center justify-center ${
-              isEnabled 
-                ? "bg-green-100 dark:bg-green-900/30" 
-                : "bg-muted"
-            }`}>
+            <div className="flex shrink-0">
               {isEnabled ? (
-                <BellRing className="h-5 w-5 text-green-600 dark:text-green-400" />
+                <BellRing className="h-4 w-4 text-green-600 dark:text-green-400" />
               ) : (
-                <BellOff className="h-5 w-5 text-muted-foreground" />
+                <BellOff className="h-4 w-4 text-muted-foreground" />
               )}
             </div>
             <div>

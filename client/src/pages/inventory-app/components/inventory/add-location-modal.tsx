@@ -7,6 +7,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -176,14 +177,14 @@ export function AddLocationModal({ open, onOpenChange }: AddLocationModalProps) 
               )}
             />
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <DialogFooter className="pt-2">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
               <Button type="submit" disabled={createMutation.isPending} data-testid="button-create-location">
                 {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Create"}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         </Form>
       </DialogContent>

@@ -400,7 +400,7 @@ export default function AdminSettings() {
                             <category.icon className="h-4 w-4" />
                             <span>{category.label}</span>
                           </div>
-                          <Badge variant="secondary" className="text-xs">
+                          <Badge variant="secondary">
                             {count}
                           </Badge>
                         </button>

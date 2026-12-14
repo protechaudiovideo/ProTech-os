@@ -91,7 +91,7 @@ export default function Conversations() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-medium text-sm">{formatPhone(thread.phone)}</span>
                           {thread.hasInbound && (
-                            <Badge variant="outline" className="text-xs">Has Replies</Badge>
+                            <Badge variant="outline">Has Replies</Badge>
                           )}
                         </div>
                         <p className="text-xs text-muted-foreground truncate mt-0.5">
@@ -101,7 +101,7 @@ export default function Conversations() {
                           {formatDateEST(thread.lastMessage.createdAt, "PP")}
                         </p>
                       </div>
-                      <Badge variant="secondary" className="text-xs">{thread.messages.length}</Badge>
+                      <Badge variant="secondary">{thread.messages.length}</Badge>
                     </div>
                   </div>
                 </div>
@@ -116,7 +116,7 @@ export default function Conversations() {
                   <div className="flex items-center gap-2">
                     <Phone className="w-4 h-4 text-muted-foreground" />
                     <span className="font-medium text-sm">{formatPhone(selectedThread.phone)}</span>
-                    <Badge variant="outline" className="text-xs">{selectedThread.messages.length} messages</Badge>
+                    <Badge variant="outline">{selectedThread.messages.length} messages</Badge>
                   </div>
                 </div>
                 <div className="h-[500px] overflow-y-auto">

@@ -372,7 +372,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               className="cursor-pointer flex-shrink-0"
               data-testid={`badge-po-${pkg.id}`}
             >
-              <Badge variant="outline" className="text-xs h-5 gap-1 whitespace-nowrap">
+              <Badge variant="outline" className="h-5 gap-1 whitespace-nowrap">
                 <FileText className="h-3 w-3" />
                 {pkg.poNumber}
                 <Pencil className="h-2.5 w-2.5 ml-0.5" />

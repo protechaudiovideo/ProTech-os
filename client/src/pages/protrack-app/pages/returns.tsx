@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Undo2 } from "lucide-react";
+import { StatusBadge, type StatusTone } from "@/components/ds";
 import type { Package } from "@shared/schema/protrack";
 import { CarrierIcon } from "@/pages/protrack-app/components/carrier-icon";
 import { PackageDetail } from "@/pages/protrack-app/components/package-detail";
@@ -19,13 +20,13 @@ interface ReturnRow extends Package {
   daysSinceDropOff: number | null;
 }
 
-const CARRIER_STEP: Record<string, { label: string; tone: string }> = {
-  pending: { label: "Label created", tone: "bg-muted text-muted-foreground" },
-  unknown: { label: "Label created", tone: "bg-muted text-muted-foreground" },
-  in_transit: { label: "In transit", tone: "bg-sky-500/15 text-sky-800 dark:text-sky-300" },
-  out_for_delivery: { label: "In transit", tone: "bg-sky-500/15 text-sky-800 dark:text-sky-300" },
-  delivered: { label: "Delivered to vendor", tone: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300" },
-  exception: { label: "Carrier problem", tone: "bg-red-500/15 text-red-800 dark:text-red-300" },
+const CARRIER_STEP: Record<string, { label: string; tone: StatusTone }> = {
+  pending: { label: "Label created", tone: "neutral" },
+  unknown: { label: "Label created", tone: "neutral" },
+  in_transit: { label: "In transit", tone: "info" },
+  out_for_delivery: { label: "In transit", tone: "info" },
+  delivered: { label: "Delivered to vendor", tone: "ok" },
+  exception: { label: "Carrier problem", tone: "danger" },
 };
 
 const REFUND: Record<string, string> = {
@@ -55,11 +56,11 @@ export default function ReturnsPage() {
             const step = CARRIER_STEP[p.status] ?? CARRIER_STEP.pending!;
             const body = (
               <div className="flex items-start gap-3 rounded-lg border bg-card p-3 text-left transition-colors hover:border-primary">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted"><CarrierIcon carrier={p.carrier} className="h-5 w-5" /></div>
+                <div className="mt-0.5 flex shrink-0 text-muted-foreground"><CarrierIcon carrier={p.carrier} className="h-4 w-4" /></div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <span className="min-w-0 break-words font-medium">{r ? `${r.quantity > 1 ? `${r.quantity} × ` : ""}${r.itemName}` : p.name || "Return"}</span>
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${step.tone}`} data-testid={`return-carrier-status-${p.id}`}>{step.label}</span>
+                    <StatusBadge tone={step.tone} data-testid={`return-carrier-status-${p.id}`}>{step.label}</StatusBadge>
                   </div>
                   <div className="mt-0.5 break-words text-xs text-muted-foreground">
                     {[r?.vendor ?? p.deliveryLocation, r?.rmaNumber ? `RMA ${r.rmaNumber}` : null, `${p.carrier.toUpperCase()} ${p.trackingNumber}`].filter(Boolean).join(" · ")}

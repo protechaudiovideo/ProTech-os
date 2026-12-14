@@ -396,7 +396,7 @@ export default function UnassignedPhotos() {
               <CardContent className="p-2 min-w-0">
                 {linkedPackage ? (
                   <>
-                    <p className="text-xs font-medium truncate">
+                    <p className="text-xs font-medium break-words">
                       {linkedPackage.name || linkedPackage.trackingNumber}
                     </p>
                     <p className="text-[11px] text-muted-foreground">Linked to package</p>

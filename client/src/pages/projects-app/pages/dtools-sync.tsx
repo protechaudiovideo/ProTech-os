@@ -612,7 +612,7 @@ export default function DToolsSync() {
                     <span className="font-medium truncate" data-testid={`text-dtools-name-${project.number}`}>
                       {project.name}
                     </span>
-                    <Badge variant="outline" className="text-xs shrink-0">
+                    <Badge variant="outline" className="shrink-0">
                       {project.number}
                     </Badge>
                     <Badge className={`text-xs shrink-0 ${stateColor(project.systemState)}`}>

@@ -246,13 +246,13 @@ function EventDetail({ event, onDelete }: { event: CalendarEvent; onDelete: () =
             {messages.map((msg) => (
               <div key={msg.id} className="bg-muted rounded-md p-3">
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
-                  <Badge variant={msg.direction === "outbound" ? "default" : "secondary"} className="text-xs">
+                  <Badge variant={msg.direction === "outbound" ? "default" : "secondary"}>
                     {msg.direction === "outbound" ? "Sent" : "Received"}
                   </Badge>
                   <span className="text-xs text-muted-foreground">
                     {msg.sentAt ? formatDateEST(msg.sentAt, "PPp") : "Queued"}
                   </span>
-                  <Badge variant={msg.status === "sent" || msg.status === "delivered" ? "default" : msg.status === "failed" ? "destructive" : "secondary"} className="text-xs">
+                  <Badge variant={msg.status === "sent" || msg.status === "delivered" ? "default" : msg.status === "failed" ? "destructive" : "secondary"}>
                     {msg.status}
                   </Badge>
                 </div>

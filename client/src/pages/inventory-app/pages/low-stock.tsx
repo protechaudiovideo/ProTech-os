@@ -370,7 +370,7 @@ export default function LowStockPage() {
                     <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
                       <LocationIcon className="w-4 h-4" style={location?.iconColor ? { color: location.iconColor } : undefined} />
                       <span>{location?.name || "Unknown Location"}</span>
-                      <Badge variant="outline" className="text-xs">
+                      <Badge variant="outline">
                         {items.length} {items.length === 1 ? "item" : "items"}
                       </Badge>
                     </div>
@@ -408,13 +408,13 @@ export default function LowStockPage() {
                                 <Link href={itemLink} className="flex-1 min-w-0 space-y-2">
                                   <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                      <p className="font-medium line-clamp-2 break-words">{item.name}</p>
+                                      <p className="font-medium break-words">{item.name}</p>
                                       <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
                                         <FolderOpen className="w-3 h-3" />
                                         {item.folderName}
                                       </p>
                                       <div className="flex flex-wrap items-center gap-2 mt-1">
-                                        <Badge variant="outline" className="text-xs capitalize">
+                                        <Badge variant="outline" className="capitalize">
                                           {item.category}
                                         </Badge>
                                         {item.category === "consumable" && item.consumableStatus && (
@@ -432,7 +432,7 @@ export default function LowStockPage() {
                                         {(item.category === "device" || item.category === "equipment") && (
                                           <Badge 
                                             variant="outline" 
-                                            className="text-xs border-red-500 text-red-500"
+                                            className="border-red-500 text-red-500"
                                           >
                                             Qty: {item.quantity}
                                           </Badge>
@@ -468,7 +468,7 @@ export default function LowStockPage() {
                                   {item.tags && item.tags.length > 0 && (
                                     <div className="flex flex-wrap gap-1">
                                       {item.tags.slice(0, 3).map((tag) => (
-                                        <Badge key={tag} variant="secondary" className="text-xs">
+                                        <Badge key={tag} variant="secondary">
                                           {tag}
                                         </Badge>
                                       ))}

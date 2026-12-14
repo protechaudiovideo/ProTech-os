@@ -44,15 +44,11 @@ export function PhotoRequirementsSettings() {
       <CardContent className="space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className={`h-10 w-10 rounded-md flex items-center justify-center ${
-              isEnabled 
-                ? "bg-blue-100 dark:bg-blue-900/30" 
-                : "bg-muted"
-            }`}>
+            <div className="flex shrink-0">
               {isEnabled ? (
-                <Camera className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                <Camera className="h-4 w-4 text-blue-600 dark:text-blue-400" />
               ) : (
-                <CameraOff className="h-5 w-5 text-muted-foreground" />
+                <CameraOff className="h-4 w-4 text-muted-foreground" />
               )}
             </div>
             <div>

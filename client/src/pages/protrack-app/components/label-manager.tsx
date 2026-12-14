@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import {
   Popover,
@@ -126,14 +127,14 @@ function LabelForm({ label, onSuccess, onCancel }: LabelFormProps) {
         </div>
       </div>
 
-      <div className="flex justify-end gap-2 pt-4">
+      <DialogFooter className="pt-4">
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
         <Button type="submit" disabled={isPending || !name.trim()}>
           {label?.id ? "Update" : "Create"}
         </Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }

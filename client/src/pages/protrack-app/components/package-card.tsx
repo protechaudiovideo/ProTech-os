@@ -506,16 +506,16 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
           {(onProcess || onDelete || onUnarchive) && (
             <div className="hidden sm:flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
               {pkg.status === 'processed' ? (
-                onUnarchive && <Button size="sm" variant="outline" className="h-7 min-h-0 gap-1 px-2 text-xs" onClick={onUnarchive} disabled={actionsDisabled} title="Mark as active">
+                onUnarchive && <Button size="sm" variant="outline" className="gap-1 px-2.5" onClick={onUnarchive} disabled={actionsDisabled} title="Mark as active">
                   <RotateCcw className="h-3.5 w-3.5" /> Active
                 </Button>
               ) : pkg.status !== 'canceled' && onProcess && (
-                <Button size="sm" variant="outline" className="h-7 min-h-0 gap-1 px-2 text-xs text-ok" onClick={onProcess} disabled={actionsDisabled} title="Process package" data-testid={`button-process-package-${pkg.id}`}>
+                <Button size="sm" variant="outline" className="gap-1 px-2.5" onClick={onProcess} disabled={actionsDisabled} title="Process package" data-testid={`button-process-package-${pkg.id}`}>
                   <CheckCheck className="h-3.5 w-3.5" /> Process
                 </Button>
               )}
               {onDelete && (
-                <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" onClick={onDelete} disabled={actionsDisabled} aria-label={`Delete ${pkg.name || pkg.trackingNumber}`} title="Delete package" data-testid={`button-delete-package-${pkg.id}`}>
+                <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive" onClick={onDelete} disabled={actionsDisabled} aria-label={`Delete ${pkg.name || pkg.trackingNumber}`} title="Delete package" data-testid={`button-delete-package-${pkg.id}`}>
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               )}
@@ -589,7 +589,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="flex-1 h-7 text-xs"
+                              className="flex-1"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setShowNewLabelForm(false);
@@ -601,7 +601,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                             </Button>
                             <Button
                               size="sm"
-                              className="flex-1 h-7 text-xs"
+                              className="flex-1"
                               disabled={!newLabelName.trim() || createLabelMutation.isPending}
                               onClick={(e) => {
                                 e.stopPropagation();

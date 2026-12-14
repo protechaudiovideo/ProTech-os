@@ -295,7 +295,7 @@ export function BarcodeScanner({ open, onOpenChange }: BarcodeScannerProps) {
                       </div>
                     )}
                     <div className="flex-1 min-w-0">
-                      <p className="font-medium truncate" data-testid="text-scanned-item-name">
+                      <p className="font-medium break-words" data-testid="text-scanned-item-name">
                         {scanResult.item.name}
                       </p>
                       <div className="flex items-center gap-1 text-sm text-muted-foreground">

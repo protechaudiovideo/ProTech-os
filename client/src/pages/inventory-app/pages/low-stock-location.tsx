@@ -232,7 +232,7 @@ export default function LowStockLocationPage() {
                         <Link href={itemLink} className="flex-1 min-w-0 space-y-1.5">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="font-medium text-sm line-clamp-2 break-words">{item.name}</p>
+                              <p className="font-medium text-sm break-words">{item.name}</p>
                               <p className="text-xs text-muted-foreground flex items-center gap-1">
                                 <FolderOpen className="w-3 h-3" />
                                 {item.folderName}

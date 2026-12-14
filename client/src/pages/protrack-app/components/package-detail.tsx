@@ -726,7 +726,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
             ) : (
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="font-heading font-semibold text-lg truncate max-w-[200px] sm:max-w-none" data-testid="text-detail-name">
+                  <h2 className="min-w-0 break-words font-heading font-semibold text-lg" data-testid="text-detail-name">
                     {savedName !== null ? (savedName || `${getCarrierLabel(pkg.carrier)} Package`) : (pkg.name || `${getCarrierLabel(pkg.carrier)} Package`)}
                   </h2>
                   <Button 

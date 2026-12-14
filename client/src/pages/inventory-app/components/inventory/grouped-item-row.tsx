@@ -311,7 +311,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
             <ChevronRight className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
           )}
 
-          <span className="flex-1 font-semibold text-sm break-words line-clamp-2">
+          <span className="min-w-0 flex-1 font-semibold text-sm break-words">
             {groupName}
           </span>
         </button>

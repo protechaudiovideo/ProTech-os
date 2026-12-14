@@ -971,7 +971,7 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
                             </div>
                           </div>
                           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-                            {!rule.isActive && <Badge variant="secondary" className="text-xs hidden sm:inline-flex">Inactive</Badge>}
+                            {!rule.isActive && <Badge variant="secondary" className="hidden sm:inline-flex">Inactive</Badge>}
                             {canManage && <><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(rule)} data-testid={`button-edit-rule-${rule.id}`}>
                               <Pencil className="w-4 h-4" />
                             </Button>

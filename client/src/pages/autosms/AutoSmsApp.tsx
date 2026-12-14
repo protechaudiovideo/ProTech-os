@@ -42,9 +42,9 @@ function SendState({ settings }: { settings: SettingsView | undefined }) {
         {settings?.sendMode === "auto" ? "Auto Send" : settings?.sendMode === "manual_approval" ? "Manual" : "Dry Run"}
       </span>
       {settings?.globalSendEnabled ? (
-        <Badge variant="outline" className="text-xs">Active</Badge>
+        <Badge variant="outline">Active</Badge>
       ) : (
-        <Badge variant="secondary" className="text-xs">Paused</Badge>
+        <Badge variant="secondary">Paused</Badge>
       )}
     </div>
   );

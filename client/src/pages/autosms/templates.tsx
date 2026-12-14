@@ -330,8 +330,8 @@ export default function Templates() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <h3 className="font-medium text-sm" data-testid={`text-template-name-${template.id}`}>{template.name}</h3>
-                            <Badge variant="outline" className="text-xs capitalize">{template.eventType}</Badge>
-                            {!template.isActive && <Badge variant="secondary" className="text-xs">Inactive</Badge>}
+                            <Badge variant="outline" className="capitalize">{template.eventType}</Badge>
+                            {!template.isActive && <Badge variant="secondary">Inactive</Badge>}
                           </div>
                           <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{template.body}</p>
                           <p className="text-xs text-muted-foreground mt-1">
@@ -365,8 +365,8 @@ export default function Templates() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <h3 className="font-medium text-sm">{template.name}</h3>
-                            <Badge variant="outline" className="text-xs capitalize">Reply: {template.replyType}</Badge>
-                            {!template.isActive && <Badge variant="secondary" className="text-xs">Inactive</Badge>}
+                            <Badge variant="outline" className="capitalize">Reply: {template.replyType}</Badge>
+                            {!template.isActive && <Badge variant="secondary">Inactive</Badge>}
                           </div>
                           <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{template.body}</p>
                         </div>

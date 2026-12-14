@@ -94,32 +94,32 @@ const actionIcons: Record<string, typeof Plus> = {
 };
 
 const actionColors: Record<string, string> = {
-  create: "bg-green-500/10 text-green-600 dark:text-green-400",
-  update: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  rename: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  edit_tracking: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  edit_location: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
-  edit_status: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  delete: "bg-red-500/10 text-red-600 dark:text-red-400",
-  archive: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-  unarchive: "bg-teal-500/10 text-teal-600 dark:text-teal-400",
-  process: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
-  cancel: "bg-red-500/10 text-red-600 dark:text-red-400",
-  restore: "bg-teal-500/10 text-teal-600 dark:text-teal-400",
-  add_photo: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
-  remove_photo: "bg-red-500/10 text-red-600 dark:text-red-400",
-  add_label: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400",
-  remove_label: "bg-orange-500/10 text-orange-600 dark:text-orange-400",
-  bulk_archive: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-  bulk_delete: "bg-red-500/10 text-red-600 dark:text-red-400",
-  bulk_process: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
-  bulk_unarchive: "bg-teal-500/10 text-teal-600 dark:text-teal-400",
-  email_scan: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
-  refresh: "bg-gray-500/10 text-gray-600 dark:text-gray-400",
-  gmail_connect: "bg-green-500/10 text-green-600 dark:text-green-400",
-  gmail_disconnect: "bg-red-500/10 text-red-600 dark:text-red-400",
-  settings_update: "bg-gray-500/10 text-gray-600 dark:text-gray-400",
-  login: "bg-gray-500/10 text-gray-600 dark:text-gray-400",
+  create: "text-green-600 dark:text-green-400",
+  update: "text-blue-600 dark:text-blue-400",
+  rename: "text-blue-600 dark:text-blue-400",
+  edit_tracking: "text-blue-600 dark:text-blue-400",
+  edit_location: "text-sky-600 dark:text-sky-400",
+  edit_status: "text-blue-600 dark:text-blue-400",
+  delete: "text-red-600 dark:text-red-400",
+  archive: "text-amber-600 dark:text-amber-400",
+  unarchive: "text-teal-600 dark:text-teal-400",
+  process: "text-purple-600 dark:text-purple-400",
+  cancel: "text-red-600 dark:text-red-400",
+  restore: "text-teal-600 dark:text-teal-400",
+  add_photo: "text-indigo-600 dark:text-indigo-400",
+  remove_photo: "text-red-600 dark:text-red-400",
+  add_label: "text-cyan-600 dark:text-cyan-400",
+  remove_label: "text-orange-600 dark:text-orange-400",
+  bulk_archive: "text-amber-600 dark:text-amber-400",
+  bulk_delete: "text-red-600 dark:text-red-400",
+  bulk_process: "text-purple-600 dark:text-purple-400",
+  bulk_unarchive: "text-teal-600 dark:text-teal-400",
+  email_scan: "text-indigo-600 dark:text-indigo-400",
+  refresh: "text-gray-600 dark:text-gray-400",
+  gmail_connect: "text-green-600 dark:text-green-400",
+  gmail_disconnect: "text-red-600 dark:text-red-400",
+  settings_update: "text-gray-600 dark:text-gray-400",
+  login: "text-gray-600 dark:text-gray-400",
 };
 
 const actionLabels: Record<string, string> = {
@@ -464,13 +464,13 @@ export default function AuditLogsPage() {
                             data-testid={`audit-log-${log.id}`}
                           >
                             <div
-                              className={`flex-shrink-0 h-10 w-10 rounded-full flex items-center justify-center ${colorClass}`}
+                              className={`mt-0.5 flex flex-shrink-0 ${colorClass}`}
                             >
-                              <Icon className="h-5 w-5" />
+                              <Icon className="h-4 w-4" />
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex flex-wrap items-center gap-2 mb-1">
-                                <Badge variant="outline" className="text-xs">
+                                <Badge variant="outline">
                                   {label}
                                 </Badge>
                                 <span

@@ -326,14 +326,14 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   {item.isOrdered && (
                     <Truck className="w-4 h-4 text-yellow-600 dark:text-yellow-400 flex-shrink-0" data-testid={`icon-ordered-${item.id}`} />
                   )}
-                  <p className="font-medium truncate">{item.name}</p>
+                  <p className="font-medium break-words">{item.name}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                  <Badge variant="outline" className="text-xs capitalize">
+                  <Badge variant="outline" className="capitalize">
                     {item.category}
                   </Badge>
                   {item.tags?.slice(0, 2).map((tag) => (
-                    <Badge key={tag} variant="secondary" className="text-xs">
+                    <Badge key={tag} variant="secondary">
                       {tag}
                     </Badge>
                   ))}

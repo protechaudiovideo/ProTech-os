@@ -275,7 +275,7 @@ function TagField({ photo, onChanged }: { photo: PhotoView; onChanged: (p: Photo
       <div className="mb-1 text-xs font-medium text-ink-muted">Tags</div>
       <div className="flex flex-wrap gap-1.5">
         {photo.tags.map((t) => (
-          <Badge key={t} variant="secondary" className="gap-0.5 rounded-full px-2 py-0 text-xs font-medium" data-testid={`tag-${t}`}>
+          <Badge key={t} variant="secondary" className="gap-0.5 rounded-full px-2 py-0 font-medium" data-testid={`tag-${t}`}>
             {t}
             {photo.canEdit && <button onClick={() => save(photo.tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`} className="-mr-1 inline-flex size-5 items-center justify-center rounded-full hover:bg-black/10" data-tap="inline"><X className="size-3" /></button>}
           </Badge>

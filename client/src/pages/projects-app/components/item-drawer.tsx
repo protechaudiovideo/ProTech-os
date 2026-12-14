@@ -928,7 +928,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                             </a>
                           </div>
                           {im.matchScore && (
-                            <Badge variant="outline" className="text-xs shrink-0">
+                            <Badge variant="outline" className="shrink-0">
                               {im.matchScore}% match
                             </Badge>
                           )}

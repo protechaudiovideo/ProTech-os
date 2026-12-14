@@ -1169,7 +1169,7 @@ export default function Home() {
       />
 
       <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-        <AlertDialogContent className="max-w-[320px] rounded-xl shadow-2xl z-[300]" overlayClassName="z-[300]">
+        <AlertDialogContent className="max-w-[320px] z-[300]" overlayClassName="z-[300]">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete packages?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -1190,7 +1190,7 @@ export default function Home() {
       </AlertDialog>
 
       <AlertDialog open={showSingleDeleteConfirm} onOpenChange={setShowSingleDeleteConfirm}>
-        <AlertDialogContent className="max-w-[320px] rounded-xl shadow-2xl z-[300]" overlayClassName="z-[300]">
+        <AlertDialogContent className="max-w-[320px] z-[300]" overlayClassName="z-[300]">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete package?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -1218,7 +1218,7 @@ export default function Home() {
 
       {/* Location selection dialog for processing */}
       <AlertDialog open={showProcessLocationDialog} onOpenChange={setShowProcessLocationDialog}>
-        <AlertDialogContent className="max-w-[320px] rounded-xl shadow-2xl z-[300]" overlayClassName="z-[300]">
+        <AlertDialogContent className="max-w-[320px] z-[300]" overlayClassName="z-[300]">
           <AlertDialogHeader>
             <AlertDialogTitle>Select Storage Location</AlertDialogTitle>
             <AlertDialogDescription>

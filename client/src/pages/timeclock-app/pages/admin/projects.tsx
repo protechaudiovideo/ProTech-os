@@ -692,7 +692,7 @@ function ProjectHoursDialog({ project, onClose }: { project: Project | null; onC
                           </div>
                           <div className="shrink-0 font-mono text-sm">
                             {e.clockOutTime ? fmtHours(computeMinutes(e)) : (
-                              <Badge variant="secondary" className="text-xs">active</Badge>
+                              <Badge variant="secondary">active</Badge>
                             )}
                           </div>
                         </div>
@@ -732,7 +732,7 @@ function ProjectHoursDialog({ project, onClose }: { project: Project | null; onC
                             {e.clockOutTime ? (
                               fmtHours(computeMinutes(e))
                             ) : (
-                              <Badge variant="secondary" className="text-xs">active</Badge>
+                              <Badge variant="secondary">active</Badge>
                             )}
                           </TableCell>
                         </TableRow>

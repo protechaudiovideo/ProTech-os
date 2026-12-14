@@ -12,7 +12,7 @@ interface LabelBadgeProps {
 export function LabelBadge({ label, onRemove, size = "default", className = "" }: LabelBadgeProps) {
   return (
     <Badge
-      className={`${size === "sm" ? "h-6 rounded-md px-1.5 py-0 text-xs font-medium" : ""} ${className}`}
+      className={`${size === "sm" ? "h-6 px-1.5 py-0" : ""} ${className}`}
       style={{ 
         backgroundColor: `${label.color}20`, 
         color: label.color,

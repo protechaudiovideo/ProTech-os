@@ -141,7 +141,7 @@ export default function Messages() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-medium text-sm">{formatPhone(msg.phone)}</span>
-                        <Badge variant={msg.direction === "outbound" ? "outline" : "secondary"} className="text-xs">
+                        <Badge variant={msg.direction === "outbound" ? "outline" : "secondary"}>
                           {msg.direction}
                         </Badge>
                         <span className={`flex items-center gap-1 text-xs ${statusColor[msg.status]}`}>

@@ -371,26 +371,26 @@ export const ItemRow = memo(function ItemRow({
                   data-interactive="true"
                   onClick={(event) => event.stopPropagation()}
                 >
-                  <Badge variant="outline" className="max-w-full border-amber-600/40 bg-amber-500/10 px-1.5 py-0 text-[10px] text-amber-800 hover:bg-amber-500/20 dark:text-amber-200">
-                    <span className="truncate">Reserved for {item.reservedProjectName || "Project"}</span>
+                  <Badge variant="outline" className={`max-w-full whitespace-normal border-0 ${toneClasses.warn}`}>
+                    <span className="break-words">Reserved for {item.reservedProjectName || "Project"}</span>
                   </Badge>
                 </Link>
               ) : (
-                <Badge variant="outline" className="max-w-full border-amber-600/40 bg-amber-500/10 px-1.5 py-0 text-[10px] text-amber-800 dark:text-amber-200">
-                  <span className="truncate">Reserved for {item.reservedProjectName || "Project"}</span>
+                <Badge variant="outline" className={`max-w-full whitespace-normal border-0 ${toneClasses.warn}`}>
+                  <span className="break-words">Reserved for {item.reservedProjectName || "Project"}</span>
                 </Badge>
               )}
               <span className="text-[11px] text-muted-foreground">Not available</span>
               {item.reservedStatus === "under_review_origin_unknown" ? (
                 <>
                   <span className="text-[11px] font-medium text-amber-800 dark:text-amber-200">Under review: origin unknown</span>
-                  <Badge variant="outline" className="border-amber-600/30 px-1.5 py-0 text-[10px] font-normal text-amber-800 dark:text-amber-200">
+                  <Badge variant="outline" className={`border-0 ${toneClasses.warn}`}>
                     Location unconfirmed
                   </Badge>
                 </>
               ) : (item.reservedLocationLabel || item.reservedOriginLocationName) ? (
-                <Badge variant="outline" className="max-w-full border-border/70 px-1.5 py-0 text-[10px] font-normal text-muted-foreground">
-                  <span className="truncate">{item.reservedLocationLabel || item.reservedOriginLocationName}</span>
+                <Badge variant="outline" className="max-w-full whitespace-normal">
+                  <span className="break-words">{item.reservedLocationLabel || item.reservedOriginLocationName}</span>
                 </Badge>
               ) : null}
             </div>
@@ -513,7 +513,7 @@ export const ItemRow = memo(function ItemRow({
               variant="secondary"
               onClick={(e) => { e.stopPropagation(); canEdit && handleStatusCycle(); }}
               className={cn(
-                "capitalize flex-shrink-0 cursor-default border-0 rounded-md px-2 py-0.5 text-xs font-medium shadow-none",
+                "capitalize flex-shrink-0 cursor-default border-0",
                 statusColors[item.consumableStatus as ConsumableStatus],
                 canEdit && "cursor-pointer"
               )}
@@ -532,7 +532,7 @@ export const ItemRow = memo(function ItemRow({
             <Badge
               variant="outline"
               className={cn(
-                "capitalize flex-shrink-0 border-0 rounded-md px-2 py-0.5 text-xs font-medium shadow-none",
+                "capitalize flex-shrink-0 border-0",
                 // Soft tints that keep each place's own colour, so technicians still tell them apart at a glance.
                 item.projectStatus === "inventory" && "bg-blue-500/10 text-blue-700 dark:text-blue-300",
                 item.projectStatus === "locker" && "bg-purple-500/10 text-purple-700 dark:text-purple-300",

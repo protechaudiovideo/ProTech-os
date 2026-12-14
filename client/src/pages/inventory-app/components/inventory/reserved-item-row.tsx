@@ -42,7 +42,7 @@ export function ReservedItemRow({ item, className, compact = false }: ReservedIt
       <Star className="h-3.5 w-3.5 shrink-0 fill-amber-500/15 text-amber-600 dark:text-amber-400" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="line-clamp-2 break-words text-sm font-medium">{item.name}</span>
+          <span className="break-words text-sm font-medium">{item.name}</span>
           {item.reservedLink ? (
             <Link
               href={item.reservedLink}
@@ -50,13 +50,13 @@ export function ReservedItemRow({ item, className, compact = false }: ReservedIt
               data-interactive="true"
               onClick={(event) => event.stopPropagation()}
             >
-              <Badge variant="outline" className={`max-w-full gap-1 rounded-md border-0 px-2 py-0 text-xs font-medium shadow-none ${toneClasses.warn}`}>
-                <span className="truncate">Reserved for {projectName}</span>
+              <Badge variant="outline" className={`max-w-full whitespace-normal border-0 ${toneClasses.warn}`}>
+                <span className="break-words">Reserved for {projectName}</span>
               </Badge>
             </Link>
           ) : (
-            <Badge variant="outline" className={`max-w-full gap-1 rounded-md border-0 px-2 py-0 text-xs font-medium shadow-none ${toneClasses.warn}`}>
-              <span className="truncate">Reserved for {projectName}</span>
+            <Badge variant="outline" className={`max-w-full whitespace-normal border-0 ${toneClasses.warn}`}>
+              <span className="break-words">Reserved for {projectName}</span>
             </Badge>
           )}
         </div>
@@ -66,13 +66,13 @@ export function ReservedItemRow({ item, className, compact = false }: ReservedIt
             <>
               <span aria-hidden="true">·</span>
               <span className="font-medium text-amber-800 dark:text-amber-200">Under review: origin unknown</span>
-              <Badge variant="outline" className="h-5 border-amber-600/30 px-1.5 text-[10px] font-normal text-amber-800 dark:text-amber-200">
+              <Badge variant="outline" className={`border-0 ${toneClasses.warn}`}>
                 Location unconfirmed
               </Badge>
             </>
           ) : originLocation ? (
-            <Badge variant="outline" className="h-5 max-w-full border-border/70 px-1.5 text-[10px] font-normal text-muted-foreground">
-              <span className="truncate">{originLocation}</span>
+            <Badge variant="outline" className="max-w-full whitespace-normal">
+              <span className="break-words">{originLocation}</span>
             </Badge>
           ) : null}
         </div>

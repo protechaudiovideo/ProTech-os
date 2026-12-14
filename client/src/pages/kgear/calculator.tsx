@@ -201,7 +201,7 @@ function AmpUnitCard({ unit }: { unit: AmpUnit }) {
           <span className="font-semibold text-foreground">{unit.ampName} #{unit.unitIndex}</span>
           <span className="text-xs text-muted-foreground ml-2">{unit.ampPowerPerChannel}W/ch · {totalPower}W total</span>
         </div>
-        <Badge variant="outline" className="text-xs">
+        <Badge variant="outline">
           {unit.usedChannels}/{unit.totalChannels} ch ({utilization}%)
         </Badge>
       </div>

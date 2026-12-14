@@ -7,6 +7,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,7 +97,7 @@ export function AddGroupModal({ open, onOpenChange, folderId }: AddGroupModalPro
                 </FormItem>
               )}
             />
-            <div className="flex justify-end gap-2">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="outline"
@@ -115,7 +116,7 @@ export function AddGroupModal({ open, onOpenChange, folderId }: AddGroupModalPro
                 ) : null}
                 Add Group
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         </Form>
       </DialogContent>
