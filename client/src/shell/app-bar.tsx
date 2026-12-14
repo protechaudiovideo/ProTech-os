@@ -25,6 +25,9 @@ export class AppBarStore {
 
   owner = () => this.claims[0]?.id ?? null;
 
+  /** The label of the app holding the bar (null: the OS tabs). */
+  ownerLabel = () => this.claims[0]?.label ?? null;
+
   claim(id: string, label: string) {
     if (this.claims.some((c) => c.id === id)) return;
     this.claims.push({ id, label });
