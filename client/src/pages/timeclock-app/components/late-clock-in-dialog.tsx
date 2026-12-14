@@ -148,7 +148,7 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
       <DialogContent className="w-[calc(100%-2rem)] min-w-0 max-w-md max-h-[85dvh] overflow-y-auto p-4 sm:p-6 [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Clock className="h-5 w-5" />
+            <Clock className="h-4 w-4" />
             {timeEntryId ? "Adjust Clock-In Time" : "Request Late Clock-In"}
           </DialogTitle>
           <DialogDescription>

@@ -10,8 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { toneClasses } from "@/components/ds";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { DollarSign, Calculator, Clock, Loader2, Trash2, Plus, Receipt, CheckCircle, AlertCircle, UserPlus, ArrowUpRight, ExternalLink, ArrowRight, Pencil, ChevronDown, ChevronUp, Info, X } from "lucide-react";
 import { getPayrollDateKey, payrollDateRange, getAnchoredPayrollPeriod } from "@shared/timeclock/payroll-period";
@@ -63,18 +64,18 @@ function WiseStatusBadge({ status }: { status: string | null }) {
   if (!status) return null;
   const lower = status.toLowerCase();
   if (lower === "dispatch_pending") {
-    return <Badge variant="secondary" className="text-[10px]"><AlertCircle className="h-3 w-3 mr-1" />Pending review</Badge>;
+    return <Badge variant="secondary"><AlertCircle className="h-3 w-3" />Pending review</Badge>;
   }
   if (lower === "outgoing_payment_sent" || lower === "funds_converted" || lower === "completed") {
-    return <Badge variant="default" className="bg-green-600 text-white text-[10px]"><CheckCircle className="h-3 w-3 mr-1" />Sent</Badge>;
+    return <Badge variant="secondary" className={toneClasses.ok}><CheckCircle className="h-3 w-3" />Sent</Badge>;
   }
   if (lower === "processing" || lower === "incoming_payment_waiting" || lower === "funds_refunded") {
-    return <Badge variant="secondary" className="text-[10px]"><Loader2 className="h-3 w-3 mr-1 animate-spin" />Processing</Badge>;
+    return <Badge variant="secondary"><Loader2 className="h-3 w-3 animate-spin" />Processing</Badge>;
   }
   if (lower === "cancelled" || lower === "bounced_back") {
-    return <Badge variant="destructive" className="text-[10px]"><AlertCircle className="h-3 w-3 mr-1" />Failed</Badge>;
+    return <Badge variant="destructive"><AlertCircle className="h-3 w-3" />Failed</Badge>;
   }
-  return <Badge variant="secondary" className="text-[10px]"><ArrowUpRight className="h-3 w-3 mr-1" />{status}</Badge>;
+  return <Badge variant="secondary"><ArrowUpRight className="h-3 w-3" />{status}</Badge>;
 }
 
 function AddRecipientDialog({ technicians: employees, onCreated }: { technicians: User[]; onCreated: () => void }) {
@@ -461,7 +462,7 @@ function EditPaycheckDialog({ paycheck, disabled = false }: { paycheck: Paycheck
               <span className="tabular-nums text-green-600 dark:text-green-400">{formatCurrency(previewTotalPay)}</span>
             </div>
           </Card>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
             <Button
               onClick={() => editMutation.mutate()}
@@ -471,7 +472,7 @@ function EditPaycheckDialog({ paycheck, disabled = false }: { paycheck: Paycheck
               {editMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
               Save Changes
             </Button>
-          </div>
+          </DialogFooter>
         </div>
       </DialogContent>
     </Dialog>
@@ -806,13 +807,13 @@ function PayrollCalculator({ employees: appEmployees }: { employees: User[] }) {
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Calculator className="h-5 w-5" />
+            <Calculator className="h-4 w-4" />
             <div>
               <CardTitle className="text-base">Payroll Cost Calculator</CardTitle>
               <CardDescription>Estimate total payroll cost with PA tax rates</CardDescription>
             </div>
           </div>
-          {isOpen ? <ChevronUp className="h-5 w-5 text-muted-foreground" /> : <ChevronDown className="h-5 w-5 text-muted-foreground" />}
+          {isOpen ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
         </div>
       </CardHeader>
 
@@ -1197,7 +1198,7 @@ export default function AdminPaychecks() {
               <dt>Total pay</dt><dd className="font-semibold">{formatCurrency(recalculatePreview.totalPay)}</dd>
             </dl>
           )}
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="outline" disabled={recalculatePending} onClick={() => setRecalculatePaycheck(null)}>Cancel</Button>
             {!recalculatePreview && !recalculatePending && (
               <Button variant="outline" onClick={() => recalculatePaycheck && previewRecalculation(recalculatePaycheck)}>Retry preview</Button>
@@ -1207,7 +1208,7 @@ export default function AdminPaychecks() {
               onClick={confirmRecalculation}
               data-testid="button-confirm-recalculate"
             >Confirm recalculation</Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
       <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -1264,7 +1265,7 @@ export default function AdminPaychecks() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Plus className="h-5 w-5" />
+            <Plus className="h-4 w-4" />
             Create Paycheck
           </CardTitle>
           <CardDescription>
@@ -1452,7 +1453,7 @@ export default function AdminPaychecks() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Receipt className="h-5 w-5" />
+            <Receipt className="h-4 w-4" />
             Paycheck History
           </CardTitle>
         </CardHeader>

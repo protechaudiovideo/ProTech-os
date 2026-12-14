@@ -578,7 +578,7 @@ function MoveDialog({ item, startAt, onClose, onMoved }: { item: { type: 'file' 
           {!isLoading && !folders.length && <p className="p-3 text-sm text-muted-foreground">No folders here.</p>}
           {folders.slice(0, 300).map((f) => (
             <button key={f.at} type="button" onClick={() => setAt(f.at)} className="flex min-h-10 w-full items-center gap-3 px-3 text-left text-sm hover:bg-accent" data-testid="move-folder" data-name={f.name}>
-              <FolderIcon kind={f.kind} className="size-4" /><span className="min-w-0 flex-1 truncate">{f.name}</span><ChevronRight className="size-4 text-muted-foreground" />
+              <FolderIcon kind={f.kind} className="size-4" /><span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{f.name}</span><ChevronRight className="size-4 text-muted-foreground" />
             </button>
           ))}
         </div>

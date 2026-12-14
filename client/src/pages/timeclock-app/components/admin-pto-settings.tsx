@@ -60,7 +60,7 @@ export function AdminPtoSettings({ userId }: { userId?: string }) {
   return (
     <Card data-testid="card-admin-pto">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Calendar className="h-5 w-5" />Paid leave</CardTitle>
+        <CardTitle className="flex items-center gap-2"><Calendar className="h-4 w-4" />Paid leave</CardTitle>
         <CardDescription>Separate PTO and sick allowances. Both are paid at straight time, not worked hours or overtime. Administrator changes only.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">

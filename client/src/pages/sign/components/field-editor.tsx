@@ -20,6 +20,7 @@ import { PdfPages } from "@/pages/sign/components/pdf-pages";
 import { useToast } from "@/hooks/use-toast";
 import { FIELD_LABELS, FIELD_SIZES, clamp, colorFor, errorMessage, uuid } from "@/pages/sign/lib/helpers";
 import { cn } from "@/lib/utils";
+import { IconButton, Segmented } from "@/components/ds";
 
 const TOOL_ICONS: Record<FType, typeof Signature> = {
   signature: Signature, initials: PenLine, date: Calendar, text: Type, checkbox: CheckSquare, name: UserRound,
@@ -216,11 +217,10 @@ export function FieldEditor({ doc }: { doc: Document }) {
 
         <aside className="order-1 lg:order-2">
           <div className="space-y-5 lg:sticky lg:top-28">
-            <div className="grid grid-cols-3 rounded-lg border bg-secondary/60 p-1 text-sm">
-              {(["recipients", "fields", "message"] as const).map((p) => (
-                <button key={p} onClick={() => setPanel(p)} className={cn("rounded-md py-1.5 capitalize", panel === p ? "bg-card font-medium shadow-sm" : "text-muted-foreground")} data-testid={`tab-${p}`}>{p === "message" ? "Options" : p}</button>
-              ))}
-            </div>
+            <Segmented
+              aria-label="Editor panel" className="flex w-full" value={panel} onChange={setPanel}
+              options={[{ value: "recipients", label: "Recipients", testId: "tab-recipients" }, { value: "fields", label: "Fields", testId: "tab-fields" }, { value: "message", label: "Options", testId: "tab-message" }]}
+            />
 
             {panel === "recipients" && (
               <div className="space-y-4">
@@ -235,7 +235,7 @@ export function FieldEditor({ doc }: { doc: Document }) {
                       <div className="flex items-center gap-2">
                         <span className="h-3 w-3 rounded-full" style={{ background: c.border }} />
                         <span className="text-xs font-medium text-muted-foreground">Recipient {i + 1}</span>
-                        <button className="ml-auto rounded p-1 text-muted-foreground hover:bg-secondary hover:text-destructive" onClick={(e) => { e.stopPropagation(); removeRecipient(r.id); }} aria-label="Remove recipient" data-testid={`button-remove-recipient-${i}`}><Trash2 className="h-3.5 w-3.5" /></button>
+                        <IconButton icon={Trash2} tone="danger" className="ml-auto" onClick={(e) => { e.stopPropagation(); removeRecipient(r.id); }} aria-label="Remove recipient" testId={`button-remove-recipient-${i}`} />
                       </div>
                       <Input placeholder="Full name" value={r.name} maxLength={150} onChange={(e) => patchRecipient(r.id, { name: e.target.value })} data-testid={`input-recipient-name-${i}`} />
                       <Input placeholder="Email" type="email" value={r.email} onChange={(e) => patchRecipient(r.id, { email: e.target.value })} data-testid={`input-recipient-email-${i}`} />
@@ -295,7 +295,7 @@ export function FieldEditor({ doc }: { doc: Document }) {
                 {sel && (
                   <div className="space-y-3 rounded-lg border bg-card p-4" data-testid="panel-selected-field">
                     <div className="flex items-center justify-between"><span className="text-sm font-medium">{FIELD_LABELS[sel.type]} · page {sel.page}</span>
-                      <button onClick={() => removeField(sel.id)} className="rounded p-1 text-muted-foreground hover:text-destructive" aria-label="Delete field" data-testid="button-delete-field"><Trash2 className="h-4 w-4" /></button></div>
+                      <IconButton icon={Trash2} tone="danger" onClick={() => removeField(sel.id)} aria-label="Delete field" testId="button-delete-field" /></div>
                     <div className="space-y-1.5"><Label className="text-xs">Assigned to</Label>
                       <Select value={sel.recipientId} onValueChange={(v) => patchField(sel.id, { recipientId: v })}>
                         <SelectTrigger data-testid="select-field-recipient"><SelectValue /></SelectTrigger>

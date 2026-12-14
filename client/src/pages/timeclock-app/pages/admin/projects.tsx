@@ -453,7 +453,7 @@ export default function AdminProjects() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 gap-1 px-2 text-destructive hover:text-destructive"
+                        className="gap-1 px-2 text-destructive hover:text-destructive"
                         onClick={() => openDeleteDialog(project)}
                         data-testid={`button-delete-${project.id}`}
                       >

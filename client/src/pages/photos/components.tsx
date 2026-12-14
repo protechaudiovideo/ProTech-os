@@ -275,7 +275,7 @@ function TagField({ photo, onChanged }: { photo: PhotoView; onChanged: (p: Photo
       <div className="mb-1 text-xs font-medium text-ink-muted">Tags</div>
       <div className="flex flex-wrap gap-1.5">
         {photo.tags.map((t) => (
-          <Badge key={t} variant="secondary" className="gap-0.5 rounded-full px-2 py-0 font-medium" data-testid={`tag-${t}`}>
+          <Badge key={t} variant="secondary" className="gap-0.5" data-testid={`tag-${t}`}>
             {t}
             {photo.canEdit && <button onClick={() => save(photo.tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`} className="-mr-1 inline-flex size-5 items-center justify-center rounded-full hover:bg-black/10" data-tap="inline"><X className="size-3" /></button>}
           </Badge>
@@ -285,8 +285,8 @@ function TagField({ photo, onChanged }: { photo: PhotoView; onChanged: (p: Photo
       {photo.canEdit && (
         <>
           <form className="mt-2 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); add(); }}>
-            <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a tag" maxLength={40} className="h-9 text-base md:text-sm" data-testid="input-photo-tag" />
-            <Button type="submit" variant="outline" size="sm" className="h-9" disabled={!text.trim()} data-testid="button-add-tag">Add</Button>
+            <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a tag" maxLength={40} data-testid="input-photo-tag" />
+            <Button type="submit" variant="outline" disabled={!text.trim()} data-testid="button-add-tag">Add</Button>
           </form>
           {suggestions.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1" data-testid="tag-suggestions">
@@ -407,7 +407,7 @@ function JobChooser({ customer, onPick, pickLabel }: { customer?: { id: string; 
   const jobs = (data?.jobs ?? []).filter((j) => !customer || !q || j.name.toLowerCase().includes(q.toLowerCase()));
   return (
     <div className="space-y-2">
-      {!customer && <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search jobs or customers" className="h-10 text-base md:text-sm" data-testid="input-job-search" />}
+      {!customer && <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search jobs or customers" data-testid="input-job-search" />}
       <div className="max-h-[50dvh] divide-y divide-line overflow-y-auto rounded-xl border border-line bg-surface" data-testid="list-pick-job">
         {isLoading && <p className="py-4 text-center text-sm text-muted-foreground">Loading…</p>}
         {error && <p className="py-4 text-center text-sm text-muted-foreground">{errText(error)}</p>}
@@ -497,7 +497,7 @@ export function UploadDock() {
           <CardContent className="space-y-2 p-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold">Photo uploads</span>
-              <Button variant="ghost" size="sm" className="touch:min-h-10" onClick={retryAll}>Retry now</Button>
+              <Button variant="ghost" size="sm" onClick={retryAll}>Retry now</Button>
             </div>
             <ul className="max-h-[50dvh] space-y-2 overflow-y-auto">
               {items.map((i) => (

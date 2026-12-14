@@ -1,6 +1,7 @@
 // Shared bits for the Customers (CRM) screens: types, sub-navigation, formatting and paging.
 import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { atLeast, type AccessLevel } from '@shared/modules';
@@ -104,7 +105,7 @@ export function Pager({ page, pageSize, total, onPage }: { page: number; pageSiz
 /** Shows a small "D-Tools" tag on records that are kept in step with D-Tools. */
 export function DToolsTag({ show }: { show: boolean }) {
   if (!show) return null;
-  return <span className="shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground" title="Kept in step with D-Tools. Change it in D-Tools.">D-Tools</span>;
+  return <Badge variant="outline" title="Kept in step with D-Tools. Change it in D-Tools.">D-Tools</Badge>;
 }
 
 export function useDebounced<T>(value: T, ms = 250) {

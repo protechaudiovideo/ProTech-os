@@ -22,7 +22,7 @@ export function CustomerPhotosTab({ customerId, customerName }: { customerId: st
   const chip = (key: string, label: string, count?: number) => (
     <button
       key={key} onClick={() => setJob(key)} aria-pressed={job === key}
-      className={cn('whitespace-nowrap rounded-full border px-3 py-1 text-xs touch:min-h-10', job === key ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-accent')}
+      className={cn('whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium touch:min-h-10', job === key ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
       data-testid={`filter-job-${key}`}
     >
       {label}{count != null ? <span className="ml-1 opacity-70">{count}</span> : null}

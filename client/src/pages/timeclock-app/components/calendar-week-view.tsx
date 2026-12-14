@@ -85,7 +85,7 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
     return (
       <Card className="p-4 md:p-6">
         <div className="flex items-center gap-2 mb-4">
-          <Calendar className="h-5 w-5 text-muted-foreground" />
+          <Calendar className="h-4 w-4 text-muted-foreground" />
           <h2 className="text-lg font-semibold">Google Calendar</h2>
         </div>
         <Skeleton className="h-40" />
@@ -97,7 +97,7 @@ export function CalendarWeekView({ weekStart }: CalendarWeekViewProps) {
     return (
       <Card className="p-4 md:p-6" data-testid="card-calendar-error">
         <div className="flex items-center gap-2 mb-4">
-          <Calendar className="h-5 w-5 text-muted-foreground" />
+          <Calendar className="h-4 w-4 text-muted-foreground" />
           <h2 className="text-lg font-semibold">Google Calendar</h2>
         </div>
         <p className="text-muted-foreground text-sm">

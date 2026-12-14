@@ -80,7 +80,7 @@ function ApprovalToggleCard() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5" />
+          <ShieldCheck className="h-4 w-4" />
           Time Change Approval
         </CardTitle>
         <CardDescription>
@@ -130,7 +130,7 @@ function RequireProjectCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Clock className="h-5 w-5" />Project on job clock-ins</CardTitle>
+        <CardTitle className="flex items-center gap-2"><Clock className="h-4 w-4" />Project on job clock-ins</CardTitle>
         <CardDescription>Hours on a project count toward that job's labor budget</CardDescription>
       </CardHeader>
       <CardContent>
@@ -188,7 +188,7 @@ function GrokbotMcpAccessCard() {
     <Card data-testid="card-grokbot-mcp">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <KeyRound className="h-5 w-5" />
+          <KeyRound className="h-4 w-4" />
           Grokbot MCP Access
         </CardTitle>
         <CardDescription>
@@ -386,7 +386,7 @@ export default function Settings({ user }: SettingsProps) {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Bell className="h-5 w-5" />
+              <Bell className="h-4 w-4" />
               Reminder Times
             </CardTitle>
             <CardDescription>
@@ -456,7 +456,7 @@ export default function Settings({ user }: SettingsProps) {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <BellRing className="h-5 w-5" />
+              <BellRing className="h-4 w-4" />
               Notifications
             </CardTitle>
             <CardDescription>
@@ -494,7 +494,7 @@ export default function Settings({ user }: SettingsProps) {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Car className="h-5 w-5" />
+              <Car className="h-4 w-4" />
               Drive Time Allowance
             </CardTitle>
             <CardDescription>
@@ -533,7 +533,7 @@ export default function Settings({ user }: SettingsProps) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Calendar className="h-5 w-5" />
+            <Calendar className="h-4 w-4" />
             Google Calendar
           </CardTitle>
           <CardDescription>
@@ -549,8 +549,8 @@ export default function Settings({ user }: SettingsProps) {
             </div>
           ) : status?.connected ? (
             <div className="flex items-center gap-3" data-testid="section-calendar-connected">
-              <div className="h-10 w-10 shrink-0 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-                <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
+              <div className="flex shrink-0">
+                <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />
               </div>
               <div className="min-w-0">
                 <p className="font-medium">Connected</p>
@@ -565,8 +565,8 @@ export default function Settings({ user }: SettingsProps) {
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 shrink-0 rounded-full bg-muted flex items-center justify-center">
-                <Calendar className="h-5 w-5 text-muted-foreground" />
+              <div className="flex shrink-0">
+                <Calendar className="h-4 w-4 text-muted-foreground" />
               </div>
               <div className="min-w-0">
                 <p className="font-medium">Not connected</p>
@@ -581,7 +581,7 @@ export default function Settings({ user }: SettingsProps) {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <UserX className="h-5 w-5" />
+              <UserX className="h-4 w-4" />
               Digest Guest Exclusions
             </CardTitle>
             <CardDescription>
