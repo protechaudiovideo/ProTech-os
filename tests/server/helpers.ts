@@ -10,13 +10,14 @@ export const db = getDb();
 export const app = createApp(db);
 export const ORIGIN = 'http://127.0.0.1';
 
-/** Empties every core table and re-seeds the built-in roles. */
+/** Empties every core table and re-seeds the built-in roles. One truncate for all tables: one per table took
+ *  about four times as long, and it runs before most of the 1,700 server tests. */
 export async function resetDb() {
   await db.execute(sql`
-    do $$ declare r record; begin
-      for r in select schemaname, tablename from pg_tables where schemaname in ('core', 'intake', 'sign', 'proposals', 'projects', 'inventory', 'kgear', 'origin', 'rackbuilder', 'timeclock', 'autosms', 'missioncontrol', 'protrack', 'datamove', 'balances', 'purchasing') loop
-        execute 'truncate table ' || quote_ident(r.schemaname) || '.' || quote_ident(r.tablename) || ' restart identity cascade';
-      end loop;
+    do $$ declare t text; begin
+      select string_agg(quote_ident(schemaname) || '.' || quote_ident(tablename), ', ') into t
+        from pg_tables where schemaname in ('core', 'intake', 'sign', 'proposals', 'projects', 'inventory', 'kgear', 'origin', 'rackbuilder', 'timeclock', 'autosms', 'missioncontrol', 'protrack', 'datamove', 'balances', 'purchasing');
+      if t is not null then execute 'truncate table ' || t || ' restart identity cascade'; end if;
     end $$;`);
   await ensureBuiltInRoles(db);
 }
