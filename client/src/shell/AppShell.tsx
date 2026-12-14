@@ -1,11 +1,11 @@
 // The ProTech OS shell (plan §5): sidebar with only the modules this person may open, global
-// search, notifications, light/dark switch and the account menu.
+// search, notifications, light/dark switch and the account menu. On phones (below md) a bottom tab bar is the main
+// way around, the sidebar stays a drawer behind the header's menu button, and a page's + button floats above the
+// bar (D-45: PhoneNav.tsx, components/ds/fab.tsx). What a person can open comes from one model (nav-model.ts).
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  BookOpenCheck, Bell, CalendarCheck, CheckSquare, Receipt, Banknote, ChevronsUpDown, DatabaseZap, KeyRound, ListChecks, Plug, LayoutGrid, LogOut, Moon, Scale, Search, Shield, Sun, Sunrise, UserCog, Users, Workflow,
-} from 'lucide-react';
+import { Bell, CheckSquare, ChevronsUpDown, LogOut, Moon, Search, Sun, UserCog } from 'lucide-react';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
@@ -21,162 +21,81 @@ import { useTheme, type ThemeChoice } from '@/hooks/use-theme';
 import { post } from '@/lib/api';
 import type { ModuleWithLevel } from '@/lib/types';
 import { ModuleIcon } from './ModuleIcon';
-import { MODULE_HOME } from '@/lib/module-home';
-import { navModules } from '@/lib/module-nav';
+import { buildNav, isNavActive, phoneTabs, type NavItem } from './nav-model';
+import { BottomTabBar } from './PhoneNav';
+import { FabOutlet, FabProvider } from '@/components/ds/fab';
 import { BrandLogo } from '@/components/brand-logo';
 import { cn } from '@/lib/utils';
 
 
-const GROUP_ORDER = ['Customers', 'Sales', 'Delivery', 'Operations', 'Design tools', 'Finance'] as const;
-
 export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  // Technicians and project managers (Projects "edit" or more) get "My day"; admins can still open /my-day.
-  const fieldUser = !!user && !user.isAdmin && ['edit', 'manage'].includes((user.access as Record<string, string>).projects ?? 'none');
-  // The approvals inbox follows the Mission Control permission (TOD-014).
-  const inboxUser = !!user && (user.access.missioncontrol ?? 'none') !== 'none';
-  const finances = !!user && (user.isAdmin || ((user.access as Record<string, string>).balances ?? 'none') !== 'none');
-  // Project managers read the Automations page (admins reach it under Admin).
-  const managerUser = !!user && !user.isAdmin && (user.access as Record<string, string>).projects === 'manage';
   const [location] = useLocation();
   const { data: allModules = [] } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
-  // Origin and KGEAR show as one "Speaker & amp calculator" entry (plan 5.11).
-  const modules = navModules(allModules);
+  const groups = user ? buildNav(user, allModules) : [];
+  const tabs = user ? phoneTabs(user) : [];
+  const inboxUser = !!user && (user.access.missioncontrol ?? 'none') !== 'none';
 
   return (
-    <SidebarProvider>
-      <Sidebar collapsible="icon" data-testid="sidebar">
-        <SidebarHeader>
-          <Link href="/" className="flex items-center gap-2 px-1 py-1.5" data-testid="link-home">
-            <BrandLogo className="h-8 group-data-[collapsible=icon]:hidden dark:group-data-[collapsible=icon]:hidden" />
-            <img src="/favicon.png" alt="" className="hidden size-7 rounded group-data-[collapsible=icon]:block" />
-          </Link>
-        </SidebarHeader>
-        <SidebarContent>
-          <SidebarGroup>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild isActive={location === '/'} tooltip="Today">
-                    <Link href="/" data-testid="nav-home"><Sunrise /><span>Today</span></Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                {inboxUser && <InboxNav active={location === '/inbox' || location.startsWith('/inbox/')} />}
-                {fieldUser && (
-                  // The phone "My day" view for technicians and project managers (plan 5.6, LIF-090).
-                  <SidebarMenuItem>
-                    <SidebarMenuButton asChild isActive={location === '/my-day'} tooltip="My day">
-                      <Link href="/my-day" data-testid="nav-my-day"><CalendarCheck /><span>My day</span></Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )}
-                {managerUser && (
-                  <SidebarMenuItem>
-                    <SidebarMenuButton asChild isActive={location === '/admin/automations'} tooltip="Automations">
-                      <Link href="/admin/automations" data-testid="nav-automations"><Workflow /><span>Automations</span></Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-          {GROUP_ORDER.map((group) => {
-            const items = modules.filter((m) => m.group === group);
-            // Invoices (plan 5.7) sits under Finance for admins and Account Balances users only (business finances, D-39).
-            const invoices = group === 'Finance' && finances;
-            if (!items.length && !invoices) return null;
-            return (
-              <SidebarGroup key={group}>
-                <SidebarGroupLabel>{group}</SidebarGroupLabel>
+    <FabProvider>
+      <SidebarProvider>
+        <Sidebar collapsible="icon" data-testid="sidebar">
+          <SidebarHeader>
+            <Link href="/" className="flex items-center gap-2 px-1 py-1.5" data-testid="link-home">
+              <BrandLogo className="h-8 group-data-[collapsible=icon]:hidden dark:group-data-[collapsible=icon]:hidden" />
+              <img src="/favicon.png" alt="" className="hidden size-7 rounded group-data-[collapsible=icon]:block" />
+            </Link>
+          </SidebarHeader>
+          <SidebarContent>
+            {groups.map((g) => (
+              <SidebarGroup key={g.key}>
+                {g.label && <SidebarGroupLabel>{g.label}</SidebarGroupLabel>}
                 <SidebarGroupContent>
                   <SidebarMenu>
-                    {items.map((m) => (
-                      <SidebarMenuItem key={m.key}>
-                        <SidebarMenuButton asChild isActive={isModuleActive(m.key, location)} tooltip={m.name}>
-                          <Link href={MODULE_HOME[m.key]?.href ?? `/m/${m.key}`} data-testid={`nav-module-${m.key}`}>
-                            <ModuleIcon name={m.icon} />
-                            <span>{m.name}</span>
-                          </Link>
+                    {g.items.map((item) => (item.count === 'inbox' ? (
+                      <InboxNav key={item.key} active={isNavActive(item, location)} />
+                    ) : (
+                      <SidebarMenuItem key={item.key}>
+                        <SidebarMenuButton asChild isActive={isNavActive(item, location)} tooltip={item.label}>
+                          <Link href={item.href} data-testid={item.testId}><NavItemIcon icon={item.icon} /><span>{item.label}</span></Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
-                    ))}
-                    {invoices && (
-                      <SidebarMenuItem>
-                        <SidebarMenuButton asChild isActive={location === '/invoices' || location.startsWith('/invoices/')} tooltip="Invoices">
-                          <Link href="/invoices" data-testid="nav-invoices"><Receipt /><span>Invoices</span></Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    )}
-                    {invoices && (
-                      <>
-                      <SidebarMenuItem>
-                        <SidebarMenuButton asChild isActive={location === '/payments'} tooltip="Payments">
-                          <Link href="/payments" data-testid="nav-payments"><Banknote /><span>Payments</span></Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                      <SidebarMenuItem>
-                        <SidebarMenuButton asChild isActive={location === '/accounting'} tooltip="Accounting">
-                          <Link href="/accounting" data-testid="nav-accounting"><BookOpenCheck /><span>Accounting</span></Link>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                      </>
-                    )}
+                    )))}
                   </SidebarMenu>
                 </SidebarGroupContent>
               </SidebarGroup>
-            );
-          })}
-          {user?.isAdmin && (
-            <SidebarGroup>
-              <SidebarGroupLabel>Admin</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {[
-                    { href: '/admin/users', label: 'Users', icon: Users },
-                    { href: '/admin/roles', label: 'Roles', icon: Shield },
-                    { href: '/admin/tokens', label: 'Bot tokens', icon: KeyRound },
-                    { href: '/admin/data-move', label: 'Data move', icon: DatabaseZap },
-                    { href: '/admin/business-rules', label: 'Business rules', icon: Scale },
-                    { href: '/admin/automations', label: 'Automations', icon: Workflow },
-                    { href: '/admin/integrations', label: 'Integrations', icon: Plug },
-                    { href: '/job-settings', label: 'Job settings', icon: ListChecks },
-                  ].map((i) => (
-                    <SidebarMenuItem key={i.href}>
-                      <SidebarMenuButton asChild isActive={location.startsWith(i.href)} tooltip={i.label}>
-                        <Link href={i.href} data-testid={`nav-admin-${i.label.toLowerCase().replace(' ', '-')}`}><i.icon /><span>{i.label}</span></Link>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          )}
-        </SidebarContent>
-        <SidebarFooter>
-          <UserMenu />
-        </SidebarFooter>
-      </Sidebar>
-      <WideModules location={location} />
-      <CloseMenuOnNavigate location={location} />
-      <SidebarInset className="min-w-0">
-        <header data-shell-header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-4">
-          <SidebarTrigger data-testid="button-sidebar-toggle" />
-          <GlobalSearch />
-          <div className="ml-auto flex items-center gap-1">
-            <ThemeMenu />
-            <NotificationBell />
-          </div>
-        </header>
-        <main data-shell-main className="flex-1 p-4 sm:p-6">{children}</main>
-      </SidebarInset>
-    </SidebarProvider>
+            ))}
+          </SidebarContent>
+          <SidebarFooter>
+            <UserMenu />
+          </SidebarFooter>
+        </Sidebar>
+        <WideModules location={location} />
+        <CloseMenuOnNavigate location={location} />
+        <SidebarInset className="min-w-0">
+          <header data-shell-header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-4">
+            <SidebarTrigger data-testid="button-sidebar-toggle" />
+            <GlobalSearch />
+            <div className="ml-auto flex items-center gap-1">
+              <ThemeMenu />
+              <NotificationBell />
+            </div>
+          </header>
+          <main data-shell-main className="flex-1 p-4 sm:p-6">{children}</main>
+        </SidebarInset>
+        {/* Phones: the bottom tab bar and the page's + button (both md:hidden). */}
+        {tabs.length > 0 && <BottomTabBar tabs={tabs} location={location} inboxUser={inboxUser} />}
+        <FabOutlet />
+      </SidebarProvider>
+    </FabProvider>
   );
 }
 
-function isModuleActive(key: string, location: string) {
-  const home = MODULE_HOME[key];
-  if (home) return home.paths.some((p) => location === p || location.startsWith(`${p}/`));
-  return location.startsWith(`/m/${key}`);
+/** A nav item's icon: a lucide component, or a module's icon name (shell/ModuleIcon). */
+export function NavItemIcon({ icon, className }: { icon: NavItem['icon']; className?: string }) {
+  if (typeof icon === 'string') return <ModuleIcon name={icon} className={className} />;
+  const Icon = icon;
+  return <Icon className={className} />;
 }
 
 function InboxNav({ active }: { active: boolean }) {

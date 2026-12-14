@@ -1,7 +1,8 @@
-/* ProTech OS theme. Token names match the Replit apps' shadcn setup so ported pages keep their
-   layout; only the values change to ProTech's brand (protechaudiovideo.com and the logo):
-   sky #2BA5F7, indigo #4362AC, grey #90908F, ink #1E1E1E. Type: the device's system font (San Francisco on iPhone and
-   Mac), Ben's pick (D-45, the ProTech OS design system); Poppins is kept only for client-facing proposal documents. */
+/* ProTech OS theme: the design system Ben approved on Dec 14 2026 (D-45, docs/design-system/). Colours come from
+   docs/design-system/tokens.json and are mapped onto the shadcn token names (background, card, primary, muted…) that
+   every page already uses, so ported pages keep their layout and only the values change. Logo colours: sky #2BA5F7,
+   indigo #4362AC; the action blue is the sky taken darker (#0A6FBE). Type: the device's system font (San Francisco on
+   iPhone and Mac); Poppins is kept only for client-facing proposal documents. */
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import '@fontsource/poppins/300.css';
@@ -67,6 +68,31 @@
   --color-sidebar-accent-border: var(--sidebar-accent-border);
   --color-sidebar-ring: hsl(var(--sidebar-ring));
 
+  /* Design-system colours (D-45): docs/design-system/tokens.json. */
+  --color-canvas: hsl(var(--canvas));
+  --color-surface: hsl(var(--surface));
+  --color-surface-sunk: hsl(var(--surface-sunk));
+  --color-line: hsl(var(--line));
+  --color-control-border: hsl(var(--control-border));
+  --color-ink: hsl(var(--ink));
+  --color-ink-muted: hsl(var(--ink-muted));
+  --color-brand: hsl(var(--brand));
+  --color-brand-hover: hsl(var(--brand-hover));
+  --color-on-brand: hsl(var(--on-brand));
+  --color-brand-soft: hsl(var(--brand-soft));
+  --color-brand-ink: hsl(var(--brand-ink));
+  --color-brand-sky: hsl(var(--brand-sky));
+  --color-brand-indigo: hsl(var(--brand-indigo));
+  --color-ok: hsl(var(--ok));
+  --color-ok-soft: hsl(var(--ok-soft));
+  --color-warn: hsl(var(--warn));
+  --color-warn-soft: hsl(var(--warn-soft));
+  --color-danger: hsl(var(--danger));
+  --color-danger-soft: hsl(var(--danger-soft));
+  --color-on-danger: hsl(var(--on-danger));
+  --shadow-card: var(--elev-card);
+  --shadow-sheet: var(--elev-sheet);
+
   --font-sans: var(--app-font-sans);
   --font-heading: var(--app-font-heading);
   --font-serif: var(--app-font-serif);
@@ -78,26 +104,103 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* LIGHT MODE */
-:root {
+/* Design-system type (seven styles, README "Type"): text-display, text-title, text-heading, text-body,
+   text-body-strong, text-small, text-label. Figures: font-mono tabular-nums. */
+@theme {
+  --text-display: 28px; --text-display--line-height: 34px; --text-display--font-weight: 600; --text-display--letter-spacing: -0.02em;
+  --text-title: 20px; --text-title--line-height: 26px; --text-title--font-weight: 600; --text-title--letter-spacing: -0.01em;
+  --text-heading: 16px; --text-heading--line-height: 22px; --text-heading--font-weight: 600;
+  --text-body: 15px; --text-body--line-height: 22px;
+  --text-body-strong: 15px; --text-body-strong--line-height: 22px; --text-body-strong--font-weight: 600;
+  --text-small: 13px; --text-small--line-height: 18px;
+  --text-label: 12px; --text-label--line-height: 16px; --text-label--font-weight: 500;
+}
+
+/* Design-system tokens (D-45; docs/design-system/tokens.json): HSL channels, used as hsl(var(--brand)) or as the
+   Tailwind colours below (bg-surface, text-ink-muted, bg-ok-soft…). `.light` and `.dark` also work on a part of the
+   page (the /design showcase shows both side by side). tests/server/design-system.test.ts checks the values and the
+   contrast pairs against tokens.json. */
+:root, .light {
+  --canvas: 220 17.6% 96.7%;          /* #f5f6f8 page */
+  --surface: 0 0% 100%;               /* #ffffff cards, lists, bars */
+  --surface-sunk: 216 16.1% 93.9%;    /* #edeff2 bands, inset areas, pressed rows */
+  --line: 213.3 15.3% 88.4%;          /* #dde1e6 hairlines (decoration only) */
+  --control-border: 211.6 8.9% 58.2%; /* #8b949e input edges, 3.1:1 on surface */
+  --ink: 210 12.5% 9.4%;              /* #15181b */
+  --ink-muted: 211.8 8.7% 38.2%;      /* #59616a */
+  --brand: 206.3 90% 39.2%;           /* #0a6fbe the one action colour */
+  --brand-hover: 206.5 90.2% 32%;     /* #085a9b */
+  --on-brand: 0 0% 100%;              /* #ffffff */
+  --brand-soft: 206.4 80.6% 93.9%;    /* #e3f1fc selection, secondary buttons, info badges */
+  --brand-ink: 205.9 91.3% 31.4%;     /* #075a99 text on brand-soft */
+  --brand-sky: 204.1 92.7% 56.9%;     /* #2ba5f7 logo sky: identity and charts only */
+  --brand-indigo: 222.3 43.9% 46.9%;  /* #4362ac logo indigo */
+  --brand-grey: 0 0% 56%;
+  --ok: 146.5 67.9% 26.9%;            /* #16733f done */
+  --ok-soft: 144.7 41.5% 92%;         /* #e2f3e9 */
+  --warn: 35.1 100% 30.2%;            /* #9a5a00 waiting */
+  --warn-soft: 37.5 84.2% 92.5%;      /* #fcf0dc */
+  --danger: 1.6 63.7% 46.5%;          /* #c22f2b problem */
+  --danger-soft: 2.6 74.2% 93.9%;     /* #fbe5e4 */
+  --on-danger: 0 0% 100%;
+  --elev-card: 0 1px 2px rgba(21,24,27,0.06);
+  --elev-sheet: 0 -8px 32px rgba(21,24,27,0.16);
+}
+.dark {
+  --canvas: 210 12.5% 6.3%;           /* #0e1012 */
+  --surface: 210 12% 9.8%;            /* #16191c */
+  --surface-sunk: 210 12.1% 12.9%;    /* #1d2125 */
+  --line: 212.7 11.6% 18.6%;          /* #2a2f35 */
+  --control-border: 211.6 8.2% 45.7%; /* #6b747e */
+  --ink: 210 11.8% 93.3%;             /* #eceef0 */
+  --ink-muted: 211.8 10.1% 66.9%;     /* #a2aab3 */
+  --brand: 204.4 91.4% 63.5%;         /* #4db2f7 */
+  --brand-hover: 204.8 92.6% 73.3%;   /* #7cc6fa */
+  --on-brand: 208.9 77.1% 6.9%;       /* #04121f dark text on the light blue */
+  --brand-soft: 206.9 62% 15.5%;      /* #0f2a40 */
+  --brand-ink: 204.4 93.1% 77.3%;     /* #8fcffb */
+  --brand-sky: 204.1 92.7% 56.9%;
+  --brand-indigo: 222.5 52% 66.5%;    /* #7d97d6 */
+  --brand-grey: 0 0% 60%;
+  --ok: 151.4 55% 52.9%;              /* #45c98a */
+  --ok-soft: 151.2 43.9% 11.2%;       /* #10291d */
+  --warn: 36.4 86.6% 62%;             /* #f2b04a */
+  --warn-soft: 36.4 45.2% 12.2%;      /* #2d2211 */
+  --danger: 3.1 100% 70%;             /* #ff6e66 */
+  --danger-soft: 353.6 37.8% 14.5%;   /* #33171a */
+  --on-danger: 210 12.5% 9.4%;        /* dark text on the light red (6.5:1) */
+  --elev-card: none;
+  --elev-sheet: 0 -8px 32px rgba(0,0,0,0.5);
+}
+/* The shadcn names every page already uses, mapped onto the tokens (names kept, values from the design system). */
+:root, .light, .dark {
+  --background: var(--canvas); --foreground: var(--ink);
+  --border: var(--line); --card: var(--surface); --card-foreground: var(--ink); --card-border: var(--line);
+  --sidebar: var(--surface); --sidebar-foreground: var(--ink); --sidebar-border: var(--line);
+  --sidebar-primary: var(--brand); --sidebar-primary-foreground: var(--on-brand);
+  --sidebar-accent: var(--brand-soft); --sidebar-accent-foreground: var(--brand-ink); --sidebar-ring: var(--brand);
+  --popover: var(--surface); --popover-foreground: var(--ink); --popover-border: var(--line);
+  --primary: var(--brand); --primary-foreground: var(--on-brand);
+  --muted: var(--surface-sunk); --muted-foreground: var(--ink-muted);
+  --accent: var(--brand-soft); --accent-foreground: var(--brand-ink);
+  --destructive: var(--danger); --destructive-foreground: var(--on-danger);
+  --input: var(--control-border); --ring: var(--brand);
+  --chart-1: var(--brand-sky); --chart-2: var(--brand-indigo);
+  --sidebar-primary-border: hsl(var(--sidebar-primary)); --sidebar-accent-border: hsl(var(--sidebar-accent));
+  --primary-border: hsl(var(--primary)); --secondary-border: hsl(var(--secondary));
+  --muted-border: hsl(var(--muted)); --accent-border: hsl(var(--accent)); --destructive-border: hsl(var(--destructive));
+}
+
+/* LIGHT MODE: everything that is not a design-system colour. */
+:root, .light {
   --button-outline: rgba(0,0,0,.10); --badge-outline: rgba(0,0,0,.05);
   --opaque-button-border-intensity: -8;
   --elevate-1: rgba(30,30,30,.04); --elevate-2: rgba(30,30,30,.09);
-  --background: 0 0% 98%; --foreground: 0 0% 12%;
-  --border: 0 0% 88%; --card: 0 0% 100%; --card-foreground: 0 0% 12%; --card-border: 0 0% 90%;
-  --sidebar: 0 0% 100%; --sidebar-foreground: 0 0% 15%; --sidebar-border: 0 0% 90%;
-  --sidebar-primary: 204 88% 40%; --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 204 90% 95%; --sidebar-accent-foreground: 204 88% 30%; --sidebar-ring: 204 93% 57%;
-  --popover: 0 0% 100%; --popover-foreground: 0 0% 12%; --popover-border: 0 0% 88%;
-  --primary: 204 88% 40%; --primary-foreground: 0 0% 100%;
-  --secondary: 0 0% 94%; --secondary-foreground: 0 0% 15%;
-  --muted: 0 0% 95%; --muted-foreground: 0 0% 40%;
-  --accent: 204 90% 95%; --accent-foreground: 204 88% 30%;
-  --destructive: 356 66% 47%; --destructive-foreground: 0 0% 98%;
-  --input: 0 0% 84%; --ring: 204 93% 57%;
-  --chart-1: 204 93% 57%; --chart-2: 222 44% 47%; --chart-3: 162 55% 40%; --chart-4: 32 88% 52%; --chart-5: 0 0% 56%;
-  --brand-sky: 204 93% 57%; --brand-indigo: 222 44% 47%; --brand-grey: 0 0% 56%; --brand-ink: 0 0% 12%;
-  --ok: 152 58% 38%; --warn: 38 92% 50%;
+  /* Neutral secondary (soft grey buttons, chips): the sunk ground. */
+  --secondary: var(--surface-sunk); --secondary-foreground: var(--ink);
+  --chart-3: 162 55% 40%; --chart-4: 32 88% 52%; --chart-5: 0 0% 56%;
+}
+:root {
   --app-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, system-ui, sans-serif;
   /* Headings use the system font too; mono is only for numbers, IDs and codes (plan 5.11). */
   --app-font-heading: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, system-ui, sans-serif;
@@ -108,27 +211,21 @@
   --shadow-md: 0 1px 2px hsl(0 0% 12% / .06), 0 6px 16px -4px hsl(0 0% 12% / .12); --shadow-lg: 0 2px 4px hsl(0 0% 12% / .06), 0 18px 40px -8px hsl(0 0% 12% / .20);
   --shadow-2xs: none; --shadow-xs: none; --shadow-xl: var(--shadow-lg); --shadow-2xl: var(--shadow-lg);
   --tracking-normal: 0em; --spacing: 0.25rem;
-  --sidebar-primary-border: hsl(var(--sidebar-primary)); --sidebar-accent-border: hsl(var(--sidebar-accent));
-  --primary-border: hsl(var(--primary)); --secondary-border: hsl(var(--secondary));
-  --muted-border: hsl(var(--muted)); --accent-border: hsl(var(--accent)); --destructive-border: hsl(var(--destructive));
+  /* Phone navigation (UI-045): the bottom tab bar's height, 0 where there is none. Anything fixed to the bottom of
+     the screen keeps clear of it: floating bars and buttons use bottom: calc(<gap> + var(--shell-bottom-inset)),
+     bars docked to the bottom use bottom: var(--shell-bottom-bar) with padding-bottom: var(--shell-bottom-safe). */
+  --shell-bottom-bar: 0px;
+  --shell-bottom-safe: env(safe-area-inset-bottom);
+  --shell-bottom-inset: calc(var(--shell-bottom-bar) + var(--shell-bottom-safe));
+  --shell-fab-lift: 0px;
 }
 .dark {
   --button-outline: rgba(255,255,255,.10); --badge-outline: rgba(255,255,255,.05);
   --opaque-button-border-intensity: 9;
   --elevate-1: rgba(255,255,255,.04); --elevate-2: rgba(255,255,255,.09);
-  --background: 0 0% 9%; --foreground: 0 0% 93%;
-  --border: 0 0% 20%; --card: 0 0% 12%; --card-foreground: 0 0% 90%; --card-border: 0 0% 19%;
-  --sidebar: 0 0% 11%; --sidebar-foreground: 0 0% 88%; --sidebar-border: 0 0% 18%;
-  --sidebar-primary: 204 93% 60%; --sidebar-primary-foreground: 0 0% 8%;
-  --sidebar-accent: 204 50% 20%; --sidebar-accent-foreground: 204 93% 80%; --sidebar-ring: 204 93% 60%;
-  --popover: 0 0% 14%; --popover-foreground: 0 0% 90%; --popover-border: 0 0% 22%;
-  --primary: 204 93% 60%; --primary-foreground: 0 0% 8%;
-  --secondary: 0 0% 18%; --secondary-foreground: 0 0% 90%;
-  --muted: 0 0% 16%; --muted-foreground: 0 0% 64%;
-  --accent: 204 50% 20%; --accent-foreground: 204 93% 80%;
-  --destructive: 356 62% 55%; --destructive-foreground: 0 0% 98%;
-  --input: 0 0% 26%; --ring: 204 93% 60%;
-  --chart-1: 204 93% 60%; --chart-2: 222 55% 65%; --chart-3: 162 50% 50%; --chart-4: 32 88% 58%; --chart-5: 0 0% 60%;
+  /* Dark neutral buttons sit one step above the sunk ground so they read on cards. */
+  --secondary: var(--line); --secondary-foreground: var(--ink);
+  --chart-3: 162 50% 50%; --chart-4: 32 88% 58%; --chart-5: 0 0% 60%;
 }
 .tnum { font-variant-numeric: tabular-nums; }
 @layer base {
@@ -422,6 +519,18 @@ html { background: hsl(var(--background)); }
   [data-shell-main] { padding-left: max(1.5rem, env(safe-area-inset-left)); padding-right: max(1.5rem, env(safe-area-inset-right)); padding-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
 }
 [data-slot="sidebar"][data-mobile="true"] { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+
+/* UI-041..UI-046 Phone navigation (D-45, docs/design-system/component-BottomTabBar.md). The shell sets
+   html[data-tab-bar] while its bottom tab bar is on screen (phones, below md); then --shell-bottom-bar is the bar's
+   height with the home-bar strip, content gets room under its last line, and floating module bars and the + button
+   sit above the bar. A page's + button (useFab) sets html[data-fab] so the content also clears the button. */
+@media (max-width: 767px) {
+  :root[data-tab-bar] { --shell-bottom-bar: calc(56px + env(safe-area-inset-bottom)); --shell-bottom-safe: 0px; }
+  :root[data-tab-bar][data-fab] { --shell-fab-space: 72px; }
+  :root[data-tab-bar] [data-shell-main] { padding-bottom: calc(1.5rem + var(--shell-bottom-bar) + var(--shell-fab-space, 0px)); }
+  /* A module's own floating bar (marked data-floating-bar) sits above the tab bar; the + button goes above it. */
+  :root:has([data-floating-bar]) { --shell-fab-lift: 64px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

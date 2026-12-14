@@ -214,7 +214,7 @@
 
 .intake .save-indicator, .intake .error-indicator {
   position: fixed;
-  bottom: 20px;
+  bottom: calc(20px + var(--shell-bottom-inset, 0px));
   right: 20px;
   border-radius: calc(var(--radius) - 2px);
   padding: 8px 14px;

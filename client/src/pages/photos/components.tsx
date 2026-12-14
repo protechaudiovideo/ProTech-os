@@ -140,7 +140,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
         <div className="mt-4 text-center"><Button variant="outline" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage} data-testid="button-more-photos">{q.isFetchingNextPage ? 'Loading…' : 'Load more'}</Button></div>
       )}
       {selecting && (
-        <div className="sticky bottom-0 z-20 mt-4 flex flex-wrap items-center gap-2 border-t bg-background/95 py-3 backdrop-blur" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }} data-testid="bar-photo-selection">
+        <div className="sticky z-20 mt-4 flex flex-wrap items-center gap-2 border-t bg-background/95 py-3 backdrop-blur" style={{ bottom: 'var(--shell-bottom-bar)', paddingBottom: 'max(0.75rem, var(--shell-bottom-safe))' }} data-testid="bar-photo-selection">
           <span className="mr-auto text-sm font-medium" data-testid="text-selected-count">{ids.length} selected</span>
           <Button variant="outline" asChild disabled={!ids.length}>
             <a href={ids.length ? `/api/photos/zip?ids=${ids.join(',')}` : undefined} download aria-disabled={!ids.length} data-testid="button-download-zip"><Download /> Download zip</a>
@@ -491,7 +491,7 @@ export function UploadDock() {
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const summary = failed ? `${failed} not uploaded` : offline ? `${items.length} waiting for signal` : uploading ? `Uploading ${items.length} photo${items.length === 1 ? '' : 's'} · ${Math.round(uploading.progress * 100)}%` : `${items.length} photo${items.length === 1 ? '' : 's'} to upload`;
   return (
-    <div className="fixed right-3 z-40 flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2" style={{ bottom: 'max(0.75rem, calc(env(safe-area-inset-bottom) + 0.5rem))' }} data-testid="upload-dock">
+    <div className="fixed right-3 z-40 flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2" style={{ bottom: 'max(0.75rem, calc(var(--shell-bottom-inset) + 0.5rem))' }} data-testid="upload-dock">
       {open && (
         <Card className="w-80 max-w-full shadow-lg" data-testid="upload-queue">
           <CardContent className="space-y-2 p-3">

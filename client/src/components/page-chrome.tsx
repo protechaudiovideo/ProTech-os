@@ -5,7 +5,8 @@
 //  - ModuleTabs sits at the top of a module, right under the shell header. On phones the row scrolls sideways
 //    inside its own strip (never the page). Rarely used pages (settings, audit logs, admin) go in a menu at the
 //    end of the row instead of being top-level tabs.
-//  - PageHeader is the page's only title: no brand bars, welcome heroes or eyebrows above it.
+//  - PageHeader (components/ds/page-header.tsx, re-exported here) is the page's only title: no brand bars, welcome
+//    heroes or eyebrows above it.
 import { type ComponentType, type ReactNode, useEffect, useRef, useState } from 'react';
 import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
@@ -15,26 +16,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
-export function PageHeader({
-  title, description, actions, className, testId = 'text-page-title',
-}: {
-  title: ReactNode;
-  description?: ReactNode;
-  actions?: ReactNode;
-  className?: string;
-  /** data-testid of the title; pages that had their own title test id keep it. */
-  testId?: string;
-}) {
-  return (
-    <div className={cn('mb-6 flex flex-wrap items-end justify-between gap-3', className)} data-page-header>
-      <div className="min-w-0">
-        <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid={testId}>{title}</h1>
-        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
-  );
-}
+// The one PageHeader lives with the design-system components (title, context line, headline numbers, primary action).
+export { PageHeader, type PageHeaderProps, type HeadlineNumber, type PageAction } from '@/components/ds/page-header';
 
 export interface ModuleTab {
   href: string;

@@ -262,7 +262,7 @@ export default function Dashboard() {
 
       {toastMessage && (
         <div
-          className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] right-6 z-50 px-4 py-2.5 rounded-md text-sm font-medium text-primary-foreground shadow-md animate-fade-in"
+          className="fixed bottom-[calc(1.5rem+var(--shell-bottom-inset))] right-6 z-50 px-4 py-2.5 rounded-md text-sm font-medium text-primary-foreground shadow-md animate-fade-in"
           data-testid="toast-origin"
           style={{ background: "hsl(var(--primary))" }}
         >
