@@ -37,7 +37,10 @@ async function clearanceAtEnd(page: Page, testId: string) {
   await page.waitForLoadState('networkidle').catch(() => {});
   // Twice: late content (lists that load) can make the page longer after the first scroll.
   for (let i = 0; i < 2; i++) {
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.evaluate(() => {
+      const page = document.querySelector('[data-shell-scroll]') ?? document.scrollingElement!;
+      page.scrollTo(0, page.scrollHeight);
+    });
     await page.waitForTimeout(200);
   }
   return page.evaluate((id) => {
@@ -248,11 +251,48 @@ test('inside an app the bar holds its sections: six places at most, the rest beh
   }
 });
 
+test('Projects, Reports and Manuals keep the phone bar anchored through each tap', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone navigation');
+  await page.setViewportSize({ width: 412, height: 924 });
+  await login(page, 'admin@e2e.test');
+  await page.goto('/jobs');
+  const bar = page.getByTestId('bottom-tab-bar');
+  await expect(bar.locator('[data-app-bar] [data-bar-label]')).toHaveText(['Projects', 'Reports', 'Manuals', 'More']);
+  // Ensure even a sparsely seeded dashboard scrolls. This extra height unmounts with the dashboard.
+  await page.getByTestId('text-page-title').evaluate((el) => { el.style.minHeight = '200vh'; });
+  const scroller = page.locator('[data-shell-scroll]');
+  await scroller.evaluate((el) => el.scrollTo(0, 650));
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(650);
+  const sampler = await page.evaluateHandle(() => {
+    const frames = new Map<string, number[]>();
+    let frame = 0;
+    const sample = () => {
+      const pill = document.querySelector('[data-shell-bar] [data-tab-bar-pill]')?.getBoundingClientRect();
+      const tab = document.querySelector('[data-bar-row] [role=tab]')?.getBoundingClientRect();
+      const viewport = window.visualViewport!;
+      const bottom = viewport.height + viewport.offsetTop;
+      const box = [bottom - (pill?.bottom ?? 0), pill?.height ?? 0, bottom - (tab?.bottom ?? 0), tab?.height ?? 0, window.scrollY];
+      frames.set(box.join(), box);
+      frame = requestAnimationFrame(sample);
+    };
+    sample();
+    return () => { cancelAnimationFrame(frame); return [...frames.values()]; };
+  });
+  for (const target of ['nav-reports', 'nav-product-manuals', 'nav-reports', 'nav-projects']) {
+    await bar.getByTestId(target).click();
+    await expect(bar.getByTestId(target)).toHaveAttribute('aria-current', 'page');
+    if (target === 'nav-reports') await expect(page.getByTestId('select-project')).toBeVisible();
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
+    await page.waitForTimeout(300); // include the selection animation
+  }
+  expect(await sampler.evaluate((stop) => stop())).toEqual([[8, 56, 12, 48, 0]]);
+});
+
 test('the bar sits in exactly the same place on every page, OS and app (Ben, Dec 14)', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await page.setViewportSize({ width: 393, height: 852 });
   await login(page, 'admin@e2e.test');
-  const pages = ['/', '/inbox', '/more', '/projects', '/inventory', '/protrack', '/timeclock', '/proposals/overview', '/customers', '/purchasing', '/service', '/photos', '/sign', '/admin/users', '/layout', '/onboarding'];
+  const pages = ['/', '/inbox', '/more', '/projects', '/jobs', '/jobs/reports', '/jobs/manuals', '/jobs/settings', '/inventory', '/protrack', '/timeclock', '/proposals/overview', '/customers', '/purchasing', '/service', '/photos', '/sign', '/admin/users', '/layout', '/onboarding'];
   const boxes: Record<string, { top: number; height: number; bottom: number; pillTop: number; pillBottom: number }> = {};
   for (const path of pages) {
     await page.goto(path);

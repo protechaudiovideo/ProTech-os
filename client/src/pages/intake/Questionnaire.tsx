@@ -1,6 +1,7 @@
 // The intake questionnaire, ported from the Replit app's App.tsx (same markup and class names). Shared by the
 // staff page and the client's link page. Restyled with the ProTech OS look (plan 5.11): sentence case, no
 // "elevate." brand or serif editorial headings, no internal question codes on screen.
+import { scrollPageTop } from '@/lib/scroll-page';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { answerText, EARLIER_ANSWER, isAnswered, QUESTIONS, SECTIONS, SENSITIVE_IDS, sectionCompletion, type Answer, type Answers, type Question, type Section } from '@shared/intake/logic';
 import './intake.css';
@@ -283,7 +284,7 @@ export function useSection() {
   const goto = (i: number) => {
     setSectionIndex(i);
     setSidebarOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollPageTop('smooth');
   };
   return { sectionIndex, setSectionIndex, sidebarOpen, setSidebarOpen, goto };
 }

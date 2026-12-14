@@ -214,6 +214,9 @@
   /* Phone navigation (UI-045): the bottom tab bar's height, 0 where there is none. Anything fixed to the bottom of
      the screen keeps clear of it: floating bars and buttons use bottom: calc(<gap> + var(--shell-bottom-inset)),
      bars docked to the bottom use bottom: var(--shell-bottom-bar) with padding-bottom: var(--shell-bottom-safe). */
+  --tab-bar-height: 56px;
+  --tab-bar-gap: max(8px, calc(env(safe-area-inset-bottom) - 12px));
+  --tab-bar-space: calc(var(--tab-bar-height) + var(--tab-bar-gap));
   --shell-bottom-bar: 0px;
   --shell-bottom-safe: env(safe-area-inset-bottom);
   --shell-bottom-inset: calc(var(--shell-bottom-bar) + var(--shell-bottom-safe));
@@ -540,7 +543,18 @@ html { background: hsl(var(--background)); }
 @media (max-width: 767px) {
   /* D-46, D-50: the bar is a 56px glass pill floating --tab-bar-gap above the bottom edge (8px, or above the iPhone home
      bar), so the strip it takes is the pill and the gap. */
-  :root[data-tab-bar] { --tab-bar-gap: max(8px, calc(env(safe-area-inset-bottom) - 12px)); --shell-bottom-bar: calc(56px + var(--tab-bar-gap)); --shell-bottom-safe: 0px; }
+  :root[data-tab-bar] { --shell-bottom-bar: var(--tab-bar-space); --shell-bottom-safe: 0px; }
+  /* Scroll the signed-in page independently of the phone bar. Switching from a long project list
+     to a short report must never collapse the browser's scroll range or move the browser toolbar.
+     Keep the header in this scroller so existing sticky offsets still include its height. */
+  [data-shell-scroll] {
+    height: 100dvh;
+    overflow: hidden auto;
+    overscroll-behavior-y: contain;
+    scroll-padding-block: calc(3.5rem + env(safe-area-inset-top)) var(--shell-bottom-bar);
+  }
+  [data-shell-scroll] > [data-shell-header] { flex-shrink: 0; }
+  :root:has([data-covers-bar]) [data-shell-scroll] { overflow-y: hidden; }
   :root[data-tab-bar][data-fab] { --shell-fab-space: 72px; }
   :root[data-tab-bar] [data-shell-main] { padding-bottom: calc(1.5rem + var(--shell-bottom-bar) + var(--shell-fab-space, 0px)); }
   /* A module's own floating bar (marked data-floating-bar) is the bar's accessory (D-50, iOS 26 "bottom accessory"):
@@ -566,15 +580,17 @@ html { background: hsl(var(--background)); }
    it never moves it. */
 .shell-bar {
   position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 30; box-sizing: border-box;
-  height: var(--shell-bottom-bar, 64px); padding: 0 max(16px, env(safe-area-inset-right)) var(--tab-bar-gap, 8px) max(16px, env(safe-area-inset-left));
+  height: var(--tab-bar-space); padding: 0 max(16px, env(safe-area-inset-right)) var(--tab-bar-gap) max(16px, env(safe-area-inset-left));
   pointer-events: none; transform: translateZ(0); contain: layout style;
 }
 /* The pill fits the places it holds, centred, and its width travels when they change (a spring-like ease; the places
    inside keep their size, the pill clips them at its edges meanwhile). */
-.shell-pill { display: flex; justify-content: center; overflow: hidden; max-width: 100%; transition: width .24s cubic-bezier(.22, 1, .36, 1); }
-.shell-pill-row { display: flex; height: 3rem; flex: none; width: max-content; max-width: calc(min(100vw - 32px, 448px) - 8px); }
+.shell-bar > div, .shell-pill { height: var(--tab-bar-height); }
+.shell-pill { display: flex; justify-content: center; overflow: clip; max-width: 100%; transition: width .24s cubic-bezier(.22, 1, .36, 1); }
+.shell-pill-row { display: flex; height: 48px; flex: none; width: max-content; max-width: calc(min(100vw - 32px, 448px) - 8px); }
 /* Only the selection travels within an app. The menu and bar share a soft, light-catching rim. */
-[data-bar-strip] { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: 3rem; }
+[data-bar-strip] { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: 48px; }
+.shell-pill :is([data-app-bar], [data-bar-strip], [role=tab], [role=tab] > button) { height: 48px; }
 [data-bar-strip]:not([data-glass-host]) [data-glass-highlight] { display: none; }
 .shell-pill, .phone-more {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .42), 0 4px 18px rgb(10 30 55 / .12), 0 1px 3px rgb(10 30 55 / .06);

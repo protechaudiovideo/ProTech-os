@@ -337,16 +337,18 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   const inPill = tabs.slice(0, places);
   const overflow = tabs.slice(places);
   const menu = [...(overflow.length ? [{ items: overflow }] : []), ...groupTabs(more)];
+  const count = places + Number(menu.length > 0);
   const current = inPill.find((t) => isTabActive(t, location));
   const menuActive = !current && [...overflow, ...more].some((t) => isTabActive(t, location));
   const value = current ? current.href : menuActive ? '(more)' : null;
   return (
     // Drawn into the bar's one pill (PhoneNav.tsx BottomTabBar), which fits its width to these places.
-    <div ref={row} className="flex h-12 min-w-0 items-center" data-app-bar={label}>
+    <div ref={row} className="flex h-12 min-w-0 items-center" data-app-bar={label}
+      style={fixed ? { width: count * 84 } : undefined}>
         <BarStrip value={value} label={label}
           index={menuActive ? places : inPill.findIndex((t) => t === current)}
-          count={places + Number(menu.length > 0)}
-          className={fixed ? 'w-[min(100vw-40px,440px)] [&_[role=tab]]:min-w-0 [&_a[role=tab]]:px-px' : undefined}>
+          count={count}
+          className={fixed ? 'w-full [&_[role=tab]]:min-w-0 [&_a[role=tab]]:px-px' : undefined}>
           {inPill.map((t) => {
             const on = t === current;
             return (

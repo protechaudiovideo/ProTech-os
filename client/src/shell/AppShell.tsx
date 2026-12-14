@@ -32,6 +32,7 @@ import { useIsPhone } from '@/components/ds/use-phone';
 import { FabOutlet, FabProvider } from '@/components/ds/fab';
 import { BrandLogo } from '@/components/brand-logo';
 import { cn } from '@/lib/utils';
+import { scrollPageTop } from '@/lib/scroll-page';
 import { GlassLayer, GlassSurfaceLayer, SURFACE_STYLE, surfaceHostProps, useGlassHost } from '@/components/ui/glass';
 import type { GlassOptics } from '@/components/liquid-glass/glass-layer';
 
@@ -50,7 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Reset only on phone path changes. Keep filter, modal and in-page anchor navigation intact.
   useLayoutEffect(() => {
     if (!phone || window.location.hash) return;
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    scrollPageTop('instant');
     document.querySelector('[data-shell-main]')?.scrollTo({ top: 0, behavior: 'instant' });
   }, [phone, location]);
   const osPage = isOsPage(location);
@@ -98,7 +99,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </Sidebar>}
         <WideModules location={location} />
         <CloseMenuOnNavigate location={location} />
-        <SidebarInset className="min-w-0">
+        <SidebarInset data-shell-scroll={phone ? '' : undefined} className="min-w-0">
           <header data-shell-header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:px-4">
             <SidebarTrigger data-testid="button-sidebar-toggle" />
             {/* Phones: the app you are in, by name (its sections are in the bottom bar). */}

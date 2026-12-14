@@ -1,3 +1,4 @@
+import { scrollPageTop } from '@/lib/scroll-page';
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useIsPhone } from "@/components/ds/use-phone";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -252,7 +253,7 @@ export default function AdminSettings() {
   const selectSection = (id: typeof mainTab | null) => {
     if (id) setMainTab(id);
     setShowSections(!id);
-    window.scrollTo(0, 0);
+    scrollPageTop();
   };
 
   return (

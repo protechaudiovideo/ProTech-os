@@ -1,6 +1,7 @@
 // One step (ONB-010..ONB-025): lessons with a checklist that autosaves, quizzes and scenario sets graded on the server
 // (explanations shown after sending), the practice day, the ProTech Academy check, policies, outside paperwork,
 // practical submissions, and check-ins. Same flows as Launchpad, on the kit.
+import { scrollPageTop } from '@/lib/scroll-page';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -198,7 +199,7 @@ function Quiz({ data, url }: { data: StepData; url: string }) {
   const key = useRef(newKey());
   const send = useMutation({
     mutationFn: () => post<Grade>(`${url}/quiz`, { answers, idempotencyKey: key.current, guideAcknowledged: v.kind === 'guide' ? read : undefined }),
-    onSuccess: async (r) => { setResult(r); key.current = newKey(); await refresh(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+    onSuccess: async (r) => { setResult(r); key.current = newKey(); await refresh(); scrollPageTop('smooth'); },
     onError: (err) => toast({ title: 'Not sent', description: errorText(err), variant: 'destructive' }),
   });
   const fb = new Map(result?.feedback.map((f) => [f.questionId, f]) ?? []);
@@ -286,7 +287,7 @@ function PracticeDay({ data, url }: { data: StepData; url: string }) {
   const [answers, setAnswers] = useState<Record<string, string>>(saved.answers ?? {});
   const [notes, setNotes] = useState<Record<string, string>>(saved.notes ?? {});
   const [result, setResult] = useState<null | { passed: boolean; scorePercent: number; passMark: number; feedback: Array<{ stepId: string; correct: boolean | null; explanation: string | null; problem?: string }> }>(null);
-  useEffect(() => { window.scrollTo({ top: 0 }); }, [i]);
+  useEffect(() => { scrollPageTop(); }, [i]);
   const send = useMutation({
     mutationFn: () => post<NonNullable<typeof result>>(`${url}/simulation`, { answers, notes }),
     onSuccess: async (r) => { setResult(r); await refresh(); },

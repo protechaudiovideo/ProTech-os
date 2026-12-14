@@ -400,7 +400,7 @@ function useBarMorph(store: AppBarStore) {
 export function BottomTabBar({ tabs, location, inboxUser, store, slotRef }: {
   tabs: ReadonlyArray<PhoneTab>; location: string; inboxUser: boolean; store: AppBarStore; slotRef: (el: HTMLDivElement | null) => void;
 }) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = document.documentElement;
     el.setAttribute('data-tab-bar', '');
     return () => el.removeAttribute('data-tab-bar');
