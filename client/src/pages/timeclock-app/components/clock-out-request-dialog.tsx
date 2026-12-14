@@ -110,7 +110,7 @@ export function ClockOutRequestDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100%-2rem)] min-w-0 max-w-md max-h-[85dvh] overflow-y-auto p-4 sm:p-6 [&>*]:min-w-0">
+      <DialogContent className="tc-datetime-fields w-[calc(100%-2rem)] min-w-0 max-w-md max-h-[85dvh] overflow-y-auto p-4 sm:p-6 [&>*]:min-w-0">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Clock className="h-4 w-4" />

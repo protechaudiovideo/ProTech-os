@@ -2,7 +2,7 @@
 // Every download goes through the server and is checked against the file's module permission
 // (audit A-INV-05, A-TRK-03: no public file URLs).
 import { Router, raw } from 'express';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -25,6 +25,8 @@ export interface FileStorage {
   exists?(key: string): Promise<boolean>;
   /** Size of a stored object without downloading it; null when it is not stored (optional: falls back to get()). */
   size?(key: string): Promise<number | null>;
+  /** Every stored key that starts with `prefix` (optional: callers fall back to exists() per key). */
+  list?(prefix: string): Promise<string[]>;
   /**
    * Blob only: a short-lived token the browser uses to send one object straight to private storage under `key`
    * (Vercel requests stop at about 4.5 MB, so bigger files never pass through the server).
@@ -97,6 +99,17 @@ export function getStorage(): FileStorage {
           throw err;
         }
       },
+      async list(prefix) {
+        const { list } = await import('@vercel/blob');
+        const keys: string[] = [];
+        let cursor: string | undefined;
+        do {
+          const page = await list({ prefix, cursor, limit: 1000, token });
+          for (const blob of page.blobs) keys.push(blob.pathname);
+          cursor = page.hasMore ? page.cursor : undefined;
+        } while (cursor);
+        return keys;
+      },
       // Files (docs/features/files.md): big files go from the browser straight to private Blob with a token that
       // allows one pathname, one size limit and a short time; downloads of big files get a signed URL that expires.
       async grantUpload(key, opts) {
@@ -150,6 +163,19 @@ export function getStorage(): FileStorage {
           return s.isFile() ? s.size : null;
         } catch {
           return null;
+        }
+      },
+      async list(prefix) {
+        const dir = path.dirname(full(`${prefix}x`));
+        const base = path.relative(root, dir).split(path.sep).join('/');
+        try {
+          const names = await readdir(dir, { recursive: true, withFileTypes: true });
+          return names
+            .filter((e) => e.isFile())
+            .map((e) => [base, path.relative(dir, path.join(e.parentPath, e.name)).split(path.sep).join('/')].filter(Boolean).join('/'))
+            .filter((key) => key.startsWith(prefix));
+        } catch {
+          return [];
         }
       },
     };

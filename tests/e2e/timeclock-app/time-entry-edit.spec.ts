@@ -127,10 +127,17 @@ for (const width of [320, 375, 393, 430, 1280]) {
     await expect(dialog).toHaveCSS("opacity", "1");
     await dialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
     const dialogBox = await dialog.boundingBox();
+    // ProTech OS (D-51): Clock In and Clock Out are two rows, each a date and a time side by side.
     const clockIn = await page.getByTestId("input-edit-clock-in-date").boundingBox();
+    const clockInTime = await page.getByTestId("input-edit-clock-in-time").boundingBox();
     const clockOut = await page.getByTestId("input-edit-clock-out-date").boundingBox();
-    expect(Math.abs(clockIn!.y - clockOut!.y)).toBeLessThanOrEqual(1);
-    expect(clockOut!.x).toBeGreaterThanOrEqual(clockIn!.x + clockIn!.width);
+    const clockOutTime = await page.getByTestId("input-edit-clock-out-time").boundingBox();
+    expect(Math.abs(clockIn!.y - clockInTime!.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(clockOut!.y - clockOutTime!.y)).toBeLessThanOrEqual(1);
+    expect(clockInTime!.x).toBeGreaterThanOrEqual(clockIn!.x + clockIn!.width);
+    expect(clockOutTime!.x).toBeGreaterThanOrEqual(clockOut!.x + clockOut!.width);
+    expect(clockOut!.y).toBeGreaterThanOrEqual(clockIn!.y + clockIn!.height);
+    expect(Math.abs(clockOut!.x - clockIn!.x)).toBeLessThanOrEqual(1);
     expect(dialogBox!.x).toBeGreaterThanOrEqual(-1);
     expect(dialogBox!.x + dialogBox!.width).toBeLessThanOrEqual(width + 1);
     for (const id of ["input-edit-clock-in-date", "input-edit-clock-in-time", "input-edit-clock-out-date", "input-edit-clock-out-time", "select-edit-location", "input-edit-break-minutes", "input-edit-notes", "button-edit-save", "button-edit-delete"]) {
