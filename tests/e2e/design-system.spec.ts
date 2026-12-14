@@ -502,6 +502,8 @@ test.describe('screenshots for Ben', () => {
       if (!(await page.locator('[data-testid^="photo-tile-"]').count())) {
         await page.getByTestId('tab-content-photos').getByTestId('input-photo-camera').setInputFiles({ name: 'IMG_0100.jpg', mimeType: 'image/jpeg', buffer: photo });
         await expect(page.locator('[data-testid^="photo-tile-"]').first()).toBeVisible({ timeout: 30_000 });
+        await expect(page.getByTestId('upload-dock')).toHaveCount(0, { timeout: 30_000 });
+        await expect(page.getByText(/photos? uploading/)).toHaveCount(0, { timeout: 30_000 });
       }
       await page.locator('[data-testid^="photo-tile-"]').first().click();
       await expect(page.getByTestId('photo-viewer')).toBeVisible();

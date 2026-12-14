@@ -67,7 +67,6 @@ const SheetContent = React.forwardRef<
     {showOverlay && <SheetOverlay />}
     <SheetPrimitive.Content
       ref={ref}
-      data-covers-bar=""
       className={cn(sheetVariants({ side }), useOverlayLayers().dialog, className)}
       {...props}
     >

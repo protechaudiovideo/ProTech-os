@@ -103,7 +103,11 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
       const dx = track.x - t.clientX;
       const dy = Math.abs(t.clientY - track.y);
       if (track.phase === 'pending') {
-        if (Math.max(Math.abs(dx), dy) < SLOP) return;
+        if (Math.max(Math.abs(dx), dy) < SLOP) {
+          // Already heading left: keep the page from starting a scroll (iOS ignores a cancel once it has).
+          if (dx > 0 && dx >= dy) e.preventDefault();
+          return;
+        }
         // Up, down or to the right: not ours (the page scrolls as usual).
         if (dx <= 0 || dy > dx) { track = null; return; }
         track.phase = 'drag';
@@ -242,6 +246,10 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
           width: 'min(360px, 88vw)',
           transform: `translateX(${(1 - amount) * 100}%)`,
           transition: still ? 'none' : `transform ${ease}`,
+          // The list scrolls up and down; sideways is the swipe that closes the panel.
+          touchAction: 'pan-y',
+          // Focus moves to the panel itself when it opens; that needs no ring.
+          outline: 'none',
           paddingTop: 'env(safe-area-inset-top)',
           paddingRight: 'env(safe-area-inset-right)',
         }}
