@@ -759,6 +759,7 @@ export default function Manuals() {
               : "bg-primary text-primary-foreground hover:bg-primary/90"
           }`}
           onClick={() => isEditMode ? exitEditMode() : setIsEditMode(true)}
+          data-floating-action=""
           data-testid="button-toggle-edit-mode"
         >
           {isEditMode ? <Check className="h-5 w-5" /> : <Pencil className="h-5 w-5" />}

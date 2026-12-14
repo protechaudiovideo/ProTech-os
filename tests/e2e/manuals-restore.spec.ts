@@ -36,7 +36,7 @@ test('an admin restores missing manual PDFs from a zip; a second run finds them 
   }, tag);
   const files = {
     amp: `1700000000000-aaa111-amp-${run}.pdf`,
-    cam: `1700000000001-bbb222-cam-${run}.pdf`,
+    cam: `1700000000001-bbb222-cam-${'MultiRoomSpeaker'.repeat(6)}-${run}.pdf`,
     sw: `1700000000002-ccc333-sw-${run}.pdf`,
     gone: `1700000000003-ddd444-gone-${run}.pdf`,
   };
@@ -76,9 +76,33 @@ test('an admin restores missing manual PDFs from a zip; a second run finds them 
   await expect(dialog).toBeVisible();
   await page.getByTestId('input-restore-zip').setInputFiles({ name: 'Product_Manuals.zip', mimeType: 'application/zip', buffer: zip });
   await expect(page.getByTestId('text-restore-plan')).toContainText('3 PDFs to restore');
-  await page.getByTestId('button-restore-start').click();
+  // Hold the first requests so even tiny test files exercise the concurrent progress state.
+  let resume!: () => void;
+  const held = new Promise<void>((resolve) => { resume = resolve; });
+  const restoreUrl = '**/api/projects/manuals/*/restore';
+  await page.route(restoreUrl, async (route) => { await held; await route.continue(); });
+  try {
+    await page.getByTestId('button-restore-start').click();
+    const filenames = page.getByTestId('restore-filenames');
+    await expect(filenames).toContainText(files.cam);
+    await expect(page.getByTestId('button-toggle-edit-mode')).toBeHidden();
+    for (const expanded of [false, true]) {
+      if (expanded) await filenames.locator('summary').click();
+      if (expanded) await expect(filenames.getByText(files.cam, { exact: true }).last()).toBeVisible();
+      const bounds = (await dialog.boundingBox())!;
+      for (const el of [page.getByTestId('restore-progress'), dialog.getByRole('progressbar'), page.getByTestId('button-restore-stop')]) {
+        const box = (await el.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(bounds.x);
+        expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+        expect(await el.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+      }
+    }
+  } finally {
+    resume();
+  }
   const summary = page.getByTestId('restore-summary');
   await expect(summary).toBeVisible({ timeout: 30_000 });
+  await page.unroute(restoreUrl);
   await expect(page.getByTestId('text-restore-restored')).toHaveText(/3 files restored/);
   await expect(page.getByTestId('text-restore-present')).toHaveText('1 file already there');
   await expect(page.getByTestId('text-restore-unmatched')).toHaveText('1 PDF in the zip with no matching manual');

@@ -259,6 +259,11 @@
 
 .intake .modal-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / .5); display: flex; align-items: center; justify-content: center; z-index: 200; }
 .intake .modal {
+  min-width: 0;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
   background: hsl(var(--background));
   border: 1px solid var(--hairline);
   border-radius: var(--radius);

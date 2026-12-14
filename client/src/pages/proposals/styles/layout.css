@@ -219,6 +219,7 @@
   min-width: 0;
 }
 .fl-root .palette-results {
+  overflow-wrap: anywhere;
   overflow-y: auto;
   padding: 6px;
 }

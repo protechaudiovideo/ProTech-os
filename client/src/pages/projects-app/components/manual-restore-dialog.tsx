@@ -201,12 +201,16 @@ export function ManualRestoreDialog({ open, onOpenChange, onAddAsNew }: {
     if (!next) reset();
   };
 
+  const elapsed = (Date.now() - progress.startedAt) / 1000;
   const restoreBytes = "plan" in step ? step.plan.restore.reduce((sum, r) => sum + r.entry.size, 0) : 0;
+  const minutesLeft = elapsed >= 5 && progress.bytes > 0
+    ? Math.round(((restoreBytes - progress.bytes) / (progress.bytes / elapsed)) / 60)
+    : null;
   const manualName = (id: string) => ("manuals" in step ? step.manuals.get(id)?.name : undefined) ?? "Untitled manual";
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent className="sm:max-w-lg" data-testid="dialog-restore-manuals">
+      <DialogContent className={running ? "sm:max-w-lg [&>button:last-child]:hidden" : "sm:max-w-lg"} data-testid="dialog-restore-manuals">
         <DialogHeader>
           <DialogTitle>Restore files from a zip</DialogTitle>
           <DialogDescription>
@@ -252,21 +256,26 @@ export function ManualRestoreDialog({ open, onOpenChange, onAddAsNew }: {
         )}
 
         {step.kind === "running" && (
-          <div className="space-y-2" data-testid="restore-progress">
-            <div className="flex items-center justify-between text-sm tabular-nums">
+          <div className="min-w-0 space-y-2" data-testid="restore-progress">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm tabular-nums">
               <span>{progress.files} of {step.plan.restore.length} files</span>
               <span className="text-ink-muted">{mb(progress.bytes)} of {mb(restoreBytes)} MB</span>
             </div>
             <Progress value={restoreBytes ? (progress.bytes / restoreBytes) * 100 : 0} className="h-2" />
-            <p className="truncate text-xs text-ink-muted">
-              {progress.current.length ? `Sending ${progress.current.join(", ")}` : "Finishing…"}
-              {(() => {
-                const elapsed = (Date.now() - progress.startedAt) / 1000;
-                if (elapsed < 5 || progress.bytes <= 0) return null;
-                const left = Math.round(((restoreBytes - progress.bytes) / (progress.bytes / elapsed)) / 60);
-                return left >= 1 ? ` · about ${plural(left, "minute")} left` : " · under a minute left";
-              })()}
-            </p>
+            {minutesLeft !== null && (
+              <p className="text-xs text-ink-muted">{minutesLeft >= 1 ? `About ${plural(minutesLeft, "minute")} left` : "Under a minute left"}</p>
+            )}
+            {progress.current.length ? (
+              <details className="group text-sm" data-testid="restore-filenames">
+                <summary className="cursor-pointer py-2">
+                  Sending {plural(progress.current.length, "file")}
+                  <span className="mt-1 block truncate text-xs text-ink-muted group-open:hidden">{progress.current.join(", ")}</span>
+                </summary>
+                <ul className="max-h-36 space-y-1 overflow-y-auto text-xs text-ink-muted [overflow-wrap:anywhere]">
+                  {progress.current.map((name, i) => <li key={i}>{name}</li>)}
+                </ul>
+              </details>
+            ) : <p className="text-xs text-ink-muted">Finishing…</p>}
           </div>
         )}
 
@@ -301,7 +310,7 @@ export function ManualRestoreDialog({ open, onOpenChange, onAddAsNew }: {
                   {step.plan.unmatched.map((e) => <li key={e.path} className="break-all">{zipBaseName(e.path)} ({mb(e.size)} MB)</li>)}
                 </ul>
                 {onAddAsNew && (
-                  <Button variant="outline" size="sm" className="mt-2" onClick={addAsNew} disabled={adding} data-testid="button-restore-add-unmatched">
+                  <Button variant="outline" size="sm" className="mt-2 h-auto max-w-full whitespace-normal" onClick={addAsNew} disabled={adding} data-testid="button-restore-add-unmatched">
                     {adding && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     Add {plural(step.plan.unmatched.length, "PDF")} as new manuals
                   </Button>

@@ -270,7 +270,7 @@ export function Modal({ onClose, children }: { onClose: () => void; children: Re
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div data-covers-bar="" className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog">{children}</div>
     </div>
   );

@@ -82,7 +82,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   let lastGroup = '';
   return createPortal(
     <>
-      <div className="dialog-overlay" onClick={onClose} aria-hidden />
+      <div data-covers-bar="" className="dialog-overlay" onClick={onClose} aria-hidden />
       <div
         className="palette"
         role="dialog"
@@ -141,7 +141,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                   onClick={() => go(it.href)}
                 >
                   {Icon && <Icon size={16} aria-hidden />}
-                  <div className="grow">
+                  <div className="min-w-0 grow">
                     <div className="pi-title truncate">{it.title}</div>
                     {it.subtitle && <div className="pi-sub truncate">{it.subtitle}</div>}
                   </div>

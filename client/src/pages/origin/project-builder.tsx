@@ -367,7 +367,7 @@ function LoadConfigModal({
 
   return (
     <div data-covers-bar="" className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: "rgba(0,0,0,0.7)" }}>
-      <div className="w-full max-w-lg rounded" style={{ ...cardStyle, border: "1px solid hsl(var(--foreground)/0.15)" }}>
+      <div className="w-full min-w-0 max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto [overflow-wrap:anywhere] max-md:mx-4 rounded" style={{ ...cardStyle, border: "1px solid hsl(var(--foreground)/0.15)" }}>
         <div className="flex items-center justify-between" style={cardHeaderStyle}>
           <span className="text-base font-semibold">Load a saved design</span>
           <button onClick={onClose} className="text-[hsl(var(--muted-foreground)/0.85)] hover:text-[hsl(var(--foreground))]"><X className="w-4 h-4" /></button>
@@ -395,7 +395,7 @@ function LoadConfigModal({
                     style={{ background: "hsl(var(--o-inset))", border: "1px solid hsl(var(--foreground)/0.06)" }}
                   >
                     <button
-                      className="flex-1 text-left"
+                      className="min-w-0 flex-1 text-left"
                       onClick={() => onLoad(c)}
                       data-testid={`button-load-config-${c.id}`}
                     >

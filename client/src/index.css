@@ -553,6 +553,9 @@ html { background: hsl(var(--background)); }
      bars), so rather than out-stack every one of them, they step aside until it closes. */
   :root:has([data-covers-bar]) :is([data-shell-bar], [data-floating-bar], [data-testid="fab-outlet"]) { visibility: hidden; opacity: 0; pointer-events: none; }
 }
+/* A standalone action should never sit in front of an open modal, even on desktop. */
+:root:has([data-covers-bar]) [data-floating-action] { display: none; }
+
 /* Where a module's floating accessory sits: 8px above the phone bar; without a bar, 36px above the bottom edge. */
 :root { --shell-accessory-bottom: calc(36px + env(safe-area-inset-bottom)); }
 @media (max-width: 767px) { :root[data-tab-bar] { --shell-accessory-bottom: calc(8px + var(--shell-bottom-inset)); } }
