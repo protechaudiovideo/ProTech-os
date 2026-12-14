@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { PageHeader } from "@/components/page-chrome";
 import { AdminPtoSettings } from "@/pages/timeclock-app/components/admin-pto-settings";
 import { SubcontractorDialog } from "@/pages/timeclock-app/components/subcontractor-dialog";
 import { isSubcontractor, workerName, type WorkerIdentity } from "@/pages/timeclock-app/lib/workers";
@@ -448,10 +447,14 @@ export default function AdminUsers() {
   };
 
   return (
-    <div className="space-y-4 px-4 pt-4 md:space-y-6 md:px-6 md:pt-6">
-      <div className="flex items-end justify-between gap-3 flex-wrap">
-        <PageHeader className="mb-0" title="Users" description="Employees and tracking-only subcontractors" />
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="p-4 md:p-6 space-y-6">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">Users</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Manage employees and tracking-only subcontractors
+          </p>
+        </div>
         <Button variant="outline" className="gap-2" onClick={() => setSubcontractorDialog({ worker: null })} data-testid="button-add-subcontractor"><Plus className="h-4 w-4" />Add Subcontractor</Button>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
@@ -565,7 +568,6 @@ export default function AdminUsers() {
             )}
           </DialogContent>
         </Dialog>
-        </div>
       </div>
 
       <div className="flex items-center gap-3 flex-wrap">

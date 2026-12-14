@@ -1,6 +1,5 @@
 import { Clock, Building2, Laptop, HardHat, Wrench, Car, Users } from "lucide-react";
 import { formatHours } from "@/pages/timeclock-app/lib/utils";
-import { Figure, ListGroup, ListRow } from "@/components/ds";
 import type { TimeEntryWithProject } from "@shared/schema/timeclock";
 import { calculateDuration } from "@/pages/timeclock-app/lib/utils";
 import { computeDriveExclusionsForUser } from "@shared/timeclock/drive-time";
@@ -11,23 +10,19 @@ interface SummaryCardsProps {
   driveTimeAllowance?: number;
 }
 
-export interface WeekSummary {
-  workedMinutes: number;
-  overtimeMinutes: number;
-  excludedDriveMinutes: number;
-  totalDriveMinutes: number;
-  countedDriveMinutes: number;
-  byType: Record<string, number>;
-}
-
-/** The week's hours by the one rule (the paycheck rule, D-11/D-12). */
-export function summarizeWeek(entries: TimeEntryWithProject[], driveTimeAllowance = 45): WeekSummary {
+export function SummaryCards({ entries, driveTimeAllowance = 45 }: SummaryCardsProps) {
   const completedEntries = entries.filter(e => e.clockOutTime);
+
+  const totalMinutes = completedEntries.reduce((acc, entry) => {
+    return acc + Math.max(0, calculateDuration(entry.clockInTime, entry.clockOutTime) - (entry.breakMinutes || 0));
+  }, 0);
+
   const byType = completedEntries.reduce((acc, entry) => {
     const duration = Math.max(0, calculateDuration(entry.clockInTime, entry.clockOutTime) - (entry.breakMinutes || 0));
     acc[entry.locationType] = (acc[entry.locationType] || 0) + duration;
     return acc;
   }, {} as Record<string, number>);
+
   const driveExclusions = computeDriveExclusionsForUser(completedEntries, driveTimeAllowance);
   const totalDriveMinutes = byType.drive || 0;
   const excludedDriveMinutes = Array.from(driveExclusions.values()).reduce((a, b) => a + b, 0);
@@ -35,50 +30,89 @@ export function summarizeWeek(entries: TimeEntryWithProject[], driveTimeAllowanc
   // ProTech OS (Ben, D-11/D-12): work hours and overtime by the one rule (the paycheck rule): per entry, rounded
   // minutes after breaks, less the drive-time exclusion; over 40 hours in the Sunday–Saturday week is overtime.
   const breakdown = Array.from(computeOvertimeBreakdown(completedEntries, () => driveTimeAllowance).values());
-  return {
-    workedMinutes: breakdown.reduce((sum, b) => sum + b.workedMinutes, 0),
-    overtimeMinutes: breakdown.reduce((sum, b) => sum + b.overtimeMinutes, 0),
-    excludedDriveMinutes, totalDriveMinutes, countedDriveMinutes, byType,
-  };
-}
-
-/**
- * The week's hours by location (D-45 redesign): list rows with the hours as figures. The headline numbers (work
- * hours, overtime, drive time) are in the page header; work hours stay first here with how they were counted.
- */
-export function SummaryCards({ entries, driveTimeAllowance = 45 }: SummaryCardsProps) {
-  const w = summarizeWeek(entries, driveTimeAllowance);
+  const adjustedTotal = breakdown.reduce((sum, b) => sum + b.workedMinutes, 0);
+  const overtimeMinutes = breakdown.reduce((sum, b) => sum + b.overtimeMinutes, 0);
+  void totalMinutes;
   const workSubtitle = [
-    w.excludedDriveMinutes > 0 ? `${formatHours(w.excludedDriveMinutes)} drive excluded` : null,
-    w.overtimeMinutes > 0 ? `${formatHours(w.overtimeMinutes)} overtime` : null,
-  ].filter(Boolean).join(" · ") || "Sunday to Saturday, after breaks";
+    excludedDriveMinutes > 0 ? `${formatHours(excludedDriveMinutes)} drive excluded` : null,
+    overtimeMinutes > 0 ? `${formatHours(overtimeMinutes)} overtime` : null,
+  ].filter(Boolean).join(" · ") || undefined;
 
-  const rows: Array<{ label: string; minutes: number; icon: typeof Clock; meta?: string; tone?: "info" }> = [
-    { label: "Work Hours", minutes: w.workedMinutes, icon: Clock, meta: workSubtitle, tone: "info" },
-    { label: "Warehouse", minutes: w.byType.warehouse || 0, icon: Building2 },
-    { label: "Remote", minutes: w.byType.remote || 0, icon: Laptop },
-    { label: "On-Site", minutes: w.byType["on-site"] || 0, icon: HardHat },
-    { label: "Service Call", minutes: w.byType["service-call"] || 0, icon: Wrench },
-    { label: "Consultation", minutes: w.byType["consultation"] || 0, icon: Users },
+  const stats = [
     {
-      label: "Drive Time", minutes: w.totalDriveMinutes, icon: Car,
-      meta: w.countedDriveMinutes > 0 ? `${formatHours(w.countedDriveMinutes)} counts toward hours` : w.totalDriveMinutes > 0 ? "Excluded from work hours" : undefined,
+      label: "Work Hours",
+      value: formatHours(adjustedTotal),
+      subtitle: workSubtitle,
+      icon: Clock,
+      className: "text-primary"
+    },
+    {
+      label: "Warehouse",
+      value: formatHours(byType.warehouse || 0),
+      icon: Building2,
+      className: "text-muted-foreground"
+    },
+    {
+      label: "Remote",
+      value: formatHours(byType.remote || 0),
+      icon: Laptop,
+      className: "text-chart-2"
+    },
+    {
+      label: "On-Site",
+      value: formatHours(byType["on-site"] || 0),
+      icon: HardHat,
+      className: "text-chart-4"
+    },
+    {
+      label: "Service Call",
+      value: formatHours(byType["service-call"] || 0),
+      icon: Wrench,
+      className: "text-chart-5"
+    },
+    {
+      label: "Consultation",
+      value: formatHours(byType["consultation"] || 0),
+      icon: Users,
+      className: "text-chart-1"
+    },
+    {
+      label: "Drive Time",
+      value: formatHours(totalDriveMinutes),
+      subtitle: countedDriveMinutes > 0 ? `${formatHours(countedDriveMinutes)} counts toward hours` : totalDriveMinutes > 0 ? "excluded from work hours" : undefined,
+      icon: Car,
+      className: "text-chart-3"
     },
   ];
 
   return (
-    <ListGroup title="This week by location" testId="summary-week">
-      {rows.map((row) => (
-        <ListRow
-          key={row.label}
-          testId={`stat-${row.label.toLowerCase().replace(/\s/g, '-')}`}
-          icon={row.icon}
-          tone={row.tone ?? "neutral"}
-          title={row.label}
-          meta={row.meta}
-          end={<Figure muted={row.minutes === 0}>{formatHours(row.minutes)}</Figure>}
-        />
-      ))}
-    </ListGroup>
+    <div className="grid grid-cols-2 gap-4">
+      {stats.map((stat, index) => {
+        const Icon = stat.icon;
+        const isTotal = index === 0;
+        return (
+          <div
+            key={stat.label}
+            className={`${isTotal ? 'col-span-2 bg-muted/50 rounded-lg p-4' : 'p-2'}`}
+            data-testid={`stat-${stat.label.toLowerCase().replace(/\s/g, '-')}`}
+          >
+            <div className="flex items-center gap-2 mb-1">
+              <Icon className={`h-4 w-4 ${stat.className}`} />
+              <span className="text-xs font-medium text-muted-foreground">
+                {stat.label}
+              </span>
+            </div>
+            <div className={`font-bold tabular-nums ${isTotal ? 'text-3xl' : 'text-xl'}`}>
+              {stat.value}
+            </div>
+            {stat.subtitle && (
+              <div className="text-xs text-muted-foreground mt-0.5">
+                {stat.subtitle}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }

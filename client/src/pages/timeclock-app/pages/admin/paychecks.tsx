@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { StatusBadge } from "@/components/ds";
-import { PageHeader } from "@/components/page-chrome";
 import { isSubcontractor } from "@/pages/timeclock-app/lib/workers";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest, timeclockFetch } from "@/pages/timeclock-app/lib/queryClient";
@@ -64,11 +62,19 @@ function formatMinutesToDecimal(minutes: number): string {
 function WiseStatusBadge({ status }: { status: string | null }) {
   if (!status) return null;
   const lower = status.toLowerCase();
-  if (lower === "dispatch_pending") return <StatusBadge tone="warn">Pending review</StatusBadge>;
-  if (lower === "outgoing_payment_sent" || lower === "funds_converted" || lower === "completed") return <StatusBadge tone="ok">Sent</StatusBadge>;
-  if (lower === "processing" || lower === "incoming_payment_waiting" || lower === "funds_refunded") return <StatusBadge tone="info">Processing</StatusBadge>;
-  if (lower === "cancelled" || lower === "bounced_back") return <StatusBadge tone="danger">Failed</StatusBadge>;
-  return <StatusBadge tone="neutral">{status}</StatusBadge>;
+  if (lower === "dispatch_pending") {
+    return <Badge variant="secondary" className="text-[10px]"><AlertCircle className="h-3 w-3 mr-1" />Pending review</Badge>;
+  }
+  if (lower === "outgoing_payment_sent" || lower === "funds_converted" || lower === "completed") {
+    return <Badge variant="default" className="bg-green-600 text-white text-[10px]"><CheckCircle className="h-3 w-3 mr-1" />Sent</Badge>;
+  }
+  if (lower === "processing" || lower === "incoming_payment_waiting" || lower === "funds_refunded") {
+    return <Badge variant="secondary" className="text-[10px]"><Loader2 className="h-3 w-3 mr-1 animate-spin" />Processing</Badge>;
+  }
+  if (lower === "cancelled" || lower === "bounced_back") {
+    return <Badge variant="destructive" className="text-[10px]"><AlertCircle className="h-3 w-3 mr-1" />Failed</Badge>;
+  }
+  return <Badge variant="secondary" className="text-[10px]"><ArrowUpRight className="h-3 w-3 mr-1" />{status}</Badge>;
 }
 
 function AddRecipientDialog({ technicians: employees, onCreated }: { technicians: User[]; onCreated: () => void }) {
@@ -1204,11 +1210,14 @@ export default function AdminPaychecks() {
           </div>
         </DialogContent>
       </Dialog>
-      <PageHeader
-        className="mb-0"
-        title="Paychecks"
-        description="Create paychecks from each employee's tracked hours"
-        actions={<div className="flex items-center gap-2 flex-wrap">
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">Paychecks</h1>
+          <p className="text-muted-foreground text-xs md:text-sm mt-0.5">
+            Create paychecks for employees based on their tracked hours
+          </p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
           {wiseStatus?.configured && (
             <Badge variant="secondary" className="text-[10px]">
               <CheckCircle className="h-3 w-3 mr-1" />
@@ -1221,8 +1230,8 @@ export default function AdminPaychecks() {
               queryClient.invalidateQueries({ queryKey: ["/api/admin/wise/recipients"] });
             }}
           />
-        </div>}
-      />
+        </div>
+      </div>
 
       {wiseRecipients.length > 0 && (
         <Card>

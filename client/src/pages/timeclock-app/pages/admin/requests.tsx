@@ -1,7 +1,7 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { PageHeader } from "@/components/page-chrome";
 import { Check, X, Clock, MapPin, User, Building2, Laptop, HardHat, Wrench, Users, Car, Loader2, LogOut, LogIn, ArrowLeft } from "lucide-react";
 import { Link } from "wouter";
+import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -210,22 +210,19 @@ export default function AdminRequests() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-4 px-4 pt-4 md:space-y-6 md:px-6 md:pt-6">
+    <div className="container max-w-4xl mx-auto p-6 space-y-6">
       <div className="flex items-start gap-4">
         <Link href="/">
           <Button variant="ghost" size="icon" data-testid="button-back-home">
             <ArrowLeft className="h-5 w-5" />
           </Button>
         </Link>
-        <PageHeader
-          className="mb-0 min-w-0"
-          title="Time requests"
-          description="Approve or reject clock-in and clock-out changes"
-          stats={[
-            { label: "Clock-in", value: clockInRequests.length, tone: clockInRequests.length > 0 ? "warn" : undefined },
-            { label: "Clock-out", value: clockOutRequests.length, tone: clockOutRequests.length > 0 ? "warn" : undefined },
-          ]}
-        />
+        <div>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">Time Requests</h1>
+          <p className="text-muted-foreground mt-1">
+            Review and approve clock-in and clock-out requests from technicians
+          </p>
+        </div>
       </div>
 
       <Tabs defaultValue="clock-in" className="w-full">
@@ -502,6 +499,7 @@ export default function AdminRequests() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <FloatingNav activeTab="clock-in" isAdmin={true} />
     </div>
   );
 }

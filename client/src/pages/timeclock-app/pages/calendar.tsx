@@ -1,6 +1,6 @@
 import { CalendarWeekView } from "@/pages/timeclock-app/components/calendar-week-view";
-import { PageHeader } from "@/components/page-chrome";
 import { WeekNavigation } from "@/pages/timeclock-app/components/week-navigation";
+import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
 import { getWeekStart } from "@/pages/timeclock-app/lib/utils";
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -69,9 +69,14 @@ export default function Calendar({ user }: CalendarProps) {
   };
 
   return (
-    <div className="space-y-4 px-4 pt-4 md:px-6 md:pt-6">
-      <PageHeader className="mb-0" title="Calendar" description="Your schedule and appointments" />
+    <div className="p-4 md:p-6 space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">Calendar</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            View your schedule and appointments
+          </p>
+        </div>
         <WeekNavigation
           currentDate={currentWeekStart}
           onPreviousWeek={handlePreviousWeek}
@@ -121,6 +126,7 @@ export default function Calendar({ user }: CalendarProps) {
         </Card>
       )}
 
+      <FloatingNav activeTab="calendar" isAdmin={user.role === "admin"} canViewReports={user.role === "project_manager"} />
       
       <div className="h-20" />
     </div>

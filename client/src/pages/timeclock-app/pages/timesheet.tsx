@@ -1,15 +1,13 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/pages/timeclock-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { SummaryCards, summarizeWeek } from "@/pages/timeclock-app/components/summary-cards";
+import { SummaryCards } from "@/pages/timeclock-app/components/summary-cards";
 import { TimesheetTable } from "@/pages/timeclock-app/components/timesheet-table";
 import { ManualEntryDialog } from "@/pages/timeclock-app/components/manual-entry-dialog";
 import { WeekNavigation } from "@/pages/timeclock-app/components/week-navigation";
+import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getWeekStart, formatHours } from "@/pages/timeclock-app/lib/utils";
-import { PageHeader } from "@/components/page-chrome";
-import { useFab } from "@/components/ds";
-import { Plus } from "lucide-react";
+import { getWeekStart } from "@/pages/timeclock-app/lib/utils";
 import type { TimeEntryWithProject, Project, ManualEntryInput, User } from "@shared/schema/timeclock";
 import { useState } from "react";
 
@@ -60,55 +58,48 @@ export default function Timesheet({ user }: TimesheetProps) {
     setCurrentWeekStart(getWeekStart(date));
   };
 
-  const summary = summarizeWeek(entries, user.driveTimeAllowance ?? 45);
-  const isAdmin = user.role === "admin";
-  const [manualOpen, setManualOpen] = useState(false);
-  // The "new" action (admins add an entry for anyone): the + button on phones, the header button on desktop.
-  useFab(isAdmin ? { label: "Add entry", icon: Plus, onClick: () => setManualOpen(true), testId: "button-fab-manual-entry" } : null);
-
-  // D-45 redesign: the page title with the week's headline numbers, the week switcher, the week by day (rows with
-  // the hours as figures), then the week by location.
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-4 px-4 pt-4 md:px-6 md:pt-6">
-      <PageHeader
-        className="mb-0"
-        title="Timesheet"
-        description="Your hours, Sunday to Saturday, after breaks"
-        stats={[
-          { label: "Work hours", value: isLoading ? "–" : formatHours(summary.workedMinutes), testId: "headline-work-hours" },
-          { label: "Overtime", value: isLoading ? "–" : formatHours(summary.overtimeMinutes), tone: summary.overtimeMinutes > 0 ? "warn" : undefined, testId: "headline-overtime" },
-          { label: "Drive time", value: isLoading ? "–" : formatHours(summary.totalDriveMinutes), testId: "headline-drive-time" },
-        ]}
-        primaryAction={isAdmin ? { label: "Add entry", icon: Plus, onClick: () => setManualOpen(true), testId: "button-manual-entry" } : undefined}
-      />
-      <WeekNavigation
-        currentDate={currentWeekStart}
-        onPreviousWeek={handlePreviousWeek}
-        onNextWeek={handleNextWeek}
-        onToday={handleToday}
-        onDateSelect={handleDateSelect}
-      />
+    <div className="p-4 md:p-6 space-y-6">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="font-heading text-2xl font-semibold tracking-tight">Timesheet</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            View and manage your time entries
+          </p>
+        </div>
+        <div className="flex items-center gap-3 flex-wrap">
+          <WeekNavigation
+            currentDate={currentWeekStart}
+            onPreviousWeek={handlePreviousWeek}
+            onNextWeek={handleNextWeek}
+            onToday={handleToday}
+            onDateSelect={handleDateSelect}
+          />
+          {user.role === "admin" && (
+            <ManualEntryDialog 
+              projects={projects} 
+              onSubmit={(data) => manualEntryMutation.mutate(data)}
+              isLoading={manualEntryMutation.isPending}
+            />
+          )}
+        </div>
+      </div>
 
       {isLoading ? (
-        <Skeleton className="h-96 rounded-xl" />
+        <Skeleton className="h-32" />
+      ) : (
+        <SummaryCards entries={entries} driveTimeAllowance={user.driveTimeAllowance ?? 45} />
+      )}
+
+      {isLoading ? (
+        <Skeleton className="h-96" />
       ) : (
         <TimesheetTable entries={entries} weekStart={currentWeekStart} />
       )}
 
-      {isLoading ? (
-        <Skeleton className="h-32 rounded-xl" />
-      ) : (
-        <SummaryCards entries={entries} driveTimeAllowance={user.driveTimeAllowance ?? 45} />
-      )}
-      {isAdmin && (
-        <ManualEntryDialog
-          projects={projects}
-          onSubmit={(data) => manualEntryMutation.mutate(data)}
-          isLoading={manualEntryMutation.isPending}
-          open={manualOpen}
-          onOpenChange={setManualOpen}
-        />
-      )}
+      <FloatingNav activeTab="timesheets" isAdmin={user.role === "admin"} canViewReports={user.role === "project_manager"} />
+      
+      <div className="h-28" />
     </div>
   );
 }

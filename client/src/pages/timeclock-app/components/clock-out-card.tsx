@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -9,7 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LogOut, LogIn, Play, Coffee, Clock, CalendarPlus } from "lucide-react";
+import { LogOut, LogIn, Pause, Play, Coffee, Clock, CalendarPlus } from "lucide-react";
 import { useState, useEffect, lazy, Suspense } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/timeclock-app/lib/queryClient";
@@ -105,48 +106,61 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
   const isBreakPending = startBreakMutation.isPending || endBreakMutation.isPending;
   const busy = !!isLoading || isBreakPending || switchMutation.isPending;
 
-  // D-45 redesign: the shift's state is the page title above (ClockStatusBanner); here the one primary action,
-  // Clock out, comes first with its note, then the break, then switching to another activity and the rest.
   return (
-    <section className="w-full min-w-0 space-y-4" data-testid="card-clock-out">
-      <div className="space-y-2">
-        <Label className="flex min-h-11 w-fit cursor-pointer items-center gap-2.5 px-1 text-[15px] font-medium text-ink">
-          <Checkbox
-            checked={showNotes}
-            disabled={busy}
-            onCheckedChange={checked => {
-              setShowNotes(checked === true);
-              if (checked !== true) setNotes("");
-            }}
-            data-testid="checkbox-clock-out-notes"
-          />
-          Add a note
-        </Label>
-        {showNotes && <>
+    <Card className="border-2 border-destructive/20" data-testid="card-clock-out">
+      <CardHeader className="p-4 pb-2">
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <Clock className="h-5 w-5" />
+          Current Shift
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 p-4 pt-0">
+        <SwitchActivity
+          key={activeShift.id}
+          activeShift={activeShift}
+          projects={projects}
+          userRole={userRole}
+          disabled={busy}
+          switching={switchMutation.isPending}
+          onSwitch={data => switchMutation.mutate(data)}
+        />
+        {onOpenLeave && (
+          <Button type="button" variant="outline" size="sm" className="min-h-11 gap-2 border-sky-300 bg-sky-100 text-sky-900 hover:bg-sky-200 hover:border-sky-400 dark:border-sky-500 dark:bg-sky-900 dark:text-sky-100 dark:hover:bg-sky-800" onClick={onOpenLeave} data-testid="button-location-leave">
+            <CalendarPlus className="h-4 w-4" />
+            PTO / Sick
+          </Button>
+        )}
+        <div className="space-y-2">
+          <Label className="flex min-h-11 w-fit cursor-pointer items-center gap-2 text-sm">
+            <Checkbox
+              checked={showNotes}
+              disabled={busy}
+              onCheckedChange={checked => {
+                setShowNotes(checked === true);
+                if (checked !== true) setNotes("");
+              }}
+              data-testid="checkbox-clock-out-notes"
+            />
+            Add a note
+          </Label>
+          {showNotes && <>
+          <p className="text-xs text-muted-foreground">Saved with this activity when you switch or clock out.</p>
           <Textarea
             id="clock-out-notes"
             aria-label="Notes for this activity"
             placeholder="Add any notes about this shift..."
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            className="h-20 resize-none"
+            className="resize-none h-20"
             data-testid="input-clock-out-notes"
             disabled={busy}
           />
-          <p className="px-1 text-small text-ink-muted">Saved with this activity when you switch or clock out.</p>
-        </>}
+          </>}
+        </div>
+        
         <Button
-          size="lg"
-          className="min-h-12 w-full text-[17px]"
-          onClick={() => onClockOut(notes || undefined)}
-          disabled={busy}
-          data-testid="button-clock-out"
-        >
-          {isLoading ? "Clocking out..." : "Clock out"}
-        </Button>
-        <Button
-          variant={isOnBreak ? "secondary" : "outline"}
-          className="min-h-11 w-full gap-2"
+          variant={isOnBreak ? "default" : "outline"}
+          className="w-full h-10 gap-2"
           onClick={handleBreakToggle}
           disabled={busy}
           data-testid="button-break-toggle"
@@ -154,76 +168,65 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
           {isOnBreak ? (
             <>
               <Play className="h-4 w-4" />
-              {isBreakPending ? "Resuming..." : "Resume work"}
+              {isBreakPending ? "Resuming..." : "Resume Work"}
             </>
           ) : (
             <>
               <Coffee className="h-4 w-4" />
-              {isBreakPending ? "Starting break..." : "Take a break"}
+              {isBreakPending ? "Starting Break..." : "Take a Break"}
             </>
           )}
         </Button>
-      </div>
+        
+        <Button
+          variant="destructive"
+          className="w-full h-10"
+          onClick={() => onClockOut(notes || undefined)}
+          disabled={busy}
+          data-testid="button-clock-out"
+        >
+          {isLoading ? "Clocking Out..." : "Clock Out"}
+        </Button>
 
-      <SwitchActivity
-        key={activeShift.id}
-        activeShift={activeShift}
-        projects={projects}
-        userRole={userRole}
-        disabled={busy}
-        switching={switchMutation.isPending}
-        onSwitch={data => switchMutation.mutate(data)}
-      />
-
-      <div className="flex flex-wrap items-center gap-x-4">
-        {onOpenLeave && (
-          <button
-            type="button"
-            onClick={onOpenLeave}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-[15px] font-medium text-brand focus-visible:outline-2 focus-visible:outline-brand"
-            data-testid="button-location-leave"
-          >
-            <CalendarPlus className="h-4 w-4" />
-            PTO / Sick
-          </button>
-        )}
+        <div className="flex items-center justify-center gap-2">
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-[15px] font-medium text-brand focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
+            <Button
+              variant="ghost"
+              className="w-full h-9 text-muted-foreground text-xs gap-1.5"
               data-testid="button-time-change-menu"
               disabled={busy}
             >
-              <Clock className="h-4 w-4" />
-              Time change
-            </button>
+              <Clock className="h-3.5 w-3.5" />
+              Time Change
+            </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="z-[200]">
+          <DropdownMenuContent align="center" className="z-[200]">
             <DropdownMenuItem
               onSelect={() => setLateClockInDialogOpen(true)}
               data-testid="menu-item-adjust-clock-in"
             >
               <LogIn className="h-4 w-4 mr-2" />
-              Adjust clock-in
+              Adjust Clock-In
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => setClockOutRequestDialogOpen(true)}
               data-testid="menu-item-adjust-clock-out"
             >
               <LogOut className="h-4 w-4 mr-2" />
-              Adjust clock-out
+              Adjust Clock-Out
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => setRecordDayDialogOpen(true)}
               data-testid="menu-item-record-day"
             >
               <CalendarPlus className="h-4 w-4 mr-2" />
-              Record a day
+              Record a Day
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
+        </div>
+      </CardContent>
 
       <ClockOutRequestDialog
         open={clockOutRequestDialogOpen}
@@ -252,6 +255,6 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
         open={recordDayDialogOpen}
         onOpenChange={setRecordDayDialogOpen}
       />
-    </section>
+    </Card>
   );
 }

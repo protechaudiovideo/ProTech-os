@@ -1,5 +1,4 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { PageHeader } from "@/components/page-chrome";
 import { queryClient, apiRequest, timeclockFetch } from "@/pages/timeclock-app/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -375,8 +374,13 @@ export default function Settings({ user }: SettingsProps) {
   };
 
   return (
-    <div className="space-y-4 px-4 pt-4 md:space-y-6 md:px-6 md:pt-6">
-      <PageHeader className="mb-0" title="Settings" description="Reminders, notifications and integrations" />
+    <div className="p-4 md:p-6 space-y-6">
+      <div>
+        <h1 className="font-heading text-2xl font-semibold tracking-tight">Settings</h1>
+        <p className="text-muted-foreground text-sm mt-1">
+          Manage your account settings and integrations
+        </p>
+      </div>
 
       {user.role === "admin" && (
         <Card>

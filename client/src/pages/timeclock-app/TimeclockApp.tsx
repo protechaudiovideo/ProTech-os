@@ -162,9 +162,8 @@ export default function TimeclockApp() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        {/* The app's dialogs open above its menus (z-[200]) and the shell's tab bar, and lists inside them above the
-            dialogs; on phones they stay in the part of the screen above the keyboard. The module's own floating nav
-            was retired in the D-45 redesign: the shell's bottom tab bar and the module tabs replace it. */}
+        {/* The app's dialogs open above its floating nav (z-[200]), and lists inside them above the dialogs; on
+            phones they stay in the part of the screen above the keyboard. */}
         <OverlayLayersProvider layers={TIMECLOCK_LAYERS}>
           <WouterRouter base={TIMECLOCK_BASE}>
             <div className="timeclock-app -m-4 sm:-m-6" data-testid="page-timeclock">

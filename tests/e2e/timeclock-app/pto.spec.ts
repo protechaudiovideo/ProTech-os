@@ -165,7 +165,7 @@ test(`technician requests ${days} ${leaveType} day without clocking in or editin
   await expect(dialog).toContainText(`${(leaveType === "sick" ? 3.75 : 3.5) - days} days`);
   await expect(page.getByTestId(`pto-request-new-${leaveType}-request`)).toContainText(leaveType === "sick" ? "Sick leave" : "PTO");
   await expect(page.getByTestId(`pto-request-new-${leaveType}-request`)).toContainText(`${days} days`);
-  await expect(page.getByTestId(`pto-request-new-${leaveType}-request`)).toContainText("Pending");
+  await expect(page.getByTestId(`pto-request-new-${leaveType}-request`)).toContainText("pending");
   await expect(dialog.getByRole("button", { name: /approve|set allowance/i })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByTestId("button-location-warehouse")).toHaveAttribute("aria-pressed", "true");
@@ -346,7 +346,7 @@ test("admin cancels an approved sick record with confirmation and balance refres
   await page.getByTestId("button-confirm-pto-review").click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   expect(writes).toContainEqual({ method: "PATCH", body: { status: "cancelled", reviewNote: "Duplicate calendar entry" } });
-  await expect(page.getByTestId("admin-pto-request-sick-record")).toContainText("Cancelled");
+  await expect(page.getByTestId("admin-pto-request-sick-record")).toContainText("cancelled");
   await expect(page.getByTestId("button-cancel-pto-sick-record")).toHaveCount(0);
 });
 

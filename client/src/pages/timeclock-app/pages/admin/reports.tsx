@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from "react";
-import { PageHeader } from "@/components/page-chrome";
 import { isSubcontractor, workerLabel, type WorkerIdentity } from "@/pages/timeclock-app/lib/workers";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -13,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
 import { ManualEntryDialog } from "@/pages/timeclock-app/components/manual-entry-dialog";
 import { ProjectSelector } from "@/pages/timeclock-app/components/project-selector";
 import { Download, FileBarChart, Users, Building2, Laptop, HardHat, Wrench, Car, Clock, MapPin, ExternalLink, DollarSign, ChevronLeft, ChevronRight, ChevronDown, Calendar as CalendarIcon, Pencil, Plus, X, Trash2 } from "lucide-react";
@@ -660,10 +660,15 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   ];
 
   return (
-    <div ref={reportsPage} tabIndex={-1} className="w-full min-w-0 space-y-4 px-4 pt-4 md:space-y-6 md:px-6 md:pt-6" data-testid="reports-page">
+    <div ref={reportsPage} tabIndex={-1} className="w-full min-w-0 p-4 md:p-6 space-y-4 md:space-y-6" data-testid="reports-page">
       <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <PageHeader className="mb-0" title="Reports" description="Everyone's time for the pay period, ready to export" />
+          <div>
+            <h1 className="font-heading text-2xl font-semibold tracking-tight">Reports</h1>
+            <p className="text-muted-foreground text-xs md:text-sm mt-0.5">
+              View and export time reports
+            </p>
+          </div>
           <div className="flex gap-2 shrink-0">
             {currentUser.role === "admin" && <ManualEntryDialog
               projects={projects}
@@ -1355,7 +1360,9 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
         </DialogContent>
       </Dialog>
 
+      <FloatingNav activeTab="reports" isAdmin={currentUser.role === "admin"} canViewReports={currentUser.role === "project_manager"} />
       
+      <div className="h-28" />
     </div>
   );
 }

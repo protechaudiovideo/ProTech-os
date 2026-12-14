@@ -8,6 +8,7 @@ import { ClockStatusBanner } from "@/pages/timeclock-app/components/clock-status
 import { ClockOutRequestDialog } from "@/pages/timeclock-app/components/clock-out-request-dialog";
 import { ManualEntryDialog } from "@/pages/timeclock-app/components/manual-entry-dialog";
 import { PtoDialog } from "@/pages/timeclock-app/components/pto-card";
+import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,9 +18,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Clock, LogIn, LogOut, CalendarPlus } from "lucide-react";
-import { getWeekStart, formatTime, formatDate, isSameDay, getLocationLabel } from "@/pages/timeclock-app/lib/utils";
+import { getWeekStart } from "@/pages/timeclock-app/lib/utils";
 import type { TimeEntryWithProject, Project, ClockInInput, User, ClockInRequest, ManualEntryInput } from "@shared/schema/timeclock";
 import { useRecordDay } from "@/pages/timeclock-app/hooks/use-record-day";
+import { PageHeader } from "@/components/page-chrome";
 
 const LateClockInDialog = lazy(() =>
   import("@/pages/timeclock-app/components/late-clock-in-dialog").then(m => ({ default: m.LateClockInDialog }))
@@ -96,74 +98,33 @@ export default function Dashboard({ user }: DashboardProps) {
 
   if (activeLoading || projectsLoading) {
     return (
-      <div className="mx-auto w-full max-w-md px-4 pt-4">
-        <Skeleton className="h-[400px] w-full rounded-xl" />
+      <div className="p-6 flex items-center justify-center min-h-[60dvh]">
+        <Skeleton className="h-[400px] w-full max-w-md" />
       </div>
     );
   }
 
-  const timeChangeMenu = (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="min-h-9 gap-1.5" data-testid="button-time-change-menu">
-          <Clock className="h-4 w-4" />
-          Time change
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="z-[200]">
-        <DropdownMenuItem onSelect={() => setLateClockInDialogOpen(true)} data-testid="menu-item-late-clock-in">
-          <LogIn className="h-4 w-4 mr-2" />
-          Adjust clock-in
-        </DropdownMenuItem>
-        {lastCompletedEntry && (
-          <DropdownMenuItem onSelect={() => setClockOutAdjustDialogOpen(true)} data-testid="menu-item-adjust-clock-out">
-            <LogOut className="h-4 w-4 mr-2" />
-            Adjust clock-out
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem onSelect={() => setRecordDayDialogOpen(true)} data-testid="menu-item-record-day">
-          <CalendarPlus className="h-4 w-4 mr-2" />
-          Record a day
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-
-  const lastOut = lastCompletedEntry?.clockOutTime
-    ? [`Last out ${isSameDay(lastCompletedEntry.clockOutTime, new Date()) ? formatTime(lastCompletedEntry.clockOutTime) : `${formatDate(lastCompletedEntry.clockOutTime)} ${formatTime(lastCompletedEntry.clockOutTime)}`}`,
-       lastCompletedEntry.project?.name || getLocationLabel(lastCompletedEntry.locationType)].join(" · ")
-    : null;
-
-  // D-45 redesign: phone first. The state is the page title ("Clocked out", or "Clocked in" with the time worked),
-  // then the choices as large tiles and job rows, then one full-width primary button (Clock in or Clock out).
   return (
-    <div className="mx-auto w-full max-w-md px-4 pt-4 md:pt-8">
-      {activeShift ? (
-        <ClockStatusBanner activeShift={activeShift} />
-      ) : (
-        <div className="mb-4 flex items-start justify-between gap-3" data-testid="hero-clocked-out">
-          <div className="min-w-0">
-            <h1 className="flex items-center gap-2 text-display text-ink" data-testid="text-page-title">
-              <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-ink-muted/50" />
-              Clocked out
-            </h1>
-            <p className="mt-0.5 text-small text-ink-muted" data-testid="text-last-clock-out">
-              {lastOut ?? "Pick where you're working, then clock in."}
-            </p>
-          </div>
-          {timeChangeMenu}
-        </div>
-      )}
+    <div className="p-3 md:p-6 flex flex-col items-center md:justify-center md:min-h-[60dvh]">
+      {/* ProTech OS (D-41): the app's "Welcome back" greeting was removed; the shell shows who is signed in.
+          UI-022: the clock-in card has the shared page title like every other page. */}
+      <PageHeader
+        className="mb-3 w-full max-w-md"
+        title={activeShift ? "On the clock" : "Clock in"}
+        // Clocked in, the title says it all; no subtitle keeps Clock out on the first phone screen.
+        description={activeShift ? undefined : "Pick the job and clock in, or record a day you forgot."}
+      />
+      {activeShift && <ClockStatusBanner activeShift={activeShift} />}
 
-      <div className="space-y-4">
+      <div className="w-full max-w-md space-y-3">
         {pendingRequests.length > 0 && (
-          <div className="flex items-center gap-3 rounded-xl bg-warn-soft px-4 py-3" data-testid="banner-pending-request">
-            <Clock className="h-5 w-5 shrink-0 text-warn" />
+          <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 flex items-center gap-3" data-testid="banner-pending-request">
+            <Clock className="h-5 w-5 text-amber-500 shrink-0" />
             <div className="min-w-0">
-              <p className="text-[15px] font-semibold text-ink">
-                {pendingRequests.length === 1 ? "Time change pending" : `${pendingRequests.length} time changes pending`}
+              <p className="text-sm font-medium">
+                {pendingRequests.length === 1 ? "Time Change Pending" : `${pendingRequests.length} Time Changes Pending`}
               </p>
-              <p className="truncate text-small text-ink-muted">
+              <p className="text-xs text-muted-foreground truncate">
                 {pendingRequests.length === 1
                   ? `Request for ${new Date(pendingRequests[0].requestedClockInTime).toLocaleString("en-US", {
                       weekday: "short",
@@ -179,7 +140,7 @@ export default function Dashboard({ user }: DashboardProps) {
           </div>
         )}
         {activeShift ? (
-          <ClockOutCard
+          <ClockOutCard 
             onClockOut={(notes) => clockOutMutation.mutate(notes)}
             isLoading={clockOutMutation.isPending}
             activeShift={activeShift}
@@ -188,16 +149,62 @@ export default function Dashboard({ user }: DashboardProps) {
             onOpenLeave={() => setLeaveOpen(true)}
           />
         ) : (
-          <ClockInForm
-            projects={projects}
-            userRole={user.role}
-            onOpenLeave={() => setLeaveOpen(true)}
-            onClockIn={(data) => clockInMutation.mutate(data)}
-            isLoading={clockInMutation.isPending}
-          />
+            <ClockInForm 
+              projects={projects}
+              userRole={user.role}
+              onOpenLeave={() => setLeaveOpen(true)}
+              onClockIn={(data) => clockInMutation.mutate(data)}
+              isLoading={clockInMutation.isPending}
+              headerAction={
+                <div className="flex items-center gap-2">
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 text-muted-foreground"
+                      data-testid="button-time-change-menu"
+                    >
+                      <Clock className="h-3.5 w-3.5" />
+                      Time Change
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="z-[200]">
+                    <DropdownMenuItem
+                      onSelect={() => setLateClockInDialogOpen(true)}
+                      data-testid="menu-item-late-clock-in"
+                    >
+                      <LogIn className="h-4 w-4 mr-2" />
+                      Adjust Clock-In
+                    </DropdownMenuItem>
+                    {lastCompletedEntry && (
+                      <DropdownMenuItem
+                        onSelect={() => setClockOutAdjustDialogOpen(true)}
+                        data-testid="menu-item-adjust-clock-out"
+                      >
+                        <LogOut className="h-4 w-4 mr-2" />
+                        Adjust Clock-Out
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      onSelect={() => setRecordDayDialogOpen(true)}
+                      data-testid="menu-item-record-day"
+                    >
+                      <CalendarPlus className="h-4 w-4 mr-2" />
+                      Record a Day
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                </div>
+              }
+            />
         )}
       </div>
       {leaveOpen && <PtoDialog userId={user.id} canRequestLeave={canRequestLeave} open={leaveOpen} onOpenChange={setLeaveOpen} />}
+
+      <FloatingNav activeTab="clock-in" isAdmin={user.role === "admin"} canViewReports={user.role === "project_manager"} />
+      
+      <div className="h-28" />
 
       {lateClockInDialogOpen && (
         <Suspense fallback={null}>

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { ApprovalBadge } from "@/pages/timeclock-app/components/approval-badge";
 import { useQuery } from "@tanstack/react-query";
 import { Calendar } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -109,7 +108,7 @@ export function AdminPtoSettings({ userId }: { userId?: string }) {
                 <div key={request.id} className="rounded-md border p-3 space-y-2" data-testid={`admin-pto-request-${request.id}`}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="text-sm"><p className="font-medium">{workerName(employees.find(e => e.id === request.userId))}</p><p className="text-muted-foreground">{leaveLabel(request.leaveType)} · {ptoDate(request.date)} · {ptoHours(request.minutes)} hrs</p></div>
-                    <ApprovalBadge status={request.status} />
+                    <Badge variant={request.status === "approved" ? "default" : "secondary"} className="capitalize">{request.status}</Badge>
                   </div>
                   {request.sourceEventId && <p className="text-xs text-muted-foreground">Recorded from an approved calendar event</p>}
                   {request.notes && <p className="text-sm break-words">{request.notes}</p>}

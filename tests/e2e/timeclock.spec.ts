@@ -51,16 +51,16 @@ test('a technician clocks in on-site with GPS, takes a break and clocks out', as
   await page.getByTestId(`button-project-${made.body.id}`).click();
   await page.getByTestId('button-clock-in').click();
   await expect(page.getByTestId('banner-clocked-in')).toBeVisible();
-  await expect(page.getByTestId('banner-clocked-in')).toContainText('Clocked in');
+  await expect(page.getByTestId('banner-clocked-in')).toContainText('Clocked In');
   await expect(page.getByTestId('banner-clocked-in')).toContainText(client);
 
   const active = await api(page, 'GET', '/time-entries/active');
   expect(active.body).toMatchObject({ locationType: 'on-site', projectId: made.body.id, latitude: 40.0206, longitude: -75.3157, address: '12 Oak Street, Bryn Mawr, PA 19010' });
 
   await page.getByTestId('button-break-toggle').click();
-  await expect(page.getByTestId('banner-clocked-in')).toContainText('On break');
+  await expect(page.getByTestId('banner-clocked-in')).toContainText('On Break');
   await page.getByTestId('button-break-toggle').click();
-  await expect(page.getByTestId('banner-clocked-in')).toContainText('Clocked in');
+  await expect(page.getByTestId('banner-clocked-in')).toContainText('Clocked In');
   await page.screenshot({ path: info.outputPath('timeclock-shift.png'), fullPage: true });
   await page.getByTestId('button-clock-out').click();
   await expect(page.getByTestId('card-clock-in')).toBeVisible();
