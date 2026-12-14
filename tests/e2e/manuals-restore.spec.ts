@@ -1,0 +1,119 @@
+// Product Manuals: "Restore files from a zip" (D-51 follow-up). Manual rows copied from the old Projects app point at
+// PDFs that were never moved; an admin picks the old app's "Download all manuals" zip and the browser sends each PDF
+// back to the key its row points to.
+import { expect, test, type Page } from '@playwright/test';
+import pg from 'pg';
+import { zipSync, strToU8 } from 'fflate';
+import { PASSWORD } from './users';
+import { E2E_DB } from '../../playwright.config';
+
+async function login(page: Page, email: string) {
+  await page.goto('/login');
+  await page.getByTestId('input-email').fill(email);
+  await page.getByTestId('input-password').fill(PASSWORD);
+  await page.getByTestId('button-sign-in').click();
+  await expect(page.getByTestId('grid-modules')).toBeVisible();
+}
+
+const pdf = (label: string) => strToU8(`%PDF-1.4\n% ${label}\n${'x'.repeat(2000)}\n%%EOF\n`);
+
+test('an admin restores missing manual PDFs from a zip; a second run finds them all there', async ({ page }, info) => {
+  const run = `${info.project.name}-${Date.now()}`;
+  const tag = `Zip ${run}`;
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await login(page, 'pm@e2e.test');
+  await page.goto('/jobs/manuals');
+  await expect(page.getByTestId('text-page-title')).toBeVisible();
+
+  // One manual already stored (through the app's upload) and three as the data move copies them: rows only.
+  const stored = await page.evaluate(async (tag) => {
+    const form = new FormData();
+    form.append('file', new File(['%PDF-1.4\n% stored\n'], 'stored.pdf', { type: 'application/pdf' }));
+    form.append('name', `${tag} WattBox 800`);
+    const r = await fetch('/api/projects/manuals/upload', { method: 'POST', body: form });
+    return r.json() as Promise<{ id: string }>;
+  }, tag);
+  const files = {
+    amp: `1700000000000-aaa111-amp-${run}.pdf`,
+    cam: `1700000000001-bbb222-cam-${run}.pdf`,
+    sw: `1700000000002-ccc333-sw-${run}.pdf`,
+    gone: `1700000000003-ddd444-gone-${run}.pdf`,
+  };
+  const c = new pg.Client({ connectionString: E2E_DB });
+  await c.connect();
+  const ids: Record<string, string> = {};
+  try {
+    const add = async (key: keyof typeof files, name: string) => {
+      ids[key] = (await c.query(
+        `insert into projects.product_manuals (name, file_name, file_url, file_size) values ($1, $2, $3, null) returning id`,
+        [name, `${key}.pdf`, `/os-manuals/manuals/${files[key]}`],
+      )).rows[0].id;
+    };
+    await add('amp', `${tag} Sonos: Amp`); // download-all name "… Sonos_ Amp.pdf"
+    await add('cam', `${tag} Luma 510 camera`); // the zip has its raw stored file
+    await add('sw', `${tag} Araknis Switch`); // renamed by hand in the zip
+    await add('gone', `${tag} Not in the zip`);
+  } finally { await c.end(); }
+
+  // The zip, as the old app's "Download all manuals" makes it, plus what a re-zipped folder may carry.
+  const zip = Buffer.from(zipSync({
+    [`${tag} Sonos_ Amp.pdf`]: pdf('amp'),
+    [`Product_Manuals/${files.cam}`]: [pdf('cam'), { level: 0 }], // stored, not deflated
+    [`${tag.toLowerCase()} araknis-switch.pdf`]: pdf('switch'),
+    [`${tag} WattBox 800.pdf`]: pdf('wattbox'),
+    [`${tag} Unknown remote.pdf`]: pdf('unknown'),
+    'notes.txt': strToU8('not a manual'),
+    [`__MACOSX/._${tag} Sonos_ Amp.pdf`]: strToU8('mac resource fork'),
+  }, { level: 6 }));
+
+  await page.reload();
+  await page.getByTestId('input-search-manuals').fill(tag);
+  for (const id of Object.values(ids)) await expect(page.getByTestId(`card-manual-${id}`)).toHaveAttribute('data-file-status', 'missing');
+  await expect(page.getByTestId('text-manuals-missing')).toBeVisible();
+  await page.getByTestId('button-restore-manuals').click();
+  const dialog = page.getByTestId('dialog-restore-manuals');
+  await expect(dialog).toBeVisible();
+  await page.getByTestId('input-restore-zip').setInputFiles({ name: 'Product_Manuals.zip', mimeType: 'application/zip', buffer: zip });
+  await expect(page.getByTestId('text-restore-plan')).toContainText('3 PDFs to restore');
+  await page.getByTestId('button-restore-start').click();
+  const summary = page.getByTestId('restore-summary');
+  await expect(summary).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('text-restore-restored')).toHaveText(/3 files restored/);
+  await expect(page.getByTestId('text-restore-present')).toHaveText('1 file already there');
+  await expect(page.getByTestId('text-restore-unmatched')).toHaveText('1 PDF in the zip with no matching manual');
+  await expect(page.getByTestId('text-restore-failed')).toHaveCount(0);
+  await page.getByTestId('list-restore-unmatched').locator('summary').click();
+  await expect(page.getByTestId('list-restore-unmatched')).toContainText(`${tag} Unknown remote.pdf`);
+  // Still missing: the one manual the zip did not have (other tests' not-moved manuals may be listed too).
+  const stillMissing = page.getByTestId('list-restore-still-missing');
+  await stillMissing.locator('summary').click();
+  await expect(stillMissing).toContainText(`${tag} Not in the zip`);
+  for (const name of ['Sonos: Amp', 'Luma 510 camera', 'Araknis Switch']) await expect(stillMissing).not.toContainText(`${tag} ${name}`);
+  await page.getByTestId('button-restore-close').click();
+
+  // The rows now open their own PDFs.
+  for (const [key, label] of [['amp', 'amp'], ['cam', 'cam'], ['sw', 'switch']] as const) {
+    const card = page.getByTestId(`card-manual-${ids[key]}`);
+    await expect(card).toHaveAttribute('data-file-status', 'stored');
+    const href = await page.getByTestId(`text-manual-name-${ids[key]}`).getAttribute('href');
+    expect(href).toBe(`/api/projects/_root/os-manuals/manuals/${files[key]}`);
+    const res = await page.request.get(href!);
+    expect(res.status()).toBe(200);
+    expect(res.headers()['content-type']).toContain('application/pdf');
+    expect((await res.body()).toString()).toContain(`% ${label}\n`);
+  }
+  await expect(page.getByTestId(`card-manual-${stored.id}`)).toHaveAttribute('data-file-status', 'stored');
+
+  await expect(page.getByTestId(`card-manual-${ids.gone}`)).toHaveAttribute('data-file-status', 'missing');
+
+  // Running it again (resumable): nothing left to send, all four found.
+  // (Another visit, as when someone comes back later; a reload also lets the dialog's closing transition finish.)
+  await page.reload();
+  await page.getByTestId('button-restore-manuals').click();
+  await expect(page.getByTestId('dialog-restore-manuals')).toBeVisible();
+  await page.getByTestId('input-restore-zip').setInputFiles({ name: 'Product_Manuals.zip', mimeType: 'application/zip', buffer: zip });
+  await expect(page.getByTestId('text-restore-plan')).toHaveText('Nothing to restore from this zip.');
+  await expect(page.getByTestId('restore-plan')).toContainText('4 manuals already have their file');
+  expect(errors).toEqual([]);
+});

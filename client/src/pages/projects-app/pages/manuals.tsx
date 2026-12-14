@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient, projectsFetch, projectsUrl } from "@/pages/projects-app/lib/queryClient";
-import { Upload, Trash2, FileText, Search, BookOpen, X, Loader2, Sparkles, CheckCircle2, XCircle, Pencil, Check, Link2, Download, MoreHorizontal, ExternalLink } from "lucide-react";
+import { Upload, Trash2, FileText, Search, BookOpen, X, Loader2, Sparkles, CheckCircle2, XCircle, Pencil, Check, Link2, Download, MoreHorizontal, ExternalLink, FileArchive } from "lucide-react";
 import type { ProductManual } from "@shared/schema/projects";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 import { FeatureUnavailable } from "@/pages/projects-app/components/feature-gate";
@@ -22,6 +22,7 @@ import {
 import { IconButton } from "@/components/ds/icon-button";
 import { cn } from "@/lib/utils";
 import { MANUAL_CATEGORIES, MANUAL_CATEGORY_LABELS, isManualCategory, type ManualCategory } from "@shared/projects/manual-categories";
+import { ManualRestoreDialog } from "@/pages/projects-app/components/manual-restore-dialog";
 
 /** GET /api/manuals adds where each manual's PDF is: stored (opens), link (outside address) or missing (not moved yet). */
 type Manual = ProductManual & { fileStatus?: "stored" | "link" | "missing" };
@@ -54,6 +55,9 @@ export default function Manuals() {
   const { data: manuals = [], isLoading } = useQuery<Manual[]>({
     queryKey: ["/api/manuals"],
   });
+  // Manuals copied from the old app whose PDF is not here yet: admins and managers restore them from a zip.
+  const missingCount = manuals.filter((m) => m.fileStatus === "missing").length;
+  const [restoreOpen, setRestoreOpen] = useState(false);
 
   const [autoMatchStatus, setAutoMatchStatus] = useState<string | null>(null);
 
@@ -473,6 +477,18 @@ export default function Manuals() {
             </div>
           )}
 
+          {canChangeCategory && (missingCount > 0 || restoreOpen) && (
+            <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface-sunk px-3 py-2.5 sm:flex-row sm:items-center" data-testid="panel-restore-manuals">
+              <p className="flex-1 text-sm text-ink-muted" data-testid="text-manuals-missing">
+                {missingCount === 1 ? "1 manual is" : `${missingCount} manuals are`} waiting for {missingCount === 1 ? "its" : "their"} PDF from the old Projects app.
+              </p>
+              <Button variant="outline" size="sm" className="shrink-0" onClick={() => setRestoreOpen(true)} data-testid="button-restore-manuals">
+                <FileArchive className="h-4 w-4 mr-2" />
+                Restore files from a zip
+              </Button>
+            </div>
+          )}
+
           {autoMatchStatus && (
             <div className="flex items-center gap-2 text-sm text-blue-600 dark:text-blue-400">
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -723,6 +739,14 @@ export default function Manuals() {
           {isEditMode ? <Check className="h-5 w-5" /> : <Pencil className="h-5 w-5" />}
         </button>,
         document.body
+      )}
+
+      {canChangeCategory && (
+        <ManualRestoreDialog
+          open={restoreOpen}
+          onOpenChange={setRestoreOpen}
+          onAddAsNew={(files) => bulkUploadMutation.mutate(files)}
+        />
       )}
     </div>
   );
