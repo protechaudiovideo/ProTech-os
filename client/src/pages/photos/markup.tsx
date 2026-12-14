@@ -36,7 +36,7 @@ export function drawShapes(ctx: CanvasRenderingContext2D, shapes: MarkupShape[],
       ctx.stroke();
     } else if (s.t === 'text') {
       const size = Math.max(10, s.w * 5 * long);
-      ctx.font = `600 ${size}px Poppins, system-ui, sans-serif`;
+      ctx.font = `600 ${size}px -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif`;
       ctx.textBaseline = 'top';
       ctx.lineWidth = Math.max(2, size / 7);
       ctx.strokeStyle = s.c === '#111111' ? '#ffffff' : '#000000';
