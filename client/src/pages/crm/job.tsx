@@ -6,7 +6,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, CircleAlert, ClipboardList, ExternalLink, Server, Speaker, Ticket } from 'lucide-react';
+import { CheckCircle2, CircleAlert, ClipboardList, DraftingCompass, ExternalLink, Server, Speaker, Ticket } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from './light-card';
@@ -125,6 +125,10 @@ export function JobHubPage({ id }: { id: string }) {
         )}
         {has(access, 'rackbuilder') && (
           <Button variant="outline" asChild><Link href={`/rack-builder/jobs/${id}`} data-testid="link-design-racks"><Server /> Design racks{s?.counts.racks ? ` (${s.counts.racks})` : ''}</Link></Button>
+        )}
+        {/* The job's floor-plan design plans (Layout, D-49). */}
+        {has(access, 'layout') && (
+          <Button variant="outline" asChild><Link href={`/layout/jobs/${id}`} data-testid="link-design-layout"><DraftingCompass /> Floor plans</Link></Button>
         )}
         {/* A new speaker design saved to this job (plan 5.11, DES-006). */}
         {(['origin', 'kgear'] as const).some((m) => ['edit', 'manage'].includes(access?.[m] ?? 'none')) && (

@@ -1,0 +1,197 @@
+// The editor's left panel (ported from the standalone LeftPanel): the plan's floors (add PDFs, rename, reorder,
+// remove) and the shown floor's rooms with the devices in each, by type (LAY-02, LAY-05, LAY-32).
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, FileUp, MoreHorizontal, PenLine, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
+import { DEVICE_MAP } from '@shared/layout/devices';
+import { roomOf } from '@shared/layout/geometry';
+import type { Device } from '@shared/layout/types';
+import { IconPreview } from '../Prims';
+import { plural } from '../api';
+import { ed, getState, useEditor } from './store';
+import { uploadPlanPdf } from './upload';
+import { ConfirmDialog } from './dialogs';
+
+export const sectionTitle = 'text-small font-semibold text-ink-muted';
+
+export function useUploader() {
+  const planId = useEditor((s) => s.planId);
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function onFiles(files: FileList | File[] | null) {
+    if (!files || !('length' in files) || !files.length) return;
+    setBusy(true);
+    setError(null);
+    try {
+      for (const f of Array.from(files)) {
+        const { file, floors } = await uploadPlanPdf(planId, f, setStatus);
+        ed.addFile(file);
+        const hadFloors = (getState().doc?.floors.length ?? 0) > 0;
+        ed.change((d) => { d.floors.push(...floors); });
+        if (!hadFloors && floors[0]) ed.setFloor(floors[0].id);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setStatus(null);
+      setBusy(false);
+    }
+  }
+  return { onFiles, status, error, busy };
+}
+
+export default function FloorsPanel({ className, onPicked }: { className?: string; onPicked?: () => void }) {
+  const doc = useEditor((s) => s.doc)!;
+  const floorId = useEditor((s) => s.floorId);
+  const sel = useEditor((s) => s.sel);
+  const readOnly = useEditor((s) => s.readOnly);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const up = useUploader();
+  const [focusRoom, setFocusRoom] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<{ id: string; name: string; count: number } | null>(null);
+
+  useEffect(() => {
+    const h = (e: Event) => setFocusRoom((e as CustomEvent<string>).detail);
+    window.addEventListener('layout-room-created', h);
+    return () => window.removeEventListener('layout-room-created', h);
+  }, []);
+
+  const rooms = doc.rooms.filter((r) => r.floorId === floorId);
+  const devices = doc.devices.filter((d) => d.floorId === floorId);
+  const byRoom = useMemo(() => {
+    const m = new Map<string, Device[]>();
+    for (const d of devices) {
+      const k = roomOf(d, rooms)?.id ?? '_none';
+      if (!m.has(k)) m.set(k, []);
+      m.get(k)!.push(d);
+    }
+    return m;
+  }, [devices, rooms]);
+
+  return (
+    <div className={cn('flex flex-col', className)} data-testid="floors-panel">
+      <section className="px-3 pb-3 pt-3">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <h3 className={sectionTitle}>Floors</h3>
+          {!readOnly && (
+            <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()} disabled={up.busy} data-testid="button-upload-pdf">
+              <FileUp /> Add plan PDF
+            </Button>
+          )}
+          <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden data-testid="input-plan-pdf"
+            onChange={(e) => { void up.onFiles(e.target.files ? Array.from(e.target.files) : null); e.target.value = ''; }} />
+        </div>
+        {up.status && <p className="mb-1.5 text-small text-ink-muted" data-testid="text-upload-status">{up.status}</p>}
+        {up.error && <p className="mb-1.5 text-small text-danger" data-testid="text-upload-error">{up.error}</p>}
+        {!doc.floors.length && <p className="text-small text-ink-muted">No plans yet.{readOnly ? '' : ' Add the floor-plan PDFs; every page becomes a floor.'}</p>}
+        <ul className="space-y-0.5">
+          {doc.floors.map((f, i) => {
+            const count = doc.devices.filter((d) => d.floorId === f.id).length;
+            const current = f.id === floorId;
+            return (
+              <li key={f.id} className={cn('group flex min-h-9 items-center gap-1 rounded-lg pl-2 pr-0.5', current ? 'bg-brand-soft' : 'hover:bg-surface-sunk/70')} data-testid="floor-row">
+                <button type="button" className="w-4 shrink-0 text-left text-label text-ink-muted" onClick={() => { ed.setFloor(f.id); onPicked?.(); }} aria-label={`Show ${f.name}`}>{i + 1}</button>
+                {readOnly ? (
+                  <button type="button" className={cn('min-w-0 flex-1 truncate py-1.5 text-left text-[14px]', current && 'font-semibold text-brand-ink')} onClick={() => { ed.setFloor(f.id); onPicked?.(); }}>{f.name}</button>
+                ) : (
+                  <input className={cn('min-w-0 flex-1 bg-transparent py-1.5 text-[14px] outline-none', current && 'font-semibold text-brand-ink')} value={f.name} aria-label="Floor name"
+                    onFocus={() => ed.setFloor(f.id)} onChange={(e) => ed.mutate((p) => { const x = p.floors.find((y) => y.id === f.id); if (x) x.name = e.target.value; })}
+                    data-testid={`input-floor-name-${i}`} />
+                )}
+                <span className="shrink-0 text-label tabular-nums text-ink-muted" title={plural(count, 'device')}>{count}</span>
+                {!readOnly && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-surface-sunk hover:text-ink" aria-label={`${f.name} options`} data-testid={`button-floor-menu-${i}`}>
+                      <MoreHorizontal className="size-4" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem disabled={i === 0} onSelect={() => ed.moveFloor(f.id, -1)}><ArrowUp /> Move up</DropdownMenuItem>
+                      <DropdownMenuItem disabled={i === doc.floors.length - 1} onSelect={() => ed.moveFloor(f.id, 1)}><ArrowDown /> Move down</DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem className="text-destructive" onSelect={() => setRemoving({ id: f.id, name: f.name, count })} data-testid={`button-remove-floor-${i}`}><Trash2 /> Remove floor</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {floorId && (
+        <section className="border-t border-line px-3 pb-4 pt-3">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <h3 className={sectionTitle}>Rooms</h3>
+            {!readOnly && (
+              <Button size="sm" variant="secondary" onClick={() => { ed.setTool({ kind: 'room' }); onPicked?.(); }} data-testid="button-draw-room"><PenLine /> Draw room</Button>
+            )}
+          </div>
+          {!rooms.length && !readOnly && <p className="mb-2 text-small text-ink-muted">Outline rooms so devices are grouped by room.</p>}
+          <ul className="divide-y divide-line">
+            {rooms.map((r) => (
+              <RoomItem key={r.id} id={r.id} name={r.name} selected={sel.room === r.id} autoFocus={focusRoom === r.id} devices={byRoom.get(r.id) || []} readOnly={readOnly} />
+            ))}
+            {(byRoom.get('_none')?.length ?? 0) > 0 && (
+              <RoomItem id={null} name={rooms.length ? 'Not in a room' : 'Devices'} selected={false} devices={byRoom.get('_none')!} readOnly={readOnly} />
+            )}
+          </ul>
+        </section>
+      )}
+      <ConfirmDialog
+        open={!!removing}
+        title={`Remove ${removing?.name ?? 'this floor'}?`}
+        description={removing?.count ? `Its ${plural(removing.count, 'device')}, rooms and cable runs are removed too. Undo brings them back.` : 'Its rooms and cable runs are removed too. Undo brings it back.'}
+        confirm="Remove floor"
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => { if (removing) ed.removeFloor(removing.id); setRemoving(null); }}
+      />
+    </div>
+  );
+}
+
+function RoomItem({ id, name, selected, devices, autoFocus, readOnly }: { id: string | null; name: string; selected: boolean; devices: Device[]; autoFocus?: boolean; readOnly: boolean }) {
+  const sel = useEditor((s) => s.sel);
+  const [open, setOpen] = useState(true);
+  const counts = new Map<string, number>();
+  for (const d of devices) counts.set(d.type, (counts.get(d.type) || 0) + 1);
+  return (
+    <li className={cn('py-1', selected && 'bg-brand-soft/50')} data-testid="room-item">
+      <div className="flex min-h-8 items-center gap-1">
+        <button type="button" className="inline-flex size-6 items-center justify-center text-ink-muted" onClick={() => setOpen(!open)} aria-label={open ? 'Collapse' : 'Expand'}>
+          {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+        </button>
+        {id && !readOnly ? (
+          <input className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold outline-none" value={name} autoFocus={autoFocus} aria-label="Room name"
+            onFocus={(e) => { ed.setSel({ room: id }); if (autoFocus) e.target.select(); }}
+            onChange={(e) => ed.mutate((p) => { const r = p.rooms.find((x) => x.id === id); if (r) r.name = e.target.value; })} data-testid="input-room-name" />
+        ) : (
+          <button type="button" className={cn('min-w-0 flex-1 truncate text-left text-[14px] font-semibold', !id && 'text-ink-muted')} onClick={() => id && ed.setSel({ room: id })}>{name}</button>
+        )}
+        <span className="shrink-0 pr-1 text-label tabular-nums text-ink-muted">{devices.length}</span>
+      </div>
+      {open && devices.length > 0 && (
+        <ul className="pb-1 pl-6">
+          {[...counts.entries()].map(([type, n]) => {
+            const def = DEVICE_MAP[type];
+            if (!def) return null;
+            const ids = devices.filter((d) => d.type === type).map((d) => d.id);
+            const active = ids.every((x) => sel.devices.includes(x));
+            return (
+              <li key={type}>
+                <button type="button" className={cn('flex min-h-7 w-full items-center gap-2 rounded-md px-1 text-left text-small', active ? 'bg-brand-soft text-brand-ink' : 'hover:bg-surface-sunk/70')}
+                  onClick={() => ed.setSel({ devices: ids })} title="Select these devices">
+                  <IconPreview def={def} size={16} />
+                  <span className="min-w-0 flex-1 truncate">{def.name}</span>
+                  <span className="tabular-nums text-ink-muted">×{n}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
+  );
+}

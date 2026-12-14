@@ -1,0 +1,122 @@
+# ProTech Placement Rules — DRAFT v1
+
+Learned from 22 past ProTech design plans in Google Drive (2014–2026), plus the Chris George plan.
+Mark anything wrong. These become the auto-placement engine's defaults, and every auto-placed icon is flagged for review.
+
+Coverage: 21 of 23 plans were read in full. Two were too large for the Drive connector (over 10 MB) and still need a smaller export:
+- 117 Queen St: only the legend text could be read
+- Iqbal-Denninger: not read
+
+The rules below apply to **residential** jobs. Commercial jobs get their own rule set (see the end).
+
+---
+
+## In-ceiling speakers
+**Pairs are the unit.** Seen in about 60 rooms.
+
+| Room | Default | Placement |
+|---|---|---|
+| Standard room: bedroom, office, dining, study, sunroom, gym, foyer | 2 | On the room's long axis, centered on its width, at about 1/4 and 3/4 of its length |
+| Large living/great room, open kitchen + dining | 4 (2×2) | Inset about 1/4 from the walls, around the seating group |
+| Kitchen with island | 2 (or 3 in a long galley) | On the island's long axis, just past each end |
+| Dining | 2 | Over the table, at its ends |
+| Primary bath | 2 (1 if small) | One over the tub/shower zone, one over the vanity |
+| Covered porch / under-deck | 2–4 | In a row on the long axis |
+| Secondary baths, powder rooms, halls, laundry | 0 | — |
+| Secondary bedrooms | Usually 0 | Only if sold |
+
+- **A room with a TV and a soundbar:** the ceiling pair moves toward the wall opposite the TV and acts as rear surrounds.
+- **Primary bedroom:** the pair goes along the wall opposite the TV, or flanks the bed over the nightstands.
+- **Recessed lights:** where the architect's lighting grid exists, snap speakers into the gaps between the lights.
+
+## TVs
+1. **Fireplace wall**, over the mantel, when the fireplace faces the seating. This was the case in 9 of 11 rooms that had both a fireplace and a TV.
+2. Otherwise, a long wall facing the main seating.
+3. **Bedrooms:** on the wall facing the bed, usually the closet/bath or entry wall, not a window wall.
+4. **Gym, office, study:** on the wall faced from the desk or equipment.
+5. **Outdoor:** on the patio or deck wall of the house, facing the seating.
+6. **Two rooms sharing a wall:** TVs can go back to back on that wall.
+
+## Soundbars
+- Always attached to the room side of a TV, centered on it.
+- No soundbar when the TV has in-wall LCR speakers, is a theater screen, or is outdoors (there was one outdoor exception).
+
+## In-wall speakers (LCR)
+- Used only at a main TV or screen.
+- L and R flank the TV, about 2–3 ft out. C goes below or centered on the TV.
+
+## Subwoofers
+- **Media room, one sub:** in a corner, either at the end of the TV wall or on the seating side.
+- **Theater, two subs:** at both ends of the screen wall, outside L and R.
+- The sub is usually right next to a speaker.
+
+## Home theater (rule to use when the proposal says "theater" or gives a speaker layout such as 7.2)
+- **Screen:** on the short end wall, facing the seating.
+- **Front:** L/C/R in-wall on the screen wall, with subs in the screen-wall corners.
+- **Surrounds:**
+  - 5.x: 2 in-ceiling surrounds just behind the main seating.
+  - 7.x: side surrounds at the side-wall midpoints, plus rears near the back corners.
+  - .4 (height channels): 4 in-ceiling speakers in a 2×2 grid around the seating.
+- **Projector:** on the ceiling behind the first row, with 2 data jacks.
+
+## Access points
+- **Count:** about 1 per 1,000–1,500 sq ft, and at least 1 per floor.
+- **Spacing:** about 30–40 ft apart.
+- **Where:**
+  - Stair hall, landing or central hallway: the first choice.
+  - Center of the main open area.
+  - Inside the primary suite, to cover a wing.
+  - Center of a garage or bonus room.
+- **Outdoor APs:** on an exterior wall by the patio or deck.
+
+## Touchscreens / keypads
+- On the latch side, inside the door, at:
+  1. The front entry/foyer
+  2. The garage/mudroom entry
+  3. The primary bedroom door
+  4. The kitchen/family-room entry
+- Count: about 1–3 per floor, matching what was sold.
+
+## Video doorbell / smart locks
+- **Doorbell:** on the exterior, on the latch side of the front door. Add one at other main entries if sold (garage door, in-law entry).
+- **Smart lock:** at each exterior door listed in the proposal, next to the doorbell.
+
+## Cameras
+- **Exterior building corners at the eaves**, looking along the walls. A corner often gets 2, one per wall.
+- **Garage:** its own corners, or above the garage doors.
+- **Extras:** rear or porch doors, deck door.
+- **Residential interiors:** none, apart from the garage or mail room. Condos get none.
+
+## Outdoor speakers
+- A pair on the house wall flanking the patio doors, or at the outer ends of the deck or patio, about 8–15 ft apart.
+
+## Rack
+- In the mechanical, utility or storage room, usually in the basement or under the stairs.
+- The alarm panel goes beside the rack.
+
+## Data jacks
+- 2 at every TV.
+- 2 at each desk.
+- 1–3 grouped on one bedroom wall.
+
+## Shades
+- A bar over each window in the sold rooms.
+
+---
+
+## Commercial rule set (separate)
+- **In-ceiling speakers:** a grid at 10–15 ft on center. On-wall speakers go every 12–20 ft around the perimeter.
+- **Bars:**
+  - A row of TVs on the back-bar wall.
+  - POS data jacks under the TVs.
+  - Cameras on the back bar.
+- **Cameras:**
+  - Every exterior corner, entry and stair landing, plus every room.
+  - Never inside restrooms.
+- **Offices and medical:** a phone + data pair at every desk.
+
+## Notes for the program (from your plans)
+- **Legend counts:** hand-made legend counts were wrong in several plans. The program will always count the icons that are actually placed.
+- **Symbols and colors:** these changed over the years, and "SW" meant both subwoofer and network switch. The program uses one fixed set (your 2026 style) with clearly separate device types.
+- **Labels:** some plans give each device an ID (C1–C29, TV1/M1, D1/D2) and a separate page for cable runs. These will be optional "tech" layers.
+- **Coverage maps:** one plan included UniFi Wi-Fi and camera coverage maps. These could be a future optional feature.

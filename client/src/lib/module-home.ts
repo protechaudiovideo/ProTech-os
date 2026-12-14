@@ -14,6 +14,7 @@ export const MODULE_HOME: Record<string, { href: string; paths: string[] }> = {
   kgear: { href: '/calculator/kgear', paths: ['/calculator/kgear', '/kgear'] },
   origin: { href: '/calculator/origin', paths: ['/calculator/origin', '/origin'] },
   rackbuilder: { href: '/rack-builder', paths: ['/rack-builder'] },
+  layout: { href: '/layout', paths: ['/layout'] },
   autosms: { href: '/auto-sms', paths: ['/auto-sms'] },
   missioncontrol: { href: '/mission-control', paths: ['/mission-control'] },
   balances: { href: '/balances', paths: ['/balances'] },
