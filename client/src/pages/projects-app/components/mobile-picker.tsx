@@ -4,7 +4,7 @@ import {
   DrawerContent,
   DrawerHeader,
   DrawerTitle,
-} from "@/pages/projects-app/components/ui/drawer";
+} from "@/components/ui/drawer";
 import { Check } from "lucide-react";
 
 interface PickerOption {

@@ -1,14 +1,14 @@
 import { useState, useCallback } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Progress } from "@/pages/projects-app/components/ui/progress";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/pages/projects-app/components/ui/dialog";
+} from "@/components/ui/dialog";
 import { 
   Upload, 
   FileSpreadsheet, 
@@ -18,7 +18,7 @@ import {
   X,
   AlertTriangle
 } from "lucide-react";
-import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { queryClient, projectsFetch } from "@/pages/projects-app/lib/queryClient";
 import { Link } from "wouter";
 

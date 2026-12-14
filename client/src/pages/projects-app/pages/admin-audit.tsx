@@ -1,11 +1,11 @@
 import { projectsFetch } from "@/pages/projects-app/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/pages/projects-app/hooks/use-auth";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/pages/projects-app/components/ui/card";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Badge } from "@/pages/projects-app/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/pages/projects-app/components/ui/table";
-import { Skeleton } from "@/pages/projects-app/components/ui/skeleton";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Shield, ArrowLeft, History, UserPlus, UserMinus, UserCheck, UserX, Trash2 } from "lucide-react";
 import { Link } from "wouter";
 import { format } from "date-fns";

@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Copy, Eye, EyeOff, Pencil, Wifi } from "lucide-react";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/pages/projects-app/components/ui/card";
-import { Input } from "@/pages/projects-app/components/ui/input";
-import { Label } from "@/pages/projects-app/components/ui/label";
-import { Switch } from "@/pages/projects-app/components/ui/switch";
-import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { shouldShowNewNetwork, WIFI_TEXT_MAX } from "@shared/projects/project-wifi";
 import type { ProjectWithStats } from "@shared/schema/projects";

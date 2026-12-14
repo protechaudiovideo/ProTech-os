@@ -3,11 +3,11 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/pages/projects-app/components/ui/card";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Input } from "@/pages/projects-app/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/pages/projects-app/components/ui/tabs";
-import { Badge } from "@/pages/projects-app/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -15,7 +15,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/pages/projects-app/components/ui/table";
+} from "@/components/ui/table";
 import {
   Dialog,
   DialogContent,
@@ -23,10 +23,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/pages/projects-app/components/ui/dialog";
-import { Switch } from "@/pages/projects-app/components/ui/switch";
-import { Skeleton } from "@/pages/projects-app/components/ui/skeleton";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/pages/projects-app/components/ui/form";
+} from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { 
   Plus, 
   Pencil, 
@@ -49,10 +49,10 @@ import {
   ArrowUp,
   ArrowDown
 } from "lucide-react";
-import { Label } from "@/pages/projects-app/components/ui/label";
+import { Label } from "@/components/ui/label";
 import type { DropdownOption, DropdownType } from "@shared/schema/projects";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
-import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/pages/projects-app/hooks/use-auth";
 import { STATUS_COLOR_PRESETS, COLOR_CSS_MAP } from "@/pages/projects-app/lib/status-colors";
 import { useFeatureSettings, useFeatureSettingsMutation } from "@/pages/projects-app/hooks/use-feature-settings";

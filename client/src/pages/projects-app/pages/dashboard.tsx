@@ -1,12 +1,12 @@
 import { Link } from "wouter";
 import { projectPaths } from "@/pages/projects-app/lib/project-urls";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/pages/projects-app/components/ui/card";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Badge } from "@/pages/projects-app/components/ui/badge";
-import { Input } from "@/pages/projects-app/components/ui/input";
-import { Skeleton } from "@/pages/projects-app/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/pages/projects-app/components/ui/tabs";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
   Plus, 
   Search, 
@@ -24,7 +24,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@/pages/projects-app/components/ui/dropdown-menu";
+} from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,13 +34,13 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/pages/projects-app/components/ui/alert-dialog";
+} from "@/components/ui/alert-dialog";
 import { useState } from "react";
 import type { ProjectWithStats } from "@shared/schema/projects";
 import { CreateProjectDialog } from "@/pages/projects-app/components/create-project-dialog";
 import { ImportDialog } from "@/pages/projects-app/components/import-dialog";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
-import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 
 export default function Dashboard() {

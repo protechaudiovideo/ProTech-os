@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, ClipboardList, Loader2, Pencil, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
-import { Card, CardContent } from "@/pages/projects-app/components/ui/card";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Badge } from "@/pages/projects-app/components/ui/badge";
-import { Checkbox } from "@/pages/projects-app/components/ui/checkbox";
-import { Input } from "@/pages/projects-app/components/ui/input";
-import { Textarea } from "@/pages/projects-app/components/ui/textarea";
-import { Skeleton } from "@/pages/projects-app/components/ui/skeleton";
-import { Alert, AlertDescription } from "@/pages/projects-app/components/ui/alert";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import type {
   TechnicianChecklist,
   TechnicianChecklistSection,
   TechnicianChecklistSections,
 } from "@shared/schema/projects";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
-import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/pages/projects-app/hooks/use-auth";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 import { FeatureUnavailable } from "@/pages/projects-app/components/feature-gate";

@@ -4,12 +4,12 @@ import { DToolsDiffPanel } from "@/pages/projects-app/components/dtools-diff";
 import { useParams, Link, useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/pages/projects-app/components/ui/card";
-import { Checkbox } from "@/pages/projects-app/components/ui/checkbox";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Badge } from "@/pages/projects-app/components/ui/badge";
-import { Input } from "@/pages/projects-app/components/ui/input";
-import { Skeleton } from "@/pages/projects-app/components/ui/skeleton";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,12 +17,12 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
   DropdownMenuSeparator,
-} from "@/pages/projects-app/components/ui/dropdown-menu";
+} from "@/components/ui/dropdown-menu";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from "@/pages/projects-app/components/ui/collapsible";
+} from "@/components/ui/collapsible";
 import { 
   ArrowLeft, 
   Search, 
@@ -54,7 +54,7 @@ import {
   Camera,
   ExternalLink,
 } from "lucide-react";
-import { Textarea } from "@/pages/projects-app/components/ui/textarea";
+import { Textarea } from "@/components/ui/textarea";
 import { createPortal } from "react-dom";
 import {
   AlertDialog,
@@ -65,7 +65,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/pages/projects-app/components/ui/alert-dialog";
+} from "@/components/ui/alert-dialog";
 import type { Project, Item, ProjectWithStats, DropdownOption } from "@shared/schema/projects";
 import { ItemDrawer } from "@/pages/projects-app/components/item-drawer";
 import { MaterialsTable } from "@/pages/projects-app/components/materials-table";
@@ -78,7 +78,7 @@ import { TechnicianChecklist } from "@/pages/projects-app/components/technician-
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { aggregateDeviceSummaries, filterDeviceSummaries } from "@/pages/projects-app/lib/device-summary";
 import { sortStatusOptionsForDisplay } from "@/pages/projects-app/lib/dropdown-options";
-import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { projectPaths } from "@/pages/projects-app/lib/project-urls";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 import { visibleProjectItems } from "@shared/projects/item-visibility";

@@ -10,23 +10,23 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/pages/projects-app/components/ui/table";
-import { Checkbox } from "@/pages/projects-app/components/ui/checkbox";
-import { Badge } from "@/pages/projects-app/components/ui/badge";
-import { Button } from "@/pages/projects-app/components/ui/button";
-import { Input } from "@/pages/projects-app/components/ui/input";
+} from "@/components/ui/table";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
   DropdownMenuSeparator,
-} from "@/pages/projects-app/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/pages/projects-app/components/ui/tooltip";
+} from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { MoreHorizontal, Info, CheckCircle2, XCircle, MessageSquare, Truck, Copy, AlertCircle } from "lucide-react";
 import type { Item } from "@shared/schema/projects";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
-import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import { COLOR_CSS_MAP } from "@/pages/projects-app/lib/status-colors";
 import { sortStatusOptionsForDisplay } from "@/pages/projects-app/lib/dropdown-options";
 import { MobilePicker } from "@/pages/projects-app/components/mobile-picker";

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { cn } from "@/pages/projects-app/lib/utils";
-import { Button } from "@/pages/projects-app/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Command,
   CommandEmpty,
@@ -11,12 +11,12 @@ import {
   CommandItem,
   CommandList,
   CommandSeparator,
-} from "@/pages/projects-app/components/ui/command";
+} from "@/components/ui/command";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-} from "@/pages/projects-app/components/ui/popover";
+} from "@/components/ui/popover";
 import {
   Dialog,
   DialogContent,
@@ -24,11 +24,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/pages/projects-app/components/ui/dialog";
-import { Input } from "@/pages/projects-app/components/ui/input";
-import { Label } from "@/pages/projects-app/components/ui/label";
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
-import { useToast } from "@/pages/projects-app/hooks/use-toast";
+import { useToast } from "@/hooks/use-toast";
 import type { DropdownOption } from "@shared/schema/projects";
 
 interface ComboboxWithAddProps {
