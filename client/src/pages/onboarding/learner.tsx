@@ -107,8 +107,8 @@ export function ToolsPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-[15px] font-semibold leading-[21px]">{t.name}</span>
                     <span className="block text-small text-ink-muted">{t.category}{t.blocksFirstDay ? ' · Needed on day one' : ''}</span>
+                    <span className="mt-1 flex"><StatusBadge tone={ACCESS_TONE[t.state]}>{t.state === 'user_reports_access' ? 'Waiting to verify' : ACCESS_LABEL[t.state]}</StatusBadge></span>
                   </span>
-                  <StatusBadge tone={ACCESS_TONE[t.state]} className="self-center">{t.state === 'user_reports_access' ? 'Waiting to verify' : ACCESS_LABEL[t.state]}</StatusBadge>
                 </button>
                 {isOpen && (
                   <div className="space-y-3 border-t border-line px-4 py-3">

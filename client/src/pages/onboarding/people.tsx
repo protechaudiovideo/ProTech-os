@@ -166,7 +166,7 @@ export function PersonPage({ id }: { id: string }) {
       <section className="rounded-xl bg-surface p-4 shadow-card" data-testid="card-readiness">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <StatusBadge tone={READINESS_TONE[r.current]} testId="badge-person-readiness">{READINESS_LABEL[r.current]}</StatusBadge>
-          {forManager && r.current !== 'independent_tasks' && <Button size="sm" onClick={() => setSheet({ kind: 'readiness' })} data-testid="button-open-readiness"><ShieldCheck /> Approve readiness</Button>}
+          {forManager && r.current !== 'independent_tasks' && <Button size="sm" variant={r.supervisedEligible || r.independentEligible ? 'default' : 'secondary'} onClick={() => setSheet({ kind: 'readiness' })} data-testid="button-open-readiness"><ShieldCheck /> Approve readiness</Button>}
         </div>
         <div className="mt-3"><Progress value={s.percent} label="Required steps done" /></div>
         <p className="mt-2 text-small text-ink-muted">
@@ -192,7 +192,7 @@ export function PersonPage({ id }: { id: string }) {
               const clickable = forManager || signoff;
               return (
                 <Row key={v.id} title={v.title} meta={v.done ? `${stepMeta(v)}${v.completedAt ? ` · ${shortDate(v.completedAt)}` : ''}` : (v.waitingReason ?? stepMeta(v))}
-                  icon={v.done ? CheckCircle2 : v.kind === 'practical' ? ClipboardCheck : v.kind === 'checkin' ? Clock : FileCheck} tone={stepTone(v)} end={<StepBadge v={v} />}
+                  icon={v.done ? CheckCircle2 : v.kind === 'practical' ? ClipboardCheck : v.kind === 'checkin' ? Clock : FileCheck} tone={stepTone(v)} badge={<StepBadge v={v} />}
                   href={v.kind === 'practical' && a.mentor ? `/onboarding/practicals/${v.id}` : undefined}
                   onClick={clickable && v.kind !== 'practical' && forManager ? () => setSheet({ kind: 'step', v }) : undefined}
                   testId={`person-step-${v.itemKey}`} />

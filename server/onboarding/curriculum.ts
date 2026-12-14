@@ -751,7 +751,7 @@ If any of these say "not supplied yet", that's on us, not you — ask your manag
 `),
       steps([
         ["Open your calendar", "Confirm you can see the approved schedule. The assigned calendar is always what counts."],
-        ["Finish app setup", "Do the setup tasks in **My Apps** that you can do now. Some will be waiting on your manager — that's normal."],
+        ["Finish app setup", "Do the setup tasks in **Tools** (Onboarding → Tools) that you can do now. Some will be waiting on your manager — that's normal."],
         ["Confirm your details", "Check your preferred name and contact details in your profile. We only ask for what's needed."],
       ]),
       checklist("prep", ["I know where to find first-day instructions", "I've opened my calendar (or flagged that I can't)", "I know which app tasks are waiting on my manager"]),

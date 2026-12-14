@@ -53,8 +53,8 @@ export function OnbPage({ children, wide }: { children: ReactNode; wide?: boolea
 }
 
 /** A list row like ListRow, but the title wraps so names are always fully readable (D-48). */
-export function Row({ title, meta, icon: Icon, tone = 'neutral', end, href, onClick, testId, children }: {
-  title: ReactNode; meta?: ReactNode; icon?: ComponentType<{ className?: string }>; tone?: StatusTone; end?: ReactNode; href?: string; onClick?: () => void; testId?: string; children?: ReactNode;
+export function Row({ title, meta, icon: Icon, tone = 'neutral', end, badge, href, onClick, testId, children }: {
+  title: ReactNode; meta?: ReactNode; /** A status shown under the meta line, so the title keeps the full width. */ badge?: ReactNode; icon?: ComponentType<{ className?: string }>; tone?: StatusTone; end?: ReactNode; href?: string; onClick?: () => void; testId?: string; children?: ReactNode;
 }) {
   const body = (
     <>
@@ -66,6 +66,7 @@ export function Row({ title, meta, icon: Icon, tone = 'neutral', end, href, onCl
       <span className="block min-w-0 flex-1">
         <span className="block break-words text-[15px] font-semibold leading-[21px] text-ink">{title}</span>
         {meta && <span className="mt-0.5 block break-words text-small text-ink-muted">{meta}</span>}
+        {badge && <span className="mt-1 flex">{badge}</span>}
         {children}
       </span>
       {(end || href || onClick) && (

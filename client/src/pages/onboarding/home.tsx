@@ -26,7 +26,7 @@ export function StepRow({ v, href }: { v: OnbTaskView; href?: string }) {
       meta={v.waitingOn && !v.done ? v.waitingReason : stepMeta(v)}
       icon={v.waitingOn === 'prerequisite' && !v.done ? Lock : v.done ? CheckCircle2 : STEP_ICON[v.kind]}
       tone={stepTone(v)}
-      end={<StepBadge v={v} />}
+      badge={<StepBadge v={v} />}
       href={href ?? `/onboarding/step/${v.id}`}
       testId={`row-step-${v.itemKey}`}
     />
