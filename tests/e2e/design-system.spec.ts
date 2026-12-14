@@ -156,7 +156,8 @@ test('inside an app the bar holds its sections: five places at most, the rest be
   test.skip(!isMobile, 'phone navigation');
   await login(page, 'admin@e2e.test');
   const bar = page.getByTestId('bottom-tab-bar');
-  // Purchasing has six sections for an admin: at most four in the bar, Payment run and Settings behind More.
+  // Purchasing has six sections for an admin: at most four in the bar, Payment run and Settings behind More. Opening one
+  // from More brings it into the bar (the section you're on always shows), and the menu keeps the rest.
   await page.goto('/purchasing');
   await expect(bar.getByTestId('tab-purchasing-to-order')).toHaveAttribute('aria-current', 'page');
   expect(await bar.getByRole('tab').count()).toBeLessThanOrEqual(5);
@@ -164,7 +165,8 @@ test('inside an app the bar holds its sections: five places at most, the rest be
   await bar.getByTestId('tab-more').click();
   await page.getByTestId('tab-purchasing-payment-run').click();
   await expect(page).toHaveURL(/\/purchasing\/payment-run/);
-  await expect(bar.locator('[role="tab"]:has([data-testid="tab-more"])')).toHaveAttribute('aria-selected', 'true');
+  await expect(bar.getByTestId('tab-purchasing-payment-run')).toHaveAttribute('aria-current', 'page');
+  expect(await bar.getByRole('tab').count()).toBeLessThanOrEqual(5);
   // Moving between sections keeps the app's bar.
   await bar.getByTestId('tab-purchasing-orders').click();
   await expect(page).toHaveURL(/\/purchasing\/orders/);
