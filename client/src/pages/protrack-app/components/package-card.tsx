@@ -15,7 +15,7 @@ import {
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { MapPin, ChevronRight, Package as PackageIcon, Truck, CheckCircle2, AlertTriangle, HelpCircle, Timer, ExternalLink, Copy, Plus, FileText, Pencil, Check, X, Camera, Archive, CheckCheck, Trash2, RotateCcw } from "lucide-react";
+import { MapPin, ChevronDown, ChevronRight, Package as PackageIcon, Truck, CheckCircle2, AlertTriangle, HelpCircle, Timer, ExternalLink, Copy, Plus, FileText, Pencil, Check, X, Camera, Archive, CheckCheck, Trash2, RotateCcw } from "lucide-react";
 import { CameraCapture } from "@/pages/protrack-app/components/camera-capture";
 import type { Package, PackageWithLabels, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
 import {
@@ -371,8 +371,10 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
       }}
     />
   );
-  // Small chips on the label / P.O. / location line share one look.
-  const chip = "inline-flex h-6 min-h-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium";
+  // Small chips on the label / P.O. / location line share one look: a 24px pill inside a 32px tap target (UI-030),
+  // with negative margins so the line stays 24px tall.
+  const chipHit = "inline-flex h-8 min-h-0 -my-1 items-center rounded-md border-0 bg-transparent p-0 text-xs font-medium shadow-none hover:bg-transparent";
+  const chipPill = "inline-flex h-6 items-center gap-1 rounded-md bg-surface-sunk px-1.5";
 
   return (
     <Card
@@ -444,7 +446,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                     </button>
                   )}
                 </div>
-                <Button size="icon" variant="ghost" className="h-7 w-7 flex-shrink-0" onClick={handleSaveName} disabled={updateNameMutation.isPending}>
+                <Button size="icon" variant="ghost" className="h-8 w-8 flex-shrink-0" onClick={handleSaveName} disabled={updateNameMutation.isPending}>
                   <Check className="h-3 w-3" />
                 </Button>
               </div>
@@ -454,8 +456,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                   {pkg.name || `${getCarrierLabel(pkg.carrier)} Package`}
                 </h3>
                 <button
-                  className="-my-px flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors"
-                  data-tap="inline"
+                  className="-my-[5px] flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground transition-colors"
                   aria-label="Rename"
                   onClick={(e) => { e.stopPropagation(); setEditedName(pkg.name || ""); setIsEditingName(true); }}
                   data-testid={`button-edit-name-${pkg.id}`}
@@ -476,8 +477,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                       e.stopPropagation();
                       navigator.clipboard.writeText(pkg.trackingNumber).catch(() => {});
                     }}
-                    className="flex min-w-0 items-center gap-1 font-mono text-[13px] leading-5 text-primary hover:underline"
-                    data-tap="inline"
+                    className="-my-1.5 flex h-8 min-w-0 items-center gap-1 font-mono text-[13px] leading-5 text-primary hover:underline"
                     data-testid={`link-tracking-${pkg.id}`}
                   >
                     <span className="truncate">{pkg.trackingNumber}</span>
@@ -493,8 +493,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="h-6 w-6 flex-shrink-0 text-muted-foreground"
-                  data-tap="inline"
+                  className="-my-1.5 h-8 w-8 flex-shrink-0 text-muted-foreground"
                   aria-label="Copy tracking number"
                   onClick={handleCopyTracking}
                   data-testid={`button-copy-tracking-${pkg.id}`}
@@ -541,19 +540,17 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 <Button
                   size="sm"
                   variant="ghost"
-                  className={`${chip} bg-surface-sunk text-muted-foreground`}
-                  data-tap="inline"
+                  className={`${chipHit} text-muted-foreground`}
                   onClick={(e) => e.stopPropagation()}
                   data-testid={`button-add-label-${pkg.id}`}
                 >
-                  Add Label <Plus className="h-3 w-3" />
+                  <span className={chipPill}>Add Label <Plus className="h-3 w-3" /></span>
                 </Button>
               ) : (
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="h-6 w-6 flex-shrink-0 text-muted-foreground"
-                  data-tap="inline"
+                  className="-my-1 h-8 w-8 flex-shrink-0 text-muted-foreground"
                   aria-label="Add label"
                   onClick={(e) => e.stopPropagation()}
                   data-testid={`button-add-label-${pkg.id}`}
@@ -672,32 +669,34 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 }}
                 autoFocus
               />
-              <Button size="icon" variant="ghost" className="h-6 w-6" data-tap="inline" onClick={handleSavePO} disabled={updatePOMutation.isPending}>
+              <Button size="icon" variant="ghost" className="-my-1 h-8 w-8" onClick={handleSavePO} disabled={updatePOMutation.isPending}>
                 <Check className="h-3 w-3" />
               </Button>
             </div>
           ) : pkg.poNumber ? (
             <button
               onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
-              className={`${chip} cursor-pointer flex-shrink-0 bg-surface-sunk text-foreground`}
-              data-tap="inline"
+              className={`${chipHit} cursor-pointer flex-shrink-0 text-foreground`}
               data-testid={`badge-po-${pkg.id}`}
             >
-              <FileText className="h-3 w-3 text-muted-foreground" />
-              {pkg.poNumber}
-              <Pencil className="h-2.5 w-2.5 text-muted-foreground" />
+              <span className={chipPill}>
+                <FileText className="h-3 w-3 text-muted-foreground" />
+                {pkg.poNumber}
+                <Pencil className="h-2.5 w-2.5 text-muted-foreground" />
+              </span>
             </button>
           ) : (
             <Button
               size="sm"
               variant="ghost"
-              className={`${chip} flex-shrink-0 bg-surface-sunk text-muted-foreground`}
-              data-tap="inline"
+              className={`${chipHit} flex-shrink-0 text-muted-foreground`}
               onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
               data-testid={`button-add-po-${pkg.id}`}
             >
-              <FileText className="h-3 w-3" />
-              Add P.O.
+              <span className={chipPill}>
+                <FileText className="h-3 w-3" />
+                Add P.O.
+              </span>
             </Button>
           )}
           <div className="flex flex-shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
@@ -719,8 +718,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               <Button
                 size="icon"
                 variant="ghost"
-                className="h-6 w-6"
-                data-tap="inline"
+                className="-my-1 h-8 w-8"
                 onClick={handleSaveCustomDeliveryLocation}
                 disabled={updateDeliveryLocationMutation.isPending}
               >
@@ -740,13 +738,17 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 disabled={updateDeliveryLocationMutation.isPending}
               >
                 <SelectTrigger
-                  className={`${chip} w-auto max-w-[145px] gap-0.5 border-0 bg-surface-sunk py-0 shadow-none [&>svg]:h-3 [&>svg]:w-3 ${pkg.deliveryLocation ? 'text-foreground' : 'text-muted-foreground'}`}
-                  data-tap="inline"
+                  className={`${chipHit} w-auto max-w-[145px] focus:ring-0 focus-visible:ring-2 [&>svg:last-child]:hidden [&>span]:!inline-flex ${pkg.deliveryLocation ? 'text-foreground' : 'text-muted-foreground'}`}
                   data-testid={`select-delivery-location-card-${pkg.id}`}
                 >
-                  <SelectValue placeholder="Add location">
-                    {pkg.deliveryLocation || undefined}
-                  </SelectValue>
+                  <span className={`${chipPill} min-w-0 gap-0.5`}>
+                    <span className="truncate">
+                      <SelectValue placeholder="Add location">
+                        {pkg.deliveryLocation || undefined}
+                      </SelectValue>
+                    </span>
+                    <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
+                  </span>
                 </SelectTrigger>
                 <SelectContent>
                   {DELIVERY_LOCATION_PRESETS.map((location) => (

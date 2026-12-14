@@ -41,7 +41,7 @@ export function StatsCards({
         return (
           <div
             key={stat.key}
-            className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[13px] transition-colors ${
+            className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[13px] transition-colors ${
               isActive
                 ? "bg-brand-soft text-brand-ink"
                 : "bg-surface-sunk text-ink-muted"
@@ -49,7 +49,6 @@ export function StatsCards({
             role={isClickable ? "button" : undefined}
             aria-pressed={isClickable ? isActive : undefined}
             tabIndex={isClickable ? 0 : undefined}
-            data-tap="inline"
             onClick={() => {
               if (onFilterChange) {
                 onFilterChange(stat.filterValue);

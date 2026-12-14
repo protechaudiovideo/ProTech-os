@@ -692,12 +692,11 @@ export default function Home() {
                   )}
                   
                   {/* View toggle (phones too, plan 5.11) */}
-                  <div className="flex items-center rounded-lg bg-surface-sunk p-0.5">
+                  <div className="flex items-center rounded-lg bg-surface-sunk">
                     <Button
                       variant="ghost"
                       size="icon"
-                      data-tap="inline"
-                      className={`h-7 w-7 rounded-md [&_svg]:size-3.5 ${viewMode === 'grid' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`}
+                      className={`h-8 w-8 rounded-lg [&_svg]:size-3.5 ${viewMode === 'grid' ? 'bg-background text-foreground shadow-sm ring-1 ring-inset ring-border' : 'text-muted-foreground'}`}
                       onClick={() => setViewMode('grid')}
                       data-testid="button-view-grid"
                       title="Grid view"
@@ -707,8 +706,7 @@ export default function Home() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      data-tap="inline"
-                      className={`h-7 w-7 rounded-md [&_svg]:size-3.5 ${viewMode === 'list' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'}`}
+                      className={`h-8 w-8 rounded-lg [&_svg]:size-3.5 ${viewMode === 'list' ? 'bg-background text-foreground shadow-sm ring-1 ring-inset ring-border' : 'text-muted-foreground'}`}
                       onClick={() => setViewMode('list')}
                       data-testid="button-view-list"
                       title="List view"

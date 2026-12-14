@@ -284,8 +284,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   {displayName}
                 </span>
                 <button
-                  className="flex h-5 w-5 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-                  data-tap="inline"
+                  className="-my-1.5 flex h-8 w-8 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
                   aria-label="Rename"
                   onClick={(e) => { e.stopPropagation(); setEditedName(pkg.name || ""); setIsEditingName(true); }}
                   data-testid={`button-edit-name-${pkg.id}`}
@@ -313,8 +312,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                     e.stopPropagation();
                     navigator.clipboard.writeText(pkg.trackingNumber).catch(() => {});
                   }}
-                  className="inline-flex min-w-0 touch:min-w-16 items-center gap-1 font-mono text-primary hover:underline"
-                  data-tap="inline"
+                  className="-my-1.5 inline-flex h-8 min-w-0 touch:min-w-16 items-center gap-1 font-mono text-primary hover:underline"
                   title={pkg.trackingNumber}
                   data-testid={`link-tracking-${pkg.id}`}
                 >
@@ -328,8 +326,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
             <Button
               variant="ghost"
               size="icon"
-              className="h-5 w-5 flex-shrink-0 text-muted-foreground"
-              data-tap="inline"
+              className="-my-1.5 h-8 w-8 flex-shrink-0 text-muted-foreground"
               aria-label="Copy tracking number"
               onClick={(e) => {
                 e.stopPropagation();

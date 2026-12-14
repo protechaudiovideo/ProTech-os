@@ -20,8 +20,7 @@ export function StatusSelector({ currentStatus, onStatusChange, disabled, classN
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild disabled={disabled}>
         <button
-          className={`inline-flex h-7 items-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
-          data-tap="inline"
+          className={`-my-1 inline-flex h-8 items-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
           data-testid="select-status"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
