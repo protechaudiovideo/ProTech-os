@@ -1,6 +1,6 @@
 // Projects module (the Replit "ProTech Projects" materials checklist) inside ProTech OS. The pages and
 // components are the app's own. This wrapper gives them:
-//  - the /jobs base path (ProTech OS already uses /projects for the D-Tools project list under Customers);
+//  - the /jobs base path (ProTech OS already uses /projects for the project list under Customers);
 //  - their own query client, as the app's App.tsx did (toasts use the shell's one toast system, plan 5.11);
 //  - the app's sidebar items as section tabs, like Sign, because the ProTech OS shell has the main sidebar.
 // ProTech OS sign-in, theme and user admin replace the app's landing, login, sign-up, theme toggle and
@@ -9,7 +9,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Route, Router, Switch, useLocation } from "wouter";
 import { ModuleTabs } from "@/components/page-chrome";
-import { BarChart3, BookOpen, FolderKanban, History, RefreshCw, Settings } from "lucide-react";
+import { BarChart3, BookOpen, FolderKanban, History, Settings } from "lucide-react";
 import { queryClient } from "@/pages/projects-app/lib/queryClient";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,7 +24,6 @@ const ProjectDetail = lazy(() => import("@/pages/projects-app/pages/project-deta
 const AdminSettings = lazy(() => import("@/pages/projects-app/pages/admin-settings"));
 const AdminAudit = lazy(() => import("@/pages/projects-app/pages/admin-audit"));
 const Reports = lazy(() => import("@/pages/projects-app/pages/reports"));
-const DToolsSync = lazy(() => import("@/pages/projects-app/pages/dtools-sync"));
 const Manuals = lazy(() => import("@/pages/projects-app/pages/manuals"));
 
 export const PROJECTS_BASE = "/jobs";
@@ -45,7 +44,7 @@ function Sections({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { isEnabled, isReady } = useFeatureSettings();
   const isAdmin = user?.role?.toLowerCase() === "admin";
-  // ProTech OS (plan 5.11): the shared module tabs. Settings, D-Tools Sync and the Audit Log are admin pages, so
+  // ProTech OS (plan 5.11): the shared module tabs. Settings and the Audit Log are admin pages, so
   // they sit together under a "Settings" menu instead of being top-level tabs.
   const onProjects = location === "/" || location.startsWith("/projects/");
   return (
@@ -61,7 +60,6 @@ function Sections({ children }: { children: ReactNode }) {
         moreLabel="Settings"
         more={[
           { href: "/settings", label: "Settings", icon: Settings, testId: "nav-settings" },
-          { href: "/dtools", label: "D-Tools sync", icon: RefreshCw, testId: "nav-d-tools-sync", hidden: !(isReady && isEnabled("dtools")) },
           { href: "/admin/audit", label: "Audit log", icon: History, testId: "nav-audit-log", hidden: !isAdmin },
         ]}
       />
@@ -81,7 +79,6 @@ function Routes() {
         <Route path="/settings"><AdminSettings /></Route>
         <Route path="/admin/audit"><AdminAudit /></Route>
         <Route path="/reports"><FeatureRoute feature="reports" featureLabel="Reports"><Reports /></FeatureRoute></Route>
-        <Route path="/dtools"><FeatureRoute feature="dtools" featureLabel="D-Tools Sync"><DToolsSync /></FeatureRoute></Route>
         <Route path="/manuals"><FeatureRoute feature="manuals" featureLabel="Product Manuals"><Manuals /></FeatureRoute></Route>
         <Route><NotFound /></Route>
       </Switch>

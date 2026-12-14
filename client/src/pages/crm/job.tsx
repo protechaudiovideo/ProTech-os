@@ -1,4 +1,4 @@
-// The job hub (plan 5.1, SPN-012): the CRM project from D-Tools is the job, and this page shows everything
+// The job hub (plan 5.1, SPN-012): the CRM project is the job, and this page shows everything
 // attached to it: Overview, Equipment (the Projects materials list), Time (Timeclock), Packages (ProTrack)
 // and Documents (Sign and intakes), with links into each module. The URL stays /projects/:id.
 // The job lifecycle (plan 5.3, 5.5, 5.6; LIF-xxx) adds the stage bar, schedule, client messages and the
@@ -20,7 +20,7 @@ import { NotFoundPage, PageHeader } from '../main';
 import { TabStripNav } from '@/components/page-chrome';
 import { StatusBadge } from '@/components/ds';
 import { actionRow, FactRow, Group } from '../grouped';
-import { CrmNav, day, DToolsTag, money, type Project } from './common';
+import { CrmNav, day, money, type Project } from './common';
 import { ProjectStatus } from './customers';
 import { CloseoutTab, InvoicesTab, LaborTab } from './job-money';
 import { JobPhotosTab } from '../photos/tabs';
@@ -37,7 +37,7 @@ interface Summary {
   address: string | null;
   equipment: { reconciled: boolean | null; needsReview: number };
   links: Record<JobLinkModule, Array<{ id: string; name: string }>>;
-  /** Plan 5.9: where the job's proposal comes from while D-Tools stays mirrored. */
+  /** Plan 5.9: where the job's proposal comes from ('dtools' = imported history; not shown since D-51). */
   source?: 'protech_os' | 'dtools' | null;
   counts: Record<string, number | null>;
 }
@@ -118,10 +118,9 @@ export function JobHubPage({ id }: { id: string }) {
         description={[p.customerName, [p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).join(' · ')].filter(Boolean).join(' · ') || 'Job'}
       />
       <div className={actionRow} data-glass-off="">
-        {s?.source && (
-          <StatusBadge tone={s.source === 'protech_os' ? 'info' : 'neutral'} dot={false} testId="badge-job-source">
-            {s.source === 'protech_os' ? 'Created in ProTech OS' : 'From D-Tools'}
-          </StatusBadge>
+        {/* D-51: only ProTech OS jobs are badged; jobs imported from D-Tools carry no D-Tools badge any more. */}
+        {s?.source === 'protech_os' && (
+          <StatusBadge tone="info" dot={false} testId="badge-job-source">Created in ProTech OS</StatusBadge>
         )}
         {has(access, 'rackbuilder') && (
           <Button variant="outline" asChild><Link href={`/rack-builder/jobs/${id}`} data-testid="link-design-racks"><Server /> Design racks{s?.counts.racks ? ` (${s.counts.racks})` : ''}</Link></Button>
@@ -178,7 +177,7 @@ function Overview({ p, s, seesMoney, access, life }: { p: Project; s?: Summary; 
     ['Customer', p.customerId ? <Link href={`/customers/${p.customerId}`} className="hover:underline touch:inline-flex touch:items-center" data-testid="link-job-customer">{p.customerName}</Link> : '—'],
     ['Address', s?.address ?? '—'],
     ['Status', <ProjectStatus status={p.status} />],
-    ['D-Tools stage', [p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).join(' · ') || '—'],
+    ['Stage', [p.dtoolsStageGroup, p.dtoolsStage].filter(Boolean).join(' · ') || '—'],
     ...(seesMoney ? [['Price', money(p.priceCents)] as [string, React.ReactNode]] : []),
     ['Project manager', p.projectManager ?? '—'],
     ['Created', day(p.dtoolsCreatedAt ?? p.createdAt)],
@@ -187,7 +186,7 @@ function Overview({ p, s, seesMoney, access, life }: { p: Project; s?: Summary; 
   const linked = s ? (Object.keys(s.links) as JobLinkModule[]).filter((m) => s.links[m].length && has(access, m)) : [];
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:items-start">
-      <Group className="lg:col-span-2" title={<span className="flex items-center gap-2">Job <DToolsTag show={!!p.dtoolsId} /></span>}>
+      <Group className="lg:col-span-2" title="Job">
         <dl className="divide-y divide-line">
           {rows.map(([k, v]) => <FactRow key={k} label={k}>{v}</FactRow>)}
         </dl>
@@ -231,13 +230,6 @@ function Overview({ p, s, seesMoney, access, life }: { p: Project; s?: Summary; 
   );
 }
 
-function Reconciled({ r }: { r?: Summary['equipment'] }) {
-  if (!r || r.reconciled === null) return <span className="text-xs text-muted-foreground">Not compared with D-Tools yet</span>;
-  return r.reconciled
-    ? <span className="flex items-center gap-1 text-xs text-green-700 dark:text-green-400" data-testid="text-equipment-reconciled"><CheckCircle2 className="size-3.5" /> Matches D-Tools (reconciled)</span>
-    : <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400" data-testid="text-equipment-not-reconciled"><CircleAlert className="size-3.5" /> {r.needsReview} D-Tools difference(s) to review</span>;
-}
-
 const qty = (v: number | null | undefined) => (v == null ? '—' : String(v));
 
 /**
@@ -279,7 +271,6 @@ function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['eq
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
         <CardTitle className="text-base">Equipment</CardTitle>
         <div className="flex flex-wrap items-center gap-3">
-          <Reconciled r={reconciled} />
           {data.projects.map((pr) => <Link key={pr.id} href={`/jobs/projects/${pr.id}`} className="text-sm text-primary hover:underline" data-testid={`link-open-materials-${pr.id}`}>Open in Projects</Link>)}
         </div>
       </CardHeader>

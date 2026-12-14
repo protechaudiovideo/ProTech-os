@@ -218,7 +218,6 @@ export const DEFAULT_BUSINESS_RULES: BusinessRules = {
     autoApproveWhenAll: [
       'The project is accepted',
       'The deposit has cleared',
-      'The equipment list is reconciled with D-Tools',
       'Inventory has been checked',
       'The cart matches the approved lines exactly',
     ],

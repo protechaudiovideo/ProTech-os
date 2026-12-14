@@ -129,10 +129,10 @@ function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: 
           </div>
         )}
         {item.key === 'justcall' && (
-          <p className="text-muted-foreground">Calls and texts from numbers no customer has wait on the <Link href="/crm/d-tools" className="underline">review list</Link>. Business texts are sent only through <Link href="/auto-sms" className="underline">Auto SMS</Link>.</p>
+          <p className="text-muted-foreground">Calls and texts from numbers no customer has wait on the <Link href="/crm/review" className="underline">review list</Link>. Business texts are sent only through <Link href="/auto-sms" className="underline">Auto SMS</Link>.</p>
         )}
         {item.key === 'fireflies' && (
-          <p className="text-muted-foreground">Meetings with no clear customer wait on the <Link href="/crm/d-tools" className="underline">review list</Link>. Action items stay on the meeting note until the approvals inbox is ready.</p>
+          <p className="text-muted-foreground">Meetings with no clear customer wait on the <Link href="/crm/review" className="underline">review list</Link>. Action items stay on the meeting note until the approvals inbox is ready.</p>
         )}
         {item.key === 'google_calendar' && item.connection && <GoogleCalendarConnectionSection connection={item.connection} />}
         {item.key === 'google_calendar' && <CalendarSection item={item} />}

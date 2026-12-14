@@ -7,7 +7,7 @@ import { and, asc, desc, eq, ilike, inArray, isNull, lt, or, sql } from 'drizzle
 import { z } from 'zod';
 import { contacts, customers, followUps, leads, products, projects, properties, timelineEvents, users } from '@shared/schema';
 import type { Db } from '../db';
-import { badRequest, notFound, parseBody, uuidParam } from '../lib/http';
+import { notFound, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal, requireModule } from '../access/middleware';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { audit } from '../core/audit';
@@ -55,11 +55,8 @@ const contactInput = z.object({
   isPrimary: z.boolean().optional(),
 });
 
-function lockDtools(isFromDtools: boolean, body: Record<string, unknown>) {
-  if (!isFromDtools) return;
-  const locked = Object.keys(body).filter((k) => k !== 'notes' && body[k] !== undefined);
-  if (locked.length) throw badRequest(`This record comes from D-Tools, so only notes can be changed here. Change ${locked.join(', ')} in D-Tools.`, 'dtools_locked');
-}
+// D-51: records copied from D-Tools are no longer locked: ProTech OS is the master, so every field can be changed
+// here (D-Tools is not read any more). dtoolsId / dtoolsKey stay on the rows as provenance.
 
 export function crmRoutes(db: Db) {
   const r = Router();
@@ -139,7 +136,6 @@ export function crmRoutes(db: Db) {
     const body = parseBody(customerInput.extend({ kind: z.enum(['residential', 'commercial']) }).partial(), req);
     const [before] = await db.select().from(customers).where(eq(customers.id, id));
     if (!before) throw notFound();
-    lockDtools(Boolean(before.dtoolsId), body);
     const p = currentPrincipal(req);
     const [after] = await db.update(customers).set({ ...body, updatedById: p.userId, updatedAt: new Date() }).where(eq(customers.id, id)).returning();
     await audit(db, req, { module: 'crm', action: 'customer.updated', entity: 'customer', entityId: id, before, after });
@@ -161,7 +157,6 @@ export function crmRoutes(db: Db) {
     const body = parseBody(propertyInput.partial(), req);
     const [before] = await db.select().from(properties).where(eq(properties.id, id));
     if (!before) throw notFound();
-    lockDtools(Boolean(before.dtoolsKey), body);
     const [after] = await db.update(properties).set({ ...body, updatedAt: new Date() }).where(eq(properties.id, id)).returning();
     await audit(db, req, { module: 'crm', action: 'property.updated', entity: 'property', entityId: id, before, after });
     res.json(after);
@@ -171,7 +166,6 @@ export function crmRoutes(db: Db) {
     const id = uuidParam.parse(req.params.id);
     const [before] = await db.select().from(properties).where(eq(properties.id, id));
     if (!before) throw notFound();
-    if (before.dtoolsKey) throw badRequest('This address comes from D-Tools. Remove it in D-Tools.', 'dtools_locked');
     await db.delete(properties).where(eq(properties.id, id));
     await audit(db, req, { module: 'crm', action: 'property.deleted', entity: 'property', entityId: id, before });
     res.json({ ok: true });
@@ -190,7 +184,6 @@ export function crmRoutes(db: Db) {
     const body = parseBody(contactInput.partial(), req);
     const [before] = await db.select().from(contacts).where(eq(contacts.id, id));
     if (!before) throw notFound();
-    lockDtools(Boolean(before.dtoolsId), body);
     const [after] = await db.update(contacts).set({ ...body, updatedAt: new Date() }).where(eq(contacts.id, id)).returning();
     await audit(db, req, { module: 'crm', action: 'contact.updated', entity: 'contact', entityId: id, before, after });
     res.json(after);
@@ -200,7 +193,6 @@ export function crmRoutes(db: Db) {
     const id = uuidParam.parse(req.params.id);
     const [before] = await db.select().from(contacts).where(eq(contacts.id, id));
     if (!before) throw notFound();
-    if (before.dtoolsId) throw badRequest('This contact comes from D-Tools. Remove it in D-Tools.', 'dtools_locked');
     await db.delete(contacts).where(eq(contacts.id, id));
     await audit(db, req, { module: 'crm', action: 'contact.deleted', entity: 'contact', entityId: id, before });
     res.json({ ok: true });

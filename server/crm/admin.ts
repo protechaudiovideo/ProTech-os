@@ -1,4 +1,4 @@
-// D-Tools connection, sync and the matching review list (Customers "manage"), plus the timeline
+// The matching review list (Customers "manage"), the read-only D-Tools import status (D-51 removed the import), plus the timeline
 // import that history from Notion and other sources comes in through (Customers "edit").
 import { Router } from 'express';
 import { and, desc, eq, inArray, isNotNull, isNull, notLike, sql } from 'drizzle-orm';
@@ -8,10 +8,10 @@ import type { Db } from '../db';
 import { badRequest, conflict, notFound, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal, requireModule } from '../access/middleware';
 import { audit } from '../core/audit';
-import { dtools, dtoolsConfigured, DToolsError } from '../integrations/dtools';
-import { runJob } from '../platform/jobs';
-import { lastDToolsRun, runDToolsSync } from './dtools-sync';
-import { CUT_OVER_MESSAGE, getCutover, isDToolsCutOver } from '../datamove/dtools/cutover';
+import { dtoolsConfigured } from '../integrations/dtools';
+import { dtoolsRemoved } from '../lib/dtools-removed';
+import { lastDToolsRun } from './dtools-sync';
+import { getCutover } from '../datamove/dtools/cutover';
 import { matchCustomer, sameAddressCustomers, sameNameCustomers, type MatchResult } from './matching';
 import { visibleCustomer } from './visible';
 import { addTimeline, TIMELINE_KINDS } from './timeline';
@@ -139,28 +139,9 @@ export function crmAdminRoutes(db: Db) {
     });
   });
 
-  // Reads one page of each list to prove the key works. Nothing is written anywhere.
-  r.post('/dtools/test', manage, async (_req, res) => {
-    if (!dtoolsConfigured()) throw badRequest('Add DTOOLS_API_KEY and DTOOLS_BASIC_AUTH in Vercel first.', 'not_configured');
-    try {
-      const [c, p, pr] = await Promise.all([dtools.clients(1), dtools.projects(1), dtools.products(1)]);
-      res.json({ ok: true, totals: { customers: c.total, projects: p.total, products: pr.total } });
-    } catch (err) {
-      const status = err instanceof DToolsError ? err.status : 0;
-      res.json({ ok: false, status, error: err instanceof Error ? err.message : String(err) });
-    }
-  });
-
-  r.post('/dtools/sync', manage, async (req, res) => {
-    if (!dtoolsConfigured()) throw badRequest('Add DTOOLS_API_KEY and DTOOLS_BASIC_AUTH in Vercel first.', 'not_configured');
-    if (await isDToolsCutOver(db)) throw conflict(CUT_OVER_MESSAGE, 'cut_over');
-    const [running] = await db.select({ id: syncRuns.id }).from(syncRuns).where(and(eq(syncRuns.source, 'dtools'), eq(syncRuns.status, 'running'), sql`${syncRuns.startedAt} > now() - interval '10 minutes'`));
-    if (running) throw conflict('A D-Tools sync is already running.', 'sync_running');
-    const p = currentPrincipal(req);
-    const result = await runDToolsSync(db, { trigger: 'manual', startedById: p.userId });
-    await audit(db, req, { module: 'crm', action: 'dtools.sync', after: result.counts });
-    res.json(result);
-  });
+  // D-51: D-Tools is no longer used: the connection test and the import answer 410 Gone (the status above is read-only).
+  r.post('/dtools/test', manage, dtoolsRemoved);
+  r.post('/dtools/sync', manage, dtoolsRemoved);
 
   // ---------- Review list ----------
 
@@ -222,7 +203,7 @@ export function crmAdminRoutes(db: Db) {
         if (!body.keepCustomerId || !group.includes(body.keepCustomerId)) throw badRequest('Pick which record to keep.');
         await foldInto(db, body.keepCustomerId, group.filter((g) => g !== body.keepCustomerId), p.userId);
         const folded = await db.select({ number: customers.number, name: customers.displayName }).from(customers).where(inArray(customers.id, group.filter((g) => g !== body.keepCustomerId)));
-        await addTimeline(db, { customerId: body.keepCustomerId, kind: 'note', title: `Duplicate D-Tools record ${folded.map((f) => f.number ?? f.name).join(', ')} folded into this customer (same person)`, actorUserId: p.userId });
+        await addTimeline(db, { customerId: body.keepCustomerId, kind: 'note', title: `Duplicate record ${folded.map((f) => f.number ?? f.name).join(', ')} folded into this customer (same person)`, actorUserId: p.userId });
         resolvedCustomerId = body.keepCustomerId;
       }
       if (outcome === 'removed') {
@@ -267,10 +248,7 @@ export function crmAdminRoutes(db: Db) {
     res.json(counts);
   });
 
-  // Lets an admin run the hourly D-Tools job's lease-protected path by hand (same code as the schedule).
-  r.post('/dtools/run-job', manage, async (_req, res) => {
-    res.json(await runJob(db, 'dtools-sync'));
-  });
+  r.post('/dtools/run-job', manage, dtoolsRemoved);
 
   return r;
 }

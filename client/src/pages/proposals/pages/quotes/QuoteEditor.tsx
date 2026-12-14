@@ -116,10 +116,10 @@ function Editor({ quoteId }: { quoteId: string }) {
     return ok;
   };
 
-  // D-43: an imported D-Tools quote is history; Revise makes the first ProTech OS version of it.
+  // D-43: an imported quote is history; Revise makes the first ProTech OS version of it.
   const revise = async () => {
     const res = await run({ type: 'quote.duplicate', quoteId: quote.id });
-    toast.show({ kind: 'success', message: 'New ProTech OS version created from the D-Tools quote. Lines not in the catalog are marked.' });
+    toast.show({ kind: 'success', message: 'New ProTech OS version created from the imported quote. Lines not in the catalog are marked.' });
     if (res.selectedId) navigate(`/quotes/${res.selectedId}?tab=quoting`);
   };
 
@@ -155,7 +155,6 @@ function Editor({ quoteId }: { quoteId: string }) {
             </span>
             <QuoteStatusBadge status={quote.status} expired={expired} />
             {opportunity && <StageBadge stage={opportunity.stage} />}
-            {imported && <Badge tone="info">From D-Tools</Badge>}
           </div>
           <h1 className="qe-title">{draft.title}</h1>
           <div className="small muted">
@@ -225,8 +224,8 @@ function Editor({ quoteId }: { quoteId: string }) {
 
       <ConsultationBanner quoteId={quote.id} />
       {imported && (
-        <Banner kind="info" title={<span className="row" style={{ gap: 6 }}><Lock size={14} aria-hidden /> Imported from D-Tools</span>}>
-          This is a D-Tools quote kept as read-only history ({quote.status === 'accepted' ? 'accepted' : quote.status === 'declined' ? 'declined' : 'not accepted'} in D-Tools).
+        <Banner kind="info" title={<span className="row" style={{ gap: 6 }}><Lock size={14} aria-hidden /> Imported quote</span>}>
+          This is an imported quote kept as read-only history ({quote.status === 'accepted' ? 'accepted' : quote.status === 'declined' ? 'declined' : 'not accepted'}).
           {opportunity?.stage === 'won' || opportunity?.stage === 'lost'
             ? ' Its opportunity is closed; changes to a won job go through change orders.'
             : ' Revise makes a new ProTech OS version you can edit, with each line on its catalog product; lines that are not in the catalog are marked for you to check.'}

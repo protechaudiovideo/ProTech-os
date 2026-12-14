@@ -81,7 +81,6 @@ tool("update_project", "PATCH", "/api/projects/:id", "write", projectUpdate);
 tool("delete_project", "DELETE", "/api/projects/:id", "delete");
 tool("duplicate_project", "POST", "/api/projects/:id/duplicate", "write", z.object({ newName: short.optional() }).strict());
 tool("format_project_scope", "POST", "/api/projects/:id/format-scope", "write", z.object({ scope: z.string().min(1).max(20000) }).strict());
-tool("refresh_project_scope_from_dtools", "POST", "/api/projects/:id/refresh-scope-from-dtools", "write");
 tool("get_technician_checklist", "GET", "/api/projects/:id/technician-checklist", "read");
 tool("generate_technician_checklist", "POST", "/api/projects/:id/technician-checklist/generate", "write", z.object({ force: z.boolean().optional() }).strict(), true);
 tool("save_technician_checklist", "PATCH", "/api/projects/:id/technician-checklist", "write", z.object({ sections: technicianChecklistSectionsSchema, revision: z.string().min(1).max(100) }).strict());
@@ -130,15 +129,8 @@ tool("link_item_manual", "POST", "/api/items/:id/manuals", "write", z.object({ m
 tool("unlink_item_manual", "DELETE", "/api/item-manuals/:id", "delete");
 tool("match_manuals", "POST", "/api/manuals/match", "write", z.object({ projectId: id.optional() }).strict(), true);
 tool("ai_match_manuals", "POST", "/api/manuals/ai-match", "write", z.object({ manualIds: z.array(id).min(1).max(20) }).strict(), true);
-tool("get_dtools_status", "GET", "/api/dtools/status", "read");
-tool("list_dtools_projects", "GET", "/api/dtools/projects", "read");
-tool("list_dtools_products", "GET", "/api/dtools/product-library", "read");
-tool("import_dtools_projects", "POST", "/api/dtools/import", "write", z.object({ dtoolsProjectIds: z.array(id).min(1).max(20) }).strict(), true);
-tool("get_dtools_import_settings", "GET", "/api/admin/dtools/import", "read");
-tool("get_dtools_import_status", "GET", "/api/admin/dtools/import/status", "read");
-tool("list_dtools_import_history", "GET", "/api/admin/dtools/import/history", "read");
-tool("set_dtools_import_settings", "PATCH", "/api/admin/dtools/import/settings", "settings", z.object({ enabled: z.boolean() }).strict(), true);
-tool("run_dtools_import", "POST", "/api/admin/dtools/import/run", "write", empty, true);
+// D-51: the D-Tools tools (status, project and product lists, import, import settings, sync now, scope refresh) were
+// removed: ProTech OS no longer reads from D-Tools.
 tool("upload_project_document", "POST", "/api/projects/:id/documents", "write", z.object({ category: z.enum(["Floor Plan", "Proposal", "Other"]) }).strict(), false, { upload: "document" });
 tool("download_project_document", "GET", "/api/project-documents/:id/file", "read", empty, false, { binary: true });
 tool("upload_manual", "POST", "/api/manuals/upload", "write", z.object({ name: short.optional() }).strict(), false, { upload: "manual" });
@@ -213,15 +205,14 @@ export function registerProjectsTools(getApp: () => Promise<Express>) {
     projects: "Projects own equipment items, documents and a versioned technician checklist.",
     items: "Equipment procurement, quantities, cost, status, installation and comments; belongs to a project.",
     manuals: "Product manual metadata linked to items by item-manual relationships.",
-    settings: "Dropdown configuration, feature switches and persisted D-Tools automation settings.",
+    settings: "Dropdown configuration and feature switches.",
   });
   for (const def of definitions) {
     let operation: ReturnType<typeof routeOperation> | undefined;
     const paramNames = Array.from(def.path.matchAll(/:([a-zA-Z]+)/g)).map(m => m[1]);
     const shape: Record<string, z.ZodType> = {};
     for (const name of paramNames) shape[name] = id;
-    // The D-Tools scope refresh takes only the project id.
-    if (def.method !== "GET") shape.body = def.name === "refresh_project_scope_from_dtools" ? def.body.optional() : def.body;
+    if (def.method !== "GET") shape.body = def.body;
     if (def.upload) shape.file = uploadInput;
     if (def.method === "GET" && !def.binary) {
       shape.offset = z.number().int().min(0).max(100000).default(0);
@@ -255,8 +246,6 @@ export function registerProjectsTools(getApp: () => Promise<Express>) {
         if (def.name === "list_admin_audit") result = (result as any[]).map(({ id, action, createdAt }) => ({ id, action, createdAt }));
         // These application routes wrap lists or key them by item id. Convert them to the same bounded, pageable shape.
         if (def.name === "list_project_manuals") result = Object.entries(result as Record<string, unknown>).map(([itemId, manuals]) => ({ itemId, manuals }));
-        if (def.name === "list_dtools_products") result = (result as any).products;
-        if (def.name === "list_dtools_import_history") result = (result as any).history;
         if (def.name === "list_item_activity" && Array.isArray(result)) {
           result = result.filter(row => !["serialMacIp", "backend", "updatedByUserId"].includes(row.fieldName));
         }

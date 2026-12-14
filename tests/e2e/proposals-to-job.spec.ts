@@ -1,6 +1,6 @@
-// Proposals toward replacing D-Tools (plan 5.9, D-36), desktop and phone: a proposal for an existing CRM customer,
+// A ProTech OS proposal to a job (plan 5.9, D-36), desktop and phone: a proposal for an existing CRM customer,
 // ProTech pricing rules applied, "Design racks", shared on the customer's private page, the client accepts by
-// signing with ProTech Sign, and the job with its equipment list (reconciled) and payment milestones appears.
+// signing with ProTech Sign, and the job with its equipment list and payment milestones appears.
 import { expect, test, type Page } from '@playwright/test';
 import { PASSWORD } from './users';
 

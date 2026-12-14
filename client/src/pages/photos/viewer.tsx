@@ -88,6 +88,9 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
           aria-describedby={undefined}
+          // Covers the phone's floating bar (D-51) and is the whole screen, not a dialog kept inside it.
+          data-covers-bar=""
+          data-full-height=""
           onEscapeKeyDown={(e) => { if (marking) { e.preventDefault(); return; } if (sheet) { e.preventDefault(); setSheet(null); } }}
           onOpenAutoFocus={(e) => e.preventDefault()}
           className="fixed inset-0 z-[100] flex select-none bg-black text-white outline-none md:flex-row"

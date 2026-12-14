@@ -1,6 +1,8 @@
-// D-Tools move-out (D-43, docs/features/dtools-move.md DTM-xxx): everything useful out of D-Tools into ProTech OS,
-// read-only on D-Tools, re-runnable, continuing across short calls, and the cut over. A fake D-Tools answers every
-// call (tests/server/fixtures/dtools-move.ts); nothing reaches the real API.
+// History brought over by the D-Tools move-out (D-43, docs/features/dtools-move.md DTM-xxx) and what remains after
+// D-51 (D-Tools no longer used): imported history stays read-only and fires nothing, Revise makes an editable
+// ProTech OS version, the catalog is edited here, and the move-out can no longer be started (410), with its job and
+// bot tools gone. The history is written by the move-out's own code against a fake D-Tools
+// (tests/server/fixtures/dtools-move.ts), as production's copy was; nothing reaches the real API.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { and, eq, sql } from 'drizzle-orm';
@@ -18,7 +20,7 @@ import { onProposalAccepted } from '../../server/proposals/os/accepted';
 import { os } from '../../server/proposals/os/context';
 import { NOT_IN_CATALOG } from '../../server/proposals/os/dtools-revise';
 import { refreshAllShortages } from '../../server/purchasing/watch';
-import { loadJobs } from '../../server/purchasing/context';
+import { jobGates, loadJobs } from '../../server/purchasing/context';
 import { buildImportedQuote, detectLaborUnit, importedQuoteStatus } from '../../server/datamove/dtools/quote-content';
 import { quoteDetail } from '../../server/datamove/dtools/shapes';
 import { opportunityStage, startMove, tickMove } from '../../server/datamove/dtools/move';
@@ -55,12 +57,11 @@ beforeEach(async () => {
   ben = await loggedIn('ben@example.com');
 });
 
-/** Starts an import through the page and keeps ticking (as the page or the job would) until it is done. */
+/** Writes the history as the move-out left it (its code, run directly; D-51 took away its page and job). */
 async function importAll(budgetMs = 60_000) {
-  const start = await ben.post('/api/admin/datamove/dtools/start').send({ mode: 'import' });
-  expect(start.status).toBe(201);
+  const started = await startMove(db, 'import', { id: benId, name: 'Ben' });
   for (let i = 0; i < 500; i++) {
-    const [run] = await db.select().from(dtoolsMoveRuns).where(eq(dtoolsMoveRuns.id, start.body.run.id));
+    const [run] = await db.select().from(dtoolsMoveRuns).where(eq(dtoolsMoveRuns.id, started.id));
     if (run!.status !== 'running') return run!;
     await tickMove(db, { budgetMs });
   }
@@ -77,189 +78,27 @@ const oppRows = async () => {
 };
 const ws = async (a: Agent) => (await a.get('/api/proposals/workspace')).body;
 
-describe('DTM-010..DTM-024 the import', () => {
-  it('brings customers, catalog, jobs, equipment lists, opportunities and quotes over, read-only on D-Tools', async () => {
-    const run = await importAll();
-    expect(run.status).toBe('done');
-    // Only GET calls to the known read endpoints.
-    expect(F.calls.every((c) => /^\/(Clients|Products|Projects|ChangeOrders|Opportunities|Quotes)\/Get/.test(c))).toBe(true);
-
-    // Customers and jobs (the hourly sync's own code).
-    expect((await db.select().from(customers)).map((c) => c.displayName).sort()).toEqual(['Acme Dental', 'Smith Residence']);
-    const jobs = await db.select().from(coreProjects);
-    expect(jobs).toHaveLength(2);
-
-    // DTM-040: the one catalog has every product, including one only seen on lines (added switched off), with labor hours.
-    const cat = await db.select().from(products);
-    expect(cat.find((p) => p.dtoolsId === 'p-tv')).toMatchObject({ laborHours: 1, unitCostCents: 150_000, msrpCents: 249_900, isActive: true });
-    expect(cat.find((p) => p.dtoolsId === 'p-gone')).toMatchObject({ name: 'Old mount', brand: 'Chief', isActive: false, unitPriceCents: 15_000 });
-
-    // DTM-011/012: every job's equipment list, flagged and not reconciled; history keeps its status; change orders applied.
-    const lists = await db.select().from(materialLists);
-    const open = lists.find((l) => l.dtoolsProjectId === 'o-won')!;
-    const done = lists.find((l) => l.dtoolsProjectId === 'j-done')!;
-    expect(open).toMatchObject({ status: 'Active', notes: expect.stringMatching(/Imported from D-Tools — not reconciled/), projectDate: '2027-01-10' });
-    expect(done).toMatchObject({ status: 'Complete', projectDate: '2025-06-01' });
-    expect(open.coreProjectId).toBe(jobs.find((j) => j.dtoolsId === 'o-won')!.id);
-    const openItems = await db.select().from(materialItems).where(eq(materialItems.projectId, open.id));
-    expect(openItems.find((i) => i.itemName === 'Sony XR75')!.qtyRequired).toBe(1); // 2 minus the accepted change order's 1
-    expect(openItems.some((i) => i.itemName === 'Install labor')).toBe(false); // labor is not equipment
-    const reports = await db.select().from(dtoolsDiffReports);
-    expect(reports).toHaveLength(2);
-    expect(reports.every((r) => r.trigger === 'dtools_move' && r.reconciledAt === null)).toBe(true);
-
-    // DTM-013/014: opportunities for the CRM customer, stages mapped, the won one linked to its job.
-    const opps = await oppRows();
-    expect(opps.map((o) => [o.name, o.stage, o.source])).toEqual([
-      ['Kitchen audio', 'proposal', 'dtools'], ['Theater', 'won', 'dtools'], ['Waiting room TV', 'lost', 'dtools'],
-    ]);
-    const smith = (await db.select().from(customers).where(eq(customers.dtoolsId, 'dt-c1')))[0]!;
-    expect(opps.find((o) => o.name === 'Kitchen audio')!.customer_id).toBe(smith.id);
-    expect(opps.find((o) => o.name === 'Theater')!.core_project_id).toBe(jobs.find((j) => j.dtoolsId === 'o-won')!.id);
-    expect(opps.find((o) => o.name === 'Kitchen audio')!.notes).toMatch(/Stage in D-Tools: Sales \/ Proposal sent/);
-    // The unknown client went to the CRM review list; the opportunity waits for Ben.
-    const [review] = await db.select().from(matchReviews).where(eq(matchReviews.source, 'import:dtools-move'));
-    expect(review).toMatchObject({ status: 'pending', label: expect.stringMatching(/Nobody Known/) });
-    const [orphan] = await db.select().from(dtoolsMoveRecords).where(and(eq(dtoolsMoveRecords.kind, 'opportunity'), eq(dtoolsMoveRecords.dtoolsId, 'o-orphan')));
-    expect(orphan).toMatchObject({ status: 'needs_review', localId: null });
-    // Unknown D-Tools fields are kept in the raw copy.
-    const [openRec] = await db.select().from(dtoolsMoveRecords).where(and(eq(dtoolsMoveRecords.kind, 'opportunity'), eq(dtoolsMoveRecords.dtoolsId, 'o-open')));
-    expect(openRec!.raw).toMatchObject({ someNewField: 'kept raw' });
-
-    // DTM-020..023: quotes as read-only proposals with rooms, labor, totals and the catalog ids kept.
-    const quotes = await quoteRows();
-    expect(quotes.map((q) => [q.number, q.status, q.source, q.total_cents])).toEqual([
-      ['DT-1043', 'accepted', 'dtools', 242_400], ['DT-1050', 'presented', 'dtools', F.Q_OPEN_TOTAL_CENTS],
-    ]);
-    const kitchen = JSON.parse(quotes[1]!.content);
-    expect(kitchen.lines.map((l: any) => [l.name, l.location, l.kind, l.optional, l.selected, l.dtoolsCatalogId])).toEqual([
-      ['Sonos Arc', 'Kitchen', 'equipment', false, true, 'p-arc'],
-      ['Custom bracket', 'Kitchen', 'equipment', false, true, null],
-      ['Old mount', 'Kitchen', 'equipment', false, true, 'p-gone'],
-      ['Sonos Arc (option)', 'Kitchen', 'equipment', true, false, 'p-arc'],
-      ['Programming', '', 'labor', false, true, null],
-    ]);
-    expect(kitchen.lines[0]).toMatchObject({ laborHours: 1, laborRateCents: 12_500, costCents: 60_000, priceCents: 89_900 });
-    expect(kitchen.paymentSchedule.map((m: any) => m.basisPoints)).toEqual([5000, 4000, 1000]);
-    expect(kitchen.supportPlans).toEqual([expect.objectContaining({ name: 'Priority', monthlyCents: 16_900, selected: true })]);
-    // Things that need Ben: the custom line on the kitchen quote.
-    const [kRec] = await db.select().from(dtoolsMoveRecords).where(and(eq(dtoolsMoveRecords.kind, 'quote'), eq(dtoolsMoveRecords.dtoolsId, 'q-open')));
-    expect(kRec).toMatchObject({ status: 'needs_review', review: expect.objectContaining({ noProductLines: [{ name: 'Custom bracket', quantity: 1 }] }) });
-    // The customer timeline shows the D-Tools proposals.
-    const tl = (await db.execute(sql`select title from core.timeline_events where module = 'proposals' order by title`)).rows.map((r) => r.title);
-    expect(tl).toEqual(['Proposal DT-1043 accepted in D-Tools', 'Proposal DT-1050 made in D-Tools']);
-
-    // Counts per kind for the page.
-    expect(run.counts).toMatchObject({
-      customers: { read: 2, created: 2 }, products: { read: 2, created: 3 }, projects: { read: 2, created: 2 }, equipment: { read: 2, created: 2 },
-      opportunities: { read: 4, created: 3, needsReview: 1 }, quotes: { read: 2, created: 1, needsReview: 1 },
-    });
-    // The page shows the same, and the audit log has the run.
-    const page = await ben.get('/api/admin/datamove/dtools');
-    expect(page.body).toMatchObject({ configured: true, cutover: { active: false }, lastImport: { status: 'done' }, review: { customersToPick: 1 } });
-    expect(page.body.review.items.map((i: any) => i.kind).sort()).toEqual(['opportunity', 'quote']);
-    const actions = (await db.select().from(auditLog)).map((a) => a.action);
-    expect(actions).toEqual(expect.arrayContaining(['dtools_move.import_started', 'dtools_move.import_finished']));
-  });
-
-  it('DTM-002 running it again duplicates nothing and only reads what changed', async () => {
-    await importAll();
-    const before = { quotes: await quoteRows(), opps: await oppRows(), lists: await db.select().from(materialLists), items: await db.select().from(materialItems) };
-    const again = await importAll();
-    expect(again.counts.opportunities).toMatchObject({ created: 0, skipped: 3, needsReview: 1 });
-    expect(again.counts.quotes).toMatchObject({ created: 0, skipped: 2 });
-    expect(again.counts.equipment).toMatchObject({ created: 0, skipped: 2 });
-    expect(await quoteRows()).toHaveLength(before.quotes.length);
-    expect((await quoteRows()).map((q) => q.id)).toEqual(before.quotes.map((q) => q.id));
-    expect(await oppRows()).toHaveLength(before.opps.length);
-    expect(await db.select().from(materialLists)).toHaveLength(before.lists.length);
-    expect(await db.select().from(materialItems)).toHaveLength(before.items.length);
-    expect(await db.select().from(products)).toHaveLength(3);
-    // Unchanged quotes were not read again.
-    expect(F.calls.filter((c) => c.startsWith('/Quotes/GetQuote?')).length).toBe(2);
-
-    // Ben picks the customer for the unknown client: the next run brings that opportunity over.
-    const [review] = await db.select().from(matchReviews).where(eq(matchReviews.source, 'import:dtools-move'));
-    const smith = (await db.select().from(customers).where(eq(customers.dtoolsId, 'dt-c1')))[0]!;
-    expect((await ben.post(`/api/crm/reviews/${review!.id}/resolve`).send({ customerId: smith.id })).status).toBe(200);
-    await importAll();
-    expect((await oppRows()).map((o) => o.name)).toContain('Mystery job');
-    const [orphan] = await db.select().from(dtoolsMoveRecords).where(and(eq(dtoolsMoveRecords.kind, 'opportunity'), eq(dtoolsMoveRecords.dtoolsId, 'o-orphan')));
-    expect(orphan!.status).toBe('created');
-  });
-
-  it('DTM-004 continues across calls when the time budget runs out, and pauses when D-Tools says slow down', async () => {
-    let limited = 0;
-    // D-Tools sending one record per page (fewer than asked) must not end a list early: its total decides.
-    setDToolsGet(F.fakeDTools({ pageSize: 1, fail: (path) => (path === '/Quotes/GetQuote' && limited++ === 0 ? new DToolsError(429, 'D-Tools answered 429.') : undefined) }));
-    const run = await startMove(db, 'import', { id: benId, name: 'Ben' });
-    let ticks = 0;
-    let slowedDown = false;
-    for (;;) {
-      const r = await tickMove(db, { budgetMs: 0 });
-      ticks++;
-      if (/slow down/.test(r.message)) slowedDown = true;
-      if (r.run?.status !== 'running') break;
-      if (ticks > 200) throw new Error('did not finish');
-    }
-    expect(slowedDown).toBe(true);
-    expect(ticks).toBeGreaterThan(6);
-    const [done] = await db.select().from(dtoolsMoveRuns).where(eq(dtoolsMoveRuns.id, run.id));
-    expect(done).toMatchObject({ status: 'done', step: null });
-    expect(done!.ticks).toBe(ticks);
-    expect(await quoteRows()).toHaveLength(2);
-    expect(await db.select().from(materialLists)).toHaveLength(2);
-    expect(await db.select().from(customers)).toHaveLength(2);
-    expect((await oppRows()).length).toBe(3);
-    expect(F.calls.filter((c) => c.startsWith('/Opportunities/GetOpportunities')).length).toBe(4);
-  });
-
-  it('DTM-003 a dry run reads a little of everything, reports shapes and writes nothing', async () => {
-    const res = await ben.post('/api/admin/datamove/dtools/start').send({ mode: 'dry_run' });
-    expect(res.status).toBe(201);
-    const [run] = await db.select().from(dtoolsMoveRuns);
-    expect(run).toMatchObject({ mode: 'dry_run', status: 'done' });
-    expect(run!.report).toMatchObject({ totals: { customers: 2, products: 2, projects: 2, opportunities: 4 }, alreadyHere: { customers: 0, quotes: 0 } });
-    expect(run!.report!.fields.quote).toEqual(expect.arrayContaining(['items', 'laborTypes', 'paymentTerms']));
-    expect(run!.report!.unknownFields.opportunity).toEqual(['someNewField']);
-    expect(run!.report!.notes.join(' ')).toMatch(/Labor times are seconds/);
-    for (const t of [customers, products, coreProjects, materialLists, dtoolsMoveRecords]) expect(await db.select().from(t)).toHaveLength(0);
-    expect(await quoteRows()).toHaveLength(0);
-  });
-
-  it('refuses to start without the D-Tools key, or while a run is going', async () => {
-    await startMove(db, 'import', { id: benId, name: 'Ben' });
-    expect((await ben.post('/api/admin/datamove/dtools/start').send({ mode: 'import' })).status).toBe(409);
-    delete process.env.DTOOLS_API_KEY;
-    resetEnvCache();
-    try {
-      expect((await ben.post('/api/admin/datamove/dtools/start').send({ mode: 'dry_run' })).body.code).toBe('not_configured');
-    } finally {
-      process.env.DTOOLS_API_KEY = 'test-key';
-      resetEnvCache();
-    }
-  });
-});
-
 describe('DTM-012/021/025 imported history fires nothing and stays read-only', () => {
-  it('no purchase requests, shortages, inbox items, milestones, projects or acceptance for imported history', async () => {
+  it('no shortages for finished history, and no inbox items, milestones, projects or acceptance; an open imported job is an ordinary job (D-51)', async () => {
     await importAll();
-    expect(await refreshAllShortages(db)).toBe(0);
-    expect(await db.select().from(purchaseRequests)).toHaveLength(0);
+    // D-51: nothing waits on a D-Tools comparison any more, so the open job's missing lines go on To order like any
+    // job's (still behind the deposit gate); the completed list adds nothing.
+    expect(await refreshAllShortages(db)).toBe(2);
+    const requests = await db.select().from(purchaseRequests);
+    const open = (await db.select().from(materialLists).where(eq(materialLists.dtoolsProjectId, 'o-won')))[0]!;
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests.every((r) => r.projectId === open.id)).toBe(true);
     const jobs = await loadJobs(db);
-    // The completed list is not an active job at all; the open one waits to be reconciled.
-    expect(jobs.map((j) => [j.name, j.importedNotReconciled, j.reconciled])).toEqual([['Theater', true, false]]);
+    // The completed list is not an active job at all. D-51: the open one no longer waits on a D-Tools comparison (its
+    // difference report stays, not reconciled, as provenance) and its purchasing gates do not ask for one.
+    expect(jobs.map((j) => [j.name, j.importedNotReconciled, j.reconciled])).toEqual([['Theater', false, false]]);
     expect(await db.select().from(inboxItems)).toHaveLength(0);
     expect(await db.select().from(invoiceMilestones)).toHaveLength(0);
     const { ctx, tenantId } = await os();
     expect((await ctx.db.prepare('SELECT COUNT(*) AS n FROM projects WHERE tenant_id = ?').get(tenantId) as { n: number }).n).toBe(0);
     expect((await ctx.db.prepare('SELECT COUNT(*) AS n FROM job_handoffs WHERE tenant_id = ?').get(tenantId) as { n: number }).n).toBe(0);
     expect(accepted).toBe(0);
-
-    // Once a person reconciles the open list, the normal purchasing flow decides.
-    const open = (await db.select().from(materialLists).where(eq(materialLists.dtoolsProjectId, 'o-won')))[0]!;
-    await db.update(dtoolsDiffReports).set({ reconciledAt: new Date(), reconciledByName: 'Ben' }).where(eq(dtoolsDiffReports.projectId, open.id));
-    expect((await loadJobs(db))[0]!.importedNotReconciled).toBe(false);
+    expect(jobGates(jobs[0]!).find((g) => g.key === 'reconciled')).toMatchObject({ ok: true, label: 'Equipment list in ProTech OS' });
   });
 
   it('an imported proposal cannot be edited, reopened, shared, won or given a job; Revise makes an editable version on catalog products', async () => {
@@ -273,7 +112,7 @@ describe('DTM-012/021/025 imported history fires nothing and stays read-only', (
     expect((await cmd({ type: 'quote.save', quoteId: kitchen.id, patch: { title: 'Changed' } })).status).toBe(409);
     const reopen = await cmd({ type: 'quote.transition', quoteId: kitchen.id, to: 'open' });
     expect(reopen.status).toBe(409);
-    expect(JSON.stringify(reopen.body)).toMatch(/imported from D-Tools/);
+    expect(JSON.stringify(reopen.body)).toMatch(/was imported and is kept as read-only history/);
     expect((await cmd({ type: 'opportunity.win', quoteId: theater.id })).status).toBe(409);
     expect((await ben.post(`/api/proposals/os/quotes/${kitchen.id}/share`).send({})).status).toBe(409);
     expect((await ben.post(`/api/proposals/os/quotes/${theater.id}/job`).send({})).status).toBe(409);
@@ -286,7 +125,7 @@ describe('DTM-012/021/025 imported history fires nothing and stays read-only', (
     expect(revised.body).toMatchObject({ version: 2, custom: 1, linked: 3 }); // Arc, its option and the old mount; labor is not a product
     const after = await ws(ben);
     const v2 = after.quotes.find((q: any) => q.id === revised.body.quoteId);
-    expect(v2).toMatchObject({ status: 'open', parentQuoteId: kitchen.id, revisionNote: expect.stringMatching(/Revised from D-Tools quote DT-1050/) });
+    expect(v2).toMatchObject({ status: 'open', parentQuoteId: kitchen.id, revisionNote: expect.stringMatching(/Revised from imported quote DT-1050/) });
     expect(v2.importedFrom).toBeUndefined();
     const arc = v2.lines.find((l: any) => l.name === 'Sonos Arc');
     expect(arc.productId).toBeTruthy();
@@ -408,7 +247,7 @@ describe('DTM-020 quote content (pure)', () => {
 });
 
 describe('DTM-041 the catalog is editable in ProTech OS; field roles never see costs', () => {
-  it('managers add and edit products; the D-Tools sync never overwrites an edited product; technicians see no cost', async () => {
+  it('managers add and edit products; a copied product edited here keeps the edit; technicians see no cost', async () => {
     await createUser({ email: 'tech@example.com', name: 'Terry', role: 'technician' });
     const tech = await loggedIn('tech@example.com');
     const created = await ben.post('/api/catalog/products').send({ name: 'Keystone jack', brand: 'Leviton', model: '61110', unitCostCents: 250, unitPriceCents: 900, laborHours: 0.25 });
@@ -421,10 +260,10 @@ describe('DTM-041 the catalog is editable in ProTech OS; field roles never see c
     expect(techList.body.items.every((i: any) => i.unitCostCents === null)).toBe(true);
     expect(JSON.stringify((await tech.get(`/api/catalog/products/${created.body.id}`)).body)).not.toMatch(/unitCost|"250"/);
     expect((await ben.get('/api/crm/products')).body.items[0].unitCostCents).toBe(250);
-    // Technicians cannot reach the move-out at all.
+    // Technicians cannot reach the move-out status at all.
     expect((await tech.get('/api/admin/datamove/dtools')).status).toBe(403);
 
-    // A D-Tools product edited here stays as edited when D-Tools syncs again.
+    // A product copied from D-Tools and edited here stays as edited (the CRM sync code, run directly, as before D-51).
     await runDToolsSync(db, { trigger: 'manual' });
     const [tv] = await db.select().from(products).where(eq(products.dtoolsId, 'p-tv'));
     expect((await ben.patch(`/api/catalog/products/${tv!.id}`).send({ unitPriceCents: 199_900, name: 'Sony 75" TV (ProTech price)' })).status).toBe(200);
@@ -436,102 +275,30 @@ describe('DTM-041 the catalog is editable in ProTech OS; field roles never see c
   });
 });
 
-describe('DTM-030..033 cut over', () => {
-  it('switches off the hourly sync, the Projects auto-import and the move-out; undo restores them; nothing is deleted', async () => {
+describe('D-51: D-Tools is no longer used', () => {
+  it('the move-out cannot be started, continued or un-cut-over (410); its job and bot tools are gone; nothing is deleted', async () => {
     await importAll();
     const counts = { customers: (await db.select().from(customers)).length, quotes: (await quoteRows()).length };
-    expect((await ben.post('/api/admin/datamove/dtools/cut-over').send({})).status).toBe(400); // needs the typed confirmation
-    const cut = await ben.post('/api/admin/datamove/dtools/cut-over').send({ confirm: 'CUT OVER' });
-    expect(cut.status).toBe(200);
-    expect(cut.body.cutover).toMatchObject({ active: true, cutByName: 'Ben' });
-    expect(await isDToolsCutOver(db)).toBe(true);
-    const [setting] = await db.select().from(dtoolsImportSettings).where(eq(dtoolsImportSettings.id, 'dtools-auto-import'));
-    expect(setting!.enabled).toBe(false);
-    expect((await runJob(db, 'dtools-sync')).detail).toMatch(/cut over/);
-    expect((await runJob(db, 'projects-dtools-import')).detail).toMatch(/switched off|cut over/);
-    expect((await ben.post('/api/crm/dtools/sync').send({})).status).toBe(409);
-    expect((await ben.post('/api/admin/datamove/dtools/start').send({ mode: 'import' })).body.code).toBe('cut_over');
-    expect((await ben.get('/api/crm/dtools/status')).body.cutOver).toMatchObject({ by: 'Ben' });
-    expect((await ben.post('/api/admin/datamove/dtools/cut-over').send({ confirm: 'CUT OVER' })).status).toBe(409);
+    for (const path of ['start', 'tick', 'undo-cut-over']) {
+      const res = await ben.post(`/api/admin/datamove/dtools/${path}`).send({ mode: 'import' });
+      expect(res.status, path).toBe(410);
+      expect(res.body.code).toBe('dtools_removed');
+    }
+    // The CRM's D-Tools import and connection test are gone too; its status stays readable.
+    expect((await ben.post('/api/crm/dtools/sync').send({})).status).toBe(410);
+    expect((await ben.post('/api/crm/dtools/test').send({})).status).toBe(410);
+    expect((await ben.post('/api/crm/dtools/run-job').send({})).status).toBe(410);
+    expect((await ben.get('/api/crm/dtools/status')).status).toBe(200);
+    expect((await ben.get('/api/admin/datamove/dtools')).status).toBe(200);
+    // No scheduled job reads D-Tools any more.
+    for (const name of ['dtools-move', 'dtools-sync', 'projects-dtools-import']) await expect(runJob(db, name), name).rejects.toThrow(/Unknown job/);
+    // Bots: the move-out tools are gone.
+    const token = `ptos_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
+    await db.insert(apiTokens).values({ name: 'GrokBot', tokenHash: sha256(token), tokenPrefix: token.slice(0, 12), userId: benId, scopes: ['crm:read'] });
+    expect((await request(app).post('/api/agent/tools/dtools_move_status').set('Authorization', `Bearer ${token}`).send({})).status).toBe(404);
     // Nothing deleted.
     expect((await db.select().from(customers)).length).toBe(counts.customers);
     expect((await quoteRows()).length).toBe(counts.quotes);
-
-    const undo = await ben.post('/api/admin/datamove/dtools/undo-cut-over').send({});
-    expect(undo.body.cutover).toMatchObject({ active: false, undoneByName: 'Ben' });
-    const [restored] = await db.select().from(dtoolsImportSettings).where(eq(dtoolsImportSettings.id, 'dtools-auto-import'));
-    expect(restored!.enabled).toBe(true);
-    expect((await runJob(db, 'dtools-sync')).detail).not.toMatch(/cut over/);
-    expect((await db.select().from(auditLog)).map((a) => a.action)).toEqual(expect.arrayContaining(['dtools.cut_over', 'dtools.cut_over_undone']));
-  });
-
-  it('a running move-out stops when D-Tools is cut over', async () => {
-    await startMove(db, 'import', { id: benId, name: 'Ben' });
-    await ben.post('/api/admin/datamove/dtools/cut-over').send({ confirm: 'CUT OVER' });
-    const r = await tickMove(db, { budgetMs: 10_000 });
-    expect(r.run).toMatchObject({ status: 'failed', error: expect.stringMatching(/cut over/) });
-  });
-});
-
-describe('DTM-026 the rehearsal build prints flagged quotes\' numbers', () => {
-  it('logs D-Tools\' numbers for each flagged quote and which readings match, without names or descriptions', async () => {
-    await importAll();
-    await db.update(dtoolsMoveRecords).set({ status: 'needs_review', note: 'D-Tools total $1.00, rebuilt here $2.00.' })
-      .where(and(eq(dtoolsMoveRecords.kind, 'quote'), eq(dtoolsMoveRecords.dtoolsId, 'q-open')));
-    const lines: string[] = [];
-    await logDToolsQuoteCheck(db, { log: (m) => lines.push(m) });
-    const text = lines.join('\n');
-    expect(text).toMatch(/1 quote\(s\) flagged/);
-    expect(text).toMatch(/== quote 1050 v1 .*price=2648/);
-    expect(text).toMatch(/201 Product 2 899/);
-    expect(text).toMatch(/204 Product 1 899 .*opt/);
-    expect(text).toMatch(/readings that match D-Tools .*\d+× \[/);
-    expect(text).not.toMatch(/Kitchen speakers|Sonos Arc|Kitchen audio/);
-  });
-  it('imports again by itself when the quote rebuild changed since the last import', async () => {
-    expect(await refreshStaleQuotes(db, { log: () => {} })).toBe('skipped'); // nobody has imported yet
-    await importAll();
-    expect(await refreshStaleQuotes(db, { log: () => {} })).toBe('up to date');
-    await db.execute(sql`update datamove.dtools_records set raw = jsonb_set(raw, '{builder}', '1') where kind = 'quote'`);
-    expect(await refreshStaleQuotes(db, { log: () => {} })).toBe('done');
-    const rows = await db.execute<{ b: number }>(sql`select (raw->>'builder')::int as b from datamove.dtools_records where kind = 'quote' and local_id is not null`);
-    expect(rows.rows.every((r) => Number(r.b) > 1)).toBe(true);
-  });
-});
-
-describe('DTM-060 bots read the status', () => {
-  it('dtools_move_status needs crm:read and shows counts, never prices', async () => {
-    await importAll();
-    const token = `ptos_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
-    await db.insert(apiTokens).values({ name: 'GrokBot', tokenHash: sha256(token), tokenPrefix: token.slice(0, 12), userId: benId, scopes: ['crm:read'] });
-    const res = await request(app).post('/api/agent/tools/dtools_move_status').set('Authorization', `Bearer ${token}`).send({});
-    expect(res.status).toBe(200);
-    const body = res.body.result ?? res.body;
-    expect(body).toMatchObject({ cutOver: false, run: { mode: 'import', status: 'done' }, needsReview: { customersToPick: 1 } });
-    expect(JSON.stringify(body)).not.toMatch(/Cents|price/i);
-    const none = `ptos_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
-    await db.insert(apiTokens).values({ name: 'Other', tokenHash: sha256(none), tokenPrefix: none.slice(0, 12), userId: benId, scopes: ['proposals:read'] });
-    expect((await request(app).post('/api/agent/tools/dtools_move_status').set('Authorization', `Bearer ${none}`).send({})).status).toBe(403);
-    // A bot token cannot use the admin page's routes.
-    expect((await request(app).get('/api/admin/datamove/dtools').set('Authorization', `Bearer ${token}`)).status).toBe(403);
-  });
-  it('dtools_move_quote_check (admins only) shows D-Tools\' numbers next to each rebuild, without descriptions', async () => {
-    await importAll();
-    const token = `ptos_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
-    await db.insert(apiTokens).values({ name: 'Lead', tokenHash: sha256(token), tokenPrefix: token.slice(0, 12), userId: benId, scopes: ['crm:read'] });
-    const res = await request(app).post('/api/agent/tools/dtools_move_quote_check').set('Authorization', `Bearer ${token}`).send({ dtoolsQuoteIds: ['q-open'] });
-    expect(res.status).toBe(200);
-    const body = res.body.result ?? res.body;
-    const q = body.quotes[0];
-    expect(q.dtools).toMatchObject({ id: 'q-open', price: 2648 });
-    expect(q.dtools.items.find((i: any) => i.id === 201)).toMatchObject({ unitPrice: 899, quantity: 2 });
-    expect(JSON.stringify(q.dtools)).not.toMatch(/scopeOfWork|Kitchen speakers/);
-    expect(q.rebuilt).toHaveLength(12);
-    expect(q.rebuilt.some((r: any) => r.totalCents === F.Q_OPEN_TOTAL_CENTS)).toBe(true);
-    // Not for someone who is not an admin.
-    const mgr = await createUser({ email: 'mgr@example.com', name: 'Morgan', role: 'project_manager' });
-    const other = `ptos_${crypto.randomUUID().replaceAll('-', '')}${crypto.randomUUID().replaceAll('-', '')}`;
-    await db.insert(apiTokens).values({ name: 'Mgr', tokenHash: sha256(other), tokenPrefix: other.slice(0, 12), userId: mgr.id, scopes: ['crm:read'] });
-    expect((await request(app).post('/api/agent/tools/dtools_move_quote_check').set('Authorization', `Bearer ${other}`).send({})).status).toBe(403);
+    expect((await db.select().from(dtoolsMoveRecords)).length).toBeGreaterThan(0);
   });
 });

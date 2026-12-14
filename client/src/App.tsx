@@ -12,7 +12,6 @@ import { InboxPage } from '@/pages/inbox';
 import { RolesPage } from '@/pages/admin/roles';
 import { TokensPage } from '@/pages/admin/tokens';
 import { DataMovePage } from '@/pages/admin/datamove';
-import { DToolsMovePage } from '@/pages/admin/dtools-move';
 import { CompanyCamMovePage } from '@/pages/admin/companycam-move';
 import { IntegrationsPage } from '@/pages/admin/integrations';
 import { MyDayPage } from '@/pages/my-day';
@@ -22,7 +21,7 @@ import { CustomerLinkPage } from '@/pages/customer-link';
 import { CustomerDetailPage, CustomersPage } from '@/pages/crm/customers';
 import { FollowUpsPage, PipelinePage } from '@/pages/crm/pipeline';
 import { ProductsPage, ProjectDetailPage, ProjectsPage } from '@/pages/crm/catalog';
-import { DToolsPage } from '@/pages/crm/dtools';
+import { ReviewPage } from '@/pages/crm/review';
 import { JobLinksPage } from '@/pages/crm/job-links';
 import { BusinessRulesPage } from '@/pages/admin/business-rules';
 import { AutomationsPage } from '@/pages/admin/automations';
@@ -217,7 +216,9 @@ function SignedInRoutes({ location }: { location: string }) {
         {crm && <Route path="/projects" component={ProjectsPage} />}
         {crm && <Route path="/projects/:id">{(p) => <ProjectDetailPage key={p.id} id={p.id} />}</Route>}
         {crm && <Route path="/products" component={ProductsPage} />}
-        {crm && <Route path="/crm/d-tools" component={DToolsPage} />}
+        {crm && <Route path="/crm/review" component={ReviewPage} />}
+        {/* D-51: the old "D-Tools and review" address now opens the review list; the D-Tools import is gone. */}
+        <Route path="/crm/d-tools"><Redirect to="/crm/review" /></Route>
         {(user.access.crm ?? 'none') === 'manage' && <Route path="/crm/job-links" component={JobLinksPage} />}
         {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/inbox"><InboxPage /></Route>}
         {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/inbox/answered"><InboxPage settled /></Route>}
@@ -230,7 +231,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {user.isAdmin && <Route path="/admin/roles" component={RolesPage} />}
         {user.isAdmin && <Route path="/admin/tokens" component={TokensPage} />}
         {user.isAdmin && <Route path="/admin/data-move" component={DataMovePage} />}
-        {user.isAdmin && <Route path="/admin/data-move/dtools" component={DToolsMovePage} />}
+        {/* D-51: the D-Tools move-out page is gone; its old address opens Data move. */}
+        {user.isAdmin && <Route path="/admin/data-move/dtools"><Redirect to="/admin/data-move" /></Route>}
         {user.isAdmin && <Route path="/admin/data-move/companycam" component={CompanyCamMovePage} />}
         {user.isAdmin && <Route path="/admin/business-rules" component={BusinessRulesPage} />}
         {user.isAdmin && <Route path="/admin/integrations" component={IntegrationsPage} />}

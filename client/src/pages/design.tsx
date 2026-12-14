@@ -1,7 +1,7 @@
 // /design (D-45, UI-047): the design-system showcase for Ben and for whoever rebuilds a module screen. Every
 // component in client/src/components/ds in its states, with realistic ProTech data, plus the colours, type and
 // buttons it builds on. The preview can be switched between light and dark without changing the app's theme.
-// Everyone signed in can open it (More → Design system; Admin → Design system in the sidebar).
+// Everyone signed in can open it (Apps → Design system; Admin → Design system in the sidebar).
 import { useState, type ReactNode } from 'react';
 import {
   Camera, CheckCircle2, ClipboardList, Copy, FileText, Filter, MapPin, MoreHorizontal, Package, Pencil, PhoneCall, Plus, Receipt, Share, Trash2, Truck, TriangleAlert,
@@ -474,7 +474,7 @@ export function DesignPage() {
           />
         </Section>
 
-        <Section id="navigation" title="Phone navigation" note="Five tabs at the bottom on phones, chosen by role (yours are shown). More opens everything else. The + button sits above the bar and does the page's main “new” action; on this page it is live on a phone.">
+        <Section id="navigation" title="Phone navigation" note="Five tabs at the bottom on phones, chosen by role (yours are shown). Apps lists every app; swipe in from the right edge for the same list as a side panel. The + button sits above the bar and does the page's main “new” action; on this page it is live on a phone.">
           <div className="grid grid-cols-1 gap-6">
             <div className="mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-line bg-canvas">
               <div className="flex justify-end p-4"><Fab label="Add package" onClick={say('Add package')} testId="design-fab" /></div>

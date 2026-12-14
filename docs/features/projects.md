@@ -231,18 +231,21 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 - **Proof:** `tests/scope-blocks.test.ts`.
 
 #### PRJ-025 Edit scope on non-D-Tools projects
+- **Status:** Changed (D-51): the scope is edited on every project, imported ones included (PRJ-026 removed).
 - **What:** Scope can be edited and saved on projects not linked to D-Tools.
 - **Why:** replit.md "D-Tools-only scope of work".
 - **Where:** `project-detail.tsx` scope editor, `routes.ts:798`.
 - **Proof:** `server/dtools-scope.test.ts`.
 
 #### PRJ-026 D-Tools projects take scope only from D-Tools
+- **Status:** Removed (D-51, Ben Dec 14 2026: D-Tools is no longer used; nothing is imported, synced or merged from it). The scope lock is gone: an imported project's scope is edited in ProTech OS like any other (`PATCH` no longer answers `dtools_scope_locked`).
 - **What:** A changed scope on a linked project is rejected (400 `dtools_scope_locked`); re-sending the same value is allowed; the UI shows read-only scope with "Refresh scope from D-Tools".
 - **Why:** replit.md; memory note "D-Tools-only scope".
 - **Where:** `routes.ts:829`–`838`, `shared/dtools-scope-rules.ts`.
 - **Proof:** `server/dtools-scope.test.ts`.
 
 #### PRJ-027 Refresh scope from D-Tools
+- **Status:** Removed (D-51, Ben Dec 14 2026: D-Tools is no longer used; nothing is imported, synced or merged from it). "Refresh scope from D-Tools" is gone from the job page; `POST /api/projects/:id/refresh-scope-from-dtools` answers 410; the MCP tool `refresh_project_scope_from_dtools` is gone.
 - **What:** Admin/Manager re-reads the D-Tools scope, formats it, writes only `scope_of_work`; empty D-Tools scope never overwrites; writes an audit entry `scope_refresh_dtools`; reports old/new length.
 - **Why:** replit.md.
 - **Where:** `routes.ts:508`, `storage.ts:216` (`setProjectScopeOfWork`).
@@ -276,6 +279,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 - **Proof:** Server test.
 
 #### PRJ-032 Checklist after D-Tools import
+- **Status:** Removed (D-51, Ben Dec 14 2026: D-Tools is no longer used; nothing is imported, synced or merged from it). The import no longer runs, so nothing triggers this; checklists are still generated from the scope (PRJ-029/030).
 - **What:** After a D-Tools import commits, each imported project gets a checklist generated (post-commit; failure never rolls back the import).
 - **Why:** `dtools-import.ts:740` comment.
 - **Where:** `dtools-import.ts:740`, `technician-checklist.ts:113` (`ensureTechnicianChecklistForProject`).
@@ -555,30 +559,35 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 ### D-Tools
 
 #### PRJ-076 D-Tools project picker and manual import
+- **Status:** Removed (D-51, Ben Dec 14 2026: D-Tools is no longer used; nothing is imported, synced or merged from it). The D-Tools sync page and its Projects menu entry are gone; `GET /api/dtools/projects` and `POST /api/dtools/import` answer 410.
 - **What:** Admin sees all D-Tools projects (paged 100 at a time, all pages) with number, state, client, stage, price, created date; already-imported ones show a check and View; select and Import.
 - **Why:** replit.md "D-Tools Cloud Integration".
 - **Where:** `routes.ts:2867`, `:2894`, `server/dtools.ts:172` (`fetchDToolsProjects`), `dtools-sync.tsx`.
 - **Proof:** `server/dtools.test.ts`; browser test.
 
 #### PRJ-077 D-Tools item mapping
+- **Status:** Removed (D-51, Ben Dec 14 2026: D-Tools is no longer used; nothing is imported, synced or merged from it). The import code stays in `server/projects/dtools-import.ts` but nothing calls it; projects already imported keep their data.
 - **What:** Name = brand + model (else name); SKU, brand, category (first segment before ">"), supplier → vendor, cost = unit cost / MSRP / unit price, discount, short description, description → comments, system and location names; item type Equipment; staging "- -"; client-supplied → status Client Supplied, who supplies Client, staging N/A. Project: name, client, address, formatted scope, date, status (Completed → Complete, archived → Archived, else Active), D-Tools id/number.
 - **Why:** replit.md "Item Mapping", "Status Mapping".
 - **Where:** `dtools-import.ts:192`–`350` (`projectStatus`, `itemCost`, `insertDToolsProject`).
 - **Proof:** Integration test with fixture payloads.
 
 #### PRJ-078 D-Tools system renames and new systems
+- **Status:** Removed (D-51, Ben Dec 14 2026: D-Tools is no longer used; nothing is imported, synced or merged from it). With the import (PRJ-077).
 - **What:** "Entertainment" → "Audio & Video", "Extra Parts & Materials" → "Sundries"; missing systems added to the dropdown.
 - **Why:** replit.md "System Mapping".
 - **Where:** `dtools-import.ts:257` (`insertDToolsProject`).
 - **Proof:** Integration test.
 
 #### PRJ-079 Labor, zero and negative lines skipped
+- **Status:** Removed (D-51, Ben Dec 14 2026: D-Tools is no longer used; nothing is imported, synced or merged from it). With the import (PRJ-077); the pure selection function and its test stay.
 - **What:** Labor items and quantities that are not positive numbers are not imported.
 - **Why:** Notion SOP Setup §2 ("Keep labor/fees out of equipment purchasing").
 - **Where:** `dtools-import.ts:216` (`selectImportableDToolsItems`).
 - **Proof:** `server/dtools-co-removed.test.ts`.
 
 #### PRJ-080 Accepted change-order removals reduce quantities
+- **Status:** Removed (D-51, Ben Dec 14 2026: D-Tools is no longer used; nothing is imported, synced or merged from it). With the import (PRJ-077); the pure selection function and its test stay.
 - **What:** For change orders whose state starts with "Accepted", removed/negative lines reduce the matching item by id; a line reduced to zero is dropped. Draft/other states and Added lines are ignored. If change orders cannot be read, the import continues without them.
 - **Why:** Test names cite real jobs (P-59, P-94); "Added lines never add anything".
 - **Where:** `dtools-import.ts:216` (`selectImportableDToolsItems`), `dtools.ts:335` (`fetchDToolsChangeOrders`).
@@ -591,24 +600,28 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 - **Proof:** `tests/no-auto-items.test.ts`.
 
 #### PRJ-082 Import is atomic per project and fails closed
+- **Status:** Removed (D-51, Ben Dec 14 2026: D-Tools is no longer used; nothing is imported, synced or merged from it). With the import (PRJ-077).
 - **What:** Each project and its items insert in one nested transaction; no shell project when detail fetch fails; malformed list/detail payloads (missing items array, bad ids, page count changes, duplicates) abort with an error; upstream bodies are never stored.
 - **Why:** `dtools.ts` and `dtools-import.ts:302` comments.
 - **Where:** `dtools.ts:172`–`260`, `dtools-import.ts:638` (nested project transaction).
 - **Proof:** `server/dtools.test.ts`, `dtools-import.integration.test.ts`.
 
 #### PRJ-083 Each D-Tools project imports once
+- **Status:** Removed (D-51, Ben Dec 14 2026: D-Tools is no longer used; nothing is imported, synced or merged from it). With the import (PRJ-077); the unique index and "consumed" flags stay in the database.
 - **What:** Unique index on `dtools_project_id` plus a "consumed" flag mean a project cannot be imported twice, even after the local copy is deleted; duplicates during concurrent runs are counted as skipped.
 - **Why:** `shared/schema.ts:88` comment; `shared/schema.ts:441` comment.
 - **Where:** `dtools-import.ts:183` (`isDuplicateDToolsProject`), `:108` (`import_consumed`).
 - **Proof:** `dtools-import.integration.test.ts` "does not resurrect".
 
 #### PRJ-084 Automatic import every 12 hours, baseline first
+- **Status:** Removed (D-51, Ben Dec 14 2026: D-Tools is no longer used; nothing is imported, synced or merged from it). The hourly job `projects-dtools-import` and its Vercel cron are gone; the in-process scheduler is never started.
 - **What:** In production, a 5-minute wake checks a persisted `next_check_at`; every 12 hours it lists D-Tools projects. The first run only records a baseline (no imports); later runs import only new or newly converted projects; failed details stay eligible for the next run. A Postgres advisory lock prevents two processes importing at once. Off outside production unless `DTOOLS_AUTO_IMPORT_DEV=true`.
 - **Why:** Memory note "D-Tools automation" (12-hour cadence approved; no back-fill); `dtools-scheduler.ts:8` comment.
 - **Where:** `server/dtools-scheduler.ts`, `dtools-import.ts:464` (`runDToolsImport`).
 - **Proof:** `dtools-import.integration.test.ts`.
 
 #### PRJ-085 Automatic import panel and Sync now
+- **Status:** Removed (D-51, Ben Dec 14 2026: D-Tools is no longer used; nothing is imported, synced or merged from it). The automatic-import panel is gone; `PATCH /api/admin/dtools/import/settings` and `POST /api/admin/dtools/import/run` answer 410 (the read-only status and history routes stay); the D-Tools switches are hidden in Settings → Features.
 - **What:** D-Tools page shows enable/pause switch, scheduler state, last/next check, baseline time, latest error and the last 8 runs; "Sync now" runs immediately even when paused (recorded as manual) without re-enabling. Status refreshes every minute.
 - **Why:** `dtools-sync.tsx:73` (`schedulerProcessLifetimeOnly`; scheduler bound to the process).
 - **Where:** `routes.ts:2785`–`2865`, `dtools-sync.tsx`.
@@ -621,6 +634,7 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 - **Proof:** `feature-settings.integration.test.ts` (cache + gate).
 
 #### PRJ-087 D-Tools not configured page
+- **Status:** Removed (D-51, Ben Dec 14 2026: D-Tools is no longer used; nothing is imported, synced or merged from it). The page is gone with the D-Tools sync page (PRJ-076).
 - **What:** Without `DTOOLS_API_KEY` the page explains how to add it; status endpoint reports `configured`.
 - **Why:** Inferred.
 - **Where:** `routes.ts:2778`, `dtools-sync.tsx`.
@@ -887,7 +901,7 @@ All tools are registered in `server/mcp-tools.ts` (route tools lines 74–153, i
 | delete_project | delete (+write, confirm) | Delete project | DELETE /api/projects/:id |
 | duplicate_project | write | Copy project | POST /api/projects/:id/duplicate |
 | format_project_scope | write | Deterministic scope format | POST /api/projects/:id/format-scope |
-| refresh_project_scope_from_dtools | write | Re-read scope from D-Tools | POST /api/projects/:id/refresh-scope-from-dtools |
+| refresh_project_scope_from_dtools | Removed (D-51: D-Tools is no longer used) | Re-read scope from D-Tools | POST /api/projects/:id/refresh-scope-from-dtools |
 | get_technician_checklist | read | Checklist + flags | GET /api/projects/:id/technician-checklist |
 | generate_technician_checklist | write (confirm) | AI generate (force optional) | POST …/technician-checklist/generate |
 | save_technician_checklist | write | Save sections with revision | PATCH …/technician-checklist |
@@ -935,15 +949,15 @@ All tools are registered in `server/mcp-tools.ts` (route tools lines 74–153, i
 | download_manual | read | Manual as base64 | GET /api/manuals/:id/file |
 | download_manual_zip | read | All manuals ZIP | GET /api/manuals/download-zip |
 | migrate_manuals_to_cloud | settings (confirm) | Move local manuals | POST /api/manuals/migrate-to-cloud |
-| get_dtools_status | read | Configured? | GET /api/dtools/status |
-| list_dtools_projects | read | D-Tools projects + imported flag | GET /api/dtools/projects |
-| list_dtools_products | read | Product library | GET /api/dtools/product-library |
-| import_dtools_projects | write (confirm) | Import selected (≤20) | POST /api/dtools/import |
-| get_dtools_import_settings | read | Auto-import status | GET /api/admin/dtools/import |
-| get_dtools_import_status | read | Same (alias) | GET /api/admin/dtools/import/status |
-| list_dtools_import_history | read | Run history | GET /api/admin/dtools/import/history |
-| set_dtools_import_settings | settings (confirm) | Pause/resume auto import | PATCH /api/admin/dtools/import/settings |
-| run_dtools_import | write (confirm) | Sync now | POST /api/admin/dtools/import/run |
+| get_dtools_status | Removed (D-51: D-Tools is no longer used) | Configured? | GET /api/dtools/status |
+| list_dtools_projects | Removed (D-51: D-Tools is no longer used) | D-Tools projects + imported flag | GET /api/dtools/projects |
+| list_dtools_products | Removed (D-51: D-Tools is no longer used) | Product library | GET /api/dtools/product-library |
+| import_dtools_projects | Removed (D-51: D-Tools is no longer used) | Import selected (≤20) | POST /api/dtools/import |
+| get_dtools_import_settings | Removed (D-51: D-Tools is no longer used) | Auto-import status | GET /api/admin/dtools/import |
+| get_dtools_import_status | Removed (D-51: D-Tools is no longer used) | Same (alias) | GET /api/admin/dtools/import/status |
+| list_dtools_import_history | Removed (D-51: D-Tools is no longer used) | Run history | GET /api/admin/dtools/import/history |
+| set_dtools_import_settings | Removed (D-51: D-Tools is no longer used) | Pause/resume auto import | PATCH /api/admin/dtools/import/settings |
+| run_dtools_import | Removed (D-51: D-Tools is no longer used) | Sync now | POST /api/admin/dtools/import/run |
 | import_csv | Removed (Ben, Dec 14 2026: cut list A10) | CSV import (base64) | POST /api/import/csv (gone) |
 | import_excel | Removed (Ben, Dec 14 2026: cut list A10) | Excel import (base64) | POST /api/import/excel (gone) |
 | export_project_csv | read | CSV as base64 | GET /api/projects/:id/export/csv |
@@ -981,7 +995,7 @@ Not exposed by MCP: login/logout/register/change password, MCP credential manage
 | Landing, login, sign-up, sessions, User Management (PRJ auth features) | ProTech OS sign-in and Admin → Users (D-07). Projects level: manage = the app's Admin, edit = Manager, view = read only. Built-in roles: Project Manager manages; Technician edits (Ben, Dec 9); Virtual Assistant views. |
 | Own MCP server and credentials | The one ProTech OS MCP endpoint; tools are `projects_<name>`; scopes `projects:read` / `projects:write`. User-admin tools removed. |
 | Replit object storage | ProTech OS private storage under `projects/` (`server/projects/replit_integrations/object_storage.ts`). |
-| In-process timers (D-Tools scheduler, package sweep, inventory worker) | D-Tools import: hourly ProTech OS job `projects-dtools-import` (reads D-Tools; 12-hour interval kept). Inventory deductions and reserved notes: delivered to the Inventory module inside ProTech OS by the job `projects-inventory-sync` every minute (`server/inventory/projects-link.ts`). Package sync: the 30-minute sweep is the job `projects-package-sync`, and every sync reads the ProTrack module's private 127.0.0.1 address (`server/protrack/projects-link.ts`); it stays off by default (Settings → Features → Package sync). The item drawer's Track button opens `/protrack`. No calls to the live Replit apps. |
+| In-process timers (D-Tools scheduler, package sweep, inventory worker) | D-Tools import: removed (D-51; the hourly job `projects-dtools-import` is gone). Inventory deductions and reserved notes: delivered to the Inventory module inside ProTech OS by the job `projects-inventory-sync` every minute (`server/inventory/projects-link.ts`). Package sync: the 30-minute sweep is the job `projects-package-sync`, and every sync reads the ProTrack module's private 127.0.0.1 address (`server/protrack/projects-link.ts`); it stays off by default (Settings → Features → Package sync). The item drawer's Track button opens `/protrack`. No calls to the live Replit apps. |
 | Google Calendar through the Replit connector | Reads the one Google Calendar connected in Admin → Integrations (D-44; integrations.md INTG-045..INTG-054) through the shared calendar service: a name search (`q`) over the calendars ticked there (the app searched only its primary calendar). Not connected: 503 "Google Calendar is not connected. An admin connects it in Admin → Integrations." The Projects Settings "Calendar sync" switch says it uses that calendar, with a link. |
 | CSV and Excel job import (PRJ-066–071, PRJ-023) | Removed (Ben, Dec 14 2026: cut list A10): an accepted proposal creates the job (`server/proposals/os/handoff.ts`). |
 | OpenAI for the technician checklist and manual identification (PRJ-029–032, PRJ-107) | Claude (cut list A11): `server/projects/claude.ts`, the official Anthropic SDK, the same key and model setting as Consultations, structured JSON answers checked before use. |

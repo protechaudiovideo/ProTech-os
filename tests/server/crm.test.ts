@@ -161,37 +161,33 @@ describe('D-Tools import', () => {
     expect((await db.select().from(customers)).length).toBe(2);
   });
 
-  it('D-Tools fields are read-only in ProTech OS; notes are not', async () => {
+  it('D-51: records copied from D-Tools are edited here like any other (no D-Tools lock)', async () => {
     await createUser({ email: 'pm@example.com', role: 'project_manager' });
     await runDToolsSync(db, { trigger: 'manual' });
     const [smith] = await db.select().from(customers).where(eq(customers.dtoolsId, 'dt-c1'));
     const pm = await loggedIn('pm@example.com');
-    const locked = await pm.patch(`/api/crm/customers/${smith!.id}`).send({ email: 'x@example.com' });
-    expect(locked.status).toBe(400);
-    expect(locked.body.code).toBe('dtools_locked');
-    expect((await pm.patch(`/api/crm/customers/${smith!.id}`).send({ notes: 'Gate code is with Mike' })).status).toBe(200);
+    const edited = await pm.patch(`/api/crm/customers/${smith!.id}`).send({ email: 'x@example.com', notes: 'Gate code is with Mike' });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({ email: 'x@example.com', notes: 'Gate code is with Mike', dtoolsId: 'dt-c1' }); // provenance stays
+    const [address] = await db.select().from(properties).where(eq(properties.customerId, smith!.id));
+    expect((await pm.patch(`/api/crm/properties/${address!.id}`).send({ label: 'Main house' })).status).toBe(200);
   });
 
-  it('the admin page tests the connection, and the hourly job skips when D-Tools is not set up', async () => {
+  it('D-51: the D-Tools connection test, import and hourly job are gone; the read-only status stays', async () => {
     await createUser({ email: 'admin@example.com', role: 'admin' });
     const admin = await loggedIn('admin@example.com');
-    const test = await admin.post('/api/crm/dtools/test');
-    expect(test.body).toEqual({ ok: true, totals: { customers: 2, projects: 2, products: 1 } });
-    delete process.env.DTOOLS_API_KEY;
-    resetEnvCache();
-    try {
-      expect((await runJob(db, 'dtools-sync')).detail).toMatch(/not set up/);
-      expect((await admin.post('/api/crm/dtools/test')).status).toBe(400);
-    } finally {
-      process.env.DTOOLS_API_KEY = 'test-key';
-      resetEnvCache();
+    for (const path of ['test', 'sync', 'run-job']) {
+      const res = await admin.post(`/api/crm/dtools/${path}`);
+      expect(res.status, path).toBe(410);
+      expect(res.body.code).toBe('dtools_removed');
     }
+    expect((await admin.get('/api/crm/dtools/status')).status).toBe(200);
+    await expect(runJob(db, 'dtools-sync')).rejects.toThrow(/Unknown job/);
   });
 
-  it('only Customers "manage" can sync or see the review list', async () => {
+  it('only Customers "manage" can see the review list', async () => {
     await createUser({ email: 'pm@example.com', role: 'project_manager' }); // crm: edit
     const pm = await loggedIn('pm@example.com');
-    expect((await pm.post('/api/crm/dtools/sync')).status).toBe(403);
     expect((await pm.get('/api/crm/reviews')).status).toBe(403);
   });
 });
@@ -410,7 +406,7 @@ describe('possible duplicates on the review list', () => {
     expect((await db.select().from(projects).where(eq(projects.dtoolsId, 'dt-j3')))[0]!.customerId).toBe(keep!.id);
     expect((await db.select().from(matchReviews)).filter((r) => r.status === 'pending')).toHaveLength(0);
     const tl = (await admin.get(`/api/crm/customers/${keep!.id}/timeline`)).body.items.map((e: { title: string }) => e.title);
-    expect(tl).toContain('Duplicate D-Tools record C-1185 folded into this customer (same person)');
+    expect(tl).toContain('Duplicate record C-1185 folded into this customer (same person)');
     expect((await admin.get(`/api/crm/customers/${dup!.id}`)).body.customer.mergedIntoId).toBe(keep!.id);
   });
 

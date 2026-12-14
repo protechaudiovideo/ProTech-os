@@ -1,8 +1,10 @@
 // The ProTech OS shell (plan §5): sidebar with only the modules this person may open, global
 // search, notifications, light/dark switch and the account menu. On phones (below md) a floating bottom bar is the
-// main way around, the sidebar stays a drawer behind the header's menu button, and a page's + button floats above the
-// bar (D-45: PhoneNav.tsx, components/ds/fab.tsx). Inside an app the bar shows the app's sections and the header
-// names the app (D-50: app-bar.tsx). What a person can open comes from one model (nav-model.ts).
+// main way around and a page's + button floats above the bar (D-45: PhoneNav.tsx, components/ds/fab.tsx). Inside an
+// app the bar shows the app's sections and the header names the app (D-50: app-bar.tsx). In place of the sidebar,
+// phones have the side panel: every app, the same list as the Apps page, swiped in from the right edge or opened with
+// the header's menu button (D-51: AppsPanel.tsx, AppDirectory.tsx). What a person can open comes from one model
+// (nav-model.ts).
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -24,6 +26,7 @@ import type { ModuleWithLevel } from '@/lib/types';
 import { ModuleIcon } from './ModuleIcon';
 import { buildNav, currentModule, isNavActive, isOsPage, phoneTabs, type NavItem } from './nav-model';
 import { BottomTabBar } from './PhoneNav';
+import { AppsPanel } from './AppsPanel';
 import { AppBarProvider, AppBarStore } from './app-bar';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { FabOutlet, FabProvider } from '@/components/ds/fab';
@@ -52,7 +55,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     <AppBarProvider value={bar}>
     <FabProvider>
       <SidebarProvider>
-        <Sidebar collapsible="icon" data-testid="sidebar">
+        <PhonePanel />
+        {!phone && <Sidebar collapsible="icon" data-testid="sidebar">
           <SidebarHeader>
             <Link href="/" className="flex items-center gap-2 px-1 py-1.5" data-testid="link-home">
               <BrandLogo className="h-8 group-data-[collapsible=icon]:hidden dark:group-data-[collapsible=icon]:hidden" />
@@ -82,7 +86,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <SidebarFooter>
             <UserMenu />
           </SidebarFooter>
-        </Sidebar>
+        </Sidebar>}
         <WideModules location={location} />
         <CloseMenuOnNavigate location={location} />
         <SidebarInset className="min-w-0">
@@ -365,7 +369,14 @@ function UserMenu() {
 // width), Timeclock's Reports (side-by-side check, Dec 10) and Layout's plan editor (D-49). Proposals no longer folds it: its own left menu became
 // top tabs (plan 5.11). Mission Control no longer does: in the shell it is only the Screens page (cut list A5).
 const WIDE_MODULES = ['/rack-builder', '/calculator/origin', '/timeclock/admin/reports', '/layout/plans'];
-/** On phones the sidebar is a drawer over the page: close it once a link has taken you somewhere (Dec 10). */
+/** Phones: the side panel stands in for the sidebar, opened by the header's menu button (the sidebar's mobile state). */
+function PhonePanel() {
+  const { isMobile, openMobile, setOpenMobile } = useSidebar();
+  if (!isMobile) return null;
+  return <AppsPanel open={openMobile} onOpenChange={setOpenMobile} />;
+}
+
+/** On phones the side panel is over the page: close it once a link has taken you somewhere (Dec 10). */
 function CloseMenuOnNavigate({ location }: { location: string }) {
   const { isMobile, setOpenMobile } = useSidebar();
   useEffect(() => {

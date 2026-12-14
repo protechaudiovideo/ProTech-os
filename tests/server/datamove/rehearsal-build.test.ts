@@ -67,7 +67,7 @@ describe('the rehearsal copies at build time', () => {
     expect(first!.id).toBe(runs[0]!.id);
   });
 
-  it('after the D-Tools customer import, copies again the apps that had unmatched customers', async () => {
+  it('after a customer import, copies again the apps that had unmatched customers', async () => {
     await runFirstRehearsalCopy(db, { ...noImport, log: () => undefined });
     const [run] = await db.select().from(datamoveRuns);
     await db.insert(datamoveUnmatched).values({ runId: run!.id, kind: 'customer', key: 'job 7', label: 'Lakeside', rows: 1 });
@@ -75,7 +75,7 @@ describe('the rehearsal copies at build time', () => {
     let imported = 0;
     const once = { importCustomers: async () => ++imported === 1 };
     expect(await runFirstRehearsalCopy(db, { ...once, log: (m) => lines.push(m) })).toBe('done');
-    expect(lines).toContain('copying kgear: 1 customer(s) were unmatched before the D-Tools import.');
+    expect(lines).toContain('copying kgear: 1 customer(s) were unmatched before the customer import.');
     expect(await db.$count(datamoveRuns)).toBe(2);
     // The import has happened: the next build has nothing new.
     expect(await runFirstRehearsalCopy(db, { ...once, log: () => undefined })).toBe('skipped');
@@ -103,7 +103,7 @@ describe('the rehearsal copies at build time', () => {
     const lines: string[] = [];
     const failing = { importCustomers: async () => { throw new Error('D-Tools is down'); } };
     expect(await runFirstRehearsalCopy(db, { ...failing, log: (m) => lines.push(m) })).toBe('done');
-    expect(lines).toContain('D-Tools customer import stopped (D-Tools is down).');
+    expect(lines).toContain('customer import stopped (D-Tools is down).');
   });
 
   it('does nothing without any source address', async () => {

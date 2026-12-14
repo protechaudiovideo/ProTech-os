@@ -49,8 +49,6 @@ export function useFeatureSettingsMutation() {
       queryClient.setQueryData(FEATURE_SETTINGS_QUERY_KEY, data);
       for (const queryKey of [
         ["/api/settings/package-sync"],
-        ["/api/admin/dtools/import"],
-        ["/api/admin/dtools/import/status"],
         ["/api/projects"],
       ]) {
         queryClient.invalidateQueries({ queryKey });

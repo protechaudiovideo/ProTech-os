@@ -2,7 +2,7 @@
 
 New in ProTech OS, wave 3H (platform review `docs/platform-review-2026-12.md` §5.9; decision D-36: ProTech OS replaces D-Tools completely once built, and proposals are sent from ProTech OS; D-40/D-41 rates and terms). It builds on the Proposals module (Fieldline, `docs/features/fieldline.md`), the job spine and business rules (`platform-spine.md`), the job lifecycle (`lifecycle.md`), Purchasing (`purchasing.md`), Sign (`sign.md`), the Rack Builder (`rack-builder.md`) and Money (`money-service.md`). IDs continue Fieldline's: **FLD-100 and up**.
 
-Status: built. `S` = server test `tests/server/proposals-dtools.test.ts`; `B` = browser test `tests/e2e/proposals-dtools.spec.ts` (desktop and phone).
+Status: built. `S` = server test `tests/server/proposals-dtools.test.ts`; `B` = browser test `tests/e2e/proposals-to-job.spec.ts` (desktop and phone).
 
 **Nothing is sent, paid or ordered.** Sharing makes a link the person copies; the client's signing page is opened by the client from that page (Sign's emails stay behind `OUTBOUND_ENABLED` and are not used here). Stripe deposits appear only when Stripe is set up **and** "Client online payments" is switched on in the business rules (off by default). D-Tools stays mirrored: jobs show **Created in ProTech OS** or **From D-Tools**.
 

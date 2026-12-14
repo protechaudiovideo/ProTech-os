@@ -108,7 +108,8 @@ export async function loadJobs(db: Db, ids?: string[]): Promise<JobContext[]> {
       depositCleared: !!f?.depositClearedAt,
       depositClearedByName: f?.depositClearedByName ?? null,
       reconciled,
-      importedNotReconciled: latest?.trigger === 'dtools_move' && reconciled === false,
+      // D-51: no longer holds a list back (nothing is reconciled with D-Tools any more).
+      importedNotReconciled: false,
       flags: f,
     });
   }
@@ -129,9 +130,11 @@ export function jobGates(job: JobContext): Array<{ key: 'accepted' | 'deposit' |
   return [
     { key: 'accepted', ok: job.accepted, label: job.accepted ? 'Project accepted' : 'Project not marked accepted' },
     { key: 'deposit', ok: job.depositCleared, label: job.depositCleared ? 'Deposit cleared' : 'Deposit not cleared yet' },
+    // D-51: nothing is compared with D-Tools any more, so this gate no longer blocks: the equipment list in
+    // ProTech OS is the master. The stored difference reports stay as provenance (job.reconciled).
     {
-      key: 'reconciled', ok: job.reconciled !== false,
-      label: job.reconciled === null ? 'Not from D-Tools (nothing to reconcile)' : job.fromProposal && job.reconciled ? 'Equipment list from the accepted proposal (reconciled)' : job.reconciled ? 'Equipment list reconciled with D-Tools' : 'Equipment list not reconciled with D-Tools',
+      key: 'reconciled', ok: true,
+      label: job.fromProposal ? 'Equipment list from the accepted proposal' : 'Equipment list in ProTech OS',
     },
   ];
 }

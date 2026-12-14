@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { AlertCircle, Download, Eye, File, FileImage, FileSpreadsheet, FileText, Loader2, Trash2, Upload, X } from "lucide-react";
+import { AlertCircle, Download, Eye, File, FileImage, FileSpreadsheet, FileText, ChevronRight, Loader2, Trash2, Upload, X } from "lucide-react";
 import type { ProjectDocument, ProjectDocumentCategory } from "@shared/schema/projects";
 import { PROJECT_DOCUMENT_CATEGORIES } from "@shared/schema/projects";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -153,17 +153,18 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
 
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        className="w-fit"
+      {/* D-51: a row in the job's grouped summary; the documents open in their dialog as before. */}
+      <button
+        type="button"
+        className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/40 active:bg-muted/60"
         onClick={() => setDocumentsOpen(true)}
         data-testid="button-project-documents"
       >
-        <FileText className="mr-2 h-4 w-4" />
-        Documents
-        <Badge variant="secondary" className="ml-2 font-normal">{documents.length}</Badge>
-      </Button>
+        <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="min-w-0 flex-1 text-[15px] font-medium leading-[22px]">Documents</span>
+        <span className="text-[15px] tabular-nums text-muted-foreground">{documents.length}</span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </button>
 
       <Dialog open={documentsOpen} onOpenChange={setDocumentsOpen}>
         <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto p-0">

@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Copy, Eye, EyeOff, Pencil, Wifi } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -44,7 +43,7 @@ function PasswordValue({ value, testId }: { value: string | null | undefined; te
     }
   };
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1">
+    <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
       <span className="break-all font-mono text-sm" data-testid={`text-${testId}`} data-masked={shown ? "false" : "true"}>
         {shown ? value : "••••••••"}
       </span>
@@ -129,21 +128,23 @@ export function ProjectWifiDetails({ project }: { project: ProjectWithStats }) {
   const showNew = shouldShowNewNetwork(editing ? draft : project);
 
   return (
-    <Card data-testid="project-wifi-details">
-      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2 pt-4">
-        <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-          <Wifi className="h-4 w-4" />
+    // D-51: a block in the job's grouped summary (no card of its own).
+    <div data-testid="project-wifi-details">
+      <div className="flex min-h-11 items-center justify-between gap-2 py-1 pl-4 pr-2">
+        <h3 className="flex items-center gap-3 text-[15px] font-medium leading-[22px]">
+          <Wifi className="h-4 w-4 text-muted-foreground" />
           WiFi Details
-        </CardTitle>
+        </h3>
         {!editing && (
-          <Button type="button" variant="ghost" size="sm" className="gap-2 text-muted-foreground" onClick={beginEditing} data-testid="button-edit-wifi-details">
+          <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-primary" onClick={beginEditing} data-testid="button-edit-wifi-details">
             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
             Edit
           </Button>
         )}
-      </CardHeader>
-      <CardContent className="space-y-4 pb-4">
-        <div className="flex items-center gap-2">
+      </div>
+      <div className="space-y-2 px-4 pb-3">
+        <div className="flex min-h-9 items-center justify-between gap-3">
+          <Label htmlFor={`wifi-change-${project.id}`} className="text-sm font-normal">Client wants network change</Label>
           <Switch
             id={`wifi-change-${project.id}`}
             checked={editing ? draft.wifiChangeRequested : project.wifiChangeRequested === true}
@@ -154,7 +155,6 @@ export function ProjectWifiDetails({ project }: { project: ProjectWithStats }) {
             }}
             data-testid="switch-wifi-change-requested"
           />
-          <Label htmlFor={`wifi-change-${project.id}`} className="text-sm">Client wants network change</Label>
         </div>
 
         {editing ? (
@@ -216,27 +216,27 @@ export function ProjectWifiDetails({ project }: { project: ProjectWithStats }) {
             </div>
           </form>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {networks.filter((n) => n.prefix === "current" || showNew).map((network) => (
-              <div key={network.prefix} className="min-w-0 space-y-2" data-testid={`wifi-section-${network.prefix}`}>
+              <div key={network.prefix} className="min-w-0 space-y-0.5" data-testid={`wifi-section-${network.prefix}`}>
                 <h4 className="text-xs font-semibold text-muted-foreground">{network.title}</h4>
-                <dl className="space-y-2 text-sm">
-                  <div className="min-w-0">
-                    <dt className="font-medium">Name</dt>
-                    <dd className="break-words" data-testid={`text-wifi-${network.prefix}-name`}>
+                <dl className="divide-y divide-border/60 text-sm">
+                  <div className="flex min-h-9 min-w-0 items-center justify-between gap-3">
+                    <dt className="shrink-0 text-muted-foreground">Name</dt>
+                    <dd className="min-w-0 break-words text-right" data-testid={`text-wifi-${network.prefix}-name`}>
                       {project[network.nameKey] || <span className="text-muted-foreground">Not provided</span>}
                     </dd>
                   </div>
-                  <div className="min-w-0">
-                    <dt className="font-medium">Password</dt>
-                    <dd><PasswordValue value={project[network.passwordKey]} testId={`wifi-${network.prefix}-password`} /></dd>
+                  <div className="flex min-h-9 min-w-0 items-center justify-between gap-3">
+                    <dt className="shrink-0 text-muted-foreground">Password</dt>
+                    <dd className="min-w-0"><PasswordValue value={project[network.passwordKey]} testId={`wifi-${network.prefix}-password`} /></dd>
                   </div>
                 </dl>
               </div>
             ))}
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

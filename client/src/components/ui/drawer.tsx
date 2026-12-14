@@ -28,6 +28,7 @@ const DrawerOverlay = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Overlay>
 >(({ className, ...props }, ref) => (
   <DrawerPrimitive.Overlay
+    data-covers-bar=""
     ref={ref}
     className={cn("fixed inset-0 z-50 bg-black/60", className)}
     {...props}

@@ -306,7 +306,7 @@ export function MarkupEditor({ photo, onClose, onSaved }: { photo: PhotoView; on
   const iconBtn = 'inline-flex size-10 shrink-0 items-center justify-center rounded-full text-white/90 hover:bg-white/15 active:bg-white/25 disabled:opacity-35 [&_svg]:size-[20px]';
   const textBtn = 'inline-flex h-9 shrink-0 items-center rounded-full px-3 text-[15px] font-semibold disabled:opacity-40';
   return (
-    <div className="fixed inset-0 z-[110] flex select-none flex-col bg-black text-white" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }} data-testid="markup-editor">
+    <div data-covers-bar="" className="fixed inset-0 z-[110] flex select-none flex-col bg-black text-white" style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }} data-testid="markup-editor">
       {/* Top: Cancel, undo and redo, Save. While cropping: the crop's own Cancel and Done. */}
       <div className="flex h-12 shrink-0 items-center gap-1 px-2">
         {cropping ? (

@@ -115,7 +115,7 @@ export default function Manuals() {
       }
 
       if (results.uploadedIds.length > 0 && aiManualMatchingEnabled) {
-        setAutoMatchStatus("Matching manuals to D-Tools products...");
+        setAutoMatchStatus("Matching manuals to products...");
         try {
           const res = await projectsFetch("/api/manuals/ai-match", {
             method: "POST",
@@ -130,7 +130,7 @@ export default function Manuals() {
             if (data.matched > 0) {
               toast({
                 title: `Auto-matched ${data.matched} of ${data.total} manuals`,
-                description: "Manuals were renamed to match D-Tools products",
+                description: "Manuals were renamed to match their products",
               });
             } else {
               setAutoMatchStatus(null);
@@ -229,7 +229,7 @@ export default function Manuals() {
       } catch (err: any) {
         clearTimeout(timeoutId);
         if (err.name === "AbortError") {
-          throw new Error("Request timed out. The D-Tools product library may be too large or unavailable.");
+          throw new Error("Request timed out. The product library may be too large or unavailable.");
         }
         throw err;
       }
@@ -240,7 +240,7 @@ export default function Manuals() {
       setAiMatchResults(data.results);
       toast({
         title: `AI matching complete`,
-        description: `${data.matched} of ${data.total} manuals matched to D-Tools products`,
+        description: `${data.matched} of ${data.total} manuals matched to products`,
       });
     },
     onError: (err: Error) => {
@@ -652,7 +652,7 @@ export default function Manuals() {
       )}
 
       {isEditMode && createPortal(
-        <div className={`fixed left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 transition-all duration-300 ease-out ${isBarActive ? "bottom-[calc(6rem+var(--shell-bottom-inset))] opacity-100" : "-bottom-20 opacity-0"}`}>
+        <div data-floating-bar="" className={`fixed left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 transition-all duration-300 ease-out ${isBarActive ? "bottom-[calc(6rem+var(--shell-bottom-inset))] opacity-100" : "-bottom-20 opacity-0"}`}>
           <div className="flex items-center gap-1.5 bg-card border shadow-lg rounded-full px-3 py-2">
             <Button
               variant="ghost"

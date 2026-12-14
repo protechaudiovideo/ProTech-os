@@ -1,5 +1,5 @@
-// What a person can open, as one model for the desktop sidebar, the phone tab bar and the phone "More" screen
-// (D-45, docs/features/design-system.md UI-042, UI-044). Built from the same permissions as the routes in App.tsx:
+// What a person can open, as one model for the desktop sidebar, the phone tab bar, and the phone's Apps page and side
+// panel (D-45, D-51, docs/features/design-system.md UI-042, UI-044). Built from the same permissions as the routes in App.tsx:
 // a module the person cannot open has no entry and no tab.
 import type { ComponentType } from 'react';
 import {
@@ -25,6 +25,8 @@ export interface NavItem {
   exact?: boolean;
   /** Shows the open inbox count. */
   count?: 'inbox';
+  /** One line on what it is for (the Apps page and the phone side panel); modules use their own description. */
+  description?: string;
 }
 
 export interface NavGroup {
@@ -35,6 +37,8 @@ export interface NavGroup {
 }
 
 export const GROUP_ORDER = ['Customers', 'Sales', 'Delivery', 'Operations', 'Design tools', 'Finance'] as const;
+
+const DESIGN_SYSTEM_DESCRIPTION = 'The components every screen is built from';
 
 const can = (user: Me, key: string) => (user.access[key] ?? 'none') !== 'none';
 
@@ -54,11 +58,11 @@ export function buildNav(user: Me, allModules: ModuleWithLevel[]): NavGroup[] {
   // Project managers read the Automations page (admins reach it under Admin).
   const managerUser = !user.isAdmin && user.access.projects === 'manage';
 
-  const top: NavItem[] = [{ key: 'today', label: 'Today', href: '/', icon: Sunrise, testId: 'nav-home', paths: ['/'], exact: true }];
-  if (inboxUser) top.push({ key: 'inbox', label: 'Inbox', href: '/inbox', icon: CheckSquare, testId: 'nav-inbox', paths: ['/inbox'], count: 'inbox' });
+  const top: NavItem[] = [{ key: 'today', label: 'Today', href: '/', icon: Sunrise, testId: 'nav-home', paths: ['/'], exact: true, description: 'Your day at a glance, and every app' }];
+  if (inboxUser) top.push({ key: 'inbox', label: 'Inbox', href: '/inbox', icon: CheckSquare, testId: 'nav-inbox', paths: ['/inbox'], count: 'inbox', description: 'Decisions and approvals waiting for you' });
   // The phone "My day" view for technicians and project managers (plan 5.6, LIF-090).
-  if (fieldUser) top.push({ key: 'my-day', label: 'My day', href: '/my-day', icon: CalendarCheck, testId: 'nav-my-day', paths: ['/my-day'], exact: true });
-  if (managerUser) top.push({ key: 'automations', label: 'Automations', href: '/admin/automations', icon: Workflow, testId: 'nav-automations', paths: ['/admin/automations'], exact: true });
+  if (fieldUser) top.push({ key: 'my-day', label: 'My day', href: '/my-day', icon: CalendarCheck, testId: 'nav-my-day', paths: ['/my-day'], exact: true, description: 'Today’s job, its address and what to bring' });
+  if (managerUser) top.push({ key: 'automations', label: 'Automations', href: '/admin/automations', icon: Workflow, testId: 'nav-automations', paths: ['/admin/automations'], exact: true, description: 'What ProTech OS does by itself, and when' });
   groups.push({ key: 'top', label: null, items: top });
 
   // Origin and KGEAR show as one "Speaker & amp calculator" entry (plan 5.11).
@@ -71,39 +75,39 @@ export function buildNav(user: Me, allModules: ModuleWithLevel[]): NavGroup[] {
     // Invoices (plan 5.7) sits under Finance for admins and Account Balances users only (business finances, D-39).
     if (group === 'Finance' && finances) {
       items.push(
-        { key: 'invoices', label: 'Invoices', href: '/invoices', icon: Receipt, testId: 'nav-invoices', paths: ['/invoices'] },
-        { key: 'payments', label: 'Payments', href: '/payments', icon: Banknote, testId: 'nav-payments', paths: ['/payments'], exact: true },
-        { key: 'accounting', label: 'Accounting', href: '/accounting', icon: BookOpenCheck, testId: 'nav-accounting', paths: ['/accounting'], exact: true },
+        { key: 'invoices', label: 'Invoices', href: '/invoices', icon: Receipt, testId: 'nav-invoices', paths: ['/invoices'], description: 'Customer invoices and what is still owed' },
+        { key: 'payments', label: 'Payments', href: '/payments', icon: Banknote, testId: 'nav-payments', paths: ['/payments'], exact: true, description: 'Card and bank payments from customers' },
+        { key: 'accounting', label: 'Accounting', href: '/accounting', icon: BookOpenCheck, testId: 'nav-accounting', paths: ['/accounting'], exact: true, description: 'The business’s books' },
       );
     }
     if (items.length) groups.push({ key: group, label: group, items });
   }
 
   if (user.isAdmin) {
-    const admin: Array<[string, string, NavIcon]> = [
-      ['/admin/users', 'Users', Users],
-      ['/admin/roles', 'Roles', Shield],
-      ['/admin/tokens', 'Bot tokens', KeyRound],
-      ['/admin/data-move', 'Data move', DatabaseZap],
-      ['/admin/business-rules', 'Business rules', Scale],
-      ['/admin/automations', 'Automations', Workflow],
-      ['/admin/integrations', 'Integrations', Plug],
-      ['/job-settings', 'Job settings', ListChecks],
-      // The design-system showcase (D-45); everyone signed in can open it from More on a phone.
-      ['/design', 'Design system', Palette],
+    const admin: Array<[string, string, NavIcon, string]> = [
+      ['/admin/users', 'Users', Users, 'Invite people and set their role'],
+      ['/admin/roles', 'Roles', Shield, 'What each role can open'],
+      ['/admin/tokens', 'Bot tokens', KeyRound, 'How GrokBot signs in to ProTech OS'],
+      ['/admin/data-move', 'Data move', DatabaseZap, 'Copies the old apps’ data into ProTech OS'],
+      ['/admin/business-rules', 'Business rules', Scale, 'The rules ProTech OS and GrokBot follow'],
+      ['/admin/automations', 'Automations', Workflow, 'What ProTech OS does by itself, and when'],
+      ['/admin/integrations', 'Integrations', Plug, 'Phone, meetings, calendar, Slack and Plaud'],
+      ['/job-settings', 'Job settings', ListChecks, 'Client messages and the van checklist'],
+      // The design-system showcase (D-45); everyone signed in can open it from Apps on a phone.
+      ['/design', 'Design system', Palette, DESIGN_SYSTEM_DESCRIPTION],
     ];
     groups.push({
       key: 'admin',
       label: 'Admin',
-      items: admin.map(([href, label, icon]) => ({
-        key: `admin-${href}`, label, href, icon, testId: `nav-admin-${label.toLowerCase().replace(/ /g, '-')}`, paths: [href],
+      items: admin.map(([href, label, icon, description]) => ({
+        key: `admin-${href}`, label, href, icon, testId: `nav-admin-${label.toLowerCase().replace(/ /g, '-')}`, paths: [href], description,
       })),
     });
   }
   return groups;
 }
 
-export type PhoneTabKey = 'today' | 'jobs' | 'packages' | 'inbox' | 'clock' | 'more';
+export type PhoneTabKey = 'today' | 'jobs' | 'packages' | 'inbox' | 'clock' | 'apps';
 
 export interface PhoneTab {
   key: PhoneTabKey;
@@ -117,9 +121,10 @@ export interface PhoneTab {
 }
 
 /**
- * The phone's bottom tabs for this person (component-BottomTabBar.md): Today, Jobs, Packages, Clock, More, each only
+ * The phone's bottom tabs for this person (component-BottomTabBar.md): Today, Jobs, Packages, Clock, Apps, each only
  * when the person can open it. Admins (Ben) get Inbox instead of Packages as the third tab when they can open the
- * inbox; Packages is then under More. A person who cannot open a module has one tab fewer.
+ * inbox; Packages is then on the Apps page. A person who cannot open a module has one tab fewer. Apps (D-51) is the
+ * page of every app with a line on each (/more); the side panel shows the same list from anywhere.
  */
 export function phoneTabs(user: Me): PhoneTab[] {
   const tabs: PhoneTab[] = [{ key: 'today', label: 'Today', href: '/', icon: Sunrise, paths: ['/'], exact: true }];
@@ -132,15 +137,17 @@ export function phoneTabs(user: Me): PhoneTab[] {
   else if (can(user, 'protrack')) tabs.push(packages);
   else if (can(user, 'missioncontrol')) tabs.push(inbox);
   if (can(user, 'timeclock')) tabs.push({ key: 'clock', label: 'Clock', href: '/timeclock', icon: Clock, paths: ['/timeclock'] });
-  tabs.push({ key: 'more', label: 'More', href: '/more', icon: LayoutGrid, paths: ['/more', '/design'] });
+  tabs.push({ key: 'apps', label: 'Apps', href: '/more', icon: LayoutGrid, paths: ['/more', '/design'] });
   return tabs;
 }
 
-/** Extra rows at the end of More: the design-system showcase (everyone signed in). */
-export const DESIGN_SYSTEM_ITEM: NavItem = { key: 'design', label: 'Design system', href: '/design', icon: Palette, testId: 'more-design', paths: ['/design'], exact: true };
+/** The design-system showcase, in "You" on the Apps page and in the side panel (everyone signed in). */
+export const DESIGN_SYSTEM_ITEM: NavItem = {
+  key: 'design', label: 'Design system', href: '/design', icon: Palette, testId: 'nav-design', paths: ['/design'], exact: true, description: DESIGN_SYSTEM_DESCRIPTION,
+};
 
 /**
- * OS pages (D-50): the phone bar keeps the OS tabs here, and a page's own section tabs (Inbox's Waiting | Answered)
+ * OS pages (D-50): the phone bar keeps the OS tabs here (Apps is /more), and a page's own section tabs (Inbox's Waiting | Answered)
  * stay in the page. Everywhere else, an app's section tabs take over the bar.
  */
 export const OS_PATHS = ['/', '/inbox', '/more', '/my-day', '/notifications', '/account', '/design'];

@@ -11,9 +11,9 @@ import { type ComponentType, type ReactNode, useEffect, useId, useLayoutEffect, 
 import { createPortal } from 'react-dom';
 import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
-import { ChevronDown, MoreHorizontal, Settings } from 'lucide-react';
+import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useAppBarClaim, useAppBarContext } from '@/shell/app-bar';
-import { BarGlass, BarItemBody, BarStrip, HomeButton, barItemClass, barPlaces } from '@/shell/PhoneNav';
+import { BarGlass, BarItemBody, BarStrip, HomeButton, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -180,7 +180,7 @@ export function ModuleTabs({
         )}
         {createPortal(
           <AppBar
-            tabs={shown} more={extra} moreLabel={moreLabel} moreAriaLabel={moreAriaLabel} moreTestId={moreTestId} label={label}
+            tabs={shown} more={extra} moreAriaLabel={moreAriaLabel} moreTestId={moreTestId} label={label}
             location={location} TabLink={TabLink} morph={bar.store.morph}
           />,
           bar.slot,
@@ -268,32 +268,57 @@ function MoreMenuContent({ groups, location, TabLink, side, className }: { group
 }
 
 /**
- * An app's sections in the phone bar (D-50): the round Home button, then the app's tabs in the glass pill, the
- * current one under the lens, and More (the overflow and the app's rarely used pages) at the end.
+ * An app's sections in the phone bar (D-50): the round grid button (to the Apps page, D-51), then the app's tabs in
+ * the glass pill, the current one under the lens, and More (the overflow and the app's rarely used pages) at the end.
+ * In the bar the overflow always reads "More" with the ellipsis, whatever the app calls its menu on desktop (Projects'
+ * "Settings" holds Settings, Manuals and the audit log; a "Settings" item there read like a second Settings).
  */
-function AppBar({ tabs, more, moreLabel, moreAriaLabel, moreTestId, label, location, TabLink, morph }: {
-  tabs: ModuleTab[]; more: ModuleTab[]; moreLabel?: string; moreAriaLabel?: string; moreTestId: string; label: string;
+function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLink, morph }: {
+  tabs: ModuleTab[]; more: ModuleTab[]; moreAriaLabel?: string; moreTestId: string; label: string;
   location: string; TabLink: TabLinkComponent; morph: boolean;
 }) {
-  const moreText = moreLabel ?? 'More';
+  const moreText = 'More';
   const withIcon = tabs.some((t) => t.icon);
-  // As many sections as fit with their whole label (five places at most); the rest go behind More. The estimate from
-  // the measured labels is checked against the bar as drawn: while a label is still cut short, one place fewer.
+  // As many sections as fit with their whole label (five places at most); the rest go behind More. Labels are never
+  // cut short: the estimate from the measured labels is checked against the bar as drawn, and while a label is cut,
+  // one place fewer. The check runs again whenever the bar or its text may have changed size: after every render,
+  // when the bar or a label resizes, when fonts finish loading (iOS draws in SF, which can arrive after the first
+  // layout), and on resize or rotation, which also start over from five places.
   const labels = tabs.map((t) => t.label);
   const key = `${labels.join('|')}|${more.length > 0}`;
   const [cap, setCap] = useState({ key, max: BAR_SLOTS });
   const max = cap.key === key ? cap.max : BAR_SLOTS;
   const places = barPlaces(labels, moreText, more.length > 0, withIcon, max);
   const row = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const cut = [...(row.current?.querySelectorAll<HTMLElement>('[data-bar-label]') ?? [])].some((el) => el.scrollWidth > el.clientWidth + 1);
+  const check = useRef(() => {});
+  check.current = () => {
+    const els = [...(row.current?.querySelectorAll<HTMLElement>('[data-bar-label]') ?? [])];
     const shownPlaces = places + (places < tabs.length || more.length > 0 ? 1 : 0);
-    if (cut && shownPlaces > 3) setCap({ key, max: shownPlaces - 1 });
+    if (shownPlaces > 2 && els.some(labelCut)) setCap({ key, max: shownPlaces - 1 });
+  };
+  useLayoutEffect(() => {
+    check.current();
+    const el = row.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => check.current());
+    ro.observe(el);
+    for (const label of el.querySelectorAll('[data-bar-label]')) ro.observe(label);
+    return () => ro.disconnect();
   });
   useEffect(() => {
-    const reset = () => setCap({ key, max: BAR_SLOTS });
+    let alive = true;
+    const reset = () => { if (alive) setCap({ key, max: BAR_SLOTS }); };
     window.addEventListener('resize', reset);
-    return () => window.removeEventListener('resize', reset);
+    window.addEventListener('orientationchange', reset);
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    fonts?.ready.then(reset).catch(() => {});
+    fonts?.addEventListener?.('loadingdone', reset);
+    return () => {
+      alive = false;
+      window.removeEventListener('resize', reset);
+      window.removeEventListener('orientationchange', reset);
+      fonts?.removeEventListener?.('loadingdone', reset);
+    };
   }, [key]);
   // The section you are on always shows in the pill: when it would sit behind More, it takes the last pill place
   // and the section it displaces moves into the menu (so the bar never reads "More" while you're on a main section).
@@ -304,7 +329,6 @@ function AppBar({ tabs, more, moreLabel, moreAriaLabel, moreTestId, label, locat
   const current = inPill.find((t) => isTabActive(t, location));
   const menuActive = !current && [...overflow, ...more].some((t) => isTabActive(t, location));
   const value = current ? current.href : menuActive ? '(more)' : null;
-  const MoreIcon = /settings/i.test(moreText) ? Settings : MoreHorizontal;
   return (
     <div ref={row} className={cn('flex min-w-0 flex-1 items-center gap-2', morph && 'nav-morph')} data-app-bar={label}>
       <HomeButton />
@@ -333,10 +357,10 @@ function AppBar({ tabs, more, moreLabel, moreAriaLabel, moreTestId, label, locat
               <DropdownMenu>
                 <DropdownMenuTrigger
                   className={cn(barItemClass(menuActive, 'label'), 'w-full')}
-                  aria-label={moreAriaLabel ?? moreLabel ?? 'More sections'}
+                  aria-label={moreAriaLabel ?? moreText}
                   data-testid={moreTestId}
                 >
-                  <BarItemBody on={menuActive} icon={withIcon ? MoreIcon : undefined} label={moreText} />
+                  <BarItemBody on={menuActive} icon={withIcon ? MoreHorizontal : undefined} label={moreText} />
                 </DropdownMenuTrigger>
                 <MoreMenuContent groups={menu} location={location} TabLink={TabLink} side="top" className="min-w-56 rounded-2xl p-1.5 shadow-sheet" />
               </DropdownMenu>
