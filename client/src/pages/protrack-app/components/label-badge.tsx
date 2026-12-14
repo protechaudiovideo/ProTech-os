@@ -1,38 +1,41 @@
-import { Badge } from "@/components/ui/badge";
+// A ProTrack label (TRK-050/051). Labels are made up by people, so they are neutral chips (docs/design-system/
+// component-Badge.md: "Labels and tags people make up are neutral, not coloured"); the colour a person picked shows
+// only as a small dot. `size="sm"` is the inline chip for a row's meta line.
 import { X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import type { Label } from "@shared/schema/protrack";
 
 interface LabelBadgeProps {
-  label: Label;
+  label: Pick<Label, "id" | "name" | "color">;
   onRemove?: () => void;
   size?: "sm" | "default";
   className?: string;
 }
 
-export function LabelBadge({ label, onRemove, size = "default", className = "" }: LabelBadgeProps) {
+export function LabelBadge({ label, onRemove, size = "default", className }: LabelBadgeProps) {
   return (
-    <Badge
-      className={`${size === "sm" ? "text-xs px-1.5 py-0" : ""} ${className}`}
-      style={{ 
-        backgroundColor: `${label.color}20`, 
-        color: label.color,
-        borderColor: `${label.color}40`,
-      }}
+    <span
+      className={cn(
+        "inline-flex max-w-full shrink-0 items-center gap-1 rounded-[6px] bg-surface-sunk text-ink-muted",
+        size === "sm" ? "px-1.5 py-px text-[12px] leading-4" : "min-h-8 px-2.5 text-[13px] font-medium text-ink",
+        className,
+      )}
       data-testid={`badge-label-${label.id}`}
     >
-      <span className="truncate max-w-[100px]">{label.name}</span>
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: label.color }} />
+      <span className="truncate">{label.name}</span>
       {onRemove && (
         <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onRemove();
-          }}
-          className="ml-1 rounded-full hover:bg-black/10 dark:hover:bg-white/10 p-0.5"
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onRemove(); }}
+          className="-mr-1.5 inline-flex size-8 items-center justify-center rounded-[6px] text-ink-muted hover:bg-line hover:text-ink"
+          aria-label={`Remove label ${label.name}`}
+          data-tap="inline"
           data-testid={`button-remove-label-${label.id}`}
         >
-          <X className="h-3 w-3" />
+          <X className="size-3.5" />
         </button>
       )}
-    </Badge>
+    </span>
   );
 }

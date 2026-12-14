@@ -1,15 +1,16 @@
-// ProTrack → Returns (ProTech OS, Ben Dec 13: "add a returns section to the package tracker as a place for the
-// returns to be tracked instead of going into the main receiving feed"). Packages going back to a vendor: the item,
-// vendor, RMA, where the carrier has it (label created → in transit → delivered to the vendor), days since drop-off
-// and the refund status from the purchase return (never an amount). Tapping one opens the purchase return for people
-// with Purchasing; otherwise (or for a package marked as a return by hand) it opens the package.
-import { useState } from "react";
-import { Link } from "wouter";
+// ProTrack → Returns (TRK-119; Ben, Dec 13: "a place for the returns to be tracked instead of going into the main
+// receiving feed"), on the design system (D-45). Each package going back to a vendor is a row: the item, then the
+// vendor, RMA, carrier and tracking number, then the refund status and days since drop-off; the badge says where the
+// carrier has it (Label created → In transit → Delivered to vendor, or Carrier problem). Never an amount. A row opens
+// the purchase return for people with Purchasing; otherwise (or for a package marked as a return by hand) the package.
 import { useQuery } from "@tanstack/react-query";
-import { Undo2 } from "lucide-react";
+import { CheckCircle2, Timer, TriangleAlert, Truck, Undo2 } from "lucide-react";
+import { EmptyState, ListGroup, ListRow, PageHeader, StatusBadge, useIsPhone, type StatusTone } from "@/components/ds";
 import type { Package } from "@shared/schema/protrack";
-import { CarrierIcon } from "@/pages/protrack-app/components/carrier-icon";
+import { getCarrierLabel } from "@/pages/protrack-app/components/carrier-icon";
 import { PackageDetail } from "@/pages/protrack-app/components/package-detail";
+import { PackagesSegmented, ProtrackMenu } from "@/pages/protrack-app/components/packages-chrome";
+import { usePackageParam } from "@/pages/protrack-app/hooks/use-package-param";
 
 interface ReturnRow extends Package {
   purchaseReturn: {
@@ -19,13 +20,13 @@ interface ReturnRow extends Package {
   daysSinceDropOff: number | null;
 }
 
-const CARRIER_STEP: Record<string, { label: string; tone: string }> = {
-  pending: { label: "Label created", tone: "bg-muted text-muted-foreground" },
-  unknown: { label: "Label created", tone: "bg-muted text-muted-foreground" },
-  in_transit: { label: "In transit", tone: "bg-sky-500/15 text-sky-800 dark:text-sky-300" },
-  out_for_delivery: { label: "In transit", tone: "bg-sky-500/15 text-sky-800 dark:text-sky-300" },
-  delivered: { label: "Delivered to vendor", tone: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300" },
-  exception: { label: "Carrier problem", tone: "bg-red-500/15 text-red-800 dark:text-red-300" },
+const CARRIER_STEP: Record<string, { label: string; tone: StatusTone; icon: typeof Truck }> = {
+  pending: { label: "Label created", tone: "neutral", icon: Timer },
+  unknown: { label: "Label created", tone: "neutral", icon: Timer },
+  in_transit: { label: "In transit", tone: "info", icon: Truck },
+  out_for_delivery: { label: "In transit", tone: "info", icon: Truck },
+  delivered: { label: "Delivered to vendor", tone: "ok", icon: CheckCircle2 },
+  exception: { label: "Carrier problem", tone: "danger", icon: TriangleAlert },
 };
 
 const REFUND: Record<string, string> = {
@@ -35,55 +36,80 @@ const REFUND: Record<string, string> = {
 
 export default function ReturnsPage() {
   const { data, isLoading } = useQuery<{ packages: ReturnRow[]; canOpenReturn: boolean; canEdit: boolean }>({ queryKey: ["/api/packages/returns"], refetchOnMount: "always" });
-  const [open, setOpen] = useState<ReturnRow | null>(null);
+  const [openId, openPackage, closePackage] = usePackageParam();
+  const phone = useIsPhone();
   const rows = data?.packages ?? [];
+  const waiting = rows.filter((p) => p.purchaseReturn?.status === "refund_pending").length;
+
   return (
-    <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6" data-testid="page-protrack-returns">
-      <div className="mb-4">
-        <h1 className="text-xl font-semibold" data-testid="text-returns-title">Returns</h1>
-        <p className="text-sm text-muted-foreground">Packages going back to a vendor. They stay out of the receiving list; a return delivered to the vendor waits for its refund.</p>
+    <div className="mx-auto max-w-5xl" data-testid="page-protrack-returns">
+      <div className="relative">
+      <PageHeader
+        title="Returns"
+        testId="text-returns-title"
+        description="Packages going back to a vendor, kept out of receiving. One delivered to the vendor waits for its refund."
+        actions={phone ? undefined : <ProtrackMenu />}
+        stats={rows.length ? [
+          { value: rows.length, label: rows.length === 1 ? "On its way back" : "On their way back" },
+          { value: waiting, label: "Waiting for refund", tone: waiting ? "warn" : undefined },
+        ] : undefined}
+        className="mb-4"
+      />
+      {phone && <div className="absolute right-0 top-[-3px]"><ProtrackMenu /></div>}
       </div>
-      {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : rows.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground" data-testid="text-no-return-packages">
-          <Undo2 className="mx-auto mb-2 h-6 w-6" />
-          No returns on the way. A return shows here once it is dropped off with a tracking number.
+      <PackagesSegmented value="returns" className="md:min-w-[360px]" />
+
+      {isLoading ? (
+        <p className="mt-4 text-small text-ink-muted">Loading…</p>
+      ) : rows.length === 0 ? (
+        <div className="mt-4 rounded-xl border border-line bg-surface">
+          <EmptyState
+            icon={Undo2}
+            title="No returns on the way"
+            description="A return shows here once it is dropped off with a tracking number (Purchasing → Returns), or when a package is marked “This is a return”."
+            testId="text-no-return-packages"
+          />
         </div>
       ) : (
-        <ul className="space-y-2" data-testid="list-return-packages">
+        <ListGroup title={`On the way back · ${rows.length}`} testId="list-return-packages">
           {rows.map((p) => {
             const r = p.purchaseReturn;
             const step = CARRIER_STEP[p.status] ?? CARRIER_STEP.pending!;
-            const body = (
-              <div className="flex items-start gap-3 rounded-lg border bg-card p-3 text-left transition-colors hover:border-primary">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted"><CarrierIcon carrier={p.carrier} className="h-5 w-5" /></div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <span className="min-w-0 break-words font-medium">{r ? `${r.quantity > 1 ? `${r.quantity} × ` : ""}${r.itemName}` : p.name || "Return"}</span>
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${step.tone}`} data-testid={`return-carrier-status-${p.id}`}>{step.label}</span>
-                  </div>
-                  <div className="mt-0.5 break-words text-xs text-muted-foreground">
-                    {[r?.vendor ?? p.deliveryLocation, r?.rmaNumber ? `RMA ${r.rmaNumber}` : null, `${p.carrier.toUpperCase()} ${p.trackingNumber}`].filter(Boolean).join(" · ")}
-                  </div>
-                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                    {p.daysSinceDropOff != null && <span>{p.daysSinceDropOff === 0 ? "Dropped off today" : `${p.daysSinceDropOff} ${p.daysSinceDropOff === 1 ? "day" : "days"} since drop-off`}</span>}
-                    <span className="font-medium" data-testid={`return-refund-status-${p.id}`}>{r ? REFUND[r.status] ?? r.status : "Not linked to a purchase return"}</span>
-                  </div>
-                </div>
-              </div>
+            const title = r ? `${r.quantity > 1 ? `${r.quantity} × ` : ""}${r.itemName}` : p.name || "Return";
+            const facts = [r?.vendor ?? p.deliveryLocation, r?.rmaNumber ? `RMA ${r.rmaNumber}` : null].filter(Boolean).join(" · ");
+            const meta = (
+              <>
+                <span className="block truncate">
+                  {facts}{facts ? " · " : ""}{getCarrierLabel(p.carrier)} <span className="font-mono tabular-nums">{p.trackingNumber}</span>
+                </span>
+                <span className="block truncate">
+                  <span className={r ? "font-medium text-ink" : undefined} data-testid={`return-refund-status-${p.id}`}>{r ? REFUND[r.status] ?? r.status : "Not linked to a purchase return"}</span>
+                  {p.daysSinceDropOff != null && ` · ${p.daysSinceDropOff === 0 ? "dropped off today" : `${p.daysSinceDropOff} ${p.daysSinceDropOff === 1 ? "day" : "days"} since drop-off`}`}
+                </span>
+              </>
             );
             return (
-              <li key={p.id} data-testid={`row-return-package-${p.id}`}>
-                {r && data?.canOpenReturn ? (
-                  <Link href={`~/purchasing/returns/${r.id}`} className="block" data-testid={`link-return-package-${p.id}`}>{body}</Link>
-                ) : (
-                  <button type="button" className="block w-full" onClick={() => setOpen(p)} data-testid={`button-return-package-${p.id}`}>{body}</button>
-                )}
-              </li>
+              <ListRow
+                key={p.id}
+                icon={step.icon}
+                tone={step.tone}
+                title={title}
+                meta={meta}
+                end={<StatusBadge tone={step.tone} testId={`return-carrier-status-${p.id}`}>{step.label}</StatusBadge>}
+                href={r && data?.canOpenReturn ? `~/purchasing/returns/${r.id}` : undefined}
+                onClick={r && data?.canOpenReturn ? undefined : () => openPackage(p.id)}
+                testId={`row-return-package-${p.id}`}
+              />
             );
           })}
-        </ul>
+        </ListGroup>
       )}
-      <PackageDetail pkg={open ? { ...open, labels: [] } : null} open={!!open} onOpenChange={(o) => !o && setOpen(null)} />
+      <PackageDetail
+        packageId={openId}
+        initial={rows.find((p) => p.id === openId) ?? null}
+        open={!!openId}
+        onOpenChange={(o) => { if (!o) closePackage(); }}
+      />
     </div>
   );
 }

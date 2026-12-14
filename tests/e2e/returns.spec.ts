@@ -143,13 +143,18 @@ test('type an item, request a return, GrokBot reports the label, and it prints; 
   await expect(page.getByTestId(`return-carrier-status-${pkg!.id}`)).toHaveText('Label created');
   await expect(page.getByTestId(`return-refund-status-${pkg!.id}`)).toHaveText('Sent back');
   await noSideScroll(page);
-  await page.getByTestId('tab-packages').click();
+  // D-45: Active / Processed / Returns under the title replaces the module tabs.
+  await expect(page.getByTestId('segment-returns')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('segment-active').click();
+  await expect(page.getByTestId('segment-active')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('page-packages')).toBeVisible();
   await expect(page.getByText(tracking)).toHaveCount(0);
   const active = await (await page.request.get('/api/protrack/packages/active')).json();
   expect(active.map((p: { id: string }) => p.id)).not.toContain(pkg!.id);
-  // Tapping the return on ProTrack opens the purchase return.
+  // Tapping the return's row on ProTrack opens the purchase return (the row is the link, D-45).
   await page.goto('/protrack/returns');
-  await page.getByTestId(`link-return-package-${pkg!.id}`).click();
+  await expect(page.getByTestId(`row-return-package-${pkg!.id}`)).toHaveAttribute('href', `/purchasing/returns/${returnId}`);
+  await page.getByTestId(`row-return-package-${pkg!.id}`).click();
   await expect(page).toHaveURL(new RegExp(`/purchasing/returns/${returnId}$`));
 });
 
