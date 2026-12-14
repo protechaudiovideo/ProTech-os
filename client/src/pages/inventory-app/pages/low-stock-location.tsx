@@ -2,7 +2,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useParams, useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ds";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -154,7 +154,7 @@ export default function LowStockLocationPage() {
   return (
     <>
       <div className="flex-1 overflow-y-auto pb-20 lg:pb-6">
-        <div className="p-4 space-y-4">
+        <div className="px-4 pt-3 pb-4 space-y-4">
           <div className="flex items-center gap-3">
             <Button
               variant="ghost"
@@ -163,21 +163,16 @@ export default function LowStockLocationPage() {
               onClick={() => navigate("/low-stock")}
               data-testid="button-back-low-stock"
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-4 h-4" />
             </Button>
             <div className="flex items-center gap-2 flex-1 min-w-0">
-              <div className={cn(
-                "w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0",
-                sortedItems.length > 0 ? "bg-amber-500/10" : "bg-emerald-500/10"
-              )}>
-                <LocationIcon 
-                  className={cn(
-                    "w-4 h-4",
-                    sortedItems.length > 0 ? "text-amber-500" : "text-emerald-500"
-                  )}
-                  style={currentLocation?.iconColor ? { color: currentLocation.iconColor } : undefined}
-                />
-              </div>
+              <LocationIcon 
+                className={cn(
+                  "w-4 h-4 flex-shrink-0",
+                  sortedItems.length > 0 ? "text-warn" : "text-ok"
+                )}
+                style={currentLocation?.iconColor ? { color: currentLocation.iconColor } : undefined}
+              />
               <div className="min-w-0">
                 <h1 className="font-semibold truncate">
                   {currentLocation?.name || "Location"}
@@ -199,11 +194,9 @@ export default function LowStockLocationPage() {
 
           {!isLoading && sortedItems.length === 0 && (
             <Card>
-              <CardContent className="p-6 text-center">
-                <div className="w-12 h-12 rounded-full bg-emerald-500/10 mx-auto flex items-center justify-center mb-3">
-                  <Package className="w-6 h-6 text-emerald-500" />
-                </div>
-                <h3 className="font-medium">All stocked up!</h3>
+              <CardContent className="px-4 py-6 text-center">
+                <Package className="w-4 h-4 text-ok mx-auto mb-2" />
+                <h3 className="font-medium text-sm">All stocked up!</h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   No low stock items in this location
                 </p>
@@ -212,7 +205,7 @@ export default function LowStockLocationPage() {
           )}
 
           {!isLoading && sortedItems.length > 0 && (
-            <div className="space-y-2">
+            <div className="rounded-xl bg-card divide-y divide-border/60">
               {sortedItems.map((item) => {
                 const progress = getStatusProgress(item);
                 const suggestion = getRestockSuggestion(item);
@@ -222,32 +215,24 @@ export default function LowStockLocationPage() {
                 const itemLink = `/location/${item.locationSlug}/${item.folderSlug}?highlight=${item.id}`;
                 
                 return (
-                  <Card 
+                  <div 
                     key={item.id}
-                    className={cn(
-                      "hover-elevate transition-all cursor-pointer",
-                      isCritical && "border-red-500/30 bg-red-500/5"
-                    )}
+                    className="transition-colors cursor-pointer hover:bg-muted/50 first:rounded-t-xl last:rounded-b-xl"
                     data-testid={`card-low-stock-item-${item.id}`}
                   >
-                    <CardContent className="p-3">
-                      <div className="flex items-start gap-3">
-                        <Link href={itemLink} data-testid={`link-low-stock-item-${item.id}`}>
-                          <div className={cn(
-                            "w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0",
-                            isCritical ? "bg-red-500/10" : "bg-amber-500/10"
-                          )}>
-                            <Package className={cn(
-                              "w-5 h-5",
-                              isCritical ? "text-red-500" : "text-amber-500"
-                            )} />
-                          </div>
+                    <div className="px-3 py-2.5">
+                      <div className="flex items-start gap-2.5">
+                        <Link href={itemLink} className="pt-0.5" data-testid={`link-low-stock-item-${item.id}`}>
+                          <Package className={cn(
+                            "w-4 h-4 flex-shrink-0",
+                            isCritical ? "text-danger" : "text-warn"
+                          )} />
                         </Link>
 
                         <Link href={itemLink} className="flex-1 min-w-0 space-y-1.5">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="font-medium text-sm truncate">{item.name}</p>
+                              <p className="font-medium text-sm line-clamp-2 break-words">{item.name}</p>
                               <p className="text-xs text-muted-foreground flex items-center gap-1">
                                 <FolderOpen className="w-3 h-3" />
                                 {item.folderName}
@@ -255,24 +240,14 @@ export default function LowStockLocationPage() {
                             </div>
                             <div className="flex items-center gap-1 flex-shrink-0">
                               {item.category === "consumable" && item.consumableStatus && (
-                                <Badge 
-                                  variant="outline" 
-                                  className={cn(
-                                    "text-xs capitalize",
-                                    item.consumableStatus === "empty" && "border-red-500 text-red-500",
-                                    item.consumableStatus === "low" && "border-orange-500 text-orange-500"
-                                  )}
-                                >
+                                <StatusBadge tone={item.consumableStatus === "empty" ? "danger" : "warn"} className="capitalize">
                                   {item.consumableStatus}
-                                </Badge>
+                                </StatusBadge>
                               )}
                               {(item.category === "device" || item.category === "equipment") && (
-                                <Badge 
-                                  variant="outline" 
-                                  className="text-xs border-red-500 text-red-500"
-                                >
+                                <StatusBadge tone={item.quantity === 0 ? "danger" : "warn"}>
                                   Qty: {item.quantity}
-                                </Badge>
+                                </StatusBadge>
                               )}
                             </div>
                           </div>
@@ -303,8 +278,8 @@ export default function LowStockLocationPage() {
                           <X className="w-4 h-4" />
                         </Button>
                       </div>
-                    </CardContent>
-                  </Card>
+                    </div>
+                  </div>
                 );
               })}
             </div>
