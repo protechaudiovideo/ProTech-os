@@ -4,12 +4,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
+import { ChevronRight, RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
@@ -20,6 +18,7 @@ import { MILESTONE_STATUS_LABELS, type MilestoneStatus, type MoneySettings } fro
 import { NotFoundPage } from '../main';
 import { Chip, longDay, MILESTONE_TONE, shortDay, useAct, useSeesFinances, usd } from './common';
 import { InvoiceChip, type InvoiceRow } from './billing';
+import { Field, Pad, rowLink, rows, Section, StatLine } from '../clean-kit';
 
 interface Overview {
   jobs: Array<{ jobId: string; jobName: string; customerName: string | null; terms: string; totalCents: number; invoicedCents: number; paidCents: number; outstandingCents: number; milestones: number; paidMilestones: number }>;
@@ -55,34 +54,31 @@ function Invoices() {
   const admin = !!user?.isAdmin;
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Invoices" description="Invoices issued by ProTech OS and milestone invoices across jobs: what is due, what is overdue and what has been paid." />
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          ['Invoiced, not paid', usd(outstanding), 'stat-outstanding'], ['Overdue', `${overdue.length} (${usd(overdue.reduce((t, d) => t + d.amountCents, 0))})`, 'stat-overdue'],
-          ['Due in 30 days', String(data.due.length - overdue.length), 'stat-due'], ['Reminders held', String(data.heldReminders), 'stat-held'],
-        ].map(([k, v, id]) => <Card key={id}><CardContent className="py-3"><div className="text-xs text-muted-foreground">{k}</div><div className="mt-0.5 text-lg font-semibold tabular-nums" data-testid={id}>{v}</div></CardContent></Card>)}
-      </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
+      <PageHeader title="Invoices" description="Invoices issued by ProTech OS and milestone invoices across jobs: what is due, what is overdue and what has been paid." className="mb-4" />
+      <StatLine items={[
+        { label: 'Invoiced, not paid', value: usd(outstanding), testId: 'stat-outstanding' },
+        { label: 'Overdue', value: `${overdue.length} (${usd(overdue.reduce((t, d) => t + d.amountCents, 0))})`, testId: 'stat-overdue', tone: overdue.length ? 'bad' : undefined },
+        { label: 'Due in 30 days', value: String(data.due.length - overdue.length), testId: 'stat-due' }, { label: 'Reminders held', value: String(data.heldReminders), testId: 'stat-held' },
+      ]} />
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <div className="space-y-5 lg:col-span-2">
           <IssuedInvoices />
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">Due and overdue</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-sm" data-testid="list-invoices-due">
-              {data.due.length === 0 && <p className="text-muted-foreground">Nothing due in the next 30 days.</p>}
+          <Section title="Due and overdue">
+            <div className={rows} data-testid="list-invoices-due">
+              {data.due.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">Nothing due in the next 30 days.</p>}
               {data.due.map((d) => (
-                <a key={d.milestoneId} href={d.url} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 hover:bg-accent/50" data-testid={`row-due-${d.milestoneId}`}>
+                <a key={d.milestoneId} href={d.url} className={rowLink} data-testid={`row-due-${d.milestoneId}`}>
                   <div className="min-w-0"><div className="font-medium">{d.customerName ?? d.jobName} · {d.label}</div><div className="text-xs text-muted-foreground">{d.jobName} · due {shortDay(d.dueDate)}{d.approvalStatus === 'pending' ? ' · waiting for Ben' : ''}</div></div>
-                  <div className="flex items-center gap-2"><span className="tabular-nums">{usd(d.amountCents)}</span><Chip tone={MILESTONE_TONE[d.status]}>{MILESTONE_STATUS_LABELS[d.status]}{d.status === 'overdue' ? ` ${d.daysOverdue} days` : ''}</Chip></div>
+                  <div className="flex shrink-0 flex-col items-end gap-0.5"><span className="tabular-nums">{usd(d.amountCents)}</span><Chip tone={MILESTONE_TONE[d.status]}>{MILESTONE_STATUS_LABELS[d.status]}{d.status === 'overdue' ? ` ${d.daysOverdue} days` : ''}</Chip></div>
                 </a>
               ))}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">Jobs</CardTitle></CardHeader>
-            <CardContent className="p-0">
-              {data.jobs.length === 0 ? <p className="px-6 pb-4 text-sm text-muted-foreground">No job has an invoice schedule yet. Set one up on the job’s Invoices tab.</p> : (
-                <div className="overflow-x-auto">
-                  <Table data-testid="table-invoice-jobs">
+            </div>
+          </Section>
+          <Section title="Jobs">
+            {data.jobs.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">No job has an invoice schedule yet. Set one up on the job’s Invoices tab.</p> : (
+              <div data-testid="table-invoice-jobs">
+                <div className="hidden sm:block">
+                  <Table>
                     <TableHeader><TableRow><TableHead>Job</TableHead><TableHead className="text-right">Total</TableHead><TableHead className="text-right">Invoiced</TableHead><TableHead className="text-right">Paid</TableHead><TableHead className="text-right">Owed</TableHead></TableRow></TableHeader>
                     <TableBody>
                       {data.jobs.map((j) => (
@@ -97,29 +93,36 @@ function Invoices() {
                     </TableBody>
                   </Table>
                 </div>
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">Labor variance</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-sm" data-testid="list-labor-variance">
-              <p className="text-xs text-muted-foreground">
+                <div className={`${rows} sm:hidden`}>
+                  {data.jobs.map((j) => (
+                    <a key={j.jobId} href={`/projects/${j.jobId}?tab=invoices`} className={`${rowLink} items-start py-2.5`}>
+                      <div className="min-w-0"><div className="font-medium">{j.customerName ?? j.jobName}</div><div className="text-xs text-muted-foreground">{j.jobName} · {j.terms} · {j.paidMilestones} of {j.milestones} paid</div>
+                        <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">Total {usd(j.totalCents)} · Invoiced {usd(j.invoicedCents)} · Paid {usd(j.paidCents)}</div></div>
+                      <div className="shrink-0 text-right"><div className="font-medium tabular-nums">{usd(j.outstandingCents)}</div><div className="text-[11px] text-muted-foreground">Owed</div></div>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+          </Section>
+          <Section title="Labor variance">
+            <div className={rows} data-testid="list-labor-variance">
+              <p className="px-4 py-2.5 text-xs text-muted-foreground">
                 Last 30 days: {data.untagged.totalHours} h clocked, {data.untagged.untaggedHours} h not on a job{data.untagged.untaggedPercent != null ? ` (${data.untagged.untaggedPercent}%)` : ''}.
               </p>
-              {data.labor.length === 0 && <p className="text-muted-foreground">No job has a labor budget or clocked hours yet.</p>}
+              {data.labor.length === 0 && <p className="px-4 py-2.5 text-sm text-muted-foreground">No job has a labor budget or clocked hours yet.</p>}
               {data.labor.map((l) => (
-                <Link key={l.jobId} href={`/projects/${l.jobId}`} className="flex items-center justify-between gap-2 hover:underline">
-                  <span className="truncate">{l.jobName}</span>
+                <Link key={l.jobId} href={`/projects/${l.jobId}`} className={rowLink}>
+                  <span className="min-w-0">{l.jobName}</span>
                   <span className="shrink-0 tabular-nums text-muted-foreground">{l.actualHours} h of {l.budgetHours ?? '—'} h{l.varianceHours != null && l.varianceHours > 0 ? <span className="ml-1 text-red-700 dark:text-red-400">+{l.varianceHours} h</span> : null}</span>
                 </Link>
               ))}
-            </CardContent>
-          </Card>
+            </div>
+          </Section>
         </div>
-        <div className="space-y-4">
-          <Card data-testid="card-qbo">
-            <CardHeader className="pb-3"><CardTitle className="text-base">QuickBooks</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-sm">
+        <div className="space-y-5">
+          <Section title="QuickBooks" testId="card-qbo">
+            <Pad>
               <Chip tone={data.qbo.state === 'connected' ? 'good' : 'muted'} testId="text-qbo-state">{data.qbo.label}</Chip>
               {data.qbo.lastSyncAt && <p className="text-xs text-muted-foreground">Last read {longDay(data.qbo.lastSyncAt)}: {data.qbo.lastSyncDetail}</p>}
               <p className="text-xs text-muted-foreground">Marks a milestone paid when its QuickBooks invoice has no balance. Sending invoices and payments to QuickBooks is set up on <Link href="/accounting" className="underline" data-testid="link-accounting">Accounting</Link>.</p>
@@ -130,19 +133,20 @@ function Invoices() {
                   <Button size="sm" variant="ghost" onClick={() => act(() => post('/api/money/qbo/disconnect'), 'Disconnected')}>Disconnect</Button>
                 </div>
               )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">Stripe</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-sm text-muted-foreground"><p data-testid="text-stripe">{data.stripe.label}</p><Link href="/payments" className="inline-flex min-h-10 items-center text-primary hover:underline" data-testid="link-payments">Payments and payment settings</Link></CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">Recent payments</CardTitle></CardHeader>
-            <CardContent className="space-y-1 text-sm">
-              {data.recentPayments.length === 0 && <p className="text-muted-foreground">None yet.</p>}
-              {data.recentPayments.map((p) => <a key={p.id} href={`/projects/${p.jobId}?tab=invoices`} className="flex justify-between gap-2 hover:underline"><span>{p.label} · {shortDay(p.paidAt)}</span><span className="tabular-nums">{usd(p.paidCents)}</span></a>)}
-            </CardContent>
-          </Card>
+            </Pad>
+          </Section>
+          <Section title="Stripe">
+            <div className={rows}>
+              <p className="px-4 py-2.5 text-sm text-muted-foreground" data-testid="text-stripe">{data.stripe.label}</p>
+              <Link href="/payments" className={`${rowLink} text-primary`} data-testid="link-payments">Payments and payment settings<ChevronRight className="size-4 text-ink-muted" /></Link>
+            </div>
+          </Section>
+          <Section title="Recent payments">
+            <div className={rows}>
+              {data.recentPayments.length === 0 && <p className="px-4 py-2.5 text-sm text-muted-foreground">None yet.</p>}
+              {data.recentPayments.map((p) => <a key={p.id} href={`/projects/${p.jobId}?tab=invoices`} className={rowLink}><span className="min-w-0">{p.label} · {shortDay(p.paidAt)}</span><span className="shrink-0 tabular-nums">{usd(p.paidCents)}</span></a>)}
+            </div>
+          </Section>
           <ReminderSettings admin={admin} />
         </div>
       </div>
@@ -157,18 +161,17 @@ function ReminderSettings({ admin }: { admin: boolean }) {
   useEffect(() => { if (data && !draft) setDraft(data); }, [data, draft]);
   if (!draft) return null;
   return (
-    <Card data-testid="card-reminder-settings">
-      <CardHeader className="pb-3"><CardTitle className="text-base">Overdue reminders</CardTitle></CardHeader>
-      <CardContent className="space-y-3 text-sm">
+    <Section title="Overdue reminders" testId="card-reminder-settings">
+      <Pad>
         <p className="text-xs text-muted-foreground">At 7, 14 and 30 days past due, admins are told in ProTech OS. The client email goes out only when this is on and sending is switched on for ProTech OS; otherwise it is kept as “held”.</p>
-        <label className="flex items-center gap-2"><Switch checked={draft.remindersToClient} disabled={!admin} onCheckedChange={(v) => setDraft({ ...draft, remindersToClient: v })} data-testid="switch-reminders-client" /> Email the client</label>
-        <div className="grid gap-1.5"><Label htmlFor="rem-from">Send from</Label><Input id="rem-from" disabled={!admin} value={draft.fromEmail} onChange={(e) => setDraft({ ...draft, fromEmail: e.target.value })} placeholder="billing@…" /></div>
-        <div className="grid gap-1.5"><Label htmlFor="rem-subject">Subject</Label><Input id="rem-subject" disabled={!admin} value={draft.reminderSubject} onChange={(e) => setDraft({ ...draft, reminderSubject: e.target.value })} /></div>
-        <div className="grid gap-1.5"><Label htmlFor="rem-body">Message</Label><Textarea id="rem-body" rows={6} disabled={!admin} value={draft.reminderBody} onChange={(e) => setDraft({ ...draft, reminderBody: e.target.value })} /></div>
+        <label className="flex items-center justify-between gap-2"><span>Email the client</span><Switch checked={draft.remindersToClient} disabled={!admin} onCheckedChange={(v) => setDraft({ ...draft, remindersToClient: v })} data-testid="switch-reminders-client" /></label>
+        <Field label="Send from" htmlFor="rem-from"><Input id="rem-from" className="h-9" disabled={!admin} value={draft.fromEmail} onChange={(e) => setDraft({ ...draft, fromEmail: e.target.value })} placeholder="billing@…" /></Field>
+        <Field label="Subject" htmlFor="rem-subject"><Input id="rem-subject" className="h-9" disabled={!admin} value={draft.reminderSubject} onChange={(e) => setDraft({ ...draft, reminderSubject: e.target.value })} /></Field>
+        <Field label="Message" htmlFor="rem-body"><Textarea id="rem-body" rows={6} disabled={!admin} value={draft.reminderBody} onChange={(e) => setDraft({ ...draft, reminderBody: e.target.value })} /></Field>
         <p className="text-xs text-muted-foreground">Placeholders: {'{firstName} {job} {invoice} {amount} {dueDate} {days} {payLink}'}. Invoices from ProTech OS get their pay link added when the message has no {'{payLink}'}.</p>
         {admin && <Button size="sm" onClick={() => act(() => put('/api/money/settings', draft), 'Saved')} data-testid="button-save-reminders">Save</Button>}
-      </CardContent>
-    </Card>
+      </Pad>
+    </Section>
   );
 }
 
@@ -180,24 +183,21 @@ function IssuedInvoices() {
   const [q, setQ] = useState('');
   const { data } = useQuery<IssuedList>({ queryKey: [`/api/money/invoices?status=${all ? '' : 'open'}&q=${encodeURIComponent(q)}`] });
   return (
-    <Card data-testid="card-issued-invoices">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-        <CardTitle className="text-base">Invoices from ProTech OS</CardTitle>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="h-9 w-40" data-testid="input-invoice-search" />
-          <Button size="sm" variant={all ? 'outline' : 'secondary'} className="min-h-9" onClick={() => setAll(!all)} data-testid="button-invoices-all">{all ? 'Open only' : 'Show all'}</Button>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-2 text-sm" data-testid="list-issued-invoices">
-        {!data && <p className="text-muted-foreground">Loading…</p>}
-        {data && data.invoices.length === 0 && <p className="text-muted-foreground">{all ? 'No invoices yet.' : 'No open invoices.'}</p>}
+    <Section testId="card-issued-invoices" title="Invoices from ProTech OS"
+      action={<>
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="h-8 w-36 text-[13px]" data-testid="input-invoice-search" />
+        <Button size="sm" variant={all ? 'outline' : 'secondary'} onClick={() => setAll(!all)} data-testid="button-invoices-all">{all ? 'Open only' : 'Show all'}</Button>
+      </>}>
+      <div className={rows} data-testid="list-issued-invoices">
+        {!data && <p className="px-4 py-2.5 text-sm text-muted-foreground">Loading…</p>}
+        {data && data.invoices.length === 0 && <p className="px-4 py-2.5 text-sm text-muted-foreground">{all ? 'No invoices yet.' : 'No open invoices.'}</p>}
         {data?.invoices.map((i) => (
-          <Link key={i.id} href={`/invoices/${i.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 hover:bg-accent/50" data-testid={`row-issued-${i.number}`}>
+          <Link key={i.id} href={`/invoices/${i.id}`} className={rowLink} data-testid={`row-issued-${i.number}`}>
             <div className="min-w-0"><div className="font-medium">{i.number} · {i.customerName ?? i.jobName ?? 'Client'}</div><div className="text-xs text-muted-foreground">{i.kindLabel} · {i.label}{i.dueDate ? ` · due ${shortDay(i.dueDate)}` : ''}</div></div>
-            <div className="flex items-center gap-2"><span className="tabular-nums">{usd(i.status === 'paid' ? i.amountCents : i.balanceCents)}</span><InvoiceChip inv={i} /></div>
+            <div className="flex shrink-0 flex-col items-end gap-0.5"><span className="tabular-nums">{usd(i.status === 'paid' ? i.amountCents : i.balanceCents)}</span><InvoiceChip inv={i} /></div>
           </Link>
         ))}
-      </CardContent>
-    </Card>
+      </div>
+    </Section>
   );
 }

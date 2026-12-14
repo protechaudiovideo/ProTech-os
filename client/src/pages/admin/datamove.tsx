@@ -1,12 +1,11 @@
 // Admin → Data move (Phase 6, docs/phase-6-plan.md): copy each Replit app's production data into
 // ProTech OS. Sources are only read. The worker copies in the background (every minute, ~4 minutes at
 // a time) and this page shows progress, the checks and who or what could not be matched.
+import { Tag } from '../clean-kit';
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert, CircleX, Download, Play, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, post } from '@/lib/api';
@@ -68,8 +67,8 @@ export function DataMovePage() {
         description="Copies each Replit app's production data into ProTech OS. The apps' databases are only read; nothing on Replit changes. Running it again updates what was copied, it never duplicates."
       />
       {data && (
-        <Card className="mb-4">
-          <CardContent className="flex flex-wrap items-center gap-3 py-4 text-sm" data-testid="text-datamove-environment">
+        <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 mb-4">
+          <div className="px-4 py-3 flex flex-wrap items-center gap-3 text-sm" data-testid="text-datamove-environment">
             {data.blocked ? (
               <><CircleX className="size-4 shrink-0 text-destructive" /><span>{data.blocked}</span></>
             ) : data.kind === 'final' ? (
@@ -77,8 +76,8 @@ export function DataMovePage() {
             ) : (
               <><CheckCircle2 className="size-4 shrink-0 text-primary" /><span>{data.environment === 'preview' ? 'Preview' : 'This server'}: a <strong>rehearsal</strong> copies into this deployment’s own database, separate from production.</span></>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       )}
       <div className="space-y-4">
         {data?.apps.map((a) => <AppCard key={a.key} app={a} blocked={!!data.blocked} what={what} />)}
@@ -108,18 +107,18 @@ function AppCard({ app, blocked, what }: { app: App; blocked: boolean; what: str
   const people = run?.unmatched.filter((u) => u.kind === 'person') ?? [];
   const customers = run?.unmatched.filter((u) => u.kind === 'customer') ?? [];
   return (
-    <Card data-testid={`card-datamove-${app.key}`}>
-      <CardHeader className="pb-3">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-datamove-${app.key}`}>
+      <div className="px-4 pb-2 pt-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle className="text-base">{app.label}</CardTitle>
-            <CardDescription className="mt-1">
+            <h2 className="text-[15px] font-semibold leading-5">{app.label}</h2>
+            <p className="mt-0.5 text-[13px] text-muted-foreground">
               {app.configured ? (
                 <span className="inline-flex items-center gap-1.5" data-testid={`text-configured-${app.key}`}><CheckCircle2 className="size-3.5 text-primary" /> <code className="text-xs">{app.envVar}</code> is set.</span>
               ) : (
                 <span className="inline-flex items-center gap-1.5" data-testid={`text-configured-${app.key}`}><CircleAlert className="size-3.5" /> Not set up: <code className="text-xs">{app.envVar}</code> needs adding in Vercel.</span>
               )}
-            </CardDescription>
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             {run?.status === 'failed' && (
@@ -132,8 +131,8 @@ function AppCard({ app, blocked, what }: { app: App; blocked: boolean; what: str
             </Button>
           </div>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-4 text-sm">
+      </div>
+      <div className="px-4 pb-3 space-y-4 text-sm">
         {!run ? (
           <p className="text-muted-foreground" data-testid={`text-no-run-${app.key}`}>Not copied yet. Copies {app.steps.map((s) => s.label.toLowerCase()).join(', ')}.</p>
         ) : (
@@ -192,8 +191,8 @@ function AppCard({ app, blocked, what }: { app: App; blocked: boolean; what: str
             <ul className="mt-1 list-disc pl-5">{Object.entries(app.notCopied).map(([t, why]) => <li key={t}><code className="text-xs">{t}</code>: {why}</li>)}</ul>
           </details>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -201,7 +200,7 @@ const KIND: Record<string, string> = { tables: 'Tables', columns: 'Columns', cou
 
 function RunStatus({ status }: { status: string }) {
   const label: Record<string, string> = { queued: 'Queued', running: 'Copying', pending: 'Waiting', done: 'Done', failed: 'Stopped' };
-  return <Badge variant={status === 'failed' ? 'destructive' : status === 'done' ? 'secondary' : 'outline'}>{label[status] ?? status}</Badge>;
+  return <Tag tone={status === 'failed' ? 'bad' : status === 'done' ? 'good' : 'muted'}>{label[status] ?? status}</Tag>;
 }
 
 function CheckBadge({ status }: { status: CheckStatus }) {
@@ -219,7 +218,7 @@ function UnmatchedList({ title, hint, rows, csv, testid }: { title: string; hint
         <Button asChild variant="outline" size="sm"><a href={csv} download data-testid={`${testid}-csv`}><Download /> CSV</a></Button>
       </div>
       <p className="mb-2 text-xs text-muted-foreground">{hint}</p>
-      <ul className="divide-y rounded-md border">
+      <ul className="divide-y divide-line rounded-lg border border-line">
         {rows.slice(0, 20).map((u) => (
           <li key={u.id} className="flex items-center justify-between gap-3 px-3 py-1.5">
             <span className="min-w-0"><span className="block truncate">{u.label}</span><span className="block truncate text-xs text-muted-foreground">{u.key}</span></span>

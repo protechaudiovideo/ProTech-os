@@ -4,10 +4,9 @@
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, KeyRound, Plus, Server, Wifi } from 'lucide-react';
+import { ChevronRight, ExternalLink, KeyRound, Plus, Server, Wifi } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,6 +16,7 @@ import { planTier, TICKET_STATUS_LABELS, type TicketStatus } from '@shared/servi
 import { NotFoundPage } from '../main';
 import { Chip, longDay, useAct } from '../money/common';
 import { CustomerPicker, ServiceTabs, type ServicePermissions } from './common';
+import { FilterBar, Pad, pillInput, rowLink, rows, Section } from '../clean-kit';
 
 interface SiteRow { id: string; name: string; address: string | null; customerId: string; customerName: string; equipment: number; openTickets: number; planTier: string | null; ovrcUrl: string | null }
 
@@ -28,26 +28,27 @@ export function SitesPage() {
     <div className="mx-auto max-w-6xl">
       <ServiceTabs />
       <PageHeader title="Sites and equipment" description="Each client site’s installed equipment, from the job’s installed lines at closeout."
-        actions={data?.permissions.runs && <Button onClick={() => setAdding(true)} data-testid="button-new-site"><Plus /> New site</Button>} />
-      <Input className="mb-3 h-9 max-w-xs" placeholder="Search client or address" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-site-search" />
+        actions={data?.permissions.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-site"><Plus /> New site</Button>} className="mb-4" />
+      <FilterBar><input className={`${pillInput} w-60`} placeholder="Search client or address" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-site-search" /></FilterBar>
       {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.sites.length === 0 ? (
-        <Card><CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-sites">No sites yet. They are added at a job’s closeout (Closeout → Add to the service register).</CardContent></Card>
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-sites">No sites yet. They are added at a job’s closeout (Closeout → Add to the service register).</p></Section>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Section bodyClassName={rows}>
           {data.sites.map((s) => (
-            <Link key={s.id} href={`/service/sites/${s.id}`} data-testid={`card-site-${s.id}`}>
-              <Card className="hover-elevate h-full"><CardContent className="space-y-1 py-4 text-sm">
-                <div className="font-medium">{s.customerName}</div>
-                <div className="text-xs text-muted-foreground">{s.name}{s.address ? ` · ${s.address}` : ''}</div>
-                <div className="flex flex-wrap gap-1 pt-1">
+            <Link key={s.id} href={`/service/sites/${s.id}`} className={`${rowLink} py-2.5`} data-testid={`card-site-${s.id}`}>
+              <span className="min-w-0 space-y-0.5">
+                <span className="block font-medium">{s.customerName}</span>
+                <span className="block text-xs text-muted-foreground">{s.name}{s.address ? ` · ${s.address}` : ''}</span>
+                <span className="flex flex-wrap gap-1 pt-0.5">
                   <Chip>{s.equipment} item{s.equipment === 1 ? '' : 's'}</Chip>
                   {s.openTickets > 0 && <Chip tone="warn">{s.openTickets} open ticket{s.openTickets === 1 ? '' : 's'}</Chip>}
                   {s.planTier ? <Chip tone="good">{planTier(s.planTier)?.name ?? s.planTier}</Chip> : <Chip>No plan</Chip>}
-                </div>
-              </CardContent></Card>
+                </span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-ink-muted opacity-70" />
             </Link>
           ))}
-        </div>
+        </Section>
       )}
       {adding && <NewSiteDialog onClose={() => setAdding(false)} />}
     </div>
@@ -101,15 +102,13 @@ export function SiteDetailPage({ id }: { id: string }) {
       <ServiceTabs />
       <PageHeader title={data.customerName} description={[site.name, site.address].filter(Boolean).join(' · ')}
         actions={<div className="flex flex-wrap gap-2">
-          {site.ovrcUrl && <Button variant="outline" asChild><a href={site.ovrcUrl} target="_blank" rel="noreferrer" data-testid="link-ovrc">Open in OvrC <ExternalLink /></a></Button>}
-          {perm.works && <Button onClick={() => setAdding(true)} data-testid="button-add-equipment"><Plus /> Add equipment</Button>}
+          {site.ovrcUrl && <Button size="sm" variant="outline" asChild><a href={site.ovrcUrl} target="_blank" rel="noreferrer" data-testid="link-ovrc">Open in OvrC <ExternalLink /></a></Button>}
+          {perm.works && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-add-equipment"><Plus /> Add equipment</Button>}
         </div>} />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">Equipment</CardTitle></CardHeader>
-            <CardContent className="p-0">
-              {data.equipment.length === 0 ? <p className="px-6 pb-4 text-sm text-muted-foreground">Nothing in the register yet.</p> : (
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <div className="space-y-5 lg:col-span-2">
+          <Section title="Equipment">
+              {data.equipment.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">Nothing in the register yet.</p> : (
                 <div className="overflow-x-auto">
                   <Table data-testid="table-site-equipment">
                     <TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Serial / MAC / IP</TableHead><TableHead>Warranty until</TableHead>{perm.works && <TableHead />}</TableRow></TableHeader>
@@ -129,32 +128,28 @@ export function SiteDetailPage({ id }: { id: string }) {
                   </Table>
                 </div>
               )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Wifi className="size-4" /> UniFi device health</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-sm" data-testid="card-unifi">
+          </Section>
+          <Section title={<span className="flex items-center gap-1.5"><Wifi className="size-3.5" /> UniFi device health</span>}>
+            <Pad className="space-y-2" testId="card-unifi">
               <div className="text-muted-foreground" data-testid="text-unifi-state">{data.unifi.label}</div>
               {data.unifi.state === 'ok' && data.unifi.devices.map((d) => (
                 <div key={`${d.name}-${d.mac}`} className="flex items-center justify-between gap-2"><span>{d.name}<span className="text-xs text-muted-foreground"> {[d.model, d.ip].filter(Boolean).join(' · ')}</span></span><Chip tone={d.online ? 'good' : 'bad'}>{d.online ? 'Online' : 'Offline'}</Chip></div>
               ))}
               {perm.runs && (
                 <div className="flex flex-wrap items-end gap-2 pt-1">
-                  <div className="grid gap-1"><Label className="text-xs" htmlFor="unifi-host">UniFi host id</Label><Input id="unifi-host" className="h-8 w-56" defaultValue={site.unifiHostId ?? ''} onBlur={(e) => e.target.value !== (site.unifiHostId ?? '') && saveSite({ unifiHostId: e.target.value || null })} /></div>
-                  <div className="grid gap-1"><Label className="text-xs" htmlFor="ovrc-url">OvrC link</Label><Input id="ovrc-url" className="h-8 w-64" placeholder="https://" defaultValue={site.ovrcUrl ?? ''} onBlur={(e) => e.target.value !== (site.ovrcUrl ?? '') && saveSite({ ovrcUrl: e.target.value })} data-testid="input-site-ovrc" /></div>
+                  <div className="grid gap-1"><Label className="text-xs text-ink-muted" htmlFor="unifi-host">UniFi host id</Label><Input id="unifi-host" className="h-8 w-56 max-w-full" defaultValue={site.unifiHostId ?? ''} onBlur={(e) => e.target.value !== (site.unifiHostId ?? '') && saveSite({ unifiHostId: e.target.value || null })} /></div>
+                  <div className="grid gap-1"><Label className="text-xs text-ink-muted" htmlFor="ovrc-url">OvrC link</Label><Input id="ovrc-url" className="h-8 w-64 max-w-full" placeholder="https://" defaultValue={site.ovrcUrl ?? ''} onBlur={(e) => e.target.value !== (site.ovrcUrl ?? '') && saveSite({ ovrcUrl: e.target.value })} data-testid="input-site-ovrc" /></div>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </Pad>
+          </Section>
         </div>
-        <div className="space-y-4">
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">Plan</CardTitle></CardHeader>
-            <CardContent className="text-sm" data-testid="text-site-plan">{data.plan ? <><Chip tone="good">{planTier(data.plan.tier)?.name}</Chip> <span className="text-muted-foreground">renews {longDay(data.plan.renewalDate)}</span></> : <span className="text-muted-foreground">No service plan.</span>}</CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">Jobs, logins and racks</CardTitle></CardHeader>
-            <CardContent className="space-y-2 text-sm">
+        <div className="space-y-5">
+          <Section title="Plan">
+            <Pad testId="text-site-plan">{data.plan ? <><Chip tone="good">{planTier(data.plan.tier)?.name}</Chip> <span className="text-muted-foreground">renews {longDay(data.plan.renewalDate)}</span></> : <span className="text-muted-foreground">No service plan.</span>}</Pad>
+          </Section>
+          <Section title="Jobs, logins and racks">
+            <Pad className="space-y-2">
               {data.jobs.length === 0 && <p className="text-muted-foreground">No jobs.</p>}
               {data.jobs.map((j) => (
                 <div key={j.id}>
@@ -165,15 +160,12 @@ export function SiteDetailPage({ id }: { id: string }) {
                   </div>
                 </div>
               ))}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">Tickets</CardTitle></CardHeader>
-            <CardContent className="space-y-1 text-sm">
-              {data.tickets.length === 0 && <p className="text-muted-foreground">None.</p>}
-              {data.tickets.map((t) => <Link key={t.id} href={`/service/tickets/${t.id}`} className="flex justify-between gap-2 hover:underline"><span className="truncate">{t.title}</span><span className="shrink-0 text-xs text-muted-foreground">{TICKET_STATUS_LABELS[t.status]}</span></Link>)}
-            </CardContent>
-          </Card>
+            </Pad>
+          </Section>
+          <Section title="Tickets" bodyClassName={rows}>
+            {data.tickets.length === 0 && <p className="px-4 py-2.5 text-sm text-muted-foreground">None.</p>}
+            {data.tickets.map((t) => <Link key={t.id} href={`/service/tickets/${t.id}`} className={rowLink}><span className="min-w-0">{t.title}</span><span className="shrink-0 text-xs text-muted-foreground">{TICKET_STATUS_LABELS[t.status]}</span></Link>)}
+          </Section>
         </div>
       </div>
       {adding && <AddEquipmentDialog siteId={site.id} onClose={() => setAdding(false)} />}

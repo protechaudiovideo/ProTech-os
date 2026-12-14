@@ -7,7 +7,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, Download, Plus, X } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Switch as Toggle } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
@@ -18,6 +17,7 @@ import { NotFoundPage } from '../main';
 import { DueBadge, errorText, ParkingTabs, shortDate, StatusBadge, useParkingAccess } from './common';
 import { CapturePage } from './capture';
 import { TicketPage } from './ticket';
+import { FilterBar, Pad, Section } from '../clean-kit';
 
 export default function ParkingApp() {
   const a = useParkingAccess();
@@ -58,24 +58,25 @@ function ListPage() {
         description={a.manage ? 'Every ticket: read by Claude, approved by Ben, paid by Penny on the PPA site.' : 'Your tickets and where each one stands.'}
         actions={
           <>
-            {a.manage && <Button variant="outline" asChild><a href="/api/parking-tickets/export.csv" download data-testid="link-parking-csv"><Download /> CSV</a></Button>}
-            {a.capture && <Button asChild><Link href="/parking-tickets/new" data-testid="button-new-ticket"><Camera /> Parking ticket</Link></Button>}
+            {a.manage && <Button size="sm" variant="outline" asChild><a href="/api/parking-tickets/export.csv" download data-testid="link-parking-csv"><Download /> CSV</a></Button>}
+            {a.capture && <Button size="sm" asChild><Link href="/parking-tickets/new" data-testid="button-new-ticket"><Camera /> Parking ticket</Link></Button>}
           </>
         }
+        className="mb-4"
       />
       {data?.totals && <Totals totals={data.totals} />}
-      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="group" aria-label="Show">
+      {a.manage && <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ticket, plate, vehicle or person" className="mb-2 h-9 sm:max-w-64" aria-label="Search tickets" data-testid="input-parking-search" />}
+      <FilterBar className="mb-4">
+        <div className="inline-flex gap-[2px] rounded-lg bg-surface-sunk p-[2px]" role="group" aria-label="Show">
           {FILTERS.map((f) => (
             <button
-              key={f.key} onClick={() => setStatus(f.key)} aria-pressed={status === f.key}
-              className={cn('shrink-0 rounded-full border px-3 py-1 text-sm touch:min-h-10', status === f.key ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-accent')}
+              key={f.key} type="button" onClick={() => setStatus(f.key)} aria-pressed={status === f.key}
+              className={cn('h-7 shrink-0 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium', status === f.key ? 'bg-surface text-ink shadow-card' : 'text-ink-muted hover:text-ink')}
               data-testid={`filter-parking-${f.key}`}
             >{f.label}</button>
           ))}
         </div>
-        {a.manage && <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ticket, plate, vehicle or person" className="h-10 text-base sm:ml-auto sm:max-w-64 md:text-sm" aria-label="Search tickets" data-testid="input-parking-search" />}
-      </div>
+      </FilterBar>
       {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>}
       {error && <p className="py-8 text-center text-sm text-destructive">{errorText(error)}</p>}
       {data && !data.tickets.length && (
@@ -83,17 +84,17 @@ function ListPage() {
           {status === 'open' ? 'No unpaid tickets.' : 'No tickets here.'}{a.capture ? ' Got one on the van? Tap “Parking ticket”.' : ''}
         </p>
       )}
-      <div className="space-y-2" data-testid="list-parking-tickets">
+      <div className={cn('divide-y divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70', !data?.tickets.length && 'hidden')} data-testid="list-parking-tickets">
         {data?.tickets.map((t) => (
-          <Link key={t.id} href={`/parking-tickets/${t.id}`} className="flex min-h-16 items-center gap-3 rounded-lg border bg-card p-3 hover:bg-accent/50" data-testid={`row-ticket-${t.id}`}>
+          <Link key={t.id} href={`/parking-tickets/${t.id}`} className="flex min-h-14 items-center gap-3 px-3 py-2 text-inherit no-underline hover:bg-surface-sunk/60 active:bg-surface-sunk" data-testid={`row-ticket-${t.id}`}>
             {t.images[0]
-              ? <img src={t.images[0].thumbUrl} alt="" className="size-12 shrink-0 rounded object-cover" loading="lazy" />
-              : <span className="flex size-12 shrink-0 items-center justify-center rounded bg-muted text-muted-foreground"><Camera className="size-5" /></span>}
+              ? <img src={t.images[0].thumbUrl} alt="" className="size-10 shrink-0 rounded-lg object-cover" loading="lazy" />
+              : <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-sunk text-ink-muted"><Camera className="size-4" /></span>}
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{t.citationNumber ? `#${t.citationNumber}` : t.readStatus === 'pending' || t.readStatus === 'reading' ? 'Reading…' : 'No number yet'}{t.plate ? ` · ${t.plate}${t.plateState ? ` ${t.plateState}` : ''}` : ''}</span>
-              <span className="block truncate text-xs text-muted-foreground">{[t.vehicle, a.manage ? t.takenBy.name : null, shortDate(t.createdAt), t.dueDate ? `due ${t.dueDate}` : null].filter(Boolean).join(' · ')}</span>
+              <span className="block break-words text-sm font-medium">{t.citationNumber ? `#${t.citationNumber}` : t.readStatus === 'pending' || t.readStatus === 'reading' ? 'Reading…' : 'No number yet'}{t.plate ? ` · ${t.plate}${t.plateState ? ` ${t.plateState}` : ''}` : ''}</span>
+              <span className="block text-xs text-muted-foreground">{[t.vehicle, a.manage ? t.takenBy.name : null, shortDate(t.createdAt), t.dueDate ? `due ${t.dueDate}` : null].filter(Boolean).join(' · ')}</span>
             </span>
-            <span className="flex shrink-0 flex-col items-end gap-1">
+            <span className="flex shrink-0 flex-col items-end gap-0.5">
               <span className="font-mono text-sm tabular-nums">{dollars(t.status === 'paid' ? t.payment?.amountCents : t.payAmountCents)}</span>
               <span className="flex gap-1"><DueBadge t={t} /><StatusBadge t={t} /></span>
             </span>
@@ -108,14 +109,11 @@ function Totals({ totals }: { totals: NonNullable<ParkingListView['totals']> }) 
   const month = new Date().toLocaleDateString('en-CA').slice(0, 7);
   const now = totals.byMonth.find((m) => m.month === month);
   const block = (title: string, rows: Array<{ label: string; count: number; cents: number }>, testId: string) => (
-    <Card data-testid={testId}>
-      <CardHeader className="pb-2"><CardTitle className="text-sm">{title}</CardTitle></CardHeader>
-      <CardContent className="space-y-1 text-sm">
+    <Section title={title} testId={testId} bodyClassName="divide-y divide-line">
         {rows.length ? rows.slice(0, 5).map((r) => (
-          <div key={r.label} className="flex justify-between gap-2"><span className="min-w-0 truncate">{r.label} <span className="text-muted-foreground">({r.count})</span></span><span className="font-mono tabular-nums">{dollars(r.cents)}</span></div>
-        )) : <p className="text-muted-foreground">Nothing yet.</p>}
-      </CardContent>
-    </Card>
+          <div key={r.label} className="flex justify-between gap-2 px-4 py-1.5 text-[13px]"><span className="min-w-0 truncate">{r.label} <span className="text-muted-foreground">({r.count})</span></span><span className="font-mono tabular-nums">{dollars(r.cents)}</span></div>
+        )) : <p className="px-4 py-1.5 text-[13px] text-muted-foreground">Nothing yet.</p>}
+    </Section>
   );
   return (
     <div className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-3" data-testid="parking-totals">
@@ -144,11 +142,10 @@ function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <ParkingTabs />
-      <PageHeader title="Parking ticket settings" description="When a ticket may be paid without asking Ben, and the vehicles to pick from." />
-      <div className="grid grid-cols-1 gap-4">
-        <Card>
-          <CardHeader><CardTitle className="text-base">Pay automatically</CardTitle></CardHeader>
-          <CardContent className="space-y-3 text-sm">
+      <PageHeader title="Parking ticket settings" description="When a ticket may be paid without asking Ben, and the vehicles to pick from." className="mb-4" />
+      <div className="grid grid-cols-1 gap-5">
+        <Section title="Pay automatically">
+          <Pad>
             <label className="flex min-h-10 items-center justify-between gap-3">
               <span>Pay automatically up to a limit <span className="block text-xs text-muted-foreground">Off: every ticket waits for Ben’s yes in the inbox. Tickets Claude was unsure of, that a person changed, or not from the PPA always wait for Ben.</span></span>
               <Toggle
@@ -159,37 +156,36 @@ function SettingsPage() {
             {on && (
               <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (limitCents >= 100) save.mutate({ autoPayLimitCents: limitCents }); }}>
                 <label className="flex-1 text-sm">Up to (dollars)
-                  <Input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} disabled={!data.canEditLimit} className="mt-1 h-10 text-base md:text-sm" data-testid="input-autopay-limit" />
+                  <Input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} disabled={!data.canEditLimit} className="mt-1 h-9" data-testid="input-autopay-limit" />
                 </label>
-                {data.canEditLimit && <Button type="submit" disabled={save.isPending || !(limitCents >= 100)} data-testid="button-save-limit">Save</Button>}
+                {data.canEditLimit && <Button type="submit" className="h-9" disabled={save.isPending || !(limitCents >= 100)} data-testid="button-save-limit">Save</Button>}
               </form>
             )}
             {!data.canEditLimit && <p className="text-xs text-muted-foreground">Only Ben (an admin) changes this.</p>}
             <p className="text-xs text-muted-foreground">Telling Penny right away: Admin → Automations → “Parking ticket ready: tell Penny” (off until Ben switches it on; sending also needs OUTBOUND_ENABLED). Penny can always see approved tickets with her tools.</p>
             <p className="text-xs text-muted-foreground" data-testid="text-claude-ready">{data.claudeReady ? 'Claude reads ticket photos.' : 'No Claude key is set: tickets are saved as “needs reading” and typed in by hand. Add the key on Admin → Integrations.'}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-base">Vehicles</CardTitle></CardHeader>
-          <CardContent className="space-y-3 text-sm">
+          </Pad>
+        </Section>
+        <Section title="Vehicles">
+          <Pad>
             <p className="text-muted-foreground">The short list technicians pick from (they can also type another).</p>
-            <ul className="space-y-1" data-testid="list-vehicles">
+            <ul className="-mx-4 divide-y divide-line border-y border-line" data-testid="list-vehicles">
               {data.vehicles.map((v) => (
-                <li key={v} className="flex min-h-10 items-center justify-between gap-2 rounded-md border px-3">
+                <li key={v} className="flex min-h-10 items-center justify-between gap-2 px-4">
                   <span className="truncate">{v}</span>
-                  {data.canEditVehicles && <Button variant="ghost" size="icon" aria-label={`Remove ${v}`} onClick={() => save.mutate({ vehicles: data.vehicles.filter((x) => x !== v) })}><X /></Button>}
+                  {data.canEditVehicles && <Button variant="ghost" size="icon" className="size-8" aria-label={`Remove ${v}`} onClick={() => save.mutate({ vehicles: data.vehicles.filter((x) => x !== v) })}><X /></Button>}
                 </li>
               ))}
-              {!data.vehicles.length && <li className="text-muted-foreground">No vehicles yet.</li>}
+              {!data.vehicles.length && <li className="px-4 py-2 text-muted-foreground">No vehicles yet.</li>}
             </ul>
             {data.canEditVehicles && (
               <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (vehicle.trim()) { save.mutate({ vehicles: [...data.vehicles, vehicle.trim()] }); setVehicle(''); } }}>
-                <Input value={vehicle} onChange={(e) => setVehicle(e.target.value)} placeholder="Van 3 (Ford Transit)" className="h-10 text-base md:text-sm" aria-label="New vehicle" data-testid="input-new-vehicle" />
-                <Button type="submit" variant="outline" disabled={!vehicle.trim() || save.isPending} data-testid="button-add-vehicle"><Plus /> Add</Button>
+                <Input value={vehicle} onChange={(e) => setVehicle(e.target.value)} placeholder="Van 3 (Ford Transit)" className="h-9" aria-label="New vehicle" data-testid="input-new-vehicle" />
+                <Button type="submit" variant="outline" className="h-9" disabled={!vehicle.trim() || save.isPending} data-testid="button-add-vehicle"><Plus /> Add</Button>
               </form>
             )}
-          </CardContent>
-        </Card>
+          </Pad>
+        </Section>
       </div>
     </div>
   );

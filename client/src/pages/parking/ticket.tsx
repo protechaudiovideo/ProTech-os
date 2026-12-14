@@ -7,7 +7,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Ban, Check, CheckCircle2, ExternalLink, Gavel, Loader2, RefreshCw, Send, X } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
@@ -15,6 +14,7 @@ import { patch, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { dollars, MONEY_FIELDS, TICKET_FIELD_LABELS, TICKET_FIELDS, type ParkingTicketView, type TicketField } from '@shared/parking-tickets';
 import { DueBadge, errorText, ParkingTabs, StatusBadge, when } from './common';
+import { Section } from '../clean-kit';
 
 type Draft = Record<TicketField, string>;
 
@@ -90,16 +90,17 @@ export function TicketPage({ id }: { id: string }) {
       <PageHeader
         title={t.citationNumber ? `Ticket #${t.citationNumber}` : 'Parking ticket'}
         description={[t.takenBy.name, when(t.createdAt), t.vehicle, t.job?.name].filter(Boolean).join(' · ')}
-        actions={<span className="flex flex-wrap items-center gap-2"><DueBadge t={t} /><StatusBadge t={t} /></span>}
+        actions={<span className="flex flex-wrap items-center gap-1.5"><DueBadge t={t} /><StatusBadge t={t} /></span>}
+        className="mb-4"
       />
-      <div className="space-y-4">
+      <div className="space-y-5">
         {reading && (
-          <div className="flex items-center gap-2 rounded-md border bg-muted/50 p-3 text-sm" data-testid="text-reading">
+          <div className="flex items-center gap-2 rounded-xl bg-surface-sunk px-4 py-2.5 text-sm" data-testid="text-reading">
             <Loader2 className="size-4 animate-spin" /> Reading the ticket… this takes a few seconds.
           </div>
         )}
         {!reading && t.reviewReasons.length > 0 && t.status === 'needs_review' && (
-          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm" data-testid="review-reasons">
+          <div className="rounded-xl bg-warn-soft px-4 py-3 text-sm" data-testid="review-reasons">
             <p className="mb-1 flex items-center gap-1 font-medium"><AlertTriangle className="size-4" /> Needs a look before Ben sees it</p>
             <ul className="list-disc space-y-1 pl-5">{t.reviewReasons.map((r) => <li key={r}>{r}</li>)}</ul>
             {t.duplicateOf && <p className="mt-2"><Link href={`/parking-tickets/${t.duplicateOf.id}`} className="font-medium text-primary underline-offset-2 hover:underline">Open the other ticket</Link></p>}
@@ -110,25 +111,24 @@ export function TicketPage({ id }: { id: string }) {
         {t.images.length > 0 && (
           <div className="flex gap-2 overflow-x-auto pb-1" data-testid="ticket-photos">
             {t.images.map((i, n) => (
-              <button key={i.id} onClick={() => setPhoto(i.url)} className="shrink-0 overflow-hidden rounded-md border" aria-label={`Open photo ${n + 1}`} data-testid={`button-ticket-photo-${n}`}>
+              <button key={i.id} onClick={() => setPhoto(i.url)} className="shrink-0 overflow-hidden rounded-lg ring-1 ring-line" aria-label={`Open photo ${n + 1}`} data-testid={`button-ticket-photo-${n}`}>
                 <img src={i.thumbUrl} alt="" className="h-32 w-24 object-cover" />
               </button>
             ))}
           </div>
         )}
 
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-base">What the ticket says</CardTitle></CardHeader>
-          <CardContent>
+        <Section title="What the ticket says">
+          <div className="px-4 py-3">
             <form onSubmit={submit} className="space-y-3" data-testid="form-ticket-fields">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
                 {TICKET_FIELDS.map((f) => {
                   const flag = t.flags[f];
                   const o = INPUT[f] ?? {};
                   const wide = f === 'violationText' || f === 'location' || f === 'agency';
                   return (
-                    <label key={f} className={cn('block min-w-0 text-sm', wide && 'sm:col-span-2')}>
-                      <span className="flex flex-wrap items-center gap-2">
+                    <label key={f} className={cn('block min-w-0 text-sm', wide && 'col-span-2')}>
+                      <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-muted">
                         {TICKET_FIELD_LABELS[f]}
                         {flag === 'low_confidence' && <span className="rounded bg-amber-500/15 px-1.5 text-xs text-amber-800 dark:text-amber-300" data-testid={`flag-${f}`}>Check this</span>}
                         {flag === 'unreadable' && <span className="rounded bg-amber-500/15 px-1.5 text-xs text-amber-800 dark:text-amber-300" data-testid={`flag-${f}`}>Could not read</span>}
@@ -138,7 +138,7 @@ export function TicketPage({ id }: { id: string }) {
                         value={d[f]} type={o.type ?? 'text'} inputMode={o.inputMode} placeholder={o.placeholder} maxLength={o.max}
                         disabled={!t.can.edit || save.isPending}
                         onChange={(e) => setDraft({ ...d, [f]: o.upper ? e.target.value.toUpperCase() : e.target.value })}
-                        className={cn('mt-1 h-11 text-base', (flag === 'low_confidence' || flag === 'unreadable') && 'border-amber-500', MONEY_FIELDS.includes(f) && 'font-mono')}
+                        className={cn('mt-1 h-9', (flag === 'low_confidence' || flag === 'unreadable') && 'border-amber-500', MONEY_FIELDS.includes(f) && 'font-mono')}
                         data-testid={`input-ticket-${f}`}
                       />
                     </label>
@@ -148,40 +148,37 @@ export function TicketPage({ id }: { id: string }) {
               <p className="text-sm">To pay: <span className="font-mono font-medium" data-testid="text-pay-amount">{dollars(t.payAmountCents) || '—'}</span></p>
               {t.can.edit && (
                 <div className="flex flex-wrap gap-2">
-                  <Button type="submit" disabled={!changed.length || save.isPending} data-testid="button-save-fields"><Check /> Save changes</Button>
-                  {changed.length > 0 && <Button type="button" variant="ghost" onClick={() => setDraft(null)}>Undo</Button>}
+                  <Button type="submit" size="sm" disabled={!changed.length || save.isPending} data-testid="button-save-fields"><Check /> Save changes</Button>
+                  {changed.length > 0 && <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(null)}>Undo</Button>}
                 </div>
               )}
             </form>
-          </CardContent>
-        </Card>
+          </div>
+        </Section>
 
         <div className="flex flex-wrap gap-2" data-testid="ticket-actions">
-          {t.can.confirm && <Button onClick={() => act.mutate({ url: `/api/parking-tickets/${id}/confirm` })} disabled={act.isPending || changed.length > 0} data-testid="button-confirm-ticket"><Send /> Looks right: send to Ben</Button>}
+          {t.can.confirm && <Button size="sm" onClick={() => act.mutate({ url: `/api/parking-tickets/${id}/confirm` })} disabled={act.isPending || changed.length > 0} data-testid="button-confirm-ticket"><Send /> Looks right: send to Ben</Button>}
           {t.can.approve && (
             <>
-              <Button onClick={() => act.mutate({ url: `/api/parking-tickets/${id}/decide`, body: { decision: 'approve' } })} disabled={act.isPending} data-testid="button-approve-ticket"><Check /> Approve {dollars(t.ppaAmountCents ?? t.payAmountCents)}</Button>
-              <Button variant="outline" onClick={() => act.mutate({ url: `/api/parking-tickets/${id}/decide`, body: { decision: 'dispute' } })} disabled={act.isPending} data-testid="button-dispute-ticket"><Gavel /> Dispute</Button>
-              <Button variant="outline" onClick={() => act.mutate({ url: `/api/parking-tickets/${id}/decide`, body: { decision: 'void' } })} disabled={act.isPending} data-testid="button-dontpay-ticket"><Ban /> Don’t pay</Button>
+              <Button size="sm" onClick={() => act.mutate({ url: `/api/parking-tickets/${id}/decide`, body: { decision: 'approve' } })} disabled={act.isPending} data-testid="button-approve-ticket"><Check /> Approve {dollars(t.ppaAmountCents ?? t.payAmountCents)}</Button>
+              <Button size="sm" variant="outline" onClick={() => act.mutate({ url: `/api/parking-tickets/${id}/decide`, body: { decision: 'dispute' } })} disabled={act.isPending} data-testid="button-dispute-ticket"><Gavel /> Dispute</Button>
+              <Button size="sm" variant="outline" onClick={() => act.mutate({ url: `/api/parking-tickets/${id}/decide`, body: { decision: 'void' } })} disabled={act.isPending} data-testid="button-dontpay-ticket"><Ban /> Don’t pay</Button>
             </>
           )}
-          {t.can.retry && <Button onClick={() => act.mutate({ url: `/api/parking-tickets/${id}/retry` })} disabled={act.isPending} data-testid="button-retry-ticket"><RefreshCw /> Send to Penny again</Button>}
-          {t.can.read && !reading && t.readStatus !== 'pending' && <Button variant="outline" onClick={() => act.mutate({ url: `/api/parking-tickets/${id}/read`, body: { again: true } })} disabled={act.isPending} data-testid="button-read-again"><RefreshCw /> Read again</Button>}
-          {t.can.markPaid && <Button variant="outline" onClick={() => setPaidOpen(true)} data-testid="button-mark-paid"><CheckCircle2 /> Mark paid</Button>}
-          {t.can.void && !t.can.approve && <Button variant="ghost" onClick={() => { if (window.confirm('Not paying this ticket? (A wrong photo or a duplicate.)')) act.mutate({ url: `/api/parking-tickets/${id}/void` }); }} disabled={act.isPending} data-testid="button-void-ticket"><X /> Not paying</Button>}
+          {t.can.retry && <Button size="sm" onClick={() => act.mutate({ url: `/api/parking-tickets/${id}/retry` })} disabled={act.isPending} data-testid="button-retry-ticket"><RefreshCw /> Send to Penny again</Button>}
+          {t.can.read && !reading && t.readStatus !== 'pending' && <Button size="sm" variant="outline" onClick={() => act.mutate({ url: `/api/parking-tickets/${id}/read`, body: { again: true } })} disabled={act.isPending} data-testid="button-read-again"><RefreshCw /> Read again</Button>}
+          {t.can.markPaid && <Button size="sm" variant="outline" onClick={() => setPaidOpen(true)} data-testid="button-mark-paid"><CheckCircle2 /> Mark paid</Button>}
+          {t.can.void && !t.can.approve && <Button size="sm" variant="ghost" onClick={() => { if (window.confirm('Not paying this ticket? (A wrong photo or a duplicate.)')) act.mutate({ url: `/api/parking-tickets/${id}/void` }); }} disabled={act.isPending} data-testid="button-void-ticket"><X /> Not paying</Button>}
         </div>
 
         {t.events.length > 0 && (
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-base">History</CardTitle></CardHeader>
-            <CardContent>
-              <ol className="space-y-2 text-sm" data-testid="ticket-history">
+          <Section title="History">
+              <ol className="space-y-2 px-4 py-3 text-sm" data-testid="ticket-history">
                 {t.events.map((e, n) => (
                   <li key={n} className="min-w-0"><span className="text-xs text-muted-foreground">{when(e.at)}{e.by ? ` · ${e.by}` : ''}</span><span className="block break-words">{e.text}</span></li>
                 ))}
               </ol>
-            </CardContent>
-          </Card>
+          </Section>
         )}
       </div>
 
@@ -213,11 +210,9 @@ function StandsCard({ t }: { t: ParkingTicketView }) {
   }
   if (!lines.length) return null;
   return (
-    <Card data-testid="card-ticket-stands">
-      <CardContent className="space-y-1 p-4 text-sm">
-        {lines.map((l, i) => <p key={i} className="min-w-0 break-words"><span className="text-muted-foreground">{l.label}: </span>{l.value}</p>)}
-      </CardContent>
-    </Card>
+    <Section testId="card-ticket-stands" bodyClassName="divide-y divide-line">
+        {lines.map((l, i) => <p key={i} className="min-w-0 break-words px-4 py-2 text-sm"><span className="text-muted-foreground">{l.label}: </span>{l.value}</p>)}
+    </Section>
   );
 }
 

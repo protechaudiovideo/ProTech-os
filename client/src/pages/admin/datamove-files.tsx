@@ -1,11 +1,10 @@
 // Admin → Data move → Files (Phase 6, docs/phase-6-plan.md "Files"): per app, a one-time import code and the
 // one-line command a person pastes into that Replit app's Shell; what arrived; and the checks.
+import { Tag } from '../clean-kit';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert, CircleX, Copy, KeyRound, ShieldOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, post } from '@/lib/api';
@@ -66,12 +65,12 @@ function FileAppCard({ app, blocked, onCode }: { app: FileApp; blocked: string |
   });
   const open = app.codes.find((c) => c.status === 'open');
   return (
-    <Card data-testid={`card-files-${app.key}`}>
-      <CardHeader className="pb-3">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-files-${app.key}`}>
+      <div className="px-4 pb-2 pt-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle className="text-base">{app.label} files</CardTitle>
-            <CardDescription className="mt-1">{app.where}. Up to {mb(app.maxBytes)} per file.</CardDescription>
+            <h2 className="text-[15px] font-semibold leading-5">{app.label} files</h2>
+            <p className="mt-0.5 text-[13px] text-muted-foreground">{app.where}. Up to {mb(app.maxBytes)} per file.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {open && (
@@ -84,8 +83,8 @@ function FileAppCard({ app, blocked, onCode }: { app: FileApp; blocked: string |
             </Button>
           </div>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
+      </div>
+      <div className="px-4 pb-3 space-y-3 text-sm">
         <p data-testid={`text-received-${app.key}`}>
           Received: <strong>{app.received.files}</strong> files ({mb(app.received.bytes)}).
         </p>
@@ -110,7 +109,7 @@ function FileAppCard({ app, blocked, onCode }: { app: FileApp; blocked: string |
         {app.codes.length > 0 && (
           <details>
             <summary className="cursor-pointer text-muted-foreground">Import codes ({app.codes.length})</summary>
-            <ul className="mt-2 divide-y rounded-md border" data-testid={`list-codes-${app.key}`}>
+            <ul className="mt-2 divide-y divide-line rounded-lg border border-line" data-testid={`list-codes-${app.key}`}>
               {app.codes.map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
                   <span>
@@ -126,8 +125,8 @@ function FileAppCard({ app, blocked, onCode }: { app: FileApp; blocked: string |
             </ul>
           </details>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -164,7 +163,7 @@ function CommandDialog({ code, onClose }: { code: (NewCode & { label: string }) 
 
 function CodeBadge({ status }: { status: Code['status'] }) {
   const label = { open: 'Open', finished: 'Used', revoked: 'Revoked', expired: 'Expired' }[status];
-  return <Badge variant={status === 'open' ? 'default' : 'outline'}>{label}</Badge>;
+  return <Tag tone={status === 'open' ? 'info' : 'muted'}>{label}</Tag>;
 }
 
 function CheckBadge({ status }: { status: CheckStatus }) {

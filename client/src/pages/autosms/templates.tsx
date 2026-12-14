@@ -2,7 +2,6 @@
 // Auto SMS "edit" access.
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -211,8 +210,8 @@ function TemplateForm({
       </div>
 
       {showPreview ? (
-        <Card>
-          <CardContent className="p-4">
+        <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+          <div className="px-4 py-3">
             <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
               <p className="text-xs font-medium text-muted-foreground">Preview (sample data)</p>
               <Button variant="ghost" size="sm" onClick={() => setShowPreview(false)}>
@@ -223,8 +222,8 @@ function TemplateForm({
               <p className="text-sm whitespace-pre-wrap" data-testid="text-preview">{renderPreview(body)}</p>
             </div>
             <p className="text-xs text-muted-foreground mt-2">{renderPreview(body).length} characters</p>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ) : (
         <Button variant="outline" onClick={() => setShowPreview(true)} data-testid="button-preview">
           <Eye className="w-4 h-4 mr-2" />
@@ -316,17 +315,17 @@ export default function Templates() {
           <div>
             <h2 className="text-lg font-semibold mb-3">Confirmation Templates</h2>
             {regularTemplates.length === 0 ? (
-              <Card>
-                <CardContent className="p-8 text-center">
+              <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+                <div className="px-4 py-3 text-center">
                   <MessageSquareText className="w-10 h-10 mx-auto text-muted-foreground/50 mb-3" />
                   <p className="text-muted-foreground">No templates yet. Create your first one.</p>
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             ) : (
               <div className="space-y-3">
                 {regularTemplates.map((template) => (
-                  <Card key={template.id} className="hover-elevate">
-                    <CardContent className="p-4">
+                  <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={template.id}>
+                    <div className="px-4 py-3">
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -348,8 +347,8 @@ export default function Templates() {
                           </Button>
                         </div>}
                       </div>
-                    </CardContent>
-                  </Card>
+                    </div>
+                  </div>
                 ))}
               </div>
             )}
@@ -360,8 +359,8 @@ export default function Templates() {
               <h2 className="text-lg font-semibold mb-3">Reply Templates</h2>
               <div className="space-y-3">
                 {replyTemplates.map((template) => (
-                  <Card key={template.id} className="hover-elevate">
-                    <CardContent className="p-4">
+                  <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={template.id}>
+                    <div className="px-4 py-3">
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -380,8 +379,8 @@ export default function Templates() {
                           </Button>
                         </div>}
                       </div>
-                    </CardContent>
-                  </Card>
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>

@@ -11,7 +11,6 @@
 //  - access: changing settings, rules and removing opt-outs need Auto SMS "manage"; adding an opt-out needs "edit"
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -181,14 +180,14 @@ export default function SettingsPage() {
 
         <TabsContent value="general" className="mt-4">
           <fieldset disabled={!canManage} className="min-w-0 space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+            <div className="px-4 pb-2 pt-3">
+              <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <Building2 className="w-4 h-4" />
                 Company Info
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+              </h2>
+            </div>
+            <div className="px-4 pb-3 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Company Name</Label>
@@ -225,17 +224,17 @@ export default function SettingsPage() {
                   </SelectContent>
                 </Select>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+            <div className="px-4 pb-2 pt-3">
+              <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <Power className="w-4 h-4" />
                 Send Mode
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+              </h2>
+            </div>
+            <div className="px-4 pb-3 space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <p className="font-medium text-sm">Global SMS Sending</p>
@@ -264,34 +263,34 @@ export default function SettingsPage() {
                   </SelectContent>
                 </Select>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+            <div className="px-4 pb-2 pt-3">
+              <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <MessageSquare className="w-4 h-4" />
                 Notifications
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+              </h2>
+            </div>
+            <div className="px-4 pb-3 space-y-4">
               <p className="text-sm text-muted-foreground" data-testid="text-notifications">
                 When a client confirms or requests to reschedule an appointment, everyone who can work in Auto SMS gets a ProTech OS notification (in the app and on their phone). Slack is no longer used.
               </p>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
           </fieldset>
         </TabsContent>
 
         <TabsContent value="clicksend" className="mt-4 space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+            <div className="px-4 pb-2 pt-3">
+              <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <Phone className="w-4 h-4" />
                 ClickSend API Credentials
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+              </h2>
+            </div>
+            <div className="px-4 pb-3 space-y-4">
               <p className="text-xs text-muted-foreground" data-testid="text-clicksend-source">
                 The ClickSend keys are ProTech OS settings in Vercel (CLICKSEND_USERNAME, CLICKSEND_API_KEY, CLICKSEND_FROM), not stored here. Texts go out only when OUTBOUND_ENABLED is true as well.
               </p>
@@ -339,20 +338,20 @@ export default function SettingsPage() {
                   </Button>
                 </div>
               </fieldset>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </TabsContent>
 
         <TabsContent value="scheduling" className="mt-4">
           <fieldset disabled={!canManage} className="min-w-0 space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+            <div className="px-4 pb-2 pt-3">
+              <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <Clock className="w-4 h-4" />
                 Quiet Hours
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+              </h2>
+            </div>
+            <div className="px-4 pb-3 space-y-4">
               <p className="text-sm text-muted-foreground">
                 Messages won't be sent during quiet hours. A reminder that falls in quiet hours is sent when they end only if that is within 1 hour of its send time; otherwise it is not sent and shows as "Missed" in the message logs.
               </p>
@@ -413,8 +412,8 @@ export default function SettingsPage() {
                   </SelectContent>
                 </Select>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
           </fieldset>
         </TabsContent>
 
@@ -434,14 +433,14 @@ export default function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="optouts" className="mt-4 space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2">
+          <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+            <div className="px-4 pb-2 pt-3">
+              <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <Shield className="w-4 h-4" />
                 Opt-Out List
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+              </h2>
+            </div>
+            <div className="px-4 pb-3 space-y-4">
               <p className="text-sm text-muted-foreground">
                 Phone numbers on this list will never receive automated SMS. Replies with "STOP" automatically add to this list.
               </p>
@@ -485,8 +484,8 @@ export default function SettingsPage() {
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </TabsContent>
       </Tabs>
     </div>
@@ -553,14 +552,14 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
+      <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+        <div className="px-4 pb-2 pt-3">
+          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
             <Calendar className="w-4 h-4" />
             Google Calendar Connection
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+          </h2>
+        </div>
+        <div className="px-4 pb-3 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
             <div className="flex items-center gap-2">
               {calStatus?.connected ? (
@@ -622,18 +621,18 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
               data-testid="switch-calendar-sync"
             />
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {calStatus?.connected && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
+        <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+          <div className="px-4 pb-2 pt-3">
+            <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
               <Calendar className="w-4 h-4" />
               Select Calendars
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
+            </h2>
+          </div>
+          <div className="px-4 pb-3 space-y-3">
             <p className="text-sm text-muted-foreground">
               Choose which of the calendars ProTech OS reads to import events from (none ticked: all of them). Save settings after making changes.
             </p>
@@ -678,18 +677,18 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
                 })}
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
+      <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+        <div className="px-4 pb-2 pt-3">
+          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
             <Filter className="w-4 h-4" />
             Event Filters
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+          </h2>
+        </div>
+        <div className="px-4 pb-3 space-y-4">
           <p className="text-sm text-muted-foreground">
             Only import events that match your keywords. Leave empty to import all events. Save settings after making changes.
           </p>
@@ -714,17 +713,17 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
             filters={form.calendarFilters || []}
             onChange={(filters) => updateField("calendarFilters", filters)}
           />
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
+      <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+        <div className="px-4 pb-2 pt-3">
+          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
             <Clock className="w-4 h-4" />
             Sync Window
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
+          </h2>
+        </div>
+        <div className="px-4 pb-3 space-y-2">
           <Label>Import events for the next</Label>
           <Select
             value={String(form.syncWindowDays ?? 14)}
@@ -740,8 +739,8 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
               <SelectItem value="30">30 days</SelectItem>
             </SelectContent>
           </Select>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </>
   );
 }
@@ -939,13 +938,13 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
           ))}
         </div>
       ) : rules.length === 0 ? (
-        <Card>
-          <CardContent className="p-12 text-center">
+        <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+          <div className="px-4 py-3 p-12 text-center">
             <Clock className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" />
             <p className="text-muted-foreground font-medium">No scheduling rules yet</p>
             <p className="text-xs text-muted-foreground mt-1">Create rules to automatically send SMS at specific times before events</p>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ) : (
         <div className="space-y-6">
           {Object.entries(groupedRules).map(([type, typeRules]) => (
@@ -955,8 +954,8 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
                 {typeRules
                   .sort((a, b) => (b.offsetHours * 60 + b.offsetMinutes) - (a.offsetHours * 60 + a.offsetMinutes))
                   .map((rule) => (
-                    <Card key={rule.id} className="hover-elevate">
-                      <CardContent className="p-3 sm:p-4">
+                    <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={rule.id}>
+                      <div className="px-4 py-3 sm:">
                         <div className="flex items-center justify-between gap-2 sm:gap-4">
                           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                             <div className="p-1.5 sm:p-2 rounded-md bg-primary/10 shrink-0">
@@ -981,8 +980,8 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
                             </Button></>}
                           </div>
                         </div>
-                      </CardContent>
-                    </Card>
+                      </div>
+                    </div>
                   ))}
               </div>
             </div>

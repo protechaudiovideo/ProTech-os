@@ -8,7 +8,6 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, CircleAlert, PackageCheck, Plus, ShoppingCart } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -16,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { patch, post } from '@/lib/api';
 import { Chip, day, money, nativeSelect, PurchasingTabs, SOURCE_LABELS, TIMING_TONE, useAct, useMeta, type JobBlock, type Order, type Request } from './common';
+import { pillSelect, Section } from '../clean-kit';
 
 interface ToOrder { jobs: JobBlock[]; other: Request[] }
 
@@ -30,12 +30,13 @@ export function ToOrderPage() {
       <PageHeader
         title="To order"
         description="What each job still needs, by order-by date. ProTech OS prepares the orders; GrokBot places them."
-        actions={meta?.canEdit && <Button onClick={() => setAdding(true)} data-testid="button-add-request"><Plus /> Add item</Button>}
+        actions={meta?.canEdit && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-add-request"><Plus /> Add item</Button>}
+        className="mb-4"
       />
       {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : count === 0 && !data.jobs.length ? (
-        <Card><CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-nothing-to-order">Nothing to order. Every job line is ordered, in stock or on its way.</CardContent></Card>
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-nothing-to-order">Nothing to order. Every job line is ordered, in stock or on its way.</p></Section>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-5">
           {data.jobs.map((j) => <JobCard key={j.projectId} job={j} />)}
           {data.other.length > 0 && <OtherCard requests={data.other} />}
         </div>
@@ -62,8 +63,8 @@ function RequestRow({ r, vendors, canEdit, selected, onToggle }: { r: Request; v
   const flagged = r.status === 'flagged';
   const vendorList = r.vendor && !vendors.includes(r.vendor) ? [r.vendor, ...vendors] : vendors;
   return (
-    <li className="flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3" data-testid={`row-request-${r.id}`}>
-      {canEdit && !flagged && <Checkbox className="mt-1" checked={selected} onCheckedChange={(v) => onToggle(v === true)} aria-label={`Order ${r.itemName}`} data-testid={`check-request-${r.id}`} />}
+    <li className="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-4 py-2.5 text-sm" data-testid={`row-request-${r.id}`}>
+      {canEdit && !flagged && <Checkbox className="mt-0.5" checked={selected} onCheckedChange={(v) => onToggle(v === true)} aria-label={`Order ${r.itemName}`} data-testid={`check-request-${r.id}`} />}
       <div className="min-w-0 flex-1 basis-56">
         <div className="font-medium">{r.quantity} × {r.itemName}</div>
         <div className="text-xs text-muted-foreground">
@@ -74,11 +75,11 @@ function RequestRow({ r, vendors, canEdit, selected, onToggle }: { r: Request; v
         {r.routeNote && <div className="mt-1 text-xs text-muted-foreground">{r.routeNote}</div>}
         {r.note && <div className="mt-1 text-xs text-muted-foreground">{r.note}</div>}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {!r.priceHidden && r.unitCostCents != null && <span className="text-sm tabular-nums text-muted-foreground" data-testid={`price-${r.id}`}>{money(r.unitCostCents)} each</span>}
+      <div className={`flex flex-wrap items-center gap-2 ${canEdit && !flagged ? 'pl-7' : ''}`}>
+        {!r.priceHidden && r.unitCostCents != null && <span className="text-[13px] tabular-nums text-muted-foreground" data-testid={`price-${r.id}`}>{money(r.unitCostCents)} each</span>}
         {canEdit ? (
           <select
-            className={nativeSelect} value={r.vendor ?? ''} aria-label={`Vendor for ${r.itemName}`} data-testid={`select-vendor-${r.id}`}
+            className={pillSelect} value={r.vendor ?? ''} aria-label={`Vendor for ${r.itemName}`} data-testid={`select-vendor-${r.id}`}
             onChange={(e) => act(() => patch(`/api/purchasing/requests/${r.id}`, { vendor: e.target.value || null }), 'Vendor changed')}
           >
             <option value="">Pick a vendor…</option>
@@ -121,12 +122,12 @@ function JobCard({ job }: { job: JobBlock }) {
   const blockedForShortages = job.blocked.length > 0 && chosen.some((r) => r.source === 'shortage');
   const canEdit = !!meta?.canEdit;
   return (
-    <Card data-testid={`card-job-${job.projectId}`}>
-      <CardHeader className="space-y-2 pb-3">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-job-${job.projectId}`}>
+      <div className="space-y-2 px-4 py-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <CardTitle className="text-base">{job.customerName ? `${job.customerName} · ${job.jobName}` : job.jobName}</CardTitle>
-            <p className="mt-0.5 text-sm text-muted-foreground">Install {day(job.installDate)}{job.timing.orderBy ? ` · order by ${day(job.timing.orderBy)}` : ''}</p>
+            <h2 className="text-[15px] font-semibold leading-5">{job.customerName ? `${job.customerName} · ${job.jobName}` : job.jobName}</h2>
+            <p className="mt-0.5 text-[13px] text-muted-foreground">Install {day(job.installDate)}{job.timing.orderBy ? ` · order by ${day(job.timing.orderBy)}` : ''}</p>
           </div>
           <Chip tone={TIMING_TONE[job.timing.state] ?? 'muted'} testId={`timing-${job.projectId}`}>
             {job.timing.state === 'late' || job.timing.state === 'courier' ? <AlertTriangle className="size-3" /> : null}{job.timing.label}
@@ -134,7 +135,7 @@ function JobCard({ job }: { job: JobBlock }) {
         </div>
         <GateChips job={job} />
         {canEdit && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {meta?.canApprove && (
               <Button size="sm" variant="outline" data-testid={`button-deposit-${job.projectId}`}
                 onClick={() => act(() => post(`/api/purchasing/jobs/${job.projectId}/flags`, { depositCleared: !job.depositCleared }), job.depositCleared ? 'Deposit marked not cleared' : 'Deposit marked cleared')}>
@@ -147,19 +148,19 @@ function JobCard({ job }: { job: JobBlock }) {
                 {job.accepted ? 'Not accepted after all' : 'Mark project accepted'}
               </Button>
             )}
-            {job.reconciled === false && <Button size="sm" variant="link" asChild><Link href={`/jobs/projects/${job.projectId}`}>Reconcile in Projects</Link></Button>}
+            {job.reconciled === false && <Button size="sm" variant="link" className="px-1" asChild><Link href={`/jobs/projects/${job.projectId}`}>Reconcile in Projects</Link></Button>}
           </div>
         )}
-      </CardHeader>
-      <CardContent className="p-0">
+      </div>
+      <div>
         {flagged.length > 0 && (
-          <div className="border-t">
-            <p className="px-4 pt-3 text-xs font-medium text-muted-foreground">Flagged in the field (waiting for Mike or Ben)</p>
-            <ul className="divide-y">{flagged.map((r) => <RequestRow key={r.id} r={r} vendors={meta?.vendors ?? []} canEdit={canEdit} selected={false} onToggle={() => {}} />)}</ul>
+          <div className="border-t border-line">
+            <p className="px-4 pt-2.5 text-xs font-medium text-muted-foreground">Flagged in the field (waiting for Mike or Ben)</p>
+            <ul className="divide-y divide-line">{flagged.map((r) => <RequestRow key={r.id} r={r} vendors={meta?.vendors ?? []} canEdit={canEdit} selected={false} onToggle={() => {}} />)}</ul>
           </div>
         )}
         {open.length > 0 && (
-          <ul className="divide-y border-t">
+          <ul className="divide-y divide-line border-t border-line">
             {open.map((r) => (
               <RequestRow key={r.id} r={r} vendors={meta?.vendors ?? []} canEdit={canEdit} selected={selected.has(r.id)}
                 onToggle={(v) => { const next = new Set(selected); if (v) next.add(r.id); else next.delete(r.id); setPicked(next); }} />
@@ -167,23 +168,23 @@ function JobCard({ job }: { job: JobBlock }) {
           </ul>
         )}
         {job.fromInventory.length > 0 && (
-          <div className="border-t px-4 py-3 text-sm">
+          <div className="border-t border-line px-4 py-2.5 text-sm">
             <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><PackageCheck className="size-3.5" /> From inventory, not ordered</p>
             <ul className="space-y-0.5">{job.fromInventory.map((f, i) => <li key={i}>{f.quantity} × {f.itemName} <span className="text-xs text-muted-foreground">{f.note}</span></li>)}</ul>
           </div>
         )}
         {canEdit && open.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface-sunk/40 px-4 py-2.5">
             <p className="text-xs text-muted-foreground">
               {blockedForShortages ? `Blocked: ${job.blocked.join('; ')}.` : `${chosen.length} of ${open.length} selected. One order per vendor; ship-to ${job.timing.courier ? 'the site by courier' : 'NextFab'}.`}
             </p>
-            <Button disabled={!chosen.length || blockedForShortages} onClick={() => prepare(chosen.map((r) => r.id))} data-testid={`button-prepare-${job.projectId}`}>
+            <Button size="sm" disabled={!chosen.length || blockedForShortages} onClick={() => prepare(chosen.map((r) => r.id))} data-testid={`button-prepare-${job.projectId}`}>
               <ShoppingCart /> Prepare {chosen.length === 1 ? 'order' : 'orders'}
             </Button>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -192,17 +193,14 @@ function OtherCard({ requests }: { requests: Request[] }) {
   const prepare = usePrepare();
   const open = requests.filter((r) => r.status === 'open');
   return (
-    <Card data-testid="card-business-expenses">
-      <CardHeader className="pb-3"><CardTitle className="text-base">Not for a job (Business Expenses)</CardTitle></CardHeader>
-      <CardContent className="p-0">
-        <ul className="divide-y border-t">{requests.map((r) => <RequestRow key={r.id} r={r} vendors={meta?.vendors ?? []} canEdit={!!meta?.canEdit} selected onToggle={() => {}} />)}</ul>
+    <Section title="Not for a job (Business Expenses)" testId="card-business-expenses">
+        <ul className="divide-y divide-line">{requests.map((r) => <RequestRow key={r.id} r={r} vendors={meta?.vendors ?? []} canEdit={!!meta?.canEdit} selected onToggle={() => {}} />)}</ul>
         {meta?.canEdit && open.length > 0 && (
-          <div className="flex justify-end border-t px-4 py-3">
-            <Button onClick={() => prepare(open.map((r) => r.id))} data-testid="button-prepare-business"><ShoppingCart /> Prepare orders</Button>
+          <div className="flex justify-end border-t border-line px-4 py-2.5">
+            <Button size="sm" onClick={() => prepare(open.map((r) => r.id))} data-testid="button-prepare-business"><ShoppingCart /> Prepare orders</Button>
           </div>
         )}
-      </CardContent>
-    </Card>
+    </Section>
   );
 }
 

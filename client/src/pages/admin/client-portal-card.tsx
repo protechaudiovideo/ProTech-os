@@ -4,15 +4,14 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CirclePause } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, put } from '@/lib/api';
+import { Tag } from '../clean-kit';
 
 interface Settings {
   emailEnabled: boolean; smsEnabled: boolean; fromEmail: string; fromName: string; replyTo: string;
@@ -46,21 +45,21 @@ export function ClientPortalCard() {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setForm((f) => f && { ...f, [k]: v });
   const live = data.status.email.held === null;
   return (
-    <Card className="lg:col-span-2" data-testid="card-client-portal">
-      <CardHeader className="pb-3">
-        <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 lg:col-span-2" data-testid="card-client-portal">
+      <div className="px-4 pb-2 pt-3">
+        <h2 className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-5">
           Client portal: sending proposals and change orders
-          {live ? <Badge className="gap-1"><CheckCircle2 className="size-3" /> Email on</Badge> : <Badge variant="outline" className="gap-1" data-testid="badge-client-email-held"><CirclePause className="size-3" /> Email held</Badge>}
-        </CardTitle>
-        <CardDescription>“Send to client” emails (and optionally texts) a private link where the client reviews, chooses options, signs and pays. While a switch is off, sends are recorded as held and nothing leaves; “Copy link” always works.</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-5 text-sm md:grid-cols-2">
+          {live ? <Tag tone="good"><CheckCircle2 className="size-3" /> Email on</Tag> : <Tag data-testid="badge-client-email-held"><CirclePause className="size-3" /> Email held</Tag>}
+        </h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">“Send to client” emails (and optionally texts) a private link where the client reviews, chooses options, signs and pays. While a switch is off, sends are recorded as held and nothing leaves; “Copy link” always works.</p>
+      </div>
+      <div className="px-4 pb-3 grid gap-5 text-sm md:grid-cols-2">
         <div className="space-y-3">
-          <div className="flex items-center justify-between gap-3 rounded-md border p-3">
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-sunk/60 p-3">
             <div><p className="font-medium">Email to clients</p><p className="text-xs text-muted-foreground">{data.status.email.held ?? 'Emails go out from the address below.'}</p></div>
             <Switch checked={form.emailEnabled} disabled={saving} onCheckedChange={(v) => void save({ emailEnabled: v })} aria-label="Email to clients on or off" data-testid="switch-client-email" />
           </div>
-          <div className="flex items-center justify-between gap-3 rounded-md border p-3">
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-sunk/60 p-3">
             <div><p className="font-medium">Texts to clients (Auto SMS)</p><p className="text-xs text-muted-foreground">{data.status.sms.held ?? 'Texts follow Auto SMS’s switch and send mode.'}</p></div>
             <Switch checked={form.smsEnabled} disabled={saving} onCheckedChange={(v) => void save({ smsEnabled: v })} aria-label="Texts to clients on or off" data-testid="switch-client-sms" />
           </div>
@@ -83,7 +82,7 @@ export function ClientPortalCard() {
         <div className="md:col-span-2">
           <Button disabled={saving} onClick={() => void save({ fromEmail: form.fromEmail.trim(), fromName: form.fromName, replyTo: form.replyTo.trim(), remindAfterDays: form.remindAfterDays, proposalMessage: form.proposalMessage, changeOrderMessage: form.changeOrderMessage })} data-testid="button-save-client-portal">Save</Button>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

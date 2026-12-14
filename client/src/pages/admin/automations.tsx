@@ -6,9 +6,7 @@ import { useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CircleAlert, Send } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -19,6 +17,7 @@ import { FIRING_STATUS_LABELS, type AutomationRuleView, type AutomationsView } f
 import type { BusinessRules } from '@shared/business-rules';
 import { PageHeader } from '../main';
 import { AdminNav } from './nav';
+import { Tag } from '../clean-kit';
 
 const KEY = '/api/automations';
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong.');
@@ -37,7 +36,7 @@ export function AutomationsPage() {
           description="What ProTech OS does by itself, and when. Each rule can be switched off. Nothing goes to clients or vendors from here, and GrokBot is only told when its switch and sending (OUTBOUND_ENABLED) are both on."
         />
         {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
-          <div className="space-y-4" data-testid="list-automations">
+          <div className="space-y-3" data-testid="list-automations">
             {!data.canEdit && <p className="text-sm text-muted-foreground" data-testid="text-read-only">Only an admin can switch these rules.</p>}
             {data.rules.map((r) => <RuleCard key={r.key} rule={r} view={data} />)}
           </div>
@@ -57,18 +56,18 @@ function RuleCard({ rule, view }: { rule: AutomationRuleView; view: AutomationsV
   });
   const held = rule.outbound && rule.enabled && (!view.outboundEnabled || !view.grokWebhookConfigured);
   return (
-    <Card data-testid={`card-automation-${rule.key}`}>
-      <CardHeader className="pb-3">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-automation-${rule.key}`}>
+      <div className="px-4 pb-2 pt-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+            <h2 className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-5">
               {rule.title}
-              {rule.outbound && <Badge variant="outline" className="gap-1"><Send className="size-3" /> Leaves ProTech OS</Badge>}
-            </CardTitle>
-            <CardDescription className="mt-1">{RUNS[rule.runs]}{rule.isDefault ? '' : rule.changedBy ? ` · switched by ${rule.changedBy}${rule.changedAt ? `, ${when(rule.changedAt)}` : ''}` : ''}</CardDescription>
+              {rule.outbound && <Tag><Send /> Leaves ProTech OS</Tag>}
+            </h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">{RUNS[rule.runs]}{rule.isDefault ? '' : rule.changedBy ? ` · switched by ${rule.changedBy}${rule.changedAt ? `, ${when(rule.changedAt)}` : ''}` : ''}</p>
           </div>
-          <div className="flex shrink-0 items-center gap-2 pt-0.5">
-            <Label htmlFor={`switch-automation-${rule.key}`} className="text-sm text-muted-foreground" data-testid={`text-switch-${rule.key}`}>{rule.enabled ? 'On' : 'Off'}</Label>
+          <div className="flex shrink-0 items-center gap-2">
+            <Label htmlFor={`switch-automation-${rule.key}`} className="text-[13px] text-muted-foreground" data-testid={`text-switch-${rule.key}`}>{rule.enabled ? 'On' : 'Off'}</Label>
             <Switch
               id={`switch-automation-${rule.key}`}
               checked={rule.enabled}
@@ -79,8 +78,8 @@ function RuleCard({ rule, view }: { rule: AutomationRuleView; view: AutomationsV
             />
           </div>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-3 text-sm">
+      </div>
+      <div className="space-y-2.5 px-4 pb-3 text-sm">
         <div className="grid gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-start">
           <p><span className="font-medium">When </span>{lower(rule.when)}</p>
           <ArrowRight className="hidden size-4 text-muted-foreground sm:mt-0.5 sm:block" aria-hidden />
@@ -94,8 +93,8 @@ function RuleCard({ rule, view }: { rule: AutomationRuleView; view: AutomationsV
           </p>
         )}
         <Activity rule={rule} />
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -121,7 +120,7 @@ function Timing({ rule, canEdit }: { rule: AutomationRuleView; canEdit: boolean 
     onError: (err) => toast({ title: 'Not saved', description: errorText(err), variant: 'destructive' }),
   });
   return (
-    <div className="flex flex-wrap items-end justify-between gap-2 rounded-md bg-muted/50 px-3 py-2" data-testid={`timing-${rule.key}`}>
+    <div className="flex flex-wrap items-end justify-between gap-2 rounded-lg bg-surface-sunk/60 px-3 py-2" data-testid={`timing-${rule.key}`}>
       <div className="min-w-0">
         <div className="text-xs text-muted-foreground">Timing</div>
         <div data-testid={`text-timing-${rule.key}`}>{t.label}</div>
@@ -144,26 +143,28 @@ function Activity({ rule }: { rule: AutomationRuleView }) {
   const [open, setOpen] = useState(false);
   const shown = open ? rule.activity : rule.activity.slice(0, 3);
   return (
-    <div className="space-y-2 border-t pt-3" data-testid={`activity-${rule.key}`}>
+    <div className="-mx-4 space-y-2 border-t border-line px-4 pt-2.5" data-testid={`activity-${rule.key}`}>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span data-testid={`text-last-fired-${rule.key}`}>Last did something: {rule.lastFiredAt ? when(rule.lastFiredAt) : 'not yet'}</span>
         {rule.runs !== 'event' && <span data-testid={`text-last-run-${rule.key}`}>Last checked: {rule.lastRunAt ? `${when(rule.lastRunAt)}${rule.lastRunSummary ? ` · ${rule.lastRunSummary}` : ''}` : 'not yet'}</span>}
       </div>
       {rule.activity.length === 0 ? <p className="text-xs text-muted-foreground">No activity yet.</p> : (
-        <ul className="space-y-1.5">
+        <ul className="divide-y divide-line">
           {shown.map((a) => (
-            <li key={a.id} className="flex flex-wrap items-start gap-2 text-xs" data-testid={`activity-item-${rule.key}`}>
-              <Badge variant={a.status === 'error' ? 'destructive' : 'outline'}>{FIRING_STATUS_LABELS[a.status] ?? a.status}</Badge>
-              <span className="min-w-0 flex-1 break-words">
+            <li key={a.id} className="space-y-0.5 py-1.5 text-xs first:pt-0" data-testid={`activity-item-${rule.key}`}>
+              <div className="flex items-center justify-between gap-2">
+                <Tag tone={a.status === 'error' ? 'bad' : 'muted'}>{FIRING_STATUS_LABELS[a.status] ?? a.status}</Tag>
+                <span className="shrink-0 text-muted-foreground">{when(a.at)}</span>
+              </div>
+              <p className="min-w-0 break-words">
                 {a.jobId && a.jobName ? <><Link href={`/projects/${a.jobId}`} className="font-medium underline">{a.jobName}</Link>: </> : a.jobName ? <span className="font-medium">{a.jobName}: </span> : null}
                 {a.summary}
-              </span>
-              <span className="text-muted-foreground">{when(a.at)}</span>
+              </p>
             </li>
           ))}
         </ul>
       )}
-      {rule.activity.length > 3 && <Button variant="ghost" size="sm" onClick={() => setOpen(!open)}>{open ? 'Show less' : `Show all ${rule.activity.length}`}</Button>}
+      {rule.activity.length > 3 && <Button variant="ghost" size="sm" className="-ml-3" onClick={() => setOpen(!open)}>{open ? 'Show less' : `Show all ${rule.activity.length}`}</Button>}
     </div>
   );
 }
