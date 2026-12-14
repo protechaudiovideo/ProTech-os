@@ -94,7 +94,7 @@ export function useGlassHost<T extends Element>(wanted: boolean, forwarded?: Rea
 }
 
 /**
- * Glass under an open modal (a dialog or a sheet; Radix marks everything outside it `data-aria-hidden`) stops drawing
+ * Glass under an open dialog or sheet (Radix marks everything outside it `data-aria-hidden`) stops drawing
  * and keeps its CSS look until the modal closes: it is dimmed and inert anyway, and glass buttons that overlap on the
  * screen melt into one body (the kit's cohesion) even when one lies under the modal and one on it.
  */
@@ -117,7 +117,10 @@ export function useUnderModal(node: Element | null): boolean {
   const [covered, setCovered] = React.useState(false);
   React.useEffect(() => {
     if (!node) return setCovered(false);
-    const check = () => setCovered(!!node.closest('[data-aria-hidden]'));
+    // Under a dialog, alert or sheet only: a menu or a select list also hides the rest from screen readers, but
+    // leaves the page in view, undimmed, so its glass stays.
+    const check = () =>
+      setCovered(!!node.closest('[data-aria-hidden]') && !!document.querySelector(':is([role="dialog"], [role="alertdialog"])[data-state="open"]'));
     check();
     return subscribeCover(check);
   }, [node]);

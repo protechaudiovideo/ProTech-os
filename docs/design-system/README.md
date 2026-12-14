@@ -72,8 +72,8 @@ How it is decided, in one place (`client/src/components/ui/glass.tsx`):
 - **Tab bar.** A pill of clear glass, tinted 72% in the `surface` colour with an 8px frost. Its labels are `ink` (not `ink-muted`), and the current tab is `brand-ink` on a `brand-soft` capsule that the lens settles into, so every label keeps 4.5:1 over whatever scrolls behind the bar.
 - **Under a dialog.** While a dialog or sheet is open, the glass under it stops drawing and keeps its CSS look: it is dimmed and inert, and it saves the phone the work.
 - **Taps.** Every glass canvas is `pointer-events: none` and hidden from screen readers; a glass button is at least 44px tall on touch screens; the strip around the tab bar's pill lets taps through to the page.
-- **Fallbacks.** Before the first frame, without WebGL2, and with "reduce transparency" on, every control keeps its plain CSS look (the look described in the rest of this page). With "reduce motion" the glass holds still. Nothing else is needed at a call site.
-- **Speed.** Measured at phone size with the CPU slowed four times, scrolling ProTrack (60 packages) and Inventory search results (60 items): the frame rate stays at the display's rate, with at most one long task, the same as before glass (D-46).
+- **Fallbacks.** Before the first frame, without WebGL2, on a device that only has a software renderer (no GPU: the first glass frame would stall the page for seconds), and with "reduce transparency" on, every control keeps its plain CSS look (the look described in the rest of this page). With "reduce motion" the glass holds still. Nothing else is needed at a call site.
+- **Speed.** Measured at phone size (393×852) with the CPU slowed four times, scrolling ProTrack (60 packages) and Inventory search results (60 items) by touch: 60 fps on ProTrack and 59.5–59.8 fps on Inventory with glass on, against 60 and 59.7 before glass, with the same single long task (about 100 ms) on Inventory. On a phone the first glass frame of a page load costs a one-off moment while the GPU prepares the glass.
 
 Screens: `screens/glass-*.png` (phone, light and dark: Today, Packages, /design, an open menu and a sheet).
 
