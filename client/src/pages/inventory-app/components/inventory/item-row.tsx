@@ -40,6 +40,7 @@ import { useLongPress } from "@/pages/inventory-app/hooks/use-long-press";
 import { useTouchDrag } from "@/pages/inventory-app/hooks/use-touch-drag";
 import { cn } from "@/pages/inventory-app/lib/utils";
 import { Link } from "wouter";
+import { toneClasses } from "@/components/ds";
 import type { Item, ConsumableStatus } from "@shared/schema/inventory";
 import type { ReservationFields } from "@shared/inventory/reserved-items";
 
@@ -50,13 +51,14 @@ type ReservationOriginFields = {
   reservedLocationLabel: string | null;
 };
 
+// Quiet design-system tones (docs/design-system/component-Badge.md): green good, amber low, red empty, blue ordered.
 const statusColors: Record<ConsumableStatus, string> = {
-  filled: "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300",
-  good: "bg-sky-500/20 text-sky-700 dark:text-sky-300",
-  mid: "bg-amber-500/20 text-amber-700 dark:text-amber-300",
-  low: "bg-orange-500/20 text-orange-700 dark:text-orange-300",
-  empty: "bg-red-500/20 text-red-700 dark:text-red-300",
-  ordered: "bg-yellow-500/20 text-yellow-700 dark:text-yellow-300",
+  filled: toneClasses.ok,
+  good: toneClasses.ok,
+  mid: toneClasses.neutral,
+  low: toneClasses.warn,
+  empty: toneClasses.danger,
+  ordered: toneClasses.info,
 };
 
 const statusOrder: ConsumableStatus[] = ["ordered", "filled", "good", "mid", "low", "empty"];
@@ -113,8 +115,8 @@ export const ItemRow = memo(function ItemRow({
   const qtyDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [editingLength, setEditingLength] = useState(false);
   const [tempLength, setTempLength] = useState(String(Math.round(parseFloat(String(item.wireLengthFt)) || 0)));
-  const [isScrolling, setIsScrolling] = useState(false);
-  const [scrollDistance, setScrollDistance] = useState(0);
+  // Names wrap to two lines; a longer name shows in full when tapped.
+  const [nameExpanded, setNameExpanded] = useState(false);
   const textRef = useRef<HTMLParagraphElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
 
@@ -278,7 +280,7 @@ export const ItemRow = memo(function ItemRow({
       <div
         ref={rowRef}
         className={cn(
-          "flex items-center gap-2 px-3 min-h-[36px] rounded-md transition-colors border border-transparent overflow-hidden",
+          "flex items-center gap-2 px-3 py-1 min-h-[40px] rounded-lg transition-colors border border-transparent overflow-hidden",
           "hover:bg-muted/50",
           selectable && "cursor-pointer",
           selected && "bg-blue-500/10 border-blue-500/30",
@@ -338,30 +340,20 @@ export const ItemRow = memo(function ItemRow({
             <p 
               ref={textRef}
               className={cn(
-                "text-sm font-medium min-w-0 whitespace-nowrap px-2 py-0.5 -ml-2 rounded transition-colors",
-                !isScrolling && "truncate"
+                "text-sm font-medium leading-snug min-w-0 break-words py-0.5",
+                !nameExpanded && "line-clamp-2"
               )}
-              style={isScrolling ? {
-                animation: `marquee-scroll 3s ease-in-out forwards`,
-                ['--scroll-distance' as string]: `-${scrollDistance}px`
-              } : undefined}
               onClick={(e) => {
                 // In selectable mode, let row's onClick handle selection
                 if (selectable) {
                   return; // Don't stop propagation, let row handle it
                 }
                 e.stopPropagation();
-                // Scroll the name if it overflows
-                if (textRef.current) {
-                  const el = textRef.current;
-                  const overflow = el.scrollWidth - el.clientWidth;
-                  if (overflow > 0) {
-                    setScrollDistance(overflow);
-                    setIsScrolling(true);
-                  }
-                }
+                // Show the whole name if two lines cut it off
+                const el = textRef.current;
+                if (nameExpanded) setNameExpanded(false);
+                else if (el && el.scrollHeight > el.clientHeight + 1) setNameExpanded(true);
               }}
-              onAnimationEnd={() => setIsScrolling(false)}
               data-testid={`text-name-${item.id}`}
             >
               {item.groupName && item.variantLabel ? item.variantLabel : item.name}
@@ -423,7 +415,7 @@ export const ItemRow = memo(function ItemRow({
                   onClick={(e) => { e.stopPropagation(); handleQuantityChange(-1); }}
                   data-testid={`button-qty-minus-${item.id}`}
                 >
-                  <Minus className="w-3 h-3" />
+                  <Minus className="w-3.5 h-3.5" />
                 </Button>
               </div>
 
@@ -447,7 +439,7 @@ export const ItemRow = memo(function ItemRow({
                   onClick={(e) => { e.stopPropagation(); canEdit && setEditingQty(true); }}
                   disabled={!canEdit}
                   className={cn(
-                    "px-2 py-0.5 min-w-[2rem] text-center rounded text-sm font-medium tabular-nums bg-secondary text-secondary-foreground transition-colors",
+                    "h-7 px-2 min-w-[2.25rem] text-center rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground transition-colors",
                     canEdit && "hover:bg-muted cursor-pointer"
                   )}
                   data-testid={`text-qty-${item.id}`}
@@ -470,7 +462,7 @@ export const ItemRow = memo(function ItemRow({
                   onClick={(e) => { e.stopPropagation(); handleQuantityChange(1); }}
                   data-testid={`button-qty-plus-${item.id}`}
                 >
-                  <Plus className="w-3 h-3" />
+                  <Plus className="w-3.5 h-3.5" />
                 </Button>
               </div>
             </div>
@@ -505,7 +497,7 @@ export const ItemRow = memo(function ItemRow({
                 }}
                 disabled={!canEdit}
                 className={cn(
-                  "px-2 py-0.5 rounded text-sm font-medium tabular-nums bg-secondary text-secondary-foreground transition-colors whitespace-nowrap",
+                  "h-7 px-2 rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground transition-colors whitespace-nowrap",
                   canEdit && "hover:bg-muted cursor-pointer"
                 )}
                 data-testid={`text-length-${item.id}`}
@@ -521,7 +513,7 @@ export const ItemRow = memo(function ItemRow({
               variant="secondary"
               onClick={(e) => { e.stopPropagation(); canEdit && handleStatusCycle(); }}
               className={cn(
-                "capitalize flex-shrink-0 cursor-default",
+                "capitalize flex-shrink-0 cursor-default border-0 rounded-md px-2 py-0.5 text-xs font-medium shadow-none",
                 statusColors[item.consumableStatus as ConsumableStatus],
                 canEdit && "cursor-pointer"
               )}
@@ -540,11 +532,12 @@ export const ItemRow = memo(function ItemRow({
             <Badge
               variant="outline"
               className={cn(
-                "capitalize flex-shrink-0",
-                item.projectStatus === "inventory" && "border-blue-500 text-blue-600 dark:text-blue-400",
-                item.projectStatus === "locker" && "border-purple-500 text-purple-600 dark:text-purple-400",
-                item.projectStatus === "van" && "border-orange-500 text-orange-600 dark:text-orange-400",
-                item.projectStatus === "on_site" && "border-green-500 text-green-600 dark:text-green-400",
+                "capitalize flex-shrink-0 border-0 rounded-md px-2 py-0.5 text-xs font-medium shadow-none",
+                // Soft tints that keep each place's own colour, so technicians still tell them apart at a glance.
+                item.projectStatus === "inventory" && "bg-blue-500/10 text-blue-700 dark:text-blue-300",
+                item.projectStatus === "locker" && "bg-purple-500/10 text-purple-700 dark:text-purple-300",
+                item.projectStatus === "van" && "bg-orange-500/10 text-orange-700 dark:text-orange-300",
+                item.projectStatus === "on_site" && toneClasses.ok,
               )}
               data-testid={`badge-project-status-${item.id}`}
             >
@@ -568,7 +561,7 @@ export const ItemRow = memo(function ItemRow({
                   onClick={(e) => e.stopPropagation()}
                   data-testid={`button-item-menu-${item.id}`}
                 >
-                  <MoreVertical className="w-4 h-4" />
+                  <MoreVertical className="w-4 h-4 text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

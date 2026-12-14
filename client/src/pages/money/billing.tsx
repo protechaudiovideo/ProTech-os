@@ -74,14 +74,14 @@ export function BillingCard({ jobId, customerId, title = 'Invoices and payments'
     <Card data-testid="card-billing">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
         <CardTitle className="text-base">{title}</CardTitle>
-        <Button size="sm" variant="outline" className="min-h-10 sm:min-h-8" onClick={() => setDialog('new')} data-testid="button-new-invoice"><Plus /> New invoice</Button>
+        <Button size="sm" variant="outline" onClick={() => setDialog('new')} data-testid="button-new-invoice"><Plus /> New invoice</Button>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
           {[
             ['Invoiced', usd(t.invoicedCents), 'stat-billing-invoiced'], ['Paid', usd(t.paidCents), 'stat-billing-paid'],
             ['Balance', usd(t.balanceCents), 'stat-billing-balance'], ['Overdue', usd(t.overdueCents), 'stat-billing-overdue'],
-          ].map(([k, v, id]) => <div key={id} className="rounded-md border px-3 py-2"><div className="text-xs text-muted-foreground">{k}</div><div className="font-semibold tabular-nums" data-testid={id}>{v}</div></div>)}
+          ].map(([k, v, id]) => <div key={id} className="min-w-0"><div className="font-semibold tabular-nums" data-testid={id}>{v}</div><div className="text-[11px] text-muted-foreground">{k}</div></div>)}
         </div>
         {t.pendingCents > 0 && <p className="text-xs text-amber-700 dark:text-amber-400">{usd(t.pendingCents)} in bank payments still clearing.</p>}
         {jobId && data.autoInvoice != null && (
@@ -90,10 +90,10 @@ export function BillingCard({ jobId, customerId, title = 'Invoices and payments'
             Issue invoices automatically as milestones come due
           </label>
         )}
-        <div className="space-y-2" data-testid="list-billing-invoices">
-          {data.invoices.length === 0 && <p className="text-muted-foreground">No invoices from ProTech OS yet.</p>}
+        <div className="divide-y divide-line overflow-hidden rounded-xl ring-1 ring-line/70" data-testid="list-billing-invoices">
+          {data.invoices.length === 0 && <p className="px-3 py-2.5 text-muted-foreground">No invoices from ProTech OS yet.</p>}
           {data.invoices.map((i) => (
-            <div key={i.id} className="space-y-2 rounded-md border p-3" data-testid={`row-invoice-${i.number}`}>
+            <div key={i.id} className="space-y-1.5 px-3 py-2.5" data-testid={`row-invoice-${i.number}`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <Link href={`/invoices/${i.id}`} className="font-medium hover:underline" data-testid={`link-invoice-${i.number}`}>{i.number}</Link>
@@ -107,10 +107,10 @@ export function BillingCard({ jobId, customerId, title = 'Invoices and payments'
                 </div>
               </div>
               {i.status !== 'void' && i.status !== 'paid' && (
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="ghost" className="min-h-10 sm:min-h-8" onClick={() => void copy(i.payUrl)} data-testid={`button-copy-link-${i.number}`}><Copy /> Copy pay link</Button>
-                  <Button size="sm" variant="ghost" className="min-h-10 sm:min-h-8" onClick={() => setDialog({ pay: i })} data-testid={`button-record-payment-${i.number}`}><Wallet /> Record a payment</Button>
-                  <Button size="sm" variant="ghost" className="min-h-10 sm:min-h-8" asChild><a href={payPath(i.payUrl)} target="_blank" rel="noreferrer" data-testid={`link-client-view-${i.number}`}><ExternalLink /> Client view</a></Button>
+                <div className="-ml-2 flex flex-wrap gap-1">
+                  <Button size="sm" variant="ghost" onClick={() => void copy(i.payUrl)} data-testid={`button-copy-link-${i.number}`}><Copy /> Copy pay link</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setDialog({ pay: i })} data-testid={`button-record-payment-${i.number}`}><Wallet /> Record a payment</Button>
+                  <Button size="sm" variant="ghost" asChild><a href={payPath(i.payUrl)} target="_blank" rel="noreferrer" data-testid={`link-client-view-${i.number}`}><ExternalLink /> Client view</a></Button>
                 </div>
               )}
             </div>
@@ -118,7 +118,7 @@ export function BillingCard({ jobId, customerId, title = 'Invoices and payments'
         </div>
         {data.payments.length > 0 && (
           <div className="space-y-1" data-testid="list-billing-payments">
-            <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Payments</div>
+            <div className="px-1 text-[13px] font-semibold text-ink-muted">Payments</div>
             {data.payments.map((p) => (
               <Link key={p.id} href={`/payments?payment=${p.id}`} className="flex min-h-10 items-center justify-between gap-2 rounded-md px-1 hover:bg-accent/50">
                 <span className="min-w-0 truncate">{shortDay(p.receivedAt)} · {p.methodDetail ?? p.methodLabel}{p.invoiceNumber ? ` · ${p.invoiceNumber}` : ''}</span>

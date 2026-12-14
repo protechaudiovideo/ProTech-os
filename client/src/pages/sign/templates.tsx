@@ -107,28 +107,28 @@ export default function Templates() {
   return (
     <div>
       <PageHeader title="Templates" description="Start a new document with fields already in place."
-        actions={<Button onClick={() => setCreateOpen(true)} data-testid="button-new-template"><Plus className="mr-2 h-4 w-4" />Template from document</Button>} />
+        actions={<Button size="sm" onClick={() => setCreateOpen(true)} data-testid="button-new-template"><Plus />Template from document</Button>} />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}</div>
       ) : !q.data?.length ? (
         <EmptyState icon={<LayoutTemplate className="h-5 w-5" />} title="No templates yet" description="Prepare a document once — fields, roles and order — then save it here."
           action={<Button onClick={() => setCreateOpen(true)}>Create from a document</Button>} />
       ) : (
-        <div className="space-y-10">
+        <div className="space-y-5">
           {Object.entries(groups).map(([cat, list]) => (
             <section key={cat}>
-              <h2 className="mb-3 text-sm font-semibold text-muted-foreground">{cat}</h2>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">{cat}</h2>
+              <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
                 {list!.map((t) => (
-                  <div key={t.id} className="flex items-center gap-4 rounded-xl border bg-card p-5" data-testid={`card-template-${t.id}`}>
+                  <div key={t.id} className="flex items-center gap-2 py-2 pl-3.5 pr-1.5" data-testid={`card-template-${t.id}`}>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-medium">{t.name}</div>
-                      <div className="mt-1 text-xs text-muted-foreground">{t.roleCount} {t.roleCount === 1 ? "signer" : "signers"} · {t.fieldCount} fields · {fmtDate(t.createdAt)}</div>
+                      <div className="break-words text-[14px] font-medium leading-[19px] text-ink">{t.name}</div>
+                      <div className="mt-0.5 text-xs text-ink-muted">{t.roleCount} {t.roleCount === 1 ? "signer" : "signers"} · {t.fieldCount} fields · {fmtDate(t.createdAt)}</div>
                     </div>
-                    <Button size="sm" onClick={() => onUse(t.id)} disabled={use.isPending} data-testid={`button-use-template-${t.id}`}>
+                    <Button size="sm" variant="secondary" onClick={() => onUse(t.id)} disabled={use.isPending} data-testid={`button-use-template-${t.id}`}>
                       {use.isPending && use.variables?.id === t.id && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}Use
                     </Button>
-                    <Button size="icon" variant="ghost" onClick={() => setToDelete({ id: t.id, name: t.name })} data-testid={`button-delete-template-${t.id}`} aria-label="Delete template"><Trash2 className="h-4 w-4" /></Button>
+                    <Button size="icon" variant="ghost" className="size-8 text-ink-muted" onClick={() => setToDelete({ id: t.id, name: t.name })} data-testid={`button-delete-template-${t.id}`} aria-label="Delete template"><Trash2 /></Button>
                   </div>
                 ))}
               </div>

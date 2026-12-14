@@ -2,7 +2,7 @@
 
 ProTech OS is the one app ProTech Audio & Video runs on: jobs, packages, inventory, time, proposals and money, used mostly on an iPhone in a truck or on a job site, and on a laptop in the office. This system is what makes every screen look and work the same. It replaces the five separate button-and-dialog kits that came over with the old apps, which is why screens look different from module to module today.
 
-**Approved by Ben on December 14, 2026** (system font, Apple-style buttons). It is becoming the one component kit in the app (`client/src/components/ui`): Inventory, Time Clock, Jobs and ProTrack now use it instead of their own copies, and Proposals' buttons match it (before and after: `screens/kit-before-*.png`, `screens/kit-after-*.png`). Screens are redone on it one by one: technicians' screens first (Today, Job, Packages, Inventory, Clock), then sales and money. Each screen is shown before and after.
+**Approved by Ben on December 14, 2026** (system font, Apple-style buttons). Every shared control now has one look in every app (see "Controls" below). It is becoming the one component kit in the app (`client/src/components/ui`): Inventory, Time Clock, Jobs and ProTrack now use it instead of their own copies, and Proposals' buttons match it (before and after: `screens/kit-before-*.png`, `screens/kit-after-*.png`). Screens are redone on it one by one: technicians' screens first (Today, Job, Packages, Inventory, Clock), then sales and money. Each screen is shown before and after.
 
 ## Principles
 
@@ -43,6 +43,25 @@ Never all caps, never letter-spaced labels, never text under 12px.
 - Spacing steps of 4: `space-1` 4px up to `space-6` 32px. The phone side gutter is always `space-4` (16px).
 - Corners: `radius-sm` 6px (badges), `radius-md` 12px (buttons, inputs, lists, cards), `radius-lg` 16px (sheets, bars). Pills only for segmented controls.
 - Sizes: `tap` 44px for anything pressed, `tap-inline` 32px for icon buttons inside rows, `bar` 56px for the header and tab bar (plus the iPhone safe areas).
+
+## Controls: one look in every app
+
+**December 14, 2026.** Ben: "button layouts and drop down menus and things should look the same throughout the app. Icons and things should look the same when you're going in between apps." The shared kit in `client/src/components/ui` is the one place these looks live; the classes several components share are in `components/ui/kit-styles.ts`, and `client/src/styles/kit-base.css` gives native fields and every icon the same look without touching pages. The /design page shows them all under "Menus, fields and dialogs". What pages still do on their own is listed in `consistency-audit.md`.
+
+| Control | The look |
+|---|---|
+| Icons | lucide, **16px** in buttons, menu rows, fields and list rows; 18–20px only for toolbar icons and a row's lead icon. One stroke everywhere: **1.75** (set in kit-base.css; an icon given its own `strokeWidth` keeps it). Icons take the text colour. |
+| Buttons | Unchanged from D-47: 14px semibold, 12px corners; `sm` 32px (13px), default 36px, `lg` 40px, `icon` 36px square. Icons inside are 16px. |
+| Menus, select lists, popovers | One floating surface: 14px corners, a hairline edge, one soft shadow (frosted glass where the device draws it), 4px inside. Rows 14px text, 10px corners, 16px icon then the label, soft blue highlight; ticks on the left in menus, on the right in select lists. Group labels 12px grey; separators are hairlines. Shortcuts 12px grey on the right. |
+| Fields | `Input`, `Textarea` and the `Select` trigger are one field: 36px, 12px corners, the 3:1 `control-border` edge, see-through ground, 16px text on phones (no zoom) and 14px on desktop, a blue edge with a soft 3px halo on focus. Native `<select>`s get the same chevron and corners. |
+| Choices | Checkbox 16px with 5px corners, grey edge until ticked, then blue. Switch: the iOS switch (glass knob where drawn). Radios: grey ring, blue when chosen. Native ones are tinted blue. |
+| Dialogs, alerts, sheets, drawers | One pane: the surface colour, 16px corners, a hairline, 20px padding. Title **17px semibold**, left aligned; one 14px grey line under it. Close is a small round grey button (×) at the top right. |
+| Dialog buttons | Always through `DialogFooter` / `AlertDialogFooter` / `SheetFooter` / `DrawerFooter`, written Cancel first, then the action. **Phones:** stacked, full width, 40px, the confirming button last (nearest the thumb), as in the bottom sheet. **Desktop:** one row at the right, the confirming button on the right. |
+| Badges | `Badge`: 12px medium on a soft ground, 6px corners (default soft blue, secondary grey, destructive soft red, outline a hairline). Status uses `StatusBadge` and its five tones. |
+| Cards and tables | `Card`: white, hairline, the one card shadow, no lift on hover, 20px inside, 16px titles. Tables: 13px grey column titles, hairline rows. |
+| Tooltips and toasts | Tooltip: a small dark label (12px). Toast: the pane look, 14px title, 13px text. |
+
+Screens (phone, 393×852 at 2x), before and after: `screens/kit-menu-theme-*.png` (header menu), `kit-select-customers-*.png` (a select list), `kit-dialog-customers-*.png` (a long form dialog), `kit-sheet-design-*.png` and `kit-confirm-design-*.png` (bottom sheets), `kit-buttons-design-*.png` and `kit-badges-design-*.png`. After only: `kit-controls-design-after.png` (the whole set on /design), `kit-menu-design-after.png`, `kit-select-design-after.png`, `kit-dialog-design-after.png`, `kit-alert-design-after.png` and `kit-menu-timeclock-after.png` (Time Clock's menu: the page's own icon spacing is evened out by the kit).
 
 ## Navigation on phones
 

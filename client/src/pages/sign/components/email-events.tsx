@@ -28,18 +28,18 @@ export function EmailEvents({ documentId, limit = 25 }: { documentId?: string; l
   const rows = (q.data ?? []).slice(0, limit);
   if (q.isLoading) return <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}</div>;
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} title="Email log unavailable." />;
-  if (!rows.length) return <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">No email attempts recorded yet.</p>;
+  if (!rows.length) return <p className="rounded-xl border border-dashed border-line p-4 text-small text-ink-muted">No email attempts recorded yet.</p>;
   return (
-    <ul className="divide-y rounded-xl border bg-card">
+    <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
       {rows.map((e) => {
         const failed = /fail|error|bounce|reject/i.test(e.status);
         return (
-          <li key={e.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 px-5 py-3 text-sm" data-testid={`email-event-${e.id}`}>
+          <li key={e.id} className="flex flex-wrap items-start gap-x-3 gap-y-0.5 px-3.5 py-2 text-sm" data-testid={`email-event-${e.id}`}>
             <div className="min-w-0 flex-1">
               <div className="truncate"><span className="font-medium">{e.kind}</span> <span className="text-muted-foreground">to {e.recipient}</span></div>
               {e.lastError && <div className="mt-0.5 text-xs text-destructive">{e.lastError}</div>}
             </div>
-            <span className={cn("rounded-full border px-2 py-0.5 font-mono text-[11px]", failed ? "border-destructive/30 text-destructive" : "text-muted-foreground")}>{e.status}</span>
+            <span className={cn("rounded-[6px] px-1.5 py-px font-mono text-[11px]", failed ? "bg-destructive/10 text-destructive" : "bg-surface-sunk text-ink-muted")}>{e.status}</span>
             <span className="w-28 text-right font-mono text-[11px] text-muted-foreground">{e.attempts} {e.attempts === 1 ? "try" : "tries"} · {fmtAgo(e.updatedAt)}</span>
           </li>
         );

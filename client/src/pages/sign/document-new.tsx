@@ -74,33 +74,33 @@ export default function DocumentNew() {
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files[0]); }}
         onClick={() => !busy && inputRef.current?.click()}
-        className={cn("flex cursor-pointer flex-col items-center rounded-2xl border-2 border-dashed bg-card px-6 py-14 text-center transition-colors", drag ? "border-primary bg-primary/5" : "hover:border-primary/40")}
+        className={cn("flex cursor-pointer flex-col items-center rounded-xl border-[1.5px] border-dashed bg-surface px-5 py-9 text-center transition-colors", drag ? "border-primary bg-primary/5" : "hover:border-primary/40")}
         data-testid="dropzone-upload">
         <input ref={inputRef} type="file" accept=".pdf,.docx,application/pdf" className="hidden" onChange={(e) => pick(e.target.files?.[0])} data-testid="input-file" />
-        <FileUp className="h-7 w-7 text-primary" />
+        <FileUp className="size-5 text-primary" />
         {file ? (
-          <div className="mt-4 flex items-center gap-3">
-            <div><div className="font-medium">{file.name}</div><div className="font-mono text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</div></div>
+          <div className="mt-3 flex items-center gap-3">
+            <div><div className="break-words text-sm font-medium">{file.name}</div><div className="font-mono text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</div></div>
             {!busy && <button type="button" onClick={(e) => { e.stopPropagation(); setFile(null); }} className="rounded-full p-1 hover:bg-secondary" data-testid="button-remove-file"><X className="h-4 w-4" /></button>}
           </div>
         ) : (
           <>
-            <p className="mt-4 font-medium">Drop a file here, or click to choose</p>
-            <p className="mt-1 text-sm text-muted-foreground">.pdf or .docx</p>
+            <p className="mt-3 text-sm font-medium">Drop a file here, or click to choose</p>
+            <p className="mt-0.5 text-xs text-ink-muted">.pdf or .docx</p>
           </>
         )}
       </div>
-      <div className="mt-8 space-y-2">
+      <div className="mt-5 space-y-1.5">
         <Label htmlFor="title">Document title</Label>
-        <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="e.g. Home theater install agreement — Ridgeway" className="h-11 bg-card" data-testid="input-title" />
+        <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="e.g. Home theater install agreement — Ridgeway" className="h-9 bg-surface text-base md:text-sm" data-testid="input-title" />
       </div>
-      {error && <p className="mt-4 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive" data-testid="text-error">{error}</p>}
-      <div className="mt-8 flex gap-3">
-        <Button size="lg" onClick={submit} disabled={!file || !title.trim() || busy} data-testid="button-upload">
-          {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+      {error && <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2.5 text-small text-destructive" data-testid="text-error">{error}</p>}
+      <div className="mt-5 flex gap-2">
+        <Button onClick={submit} disabled={!file || !title.trim() || busy} data-testid="button-upload">
+          {busy && <Loader2 className="animate-spin" />}
           {stage === "uploading" ? "Uploading…" : stage === "creating" ? "Preparing document…" : "Upload and prepare"}
         </Button>
-        <Button size="lg" variant="ghost" onClick={() => setLocation("/sign/documents")} disabled={busy}>Cancel</Button>
+        <Button variant="ghost" onClick={() => setLocation("/sign/documents")} disabled={busy}>Cancel</Button>
       </div>
     </div>
   );

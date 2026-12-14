@@ -16,7 +16,7 @@ export async function resetDb() {
   await db.execute(sql`
     do $$ declare t text; begin
       select string_agg(quote_ident(schemaname) || '.' || quote_ident(tablename), ', ') into t
-        from pg_tables where schemaname in ('core', 'intake', 'sign', 'proposals', 'projects', 'inventory', 'kgear', 'origin', 'rackbuilder', 'timeclock', 'autosms', 'missioncontrol', 'protrack', 'datamove', 'balances', 'purchasing', 'onboarding');
+        from pg_tables where schemaname in ('core', 'intake', 'sign', 'proposals', 'projects', 'inventory', 'kgear', 'origin', 'rackbuilder', 'timeclock', 'autosms', 'missioncontrol', 'protrack', 'datamove', 'balances', 'purchasing', 'layout', 'onboarding');
       perform set_config('onboarding.allow_truncate', 'on', true);
       if t is not null then execute 'truncate table ' || t || ' restart identity cascade'; end if;
     end $$;`);

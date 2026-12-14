@@ -1,0 +1,257 @@
+// Layout in the browser (D-49; docs/features/layout.md), desktop and phone: a project manager starts a plan for a
+// job, uploads a plan PDF (every page becomes a floor), places devices, draws a room and a cable run, sets the scale,
+// and exports the PDF; everything is still there after a reload. Technicians open plans read-only; a save that
+// meets someone else's newer save shows the conflict bar instead of overwriting. Synthetic PDFs only.
+import pg from 'pg';
+import { PDFDocument, degrees } from 'pdf-lib';
+import { expect, test, type Page } from '@playwright/test';
+import { E2E_DB } from '../../playwright.config';
+import { PASSWORD } from './users';
+
+const API = '/api/layout';
+const tag = () => `${test.info().project.name}-${Date.now().toString(36)}`;
+const phone = () => test.info().project.name === 'phone';
+
+async function login(page: Page, email: string) {
+  await page.goto('/login');
+  await page.getByTestId('input-email').fill(email);
+  await page.getByTestId('input-password').fill(PASSWORD);
+  await page.getByTestId('button-sign-in').click();
+  await expect(page.getByTestId('grid-modules')).toBeVisible();
+}
+
+/** A job as the D-Tools import leaves it, at the Smith residence's address. */
+async function job(t: string) {
+  const c = new pg.Client({ connectionString: E2E_DB });
+  await c.connect();
+  try {
+    const { rows: [cust] } = await c.query(`select id from core.customers where display_name = 'Smith Residence' limit 1`);
+    const { rows: [prop] } = await c.query(`select id from core.properties where customer_id = $1 and label = 'Billing'`, [cust.id]);
+    const { rows: [j] } = await c.query(
+      `insert into core.projects (customer_id, property_id, name, number, status, dtools_id) values ($1, $2, $3, $4, 'active', $5) returning id`,
+      [cust.id, prop.id, `Whole house ${t}`, `E2E-L-${t}`, `e2e-lay-${t}`]);
+    return { id: j.id as string, name: `Whole house ${t}` };
+  } finally {
+    await c.end();
+  }
+}
+
+/** Two 36"×24" sheets (the second stored rotated, as scans often are) with a few walls drawn on them. */
+async function planPdf() {
+  const pdf = await PDFDocument.create();
+  for (const rotate of [0, 90]) {
+    const page = rotate ? pdf.addPage([1728, 2592]) : pdf.addPage([2592, 1728]);
+    page.drawRectangle({ x: 200, y: 200, width: page.getWidth() - 400, height: page.getHeight() - 400, borderWidth: 6 });
+    page.drawLine({ start: { x: 1200, y: 200 }, end: { x: 1200, y: 1500 }, thickness: 4 });
+    page.drawText('FIRST FLOOR PLAN', { x: 260, y: 260, size: 48 });
+    if (rotate) page.setRotation(degrees(rotate));
+  }
+  return Buffer.from(await pdf.save());
+}
+
+async function saved(page: Page) {
+  await expect(page.getByTestId('text-save-state').first()).toHaveAttribute('data-state', 'saved', { timeout: 15_000 });
+}
+
+/** A point on the plan canvas, as a fraction of its box. */
+async function at(page: Page, fx: number, fy: number) {
+  const box = (await page.getByTestId('plan-canvas').boundingBox())!;
+  return { x: box.x + box.width * fx, y: box.y + box.height * fy };
+}
+async function tapPlan(page: Page, fx: number, fy: number) {
+  const p = await at(page, fx, fy);
+  if (phone()) await page.touchscreen.tap(p.x, p.y);
+  else await page.mouse.click(p.x, p.y);
+}
+
+async function newPlanFor(page: Page, j: { id: string; name: string }) {
+  await page.goto(`/layout/jobs/${j.id}`);
+  await expect(page.getByTestId('text-page-title')).toHaveText(j.name);
+  if (phone()) await page.getByTestId('button-fab-new-plan').click();
+  else await page.getByTestId('button-job-new-plan').click();
+  await expect(page.getByTestId('layout-editor')).toBeVisible();
+  await expect(page).toHaveURL(/\/layout\/plans\/[0-9a-f-]{36}$/);
+  return page.url().split('/').pop()!;
+}
+
+test('a project manager starts a plan, uploads a PDF, places and edits devices, and it all stays after a reload', async ({ page }) => {
+  const t = tag();
+  const j = await job(t);
+  await login(page, 'pm@e2e.test');
+  // The module is in the navigation (Design tools) and on the job.
+  await page.goto(`/projects/${j.id}`);
+  await page.getByTestId('link-design-layout').click();
+  await expect(page).toHaveURL(new RegExp(`/layout/jobs/${j.id}$`));
+  const planId = await newPlanFor(page, j);
+
+  // Upload: two pages → two floors (LAY-02), the rotated one shown upright (LAY-04).
+  await page.getByTestId('input-plan-pdf-empty').setInputFiles({ name: 'First_Floor_Plan.pdf', mimeType: 'application/pdf', buffer: await planPdf() });
+  await expect(page.getByTestId('plan-canvas')).toBeVisible({ timeout: 20_000 });
+  await saved(page);
+  const view = await (await page.request.get(`${API}/plans/${planId}`)).json();
+  expect(view.doc.floors).toHaveLength(2);
+  expect(view.doc.floors.map((f: { widthPt: number; heightPt: number; rotation: number }) => [f.widthPt, f.heightPt, f.rotation])).toEqual([[2592, 1728, 0], [2592, 1728, 90]]);
+  expect(view.doc.address).toBe('12 Oak Street, Bryn Mawr, PA');
+
+  // Place two speakers and a TV (LAY-11).
+  if (phone()) {
+    await page.getByTestId('button-phone-add').click();
+    await page.getByTestId('palette-ceiling_speaker').click();
+    await expect(page.getByTestId('bar-placing')).toContainText('In-Ceiling Speaker');
+    await expect(page.getByTestId('sheet-add')).toHaveCount(0);
+  } else {
+    await page.getByTestId('palette-ceiling_speaker').click();
+  }
+  await tapPlan(page, 0.4, 0.45);
+  await tapPlan(page, 0.55, 0.45);
+  if (phone()) {
+    await page.getByTestId('bar-placing').getByRole('button', { name: 'Done' }).click();
+    await page.getByTestId('button-phone-add').click();
+    await page.getByTestId('palette-tv').click();
+    await expect(page.getByTestId('sheet-add')).toHaveCount(0);
+    await tapPlan(page, 0.5, 0.65);
+    await page.getByTestId('bar-placing').getByRole('button', { name: 'Done' }).click();
+  } else {
+    await page.getByTestId('palette-tv').click();
+    await tapPlan(page, 0.5, 0.65);
+    await page.getByTestId('tool-select').click();
+  }
+  await expect(page.getByTestId('plan-device')).toHaveCount(3);
+  // The legend counts what is placed (LAY-34).
+  await expect(page.getByTestId('plan-legend')).toContainText('(2) IN-CEILING SPEAKER');
+  await expect(page.getByTestId('plan-legend')).toContainText('(1) TV');
+
+  if (phone()) {
+    // The selection card: rotate, then details for the label (LAY-13, LAY-18).
+    await expect(page.getByTestId('card-selection')).toContainText('TV');
+    await page.getByTestId('button-card-rotate').click();
+    await page.getByTestId('button-card-details').click();
+    await page.getByTestId('sheet-details').getByTestId('input-device-label').fill('TV-1');
+    await page.keyboard.press('Escape');
+  } else {
+    // Select the TV, label it, rotate it, then box-select everything and make it bigger (LAY-13, LAY-14, LAY-16, LAY-18).
+    await tapPlan(page, 0.5, 0.65);
+    await expect(page.getByTestId('text-selected-device')).toHaveText('TV');
+    await page.getByTestId('input-device-label').fill('TV-1');
+    await page.getByTestId('button-rotate-right').click();
+    const a = await at(page, 0.3, 0.35);
+    const b = await at(page, 0.7, 0.75);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.getByTestId('text-selected-device')).toHaveText('3 devices selected');
+    await page.getByTestId('button-size-150').click();
+
+    // A room (LAY-30) and a cable run with its length once the scale is set (LAY-33, LAY-06).
+    await page.getByTestId('tool-room').click();
+    for (const [x, y] of [[0.32, 0.38], [0.62, 0.38], [0.62, 0.52], [0.32, 0.52]] as const) await tapPlan(page, x, y);
+    await page.getByTestId('button-draft-finish').click();
+    await expect(page.getByTestId('inspector-room')).toBeVisible();
+    await page.getByTestId('floors-panel').getByTestId('input-room-name').fill('Living room');
+    await page.getByTestId('tool-calibrate').click();
+    await tapPlan(page, 0.3, 0.8);
+    await tapPlan(page, 0.6, 0.8);
+    await page.getByTestId('input-scale-length').fill(`30'`);
+    await page.getByTestId('button-set-scale').click();
+    await page.getByTestId('tool-cable').click();
+    await tapPlan(page, 0.3, 0.85);
+    await tapPlan(page, 0.6, 0.85);
+    await page.getByTestId('button-draft-finish').click();
+    await expect(page.getByTestId('text-cable-length')).toContainText(`Length 30'`);
+    await page.getByTestId('input-cable-label').fill('Cat6 to rack');
+  }
+  await saved(page);
+
+  // Reload: everything is still there (LAY-43).
+  await page.reload();
+  await expect(page.getByTestId('plan-device')).toHaveCount(3);
+  const after = await (await page.request.get(`${API}/plans/${planId}`)).json();
+  const tv = after.doc.devices.find((d: { type: string }) => d.type === 'tv');
+  expect(tv).toMatchObject({ label: 'TV-1', rot: 90 });
+  if (!phone()) {
+    expect(tv.size).toBe(1.5);
+    expect(after.doc.rooms.map((r: { name: string }) => r.name)).toEqual(['Living room']);
+    expect(after.doc.cables[0].label).toBe('Cat6 to rack');
+    expect(after.doc.floors[0].ptsPerFt).toBeGreaterThan(0);
+  }
+
+  // Export (LAY-40, LAY-41): the client version keeps each page's size.
+  await page.getByTestId('button-export').click();
+  const download = page.waitForEvent('download');
+  await page.getByTestId('button-download-pdf').click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('12 Oak Street, Bryn Mawr, PA - Design Plan.pdf');
+  const pdf = await PDFDocument.load(await (await import('node:fs/promises')).readFile((await file.path())!));
+  expect(pdf.getPageCount()).toBe(2);
+  expect([pdf.getPage(0).getWidth(), pdf.getPage(0).getHeight()]).toEqual([2592, 1728]);
+
+  // The plan is listed under its job on the Layout home.
+  await page.goto('/layout');
+  await expect(page.getByTestId(`group-job-${j.id}`)).toContainText('Design plan');
+  await expect(page.getByTestId(`link-plan-${planId}`)).toContainText('2 floors · 3 devices');
+});
+
+test('technicians open plans read-only; virtual assistants have no Layout', async ({ page, browser }) => {
+  const t = tag();
+  const j = await job(t);
+  // The project manager makes the plan through the API (as the editor would).
+  const pmCtx = await browser.newContext();
+  const pm = await pmCtx.newPage();
+  await login(pm, 'pm@e2e.test');
+  const plan = await (await pm.request.post(`${API}/jobs/${j.id}/plans`, { data: { name: 'Tech view' } })).json();
+  const bytes = await planPdf();
+  const up = await (await pm.request.post(`${API}/plans/${plan.id}/files`, { data: { name: 'Plan.pdf', size: bytes.length, contentType: 'application/pdf', pageCount: 2 } })).json();
+  const file = await (await pm.request.put(up.url, { data: bytes, headers: { 'Content-Type': 'application/octet-stream' } })).json();
+  const doc = { ...plan.doc, floors: [{ id: 'f1', name: 'First floor', fileId: file.id, pageIndex: 0, widthPt: 2592, heightPt: 1728, rotation: 0, legend: { x: 1990, y: 38, scale: 1, visible: true } }],
+    devices: [{ id: 'd1', floorId: 'f1', type: 'ap', x: 1296, y: 864, rot: 0, size: 1.5, label: 'AP-1', note: 'Above the hall closet' }] };
+  expect((await pm.request.put(`${API}/plans/${plan.id}`, { data: { expectedVersion: plan.version, doc } })).status()).toBe(200);
+  await pmCtx.close();
+
+  await login(page, 'tech@e2e.test');
+  await page.goto(`/layout/plans/${plan.id}`);
+  await expect(page.getByTestId('plan-device')).toHaveCount(1);
+  await expect(page.getByTestId('palette-tv')).toHaveCount(0);
+  if (phone()) {
+    await expect(page.getByTestId('button-phone-add')).toHaveCount(0);
+    await tapPlan(page, 0.5, 0.5);
+    await expect(page.getByTestId('card-selection')).toContainText('Wireless Access Point');
+    await expect(page.getByTestId('card-selection')).toContainText('Above the hall closet');
+  } else {
+    await expect(page.getByTestId('bar-read-only')).toBeVisible();
+    await expect(page.getByTestId('tool-room')).toHaveCount(0);
+    await tapPlan(page, 0.5, 0.5);
+    await expect(page.getByTestId('text-selected-device')).toHaveText('Wireless Access Point');
+    await expect(page.getByTestId('inspector-device')).toContainText('Above the hall closet');
+  }
+  // The server refuses a technician's save whatever the screen shows.
+  expect((await page.request.put(`${API}/plans/${plan.id}`, { data: { expectedVersion: 2, doc } })).status()).toBe(403);
+
+  await page.context().clearCookies();
+  await login(page, 'va@e2e.test');
+  expect((await page.request.get(`${API}/home`)).status()).toBe(403);
+  await page.goto('/layout');
+  await expect(page.getByTestId('layout-editor')).toHaveCount(0);
+  await expect(page.getByTestId('tab-layout-plans')).toHaveCount(0);
+});
+
+test('a save that meets a newer save shows the conflict bar; Keep mine saves on top', async ({ page }) => {
+  test.skip(phone(), 'Same bar on phones; checked once on desktop.');
+  const t = tag();
+  const j = await job(t);
+  await login(page, 'pm@e2e.test');
+  const planId = await newPlanFor(page, j);
+  await page.getByTestId('input-plan-pdf-empty').setInputFiles({ name: 'Plan.pdf', mimeType: 'application/pdf', buffer: await planPdf() });
+  await expect(page.getByTestId('plan-canvas')).toBeVisible({ timeout: 20_000 });
+  await saved(page);
+  // Someone else saves meanwhile.
+  const now = await (await page.request.get(`${API}/plans/${planId}`)).json();
+  expect((await page.request.put(`${API}/plans/${planId}`, { data: { expectedVersion: now.version, doc: { ...now.doc, designer: 'Someone else' } } })).status()).toBe(200);
+  await page.getByTestId('palette-doorbell').click();
+  await tapPlan(page, 0.5, 0.5);
+  await expect(page.getByTestId('bar-conflict')).toContainText('saved this plan since you opened it');
+  await page.getByTestId('button-conflict-keep').click();
+  await saved(page);
+  const after = await (await page.request.get(`${API}/plans/${planId}`)).json();
+  expect(after.doc.devices.map((d: { type: string }) => d.type)).toEqual(['doorbell']);
+});

@@ -108,7 +108,7 @@ export function IntakePage() {
   }
 
   return (
-    <div className="intake" data-testid="page-intake">
+    <div className="intake intake-staff" data-testid="page-intake">
       <button className="menu-toggle" onClick={() => setSidebarOpen((v) => !v)}>Sections</button>
       <div className="app">
         <Sidebar

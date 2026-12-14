@@ -36,7 +36,7 @@ export function ProgressTracker({ status, compact = false }: ProgressTrackerProp
           return (
             <div key={stage.id} className="flex items-center">
               <div
-                className={`h-1.5 w-6 rounded-full transition-colors ${
+                className={`h-1 w-4 rounded-full transition-colors ${
                   isException
                     ? "bg-red-400"
                     : isCompleted

@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ds";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -196,11 +197,11 @@ export default function LowStockPage() {
   return (
     <>
       <div className="flex-1 overflow-y-auto pb-20 lg:pb-6">
-        <div className="p-4 lg:p-6 space-y-4 lg:space-y-6">
+        <div className="px-4 pt-3 pb-4 lg:p-6 space-y-4 lg:space-y-6">
           <div className="flex items-start justify-between gap-4 flex-wrap">
             <div>
-              <h1 className="font-heading text-2xl font-semibold tracking-tight flex items-center gap-2">
-                <TrendingDown className="w-5 h-5 lg:w-6 lg:h-6 text-amber-500" />
+              <h1 className="font-heading text-xl font-semibold tracking-tight flex items-center gap-2">
+                <TrendingDown className="w-4 h-4 text-warn" />
                 Low Stock
               </h1>
               {!isMobile && (
@@ -211,8 +212,9 @@ export default function LowStockPage() {
             </div>
 
             <Button
-              variant="outline"
-              size={isMobile ? "sm" : "default"}
+              variant={isMobile ? "ghost" : "outline"}
+              size="sm"
+              className={cn(isMobile && "h-8 w-8 min-h-0 p-0 text-muted-foreground")}
               onClick={handleRefresh}
               disabled={isRefetching}
               data-testid="button-refresh-stock"
@@ -222,154 +224,31 @@ export default function LowStockPage() {
             </Button>
           </div>
 
-          {/* Stock Summary - Compact single row on mobile */}
-          <div className={cn(
-            "grid gap-2 lg:gap-4",
-            isMobile ? "grid-cols-3" : "md:grid-cols-3"
-          )}>
-            <div 
-              className={cn(
-                "rounded-md border border-red-500/20 p-2 lg:p-4",
-                isMobile ? "bg-red-500/5" : ""
-              )}
-              data-testid="card-summary-critical"
-            >
-              <div className={cn(
-                "flex items-center",
-                isMobile ? "flex-col text-center gap-1" : "gap-3"
-              )}>
-                <div className={cn(
-                  "rounded-md bg-red-500/10 flex items-center justify-center flex-shrink-0",
-                  isMobile ? "w-8 h-8" : "w-10 h-10"
-                )}>
-                  <AlertTriangle className={cn(
-                    "text-red-500",
-                    isMobile ? "w-4 h-4" : "w-5 h-5"
-                  )} />
-                </div>
-                <div>
-                  <p className={cn(
-                    "font-bold",
-                    isMobile ? "text-lg" : "text-2xl"
-                  )}>{emptyCount}</p>
-                  <p className={cn(
-                    "text-muted-foreground",
-                    isMobile ? "text-xs" : "text-sm"
-                  )}>Critical</p>
-                </div>
+          {/* Stock Summary: one compact row of counts with small tone icons */}
+          <div className="grid grid-flow-col auto-cols-fr rounded-xl bg-card divide-x divide-border/60">
+            {[
+              { key: "critical", label: "Critical", count: emptyCount, icon: AlertTriangle, tone: "text-danger" },
+              { key: "low", label: "Low", count: lowCount, icon: Package, tone: "text-warn" },
+              ...(wireLowCount > 0 ? [{ key: "wire", label: "Wire", count: wireLowCount, icon: Cable, tone: "text-brand-ink" }] : []),
+              { key: "total", label: "Total", count: lowStockItems.length, icon: TrendingDown, tone: "text-muted-foreground" },
+            ].map(({ key, label, count, icon: StatIcon, tone }) => (
+              <div key={key} className="px-3 py-2 lg:px-4 lg:py-3" data-testid={`card-summary-${key}`}>
+                <p className="text-lg font-semibold tabular-nums leading-tight lg:text-2xl">{count}</p>
+                <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <StatIcon className={cn("w-3.5 h-3.5", tone)} />
+                  {label}
+                </p>
               </div>
-            </div>
-
-            <div 
-              className={cn(
-                "rounded-md border border-orange-500/20 p-2 lg:p-4",
-                isMobile ? "bg-orange-500/5" : ""
-              )}
-              data-testid="card-summary-low"
-            >
-              <div className={cn(
-                "flex items-center",
-                isMobile ? "flex-col text-center gap-1" : "gap-3"
-              )}>
-                <div className={cn(
-                  "rounded-md bg-orange-500/10 flex items-center justify-center flex-shrink-0",
-                  isMobile ? "w-8 h-8" : "w-10 h-10"
-                )}>
-                  <Package className={cn(
-                    "text-orange-500",
-                    isMobile ? "w-4 h-4" : "w-5 h-5"
-                  )} />
-                </div>
-                <div>
-                  <p className={cn(
-                    "font-bold",
-                    isMobile ? "text-lg" : "text-2xl"
-                  )}>{lowCount}</p>
-                  <p className={cn(
-                    "text-muted-foreground",
-                    isMobile ? "text-xs" : "text-sm"
-                  )}>Low</p>
-                </div>
-              </div>
-            </div>
-
-            {wireLowCount > 0 && (
-              <div 
-                className={cn(
-                  "rounded-md border border-blue-500/20 p-2 lg:p-4",
-                  isMobile ? "bg-blue-500/5" : ""
-                )}
-                data-testid="card-summary-wire"
-              >
-                <div className={cn(
-                  "flex items-center",
-                  isMobile ? "flex-col text-center gap-1" : "gap-3"
-                )}>
-                  <div className={cn(
-                    "rounded-md bg-blue-500/10 flex items-center justify-center flex-shrink-0",
-                    isMobile ? "w-8 h-8" : "w-10 h-10"
-                  )}>
-                    <Cable className={cn(
-                      "text-blue-500",
-                      isMobile ? "w-4 h-4" : "w-5 h-5"
-                    )} />
-                  </div>
-                  <div>
-                    <p className={cn(
-                      "font-bold",
-                      isMobile ? "text-lg" : "text-2xl"
-                    )}>{wireLowCount}</p>
-                    <p className={cn(
-                      "text-muted-foreground",
-                      isMobile ? "text-xs" : "text-sm"
-                    )}>Wire</p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div 
-              className={cn(
-                "rounded-md border border-amber-500/20 p-2 lg:p-4",
-                isMobile ? "bg-amber-500/5" : ""
-              )}
-              data-testid="card-summary-total"
-            >
-              <div className={cn(
-                "flex items-center",
-                isMobile ? "flex-col text-center gap-1" : "gap-3"
-              )}>
-                <div className={cn(
-                  "rounded-md bg-amber-500/10 flex items-center justify-center flex-shrink-0",
-                  isMobile ? "w-8 h-8" : "w-10 h-10"
-                )}>
-                  <TrendingDown className={cn(
-                    "text-amber-500",
-                    isMobile ? "w-4 h-4" : "w-5 h-5"
-                  )} />
-                </div>
-                <div>
-                  <p className={cn(
-                    "font-bold",
-                    isMobile ? "text-lg" : "text-2xl"
-                  )}>{lowStockItems.length}</p>
-                  <p className={cn(
-                    "text-muted-foreground",
-                    isMobile ? "text-xs" : "text-sm"
-                  )}>Total</p>
-                </div>
-              </div>
-            </div>
+            ))}
           </div>
 
           {/* Location Buttons - on mobile, these are the main navigation */}
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {isMobile && (
-              <p className="text-sm text-muted-foreground">Tap a location to see items:</p>
+              <p className="px-3 text-xs text-muted-foreground">Tap a location to see items:</p>
             )}
             <div className={cn(
-              "grid gap-2 lg:gap-4",
-              isMobile ? "grid-cols-1" : "lg:grid-cols-3"
+              isMobile ? "rounded-xl bg-card divide-y divide-border/60" : "grid gap-4 lg:grid-cols-3"
             )}>
               {stats?.locations.map((loc) => {
                 const Icon = getFolderIcon(loc.type);
@@ -383,24 +262,14 @@ export default function LowStockPage() {
                       href={`/low-stock/${loc.slug || loc.id}`}
                       data-testid={`button-location-low-stock-${loc.id}`}
                     >
-                      <div className={cn(
-                        "flex items-center justify-between gap-3 p-3 rounded-md border transition-colors hover-elevate",
-                        hasLowStock 
-                          ? "border-amber-500/30 bg-amber-500/5" 
-                          : "border-border bg-muted/30"
-                      )}>
-                        <div className="flex items-center gap-3">
-                          <div className={cn(
-                            "w-10 h-10 rounded-md flex items-center justify-center",
-                            hasLowStock ? "bg-amber-500/10" : "bg-muted"
-                          )}>
-                            <Icon 
-                              className="w-5 h-5" 
-                              style={loc.iconColor ? { color: loc.iconColor } : undefined} 
-                            />
-                          </div>
-                          <div>
-                            <p className="font-medium">{loc.name}</p>
+                      <div className="flex items-center justify-between gap-3 px-3 py-2 min-h-[48px] transition-colors hover:bg-muted/50 active:bg-muted/70">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Icon 
+                            className="w-4 h-4 flex-shrink-0 text-muted-foreground" 
+                            style={loc.iconColor ? { color: loc.iconColor } : undefined} 
+                          />
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium">{loc.name}</p>
                             <p className="text-xs text-muted-foreground">
                               {loc.itemCount} total items
                             </p>
@@ -408,16 +277,14 @@ export default function LowStockPage() {
                         </div>
                         <div className="flex items-center gap-2">
                           {hasLowStock ? (
-                            <Badge variant="destructive" className="gap-1">
+                            <StatusBadge tone="warn" dot={false}>
                               <AlertTriangle className="w-3 h-3" />
                               {lowStockForLocation}
-                            </Badge>
+                            </StatusBadge>
                           ) : (
-                            <Badge variant="outline" className="text-emerald-600 border-emerald-500/30">
-                              OK
-                            </Badge>
+                            <StatusBadge tone="ok">OK</StatusBadge>
                           )}
-                          <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                          <ChevronRight className="w-4 h-4 text-muted-foreground/70" />
                         </div>
                       </div>
                     </Link>
@@ -523,20 +390,17 @@ export default function LowStockPage() {
                             key={item.id}
                             className={cn(
                               "hover-elevate transition-all cursor-pointer",
-                              isCritical && "border-red-500/30 bg-red-500/5"
+                              isCritical && "border-danger/30"
                             )}
                             data-testid={`card-low-stock-item-${item.id}`}
                           >
                             <CardContent className="p-4">
                               <div className="flex items-start gap-4">
                                 <Link href={itemLink} data-testid={`link-low-stock-item-${item.id}`}>
-                                  <div className={cn(
-                                    "w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0",
-                                    isCritical ? "bg-red-500/10" : "bg-amber-500/10"
-                                  )}>
+                                  <div className="w-5 h-5 flex items-center justify-center flex-shrink-0">
                                     <Package className={cn(
-                                      "w-5 h-5",
-                                      isCritical ? "text-red-500" : "text-amber-500"
+                                      "w-4 h-4",
+                                      isCritical ? "text-danger" : "text-warn"
                                     )} />
                                   </div>
                                 </Link>
@@ -544,7 +408,7 @@ export default function LowStockPage() {
                                 <Link href={itemLink} className="flex-1 min-w-0 space-y-2">
                                   <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
-                                      <p className="font-medium truncate">{item.name}</p>
+                                      <p className="font-medium line-clamp-2 break-words">{item.name}</p>
                                       <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
                                         <FolderOpen className="w-3 h-3" />
                                         {item.folderName}
@@ -640,11 +504,9 @@ export default function LowStockPage() {
 
           {!isLoading && sortedItems.length === 0 && (
             <Card>
-              <CardContent className="p-8 text-center">
-                <div className="w-16 h-16 rounded-full bg-emerald-500/10 mx-auto flex items-center justify-center mb-4">
-                  <Package className="w-8 h-8 text-emerald-500" />
-                </div>
-                <h3 className="font-medium text-lg">All stocked up!</h3>
+              <CardContent className="px-4 py-6 text-center">
+                <Package className="w-4 h-4 text-ok mx-auto mb-2" />
+                <h3 className="font-medium text-sm">All stocked up!</h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   No items are currently low on stock
                 </p>

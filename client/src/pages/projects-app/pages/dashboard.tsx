@@ -4,6 +4,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge, type StatusTone } from "@/components/ds";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -64,33 +65,33 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-full w-full">
-      <div className="w-full min-w-0 px-4 py-4 sm:p-6 max-w-7xl mx-auto space-y-4 sm:space-y-6 box-border overflow-x-hidden">
+      <div className="w-full min-w-0 px-4 pt-3 pb-4 sm:p-6 max-w-7xl mx-auto space-y-3 sm:space-y-6 box-border overflow-x-hidden">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">
+            <h1 className="font-heading text-xl font-semibold tracking-tight" data-testid="text-page-title">
               Projects
             </h1>
-            <p className="text-sm sm:text-base text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Overview of your projects and materials
             </p>
           </div>
           <div className="flex shrink-0 gap-2 justify-end">
-            <Button size="icon" onClick={() => setCreateDialogOpen(true)} className="sm:w-auto sm:px-4 sm:gap-2" data-testid="button-new-project">
+            <Button size="icon" onClick={() => setCreateDialogOpen(true)} className="h-8 w-8 min-h-0 sm:h-9 sm:w-auto sm:px-4 sm:gap-2" data-testid="button-new-project">
               <Plus className="h-4 w-4" />
               <span className="hidden sm:inline">New Project</span>
             </Button>
           </div>
         </div>
 
-        <div className="space-y-4">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1 max-w-sm">
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 sm:justify-between">
+            <div className="relative flex-1 min-w-0 sm:max-w-sm">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search projects..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
+                className="pl-9 h-9"
                 data-testid="input-search-projects"
               />
             </div>
@@ -123,12 +124,12 @@ export default function Dashboard() {
             </div>
           ) : filteredProjects.length === 0 ? (
             <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-                <FolderKanban className="h-12 w-12 text-muted-foreground mb-4" />
-                <h3 className="text-lg font-semibold mb-2">
+              <CardContent className="flex flex-col items-center justify-center py-6 text-center">
+                <FolderKanban className="h-4 w-4 text-muted-foreground mb-2" />
+                <h3 className="text-sm font-semibold mb-1">
                   {statusFilter === "Active" ? "No active projects" : "No completed projects"}
                 </h3>
-                <p className="text-muted-foreground mb-4">
+                <p className="text-sm text-muted-foreground mb-3">
                   {searchQuery 
                     ? "Try adjusting your search" 
                     : statusFilter === "Active" 
@@ -144,7 +145,7 @@ export default function Dashboard() {
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-1 min-w-0 gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 min-w-0 rounded-xl bg-card divide-y divide-border/60 md:rounded-none md:bg-transparent md:divide-y-0 md:gap-4 md:grid-cols-2 lg:grid-cols-3">
               {filteredProjects.map((project) => (
                 <ProjectCard
                   key={project.id}
@@ -167,11 +168,12 @@ function ProjectCard({ project, href, exportsEnabled }: { project: ProjectWithSt
   const { toast } = useToast();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   
-  const statusColors = {
-    Active: "bg-green-500/10 text-green-700 dark:text-green-400",
-    Complete: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
-    "On Hold": "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400",
-    Archived: "bg-gray-500/10 text-gray-700 dark:text-gray-400",
+  // Quiet design-system tones (component-Badge.md): in progress blue, done green, waiting amber, inactive grey.
+  const statusTones: Record<string, StatusTone> = {
+    Active: "info",
+    Complete: "ok",
+    "On Hold": "warn",
+    Archived: "neutral",
   };
 
   const markCompleteMutation = useMutation({
@@ -312,28 +314,25 @@ function ProjectCard({ project, href, exportsEnabled }: { project: ProjectWithSt
   return (
     <>
       <Link href={href} className="block min-w-0 max-w-full">
-        <Card className="hover-elevate cursor-pointer h-full min-w-0 max-w-full overflow-hidden" data-testid={`card-project-${project.id}`}>
-          <CardHeader className="p-4 pb-2 sm:p-6 sm:pb-3">
+        <Card className="cursor-pointer h-full min-w-0 max-w-full overflow-hidden rounded-none border-0 bg-transparent shadow-none transition-colors hover:bg-muted/50 active:bg-muted/70 md:rounded-xl md:border md:bg-card md:shadow-sm" data-testid={`card-project-${project.id}`}>
+          <CardHeader className="px-3 pt-2.5 pb-0 sm:px-4 sm:pt-3 space-y-0">
             <div className="flex items-start justify-between gap-2">
-              <div className="space-y-1 min-w-0 flex-1 overflow-hidden">
-                <CardTitle className="text-base sm:text-lg truncate" title={project.name}>{project.name}</CardTitle>
+              <div className="min-w-0 flex-1">
+                <CardTitle className="text-[15px] font-semibold leading-snug line-clamp-2 break-words" title={project.name}>{project.name}</CardTitle>
                 {project.clientName && (
-                  <CardDescription className="truncate">{project.clientName}</CardDescription>
+                  <CardDescription className="text-xs line-clamp-1">{project.clientName}</CardDescription>
                 )}
               </div>
-              <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-                <Badge 
-                  variant="secondary" 
-                  className={`text-xs px-2 ${statusColors[project.status as keyof typeof statusColors] || statusColors.Active}`}
-                >
+              <div className="flex shrink-0 items-center gap-0.5">
+                <StatusBadge tone={statusTones[project.status ?? ""] ?? "neutral"}>
                   {project.status}
-                </Badge>
+                </StatusBadge>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild onClick={(e) => e.preventDefault()}>
                     <Button 
                       size="icon" 
                       variant="ghost" 
-                      className="h-8 w-8"
+                      className="h-7 w-7 min-h-0 text-muted-foreground"
                       data-testid={`button-project-menu-${project.id}`}
                     >
                       <MoreHorizontal className="h-4 w-4" />
@@ -390,16 +389,15 @@ function ProjectCard({ project, href, exportsEnabled }: { project: ProjectWithSt
               </div>
             </div>
           </CardHeader>
-          <CardContent className="px-4 pb-4 pt-2 sm:px-6 sm:pb-6 sm:pt-0">
-            <div className="grid grid-cols-2 gap-2 text-sm">
-              <div className="min-w-0">
-                <span className="text-muted-foreground">Items</span>
-                <p className="font-medium tabular-nums">{project.totalItems}</p>
-              </div>
-              <div className="min-w-0 text-right">
-                <span className="text-muted-foreground">Complete</span>
-                <p className="font-medium tabular-nums">{project.percentComplete}%</p>
-              </div>
+          <CardContent className="px-3 pb-2.5 pt-1 sm:px-4 sm:pb-3">
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span>Items <span className="font-medium tabular-nums text-foreground">{project.totalItems}</span></span>
+              <span className="ml-auto flex items-center gap-1.5">
+                Complete <span className="font-medium tabular-nums text-foreground">{project.percentComplete}%</span>
+                <span className="h-1 w-10 overflow-hidden rounded-full bg-muted" aria-hidden>
+                  <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, project.percentComplete ?? 0))}%` }} />
+                </span>
+              </span>
             </div>
           </CardContent>
         </Card>

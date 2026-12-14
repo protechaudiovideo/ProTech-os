@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Minus, Pencil, Plus, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
@@ -42,25 +41,25 @@ export function BusinessRulesPage() {
       {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-4">
           {BUSINESS_RULE_KEYS.filter((k) => data.rules[k] !== undefined).map((k) => (
-            <Card key={k} data-testid={`card-rule-${k}`}>
-              <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0 pb-3">
+            <section key={k} className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-rule-${k}`}>
+              <div className="px-4 pb-2 pt-3">
                 <div>
-                  <CardTitle className="text-base">{BUSINESS_RULE_TITLES[k].title}</CardTitle>
-                  <CardDescription>
+                  <h2 className="text-[15px] font-semibold leading-5">{BUSINESS_RULE_TITLES[k].title}</h2>
+                  <p className="mt-0.5 text-[13px] text-muted-foreground">
                     {BUSINESS_RULE_TITLES[k].description}{' '}
                     {data.meta.defaults.includes(k) ? <span>(default)</span> : data.meta.updatedAt[k] ? <span>(changed {new Date(data.meta.updatedAt[k]!).toLocaleDateString()})</span> : null}
-                  </CardDescription>
+                  </p>
                 </div>
                 {data.canEdit && editing !== k && (
                   <Button variant="outline" size="sm" onClick={() => setEditing(k)} data-testid={`button-edit-rule-${k}`}><Pencil /> Edit</Button>
                 )}
-              </CardHeader>
-              <CardContent>
+              </div>
+              <div className="px-4 pb-3">
                 {editing === k
                   ? <RuleEditor ruleKey={k} value={data.rules[k] as unknown as Json} isDefault={data.meta.defaults.includes(k)} onDone={() => setEditing(null)} />
                   : <RuleView value={data.rules[k] as unknown as Json} />}
-              </CardContent>
-            </Card>
+              </div>
+            </section>
           ))}
         </div>
       )}
@@ -73,7 +72,7 @@ function RuleView({ value, depth = 0 }: { value: Json; depth?: number }) {
   if (value === null || typeof value !== 'object') return <span>{String(value)}</span>;
   if (Array.isArray(value)) {
     if (value.every((v) => typeof v !== 'object' || v === null)) return <ul className="list-disc space-y-0.5 pl-5">{value.map((v, i) => <li key={i}>{String(v)}</li>)}</ul>;
-    return <div className="space-y-2">{value.map((v, i) => <div key={i} className="rounded-md border p-2"><RuleView value={v} depth={depth + 1} /></div>)}</div>;
+    return <div className="space-y-2">{value.map((v, i) => <div key={i} className="rounded-lg bg-surface-sunk/60 p-2"><RuleView value={v} depth={depth + 1} /></div>)}</div>;
   }
   return (
     <dl className={depth === 0 ? 'grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2' : 'grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2'}>
@@ -178,7 +177,7 @@ function Field({ name, value, onChange, root }: { name: string; value: Json; onC
       <fieldset className="space-y-2">
         <legend className="text-xs font-medium text-muted-foreground">{label(name)}</legend>
         {value.map((v, i) => (
-          <div key={i} className="flex gap-2 rounded-md border p-3">
+          <div key={i} className="flex gap-2 rounded-lg bg-surface-sunk/60 p-3">
             <div className="min-w-0 flex-1"><Field name={`${name}-${i}`} value={v} onChange={(nv) => onChange(value.map((x, j) => (j === i ? nv : x)))} /></div>
             <Button variant="ghost" size="icon" aria-label="Remove" onClick={() => onChange(value.filter((_, j) => j !== i))}><Minus /></Button>
           </div>

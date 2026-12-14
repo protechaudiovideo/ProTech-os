@@ -8,6 +8,8 @@ const twMerge = extendTailwindMerge({
   extend: {
     classGroups: {
       'font-size': [{ text: ['display', 'title', 'heading', 'body', 'body-strong', 'small', 'label'] }],
+      // The design system's shadows (shadow-card, shadow-sheet) are shadows, so a call site's shadow-none replaces them.
+      shadow: [{ shadow: ['card', 'sheet'] }],
     },
   },
 });

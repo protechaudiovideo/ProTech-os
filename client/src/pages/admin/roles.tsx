@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -53,8 +52,8 @@ export function RolesPage() {
         description="What each role can open. View = look only, Edit = change records, Manage = module settings. Changes apply right away."
         actions={<Button onClick={() => setCreating(true)} data-testid="button-new-role"><Plus /> New role</Button>}
       />
-      <Card>
-        <CardContent className="overflow-x-auto p-0">
+      <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+        <div className="px-4 py-3 overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -92,8 +91,8 @@ export function RolesPage() {
               ))}
             </TableBody>
           </Table>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
       <NewRoleDialog open={creating} onOpenChange={setCreating} roles={roles} onCreated={refresh} />
     </div>
     </>

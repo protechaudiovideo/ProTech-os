@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
+import { fieldClass } from '@/components/ui/kit-styles';
 
 const Textarea = React.forwardRef<
   HTMLTextAreaElement,
@@ -8,7 +9,9 @@ const Textarea = React.forwardRef<
   return (
     <textarea
       className={cn(
-        'flex min-h-[60px] w-full rounded-lg border border-input bg-transparent px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
+        // Design system: the one field look (kit-styles fieldClass).
+        fieldClass,
+        'flex min-h-[72px] w-full px-3 py-2',
         className,
       )}
       ref={ref}

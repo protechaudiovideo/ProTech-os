@@ -13,7 +13,7 @@ import { AlertCircle, CircleDashed, FileText, Loader2, PauseCircle, Play, Refres
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { formatCents, formatCentsOrDash } from '@shared/balances/money';
 import { SITE_IDS, type SiteView } from '@shared/balances/types';
 import { BALANCES_KEY, TimeAgo, queueAll, runSite, useBalances, useBalancesLevel } from './api';
@@ -62,13 +62,13 @@ function ReasonBox({ site, compact }: { site: SiteView; compact: boolean }) {
   return (
     <div
       className={cn(
-        'flex flex-col gap-1.5 rounded-md border p-4',
-        tone === 'red' ? 'border-destructive/20 bg-destructive/10' : 'border-amber-500/30 bg-amber-500/10',
-        !compact && 'h-[220px] items-center justify-center text-center',
+        'mt-1.5 flex flex-col gap-1 rounded-lg p-3',
+        tone === 'red' ? 'bg-destructive/10' : 'bg-amber-500/10',
+        !compact && 'items-center justify-center py-6 text-center',
       )}
       data-testid={`reason-${site.id}`}
     >
-      {!compact && <AlertCircle className={cn('h-8 w-8', tone === 'red' ? 'text-destructive' : 'text-amber-600')} />}
+      {!compact && <AlertCircle className={cn('h-5 w-5', tone === 'red' ? 'text-destructive' : 'text-amber-600')} />}
       <p className={cn('text-sm font-medium', tone === 'red' ? 'text-destructive' : 'text-amber-700 dark:text-amber-300')} data-testid={`reason-label-${site.id}`}>
         {site.reasonLabel ?? 'Failed to load data'}
       </p>
@@ -106,19 +106,20 @@ function LastRun({ site }: { site: SiteView }) {
 function Numbers({ site, dim }: { site: SiteView; dim: boolean }) {
   const d = site.data!;
   return (
-    <div className={cn('flex flex-col gap-6', dim && 'opacity-70')}>
-      <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold text-muted-foreground">Balance due</span>
-        <span className="font-mono text-3xl text-foreground" data-testid={`balance-${site.id}`}>{formatCentsOrDash(d.balanceDueCents)}</span>
+    // Label at the left, the figure at the right, hairlines between: the iOS Settings look.
+    <div className={cn('flex flex-col divide-y divide-line', dim && 'opacity-70')}>
+      <div className="flex items-baseline justify-between gap-3 py-2">
+        <span className="text-small text-ink-muted">Balance due</span>
+        <span className="font-mono text-[17px] font-semibold tabular-nums text-ink" data-testid={`balance-${site.id}`}>{formatCentsOrDash(d.balanceDueCents)}</span>
       </div>
-      <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold text-muted-foreground">Available credit</span>
-        <span className="font-mono text-2xl text-primary" data-testid={`available-${site.id}`}>{formatCentsOrDash(d.availableCreditCents)}</span>
+      <div className="flex items-baseline justify-between gap-3 py-2">
+        <span className="text-small text-ink-muted">Available credit</span>
+        <span className="font-mono text-[15px] tabular-nums text-primary" data-testid={`available-${site.id}`}>{formatCentsOrDash(d.availableCreditCents)}</span>
       </div>
       {d.creditMemos.length > 0 && (
         // BAL-003: Origin draws its credit memos down before charging the card.
-        <div className="flex flex-col gap-1" data-testid={`memos-${site.id}`}>
-          <span className="text-xs font-semibold text-muted-foreground">Credit memos ({d.creditMemos.length})</span>
+        <div className="flex flex-col gap-1 py-2" data-testid={`memos-${site.id}`}>
+          <span className="text-small text-ink-muted">Credit memos ({d.creditMemos.length})</span>
           <ul className="flex flex-col gap-1">
             {d.creditMemos.map((m) => (
               <li key={m.memoNumber} className="flex items-baseline justify-between gap-2 text-sm">
@@ -130,9 +131,9 @@ function Numbers({ site, dim }: { site: SiteView; dim: boolean }) {
           <span className="text-xs italic text-muted-foreground">Applied before your card is charged.</span>
         </div>
       )}
-      <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold text-muted-foreground">Credit limit</span>
-        <span className="font-mono text-lg text-muted-foreground" data-testid={`limit-${site.id}`}>{formatCentsOrDash(d.creditLimitCents)}</span>
+      <div className="flex items-baseline justify-between gap-3 py-2">
+        <span className="text-small text-ink-muted">Credit limit</span>
+        <span className="font-mono text-[15px] tabular-nums text-ink-muted" data-testid={`limit-${site.id}`}>{formatCentsOrDash(d.creditLimitCents)}</span>
       </div>
     </div>
   );
@@ -142,8 +143,8 @@ function Numbers({ site, dim }: { site: SiteView; dim: boolean }) {
 function NotChecked({ site, canManage, canRefresh }: { site: SiteView; canManage: boolean; canRefresh: boolean }) {
   const hint = canManage ? 'Press Run now to check this account.' : canRefresh ? 'Press Refresh All to check this account.' : 'It will be checked on the next scheduled refresh.';
   return (
-    <div className="flex flex-col items-center justify-center gap-1.5 rounded-md border border-dashed p-6 text-center" data-testid={`not-checked-${site.id}`}>
-      <CircleDashed className="h-6 w-6 text-muted-foreground" />
+    <div className="flex flex-col items-center justify-center gap-1 py-4 text-center" data-testid={`not-checked-${site.id}`}>
+      <CircleDashed className="h-4 w-4 text-muted-foreground" />
       <p className="text-sm font-medium text-foreground">Not checked yet</p>
       <p className="text-xs text-muted-foreground">{hint}</p>
     </div>
@@ -155,13 +156,10 @@ function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: 
   const failed = site.status === 'error';
   const invoices = site.data?.invoices.length ?? 0;
   return (
-    <Card
-      className={cn('relative overflow-hidden shadow-md transition-all duration-500', flash && 'before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-primary')}
-      data-testid={`card-site-${site.id}`}
-    >
-      <CardHeader className="pb-4">
+    <section className="min-w-0" data-testid={`card-site-${site.id}`}>
+      <div className="mb-1.5 px-1">
         <div className="flex items-start justify-between gap-2">
-          <CardTitle className="text-lg font-medium tracking-tight text-foreground/90 md:text-xl">{site.name}</CardTitle>
+          <h2 className="text-[15px] font-semibold text-ink">{site.name}</h2>
           {(busy || site.paying) && (
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" data-testid={`progress-${site.id}`}>
               <Loader2 className="h-3 w-3 animate-spin" />
@@ -169,11 +167,11 @@ function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: 
             </span>
           )}
         </div>
-        <CardDescription className="text-xs font-medium" data-testid={`fetched-${site.id}`}>
+        <p className="text-xs text-ink-muted" data-testid={`fetched-${site.id}`}>
           {site.fetchedAt ? <TimeAgo date={site.fetchedAt} /> : site.status === 'pending' ? (busy ? 'Pending' : 'Not checked yet') : 'Never loaded'}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+        </p>
+      </div>
+      <div className={cn('relative flex flex-col gap-2 overflow-hidden rounded-xl border border-line bg-surface px-3.5 py-1.5 shadow-card transition-all duration-500', flash && 'before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-primary')}>
         {failed && <ReasonBox site={site} compact={Boolean(site.data)} />}
         {failed && site.data && site.fetchedAt && (
           <p className="text-xs text-muted-foreground" data-testid={`stale-${site.id}`}>
@@ -185,29 +183,29 @@ function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: 
         ) : site.status === 'pending' && !busy ? (
           <NotChecked site={site} canManage={canManage} canRefresh={canRefresh} />
         ) : site.status === 'pending' ? (
-          <div className="flex flex-col gap-6">
-            <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-muted-foreground">Balance due</span><Skeleton className="h-10 w-32" /></div>
-            <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-muted-foreground">Available credit</span><Skeleton className="h-8 w-28" /></div>
-            <div className="flex flex-col gap-1"><span className="text-xs font-semibold text-muted-foreground">Credit limit</span><Skeleton className="h-6 w-24" /></div>
+          <div className="flex flex-col divide-y divide-line">
+            <div className="flex items-center justify-between gap-3 py-2"><span className="text-small text-ink-muted">Balance due</span><Skeleton className="h-5 w-24" /></div>
+            <div className="flex items-center justify-between gap-3 py-2"><span className="text-small text-ink-muted">Available credit</span><Skeleton className="h-5 w-20" /></div>
+            <div className="flex items-center justify-between gap-3 py-2"><span className="text-small text-ink-muted">Credit limit</span><Skeleton className="h-5 w-20" /></div>
           </div>
         ) : null}
-        <div className="flex flex-col gap-2 border-t border-border/30 pt-2">
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-line pb-1 pt-2">
           <Link href={`/invoices/${site.id}`}>
-            <Button variant="outline" size="sm" className="w-full justify-center font-medium" data-testid={`link-invoices-${site.id}`}>
-              <FileText className="mr-2 h-4 w-4" />
+            <Button variant="secondary" size="sm" data-testid={`link-invoices-${site.id}`}>
+              <FileText />
               View invoices ({invoices} open)
             </Button>
           </Link>
           {canManage && (
-            <Button variant="ghost" size="sm" className="w-full justify-center" onClick={onRunNow} disabled={busy || site.paying} data-testid={`button-run-now-${site.id}`}>
-              <Play className="mr-2 h-4 w-4" />
+            <Button variant="ghost" size="sm" className="px-2 text-brand" onClick={onRunNow} disabled={busy || site.paying} data-testid={`button-run-now-${site.id}`}>
+              <Play />
               Run now
             </Button>
           )}
-          {canManage && <LastRun site={site} />}
         </div>
-      </CardContent>
-    </Card>
+        {canManage && <div className="pb-1.5"><LastRun site={site} /></div>}
+      </div>
+    </section>
   );
 }
 
@@ -262,16 +260,16 @@ export default function Home() {
   return (
     <>
       <RefreshProgressBar isActive={refreshing} />
-      <div className="flex min-h-dvh flex-col items-center p-4 sm:p-6">
-        <div className="flex w-full max-w-7xl flex-col gap-6">
+      <div className="flex flex-col items-center">
+        <div className="flex w-full max-w-7xl flex-col gap-4">
           <div>
             <PageHeader
               className="mb-0"
               title="Account Balances"
               description={<span data-testid="text-last-updated">Last updated: {view?.lastUpdated ? <TimeAgo date={view.lastUpdated} /> : 'Never'}</span>}
               actions={canRefresh ? (
-                <Button onClick={handleRefresh} disabled={refreshing} className={cn(refreshing && 'animate-pulse')} data-testid="button-refresh-all">
-                  <RefreshCcw className={cn('mr-2 h-4 w-4', refreshing && 'animate-spin')} />
+                <Button size="sm" onClick={handleRefresh} disabled={refreshing} className={cn(refreshing && 'animate-pulse')} data-testid="button-refresh-all">
+                  <RefreshCcw className={cn(refreshing && 'animate-spin')} />
                   {refreshing ? 'Refreshing…' : 'Refresh all'}
                 </Button>
               ) : null}
@@ -283,19 +281,19 @@ export default function Home() {
             )}
           </div>
 
-          <div className="flex flex-col gap-4 rounded-lg border bg-card p-5 md:flex-row md:items-center md:justify-between md:p-6" data-testid="card-total">
-            <div>
-              <p className="text-xs text-muted-foreground md:text-sm font-medium" data-testid="text-total-label">{label ? `Total balance due ${label}` : 'Total balance due'}</p>
-              <div className={cn('mt-2 font-bold tracking-tight', nothingChecked ? 'text-xl text-muted-foreground md:text-2xl' : 'text-3xl tabular-nums md:text-4xl', refreshing && 'opacity-60')} data-testid="text-total">
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 rounded-xl border border-line bg-surface px-3.5 py-3 shadow-card" data-testid="card-total">
+            <div className="min-w-0">
+              <p className="text-small text-ink-muted" data-testid="text-total-label">{label ? `Total balance due ${label}` : 'Total balance due'}</p>
+              <div className={cn('mt-0.5 font-semibold tracking-tight', nothingChecked ? 'text-[17px] text-ink-muted' : 'text-[26px] leading-8 tabular-nums', refreshing && 'opacity-60')} data-testid="text-total">
                 {showSkeletons ? <Skeleton className="h-12 w-48" /> : withData.length ? formatCents(totalCents) : nothingChecked ? 'No accounts checked yet' : '—'}
               </div>
             </div>
-            <p className="text-xs text-muted-foreground md:text-right font-medium" data-testid="text-loaded-count">
+            <p className="text-xs text-ink-muted md:text-right" data-testid="text-loaded-count">
               {okSites.length} of {sites.length || 3} accounts loaded
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             {sites.map((s) => (
               <SiteCard key={s.id} site={{ ...s, running: s.running || Boolean(running[s.id]) }} refreshing={refreshing && s.queued} canManage={canManage} canRefresh={canRefresh} onRunNow={() => void handleRunNow(s.id)} flash={refreshed} />
             ))}

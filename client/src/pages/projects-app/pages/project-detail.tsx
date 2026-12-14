@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ds";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -710,12 +711,12 @@ function ProjectDetailContent({ id }: { id: string }) {
   return (
       <div className="flex-1 overflow-auto overflow-x-hidden">
         {/* Phones: room below the last section for the floating search and edit buttons (D-41). */}
-        <div className="p-6 pb-32 md:pb-12 max-w-7xl mx-auto space-y-6 min-w-0">
+        <div className="px-4 pt-3 pb-32 sm:p-6 md:pb-12 max-w-7xl mx-auto space-y-4 min-w-0">
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="min-w-0 w-full space-y-1">
-            <div className="flex items-center gap-2">
+            <div className="flex items-start gap-1.5">
               <Link href="/">
-                <Button variant="ghost" size="icon" data-testid="button-back">
+                <Button variant="ghost" size="icon" className="-ml-2 h-8 w-8 min-h-0 shrink-0" data-testid="button-back">
                   <ArrowLeft className="h-4 w-4" />
                 </Button>
               </Link>
@@ -764,13 +765,13 @@ function ProjectDetailContent({ id }: { id: string }) {
                 </div>
               ) : (
                 <>
-                  <h1 className="text-2xl font-semibold tracking-tight" data-testid="text-project-name">
+                  <h1 className="min-w-0 pt-0.5 text-xl font-semibold leading-snug tracking-tight break-words" data-testid="text-project-name">
                     {project.name}
                   </h1>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 text-muted-foreground"
+                    className="h-8 w-8 min-h-0 shrink-0 text-muted-foreground"
                     onClick={() => {
                       setNameText(project.name);
                       setEditingName(true);
@@ -779,12 +780,17 @@ function ProjectDetailContent({ id }: { id: string }) {
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
-                  <Badge variant="secondary">{project.status}</Badge>
+                  <StatusBadge
+                    className="ml-auto mt-1.5"
+                    tone={project.status === "Complete" ? "ok" : project.status === "On Hold" ? "warn" : project.status === "Archived" ? "neutral" : "info"}
+                  >
+                    {project.status}
+                  </StatusBadge>
                 </>
               )}
             </div>
             {project.siteAddress && (
-              <div className="ml-11 space-y-0.5">
+              <div className="ml-8 space-y-0.5">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-sm text-muted-foreground">
                   {project.siteAddress && (
                     <span className="flex items-center gap-1" data-testid="text-client-address">
@@ -796,30 +802,32 @@ function ProjectDetailContent({ id }: { id: string }) {
               </div>
             )}
             {/* SPN-005 / SPN-052: the job this list belongs to, and how it compares with D-Tools. */}
-            <div className="ml-11 space-y-2">
+            <div className="ml-8 space-y-2">
               <JobLink module="projects" recordId={project.id} />
               <DToolsDiffPanel projectId={project.id} linked={!!(project.dtoolsProjectId || project.coreProjectId)} />
             </div>
           </div>
         </div>
 
-        <div className="grid gap-2 grid-cols-4 w-full min-w-0">
+        <div className="grid grid-cols-4 w-full min-w-0 rounded-xl bg-card divide-x divide-border/60">
           {stats.map((stat) => (
             <button
               key={stat.label}
               onClick={() => handleFilterClick(stat.filter)}
-              className={`flex flex-col items-center justify-center p-2 rounded-md border transition-all hover-elevate ${
+              className={`flex flex-col items-start px-3 py-2 text-left transition-colors first:rounded-l-xl last:rounded-r-xl ${
                 activeFilter === stat.filter 
-                  ? "ring-2 ring-primary bg-primary/5" 
-                  : "bg-card"
+                  ? "bg-primary/10" 
+                  : "hover:bg-muted/50"
               }`}
               data-testid={`button-filter-${stat.filter}`}
             >
-              <stat.icon className={`h-4 w-4 ${stat.color}`} />
-              <span className="text-lg font-bold tabular-nums" data-testid={`text-stat-${stat.label.toLowerCase().replace(/\s+/g, '-')}`}>
+              <span className="text-lg font-semibold leading-tight tabular-nums" data-testid={`text-stat-${stat.label.toLowerCase().replace(/\s+/g, '-')}`}>
                 {stat.value}
               </span>
-              <span className="text-[10px] text-muted-foreground">{stat.label}</span>
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                <stat.icon className={`h-3 w-3 shrink-0 ${stat.color}`} />
+                {stat.label}
+              </span>
             </button>
           ))}
         </div>
@@ -838,13 +846,13 @@ function ProjectDetailContent({ id }: { id: string }) {
                 data-testid="input-search-items-desktop"
               />
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-1">
               <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="icon"
-                  className="relative"
+                  className="relative h-8 w-8 min-h-0 text-muted-foreground"
                   title="Filter item view"
                   aria-label="Filter item view"
                   data-testid="button-item-view-filter"
@@ -884,8 +892,9 @@ function ProjectDetailContent({ id }: { id: string }) {
             </DropdownMenu>
             {(!packageSyncReady || packageSyncEnabled) && (
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
+                className="h-8 text-muted-foreground"
                 onClick={() => syncPackagesMutation.mutate()}
                 disabled={!packageSyncReady || !packageSyncEnabled || syncPackagesMutation.isPending}
                 title={
@@ -911,8 +920,9 @@ function ProjectDetailContent({ id }: { id: string }) {
             )}
             {itemView === "system" && (
               <Button
-                variant="outline"
+                variant="ghost"
                 size="icon"
+                className="h-8 w-8 min-h-0 text-muted-foreground"
                 onClick={() => expandedGroups.size >= allGroupKeys.length ? collapseAll() : expandAll()}
                 data-testid="button-toggle-expand"
               >
@@ -921,7 +931,9 @@ function ProjectDetailContent({ id }: { id: string }) {
             )}
             {itemView === "system" && (
               <Button
+                variant="ghost"
                 size="icon"
+                className="h-8 w-8 min-h-0 text-primary"
                 onClick={() => setIsCreatingItem(true)}
                 data-testid="button-add-item"
               >
@@ -930,7 +942,7 @@ function ProjectDetailContent({ id }: { id: string }) {
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" data-testid="button-project-menu">
+                <Button variant="ghost" size="icon" className="h-8 w-8 min-h-0 text-muted-foreground" data-testid="button-project-menu">
                   <MoreHorizontal className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
@@ -1004,10 +1016,10 @@ function ProjectDetailContent({ id }: { id: string }) {
             </div>
           ) : !hasVisibleItems ? (
             <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-                <Package className="h-12 w-12 text-muted-foreground mb-4" />
-                <h3 className="text-lg font-semibold mb-2">No items found</h3>
-                <p className="text-muted-foreground mb-4">
+              <CardContent className="flex flex-col items-center justify-center py-6 text-center">
+                <Package className="h-4 w-4 text-muted-foreground mb-2" />
+                <h3 className="text-sm font-semibold mb-1">No items found</h3>
+                <p className="text-sm text-muted-foreground mb-3">
                   {searchQuery 
                     ? "Try adjusting your search" 
                     : "Add materials to start tracking this project"}
@@ -1022,7 +1034,7 @@ function ProjectDetailContent({ id }: { id: string }) {
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-5">
               {isEditMode && itemView === "system" && (() => {
                 const selectedInView = filteredItems.filter(item => selectedItems.has(item.id)).length;
                 const allInViewSelected = filteredItems.length > 0 && selectedInView === filteredItems.length;
@@ -1065,9 +1077,9 @@ function ProjectDetailContent({ id }: { id: string }) {
                   sum + groupedByLocationAndSystem[location][sys].length, 0);
                 
                 return (
-                  <div key={location} className="space-y-3">
+                  <div key={location} className="space-y-2">
                     {/* Location header */}
-                    <div className="flex items-center gap-3 px-1">
+                    <div className="flex items-center gap-2 px-1">
                       {isEditMode && (
                         <Checkbox
                           checked={(() => {
@@ -1112,7 +1124,7 @@ function ProjectDetailContent({ id }: { id: string }) {
                         </div>
                       ) : (
                         <>
-                          <h3 className="text-lg font-semibold text-foreground" data-testid={`header-location-${location.toLowerCase().replace(/\s+/g, '-')}`}>
+                          <h3 className="text-base font-semibold text-foreground break-words" data-testid={`header-location-${location.toLowerCase().replace(/\s+/g, '-')}`}>
                             {location}
                           </h3>
                           {isEditMode && (
@@ -1128,13 +1140,13 @@ function ProjectDetailContent({ id }: { id: string }) {
                           )}
                         </>
                       )}
-                      <Badge variant="outline" className="text-xs">
+                      <span className="text-xs tabular-nums text-muted-foreground">
                         {locationItemCount} items
-                      </Badge>
+                      </span>
                     </div>
                     
                     {/* Systems within this location */}
-                    <div className="space-y-3 pl-0 md:pl-4">
+                    <div className="space-y-2 pl-0 md:pl-4">
                       {systemsInLocation.map((system) => {
                         const groupKey = `${location}|${system}`;
                         const items = groupedByLocationAndSystem[location][system];
@@ -1145,18 +1157,18 @@ function ProjectDetailContent({ id }: { id: string }) {
                             open={expandedGroups.has(groupKey)}
                             onOpenChange={() => toggleGroup(groupKey)}
                           >
-                            <Card className="overflow-visible">
+                            <Card className="overflow-visible rounded-xl border-0 shadow-none">
                               <CollapsibleTrigger asChild>
                                 <CardHeader 
-                                  className="cursor-pointer hover-elevate rounded-t-lg sticky top-0 z-40 bg-card border-b border-border"
+                                  className="cursor-pointer px-3 py-2.5 space-y-0 rounded-xl sticky top-0 z-40 bg-card transition-colors hover:bg-muted/40"
                                   data-testid={`header-system-${system.toLowerCase().replace(/\s+/g, '-')}`}
                                 >
                                   <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-2">
                                       {expandedGroups.has(groupKey) ? (
-                                        <ChevronDown className="h-4 w-4" />
+                                        <ChevronDown className="h-4 w-4 text-muted-foreground" />
                                       ) : (
-                                        <ChevronRight className="h-4 w-4" />
+                                        <ChevronRight className="h-4 w-4 text-muted-foreground" />
                                       )}
                                       {isEditMode && renamingGroup?.field === "system" && renamingGroup.oldValue === system ? (
                                         <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
@@ -1181,7 +1193,7 @@ function ProjectDetailContent({ id }: { id: string }) {
                                         </div>
                                       ) : (
                                         <>
-                                          <CardTitle className="text-base">{toTitleCase(system)}</CardTitle>
+                                          <CardTitle className="text-sm font-semibold">{toTitleCase(system)}</CardTitle>
                                           {isEditMode && (
                                             <Button
                                               size="sm"
@@ -1195,15 +1207,15 @@ function ProjectDetailContent({ id }: { id: string }) {
                                           )}
                                         </>
                                       )}
-                                      <Badge variant="secondary" className="text-xs">
+                                      <span className="text-xs tabular-nums text-muted-foreground">
                                         {items.length} items
-                                      </Badge>
+                                      </span>
                                     </div>
                                   </div>
                                 </CardHeader>
                               </CollapsibleTrigger>
                               <CollapsibleContent>
-                                <CardContent className="p-0">
+                                <CardContent className="p-0 border-t border-border/60">
                                   <MaterialsTable 
                                     items={items} 
                                     onItemClick={(itemId) => setSelectedItemId(itemId)}

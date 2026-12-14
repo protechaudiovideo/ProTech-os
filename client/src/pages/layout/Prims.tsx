@@ -1,0 +1,42 @@
+// Draws Layout's icon and legend primitives as SVG (the same primitives the PDF export draws).
+import { iconPrims, type Prim } from '@shared/layout/geometry';
+import { shapeSize, type DeviceDef } from '@shared/layout/devices';
+
+export function PrimsSvg({ prims }: { prims: Prim[] }) {
+  return (
+    <>
+      {prims.map((p, i) => {
+        switch (p.k) {
+          case 'circle':
+            return <circle key={i} cx={p.cx} cy={p.cy} r={p.r} stroke={p.stroke ?? 'none'} fill={p.fill ?? 'none'} strokeWidth={p.sw} />;
+          case 'rect':
+            return <rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} stroke={p.stroke ?? 'none'} fill={p.fill ?? 'none'} strokeWidth={p.sw} />;
+          case 'poly':
+            return p.open ? (
+              <polyline key={i} points={p.pts.map((q) => q.join(',')).join(' ')} stroke={p.stroke ?? 'none'} fill="none" strokeWidth={p.sw} />
+            ) : (
+              <polygon key={i} points={p.pts.map((q) => q.join(',')).join(' ')} stroke={p.stroke ?? 'none'} fill={p.fill ?? 'none'} strokeWidth={p.sw} strokeLinejoin="round" />
+            );
+          case 'text':
+            return (
+              <text key={i} x={p.x} y={p.y} fontSize={p.size} fill={p.color} textAnchor={p.anchor} dominantBaseline="central"
+                fontFamily="Helvetica, Arial, sans-serif" fontWeight={p.bold ? 700 : 400} style={{ userSelect: 'none' }}>
+                {p.text}
+              </text>
+            );
+        }
+      })}
+    </>
+  );
+}
+
+/** Small standalone icon for the palette, lists and the icon key. */
+export function IconPreview({ def, size = 22, className }: { def: DeviceDef; size?: number; className?: string }) {
+  const [w, h] = shapeSize(def.shape, def.code);
+  const m = Math.max(w, h) + 0.2;
+  return (
+    <svg width={size} height={size} viewBox={`${-m / 2} ${-m / 2} ${m} ${m}`} className={className ?? 'shrink-0'} aria-hidden>
+      <PrimsSvg prims={iconPrims(def)} />
+    </svg>
+  );
+}

@@ -54,7 +54,7 @@ export function EngineSwitch({ engine, engines }: { engine: CalculatorEngine; en
   const job = new URLSearchParams(window.location.search).get('job');
   const href = (e: CalculatorEngine) => (job ? `/calculator/${e}${e === 'origin' ? '/project-builder' : ''}?job=${encodeURIComponent(job)}` : `/calculator/${e}`);
   return (
-    <div role="group" aria-label="Calculator" className="inline-flex rounded-md border bg-muted p-0.5" data-testid="switch-engine">
+    <div role="group" aria-label="Calculator" className="inline-flex gap-0.5 rounded-lg bg-surface-sunk p-0.5" data-testid="switch-engine">
       {engines.map((e) => (
         <Link
           key={e}
@@ -62,8 +62,8 @@ export function EngineSwitch({ engine, engines }: { engine: CalculatorEngine; en
           onClick={() => remember(e)}
           aria-current={e === engine ? 'page' : undefined}
           className={cn(
-            'rounded-[calc(var(--radius)-4px)] px-3 py-1.5 text-sm font-medium transition-colors',
-            e === engine ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+            'rounded-md px-3 py-1 text-[13px] font-medium transition-colors',
+            e === engine ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted hover:text-ink',
           )}
           data-testid={`switch-engine-${e}`}
         >

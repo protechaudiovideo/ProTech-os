@@ -50,6 +50,7 @@ const TimeclockApp = lazy(() => import('@/pages/timeclock-app/TimeclockApp'));
 const ProtrackApp = lazy(() => import('@/pages/protrack-app/ProtrackApp'));
 const OriginSharedApp = lazy(() => import('@/pages/origin/OriginApp').then((m) => ({ default: m.OriginSharedApp })));
 const RackBuilderApp = lazy(() => import('@/pages/rackbuilder/RackBuilderApp'));
+const LayoutApp = lazy(() => import('@/pages/layout/LayoutApp'));
 const AutoSmsApp = lazy(() => import('@/pages/autosms/AutoSmsApp'));
 const MissionControlApp = lazy(() => import('@/pages/missioncontrol/MissionControlApp'));
 const MissionControlScreen = lazy(() => import('@/pages/missioncontrol/MissionControlApp').then((m) => ({ default: m.MissionControlScreen })));
@@ -182,6 +183,9 @@ function SignedInRoutes({ location }: { location: string }) {
         {kgear && <Route path="/kgear"><Redirect to={calculatorRedirect(location)} replace /></Route>}
         <Route path="/m/rackbuilder"><Redirect to="/rack-builder" /></Route>
         {(user.access.rackbuilder ?? 'none') !== 'none' && <Route path="/rack-builder/*?"><Suspense fallback={loadingProposals}><RackBuilderApp /></Suspense></Route>}
+        {/* Layout (D-49, docs/features/layout.md): floor-plan design plans tied to jobs. */}
+        <Route path="/m/layout"><Redirect to="/layout" /></Route>
+        {(user.access.layout ?? 'none') !== 'none' && <Route path="/layout/*?"><Suspense fallback={loadingProposals}><LayoutApp /></Suspense></Route>}
         <Route path="/m/autosms"><Redirect to="/auto-sms" /></Route>
         {(user.access.autosms ?? 'none') !== 'none' && <Route path="/auto-sms/*?"><Suspense fallback={loadingProposals}><AutoSmsApp /></Suspense></Route>}
         <Route path="/m/missioncontrol"><Redirect to="/mission-control" /></Route>

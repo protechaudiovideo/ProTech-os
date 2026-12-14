@@ -6,11 +6,11 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, CheckCircle2, CircleAlert, Link2, RefreshCw, Unplug } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, del, post, put } from '@/lib/api';
+import { Tag } from '../clean-kit';
 
 export interface CalendarConnection {
   ready: boolean;
@@ -149,9 +149,9 @@ function Connected({ connection, onChange }: { connection: CalendarConnection; o
               <li key={c.id} className="flex flex-wrap items-center gap-2" data-testid={`row-calendar-${c.id}`}>
                 <Checkbox id={`cal-${c.id}`} checked={on} onCheckedChange={(v) => toggle(c.id, v === true)} aria-label={`Read ${c.summary}`} data-testid={`checkbox-calendar-${c.id}`} />
                 <label htmlFor={`cal-${c.id}`} className="min-w-0 flex-1 break-words">{c.summary}</label>
-                {c.primary && <Badge variant="outline">Primary</Badge>}
+                {c.primary && <Tag>Primary</Tag>}
                 {on && (defaultId === c.id
-                  ? <Badge data-testid={`badge-calendar-default-${c.id}`}>Default</Badge>
+                  ? <Tag tone="info" data-testid={`badge-calendar-default-${c.id}`}>Default</Tag>
                   : <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setDefaultId(c.id)} data-testid={`button-calendar-default-${c.id}`}>Make default</Button>)}
               </li>
             );

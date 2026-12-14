@@ -3,24 +3,21 @@ import { cn } from '@/lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
 
 const badgeVariants = cva(
-  // @replit
-  // Whitespace-nowrap: Badges should never wrap.
-  'whitespace-nowrap inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2' +
+  // Design system: small and calm, like StatusBadge (components/ds/status-badge.tsx): 12px medium text on a soft
+  // ground, 6px corners, never wraps. The four variants keep their names; their colours are toned down.
+  'whitespace-nowrap inline-flex shrink-0 items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[12px] font-medium leading-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3 [&_svg]:shrink-0' +
     ' hover-elevate ',
   {
     variants: {
       variant: {
-        default:
-          // @replit shadow-xs instead of shadow, no hover because we use hover-elevate
-          'border-transparent bg-primary text-primary-foreground shadow-xs',
-        secondary:
-          // @replit no hover because we use hover-elevate
-          'border-transparent bg-secondary text-secondary-foreground',
-        destructive:
-          // @replit shadow-xs instead of shadow, no hover because we use hover-elevate
-          'border-transparent bg-destructive text-destructive-foreground shadow-xs',
-        // @replit shadow-xs" - use badge outline variable
-        outline: 'text-foreground border [border-color:var(--badge-outline)]',
+        // Soft brand (was solid blue): information, counts, "new".
+        default: 'border-transparent bg-brand-soft text-brand-ink',
+        // Neutral grey.
+        secondary: 'border-transparent bg-secondary text-ink-muted',
+        // Soft red (was solid red): a problem.
+        destructive: 'border-transparent bg-danger-soft text-danger',
+        // A hairline edge only, for labels people make up.
+        outline: 'border-line text-ink-muted',
       },
     },
     defaultVariants: {

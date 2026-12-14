@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -44,15 +43,15 @@ function CommsSettings({ initial, canEdit }: { initial: CommSettings; canEdit: b
     } catch (err) { toast({ title: 'Not saved', description: errorText(err), variant: 'destructive' }); }
   };
   return (
-    <Card data-testid="card-comms-settings">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Client messages</CardTitle>
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-comms-settings">
+      <div className="px-4 pb-2 pt-3">
+        <h2 className="text-[15px] font-semibold leading-5">Client messages</h2>
         <p className="text-sm text-muted-foreground">
           Prepared on every scheduled job. A message goes out only when its kind is on here <strong>and</strong> sending is switched on for ProTech OS (OUTBOUND_ENABLED). Texts go through Auto SMS (its send mode, opt-outs and the project confirmation template); emails through ProTech OS email.
           {!canEdit && ' Only an admin can change these.'}
         </p>
-      </CardHeader>
-      <CardContent className="space-y-4">
+      </div>
+      <div className="px-4 pb-3 space-y-4">
         <div className="space-y-1">
           <Label htmlFor="comms-from">Send emails from</Label>
           <Input id="comms-from" value={v.fromEmail} disabled={!canEdit} placeholder="ProTech Audio & Video <hello@example.com>" onChange={(e) => setV({ ...v, fromEmail: e.target.value })} data-testid="input-comms-from" />
@@ -61,7 +60,7 @@ function CommsSettings({ initial, canEdit }: { initial: CommSettings; canEdit: b
           const s = v.kinds[k.key];
           const set = (patch: Partial<typeof s>) => setV({ ...v, kinds: { ...v.kinds, [k.key]: { ...s, ...patch } } });
           return (
-            <div key={k.key} className="space-y-2 rounded-md border p-3" data-testid={`comm-setting-${k.key}`}>
+            <div key={k.key} className="space-y-2 rounded-lg bg-surface-sunk/60 p-3" data-testid={`comm-setting-${k.key}`}>
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <div className="font-medium">{k.label}</div>
@@ -76,8 +75,8 @@ function CommsSettings({ initial, canEdit }: { initial: CommSettings; canEdit: b
         })}
         <p className="text-xs text-muted-foreground">Placeholders: {'{first_name}'} {'{job_name}'} {'{install_date}'} {'{sender_name}'} {'{company_name}'}. The confirmation text uses Auto SMS’s project confirmation template when one is active.</p>
         {canEdit && <Button onClick={save} data-testid="button-save-comms">Save client messages</Button>}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -94,15 +93,15 @@ function SundriesSettings({ initial }: { initial: string[] }) {
     } catch (err) { toast({ title: 'Not saved', description: errorText(err), variant: 'destructive' }); }
   };
   return (
-    <Card data-testid="card-sundries-settings">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base">Van sundries checklist</CardTitle>
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-sundries-settings">
+      <div className="px-4 pb-2 pt-3">
+        <h2 className="text-[15px] font-semibold leading-5">Van sundries checklist</h2>
         <p className="text-sm text-muted-foreground">One item per line. Every job’s readiness check ticks these before “Ready”.</p>
-      </CardHeader>
-      <CardContent className="space-y-3">
+      </div>
+      <div className="px-4 pb-3 space-y-3">
         <Textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} data-testid="input-sundries-template" />
         <Button onClick={save} data-testid="button-save-sundries">Save checklist</Button>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

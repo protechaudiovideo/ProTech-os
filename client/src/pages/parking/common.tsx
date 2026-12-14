@@ -42,13 +42,13 @@ const TONE: Record<ParkingStatus, string> = {
 };
 
 export function StatusBadge({ t }: { t: Pick<ParkingTicketView, 'status' | 'statusLabel' | 'id'> }) {
-  return <span className={cn('inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium', TONE[t.status])} data-testid={`status-ticket-${t.id}`}>{t.statusLabel}</span>;
+  return <span className={cn('inline-flex shrink-0 items-center rounded-md px-1.5 py-px text-[11px] font-medium leading-4', TONE[t.status])} data-testid={`status-ticket-${t.id}`}>{t.statusLabel}</span>;
 }
 
 export function DueBadge({ t }: { t: Pick<ParkingTicketView, 'dueState' | 'id'> }) {
   if (!t.dueState) return null;
   return (
-    <span className={cn('inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium', t.dueState === 'overdue' ? 'bg-destructive text-destructive-foreground' : 'bg-amber-500/15 text-amber-800 dark:text-amber-300')} data-testid={`due-ticket-${t.id}`}>
+    <span className={cn('inline-flex shrink-0 items-center rounded-md px-1.5 py-px text-[11px] font-medium leading-4', t.dueState === 'overdue' ? 'bg-danger-soft text-danger' : 'bg-amber-500/15 text-amber-800 dark:text-amber-300')} data-testid={`due-ticket-${t.id}`}>
       {t.dueState === 'overdue' ? 'Overdue' : 'Due soon'}
     </span>
   );

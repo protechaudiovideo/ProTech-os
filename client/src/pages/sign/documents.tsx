@@ -33,21 +33,22 @@ export default function Documents() {
   return (
     <div>
       <PageHeader title="Documents" description="Search by title, signer name or email."
-        actions={<Button asChild><Link href="/sign/documents/new" data-testid="link-new-document"><FilePlus2 className="mr-2 h-4 w-4" />New document</Link></Button>} />
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search documents" className="h-11 bg-card pl-9" data-testid="input-search" />
+        actions={<Button size="sm" asChild><Link href="/sign/documents/new" data-testid="link-new-document"><FilePlus2 />New document</Link></Button>} />
+      {/* Search on its own line on phones, the two pickers side by side under it; one row from tablet up. */}
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:flex">
+        <div className="relative col-span-2 sm:flex-1">
+          <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search documents" className="h-9 bg-surface pl-8 text-base md:text-sm" data-testid="input-search" />
         </div>
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="h-11 bg-card sm:w-48" data-testid="select-status"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-9 min-w-0 bg-surface text-[13px] sm:w-44" data-testid="select-status"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {Object.values(DocumentStatus).map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
-          <SelectTrigger className="h-11 bg-card sm:w-48" data-testid="select-sort"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-9 min-w-0 bg-surface text-[13px] sm:w-44" data-testid="select-sort"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="updated">Recently updated</SelectItem>
             <SelectItem value="created">Newest first</SelectItem>
@@ -65,21 +66,22 @@ export default function Documents() {
         <EmptyState icon={<Search className="h-5 w-5" />} title="No matches" description="Try a different search or clear the status filter."
           action={<Button variant="outline" onClick={() => { setSearch(""); setStatus("all"); }}>Clear filters</Button>} />
       ) : (
-        <div className="overflow-hidden rounded-xl border bg-card">
-          <div className="hidden grid-cols-[1fr_200px_140px_120px] gap-4 border-b bg-secondary/50 px-5 py-3 text-xs font-medium text-muted-foreground md:grid">
+        <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+          <div className="hidden grid-cols-[1fr_200px_140px_120px] gap-4 border-b border-line px-4 py-2 text-xs font-medium text-ink-muted md:grid">
             <span>Title</span><span>Recipients</span><span>Status</span><span className="text-right">Updated</span>
           </div>
-          <ul className="divide-y">
+          <ul className="divide-y divide-line">
             {rows.map((d) => (
               <li key={d.id}>
-                <Link href={`/sign/documents/${d.id}`} className="grid grid-cols-1 gap-2 px-5 py-4 hover:bg-secondary/40 md:grid-cols-[1fr_200px_140px_120px] md:items-center md:gap-4" data-testid={`row-document-${d.id}`}>
+                {/* Phones: title and status on the first line, recipients · pages · fields · date under it. */}
+                <Link href={`/sign/documents/${d.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 px-3.5 py-2.5 hover:bg-surface-sunk/60 md:grid-cols-[1fr_200px_140px_120px] md:items-center md:gap-4 md:px-4" data-testid={`row-document-${d.id}`}>
                   <div className="min-w-0">
-                    <div className="truncate font-medium">{d.title}</div>
-                    <div className="text-xs text-muted-foreground">{d.pageCount} {d.pageCount === 1 ? "page" : "pages"} · {d.fields.length} fields</div>
+                    <div className="break-words text-[14px] font-medium leading-[19px] text-ink">{d.title}</div>
+                    <div className="text-xs text-ink-muted">{d.pageCount} {d.pageCount === 1 ? "page" : "pages"} · {d.fields.length} fields<span className="md:hidden"> · {fmtDate(d.updatedAt)}</span></div>
                   </div>
-                  <div className="truncate text-sm text-muted-foreground">{d.recipients.map((r) => r.name).join(", ") || "—"}</div>
-                  <div><StatusBadge status={d.status} /></div>
-                  <div className="text-sm text-muted-foreground md:text-right">{fmtDate(d.updatedAt)}</div>
+                  <div className="col-span-2 row-start-2 truncate text-xs text-ink-muted md:col-span-1 md:row-start-auto md:text-sm">{d.recipients.map((r) => r.name).join(", ") || "—"}</div>
+                  <div className="col-start-2 row-start-1 md:col-start-auto md:row-start-auto"><StatusBadge status={d.status} /></div>
+                  <div className="hidden text-sm text-ink-muted md:block md:text-right">{fmtDate(d.updatedAt)}</div>
                 </Link>
               </li>
             ))}

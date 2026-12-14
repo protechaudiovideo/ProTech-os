@@ -12,7 +12,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Camera, ExternalLink, Package as PackageIcon, Printer, Search, Share2, Undo2 } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -22,6 +21,7 @@ import { cn } from '@/lib/utils';
 import { NotFoundPage } from '../main';
 import { Chip, day, errorText, nativeSelect, PurchasingTabs, useAct, useMeta, when } from './common';
 import { ReturnCard, type Ret } from './more';
+import { Pad, Section } from '../clean-kit';
 
 export const REASONS: Record<string, string> = { wrong_item: 'Wrong item', damaged: 'Damaged', not_needed: 'Not needed', defective: 'Defective', other: 'Other' };
 export const PREFERRED: Record<string, string> = {
@@ -51,17 +51,14 @@ export function RequestReturnBox() {
   const [picked, setPicked] = useState<Hit | 'free' | null>(null);
   const { data, isFetching } = useQuery<{ items: Hit[] }>({ queryKey: [`/api/purchasing/returns/search?q=${encodeURIComponent(q)}`], enabled: q.length >= 2 && !picked });
   return (
-    <Card className="mb-6 border-primary/40" data-testid="card-request-return">
-      <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2 text-base"><Undo2 className="size-4" /> Request a return</CardTitle>
-        <p className="text-sm text-muted-foreground">Type the item. GrokBot gets the return label from the vendor and it shows up here to print, usually in a few minutes.</p>
-      </CardHeader>
-      <CardContent className="space-y-3">
+    <Section className="mb-5" testId="card-request-return" title={<span className="flex items-center gap-1.5"><Undo2 className="size-3.5" /> Request a return</span>}>
+      <div className="space-y-2.5 px-4 py-3">
+        <p className="text-[13px] text-muted-foreground">Type the item. GrokBot gets the return label from the vendor and it shows up here to print, usually in a few minutes.</p>
         {!picked ? (
           <>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="pl-9 text-base" placeholder="Type the item name…" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" aria-label="Item to return" data-testid="input-return-search" />
+              <Input className="h-9 pl-9" placeholder="Type the item name…" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" aria-label="Item to return" data-testid="input-return-search" />
             </div>
             {q.length >= 2 && (
               <div className="space-y-2" data-testid="list-return-results">
@@ -70,7 +67,7 @@ export function RequestReturnBox() {
                 ) : data?.items.map((h) => (
                   <button
                     key={`${h.kind}-${h.id}`} type="button" disabled={!!h.openReturnId} onClick={() => setPicked(h)}
-                    className={cn('block w-full rounded-md border px-3 py-2.5 text-left text-sm transition-colors', h.openReturnId ? 'opacity-70' : 'hover:border-primary hover:bg-primary/5')}
+                    className={cn('block w-full rounded-lg bg-surface-sunk/50 px-3 py-2 text-left text-sm transition-colors', h.openReturnId ? 'opacity-70' : 'hover:bg-brand-soft')}
                     data-testid={`result-return-${h.kind}-${h.id}`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -90,8 +87,8 @@ export function RequestReturnBox() {
         ) : (
           <RequestForm hit={picked} initialName={query} onBack={() => setPicked(null)} />
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Section>
   );
 }
 
@@ -120,7 +117,7 @@ function RequestForm({ hit, initialName, onBack }: { hit: Hit | 'free'; initialN
   };
   return (
     <div className="space-y-3" data-testid="form-request-return">
-      <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+      <div className="rounded-lg bg-surface-sunk/60 px-3 py-2 text-sm">
         {free ? <span className="text-muted-foreground">Not in the list: type what it is and where it came from.</span> : (
           <>
             <div className="break-words font-medium" data-testid="text-return-picked">{hit.itemName}</div>
@@ -158,8 +155,8 @@ function RequestForm({ hit, initialName, onBack }: { hit: Hit | 'free'; initialN
         <Textarea id="rr-note" rows={2} className="text-base sm:text-sm" value={form.reasonNote} onChange={set('reasonNote')} placeholder="e.g. port 3 is dead, box unopened" data-testid="input-return-note" />
       </div>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 hover:bg-muted" data-testid="button-return-photo">
-          <Camera className="size-4" /> Add a photo
+        <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-secondary px-3 text-[13px] font-semibold text-secondary-foreground" data-testid="button-return-photo">
+          <Camera className="size-3.5" /> Add a photo
           <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => void addPhoto(e.target.files?.[0])} />
         </label>
         {photos.map((p) => <Chip key={p.id}>{p.filename}</Chip>)}
@@ -269,15 +266,16 @@ export function ReturnDetailPage({ id }: { id: string }) {
         title={`${r.quantity} × ${r.itemName}`}
         description={[r.vendor, r.orderNumber ? `order ${r.orderNumber}` : null, r.jobName].filter(Boolean).join(' · ') || undefined}
         actions={<Link href="/purchasing/returns" className="text-sm text-primary hover:underline">All returns</Link>}
+        className="mb-3"
       />
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-5 flex flex-wrap items-center gap-1.5">
         <Chip tone={r.status === 'failed' ? 'bad' : r.status === 'label_ready' || finished ? 'good' : r.status === 'requested' ? 'warn' : 'muted'} testId="text-return-status">{r.statusLabel}</Chip>
         {left != null && !finished && <Chip tone={left < 0 ? 'bad' : left <= 7 ? 'warn' : 'muted'} testId="text-return-window">{left < 0 ? `Window closed ${-left} days ago` : `Return window: ${left} ${left === 1 ? 'day' : 'days'} left (ends ${day(r.windowEndsOn)})`}</Chip>}
       </div>
 
       {r.status === 'requested' && (
-        <Card className="mb-4" data-testid="card-return-waiting">
-          <CardContent className="space-y-1 py-4 text-sm">
+        <Section className="mb-5" testId="card-return-waiting">
+          <Pad className="space-y-1">
             {r.handoff?.status === 'held' ? (
               <p className="font-medium text-amber-800 dark:text-amber-300" data-testid="text-return-held">Held: {r.handoff.held === 'GrokBot switch off' ? 'GrokBot switch off' : r.handoff.held}. Nothing was sent to GrokBot yet.</p>
             ) : claimed ? (
@@ -287,44 +285,43 @@ export function ReturnDetailPage({ id }: { id: string }) {
             )}
             {r.handoff?.status === 'held' && <p className="text-muted-foreground">It goes out once the “Return requested: tell GrokBot” switch is on (Admin → Automations) and sending is on. Remy can still pick it up with returns_ready.</p>}
             {r.handoff?.status === 'queued' && <p className="text-muted-foreground">GrokBot did not take the note yet; it is retried every 15 minutes.</p>}
-          </CardContent>
-        </Card>
+          </Pad>
+        </Section>
       )}
 
       {r.status === 'failed' && (
-        <Card className="mb-4 border-red-500/40" data-testid="card-return-failed">
-          <CardContent className="space-y-2 py-4 text-sm">
+        <Section className="mb-5" testId="card-return-failed" bodyClassName="border-l-2 border-danger">
+          <Pad className="space-y-2">
             <p className="font-medium">GrokBot could not get a label: <span data-testid="text-return-failure">{r.failureReason}</span></p>
             {canEdit && <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/purchasing/returns/${r.id}/resend`, {}), 'Sent to GrokBot again')} data-testid="button-resend-return">Send to GrokBot again</Button>}
-          </CardContent>
-        </Card>
+          </Pad>
+        </Section>
       )}
 
       {r.label && (
-        <Card className="mb-4" data-testid="card-return-label">
-          <CardHeader className="pb-2"><CardTitle className="text-base">Return label</CardTitle></CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              <Button size="lg" onClick={() => printLabel(r.label!)} data-testid="button-print-label"><Printer /> Print</Button>
-              <Button size="lg" variant="outline" onClick={() => (isPhone() ? void shareLabel(r.label!) : window.open(r.label!.url, '_blank', 'noopener'))} data-testid="button-share-label">
+        <Section className="mb-5" title="Return label" testId="card-return-label">
+          <Pad>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => printLabel(r.label!)} data-testid="button-print-label"><Printer /> Print</Button>
+              <Button variant="outline" onClick={() => (isPhone() ? void shareLabel(r.label!) : window.open(r.label!.url, '_blank', 'noopener'))} data-testid="button-share-label">
                 {typeof navigator !== 'undefined' && 'share' in navigator ? <Share2 /> : <ExternalLink />} Open / share
               </Button>
             </div>
-            {r.label.contentType.startsWith('image/') && <img src={r.label.url} alt="Return label" className="max-h-80 w-auto max-w-full rounded border bg-white" data-testid="img-return-label" />}
-            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {r.label.contentType.startsWith('image/') && <img src={r.label.url} alt="Return label" className="max-h-80 w-auto max-w-full rounded-lg bg-white ring-1 ring-line" data-testid="img-return-label" />}
+            <dl className="grid grid-cols-2 gap-3">
               <div><dt className="text-xs text-muted-foreground">RMA number</dt><dd className="font-mono text-base" data-testid="text-rma">{r.rmaNumber ?? '—'}</dd></div>
               <div><dt className="text-xs text-muted-foreground">How</dt><dd>{PREFERRED[r.method] ?? r.method}{r.carrier ? ` · ${r.carrier.toUpperCase()}` : ''}{r.trackingNumber ? ` ${r.trackingNumber}` : ''}</dd></div>
-              {r.instructions && <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Instructions</dt><dd className="whitespace-pre-wrap" data-testid="text-return-instructions">{r.instructions}</dd></div>}
+              {r.instructions && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Instructions</dt><dd className="whitespace-pre-wrap" data-testid="text-return-instructions">{r.instructions}</dd></div>}
               <div><dt className="text-xs text-muted-foreground">From GrokBot</dt><dd>{r.labelReportedByName ?? '—'} · {when(r.labelReportedAt)}</dd></div>
               <div><dt className="text-xs text-muted-foreground">File</dt><dd className="break-all">{r.label.filename}</dd></div>
             </dl>
-          </CardContent>
-        </Card>
+          </Pad>
+        </Section>
       )}
 
       {canEdit && ['label_ready', 'open', 'failed'].includes(r.status) && (
-        <div className="mb-4">
-          <Button size="lg" variant={r.status === 'label_ready' ? 'default' : 'outline'} className="w-full sm:w-auto" onClick={() => setShipping(true)} data-testid="button-mark-shipped"><PackageIcon /> Dropped off / shipped</Button>
+        <div className="mb-5">
+          <Button variant={r.status === 'label_ready' ? 'default' : 'outline'} className="w-full sm:w-auto" onClick={() => setShipping(true)} data-testid="button-mark-shipped"><PackageIcon /> Dropped off / shipped</Button>
         </div>
       )}
       {r.shippedAt && (
@@ -335,10 +332,9 @@ export function ReturnDetailPage({ id }: { id: string }) {
         </p>
       )}
 
-      <Card className="mb-4">
-        <CardHeader className="pb-2"><CardTitle className="text-base">The request</CardTitle></CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+      <Section className="mb-5" title="The request">
+        <Pad>
+          <dl className="grid grid-cols-2 gap-3 text-sm">
             <div><dt className="text-xs text-muted-foreground">Why</dt><dd data-testid="text-return-reason">{r.reason ?? '—'}</dd></div>
             <div><dt className="text-xs text-muted-foreground">How Ben wants it back</dt><dd>{r.preferredMethodLabel ?? '—'}</dd></div>
             <div><dt className="text-xs text-muted-foreground">Requested</dt><dd>{r.createdByName ?? '—'} · {when(r.requestedAt ?? r.createdAt)}</dd></div>
@@ -346,11 +342,11 @@ export function ReturnDetailPage({ id }: { id: string }) {
               {r.order ? <Link href={`/purchasing/orders/${r.order.id}`} className="text-primary hover:underline" data-testid="link-return-order">Order {r.order.number}{r.order.vendorOrderNumber ? ` (${r.order.vendorOrderNumber})` : ''}</Link> : r.orderNumber ?? '—'}
               {r.orderDate ? ` · ${day(r.orderDate)}` : ''}
             </dd></div>
-            {r.shipFrom && <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Ships from</dt><dd>{[r.shipFrom.name, r.shipFrom.line1, r.shipFrom.line2, `${r.shipFrom.city}, ${r.shipFrom.state} ${r.shipFrom.postalCode}`].filter(Boolean).join(', ')}</dd></div>}
-            {r.notes && <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Notes</dt><dd className="whitespace-pre-wrap">{r.notes}</dd></div>}
+            {r.shipFrom && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Ships from</dt><dd>{[r.shipFrom.name, r.shipFrom.line1, r.shipFrom.line2, `${r.shipFrom.city}, ${r.shipFrom.state} ${r.shipFrom.postalCode}`].filter(Boolean).join(', ')}</dd></div>}
+            {r.notes && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Notes</dt><dd className="whitespace-pre-wrap">{r.notes}</dd></div>}
           </dl>
-        </CardContent>
-      </Card>
+        </Pad>
+      </Section>
 
       <ReturnCard r={r} canEdit={canEdit} admin={!!meta?.seesAllCosts} />
       {shipping && <ShippedDialog id={r.id} carrier={r.carrier} tracking={r.trackingNumber} onClose={() => setShipping(false)} />}

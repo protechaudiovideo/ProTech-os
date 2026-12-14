@@ -3,7 +3,6 @@
 // says when Google Calendar is not connected, and Send Now says when a text was held because ProTech OS texting is off.
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,7 +52,7 @@ const statusConfig: Record<string, { label: string; variant: "default" | "second
 function StatusBadge({ status }: { status: string }) {
   const config = statusConfig[status] || statusConfig.pending;
   return (
-    <Badge variant={config.variant} className={config.className} data-testid={`badge-status-${status}`}>
+    <Badge variant={config.variant} className={`rounded-md px-1.5 py-0 text-[11px] font-medium leading-5 ${config.className ?? ""}`} data-testid={`badge-status-${status}`}>
       <config.icon className="w-3 h-3 mr-1" />
       {config.label}
     </Badge>
@@ -69,7 +68,7 @@ function EventTypeBadge({ type }: { type: string }) {
     unknown: "bg-muted text-muted-foreground",
   };
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${colors[type] || colors.unknown}`}>
+    <span className={`inline-flex items-center px-1.5 py-px rounded-md text-[11px] font-medium leading-4 ${colors[type] || colors.unknown}`}>
       {type.charAt(0).toUpperCase() + type.slice(1)}
     </span>
   );
@@ -77,23 +76,18 @@ function EventTypeBadge({ type }: { type: string }) {
 
 function StatCard({ title, value, icon: Icon, color, labelColor, active, onClick }: { title: string; value: number; icon: any; color: string; labelColor?: string; active?: boolean; onClick?: () => void }) {
   return (
-    <Card
-      className={`cursor-pointer transition-all ${active ? "ring-2 ring-primary" : "hover:bg-muted/50"}`}
+    <button
+      type="button"
+      className={`min-w-0 px-3 py-2 text-left transition-colors ${active ? "bg-brand-soft" : "hover:bg-surface-sunk/60"}`}
       onClick={onClick}
+      aria-pressed={active}
       data-testid={`stat-${title.toLowerCase().replace(/\s+/g, "-")}`}
     >
-      <CardContent className="px-3 py-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className={`p-1.5 rounded-md flex items-center justify-center ${color}`}>
-              <Icon className="w-3.5 h-3.5" />
-            </div>
-            <p className={`text-xs leading-tight truncate ${labelColor || "text-muted-foreground"}`}>{title}</p>
-          </div>
-          <p className="text-lg font-bold leading-tight">{value}</p>
-        </div>
-      </CardContent>
-    </Card>
+      <p className="text-[15px] font-semibold leading-5 tabular-nums">{value}</p>
+      <p className={`flex items-center gap-1 whitespace-nowrap text-[11px] leading-4 ${labelColor || "text-muted-foreground"}`}>
+        <Icon className={`size-3 shrink-0 bg-transparent ${color.replace(/bg-\S+/g, "")}`} />{title}
+      </p>
+    </button>
   );
 }
 
@@ -393,7 +387,7 @@ export default function Dashboard() {
     .sort((a, b) => new Date(a.eventStart).getTime() - new Date(b.eventStart).getTime());
 
   return (
-    <div className="p-4 md:p-6 space-y-4 md:space-y-6 max-w-7xl mx-auto">
+    <div className="p-4 md:p-6 space-y-4 max-w-7xl mx-auto">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-dashboard-title">Dashboard</h1>
@@ -427,7 +421,7 @@ export default function Dashboard() {
         </div>}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 md:gap-4">
+      <div className="grid grid-cols-4 divide-x divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
         <StatCard
           title="Upcoming"
           value={stats?.upcoming || 0}
@@ -493,17 +487,17 @@ export default function Dashboard() {
           placeholder="Search name or phone..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="pl-9"
+          className="h-9 pl-9"
           data-testid="input-search-events"
         />
       </div>
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-4 px-4 py-3 md:px-6 md:py-4">
-          <CardTitle className="text-base md:text-lg">Events</CardTitle>
-          <Badge variant="outline">{filteredEvents.length}</Badge>
-        </CardHeader>
-        <CardContent className="p-0">
+      <section className="min-w-0">
+        <div className="flex items-end justify-between gap-3 px-1 pb-1.5">
+          <h2 className="text-[13px] font-semibold text-ink-muted">Events</h2>
+          <span className="text-[13px] tabular-nums text-ink-muted">{filteredEvents.length}</span>
+        </div>
+        <div className="overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
           {eventsLoading ? (
             <div className="p-4 space-y-3">
               {[1, 2, 3].map((i) => (
@@ -520,11 +514,11 @@ export default function Dashboard() {
               <p className="text-xs text-muted-foreground mt-1">Add events manually or connect your Google Calendar</p>
             </div>
           ) : (
-            <div className="divide-y">
+            <div className="divide-y divide-line">
               {filteredEvents.map((event) => (
                 <div
                   key={event.id}
-                  className="p-3 md:p-4 hover-elevate space-y-2"
+                  className="px-4 py-2.5 hover-elevate space-y-1.5"
                   data-testid={`event-row-${event.id}`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -543,7 +537,7 @@ export default function Dashboard() {
                       <StatusBadge status={event.status} />
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" data-testid={`button-menu-${event.id}`}>
+                          <Button variant="ghost" size="icon" className="size-8" data-testid={`button-menu-${event.id}`}>
                             <MoreVertical className="w-4 h-4" />
                           </Button>
                         </DropdownMenuTrigger>
@@ -608,15 +602,15 @@ export default function Dashboard() {
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <EventTypeBadge type={event.eventType} />
-                      <div className="w-8" />
+                      <div className="w-9" />
                     </div>
                   </div>
                 </div>
               ))}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       <Dialog open={!!selectedEvent} onOpenChange={() => setSelectedEvent(null)}>
         <DialogContent className="max-w-lg max-h-[80dvh] overflow-y-auto">
