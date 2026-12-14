@@ -1,9 +1,9 @@
 import {
-  AudioLines, Boxes, Camera, Clock, ClipboardList, FileText, FolderKanban, FolderOpen, Inbox, Landmark, LifeBuoy, MessageSquare, Package, PenLine,
+  AudioLines, Boxes, Camera, Clock, ClipboardList, FileText, FolderKanban, FolderOpen, GraduationCap, Inbox, Landmark, LifeBuoy, MessageSquare, Package, PenLine,
   Server, ShoppingCart, Speaker, Ticket, Users, Square, type LucideProps,
 } from 'lucide-react';
 
-const ICONS = { AudioLines, Boxes, Camera, Clock, ClipboardList, FileText, FolderKanban, FolderOpen, Inbox, Landmark, LifeBuoy, MessageSquare, Package, PenLine, Server, ShoppingCart, Speaker, Ticket, Users };
+const ICONS = { AudioLines, Boxes, Camera, Clock, ClipboardList, FileText, FolderKanban, FolderOpen, GraduationCap, Inbox, Landmark, LifeBuoy, MessageSquare, Package, PenLine, Server, ShoppingCart, Speaker, Ticket, Users };
 
 export function ModuleIcon({ name, ...props }: { name: string } & LucideProps) {
   const Icon = ICONS[name as keyof typeof ICONS] ?? Square;
