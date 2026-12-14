@@ -71,6 +71,8 @@ const PhotosPage = lazy(() => import('@/pages/photos/PhotosPage').then((m) => ({
 const DriveApp = lazy(() => import('@/pages/drive/DriveApp'));
 // Parking tickets (docs/features/parking-tickets.md): photograph, read with Claude, Ben approves, Penny pays.
 const ParkingApp = lazy(() => import('@/pages/parking/ParkingApp'));
+// Onboarding (Launchpad, D-49; docs/features/onboarding.md): training paths, practical sign-offs, readiness.
+const OnboardingApp = lazy(() => import('@/pages/onboarding/OnboardingApp'));
 // The design-system showcase (D-45): every components/ds component in its states, for Ben and the module rebuilds.
 const DesignPage = lazy(() => import('@/pages/design').then((m) => ({ default: m.DesignPage })));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
@@ -199,6 +201,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.drive ?? 'none') !== 'none' && <Route path="/files/*?"><Suspense fallback={loadingProposals}><DriveApp /></Suspense></Route>}
         <Route path="/m/parkingtickets"><Redirect to="/parking-tickets" /></Route>
         {(user.access.parkingtickets ?? 'none') !== 'none' && <Route path="/parking-tickets/*?"><Suspense fallback={loadingProposals}><ParkingApp /></Suspense></Route>}
+        <Route path="/m/onboarding"><Redirect to="/onboarding" /></Route>
+        {(user.access.onboarding ?? 'none') !== 'none' && <Route path="/onboarding/*?"><Suspense fallback={loadingProposals}><OnboardingApp /></Suspense></Route>}
         <Route path="/m/purchasing"><Redirect to="/purchasing" /></Route>
         {(user.access.purchasing ?? 'none') !== 'none' && <Route path="/purchasing/*?"><Suspense fallback={loadingProposals}><PurchasingApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>
