@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
+import sharp from 'sharp';
 import { DEFAULT_ROLES, MODULES } from '../../shared/modules';
 import { PASSWORD } from './users';
 
@@ -459,6 +460,55 @@ test.describe('screenshots for Ben', () => {
         await shot('design-list');
         await ctx.close();
       }
+    }
+  });
+
+  test('D-51 phone navigation: the side panel, Projects bar and the photo viewer (nav2-*)', async ({ browser }, info) => {
+    test.skip(info.project.name !== 'desktop', 'one run makes the phone size');
+    test.setTimeout(240_000);
+    const photo = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: { r: 40, g: 96, b: 150 } } }).jpeg({ quality: 85 }).toBuffer();
+    for (const theme of ['light', 'dark'] as const) {
+      const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: theme });
+      await ctx.addInitScript((t) => localStorage.setItem('protech-theme', t), theme);
+      const page = await ctx.newPage();
+      await login(page, 'admin@e2e.test');
+      const shot = (what: string) => page.screenshot({ path: `docs/design-system/screens/nav2-${what}-${theme}.png` });
+      // Projects: a job with items, its bar (Projects, Reports, Product manuals, More) and the search + pencil accessory.
+      const made = await page.evaluate(async () => {
+        const post = (url: string, body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+        const p = await post('/api/projects/projects', { name: `Garcia residence ${Date.now().toString(36)}`, clientName: 'Maria Garcia' }) as { id: string };
+        for (const [itemName, location, system] of [['Sonos Amp', 'Living room', 'Audio & Video'], ['Ubiquiti switch', 'Rack', 'Network'], ['Ring doorbell', 'Front door', 'Security'], ['Samsung 75" TV', 'Living room', 'Audio & Video'], ['Access point', 'Hallway', 'Network']]) {
+          await post(`/api/projects/projects/${p.id}/items`, { itemName, location, system, qtyRequired: 1 });
+        }
+        return p;
+      });
+      await page.goto(`/jobs/projects/${made.id}`);
+      await expect(page.getByTestId('project-accessory')).toBeVisible();
+      await page.waitForLoadState('networkidle').catch(() => {});
+      await page.waitForTimeout(600);
+      await shot('projects');
+      // The side panel, swiped in from the right edge.
+      const cdp = await swipe(page, { x: 390, y: 420 }, { x: 150, y: 420 });
+      await cdp.detach();
+      await expect(page.getByTestId('apps-panel')).toHaveAttribute('data-state', 'open');
+      await page.waitForTimeout(500);
+      await shot('panel');
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('apps-panel')).toHaveCount(0);
+      // Photos: one photo on the Theater job, open in the viewer over the bar.
+      const job = await page.evaluate(async () => ((await (await fetch('/api/crm/projects?q=Theater&status=all')).json()).items as Array<{ id: string; name: string }>).find((x) => x.name === 'Theater')!);
+      await page.goto(`/projects/${job.id}?tab=photos`);
+      await expect(page.getByTestId('tab-content-photos')).toBeVisible();
+      if (!(await page.locator('[data-testid^="photo-tile-"]').count())) {
+        await page.getByTestId('tab-content-photos').getByTestId('input-photo-camera').setInputFiles({ name: 'IMG_0100.jpg', mimeType: 'image/jpeg', buffer: photo });
+        await expect(page.locator('[data-testid^="photo-tile-"]').first()).toBeVisible({ timeout: 30_000 });
+      }
+      await page.locator('[data-testid^="photo-tile-"]').first().click();
+      await expect(page.getByTestId('photo-viewer')).toBeVisible();
+      await page.waitForLoadState('networkidle').catch(() => {});
+      await page.waitForTimeout(500);
+      await shot('photo-viewer');
+      await ctx.close();
     }
   });
 });

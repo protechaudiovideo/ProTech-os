@@ -261,11 +261,11 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4" data-testid="apps-panel-list">
-          <AppDirectory variant="panel" />
+          <AppDirectory variant="panel" onPick={() => onOpenChange(false)} />
         </div>
         {/* The account row, always at the bottom within thumb reach. */}
         <div className="flex shrink-0 items-center gap-1 border-t border-line bg-surface px-2 pt-2" style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
-          <Link href="/account" className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand" data-testid="panel-account">
+          <Link href="/account" onClick={() => onOpenChange(false)} className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand" data-testid="panel-account">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-semibold text-on-brand" aria-hidden>{initials}</span>
             <span className="grid min-w-0 flex-1 leading-tight">
               <span className="truncate text-[15px] font-semibold" data-testid="panel-user-name">{user.name}</span>

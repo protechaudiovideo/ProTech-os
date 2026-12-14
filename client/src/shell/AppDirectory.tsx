@@ -37,7 +37,8 @@ export function useSignOut() {
   };
 }
 
-export function AppDirectory({ variant, className }: { variant: AppDirectoryVariant; className?: string }) {
+/** `onPick`: a row was tapped (the panel closes, also when the row is the page you are on). */
+export function AppDirectory({ variant, className, onPick }: { variant: AppDirectoryVariant; className?: string; onPick?: () => void }) {
   const { user } = useAuth();
   const [location] = useLocation();
   const signOut = useSignOut();
@@ -76,6 +77,7 @@ export function AppDirectory({ variant, className }: { variant: AppDirectoryVari
               title={item.label}
               meta={item.description ?? descriptions.get(item.key)}
               selected={selected(item)}
+              onClick={onPick}
               end={item.count === 'inbox' && (inbox?.open ?? 0) > 0 ? <StatusBadge tone="warn" testId={`${prefix}-inbox-count`}>{inbox!.open} open</StatusBadge> : undefined}
               testId={id(item.testId)}
             />
@@ -83,10 +85,10 @@ export function AppDirectory({ variant, className }: { variant: AppDirectoryVari
         </ListGroup>
       ))}
       <ListGroup title="You" testId={`${prefix}-group-you`}>
-        <ListRow href="/notifications" lead={lead(Bell, 'neutral')} className={row} title="Notifications" meta="What ProTech OS told you, and how it reaches you" selected={panel && location === '/notifications'} testId={id('nav-notifications')} />
+        <ListRow href="/notifications" lead={lead(Bell, 'neutral')} className={row} title="Notifications" meta="What ProTech OS told you, and how it reaches you" selected={panel && location === '/notifications'} onClick={onPick} testId={id('nav-notifications')} />
         {/* The panel has its own account row at the bottom (AppsPanel), always in reach. */}
         {!panel && <ListRow href="/account" lead={lead(UserCog, 'neutral')} className={row} title="Account" meta={user.email} testId={id('nav-account')} />}
-        <ListRow href={DESIGN_SYSTEM_ITEM.href} lead={lead(iconOf(DESIGN_SYSTEM_ITEM), 'neutral')} className={row} title="Design system" meta={DESIGN_SYSTEM_ITEM.description} selected={selected(DESIGN_SYSTEM_ITEM)} testId={id(DESIGN_SYSTEM_ITEM.testId)} />
+        <ListRow href={DESIGN_SYSTEM_ITEM.href} lead={lead(iconOf(DESIGN_SYSTEM_ITEM), 'neutral')} className={row} title="Design system" meta={DESIGN_SYSTEM_ITEM.description} selected={selected(DESIGN_SYSTEM_ITEM)} onClick={onPick} testId={id(DESIGN_SYSTEM_ITEM.testId)} />
         {!panel && <ListRow onClick={signOut} lead={lead(LogOut, 'danger')} className={row} title="Sign out" chevron={false} testId={id('nav-sign-out')} />}
       </ListGroup>
     </div>

@@ -1,6 +1,6 @@
 // The design system's foundation (D-45, docs/features/design-system.md UI-040..UI-049): the theme in client/src/index.css
 // carries tokens.json's values in both themes, the pairs the spec relies on pass contrast, and the phone tabs and the
-// More list follow each built-in role's permissions. Pure checks: no database or server.
+// Apps list follow each built-in role's permissions. Pure checks: no database or server.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROLES, MODULES, type AccessLevel } from '@shared/modules';
@@ -96,10 +96,10 @@ const modulesFor = (u: Me): ModuleWithLevel[] => MODULES.filter((m) => u.access[
 describe('phone tabs by role (component-BottomTabBar.md)', () => {
   const keys = (role: string) => phoneTabs(me(role)).map((t) => t.key);
   it('admins get Inbox as the third tab; the field roles get Packages', () => {
-    expect(keys('admin')).toEqual(['today', 'jobs', 'inbox', 'clock', 'more']);
-    expect(keys('technician')).toEqual(['today', 'jobs', 'packages', 'clock', 'more']);
-    expect(keys('project_manager')).toEqual(['today', 'jobs', 'packages', 'clock', 'more']);
-    expect(keys('virtual_assistant')).toEqual(['today', 'jobs', 'packages', 'clock', 'more']);
+    expect(keys('admin')).toEqual(['today', 'jobs', 'inbox', 'clock', 'apps']);
+    expect(keys('technician')).toEqual(['today', 'jobs', 'packages', 'clock', 'apps']);
+    expect(keys('project_manager')).toEqual(['today', 'jobs', 'packages', 'clock', 'apps']);
+    expect(keys('virtual_assistant')).toEqual(['today', 'jobs', 'packages', 'clock', 'apps']);
   });
 
   it('a module the person cannot open has no tab', () => {
@@ -107,24 +107,24 @@ describe('phone tabs by role (component-BottomTabBar.md)', () => {
     u.access.timeclock = 'none';
     u.access.protrack = 'none';
     u.access.projects = 'none';
-    expect(phoneTabs(u).map((t) => [t.key, t.href])).toEqual([['today', '/'], ['jobs', '/projects'], ['more', '/more']]);
+    expect(phoneTabs(u).map((t) => [t.key, t.href])).toEqual([['today', '/'], ['jobs', '/projects'], ['apps', '/more']]);
     u.access.crm = 'none';
-    expect(phoneTabs(u).map((t) => t.key)).toEqual(['today', 'more']);
+    expect(phoneTabs(u).map((t) => t.key)).toEqual(['today', 'apps']);
   });
 
-  it('the current tab follows the page; pages without a tab of their own are under More', () => {
+  it('the current tab follows the page; pages without a tab of their own are under Apps', () => {
     const tabs = phoneTabs(me('technician'));
     expect(currentTab(tabs, '/')).toBe('today');
     expect(currentTab(tabs, '/jobs/abc')).toBe('jobs');
     expect(currentTab(tabs, '/projects/abc')).toBe('jobs');
     expect(currentTab(tabs, '/protrack/returns')).toBe('packages');
     expect(currentTab(tabs, '/timeclock/timesheets')).toBe('clock');
-    expect(currentTab(tabs, '/customers')).toBe('more');
-    expect(currentTab(tabs, '/more')).toBe('more');
+    expect(currentTab(tabs, '/customers')).toBe('apps');
+    expect(currentTab(tabs, '/more')).toBe('apps');
   });
 });
 
-describe('the More list (and the sidebar) follow the same model', () => {
+describe('the Apps list (and the sidebar) follow the same model', () => {
   it('lists every module the role can open, grouped like the sidebar, with Admin only for admins', () => {
     for (const role of ['admin', 'technician', 'virtual_assistant']) {
       const u = me(role);
