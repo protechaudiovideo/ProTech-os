@@ -375,8 +375,9 @@ function Stage({ photos, index, current, showOriginal, onGo, onClose, onTap, onS
       <div ref={shade} className="absolute inset-0 bg-black" />
       <div ref={track} className="absolute inset-0 will-change-transform">
         {slides.map((i) => {
-          const ph = i === index ? current : photos[i]!;
           const isCurrent = i === index;
+          // `current` (edits made in the viewer) catches up with a new index one render later: never key two slides alike.
+          const ph = isCurrent && current.id === photos[i]!.id ? current : photos[i]!;
           const annotated = !!ph.urls.annotated && !(isCurrent && showOriginal);
           // Zoomed in: the full-size copy (the marked-up render is already full size).
           const src = annotated ? ph.urls.annotated! : isCurrent && zoomed ? ph.urls.original : ph.urls.display;
