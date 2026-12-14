@@ -49,6 +49,23 @@ function ItemRow({ item, cardId }: { item: TodayCardItem; cardId: string }) {
 /** One card from the server, drawn as a grouped section: a small header (title, count, link), then plain rows. */
 function TodayCardView({ card }: { card: TodayCard }) {
   const tone = card.tone ?? 'default';
+  // A card that is only a status and one action (the clock card: "Not clocked in" · Clock in) is one clean row: the
+  // title and its line on the left, a small button on the right, with no box inside the section (D-51).
+  if (!card.items.length && !card.empty && card.action && !card.href && card.count == null) {
+    return (
+      <section className={cn('flex min-w-0 flex-col', card.wide && 'md:col-span-2')} data-testid={`card-today-${card.id}`}>
+        <div data-glass-off="" className="flex min-h-14 items-center gap-3 rounded-xl border border-line bg-surface px-4 py-2.5">
+          <div className="min-w-0 flex-1">
+            <h2 className={cn('break-words text-[15px] font-semibold leading-[22px]', tone === 'default' ? 'text-ink' : toneText[tone])}>{card.title}</h2>
+            {card.summary && <p className="break-words text-small text-ink-muted" data-testid={`text-today-summary-${card.id}`}>{card.summary}</p>}
+          </div>
+          <Button asChild size="sm" className="shrink-0" data-testid={`button-today-action-${card.id}`}>
+            <SmartLink href={card.action.href}>{card.action.label}</SmartLink>
+          </Button>
+        </div>
+      </section>
+    );
+  }
   return (
     <section className={cn('flex min-w-0 flex-col', card.wide && 'md:col-span-2')} data-testid={`card-today-${card.id}`}>
       <div className="flex min-h-8 items-center justify-between gap-3 px-1 pb-1">

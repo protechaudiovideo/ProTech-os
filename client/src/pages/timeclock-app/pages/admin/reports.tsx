@@ -1244,32 +1244,34 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
               <div className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
                 {workerLabel(editEntry.user || users.find(u => u.id === editEntry.userId))}
               </div>
-              <div className="grid min-w-0 grid-cols-[repeat(2,minmax(0,1fr))] gap-2 sm:gap-3">
-              <div className="min-w-0 space-y-2">
-                <Label htmlFor="edit-clock-in-date">Clock In</Label>
-                <div className="grid min-w-0 gap-2">
-                  <Input id="edit-clock-in-date" type="date" aria-label="Clock In date"
-                    value={editClockInDate} onChange={(e) => setEditClockInDate(e.target.value)}
-                    className="w-full min-w-0 text-base md:text-sm" data-testid="input-edit-clock-in-date" />
-                  <Input type="time" aria-label="Clock In time"
-                    value={editClockInTime} onChange={(e) => setEditClockInTime(e.target.value)}
-                    className="w-full min-w-0 text-base md:text-sm" data-testid="input-edit-clock-in-time" />
+              {/* D-51: Clock In and Clock Out are two rows, each a date and a time side by side, so the native date and
+                  time fields fit a 393px phone (two columns of two pickers ran off the right edge on iPhone). */}
+              <div className="tc-datetime-fields min-w-0 space-y-3">
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor="edit-clock-in-date">Clock In</Label>
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2">
+                    <Input id="edit-clock-in-date" type="date" aria-label="Clock In date"
+                      value={editClockInDate} onChange={(e) => setEditClockInDate(e.target.value)}
+                      className="w-full min-w-0 text-base md:text-sm" data-testid="input-edit-clock-in-date" />
+                    <Input type="time" aria-label="Clock In time"
+                      value={editClockInTime} onChange={(e) => setEditClockInTime(e.target.value)}
+                      className="w-full min-w-0 text-base md:text-sm" data-testid="input-edit-clock-in-time" />
+                  </div>
                 </div>
-              </div>
-              <div className="min-w-0 space-y-2">
-                <Label htmlFor="edit-clock-out-date" title="Clock out is optional">Clock Out <span className="sr-only">(optional)</span></Label>
-                <div className="grid min-w-0 gap-2">
-                  <Input id="edit-clock-out-date" type="date" aria-label="Clock Out date"
-                    value={editClockOutDate} onChange={(e) => {
-                      setEditClockOutDate(e.target.value);
-                      if (!e.target.value) setEditClockOutTime("");
-                    }}
-                    className="w-full min-w-0 text-base md:text-sm" data-testid="input-edit-clock-out-date" />
-                  <Input type="time" aria-label="Clock Out time"
-                    value={editClockOutTime} onChange={(e) => setEditClockOutTime(e.target.value)}
-                    className="w-full min-w-0 text-base md:text-sm" data-testid="input-edit-clock-out-time" />
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor="edit-clock-out-date" title="Clock out is optional">Clock Out <span className="font-normal text-ink-muted">(optional)</span></Label>
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2">
+                    <Input id="edit-clock-out-date" type="date" aria-label="Clock Out date"
+                      value={editClockOutDate} onChange={(e) => {
+                        setEditClockOutDate(e.target.value);
+                        if (!e.target.value) setEditClockOutTime("");
+                      }}
+                      className="w-full min-w-0 text-base md:text-sm" data-testid="input-edit-clock-out-date" />
+                    <Input type="time" aria-label="Clock Out time"
+                      value={editClockOutTime} onChange={(e) => setEditClockOutTime(e.target.value)}
+                      className="w-full min-w-0 text-base md:text-sm" data-testid="input-edit-clock-out-time" />
+                  </div>
                 </div>
-              </div>
               </div>
               <div className="min-w-0 space-y-2">
                 <Label htmlFor="edit-location-type">Location Type</Label>

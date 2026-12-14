@@ -30,12 +30,13 @@ interface ProjectSelectorProps {
 
 function ProjectDetails({ project }: { project: Project }) {
   return (
-    <div className="min-w-0">
-      <div className="truncate text-[14px] font-medium leading-5 text-ink">{project.clientName || project.name}</div>
+    // D-51: names and addresses wrap (up to two lines) instead of ending in "…", so the job can be told apart.
+    <div className="min-w-0 whitespace-normal">
+      <div className="line-clamp-2 break-words text-[14px] font-medium leading-5 text-ink [overflow-wrap:anywhere]">{project.clientName || project.name}</div>
       {project.address && (
-        <div className="flex items-center gap-1 text-[12px] leading-4 text-ink-muted">
-          <MapPin className="h-3 w-3 shrink-0" />
-          <span className="truncate">{project.address}</span>
+        <div className="flex items-start gap-1 text-[12px] leading-4 text-ink-muted">
+          <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
+          <span className="line-clamp-2 min-w-0 break-words [overflow-wrap:anywhere]">{project.address}</span>
         </div>
       )}
     </div>
@@ -197,7 +198,7 @@ export function ProjectSelector({
     <div className={cn("space-y-2", className)}>
       {selected && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-soft px-3 py-2" data-testid={`${testIdPrefix}-selected`}>
-          <ProjectDetails project={selected} />
+          <div className="min-w-0 flex-1 basis-48"><ProjectDetails project={selected} /></div>
           {collapseOnSelect ? (
             <Button
               type="button"

@@ -58,7 +58,7 @@ export function PtoDialog({ userId, canRequestLeave = false, open, onOpenChange 
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   return (
     <Dialog open={open} onOpenChange={next => { if (!requestLeave.isPending) onOpenChange(next); }}>
-      <DialogContent className="min-w-0 grid-cols-[minmax(0,1fr)] max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
+      <DialogContent className="tc-datetime-fields min-w-0 grid-cols-[minmax(0,1fr)] max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle>PTO / Sick</DialogTitle>
           <DialogDescription>Leave requires admin approval and is paid only once approved. Pending requests reserve the selected leave balance. This does not start or change a shift.</DialogDescription>
