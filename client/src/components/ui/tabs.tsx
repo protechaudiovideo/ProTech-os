@@ -1,37 +1,86 @@
 import * as React from 'react';
 import * as TabsPrimitive from '@radix-ui/react-tabs';
 import { cn } from '@/lib/utils';
+import { GlassLens } from '@/components/liquid-glass/glass-lens';
+import { useGlassHost } from '@/components/ui/glass';
 
-const Tabs = TabsPrimitive.Root;
+// Liquid Glass (D-46): the tab strip is the kit's travelling lens on our Radix Tabs. The selected tab carries a flat
+// highlight (`data-glass-highlight`); when the selection changes the lens leaves it, swells into clear glass that
+// bends the tabs it passes, and settles on the new one. Radix keeps the behaviour (roles, arrow keys, focus,
+// controlled and uncontrolled values). Without WebGL2 or with reduced motion the highlight simply moves.
+
+/** The selected value, for the triggers to draw the highlight in the selected one. */
+const TabsValueContext = React.createContext<string | undefined>(undefined);
+
+const Tabs = React.forwardRef<
+  React.ElementRef<typeof TabsPrimitive.Root>,
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Root>
+>(({ value, defaultValue, onValueChange, ...props }, ref) => {
+  const [inner, setInner] = React.useState(defaultValue);
+  const current = value ?? inner;
+  return (
+    <TabsValueContext.Provider value={current}>
+      <TabsPrimitive.Root
+        ref={ref}
+        value={value}
+        defaultValue={defaultValue}
+        onValueChange={(next) => {
+          if (value === undefined) setInner(next);
+          onValueChange?.(next);
+        }}
+        {...props}
+      />
+    </TabsValueContext.Provider>
+  );
+});
+Tabs.displayName = TabsPrimitive.Root.displayName;
 
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
->(({ className, ...props }, ref) => (
-  <TabsPrimitive.List
-    ref={ref}
-    className={cn(
-      'inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground',
-      className,
-    )}
-    {...props}
-  />
-));
+>(({ className, children, ...props }, ref) => {
+  const { on, ref: setRef } = useGlassHost<HTMLDivElement>(true, ref);
+  const value = React.useContext(TabsValueContext);
+  return (
+    <TabsPrimitive.List
+      ref={setRef}
+      data-glass-host={on ? '' : undefined}
+      className={cn(
+        'relative isolate inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground',
+        className,
+      )}
+      {...props}
+    >
+      {on && <GlassLens value={value ?? null} />}
+      {children}
+    </TabsPrimitive.List>
+  );
+});
 TabsList.displayName = TabsPrimitive.List.displayName;
 
 const TabsTrigger = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
->(({ className, ...props }, ref) => (
-  <TabsPrimitive.Trigger
-    ref={ref}
-    className={cn(
-      'inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow',
-      className,
-    )}
-    {...props}
-  />
-));
+>(({ className, children, value, ...props }, ref) => {
+  const selected = React.useContext(TabsValueContext) === value;
+  return (
+    <TabsPrimitive.Trigger
+      ref={ref}
+      value={value}
+      className={cn(
+        'relative inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-foreground [[data-glass-moving]_&]:transition-none',
+        className,
+      )}
+      {...props}
+    >
+      {/* The flat highlight of the selected tab: the lens's colour and corners, hidden while the lens travels. */}
+      {selected && (
+        <span aria-hidden data-glass-highlight="" className="absolute inset-0 rounded-[inherit] bg-background shadow [[data-glass-moving]_&]:opacity-0" />
+      )}
+      <span className="relative z-20 inline-flex items-center justify-center gap-[inherit]">{children}</span>
+    </TabsPrimitive.Trigger>
+  );
+});
 TabsTrigger.displayName = TabsPrimitive.Trigger.displayName;
 
 const TabsContent = React.forwardRef<

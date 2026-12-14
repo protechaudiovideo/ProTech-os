@@ -525,11 +525,24 @@ html { background: hsl(var(--background)); }
    height with the home-bar strip, content gets room under its last line, and floating module bars and the + button
    sit above the bar. A page's + button (useFab) sets html[data-fab] so the content also clears the button. */
 @media (max-width: 767px) {
-  :root[data-tab-bar] { --shell-bottom-bar: calc(56px + env(safe-area-inset-bottom)); --shell-bottom-safe: 0px; }
+  /* D-46: the bar is a 60px glass pill floating --tab-bar-gap above the bottom edge (8px, or above the iPhone home
+     bar), so the strip it takes is the pill and the gap. */
+  :root[data-tab-bar] { --tab-bar-gap: max(8px, calc(env(safe-area-inset-bottom) - 12px)); --shell-bottom-bar: calc(60px + var(--tab-bar-gap)); --shell-bottom-safe: 0px; }
   :root[data-tab-bar][data-fab] { --shell-fab-space: 72px; }
   :root[data-tab-bar] [data-shell-main] { padding-bottom: calc(1.5rem + var(--shell-bottom-bar) + var(--shell-fab-space, 0px)); }
   /* A module's own floating bar (marked data-floating-bar) sits above the tab bar; the + button goes above it. */
   :root:has([data-floating-bar]) { --shell-fab-lift: 64px; }
+}
+
+/* Liquid Glass (D-46, docs/design-system/README.md "Glass", components/ui/glass.tsx).
+   A glass button is at least the `tap` size (44px) on touch screens: the glass is the target, and the rule above
+   (UI-030) would otherwise hold it at 40px. Opt out as before with data-tap="inline". */
+@media (pointer: coarse) {
+  [data-glass-button]:not([data-tap="inline"]) { min-height: 44px; }
+}
+/* Inputs stay solid on a glass surface (a field in a dialog or a sheet): the glass is around them, not in them. */
+[data-glass-surface] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), textarea, [role="combobox"]:is(button)) {
+  background-color: hsl(var(--surface));
 }
 
 @media (prefers-reduced-motion: reduce) {

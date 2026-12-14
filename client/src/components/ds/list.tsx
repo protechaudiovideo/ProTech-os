@@ -28,7 +28,8 @@ export function ListGroup({ title, action, children, className, testId }: ListGr
           {action}
         </div>
       )}
-      <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+      {/* Content stays solid (D-46): nothing in a list of rows is drawn as glass, so a long list carries no glass layers. */}
+      <ul data-glass-off="" className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
         {children}
       </ul>
     </section>

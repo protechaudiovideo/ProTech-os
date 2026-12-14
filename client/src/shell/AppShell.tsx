@@ -26,6 +26,8 @@ import { BottomTabBar } from './PhoneNav';
 import { FabOutlet, FabProvider } from '@/components/ds/fab';
 import { BrandLogo } from '@/components/brand-logo';
 import { cn } from '@/lib/utils';
+import { GlassLayer, GlassSurfaceLayer, SURFACE_STYLE, surfaceHostProps, useGlassHost } from '@/components/ui/glass';
+import type { GlassOptics } from '@/components/liquid-glass/glass-layer';
 
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -114,10 +116,17 @@ function InboxNav({ active }: { active: boolean }) {
   );
 }
 
+/** The header search field's glass (D-46): clear, lightly tinted in the surface colour, bending only the header. */
+const SEARCH_OPTICS: GlassOptics = { borderColor: '#000000', borderAlpha: 0.1, borderWidth: 0.5, dark: { tint: 0.6, borderColor: '#ffffff', borderAlpha: 0.18 } };
+
 interface SearchGroup { type: string; label: string; items: Array<{ id: string; title: string; subtitle: string | null; url: string }> }
 
-/** Federated search (TOD-040..TOD-043): grouped results from every module the person may open; arrows + Enter. */
+/** Federated search (TOD-040..TOD-043): grouped results from every module the person may open; arrows + Enter.
+ *  Liquid Glass (D-46): the field sits in a pill of clear glass in the header, and the results open on the frosted
+ *  glass surface. The input itself stays a plain input. */
 function GlobalSearch() {
+  const pill = useGlassHost<HTMLDivElement>(true);
+  const results = useGlassHost<HTMLDivElement>(true);
   const { isMobile } = useSidebar();
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -173,7 +182,14 @@ function GlobalSearch() {
   let index = -1;
   return (
     <div ref={box} className="relative w-full max-w-md">
-      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <div
+        ref={pill.ref}
+        data-glass-host={pill.on ? '' : undefined}
+        className={cn('relative', pill.on && 'rounded-full border border-input bg-background/70')}
+        style={pill.on ? SURFACE_STYLE : undefined}
+      >
+      {pill.on && <GlassLayer material="clear" tint={0.55} swell={false} pull={false} backdrop="[data-shell-header]" optics={SEARCH_OPTICS} />}
+      <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         type="search"
         value={q}
@@ -181,7 +197,7 @@ function GlobalSearch() {
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
         placeholder={isMobile ? 'Search…' : 'Search customers, jobs, packages, stock…'}
-        className="h-9 pl-8"
+        className={cn('h-9 pl-8', pill.on && 'rounded-full border-transparent bg-transparent shadow-none')}
         aria-label="Search"
         role="combobox"
         aria-expanded={open && q.trim().length >= 2}
@@ -189,8 +205,18 @@ function GlobalSearch() {
         aria-activedescendant={flat[active] ? `search-hit-${flat[active].type}-${flat[active].id}` : undefined}
         data-testid="input-search"
       />
+      </div>
       {open && q.trim().length >= 2 && (
-        <div id="global-search-results" role="listbox" className="absolute left-0 right-0 top-11 z-30 max-h-[70dvh] overflow-y-auto rounded-md border bg-popover text-popover-foreground shadow-md" data-testid="search-results">
+        <div
+          ref={results.ref}
+          id="global-search-results"
+          role="listbox"
+          className={cn('absolute left-0 right-0 top-11 z-30 max-h-[70dvh] overflow-y-auto rounded-md border bg-popover text-popover-foreground shadow-md', results.on && 'flex flex-col overflow-visible rounded-xl')}
+          data-testid="search-results"
+          {...surfaceHostProps(results.on)}
+        >
+          {results.on && <GlassSurfaceLayer />}
+          <div className={results.on ? 'min-h-0 overflow-y-auto overscroll-contain rounded-[inherit]' : 'contents'}>
           {groups.length === 0 ? (
             <p className="px-3 py-2 text-sm text-muted-foreground">{isFetching || debounced !== q.trim() ? 'Searching…' : 'No matches.'}</p>
           ) : (
@@ -219,6 +245,7 @@ function GlobalSearch() {
               </div>
             ))
           )}
+          </div>
         </div>
       )}
     </div>
