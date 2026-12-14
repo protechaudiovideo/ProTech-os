@@ -20,7 +20,7 @@ export function StatusSelector({ currentStatus, onStatusChange, disabled, classN
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild disabled={disabled}>
         <button
-          className={`inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
+          className={`-my-1 inline-flex h-8 items-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
           data-testid="select-status"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
@@ -28,7 +28,7 @@ export function StatusSelector({ currentStatus, onStatusChange, disabled, classN
           onPointerDown={(e) => e.stopPropagation()}
         >
           <StatusBadge status={currentStatus} size="sm" className={badgeClassName} />
-          <svg className="h-3.5 w-3.5 opacity-50 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="h-3 w-3 opacity-50 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
           </svg>
         </button>
