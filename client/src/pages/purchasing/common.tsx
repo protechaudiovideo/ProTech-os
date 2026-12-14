@@ -7,7 +7,7 @@ import { ModuleTabs } from '@/components/page-chrome';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError } from '@/lib/api';
-import { cn } from '@/lib/utils';
+import { Tag, TAG } from '../clean-kit';
 
 export interface Meta {
   vendors: string[];
@@ -102,32 +102,17 @@ export function PurchasingTabs() {
   );
 }
 
-const STATUS_TONE: Record<string, string> = {
-  prepared: 'bg-muted text-foreground',
-  needs_approval: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
-  approved: 'bg-sky-500/15 text-sky-800 dark:text-sky-300',
-  claimed: 'bg-violet-500/15 text-violet-800 dark:text-violet-300',
-  placed: 'bg-indigo-500/15 text-indigo-800 dark:text-indigo-300',
-  shipped: 'bg-teal-500/15 text-teal-800 dark:text-teal-300',
-  partial: 'bg-teal-500/15 text-teal-800 dark:text-teal-300',
-  received: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
-  failed: 'bg-red-500/15 text-red-800 dark:text-red-300',
-  declined: 'bg-red-500/10 text-red-800 dark:text-red-300',
-  cancelled: 'bg-muted text-muted-foreground',
+const STATUS_TONE: Record<string, keyof typeof TAG> = {
+  prepared: 'muted', needs_approval: 'warn', approved: 'info', claimed: 'violet', placed: 'indigo', shipped: 'teal', partial: 'teal',
+  received: 'good', failed: 'bad', declined: 'bad', cancelled: 'muted',
 };
 
 export function StatusPill({ status, label }: { status: string; label: string }) {
-  return <span className={cn('inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium', STATUS_TONE[status] ?? 'bg-muted')} data-testid={`status-${status}`}>{label}</span>;
+  return <Tag tone={STATUS_TONE[status] ?? 'muted'} testId={`status-${status}`}>{label}</Tag>;
 }
 
 export function Chip({ tone = 'muted', children, testId }: { tone?: 'muted' | 'warn' | 'bad' | 'good'; children: ReactNode; testId?: string }) {
-  const cls = {
-    muted: 'bg-muted text-muted-foreground',
-    warn: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
-    bad: 'bg-red-500/15 text-red-800 dark:text-red-300',
-    good: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
-  }[tone];
-  return <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium', cls)} data-testid={testId}>{children}</span>;
+  return <Tag tone={tone} testId={testId}>{children}</Tag>;
 }
 
 export const SOURCE_LABELS: Record<string, string> = {
@@ -136,4 +121,4 @@ export const SOURCE_LABELS: Record<string, string> = {
 
 export const TIMING_TONE: Record<string, 'muted' | 'warn' | 'bad' | 'good'> = { late: 'bad', courier: 'warn', due: 'warn', due_soon: 'warn', later: 'muted', no_date: 'muted' };
 
-export const nativeSelect = 'h-9 rounded-md border border-input bg-background px-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+export const nativeSelect = 'h-9 rounded-lg border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';

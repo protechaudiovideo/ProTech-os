@@ -1,0 +1,110 @@
+// Layout REST, mounted at /api/layout (D-49; docs/features/layout.md). Access is checked on the server for every
+// route: view = open plans read-only and export; edit = create, draw, upload; manage = delete plans. Nothing here
+// sends anything outside ProTech OS.
+//   GET    /home?q=                         plans grouped by job
+//   GET    /jobs?q=                         job picker (Rack Builder's job search)
+//   GET    /jobs/:coreProjectId             a job and its plans;  POST /jobs/:coreProjectId/plans {name?}  new plan
+//   GET    /plans/:id                       the plan: document, version, PDFs, job
+//   PUT    /plans/:id {expectedVersion, doc}  save; 409 {code: 'stale', current} when someone saved since
+//   PATCH  /plans/:id {name}                rename;  DELETE /plans/:id  (manage)
+//   POST   /plans/:id/files {name, size, contentType, pageCount}  how to send a PDF (through the server, or to Blob)
+//   PUT    /plans/:id/files/:fileId/content  small PDFs;  POST /plans/:id/files/:fileId/complete  big PDFs
+//   DELETE /plans/:id/files/:fileId         give up an upload or remove an unused PDF
+//   GET    /plans/:id/files/:fileId/content the PDF
+import { Router, raw, type NextFunction, type Request, type Response } from 'express';
+import { z } from 'zod';
+import { LAYOUT_SERVER_UPLOAD_BYTES } from '@shared/layout/types';
+import type { Db } from '../db';
+import { notFound, parseBody, uuidParam } from '../lib/http';
+import { currentPrincipal, requireModule } from '../access/middleware';
+import { audit } from '../core/audit';
+import { getStorage } from '../platform/files';
+import { searchJobs } from '../rackbuilder/lib/job-link';
+import {
+  completeUpload, createPlan, deleteFile, deletePlan, home, openPlan, planUpload, plansForJob, receiveUpload, renamePlan, savePlan, sendFile,
+  StaleSaveError,
+} from './service';
+
+const MODULE = 'layout';
+/** Local and test storage have no request limit; on Vercel the server takes at most 4 MB (bigger PDFs go to Blob). */
+const LOCAL_UPLOAD_LIMIT = 256 * 1024 * 1024;
+const smallBody = raw({ type: () => true, limit: LAYOUT_SERVER_UPLOAD_BYTES + 1 });
+const localBody = raw({ type: () => true, limit: LOCAL_UPLOAD_LIMIT });
+
+const view = requireModule(MODULE, 'view');
+const edit = requireModule(MODULE, 'edit');
+const manage = requireModule(MODULE, 'manage');
+const param = (req: Request, name: string) => {
+  const v = uuidParam.safeParse(req.params[name]);
+  if (!v.success) throw notFound();
+  return v.data;
+};
+const query = (v: unknown) => (typeof v === 'string' && v.length <= 100 ? v : undefined);
+
+export function layoutRoutes(db: Db) {
+  const r = Router();
+  r.use(view);
+
+  r.get('/home', async (req, res) => {
+    res.json(await home(db, query(req.query.q)));
+  });
+  r.get('/jobs', async (req, res) => {
+    res.json(await searchJobs(query(req.query.q)));
+  });
+  r.get('/jobs/:coreProjectId', async (req, res) => {
+    res.json(await plansForJob(db, param(req, 'coreProjectId')));
+  });
+  r.post('/jobs/:coreProjectId/plans', edit, async (req, res) => {
+    const body = parseBody(z.object({ name: z.string().max(120).optional() }).strict(), req);
+    const plan = await createPlan(db, currentPrincipal(req), param(req, 'coreProjectId'), body);
+    await audit(db, req, { module: MODULE, action: 'layout.plan_created', entity: 'layout_plan', entityId: plan.id, after: { name: plan.name, jobId: plan.job?.id } });
+    res.status(201).json(plan);
+  });
+
+  r.get('/plans/:id', async (req, res) => {
+    res.json(await openPlan(db, param(req, 'id')));
+  });
+  r.put('/plans/:id', edit, async (req, res) => {
+    const body = parseBody(z.object({ expectedVersion: z.number().int().min(1), doc: z.unknown() }).strict(), req);
+    try {
+      res.json(await savePlan(db, currentPrincipal(req), param(req, 'id'), body.expectedVersion, body.doc));
+    } catch (err) {
+      if (err instanceof StaleSaveError) return void res.status(409).json({ error: err.message, code: err.code, current: err.current });
+      throw err;
+    }
+  });
+  r.patch('/plans/:id', edit, async (req, res) => {
+    const body = parseBody(z.object({ name: z.string().trim().min(1, 'The plan needs a name.').max(120) }).strict(), req);
+    res.json(await renamePlan(db, currentPrincipal(req), param(req, 'id'), body.name));
+  });
+  r.delete('/plans/:id', manage, async (req, res) => {
+    const out = await deletePlan(db, param(req, 'id'));
+    await audit(db, req, { module: MODULE, action: 'layout.plan_deleted', entity: 'layout_plan', entityId: out.id, before: out });
+    res.status(204).end();
+  });
+
+  r.post('/plans/:id/files', edit, async (req, res) => {
+    const body = parseBody(z.object({
+      name: z.string().min(1).max(300), size: z.number().int().min(0), contentType: z.string().max(200), pageCount: z.number().int().min(1).max(2000),
+    }).strict(), req);
+    res.status(201).json(await planUpload(db, currentPrincipal(req), param(req, 'id'), body));
+  });
+  r.put('/plans/:id/files/:fileId/content', edit,
+    (req: Request, res: Response, next: NextFunction) => (getStorage().kind === 'local' ? localBody : smallBody)(req, res, next),
+    async (req, res) => {
+      const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      res.json(await receiveUpload(db, currentPrincipal(req), param(req, 'id'), param(req, 'fileId'), data));
+    });
+  r.post('/plans/:id/files/:fileId/complete', edit, async (req, res) => {
+    res.json(await completeUpload(db, currentPrincipal(req), param(req, 'id'), param(req, 'fileId')));
+  });
+  r.delete('/plans/:id/files/:fileId', edit, async (req, res) => {
+    await deleteFile(db, currentPrincipal(req), param(req, 'id'), param(req, 'fileId'));
+    res.status(204).end();
+  });
+  r.get('/plans/:id/files/:fileId/content', async (req, res) => {
+    await sendFile(db, res, param(req, 'id'), param(req, 'fileId'));
+  });
+
+  return r;
+}

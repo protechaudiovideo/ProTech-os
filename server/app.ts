@@ -53,7 +53,9 @@ import { todayRoutes } from './today/routes';
 import { automationsRoutes } from './automations';
 import { photosRoutes } from './photos';
 import { driveRoutes } from './drive';
+import { layoutRoutes } from './layout/routes';
 import { parkingRoutes } from './parking';
+import { onboardingRoutes } from './onboarding';
 import './platform/core-jobs';
 import './crm/jobs';
 import './crm/tools';
@@ -160,6 +162,8 @@ export function createApp(db: Db) {
   api.use('/kgear', requireUser, kgearRoutes(db));
   api.use('/origin', requireUser, originRoutes(db));
   api.use('/rackbuilder', requireUser, rackbuilderRoutes());
+  // Layout (D-49, docs/features/layout.md): floor-plan design plans tied to jobs.
+  api.use('/layout', requireUser, layoutRoutes(db));
   api.use('/autosms', requireUser, autosmsRoutes(db));
   api.use('/missioncontrol', requireUser, missionControlRoutes(db));
   api.use('/balances', requireUser, balancesRoutes(db));
@@ -188,6 +192,8 @@ export function createApp(db: Db) {
   api.use('/drive', requireUser, driveRoutes(db));
   // Parking tickets (docs/features/parking-tickets.md): photograph, read with Claude, Ben approves, Penny pays.
   api.use('/parking-tickets', requireUser, parkingRoutes(db));
+  // Onboarding (Launchpad, D-49; docs/features/onboarding.md): training paths, practical sign-offs, readiness.
+  api.use('/onboarding', requireUser, onboardingRoutes(db));
   api.use('/inbox', requireUser, inboxRoutes(db));
   api.use('/today', requireUser, todayRoutes(db));
   api.use('/crm', requireUser, crmRoutes(db), pipelineRoutes(db), crmAdminRoutes(db), customerLinkRoutes(db));

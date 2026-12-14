@@ -50,6 +50,7 @@ const TimeclockApp = lazy(() => import('@/pages/timeclock-app/TimeclockApp'));
 const ProtrackApp = lazy(() => import('@/pages/protrack-app/ProtrackApp'));
 const OriginSharedApp = lazy(() => import('@/pages/origin/OriginApp').then((m) => ({ default: m.OriginSharedApp })));
 const RackBuilderApp = lazy(() => import('@/pages/rackbuilder/RackBuilderApp'));
+const LayoutApp = lazy(() => import('@/pages/layout/LayoutApp'));
 const AutoSmsApp = lazy(() => import('@/pages/autosms/AutoSmsApp'));
 const MissionControlApp = lazy(() => import('@/pages/missioncontrol/MissionControlApp'));
 const MissionControlScreen = lazy(() => import('@/pages/missioncontrol/MissionControlApp').then((m) => ({ default: m.MissionControlScreen })));
@@ -71,6 +72,8 @@ const PhotosPage = lazy(() => import('@/pages/photos/PhotosPage').then((m) => ({
 const DriveApp = lazy(() => import('@/pages/drive/DriveApp'));
 // Parking tickets (docs/features/parking-tickets.md): photograph, read with Claude, Ben approves, Penny pays.
 const ParkingApp = lazy(() => import('@/pages/parking/ParkingApp'));
+// Onboarding (Launchpad, D-49; docs/features/onboarding.md): training paths, practical sign-offs, readiness.
+const OnboardingApp = lazy(() => import('@/pages/onboarding/OnboardingApp'));
 // The design-system showcase (D-45): every components/ds component in its states, for Ben and the module rebuilds.
 const DesignPage = lazy(() => import('@/pages/design').then((m) => ({ default: m.DesignPage })));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
@@ -180,6 +183,9 @@ function SignedInRoutes({ location }: { location: string }) {
         {kgear && <Route path="/kgear"><Redirect to={calculatorRedirect(location)} replace /></Route>}
         <Route path="/m/rackbuilder"><Redirect to="/rack-builder" /></Route>
         {(user.access.rackbuilder ?? 'none') !== 'none' && <Route path="/rack-builder/*?"><Suspense fallback={loadingProposals}><RackBuilderApp /></Suspense></Route>}
+        {/* Layout (D-49, docs/features/layout.md): floor-plan design plans tied to jobs. */}
+        <Route path="/m/layout"><Redirect to="/layout" /></Route>
+        {(user.access.layout ?? 'none') !== 'none' && <Route path="/layout/*?"><Suspense fallback={loadingProposals}><LayoutApp /></Suspense></Route>}
         <Route path="/m/autosms"><Redirect to="/auto-sms" /></Route>
         {(user.access.autosms ?? 'none') !== 'none' && <Route path="/auto-sms/*?"><Suspense fallback={loadingProposals}><AutoSmsApp /></Suspense></Route>}
         <Route path="/m/missioncontrol"><Redirect to="/mission-control" /></Route>
@@ -199,6 +205,8 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.drive ?? 'none') !== 'none' && <Route path="/files/*?"><Suspense fallback={loadingProposals}><DriveApp /></Suspense></Route>}
         <Route path="/m/parkingtickets"><Redirect to="/parking-tickets" /></Route>
         {(user.access.parkingtickets ?? 'none') !== 'none' && <Route path="/parking-tickets/*?"><Suspense fallback={loadingProposals}><ParkingApp /></Suspense></Route>}
+        <Route path="/m/onboarding"><Redirect to="/onboarding" /></Route>
+        {(user.access.onboarding ?? 'none') !== 'none' && <Route path="/onboarding/*?"><Suspense fallback={loadingProposals}><OnboardingApp /></Suspense></Route>}
         <Route path="/m/purchasing"><Redirect to="/purchasing" /></Route>
         {(user.access.purchasing ?? 'none') !== 'none' && <Route path="/purchasing/*?"><Suspense fallback={loadingProposals}><PurchasingApp /></Suspense></Route>}
         <Route path="/m/:key">{(p) => <ModulePage moduleKey={p.key} />}</Route>

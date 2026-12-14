@@ -4,26 +4,22 @@ import { Skeleton } from "@/components/ui/skeleton";
 export function SkeletonCard() {
   return (
     <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0 pb-3">
-        <div className="flex items-center gap-3">
-          <Skeleton className="h-10 w-10 rounded-md" />
-          <div className="space-y-2">
-            <Skeleton className="h-5 w-32" />
-            <Skeleton className="h-4 w-24" />
+      <CardContent className="p-3 space-y-2">
+        <div className="flex items-center gap-2.5">
+          <Skeleton className="h-7 w-7 rounded-md" />
+          <div className="space-y-1.5">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3 w-24" />
           </div>
         </div>
-        <Skeleton className="h-6 w-20 rounded-full" />
-      </CardHeader>
-      <CardContent className="pt-0 space-y-4">
-        <div className="flex gap-1">
-          <Skeleton className="h-1.5 w-6 rounded-full" />
-          <Skeleton className="h-1.5 w-6 rounded-full" />
-          <Skeleton className="h-1.5 w-6 rounded-full" />
-          <Skeleton className="h-1.5 w-6 rounded-full" />
-        </div>
-        <div className="flex gap-4">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-20" />
+        <div className="flex items-center justify-between gap-2 pl-[38px]">
+          <div className="flex gap-1">
+            <Skeleton className="h-1 w-4 rounded-full" />
+            <Skeleton className="h-1 w-4 rounded-full" />
+            <Skeleton className="h-1 w-4 rounded-full" />
+            <Skeleton className="h-1 w-4 rounded-full" />
+          </div>
+          <Skeleton className="h-5 w-16 rounded-md" />
         </div>
       </CardContent>
     </Card>
@@ -32,17 +28,9 @@ export function SkeletonCard() {
 
 export function SkeletonStats() {
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      {[1, 2, 3].map((i) => (
-        <Card key={i}>
-          <CardContent className="p-4 flex items-center gap-4">
-            <Skeleton className="h-12 w-12 rounded-md" />
-            <div className="space-y-2">
-              <Skeleton className="h-6 w-12" />
-              <Skeleton className="h-4 w-24" />
-            </div>
-          </CardContent>
-        </Card>
+    <div className="flex gap-1 overflow-hidden">
+      {[56, 72, 84, 112, 84].map((w, i) => (
+        <Skeleton key={i} className="h-7 shrink-0 rounded-full" style={{ width: w }} />
       ))}
     </div>
   );

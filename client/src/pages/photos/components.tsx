@@ -94,39 +94,39 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
   if (q.error) return <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">{errText(q.error)}</CardContent></Card>;
   return (
     <div data-testid={testId}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm text-muted-foreground" data-testid="text-photo-count">{total} photo{total === 1 ? '' : 's'}</span>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-small text-ink-muted" data-testid="text-photo-count">{total} photo{total === 1 ? '' : 's'}</span>
         {photos.length > 0 && (
-          <Button variant="outline" size="sm" className="touch:min-h-10" onClick={() => { setSelecting((s) => !s); setSelected(new Set()); }} data-testid="button-select-photos">
+          <Button variant="ghost" size="sm" className="-mr-2 text-brand" onClick={() => { setSelecting((s) => !s); setSelected(new Set()); }} data-testid="button-select-photos">
             {selecting ? 'Done' : 'Select'}
           </Button>
         )}
       </div>
-      {photos.length === 0 && <Card><CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-photos">{emptyText}</CardContent></Card>}
-      <div className="space-y-5">
+      {photos.length === 0 && <p className="rounded-xl bg-surface px-4 py-10 text-center text-small text-ink-muted shadow-card" data-testid="text-no-photos">{emptyText}</p>}
+      <div className="space-y-4">
         {groups.map((g) => (
           <section key={g.key} data-testid={`photo-day-${g.key}`}>
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">{g.label} <span className="font-normal text-muted-foreground">· {g.items.length}</span></h3>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <h3 className="text-small font-semibold text-ink">{g.label} <span className="font-normal text-ink-muted">· {g.items.length}</span></h3>
               {selecting && (
-                <button className="text-xs font-medium text-primary touch:min-h-10" onClick={() => setSelected((s) => { const n = new Set(s); const all = g.items.every((x) => n.has(x.p.id)); for (const x of g.items) { if (all) n.delete(x.p.id); else n.add(x.p.id); } return n; })}>
+                <button className="text-xs font-medium text-brand" onClick={() => setSelected((s) => { const n = new Set(s); const all = g.items.every((x) => n.has(x.p.id)); for (const x of g.items) { if (all) n.delete(x.p.id); else n.add(x.p.id); } return n; })}>
                   Select day
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
+            <div className="grid grid-cols-3 gap-0.5 sm:grid-cols-4 sm:gap-1 md:grid-cols-6 lg:grid-cols-8">
               {g.items.map(({ p, index }) => (
                 <button
                   key={p.id} type="button" title={p.caption ?? undefined}
                   onClick={() => (selecting ? toggle(p.id) : setOpen(index))}
-                  className={cn('group relative aspect-square overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', selected.has(p.id) && 'ring-2 ring-primary')}
+                  className={cn('group relative aspect-square overflow-hidden rounded-[4px] bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', selected.has(p.id) && 'ring-2 ring-primary')}
                   data-testid={`photo-tile-${p.id}`} data-selected={selected.has(p.id) || undefined}
                 >
                   <img src={p.urls.thumb} alt={p.caption ?? 'Photo'} loading="lazy" className="size-full object-cover" />
-                  {p.hasMarkup && <span className="absolute left-1 top-1 rounded bg-black/60 p-0.5 text-white" title="Marked up"><PenLine className="size-3.5" /></span>}
-                  {selecting && <span className={cn('absolute right-1 top-1 flex size-6 items-center justify-center rounded-full border-2 border-white', selected.has(p.id) ? 'bg-primary' : 'bg-black/30')}>{selected.has(p.id) && <CheckCircle2 className="size-4 text-white" />}</span>}
+                  {p.hasMarkup && <span className="absolute left-1 top-1 rounded bg-black/55 p-0.5 text-white" title="Marked up"><PenLine className="size-3" /></span>}
+                  {selecting && <span className={cn('absolute right-1 top-1 flex size-5 items-center justify-center rounded-full border-[1.5px] border-white shadow-sm', selected.has(p.id) ? 'bg-primary' : 'bg-black/25')}>{selected.has(p.id) && <CheckCircle2 className="size-3.5 text-white" />}</span>}
                   {(showJob || p.caption) && (
-                    <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1.5 pb-1 pt-4 text-left text-xs text-white">
+                    <span className="absolute inset-x-0 bottom-0 line-clamp-2 bg-gradient-to-t from-black/70 to-transparent px-1.5 pb-1 pt-4 text-left text-[11px] leading-[14px] text-white">
                       {p.caption ?? (showJob ? p.jobName ?? p.customerName : '')}
                     </span>
                   )}
@@ -137,16 +137,16 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
         ))}
       </div>
       {q.hasNextPage && (
-        <div className="mt-4 text-center"><Button variant="outline" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage} data-testid="button-more-photos">{q.isFetchingNextPage ? 'Loading…' : 'Load more'}</Button></div>
+        <div className="mt-4 text-center"><Button variant="outline" size="sm" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage} data-testid="button-more-photos">{q.isFetchingNextPage ? 'Loading…' : 'Load more'}</Button></div>
       )}
       {selecting && (
-        <div className="sticky z-20 mt-4 flex flex-wrap items-center gap-2 border-t bg-background/95 py-3 backdrop-blur" style={{ bottom: 'var(--shell-bottom-bar)', paddingBottom: 'max(0.75rem, var(--shell-bottom-safe))' }} data-testid="bar-photo-selection">
+        <div className="sticky z-20 mt-4 flex flex-wrap items-center gap-1.5 border-t border-line bg-background/95 py-2 backdrop-blur" style={{ bottom: 'var(--shell-bottom-bar)', paddingBottom: 'max(0.75rem, var(--shell-bottom-safe))' }} data-testid="bar-photo-selection">
           <span className="mr-auto text-sm font-medium" data-testid="text-selected-count">{ids.length} selected</span>
-          <Button variant="outline" asChild disabled={!ids.length}>
+          <Button variant="outline" size="sm" asChild disabled={!ids.length}>
             <a href={ids.length ? `/api/photos/zip?ids=${ids.join(',')}` : undefined} download aria-disabled={!ids.length} data-testid="button-download-zip"><Download /> Download zip</a>
           </Button>
-          {access.take && <Button variant="outline" disabled={!ids.length} onClick={() => setMoving(true)} data-testid="button-move-photos"><FolderInput /> Move</Button>}
-          {access.admin && <Button variant="outline" disabled={!ids.length} onClick={deleteSelected} data-testid="button-delete-photos"><Trash2 /> Delete</Button>}
+          {access.take && <Button variant="outline" size="sm" disabled={!ids.length} onClick={() => setMoving(true)} data-testid="button-move-photos"><FolderInput /> Move</Button>}
+          {access.admin && <Button variant="destructive" size="sm" disabled={!ids.length} onClick={deleteSelected} data-testid="button-delete-photos"><Trash2 /> Delete</Button>}
         </div>
       )}
       {moving && <MoveDialog ids={ids} onClose={() => setMoving(false)} onMoved={() => { setMoving(false); setSelected(new Set()); setSelecting(false); }} />}
@@ -195,7 +195,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose }: { photos: Photo
       onClose();
     } catch (err) { toast({ title: 'Not changed', description: errText(err), variant: 'destructive' }); }
   };
-  const nav = 'inline-flex size-10 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70 disabled:opacity-30';
+  const nav = 'inline-flex size-9 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm hover:bg-black/65 disabled:opacity-30';
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black text-white md:flex-row" role="dialog" aria-modal="true" aria-label="Photo" data-testid="photo-viewer"
       style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}>
@@ -211,25 +211,25 @@ export function PhotoViewer({ photos, index, onIndex, onClose }: { photos: Photo
         <button className={cn(nav, 'absolute left-2 top-1/2 -translate-y-1/2')} onClick={() => go(-1)} disabled={index === 0} aria-label="Previous photo" data-testid="button-prev-photo"><ChevronLeft className="size-5" /></button>
         <button className={cn(nav, 'absolute right-2 top-1/2 -translate-y-1/2')} onClick={() => go(1)} disabled={index === photos.length - 1} aria-label="Next photo" data-testid="button-next-photo"><ChevronRight className="size-5" /></button>
       </div>
-      <div className="max-h-[45dvh] shrink-0 space-y-3 overflow-y-auto bg-background p-4 text-foreground md:max-h-none md:w-80 md:border-l" data-testid="photo-details">
+      <div className="max-h-[45dvh] shrink-0 space-y-3 overflow-y-auto bg-background px-4 py-3 text-foreground md:max-h-none md:w-80 md:border-l md:border-line" data-testid="photo-details">
         {current.deletedAt && <Badge variant="destructive">Deleted</Badge>}
         <CaptionField photo={current} onChanged={changed} />
         <TagField photo={current} onChanged={changed} />
-        <div className="space-y-1 text-sm">
-          <div className="text-muted-foreground" data-testid="text-photo-when">{when(current.takenAt)}{current.takenByName ? ` · ${current.takenByName}` : ''}{current.source === 'companycam' ? ' · from CompanyCam' : ''}</div>
+        <div className="space-y-0.5 text-small">
+          <div className="text-ink-muted" data-testid="text-photo-when">{when(current.takenAt)}{current.takenByName ? ` · ${current.takenByName}` : ''}{current.source === 'companycam' ? ' · from CompanyCam' : ''}</div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {current.jobId && <Link href={`/projects/${current.jobId}?tab=photos`} className="font-medium text-primary hover:underline touch:inline-flex touch:min-h-10 touch:items-center" onClick={onClose}>{current.jobName}</Link>}
             {current.customerId && <Link href={`/customers/${current.customerId}?tab=photos`} className="text-muted-foreground hover:underline touch:inline-flex touch:min-h-10 touch:items-center" onClick={onClose}>{current.customerName}</Link>}
             {mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline touch:min-h-10" data-testid="link-photo-map"><MapPin className="size-4" /> Map</a>}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {current.canEdit && <Button variant="outline" onClick={() => setMarking(true)} data-testid="button-markup"><PenLine /> {current.hasMarkup ? 'Edit markup' : 'Mark up'}</Button>}
+        <div className="flex flex-wrap gap-1.5 border-t border-line pt-3">
+          {current.canEdit && <Button variant="outline" size="sm" onClick={() => setMarking(true)} data-testid="button-markup"><PenLine /> {current.hasMarkup ? 'Edit markup' : 'Mark up'}</Button>}
           {current.urls.annotated && (
-            <Button variant="outline" onClick={() => setShowOriginal((s) => !s)} aria-pressed={showOriginal} data-testid="button-show-original">{showOriginal ? 'Show markup' : 'Show original'}</Button>
+            <Button variant="outline" size="sm" onClick={() => setShowOriginal((s) => !s)} aria-pressed={showOriginal} data-testid="button-show-original">{showOriginal ? 'Show markup' : 'Show original'}</Button>
           )}
-          <Button variant="outline" asChild><a href={`${current.urls.original}${current.urls.original.includes('?') ? '&' : '?'}download=1`} data-testid="button-download-photo"><Download /> Download</a></Button>
-          {access.admin && <Button variant="outline" onClick={restoreOrDelete} data-testid={current.deletedAt ? 'button-restore-photo' : 'button-delete-photo'}>{current.deletedAt ? <><RotateCcw /> Restore</> : <><Trash2 /> Delete</>}</Button>}
+          <Button variant="outline" size="sm" asChild><a href={`${current.urls.original}${current.urls.original.includes('?') ? '&' : '?'}download=1`} data-testid="button-download-photo"><Download /> Download</a></Button>
+          {access.admin && <Button variant={current.deletedAt ? 'outline' : 'destructive'} size="sm" onClick={restoreOrDelete} data-testid={current.deletedAt ? 'button-restore-photo' : 'button-delete-photo'}>{current.deletedAt ? <><RotateCcw /> Restore</> : <><Trash2 /> Delete</>}</Button>}
         </div>
       </div>
       {marking && <MarkupEditor photo={current} onClose={() => setMarking(false)} onSaved={(np) => { setMarking(false); setShowOriginal(false); changed(np); }} />}
@@ -250,7 +250,7 @@ function CaptionField({ photo, onChanged }: { photo: PhotoView; onChanged: (p: P
   };
   return (
     <div>
-      <label className="mb-1 block text-xs text-muted-foreground" htmlFor={`caption-${photo.id}`}>Caption{saving ? ' · saving…' : ''}</label>
+      <label className="mb-1 block text-xs font-medium text-ink-muted" htmlFor={`caption-${photo.id}`}>Caption{saving ? ' · saving…' : ''}</label>
       <Textarea id={`caption-${photo.id}`} value={value} onChange={(e) => setValue(e.target.value)} onBlur={save} maxLength={2000} rows={2} placeholder="What does this show?"
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void save(); } }} className="text-base md:text-sm" data-testid="input-photo-caption" />
     </div>
@@ -272,26 +272,26 @@ function TagField({ photo, onChanged }: { photo: PhotoView; onChanged: (p: Photo
   const suggestions = (facets?.tags ?? []).map((t) => t.tag).filter((t) => !photo.tags.includes(t) && (!text || t.includes(text.toLowerCase()))).slice(0, 8);
   return (
     <div data-testid="photo-tags">
-      <div className="mb-1 text-xs text-muted-foreground">Tags</div>
+      <div className="mb-1 text-xs font-medium text-ink-muted">Tags</div>
       <div className="flex flex-wrap gap-1.5">
         {photo.tags.map((t) => (
-          <Badge key={t} variant="secondary" className="gap-1 text-xs" data-testid={`tag-${t}`}>
+          <Badge key={t} variant="secondary" className="gap-0.5 rounded-full px-2 py-0 text-xs font-medium" data-testid={`tag-${t}`}>
             {t}
-            {photo.canEdit && <button onClick={() => save(photo.tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`} className="-mr-1 inline-flex size-6 items-center justify-center rounded-full hover:bg-black/10" data-tap="inline"><X className="size-3" /></button>}
+            {photo.canEdit && <button onClick={() => save(photo.tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`} className="-mr-1 inline-flex size-5 items-center justify-center rounded-full hover:bg-black/10" data-tap="inline"><X className="size-3" /></button>}
           </Badge>
         ))}
         {!photo.tags.length && !photo.canEdit && <span className="text-sm text-muted-foreground">None</span>}
       </div>
       {photo.canEdit && (
         <>
-          <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); add(); }}>
-            <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a tag" maxLength={40} className="h-10 text-base md:text-sm" data-testid="input-photo-tag" />
-            <Button type="submit" variant="outline" className="h-10" disabled={!text.trim()} data-testid="button-add-tag">Add</Button>
+          <form className="mt-2 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); add(); }}>
+            <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a tag" maxLength={40} className="h-9 text-base md:text-sm" data-testid="input-photo-tag" />
+            <Button type="submit" variant="outline" size="sm" className="h-9" disabled={!text.trim()} data-testid="button-add-tag">Add</Button>
           </form>
           {suggestions.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1.5" data-testid="tag-suggestions">
+            <div className="mt-2 flex flex-wrap gap-1" data-testid="tag-suggestions">
               {suggestions.map((t) => (
-                <button key={t} onClick={() => save([...photo.tags, t])} className="rounded-full border px-2.5 py-1 text-xs text-muted-foreground hover:bg-accent touch:min-h-10" data-testid={`suggest-tag-${t}`}>+ {t}</button>
+                <button key={t} onClick={() => save([...photo.tags, t])} className="rounded-full bg-surface-sunk px-2.5 py-1 text-xs text-ink-muted hover:text-ink" data-testid={`suggest-tag-${t}`}>+ {t}</button>
               ))}
             </div>
           )}
@@ -387,8 +387,8 @@ function TakePhotosDialog({ customer, onClose }: { customer?: { id: string; name
         )}
         {target && (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Button className="h-14 text-base" onClick={openCamera} data-testid="button-open-camera"><Camera className="!size-5" /> Camera</Button>
-            <Button variant="outline" className="h-14 text-base" onClick={openLibrary} data-testid="button-open-library"><ImagePlus className="!size-5" /> From library</Button>
+            <Button size="lg" onClick={openCamera} data-testid="button-open-camera"><Camera /> Camera</Button>
+            <Button variant="outline" size="lg" onClick={openLibrary} data-testid="button-open-library"><ImagePlus /> From library</Button>
             <Button variant="ghost" className="sm:col-span-2" onClick={() => setTarget(null)} data-testid="button-change-job">Choose another job</Button>
           </div>
         )}
@@ -408,18 +408,18 @@ function JobChooser({ customer, onPick, pickLabel }: { customer?: { id: string; 
   return (
     <div className="space-y-2">
       {!customer && <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search jobs or customers" className="h-10 text-base md:text-sm" data-testid="input-job-search" />}
-      <div className="max-h-[50dvh] space-y-1 overflow-y-auto" data-testid="list-pick-job">
+      <div className="max-h-[50dvh] divide-y divide-line overflow-y-auto rounded-xl border border-line bg-surface" data-testid="list-pick-job">
         {isLoading && <p className="py-4 text-center text-sm text-muted-foreground">Loading…</p>}
         {error && <p className="py-4 text-center text-sm text-muted-foreground">{errText(error)}</p>}
         {customer && (
-          <button onClick={() => onPick(null)} className="flex min-h-12 w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm hover:bg-accent" data-testid="pick-no-job">
+          <button onClick={() => onPick(null)} className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-sunk" data-testid="pick-no-job">
             <span><span className="font-medium">{customer.name}</span><span className="block text-xs text-muted-foreground">No job (the customer)</span></span>
           </button>
         )}
         {jobs.map((j) => (
-          <button key={j.id} onClick={() => onPick(j)} className="flex min-h-12 w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm hover:bg-accent" data-testid={`pick-job-${j.id}`}>
+          <button key={j.id} onClick={() => onPick(j)} className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-sunk" data-testid={`pick-job-${j.id}`}>
             <span className="min-w-0">
-              <span className="block truncate font-medium">{j.name}</span>
+              <span className="block break-words font-medium">{j.name}</span>
               <span className="block truncate text-xs text-muted-foreground">{[j.customerName, j.number].filter(Boolean).join(' · ')}</span>
             </span>
             {j.recent && <Badge variant="secondary" className="shrink-0">Recent</Badge>}

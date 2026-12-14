@@ -38,11 +38,11 @@ export default function DriveApp() {
         description="Company folders, and a folder for every customer and job."
         actions={
           <>
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files and folders" className="pl-8" aria-label="Search files and folders" data-testid="input-drive-search" />
+            <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files and folders" className="h-9 pl-8 text-base md:text-sm" aria-label="Search files and folders" data-testid="input-drive-search" />
             </div>
-            {!trash && <Button variant="outline" asChild><Link href="/files/trash" data-testid="link-drive-trash"><Trash2 /> Trash</Link></Button>}
+            {!trash && <Button variant="outline" size="sm" asChild><Link href="/files/trash" data-testid="link-drive-trash"><Trash2 /> Trash</Link></Button>}
           </>
         }
       />
@@ -72,19 +72,19 @@ function SearchResults({ q, onNavigate }: { q: string; onNavigate: (at: string) 
   };
   return (
     <div data-testid="drive-search-results">
-      <p className="mb-2 text-sm text-muted-foreground">{isFetching && !data ? 'Searching…' : `${hits.length} result${hits.length === 1 ? '' : 's'} for “${debounced}”`}</p>
+      <p className="mb-1.5 px-1 text-small text-ink-muted">{isFetching && !data ? 'Searching…' : `${hits.length} result${hits.length === 1 ? '' : 's'} for “${debounced}”`}</p>
       {hits.length > 0 && (
-        <div className="divide-y rounded-lg border bg-card">
+        <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
           {hits.map((h) => (
-            <div key={`${h.type}:${h.id ?? h.at}`} className="flex items-center gap-2 px-3 py-1.5" data-testid="drive-search-hit" data-name={h.name}>
-              <button type="button" onClick={() => open(h)} className="flex min-h-10 min-w-0 flex-1 items-center gap-3 text-left">
-                {h.type === 'folder' ? <Folder className="size-5 shrink-0 text-primary" /> : <FileIcon type={h.contentType ?? ''} className="size-5" />}
+            <div key={`${h.type}:${h.id ?? h.at}`} className="flex items-center gap-2 py-1 pl-3 pr-1.5" data-testid="drive-search-hit" data-name={h.name}>
+              <button type="button" onClick={() => open(h)} className="flex min-h-10 min-w-0 flex-1 items-center gap-2.5 text-left">
+                {h.type === 'folder' ? <Folder className="size-[18px] shrink-0 text-primary" /> : <FileIcon type={h.contentType ?? ''} className="size-[18px]" />}
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{h.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{[h.where, formatSize(h.size)].filter(Boolean).join(' · ')}</span>
+                  <span className="block break-words text-[14px] font-medium leading-[19px] [overflow-wrap:anywhere]">{h.name}</span>
+                  <span className="block truncate text-xs text-ink-muted">{[h.where, formatSize(h.size)].filter(Boolean).join(' · ')}</span>
                 </span>
               </button>
-              {h.type === 'file' && <Button variant="ghost" size="sm" onClick={() => onNavigate(h.at)} data-testid="button-hit-folder">Show folder</Button>}
+              {h.type === 'file' && <Button variant="ghost" size="sm" className="shrink-0 px-2 text-brand" onClick={() => onNavigate(h.at)} data-testid="button-hit-folder">Show folder</Button>}
             </div>
           ))}
         </div>
@@ -106,29 +106,29 @@ function TrashView() {
   const entries = data?.entries ?? [];
   return (
     <div data-testid="drive-trash">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Button variant="ghost" asChild><Link href="/files"><ArrowLeft /> Files</Link></Button>
-        <p className="flex-1 text-sm text-muted-foreground">Things in the trash are deleted for good after 30 days.</p>
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <Button variant="ghost" size="sm" className="-ml-2 text-brand" asChild><Link href="/files"><ArrowLeft /> Files</Link></Button>
+        <p className="min-w-0 flex-1 text-small text-ink-muted">Things in the trash are deleted for good after 30 days.</p>
         {user?.isAdmin && entries.length > 0 && (
-          <Button variant="outline" onClick={() => { if (window.confirm('Delete everything in the trash for good? This cannot be undone.')) void act(() => post('/api/drive/trash/empty'), 'Trash emptied'); }} data-testid="button-empty-trash">Empty trash</Button>
+          <Button variant="destructive" size="sm" onClick={() => { if (window.confirm('Delete everything in the trash for good? This cannot be undone.')) void act(() => post('/api/drive/trash/empty'), 'Trash emptied'); }} data-testid="button-empty-trash">Empty trash</Button>
         )}
       </div>
       {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !entries.length ? (
-        <Card><CardContent className="py-8 text-center text-sm text-muted-foreground" data-testid="drive-trash-empty">The trash is empty.</CardContent></Card>
+        <p className="rounded-xl border border-line bg-surface py-8 text-center text-small text-ink-muted shadow-card" data-testid="drive-trash-empty">The trash is empty.</p>
       ) : (
-        <div className="divide-y rounded-lg border bg-card">
+        <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
           {entries.map((e) => (
-            <div key={`${e.type}:${e.id}`} className="flex flex-wrap items-center gap-2 px-3 py-2" data-testid="drive-trash-row" data-name={e.name}>
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                {e.type === 'folder' ? <Folder className="size-5 shrink-0 text-primary" /> : <FileIcon type={e.contentType ?? ''} className="size-5" />}
+            <div key={`${e.type}:${e.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2" data-testid="drive-trash-row" data-name={e.name}>
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                {e.type === 'folder' ? <Folder className="size-[18px] shrink-0 text-primary" /> : <FileIcon type={e.contentType ?? ''} className="size-[18px]" />}
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{e.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
+                  <span className="block break-words text-[14px] font-medium leading-[19px] [overflow-wrap:anywhere]">{e.name}</span>
+                  <span className="block text-xs text-ink-muted">
                     {[e.where, formatSize(e.size), `Trashed ${formatDate(e.deletedAt)}${e.deletedByName ? ` by ${e.deletedByName}` : ''}`, `gone after ${formatDate(e.purgeOn)}`].filter(Boolean).join(' · ')}
                   </span>
                 </span>
               </div>
-              <div className="flex gap-2">
+              <div className="ml-auto flex gap-1">
                 <Button variant="outline" size="sm" onClick={() => act(() => post(`/api/drive/${e.type === 'file' ? 'files' : 'folders'}/${e.id}/restore`), `${e.name} restored`)} data-testid="button-restore"><RotateCcw /> Restore</Button>
                 {manage && (
                   <Button variant="ghost" size="sm" className="text-destructive" onClick={() => { if (window.confirm(`Delete ${e.name} for good?`)) void act(() => del(`/api/drive/${e.type === 'file' ? 'files' : 'folders'}/${e.id}`), `${e.name} deleted`); }} data-testid="button-delete-forever">Delete</Button>

@@ -1,9 +1,8 @@
 import { useState } from 'react';
+import { Tag } from '../clean-kit';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -33,8 +32,8 @@ export function TokensPage() {
         description="Tokens let GrokBot use ProTech OS through /mcp. Each token acts as a user and only gets the scopes you tick."
         actions={<Button onClick={() => setCreating(true)} data-testid="button-new-token"><Plus /> New token</Button>}
       />
-      <Card>
-        <CardContent className="p-0">
+      <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+        <div>
           <Table>
             <TableHeader>
               <TableRow><TableHead>Name</TableHead><TableHead>Acts as</TableHead><TableHead>Scopes</TableHead><TableHead>Last used</TableHead><TableHead /></TableRow>
@@ -44,10 +43,10 @@ export function TokensPage() {
                 <TableRow key={t.id}>
                   <TableCell><div className="font-medium">{t.name}</div><div className="font-mono text-xs text-muted-foreground">{t.tokenPrefix}…</div></TableCell>
                   <TableCell>{t.userName}</TableCell>
-                  <TableCell className="max-w-xs"><div className="flex flex-wrap gap-1">{t.scopes.map((s) => <Badge key={s} variant="outline">{s}</Badge>)}</div></TableCell>
+                  <TableCell className="max-w-xs"><div className="flex flex-wrap gap-1">{t.scopes.map((s) => <Tag key={s}>{s}</Tag>)}</div></TableCell>
                   <TableCell className="text-sm text-muted-foreground">{t.lastUsedAt ? new Date(t.lastUsedAt).toLocaleString() : 'Never'}</TableCell>
                   <TableCell>
-                    {t.revokedAt ? <Badge variant="secondary">Revoked</Badge> : (
+                    {t.revokedAt ? <Tag>Revoked</Tag> : (
                       <Button variant="outline" size="sm" onClick={() => confirm(`Revoke ${t.name}? Bots using it stop working at once.`) && post(`/api/admin/tokens/${t.id}/revoke`).then(refresh)}>Revoke</Button>
                     )}
                   </TableCell>
@@ -55,8 +54,8 @@ export function TokensPage() {
               ))}
             </TableBody>
           </Table>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
       {creating && <NewTokenDialog scopes={data?.availableScopes ?? []} onClose={() => setCreating(false)} onCreated={(t) => { setShown(t); refresh(); }} />}
       <ShowTokenDialog token={shown} onClose={() => setShown(null)} />
     </div>

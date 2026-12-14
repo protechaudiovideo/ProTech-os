@@ -4,7 +4,7 @@
 // Everyone signed in can open it (More → Design system; Admin → Design system in the sidebar).
 import { useState, type ReactNode } from 'react';
 import {
-  Camera, CheckCircle2, ClipboardList, Copy, FileText, MapPin, MoreHorizontal, Package, Pencil, PhoneCall, Plus, Receipt, Trash2, Truck, TriangleAlert,
+  Camera, CheckCircle2, ClipboardList, Copy, FileText, Filter, MapPin, MoreHorizontal, Package, Pencil, PhoneCall, Plus, Receipt, Share, Trash2, Truck, TriangleAlert,
 } from 'lucide-react';
 import {
   BandStack, BottomSheet, EmptyState, Fab, Figure, IconButton, JobHeader, ListGroup, ListRow, PageHeader, Segmented, SectionBand, StageStrip,
@@ -13,6 +13,21 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
 import { PROJECT_STAGES } from '@shared/project-stages';
@@ -159,6 +174,132 @@ export function DesignPage() {
                 <span className="min-w-0 text-small text-ink-muted">{STATUS_TONE_MEANING[tone]}</span>
               </div>
             ))}
+          </div>
+        </Section>
+
+        <Section id="kit" title="Menus, fields and dialogs" note="The shared controls every app uses (components/ui), so a menu, a field or a confirm looks the same in Jobs, Inventory, Time Clock and Proposals. Menus, select lists and popovers share one floating surface; dialogs, alerts and sheets share one pane, one 17px title and one button row (stacked on phones, the confirming button last). Icons are 16px with a 1.75 stroke.">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <Specimen label="Menu, select list and popover">
+              <div className="flex flex-wrap items-center gap-2">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" data-testid="design-kit-menu"><MoreHorizontal /> Actions</Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-56">
+                    <DropdownMenuLabel>Sonos Amp (2)</DropdownMenuLabel>
+                    <DropdownMenuItem onSelect={say('Edit')}><Pencil /> Edit<DropdownMenuShortcut>⌘E</DropdownMenuShortcut></DropdownMenuItem>
+                    <DropdownMenuItem onSelect={say('Duplicate')}><Copy /> Duplicate</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={say('Share')}><Share /> Share tracking link</DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={say('Delete')}><Trash2 /> Delete package</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Select defaultValue="fedex">
+                  <SelectTrigger className="w-40" aria-label="Carrier" data-testid="design-kit-select"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="fedex">FedEx</SelectItem>
+                    <SelectItem value="ups">UPS</SelectItem>
+                    <SelectItem value="usps">USPS</SelectItem>
+                    <SelectItem value="amazon">Amazon</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" size="icon" aria-label="Filter" data-testid="design-kit-popover"><Filter /></Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-64">
+                    <p className="text-[14px] font-semibold">Filter packages</p>
+                    <p className="mt-1 text-small text-ink-muted">A popover holds a few controls about the thing it opened from.</p>
+                    <div className="mt-3 flex items-center gap-2"><Checkbox id="design-kit-pop-late" defaultChecked /><Label htmlFor="design-kit-pop-late">Only late ones</Label></div>
+                  </PopoverContent>
+                </Popover>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="ghost" size="icon" aria-label="Copy tracking number"><Copy /></Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Copy tracking number</TooltipContent>
+                </Tooltip>
+              </div>
+            </Specimen>
+            <Specimen label="Dialog and confirm">
+              <div className="flex flex-wrap items-center gap-2">
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button variant="secondary" data-testid="design-kit-dialog">Open a dialog</Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Add a note</DialogTitle>
+                      <DialogDescription>Sonos Amp (2) · PO-3101. Everyone on the job sees it.</DialogDescription>
+                    </DialogHeader>
+                    <Textarea placeholder="Left at the side door" aria-label="Note" />
+                    <DialogFooter>
+                      <Button variant="outline">Cancel</Button>
+                      <Button>Add note</Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="destructive" data-testid="design-kit-alert">Delete…</Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete this package?</AlertDialogTitle>
+                      <AlertDialogDescription>Its photos are deleted too. This can’t be undone.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Keep it</AlertDialogCancel>
+                      <AlertDialogAction className="bg-destructive text-destructive-foreground">Delete package</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+            </Specimen>
+            <Specimen label="Fields: input, select, native select, text area">
+              <div className="grid max-w-sm gap-2">
+                <Input placeholder="Search packages" aria-label="Search packages" />
+                <Select defaultValue="shop">
+                  <SelectTrigger aria-label="Where"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="shop">Shop, shelf B</SelectItem>
+                    <SelectItem value="truck">Truck 2</SelectItem>
+                  </SelectContent>
+                </Select>
+                <select aria-label="Leave type" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" defaultValue="pto">
+                  <option value="pto">PTO</option>
+                  <option value="sick">Sick</option>
+                </select>
+                <Textarea placeholder="Notes" aria-label="Notes" />
+              </div>
+            </Specimen>
+            <Specimen label="Choices: checkbox, switch, radio">
+              <div className="grid gap-3">
+                <div className="flex items-center gap-2"><Checkbox id="design-kit-check" defaultChecked /><Label htmlFor="design-kit-check">Text the customer when it ships</Label></div>
+                <div className="flex items-center gap-2"><Switch id="design-kit-switch" defaultChecked /><Label htmlFor="design-kit-switch">Show delivered packages</Label></div>
+                <RadioGroup defaultValue="shop" className="flex gap-4">
+                  <div className="flex items-center gap-2"><RadioGroupItem value="shop" id="design-kit-r1" /><Label htmlFor="design-kit-r1">Shop</Label></div>
+                  <div className="flex items-center gap-2"><RadioGroupItem value="site" id="design-kit-r2" /><Label htmlFor="design-kit-r2">Job site</Label></div>
+                </RadioGroup>
+              </div>
+            </Specimen>
+            <Specimen label="Kit badges (Badge): default, secondary, destructive, outline">
+              <div className="flex flex-wrap items-center gap-2" data-testid="design-kit-badges">
+                <Badge>3 new</Badge>
+                <Badge variant="secondary">Draft</Badge>
+                <Badge variant="destructive">Overdue</Badge>
+                <Badge variant="outline">Sonos</Badge>
+              </div>
+            </Specimen>
+            <Specimen label="Small buttons and icon buttons (toolbars, rows)">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm"><Plus /> Add</Button>
+                <Button size="sm" variant="outline"><Filter /> Filter</Button>
+                <Button size="sm" variant="ghost"><Camera /> Photo</Button>
+                <Button size="icon" variant="ghost" aria-label="Edit"><Pencil /></Button>
+                <Button size="icon" variant="ghost" aria-label="Delete"><Trash2 /></Button>
+              </div>
+            </Specimen>
           </div>
         </Section>
 

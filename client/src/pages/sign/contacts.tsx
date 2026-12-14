@@ -52,11 +52,11 @@ export default function Contacts() {
   return (
     <div>
       <PageHeader title="Contacts" description="Clients, employees and subcontractors — pick them when adding recipients."
-        actions={<Button onClick={() => { setErr(null); setForm(blank); }} data-testid="button-add-contact"><Plus className="mr-2 h-4 w-4" />Add contact</Button>} />
+        actions={<Button size="sm" onClick={() => { setErr(null); setForm(blank); }} data-testid="button-add-contact"><Plus />Add contact</Button>} />
       {(q.data?.length ?? 0) > 0 && (
-        <div className="relative mb-6 max-w-md">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts" className="h-11 bg-card pl-9" data-testid="input-search-contacts" />
+        <div className="relative mb-4 max-w-md">
+          <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search contacts" className="h-9 bg-surface pl-8 text-base md:text-sm" data-testid="input-search-contacts" />
         </div>
       )}
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? (
@@ -65,22 +65,22 @@ export default function Contacts() {
         <EmptyState icon={<Users className="h-5 w-5" />} title="No contacts saved" description="Save the people you work with so sending takes seconds."
           action={<Button onClick={() => setForm(blank)}>Add your first contact</Button>} />
       ) : (
-        <ul className="divide-y rounded-xl border bg-card">
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
           {rows.map((c) => (
-            <li key={c.id} className="flex items-center gap-4 px-5 py-4" data-testid={`row-contact-${c.id}`}>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-medium text-primary">
+            <li key={c.id} className="flex items-center gap-2.5 py-2 pl-3 pr-1.5" data-testid={`row-contact-${c.id}`}>
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-sunk text-xs font-medium text-ink-muted">
                 {c.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="truncate font-medium">{c.name}{c.company && <span className="font-normal text-muted-foreground"> · {c.company}</span>}</div>
-                <div className="truncate text-sm text-muted-foreground">{c.email}</div>
+                <div className="break-words text-[14px] font-medium leading-[19px] text-ink">{c.name}{c.company && <span className="font-normal text-ink-muted"> · {c.company}</span>}</div>
+                <div className="truncate text-xs text-ink-muted">{c.email}</div>
               </div>
-              <span className="hidden rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground sm:inline">{c.role}</span>
-              <Button size="icon" variant="ghost" aria-label="Edit" onClick={() => { setErr(null); setForm({ id: c.id, name: c.name, email: c.email, role: c.role, company: c.company ?? "" }); }} data-testid={`button-edit-contact-${c.id}`}><Pencil className="h-4 w-4" /></Button>
-              <Button size="icon" variant="ghost" aria-label="Delete" onClick={() => setToDelete(c)} data-testid={`button-delete-contact-${c.id}`}><Trash2 className="h-4 w-4" /></Button>
+              <span className="hidden rounded-[6px] bg-surface-sunk px-1.5 py-px text-[11px] font-medium text-ink-muted sm:inline">{c.role}</span>
+              <Button size="icon" variant="ghost" className="size-8 text-ink-muted" aria-label="Edit" onClick={() => { setErr(null); setForm({ id: c.id, name: c.name, email: c.email, role: c.role, company: c.company ?? "" }); }} data-testid={`button-edit-contact-${c.id}`}><Pencil /></Button>
+              <Button size="icon" variant="ghost" className="size-8 text-ink-muted" aria-label="Delete" onClick={() => setToDelete(c)} data-testid={`button-delete-contact-${c.id}`}><Trash2 /></Button>
             </li>
           ))}
-          {!rows.length && <li className="px-5 py-8 text-center text-sm text-muted-foreground">No contacts match "{search}".</li>}
+          {!rows.length && <li className="px-4 py-6 text-center text-small text-ink-muted">No contacts match "{search}".</li>}
         </ul>
       )}
 

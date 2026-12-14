@@ -1,0 +1,630 @@
+// The plan itself (ported from the standalone app): the floor's PDF page as an image with rooms, cable runs, device
+// icons and the legend drawn on top as SVG in page points. Pan (H, Space, middle/right drag, one finger on empty plan
+// on touch screens), wheel and pinch zoom, Fit; place, move, rotate, box-select, draw rooms, cables and the scale.
+// Read-only (view access): pan, zoom and tap a device to see its details.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Undo2, X } from 'lucide-react';
+import { DEVICE_MAP, baseIconPt } from '@shared/layout/devices';
+import { cableCaption, centroid, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, roomOf } from '@shared/layout/geometry';
+import type { Device, Floor, Pt } from '@shared/layout/types';
+import { ed, getState, useEditor } from './store';
+import { renderPage, renderWidth } from './pdf';
+import { PrimsSvg } from '../Prims';
+import { ScaleDialog } from './dialogs';
+
+type View = { tx: number; ty: number; s: number };
+
+type Drag =
+  | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number; touch?: boolean; moved?: boolean; px?: number; py?: number }
+  | { kind: 'move'; sx: number; sy: number; ids: string[]; orig: Record<string, Pt>; moved: boolean }
+  | { kind: 'rotate'; id: string; cx: number; cy: number }
+  | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number; add: boolean }
+  | { kind: 'legend'; sx: number; sy: number; ox: number; oy: number }
+  | { kind: 'vertex'; roomId: string; index: number }
+  | null;
+
+const BLUE = '#2563c9';
+
+export function fitPlan() { window.dispatchEvent(new Event('layout-fit')); }
+export function zoomPlan(f: number) { window.dispatchEvent(new CustomEvent('layout-zoom', { detail: f })); }
+
+export default function PlanCanvas({ floor }: { floor: Floor }) {
+  const doc = useEditor((s) => s.doc)!;
+  const planId = useEditor((s) => s.planId);
+  const planName = useEditor((s) => s.planName);
+  const tool = useEditor((s) => s.tool);
+  const sel = useEditor((s) => s.sel);
+  const layers = useEditor((s) => s.layers);
+  const readOnly = useEditor((s) => s.readOnly);
+
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const pageKey = `${floor.fileId}:${floor.pageIndex}`;
+  const [imgState, setImgState] = useState<{ key: string; url: string | null; err: string | null }>({ key: '', url: null, err: null });
+  const img = imgState.key === pageKey ? imgState.url : null;
+  const imgErr = imgState.key === pageKey ? imgState.err : null;
+  const [view, setView] = useState<View>({ tx: 0, ty: 0, s: 0.3 });
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const [drag, setDrag] = useState<Drag>(null);
+  const dragRef = useRef<Drag>(null);
+  dragRef.current = drag;
+  const [draftState, setDraftState] = useState<{ key: string; pts: Pt[] }>({ key: '', pts: [] });
+  const draftKey = `${tool.kind}:${floor.id}`;
+  const draft = draftState.key === draftKey ? draftState.pts : [];
+  const setDraft = (pts: Pt[]) => setDraftState({ key: draftKey, pts });
+  const [scaleLine, setScaleLine] = useState<number | null>(null);
+  const [cursor, setCursor] = useState<Pt | null>(null);
+  const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
+  const spaceDown = useRef(false);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; s: number; cx: number; cy: number; tx: number; ty: number } | null>(null);
+
+  const W = floor.widthPt;
+  const H = floor.heightPt;
+
+  // ------------------------------------------------------------ render page image
+  useEffect(() => {
+    let url: string | null = null;
+    let cancelled = false;
+    renderPage(planId, floor.fileId, floor.pageIndex, renderWidth(W, H))
+      .then((u) => {
+        if (cancelled) URL.revokeObjectURL(u);
+        else {
+          url = u;
+          setImgState({ key: pageKey, url: u, err: null });
+        }
+      })
+      .catch((e) => !cancelled && setImgState({ key: pageKey, url: null, err: String(e?.message || e) }));
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [planId, floor.fileId, floor.pageIndex, W, H, pageKey]);
+
+  const fit = useCallback(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const s = Math.min(r.width / W, r.height / H) * 0.94;
+    setView({ s, tx: (r.width - W * s) / 2, ty: (r.height - H * s) / 2 });
+  }, [W, H]);
+
+  useEffect(() => {
+    fit();
+  }, [floor.id, fit]);
+
+  // Fit again when the editor's size changes (panels opening on a tablet, rotating a phone) until the person zooms.
+  const touched = useRef(false);
+  useEffect(() => {
+    touched.current = false;
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { if (!touched.current) fit(); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fit, floor.id]);
+
+  function zoomBy(f: number, cx?: number, cy?: number) {
+    const el = wrapRef.current;
+    if (!el) return;
+    touched.current = true;
+    const r = el.getBoundingClientRect();
+    const px = cx ?? r.width / 2;
+    const py = cy ?? r.height / 2;
+    const v = viewRef.current;
+    const s = Math.min(20, Math.max(0.02, v.s * f));
+    const k = s / v.s;
+    setView({ s, tx: px - (px - v.tx) * k, ty: py - (py - v.ty) * k });
+  }
+
+  useEffect(() => {
+    const onFit = () => { touched.current = false; fit(); };
+    const onZoom = (e: Event) => zoomBy((e as CustomEvent<number>).detail);
+    window.addEventListener('layout-fit', onFit);
+    window.addEventListener('layout-zoom', onZoom);
+    return () => {
+      window.removeEventListener('layout-fit', onFit);
+      window.removeEventListener('layout-zoom', onZoom);
+    };
+  });
+
+  // wheel zoom (non-passive so we can preventDefault); Shift+wheel pans sideways
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      if (e.ctrlKey || !e.shiftKey) {
+        const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018));
+        zoomBy(f, e.clientX - r.left, e.clientY - r.top);
+      } else {
+        touched.current = true;
+        setView((v) => ({ ...v, tx: v.tx - e.deltaY }));
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  });
+
+  // ------------------------------------------------------------ keyboard (drafting + space-pan)
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable],[role="dialog"]')) return;
+      if (e.code === 'Space') spaceDown.current = true;
+      if (e.key === 'Escape') setDraft([]);
+      if (e.key === 'Enter' && draft.length) finishDraft();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === 'Space') spaceDown.current = false;
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  });
+
+  function finishDraft() {
+    const t = getState().tool;
+    if (t.kind === 'room' && draft.length >= 3) {
+      const id = ed.addRoom(draft);
+      ed.setSel({ room: id });
+      window.dispatchEvent(new CustomEvent('layout-room-created', { detail: id }));
+    } else if (t.kind === 'cable' && draft.length >= 2) {
+      const id = ed.addCable(draft);
+      ed.setSel({ cable: id });
+    }
+    setDraft([]);
+  }
+
+  // ------------------------------------------------------------ helpers
+  function toPage(clientX: number, clientY: number): Pt {
+    const r = svgRef.current!.getBoundingClientRect();
+    const v = viewRef.current;
+    return [(clientX - r.left - v.tx) / v.s, (clientY - r.top - v.ty) / v.s];
+  }
+
+  const floorDevices = useMemo(() => doc.devices.filter((d) => d.floorId === floor.id), [doc.devices, floor.id]);
+  const floorRooms = useMemo(() => doc.rooms.filter((r) => r.floorId === floor.id), [doc.rooms, floor.id]);
+  const floorCables = useMemo(() => doc.cables.filter((c) => c.floorId === floor.id), [doc.cables, floor.id]);
+  const selSet = useMemo(() => new Set(sel.devices), [sel.devices]);
+  const legend = useMemo(() => legendLayout(doc, planName, floor), [doc, planName, floor]);
+
+  // ------------------------------------------------------------ pointer handling
+  function onPointerDown(e: React.PointerEvent) {
+    const svg = svgRef.current!;
+    svg.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      // start pinch, cancel other gestures (and drop a move's no-op undo step)
+      const [a, b] = [...pointers.current.values()];
+      const r = svg.getBoundingClientRect();
+      const v = viewRef.current;
+      pinch.current = { d: Math.hypot(a!.x - b!.x, a!.y - b!.y), s: v.s, cx: (a!.x + b!.x) / 2 - r.left, cy: (a!.y + b!.y) / 2 - r.top, tx: v.tx, ty: v.ty };
+      const d = dragRef.current;
+      if (d?.kind === 'move' && !d.moved) ed.dropSnapshot();
+      setDrag(null);
+      return;
+    }
+    if (pointers.current.size > 2) return;
+    const p = toPage(e.clientX, e.clientY);
+    const target = e.target as Element;
+    const t = getState().tool;
+    const touch = e.pointerType === 'touch';
+
+    if (e.button === 1 || e.button === 2 || spaceDown.current || t.kind === 'pan' || readOnly) {
+      // In pan mode a tap still opens a device's details.
+      setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty, touch: true, moved: false, px: p[0], py: p[1] });
+      return;
+    }
+    if (t.kind === 'place') {
+      const id = ed.addDevice(t.type, p[0], p[1]);
+      ed.setSel({ devices: [id] });
+      return;
+    }
+    if (t.kind === 'room' || t.kind === 'cable') {
+      if (t.kind === 'room' && draft.length >= 3) {
+        const first = draft[0]!;
+        const closeDist = (touch ? 18 : 10) / viewRef.current.s;
+        if (Math.hypot(first[0] - p[0], first[1] - p[1]) < closeDist) {
+          finishDraft();
+          return;
+        }
+      }
+      if (e.detail >= 2 && !touch) {
+        finishDraft();
+        return;
+      }
+      setDraft([...draft, snapOrtho(draft, p, e.shiftKey)]);
+      return;
+    }
+    if (t.kind === 'calibrate') {
+      const next = [...draft, p];
+      if (next.length === 2) {
+        setDraft(next);
+        setScaleLine(Math.hypot(next[1]![0] - next[0]![0], next[1]![1] - next[0]![1]));
+      } else setDraft(next);
+      return;
+    }
+
+    // select tool
+    const handle = target.closest('[data-handle]') as HTMLElement | null;
+    if (handle?.dataset.handle === 'rotate') {
+      const d = floorDevices.find((x) => x.id === sel.devices[0]);
+      if (d) {
+        ed.snapshot();
+        setDrag({ kind: 'rotate', id: d.id, cx: d.x, cy: d.y });
+      }
+      return;
+    }
+    if (handle?.dataset.handle === 'vertex') {
+      ed.snapshot();
+      setDrag({ kind: 'vertex', roomId: handle.dataset.room!, index: Number(handle.dataset.index) });
+      return;
+    }
+    const devEl = target.closest('[data-dev]') as HTMLElement | null;
+    if (devEl) {
+      const id = devEl.dataset.dev!;
+      let ids = sel.devices;
+      if (e.shiftKey || e.metaKey || e.ctrlKey) {
+        ids = selSet.has(id) ? ids.filter((x) => x !== id) : [...ids, id];
+        ed.setSel({ devices: ids });
+        return;
+      }
+      if (!selSet.has(id)) {
+        ids = [id];
+        ed.setSel({ devices: ids });
+      }
+      const orig: Record<string, Pt> = {};
+      for (const d of floorDevices) if (ids.includes(d.id)) orig[d.id] = [d.x, d.y];
+      ed.snapshot();
+      setDrag({ kind: 'move', sx: p[0], sy: p[1], ids, orig, moved: false });
+      return;
+    }
+    if (target.closest('[data-legend]')) {
+      ed.setSel({ legend: true });
+      ed.snapshot();
+      setDrag({ kind: 'legend', sx: p[0], sy: p[1], ox: floor.legend.x, oy: floor.legend.y });
+      return;
+    }
+    const cabEl = target.closest('[data-cable]') as HTMLElement | null;
+    if (cabEl) {
+      ed.setSel({ cable: cabEl.dataset.cable! });
+      return;
+    }
+    // Empty plan (or a room's fill). Touch: one finger pans (a tap selects the room); mouse: box-select.
+    if (touch && !e.shiftKey) {
+      setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty, touch: true, moved: false, px: p[0], py: p[1] });
+      return;
+    }
+    setDrag({ kind: 'marquee', x0: p[0], y0: p[1], x1: p[0], y1: p[1], add: e.shiftKey });
+  }
+
+  function onPointerMove(e: React.PointerEvent) {
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current && pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      const r = svgRef.current!.getBoundingClientRect();
+      const pc = pinch.current;
+      touched.current = true;
+      const s = Math.min(20, Math.max(0.02, pc.s * (Math.hypot(a!.x - b!.x, a!.y - b!.y) / pc.d)));
+      const cx = (a!.x + b!.x) / 2 - r.left;
+      const cy = (a!.y + b!.y) / 2 - r.top;
+      const k = s / pc.s;
+      setView({ s, tx: cx - (pc.cx - pc.tx) * k, ty: cy - (pc.cy - pc.ty) * k });
+      return;
+    }
+    const p = toPage(e.clientX, e.clientY);
+    const t = getState().tool;
+    if (t.kind === 'room' || t.kind === 'cable' || t.kind === 'calibrate') setCursor(snapOrtho(draft, p, e.shiftKey));
+    const d = dragRef.current;
+    if (!d) return;
+    switch (d.kind) {
+      case 'pan': {
+        const dx = e.clientX - d.sx;
+        const dy = e.clientY - d.sy;
+        if (!d.moved && Math.hypot(dx, dy) < 4) return;
+        d.moved = true;
+        touched.current = true;
+        setView((v) => ({ ...v, tx: d.tx + dx, ty: d.ty + dy }));
+        break;
+      }
+      case 'move': {
+        const dx = p[0] - d.sx;
+        const dy = p[1] - d.sy;
+        if (!d.moved && Math.hypot(dx, dy) * viewRef.current.s < (e.pointerType === 'touch' ? 6 : 3)) return;
+        d.moved = true;
+        ed.mutate((pr) => {
+          for (const dev of pr.devices) {
+            const o = d.orig[dev.id];
+            if (o) {
+              dev.x = o[0] + dx;
+              dev.y = o[1] + dy;
+            }
+          }
+        });
+        break;
+      }
+      case 'rotate': {
+        let a = (Math.atan2(p[1] - d.cy, p[0] - d.cx) * 180) / Math.PI + 90;
+        if (!e.shiftKey) a = Math.round(a / 15) * 15;
+        a = ((a % 360) + 360) % 360;
+        ed.mutate((pr) => {
+          const dev = pr.devices.find((x) => x.id === d.id);
+          if (dev) dev.rot = a;
+        });
+        break;
+      }
+      case 'legend':
+        ed.mutate((pr) => {
+          const f = pr.floors.find((x) => x.id === floor.id);
+          if (f) {
+            f.legend.x = d.ox + p[0] - d.sx;
+            f.legend.y = d.oy + p[1] - d.sy;
+          }
+        });
+        break;
+      case 'vertex':
+        ed.mutate((pr) => {
+          const r = pr.rooms.find((x) => x.id === d.roomId);
+          if (r) r.points[d.index] = p;
+        });
+        break;
+      case 'marquee':
+        setDrag({ ...d, x1: p[0], y1: p[1] });
+        break;
+    }
+  }
+
+  function onPointerUp(e: React.PointerEvent) {
+    pointers.current.delete(e.pointerId);
+    if (pinch.current) {
+      if (pointers.current.size < 2) pinch.current = null;
+      return;
+    }
+    const d = dragRef.current;
+    setDrag(null);
+    if (!d) return;
+    if (d.kind === 'move' && !d.moved) ed.dropSnapshot(); // plain click on a device: drop the no-op undo step
+    if (d.kind === 'rotate') {
+      const dev = getState().doc?.devices.find((x) => x.id === d.id);
+      if (dev) ed.setLastRot(dev.type, dev.rot);
+    }
+    if (d.kind === 'pan' && !d.moved && d.px !== undefined && d.py !== undefined) tapAt(e, [d.px, d.py]);
+    if (d.kind === 'marquee') {
+      const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1);
+      const y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
+      if ((x1 - x0) * viewRef.current.s < 4 && (y1 - y0) * viewRef.current.s < 4) {
+        tapAt(e, [d.x0, d.y0], d.add);
+        return;
+      }
+      const hit = floorDevices.filter((dv) => dv.x >= x0 && dv.x <= x1 && dv.y >= y0 && dv.y <= y1).map((dv) => dv.id);
+      ed.setSel({ devices: d.add ? [...new Set([...sel.devices, ...hit])] : hit });
+    }
+  }
+
+  /** A tap or click without a drag: a device's details, else the room under it, else clear the selection. */
+  function tapAt(e: React.PointerEvent, p: Pt, add = false) {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const devEl = el?.closest('[data-dev]') as HTMLElement | null;
+    if (devEl) return ed.setSel({ devices: [devEl.dataset.dev!] });
+    const cabEl = el?.closest('[data-cable]') as HTMLElement | null;
+    if (cabEl) return ed.setSel({ cable: cabEl.dataset.cable! });
+    const room = roomOf({ x: p[0], y: p[1], floorId: floor.id } as Device, floorRooms);
+    if (room && layers.rooms) ed.setSel({ room: room.id });
+    else if (!add) ed.clearSel();
+  }
+
+  // ------------------------------------------------------------ drag from palette
+  function onDrop(e: React.DragEvent) {
+    const type = e.dataTransfer.getData('text/x-device-type');
+    if (!type || !DEVICE_MAP[type] || readOnly) return;
+    e.preventDefault();
+    const p = toPage(e.clientX, e.clientY);
+    const id = ed.addDevice(type, p[0], p[1]);
+    ed.setSel({ devices: [id] });
+  }
+
+  // ------------------------------------------------------------ render
+  const s = view.s;
+  const hpx = (n: number) => n / s; // n screen pixels in page units
+  const single = sel.devices.length === 1 ? floorDevices.find((d) => d.id === sel.devices[0]) : undefined;
+  const hoverDev = hover ? floorDevices.find((d) => d.id === hover.id) : undefined;
+  const cursorClass = tool.kind === 'pan' || drag?.kind === 'pan' ? 'cursor-grab' : tool.kind === 'select' ? 'cursor-default' : 'cursor-crosshair';
+  const drafting = tool.kind === 'room' || tool.kind === 'cable' || tool.kind === 'calibrate';
+  const unitPt = baseIconPt(W, 1);
+
+  return (
+    <div ref={wrapRef} className="relative h-full w-full touch-none overflow-hidden bg-surface-sunk" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}
+      onContextMenu={(e) => e.preventDefault()} data-testid="plan-canvas-wrap">
+      <svg ref={svgRef} className={`absolute inset-0 h-full w-full select-none ${cursorClass}`} data-testid="plan-canvas"
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={() => setHover(null)}>
+        <g transform={`translate(${view.tx} ${view.ty}) scale(${s})`}>
+          <rect x={0} y={0} width={W} height={H} fill="#fff" stroke="#94a3b8" strokeWidth={hpx(1)} />
+          {img && <image href={img} x={0} y={0} width={W} height={H} preserveAspectRatio="none" />}
+
+          {/* rooms */}
+          {layers.rooms && floorRooms.map((r) => {
+            const isSel = sel.room === r.id;
+            const c = centroid(r.points);
+            return (
+              <g key={r.id} data-testid="plan-room">
+                <polygon points={r.points.map((q) => q.join(',')).join(' ')} fill={isSel ? 'rgba(37,99,201,0.14)' : 'rgba(37,99,201,0.05)'}
+                  stroke={isSel ? BLUE : 'rgba(37,99,201,0.55)'} strokeWidth={hpx(isSel ? 2 : 1.2)} strokeDasharray={`${hpx(6)} ${hpx(4)}`} />
+                {layers.roomNames && (
+                  <text x={c[0]} y={c[1]} fontSize={Math.max(hpx(11), W / 160)} fill={BLUE} textAnchor="middle" dominantBaseline="central" fontWeight={600}
+                    style={{ pointerEvents: 'none' }} opacity={0.85}>
+                    {r.name}
+                  </text>
+                )}
+                {isSel && tool.kind === 'select' && !readOnly && r.points.map((q, i) => (
+                  <rect key={i} data-handle="vertex" data-room={r.id} data-index={i} x={q[0] - hpx(7)} y={q[1] - hpx(7)} width={hpx(14)} height={hpx(14)}
+                    fill="#fff" stroke={BLUE} strokeWidth={hpx(1.5)} className="cursor-move" />
+                ))}
+              </g>
+            );
+          })}
+
+          {/* cables */}
+          {layers.cables && floorCables.map((c) => {
+            const caption = layers.labels ? cableCaption(c, floor) : '';
+            const mid = caption ? polylineMidpoint(c.points) : null;
+            return (
+              <g key={c.id} data-cable={c.id} data-testid="plan-cable">
+                <polyline points={c.points.map((q) => q.join(',')).join(' ')} fill="none" stroke="transparent" strokeWidth={hpx(14)} />
+                <polyline points={c.points.map((q) => q.join(',')).join(' ')} fill="none" stroke={c.color} strokeWidth={hpx(sel.cable === c.id ? 3.5 : 2)}
+                  strokeDasharray={`${hpx(8)} ${hpx(4)}`} strokeLinejoin="round" />
+                {mid && (
+                  <text x={mid[0]} y={mid[1] - Math.max(hpx(8), unitPt * 0.35)} fontSize={Math.max(hpx(10), unitPt * 0.36)} textAnchor="middle" fill={c.color}
+                    stroke="#fff" strokeWidth={Math.max(hpx(3), unitPt * 0.08)} paintOrder="stroke" style={{ pointerEvents: 'none' }}>
+                    {caption}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+
+          {/* devices */}
+          {floorDevices.map((d) => {
+            const def = DEVICE_MAP[d.type];
+            if (!def) return null;
+            const unit = deviceUnit(doc, W, d);
+            const isSel = selSet.has(d.id);
+            const ext = deviceExtent(doc, W, d);
+            return (
+              <g key={d.id} data-dev={d.id} data-testid="plan-device" data-type={d.type} className={tool.kind === 'select' && !readOnly ? 'cursor-move' : 'cursor-pointer'}
+                onPointerEnter={(e) => e.pointerType === 'mouse' && setHover({ id: d.id, x: e.clientX, y: e.clientY })}
+                onPointerLeave={() => setHover((h) => (h?.id === d.id ? null : h))}>
+                {/* a bigger invisible target so a finger can hit a small icon */}
+                <circle cx={d.x} cy={d.y} r={Math.max(ext, hpx(16))} fill="transparent" />
+                {isSel && <circle cx={d.x} cy={d.y} r={ext + hpx(5)} fill="rgba(37,99,201,0.12)" stroke={BLUE} strokeWidth={hpx(1.5)} />}
+                {d.flagged && <circle cx={d.x} cy={d.y} r={ext + hpx(3)} fill="none" stroke="#f59e0b" strokeWidth={hpx(2)} strokeDasharray={`${hpx(3)} ${hpx(2)}`} />}
+                <g transform={`translate(${d.x} ${d.y}) rotate(${d.rot}) scale(${unit})`} opacity={d.status === 'done' ? 0.55 : 1}>
+                  <PrimsSvg prims={iconPrims(def)} />
+                </g>
+                {layers.labels && d.label && (
+                  <text x={d.x} y={d.y + ext + Math.max(hpx(9), unit * 0.35)} fontSize={Math.max(hpx(9), unit * 0.4)} textAnchor="middle" fill="#334155" style={{ pointerEvents: 'none' }}>
+                    {d.label}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+
+          {/* rotate handle */}
+          {single && tool.kind === 'select' && !readOnly && (() => {
+            const ext = deviceExtent(doc, W, single);
+            const a = ((single.rot - 90) * Math.PI) / 180;
+            const hx = single.x + Math.cos(a) * (ext + hpx(24));
+            const hy = single.y + Math.sin(a) * (ext + hpx(24));
+            return (
+              <g>
+                <line x1={single.x} y1={single.y} x2={hx} y2={hy} stroke={BLUE} strokeWidth={hpx(1.2)} />
+                <circle data-handle="rotate" data-testid="handle-rotate" cx={hx} cy={hy} r={hpx(9)} fill="#fff" stroke={BLUE} strokeWidth={hpx(2)} className="cursor-grab" />
+              </g>
+            );
+          })()}
+
+          {/* legend / title block */}
+          {layers.legend && floor.legend.visible && (
+            <g data-legend="1" data-testid="plan-legend" className={tool.kind === 'select' && !readOnly ? 'cursor-move' : undefined}>
+              <PrimsSvg prims={legend.prims} />
+              {legend.icons.map((ic, i) => (
+                <g key={i} transform={`translate(${ic.cx} ${ic.cy}) scale(${ic.unit})`}>
+                  <PrimsSvg prims={iconPrims(ic.def)} />
+                </g>
+              ))}
+              {sel.legend && <rect x={legend.box.x} y={legend.box.y} width={legend.box.w} height={legend.box.h} fill="none" stroke={BLUE} strokeWidth={hpx(2)} />}
+            </g>
+          )}
+
+          {/* drafting overlays */}
+          {draft.length > 0 && (
+            <g style={{ pointerEvents: 'none' }}>
+              <polyline points={[...draft, ...(cursor && !scaleLine ? [cursor] : [])].map((q) => q.join(',')).join(' ')}
+                fill={tool.kind === 'room' ? 'rgba(37,99,201,0.08)' : 'none'} stroke={tool.kind === 'calibrate' ? '#dc2626' : BLUE} strokeWidth={hpx(2)} />
+              {draft.map((q, i) => (
+                <circle key={i} cx={q[0]} cy={q[1]} r={hpx(i === 0 ? 7 : 5)} fill="#fff" stroke={tool.kind === 'calibrate' ? '#dc2626' : BLUE} strokeWidth={hpx(1.5)} />
+              ))}
+            </g>
+          )}
+          {drag?.kind === 'marquee' && (
+            <rect x={Math.min(drag.x0, drag.x1)} y={Math.min(drag.y0, drag.y1)} width={Math.abs(drag.x1 - drag.x0)} height={Math.abs(drag.y1 - drag.y0)}
+              fill="rgba(37,99,201,0.08)" stroke={BLUE} strokeWidth={hpx(1)} strokeDasharray={`${hpx(4)} ${hpx(3)}`} />
+          )}
+        </g>
+      </svg>
+
+      {!img && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-small text-ink-muted">
+          {imgErr ? `The plan did not load: ${imgErr}` : 'Drawing the plan…'}
+        </div>
+      )}
+
+      {hoverDev && !drag && hover && <HoverCard d={hoverDev} x={hover.x} y={hover.y} />}
+
+      {drafting && (
+        <div className="absolute inset-x-0 top-2 z-10 flex justify-center px-2" data-glass-off="">
+          <div className="flex max-w-full items-center gap-1 rounded-xl bg-ink/85 py-1 pl-3 pr-1 text-small text-surface shadow-sheet" data-testid="draft-bar">
+            <span className="min-w-0 truncate py-1">
+              {tool.kind === 'room' && (draft.length < 3 ? 'Tap each corner of the room' : 'Tap the first corner, or Finish')}
+              {tool.kind === 'cable' && (draft.length < 2 ? 'Tap points along the cable run' : 'Keep tapping, or Finish')}
+              {tool.kind === 'calibrate' && 'Tap both ends of a known length (a dimension line)'}
+            </span>
+            {tool.kind !== 'calibrate' && draft.length > 0 && (
+              <button type="button" className="inline-flex size-8 items-center justify-center rounded-lg hover:bg-white/15" aria-label="Undo last point" onClick={() => setDraft(draft.slice(0, -1))} data-testid="button-draft-undo">
+                <Undo2 className="size-4" />
+              </button>
+            )}
+            {tool.kind !== 'calibrate' && draft.length >= (tool.kind === 'room' ? 3 : 2) && (
+              <button type="button" className="inline-flex h-8 items-center gap-1 rounded-lg bg-brand px-2.5 font-semibold text-on-brand" onClick={finishDraft} data-testid="button-draft-finish">
+                <Check className="size-4" /> Finish
+              </button>
+            )}
+            <button type="button" className="inline-flex size-8 items-center justify-center rounded-lg hover:bg-white/15" aria-label="Stop drawing"
+              onClick={() => { setDraft([]); ed.setTool({ kind: 'select' }); }} data-testid="button-draft-cancel">
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <ScaleDialog
+        open={scaleLine !== null}
+        current={floor.ptsPerFt}
+        onCancel={() => { setScaleLine(null); setDraft([]); }}
+        onSet={(ft) => {
+          const dist = scaleLine!;
+          ed.change((pr) => { const f = pr.floors.find((x) => x.id === floor.id); if (f) f.ptsPerFt = dist / ft; });
+          setScaleLine(null);
+          setDraft([]);
+          ed.setTool({ kind: 'select' });
+        }}
+      />
+    </div>
+  );
+}
+
+function HoverCard({ d, x, y }: { d: Device; x: number; y: number }) {
+  const doc = useEditor((s) => s.doc)!;
+  const def = DEVICE_MAP[d.type];
+  const room = roomOf(d, doc.rooms);
+  return (
+    <div className="pointer-events-none fixed z-50 max-w-64 rounded-xl border border-line bg-surface px-3 py-2 text-small shadow-sheet" style={{ left: x + 14, top: y + 14 }} data-testid="hover-card">
+      <div className="font-semibold text-ink">{d.label ? `${d.label} · ` : ''}{def?.name}</div>
+      <div className="text-ink-muted">{room ? room.name : 'Not in a room'}{d.status === 'done' ? ' · Installed' : ''}</div>
+      {d.note && <div className="mt-1 text-ink">{d.note}</div>}
+      {d.flagged && <div className="mt-1 text-warn">Auto-placed: review</div>}
+    </div>
+  );
+}
+
+function snapOrtho(draft: Pt[], p: Pt, on: boolean): Pt {
+  if (!on || !draft.length) return p;
+  const last = draft[draft.length - 1]!;
+  return Math.abs(p[0] - last[0]) > Math.abs(p[1] - last[1]) ? [p[0], last[1]] : [last[0], p[1]];
+}

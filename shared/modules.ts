@@ -48,12 +48,18 @@ export const MODULES: readonly ModuleDef[] = [
   { key: 'rackbuilder', name: 'Rack Builder', description: 'Rack elevations', icon: 'Server', phase: 4, source: 'protech-rack-builder', group: 'Design tools' },
   { key: 'origin', name: 'Origin Calculator', description: 'Origin speakers and ProA amplifier matching', icon: 'Speaker', phase: 4, source: 'protech-origin-calculator', group: 'Design tools' },
   { key: 'kgear', name: 'KGEAR Calculator', description: 'KGEAR speaker and amplifier matching', icon: 'AudioLines', phase: 4, source: 'protech-kgear-calculator', group: 'Design tools' },
+  // Layout (D-49, plan 4a; docs/features/layout.md): floor-plan design plans tied to a job. Project managers edit,
+  // technicians open plans read-only, virtual assistants have none.
+  { key: 'layout', name: 'Layout', description: 'Floor-plan design plans: device icons, rooms, cable runs and PDF export', icon: 'DraftingCompass', phase: 4, source: 'protech-layout', group: 'Design tools' },
   // Files (Ben, Dec 13: "a file system, kind of like Google Drive, just simple"): company folders plus a folder for
   // every customer and job. Technicians view and add files to customer and job folders (docs/features/files.md).
   { key: 'drive', name: 'Files', description: 'Company folders and a folder for every customer and job', icon: 'FolderOpen', phase: 10, source: null, group: 'Operations' },
   // Parking tickets (Ben, Dec 13; docs/features/parking-tickets.md): technicians photograph a ticket, Claude reads it,
   // Ben approves, Penny (GrokBot) pays on the PPA site. Edit = capture and see your own; manage = every ticket.
   { key: 'parkingtickets', name: 'Parking tickets', description: 'Photograph a parking ticket; Ben approves and Penny pays it', icon: 'Ticket', phase: 10, source: null, group: 'Operations' },
+  // Onboarding (Launchpad, D-49; docs/features/onboarding.md): technician training paths, lessons, quizzes, the practice
+  // day, practical sign-offs and readiness. View = your own training, edit = mentor sign-offs, manage = everyone.
+  { key: 'onboarding', name: 'Onboarding', description: 'Training paths, lessons, practical sign-offs and readiness', icon: 'GraduationCap', phase: 10, source: 'onboarding', group: 'Operations' },
   { key: 'balances', name: 'Account Balances', description: 'Distributor and bank balances', icon: 'Landmark', phase: 5, source: 'protech-account-balances', group: 'Finance' },
 ] as const;
 
@@ -84,7 +90,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     permissions: {
       crm: 'edit', proposals: 'edit', sign: 'edit', intake: 'edit', projects: 'manage', inventory: 'edit',
       protrack: 'edit', autosms: 'edit', timeclock: 'edit', missioncontrol: 'none', rackbuilder: 'edit',
-      origin: 'edit', kgear: 'edit', balances: 'none', purchasing: 'edit', service: 'manage', photos: 'manage', drive: 'edit', parkingtickets: 'edit',
+      origin: 'edit', kgear: 'edit', balances: 'none', purchasing: 'edit', service: 'manage', photos: 'manage', drive: 'edit', parkingtickets: 'edit', layout: 'edit', onboarding: 'manage',
     },
   },
   {
@@ -94,7 +100,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     permissions: {
       crm: 'view', proposals: 'none', sign: 'none', intake: 'edit', projects: 'edit', inventory: 'edit',
       protrack: 'edit', autosms: 'none', timeclock: 'edit', missioncontrol: 'none', rackbuilder: 'view',
-      origin: 'view', kgear: 'edit', balances: 'none', purchasing: 'none', service: 'edit', photos: 'edit', drive: 'view', parkingtickets: 'edit',
+      origin: 'view', kgear: 'edit', balances: 'none', purchasing: 'none', service: 'edit', photos: 'edit', drive: 'view', parkingtickets: 'edit', layout: 'view', onboarding: 'view',
     },
   },
   {
@@ -104,7 +110,7 @@ export const DEFAULT_ROLES: ReadonlyArray<{
     permissions: {
       crm: 'edit', proposals: 'view', sign: 'edit', intake: 'edit', projects: 'view', inventory: 'view',
       protrack: 'view', autosms: 'edit', timeclock: 'edit', missioncontrol: 'none', rackbuilder: 'none',
-      origin: 'none', kgear: 'none', balances: 'none', purchasing: 'none', service: 'edit', photos: 'view', drive: 'edit', parkingtickets: 'none',
+      origin: 'none', kgear: 'none', balances: 'none', purchasing: 'none', service: 'edit', photos: 'view', drive: 'edit', parkingtickets: 'none', layout: 'none', onboarding: 'none',
     },
   },
 ];

@@ -8,7 +8,6 @@ import { useQuery } from '@tanstack/react-query';
 import { Camera, ImagePlus, Loader2, RotateCcw, X } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { TICKET_MAX_IMAGES, type ParkingSettingsView } from '@shared/parking-tickets';
 import { ParkingTabs } from './common';
@@ -77,16 +76,15 @@ export function CapturePage() {
       <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={add} data-testid="input-ticket-camera" />
       <input ref={library} type="file" accept="image/*" multiple className="hidden" onChange={add} data-testid="input-ticket-library" />
       <div className="space-y-4">
-        <Card>
-          <CardContent className="space-y-3 p-4">
+        <div className="space-y-3 rounded-xl bg-surface p-4 ring-1 ring-line/70">
             {files.length > 0 && (
               <div className="grid grid-cols-2 gap-2" data-testid="ticket-previews">
                 {previews.map((u, i) => (
-                  <div key={u} className="relative overflow-hidden rounded-md border bg-muted">
+                  <div key={u} className="relative overflow-hidden rounded-lg bg-surface-sunk ring-1 ring-line">
                     <img src={u} alt={i === 0 ? 'Ticket (front)' : `Ticket photo ${i + 1}`} className="aspect-[3/4] w-full object-cover" />
                     <span className="absolute left-1 top-1 rounded bg-background/80 px-1.5 text-xs">{i === 0 ? 'Front' : i === 1 ? 'Back' : `Photo ${i + 1}`}</span>
                     <Button
-                      type="button" size="icon" variant="secondary" className="absolute right-1 top-1 size-10" aria-label="Remove this photo" disabled={state.busy}
+                      type="button" size="icon" variant="secondary" className="absolute right-1 top-1 size-8" aria-label="Remove this photo" disabled={state.busy}
                       onClick={() => { clientId.current = crypto.randomUUID(); setFiles((cur) => cur.filter((_, j) => j !== i)); }} data-testid={`button-remove-photo-${i}`}
                     ><X /></Button>
                   </div>
@@ -95,22 +93,20 @@ export function CapturePage() {
             )}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {files.length < TICKET_MAX_IMAGES && (
-                <Button type="button" className="h-14 text-base" onClick={() => camera.current?.click()} disabled={state.busy} data-testid="button-ticket-camera">
-                  <Camera className="!size-5" /> {files.length ? 'Add the back' : 'Take a photo'}
+                <Button type="button" className="h-11" onClick={() => camera.current?.click()} disabled={state.busy} data-testid="button-ticket-camera">
+                  <Camera /> {files.length ? 'Add the back' : 'Take a photo'}
                 </Button>
               )}
               {files.length < TICKET_MAX_IMAGES && (
-                <Button type="button" variant="outline" className="h-14 text-base" onClick={() => library.current?.click()} disabled={state.busy} data-testid="button-ticket-library">
-                  <ImagePlus className="!size-5" /> From library
+                <Button type="button" variant="outline" className="h-11" onClick={() => library.current?.click()} disabled={state.busy} data-testid="button-ticket-library">
+                  <ImagePlus /> From library
                 </Button>
               )}
             </div>
             {!files.length && <p className="text-sm text-muted-foreground">Lay the ticket flat in good light, the whole ticket in the picture. Add the back if it has writing on it.</p>}
-          </CardContent>
-        </Card>
+        </div>
 
-        <Card>
-          <CardContent className="space-y-3 p-4">
+        <div className="space-y-3 rounded-xl bg-surface p-4 ring-1 ring-line/70">
             <label className="block text-sm font-medium">Vehicle
               {settings?.vehicles.length ? (
                 <select value={vehicleChoice ?? ''} onChange={(e) => setVehicleChoice(e.target.value)} className={`${field} mt-1`} data-testid="select-ticket-vehicle">
@@ -121,7 +117,7 @@ export function CapturePage() {
               ) : null}
             </label>
             {(!settings?.vehicles.length || vehicleChoice === OTHER) && (
-              <Input value={vehicleText} onChange={(e) => setVehicleText(e.target.value)} placeholder="Which van or car?" maxLength={80} className="h-11 text-base" aria-label="Vehicle" data-testid="input-ticket-vehicle" />
+              <Input value={vehicleText} onChange={(e) => setVehicleText(e.target.value)} placeholder="Which van or car?" maxLength={80} className="h-10" aria-label="Vehicle" data-testid="input-ticket-vehicle" />
             )}
             <label className="block text-sm font-medium">Job you were at <span className="font-normal text-muted-foreground">(optional)</span>
               <select value={jobId} onChange={(e) => setJobId(e.target.value)} className={`${field} mt-1`} data-testid="select-ticket-job">
@@ -130,16 +126,15 @@ export function CapturePage() {
                 {jobId && !jobs?.jobs.some((j) => j.id === jobId) && <option value={jobId}>This job</option>}
               </select>
             </label>
-          </CardContent>
-        </Card>
+        </div>
 
         {state.error && (
-          <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm" role="alert" data-testid="text-upload-error">
+          <div className="rounded-xl bg-danger-soft px-4 py-3 text-sm" role="alert" data-testid="text-upload-error">
             <p className="font-medium">Not uploaded</p>
             <p>{state.error}</p>
           </div>
         )}
-        <Button className="h-14 w-full text-base" disabled={!files.length || state.busy} onClick={send} data-testid="button-save-ticket">
+        <Button className="h-11 w-full" disabled={!files.length || state.busy} onClick={send} data-testid="button-save-ticket">
           {state.busy ? <><Loader2 className="animate-spin" /> {state.step}</> : state.error ? <><RotateCcw /> Try again</> : 'Save and read the ticket'}
         </Button>
       </div>
