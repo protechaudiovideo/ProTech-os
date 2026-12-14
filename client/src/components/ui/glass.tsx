@@ -8,7 +8,8 @@
 // - Content stays solid: list rows, cards with data, tables, inputs, long forms, page backgrounds and the
 //   client-facing proposal document. Nothing inside a table row, a ListRow or an element marked `data-glass-off`
 //   (or wrapped in <NoGlass>) is drawn as glass, so a long list never carries a glass layer per row.
-// - Without WebGL2, before the first frame, and with "reduce transparency" on, every control keeps its plain CSS look.
+// - Without WebGL2 (or with only a software renderer), before the first frame, and with "reduce transparency" on,
+//   every control keeps its plain CSS look.
 //   The kit freezes its motion under prefers-reduced-motion.
 // - Every glass canvas is aria-hidden and pointer-events: none, so it never takes a tap.
 import * as React from 'react';
@@ -27,6 +28,34 @@ export function NoGlass({ children }: { children: React.ReactNode }) {
   return <GlassAllowedContext.Provider value={false}>{children}</GlassAllowedContext.Provider>;
 }
 
+let capable: boolean | undefined;
+/**
+ * Whether this device draws glass: WebGL2 on a real GPU. A software renderer (SwiftShader, llvmpipe: a browser with
+ * its GPU off, a virtual machine, a test runner) stalls the page for seconds on the glass's first frame, so there the
+ * controls keep their CSS look, as they do without WebGL2. `localStorage['protech-glass']` = 'off' turns glass off on
+ * a device, 'on' forces it (for checks of the kit's own fallback and of speed).
+ */
+export function glassCapable(): boolean {
+  if (capable !== undefined) return capable;
+  try {
+    const pref = localStorage.getItem('protech-glass');
+    if (pref === 'off' || pref === 'on') return (capable = pref === 'on');
+  } catch {
+    // No storage: decide from the device.
+  }
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return (capable = false);
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    capable = !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(renderer);
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    capable = false;
+  }
+  return capable;
+}
+
 function reducedTransparency() {
   try {
     return window.matchMedia('(prefers-reduced-transparency: reduce)').matches;
@@ -37,8 +66,8 @@ function reducedTransparency() {
 
 /**
  * Makes the element it is attached to (`ref`) a candidate for glass. `on` is true once the element is in the page,
- * glass was asked for (`wanted`), it is not inside <NoGlass>, a table row, a ListRow or `data-glass-off`, and the
- * person has not asked for less transparency. It is false on the first render (the plain CSS look) and decided
+ * glass was asked for (`wanted`), it is not inside <NoGlass>, a table row, a ListRow or `data-glass-off`, the
+ * person has not asked for less transparency, and the device draws glass (glassCapable). It is false on the first render (the plain CSS look) and decided
  * before the first paint, also for content that mounts later than its component (a menu that opens). `forwarded`
  * is the component's own forwarded ref, which gets the element too.
  */
@@ -48,14 +77,17 @@ export function useGlassHost<T extends Element>(wanted: boolean, forwarded?: Rea
   const latest = React.useRef(forwarded);
   latest.current = forwarded;
   const ref = React.useCallback((el: T | null) => {
-    setNode(el);
+    // Only a new element is news. A detach (null) is not stored: a parent that composes refs anew on every render
+    // (Radix Slot, asChild) detaches and re-attaches the same element on each commit, and storing the null would
+    // re-render the control every time. An element that is gone for good goes with its component.
+    if (el) setNode(el);
     const r = latest.current;
     if (typeof r === 'function') r(el);
     else if (r) (r as React.MutableRefObject<T | null>).current = el;
   }, []);
   const [allowed, setAllowed] = React.useState(false);
   React.useLayoutEffect(() => {
-    setAllowed(!!node && wanted && context && !node.closest(NO_GLASS_SELECTOR) && !reducedTransparency());
+    setAllowed(!!node && wanted && context && !node.closest(NO_GLASS_SELECTOR) && !reducedTransparency() && glassCapable());
   }, [node, wanted, context]);
   return { on: allowed && !!node, ref, node };
 }

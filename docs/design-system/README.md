@@ -51,6 +51,31 @@ Never all caps, never letter-spaced labels, never text under 12px.
 - Each module's own floating bars (ProTrack's pill, Inventory's floating nav) are retired.
 - On desktop the left sidebar stays.
 
+## Glass
+
+**Approved by Ben on December 14, 2026 (D-46).** The controls and the navigation that float over the content are made of Liquid Glass, as in iOS 26, drawn by [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT, vendored unchanged in `client/src/components/liquid-glass/` at commit `ce60ac1`). The content itself stays solid. This is Apple's own rule: glass is a layer for controls, and text that people read for a long time, often outdoors in the sun, reads best on a plain surface. It also keeps long lists fast, because a row never carries a glass layer.
+
+| Glass | Solid |
+|---|---|
+| Buttons: primary, secondary, neutral (outline) and destructive, default and large sizes | Ghost and link buttons, small and icon buttons |
+| Tabs and the Segmented control: the selection travels as a lens | List rows (`ListGroup`/`ListRow`) and everything inside them |
+| Switches and checkboxes | Table rows and everything inside them |
+| Menus, popovers and select lists | Cards that hold data, job and customer pages, section bands |
+| Dialogs, alerts and bottom sheets whose content fits | Dialogs and sheets whose content scrolls (long forms) |
+| Toasts | Inputs and text areas, also on a glass surface |
+| The phone tab bar (a floating pill), the + button, the header search field | Page backgrounds, the desktop sidebar, the client-facing proposal document |
+
+How it is decided, in one place (`client/src/components/ui/glass.tsx`):
+
+- **Which buttons.** Each glass button is tinted glass in its own design-system fill (brand blue, soft brand, soft grey, soft red), so its text keeps the colour pairs above. Buttons of size `sm` and `icon`, ghost and link buttons, and any button inside a table row, a `ListRow` or an element marked `data-glass-off` (or wrapped in `<NoGlass>`) stay plain. `glass={false}` opts one button out. Nothing changes at the call sites.
+- **Surfaces.** Menus, popovers, dialogs, sheets and toasts are frosted glass tinted in the `surface` colour: 86% over a light page and 85% over a dark one, with a 10px frost. That is heavier than the kit's own 60%, on purpose: text on it, `ink-muted` included, keeps 4.5:1 over anything that may lie behind, a brand-blue button or a photo. A dialog or sheet whose content no longer fits (a long form) turns solid and scrolls as before.
+- **Tab bar.** A pill of clear glass, tinted 72% in the `surface` colour with an 8px frost. Its labels are `ink` (not `ink-muted`), and the current tab is `brand-ink` on a `brand-soft` capsule that the lens settles into, so every label keeps 4.5:1 over whatever scrolls behind the bar.
+- **Taps.** Every glass canvas is `pointer-events: none` and hidden from screen readers; a glass button is at least 44px tall on touch screens; the strip around the tab bar's pill lets taps through to the page.
+- **Fallbacks.** Before the first frame, without WebGL2, and with "reduce transparency" on, every control keeps its plain CSS look (the look described in the rest of this page). With "reduce motion" the glass holds still. Nothing else is needed at a call site.
+- **Speed.** Measured at phone size with the CPU slowed four times, scrolling ProTrack (60 packages) and Inventory search results (60 items): the frame rate stays at the display's rate, with at most one long task, the same as before glass (D-46).
+
+Screens: `screens/glass-*.png` (phone, light and dark: Today, Packages, /design, an open menu and a sheet).
+
 ## Patterns, with references
 
 These were taken from real, well-designed apps on Mobbin:
