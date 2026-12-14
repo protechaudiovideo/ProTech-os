@@ -1,0 +1,242 @@
+// Layout geometry, ported from the standalone app: icon primitives (the same shapes on screen and in the PDF),
+// rooms (point in polygon, smallest room wins), the legend and title block, plus the scale helpers that finish
+// LAY-06 (feet parsing, cable lengths).
+import type { Device, Floor, PlanDoc, Pt, Room } from './types';
+import { DEVICE_MAP, DEVICES, baseIconPt, shapeSize, type DeviceDef } from './devices';
+
+// ---------------------------------------------------------------- primitives
+// Icons and the legend are described as primitives so the screen (SVG) and the exported PDF draw exactly the
+// same thing. Coordinates: y grows downward.
+
+export type Prim =
+  | { k: 'circle'; cx: number; cy: number; r: number; stroke?: string; fill?: string; sw?: number }
+  | { k: 'rect'; x: number; y: number; w: number; h: number; stroke?: string; fill?: string; sw?: number }
+  | { k: 'poly'; pts: Pt[]; stroke?: string; fill?: string; sw?: number; open?: boolean }
+  | { k: 'text'; x: number; y: number; text: string; size: number; color: string; anchor: 'start' | 'middle'; bold?: boolean };
+
+/** Primitives for one icon, in units (1 unit = base icon size), centred at 0,0. */
+export function iconPrims(def: DeviceDef): Prim[] {
+  const c = def.color;
+  const fill = def.fill ?? '#ffffff';
+  const sw = 0.075;
+  const [w, h] = shapeSize(def.shape, def.code);
+  const out: Prim[] = [];
+  const textSize = def.code.length >= 3 ? 0.36 : def.code.length === 2 ? 0.46 : 0.56;
+  switch (def.shape) {
+    case 'circle':
+      out.push({ k: 'circle', cx: 0, cy: 0, r: 0.5, stroke: c, fill, sw });
+      break;
+    case 'box':
+    case 'wide':
+      out.push({ k: 'rect', x: -w / 2, y: -h / 2, w, h, stroke: c, fill, sw });
+      break;
+    case 'bar':
+      out.push({ k: 'rect', x: -w / 2, y: -h / 2, w, h, stroke: c, fill: c, sw });
+      break;
+    case 'hex': {
+      const pts: Pt[] = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i;
+        pts.push([Math.cos(a) * (w / 2), Math.sin(a) * (h / 2)]);
+      }
+      out.push({ k: 'poly', pts, stroke: c, fill, sw });
+      break;
+    }
+    case 'diamond':
+      out.push({ k: 'poly', pts: [[0, -h / 2], [w / 2, 0], [0, h / 2], [-w / 2, 0]], stroke: c, fill, sw });
+      break;
+    case 'tri':
+      out.push({ k: 'poly', pts: [[0, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], stroke: c, fill, sw });
+      break;
+    case 'half': {
+      const pts: Pt[] = [];
+      for (let i = 0; i <= 16; i++) {
+        const a = Math.PI + (Math.PI * i) / 16;
+        pts.push([Math.cos(a) * (w / 2), h / 2 + Math.sin(a) * h]);
+      }
+      out.push({ k: 'poly', pts, stroke: c, fill, sw });
+      break;
+    }
+    case 'camera':
+      out.push({ k: 'rect', x: -0.62, y: -0.22, w: 0.22, h: 0.44, stroke: c, fill: c, sw });
+      out.push({ k: 'circle', cx: 0.08, cy: 0, r: 0.46, stroke: c, fill: c, sw });
+      out.push({ k: 'circle', cx: 0.08, cy: 0, r: 0.24, stroke: '#ffffff', fill: '#ffffff', sw: 0.02 });
+      out.push({ k: 'circle', cx: 0.08, cy: 0, r: 0.11, stroke: c, fill: c, sw: 0.02 });
+      break;
+  }
+  if (def.code && def.shape !== 'bar') {
+    const ty = def.shape === 'tri' ? 0.18 : def.shape === 'half' ? 0.18 : 0;
+    out.push({ k: 'text', x: 0, y: ty, text: def.code, size: textSize, color: c, anchor: 'middle' });
+  }
+  return out;
+}
+
+export function deviceUnit(doc: Pick<PlanDoc, 'iconScale'>, pageWidthPt: number, d: Pick<Device, 'size'>) {
+  return baseIconPt(pageWidthPt, doc.iconScale) * d.size;
+}
+
+/** Half-extent of a device for hit-testing / marquee, in page points. */
+export function deviceExtent(doc: Pick<PlanDoc, 'iconScale'>, pageWidthPt: number, d: Pick<Device, 'size' | 'type'>): number {
+  const def = DEVICE_MAP[d.type];
+  if (!def) return 5;
+  const [w, h] = shapeSize(def.shape, def.code);
+  return (Math.max(w, h) / 2) * deviceUnit(doc, pageWidthPt, d);
+}
+
+// ---------------------------------------------------------------- rooms
+
+export function pointInPolygon(p: Pt, poly: Pt[]) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i]!;
+    const [xj, yj] = poly[j]!;
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+export function polygonArea(poly: Pt[]) {
+  let a = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += (poly[j]![0] + poly[i]![0]) * (poly[j]![1] - poly[i]![1]);
+  return Math.abs(a / 2);
+}
+
+export function centroid(poly: Pt[]): Pt {
+  let x = 0;
+  let y = 0;
+  for (const p of poly) {
+    x += p[0];
+    y += p[1];
+  }
+  return [x / poly.length, y / poly.length];
+}
+
+/** Smallest room containing the device (rooms can be nested, e.g. a closet inside a suite). LAY-32. */
+export function roomOf(d: Pick<Device, 'x' | 'y' | 'floorId'>, rooms: Room[]): Room | null {
+  let best: Room | null = null;
+  let bestA = Infinity;
+  for (const r of rooms) {
+    if (r.floorId !== d.floorId || r.points.length < 3) continue;
+    if (pointInPolygon([d.x, d.y], r.points)) {
+      const a = polygonArea(r.points);
+      if (a < bestA) {
+        best = r;
+        bestA = a;
+      }
+    }
+  }
+  return best;
+}
+
+// ---------------------------------------------------------------- scale (LAY-06)
+
+/** Reads a typed length in feet: 12, 12.5, 12', 12'6", 12 ft 6 in, 12-6. Null when it is not a length. */
+export function parseFeet(s: string): number | null {
+  const t = s.trim().replace(/[’′]/g, "'").replace(/[”″]/g, '"');
+  const m = t.match(/^(\d+(?:\.\d+)?)\s*(?:'|ft|feet)?\s*(?:-?\s*(\d+(?:\.\d+)?)\s*(?:"|in|inches)?)?$/i);
+  if (!m) return null;
+  const ft = Number(m[1]) + (m[2] ? Number(m[2]) / 12 : 0);
+  return Number.isFinite(ft) && ft > 0 ? ft : null;
+}
+
+/** Feet as people write them on plans: 42' or 12'6". */
+export function formatFeet(ft: number): string {
+  let whole = Math.floor(ft);
+  let inches = Math.round((ft - whole) * 12);
+  if (inches === 12) {
+    whole += 1;
+    inches = 0;
+  }
+  return inches ? `${whole}'${inches}"` : `${whole}'`;
+}
+
+export function polylineLength(points: Pt[]): number {
+  let len = 0;
+  for (let i = 1; i < points.length; i++) len += Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1]);
+  return len;
+}
+
+/** A cable run's length in feet, once its floor has a scale; null before. */
+export function cableFeet(points: Pt[], floor: Pick<Floor, 'ptsPerFt'> | undefined): number | null {
+  if (!floor?.ptsPerFt || floor.ptsPerFt <= 0 || points.length < 2) return null;
+  return polylineLength(points) / floor.ptsPerFt;
+}
+
+/** The text shown with a cable: its label and, when the scale is set, its length. */
+export function cableCaption(c: { label?: string; points: Pt[] }, floor: Pick<Floor, 'ptsPerFt'> | undefined): string {
+  const ft = cableFeet(c.points, floor);
+  return [c.label?.trim(), ft !== null ? formatFeet(ft) : null].filter(Boolean).join(' · ');
+}
+
+/** Where along a polyline its halfway point is, and the direction there (for a caption). */
+export function polylineMidpoint(points: Pt[]): Pt {
+  const total = polylineLength(points);
+  let walked = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    const seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (walked + seg >= total / 2 && seg > 0) {
+      const t = (total / 2 - walked) / seg;
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    }
+    walked += seg;
+  }
+  return points[0] ?? [0, 0];
+}
+
+// ---------------------------------------------------------------- legend (LAY-34)
+
+export interface LegendRow { def: DeviceDef; count: number }
+
+export function legendRows(doc: Pick<PlanDoc, 'devices'>, floorId: string): LegendRow[] {
+  const counts = new Map<string, number>();
+  for (const d of doc.devices) if (d.floorId === floorId) counts.set(d.type, (counts.get(d.type) || 0) + 1);
+  return DEVICES.filter((d) => counts.has(d.type)).map((def) => ({ def, count: counts.get(def.type)! }));
+}
+
+export interface LegendLayout {
+  box: { x: number; y: number; w: number; h: number };
+  prims: Prim[];
+  icons: { def: DeviceDef; cx: number; cy: number; unit: number }[];
+}
+
+/** Title block + legend, styled after ProTech's hand-made plans (printed in capitals, as Ben's plans are). */
+export function legendLayout(
+  doc: Pick<PlanDoc, 'devices' | 'address' | 'designer'>,
+  planName: string,
+  floor: { id: string; widthPt: number; legend: { x: number; y: number; scale: number } },
+): LegendLayout {
+  const u = baseIconPt(floor.widthPt, 1) * floor.legend.scale;
+  const rows = legendRows(doc, floor.id);
+  const w = 10.5 * u;
+  const head = 3.4 * u;
+  const rowH = 1.05 * u;
+  const h = head + Math.max(rows.length, 1) * rowH;
+  const { x, y } = floor.legend;
+  const ink = '#333333';
+  const prims: Prim[] = [{ k: 'rect', x, y, w, h, stroke: ink, fill: '#ffffff', sw: 0.05 * u }];
+  const cx = x + w / 2;
+  prims.push({ k: 'text', x: cx, y: y + 0.65 * u, text: (doc.address || planName).toUpperCase(), size: 0.42 * u, color: ink, anchor: 'middle' });
+  prims.push({ k: 'text', x: cx, y: y + 1.15 * u, text: 'DESIGN PLAN', size: 0.42 * u, color: ink, anchor: 'middle' });
+  if (doc.designer) prims.push({ k: 'text', x: cx, y: y + 1.6 * u, text: `CREATED BY: ${doc.designer.toUpperCase()}`, size: 0.28 * u, color: ink, anchor: 'middle' });
+  prims.push({ k: 'text', x: cx, y: y + 2.45 * u, text: 'protech', size: 0.75 * u, color: '#6a8fd6', anchor: 'middle' });
+  prims.push({ k: 'text', x: cx, y: y + 2.85 * u, text: 'AUDIO · VIDEO', size: 0.2 * u, color: '#8aa3d8', anchor: 'middle' });
+  const icons: LegendLayout['icons'] = [];
+  rows.forEach((r, i) => {
+    const ry = y + head + i * rowH;
+    prims.push({ k: 'poly', pts: [[x, ry], [x + w, ry]], stroke: ink, sw: 0.03 * u, open: true });
+    icons.push({ def: r.def, cx: x + 0.9 * u, cy: ry + rowH / 2, unit: 0.62 * u });
+    prims.push({ k: 'text', x: x + 1.85 * u, y: ry + rowH / 2, text: `(${r.count}) ${r.def.name.toUpperCase()}`, size: 0.36 * u, color: ink, anchor: 'start' });
+  });
+  if (!rows.length) {
+    prims.push({ k: 'poly', pts: [[x, y + head], [x + w, y + head]], stroke: ink, sw: 0.03 * u, open: true });
+    prims.push({ k: 'text', x: cx, y: y + head + rowH / 2, text: 'No devices yet', size: 0.34 * u, color: '#999999', anchor: 'middle' });
+  }
+  return { box: { x, y, w, h }, prims, icons };
+}
+
+export function defaultLegendPos(widthPt: number) {
+  const u = baseIconPt(widthPt, 1);
+  return { x: widthPt - 11.3 * u, y: 0.8 * u, scale: 1, visible: true };
+}
