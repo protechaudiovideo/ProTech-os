@@ -86,14 +86,14 @@ export function SummaryCards({ entries, driveTimeAllowance = 45 }: SummaryCardsP
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div className="grid grid-cols-2 gap-x-4 gap-y-1">
       {stats.map((stat, index) => {
         const Icon = stat.icon;
         const isTotal = index === 0;
         return (
           <div
             key={stat.label}
-            className={`${isTotal ? 'col-span-2 bg-muted/50 rounded-lg p-4' : 'p-2'}`}
+            className={`${isTotal ? 'col-span-2 bg-surface-sunk rounded-xl px-4 py-3' : 'p-2'}`}
             data-testid={`stat-${stat.label.toLowerCase().replace(/\s/g, '-')}`}
           >
             <div className="flex items-center gap-2 mb-1">
@@ -102,7 +102,7 @@ export function SummaryCards({ entries, driveTimeAllowance = 45 }: SummaryCardsP
                 {stat.label}
               </span>
             </div>
-            <div className={`font-bold tabular-nums ${isTotal ? 'text-3xl' : 'text-xl'}`}>
+            <div className={`font-bold tabular-nums ${isTotal ? "text-[28px] leading-8 tracking-[-0.02em]" : "text-lg"}`}>
               {stat.value}
             </div>
             {stat.subtitle && (

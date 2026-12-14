@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Building2, Laptop, HardHat, Wrench, Car, Users, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProjectSelector } from "@/pages/timeclock-app/components/project-selector";
-import { cn, getLocationLabel } from "@/pages/timeclock-app/lib/utils";
+import { getLocationLabel } from "@/pages/timeclock-app/lib/utils";
+import { LocationChoice, LocationChoices } from "@/pages/timeclock-app/components/location-choices";
 import type { ClockInInput, LocationType, Project, TimeEntryWithProject } from "@shared/schema/timeclock";
 
 const options = [
@@ -60,37 +61,33 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
 
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-2" data-testid="switch-activity">
-      <legend className="mb-1 text-sm font-semibold">Switch activity</legend>
-      <p className="text-xs text-muted-foreground">
-        Ends this entry and starts the next automatically.
-        {activeShift.breakStartTime && " Switching also ends your break."}
-      </p>
-      <div className="grid grid-cols-2 gap-2">
-         {options.filter(option => !remoteOnly || option.type === "remote").map(({ type, label, icon: Icon }) => {
+      <legend className="mb-1.5 flex w-full flex-wrap items-baseline justify-between gap-x-2 text-[12px] leading-4">
+        <span className="font-medium text-ink-muted">Switch activity</span>
+        <span className="text-ink-muted/80">
+          Ends this entry and starts the next automatically.
+          {activeShift.breakStartTime && " Switching also ends your break."}
+        </span>
+      </legend>
+      <LocationChoices label="Switch activity">
+         {options.filter(option => !remoteOnly || option.type === "remote").map(({ type, label, icon }) => {
           const current = activeShift.locationType === type;
           const projectBased = ["on-site", "service-call", "consultation"].includes(type);
           return (
-            <button
+            <LocationChoice
               key={type}
-              type="button"
+              icon={icon}
+              label={label}
               disabled={disabled || (current && !projectBased)}
               onClick={() => chooseLocation(type)}
-              aria-pressed={target ? target === type : current}
+              selected={target ? target === type : current}
               data-testid={`button-switch-${type}`}
-              className={cn(
-                "flex min-w-0 min-h-11 items-center justify-center gap-2 rounded-md border-2 px-2 py-1 text-xs font-medium transition-colors disabled:opacity-50",
-                (target ? target === type : current) ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50",
-              )}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {label}
-            </button>
+            />
           );
         })}
-      </div>
+      </LocationChoices>
       {requiresProject && (
         <div className="space-y-2" data-testid="switch-project-picker">
-          <p className="text-sm font-medium">Select project/job</p>
+          <p className="text-[12px] font-medium leading-4 text-ink-muted">Select project/job</p>
           <ProjectSelector
             projects={projects}
             value={projectId}
@@ -125,7 +122,7 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
           {sameActivity && <p className="text-xs text-muted-foreground">You’re already working on this project.</p>}
         </div>
       )}
-      {switching && <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" />Switching activity…</p>}
+      {switching && <p role="status" className="flex items-center gap-2 text-[12px] text-ink-muted"><Loader2 className="h-3 w-3 animate-spin" />Switching activity…</p>}
     </fieldset>
   );
 }
