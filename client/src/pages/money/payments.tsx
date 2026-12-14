@@ -194,7 +194,8 @@ function PaymentSettingsCard() {
   const s = data.stripe;
   const toggle = 'flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm';
   return (
-    <Section title="Payment settings" testId="card-payment-settings" plain>
+    // Not card-payment-…: that prefix names the payment rows in the phone list.
+    <Section title="Payment settings" testId="section-payment-settings" plain>
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <div className="overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">

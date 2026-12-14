@@ -150,7 +150,7 @@ test('the Payments page: totals, filters, a payment’s details and a partial re
 
   await page.getByTestId('select-payment-method-filter').selectOption('check');
   await page.getByTestId('input-payment-search').fill('');
-  await expect(page.getByTestId('card-payment-settings')).toBeVisible();
+  await expect(page.getByTestId('section-payment-settings')).toBeVisible();
   await expect(page.getByTestId('text-stripe-mode')).toHaveText('Test mode');
   await noSideScroll(page);
 });

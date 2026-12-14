@@ -1,6 +1,6 @@
 import { Mail, MapPin, Pencil, Phone, Plus, Search, Users } from 'lucide-react';
 import { formatPhone, formatPhoneInput } from '@shared/phone';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { joinAddress, splitAddress } from '@shared/proposals/address';
 import type { Client } from '@shared/proposals/schemas';
@@ -19,14 +19,17 @@ export default function Clients() {
   const [editing, setEditing] = useState<Client | 'new' | null>(params.get('new') === '1' ? 'new' : null);
   const focus = params.get('focus');
 
+  // A ?focus= link scrolls to and focuses its row once, when the row first shows. The workspace refreshes
+  // ws.clients in the background; a refresh must not pull focus back to the row, least of all out of a dialog
+  // opened since (the search palette, Ctrl/Cmd+K).
+  const focusedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (focus) {
-      const c = ws.clients.find((x) => x.id === focus);
-      if (c) {
-        document.getElementById(`client-${c.id}`)?.scrollIntoView({ block: 'center' });
-        document.getElementById(`client-${c.id}`)?.focus();
-      }
-    }
+    if (!focus || focusedRef.current === focus) return;
+    const row = ws.clients.some((x) => x.id === focus) ? document.getElementById(`client-${focus}`) : null;
+    if (!row) return;
+    focusedRef.current = focus;
+    row.scrollIntoView({ block: 'center' });
+    if (!document.querySelector('[aria-modal="true"]')) row.focus();
   }, [focus, ws.clients]);
 
   const stats = useMemo(() => {

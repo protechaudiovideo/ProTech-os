@@ -512,8 +512,10 @@ export default function SearchPage() {
                     {locationGroup.folders.map((folderGroup) => (
                       <div key={folderGroup.folderId} className="space-y-0.5">
                         {/* Folder Header */}
-                        <Link href={`/location/${locationGroup.locationSlug}/${folderGroup.folderSlug}`}>
-                          <div className="flex items-center gap-1.5 pt-1 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground cursor-pointer hover:text-foreground rounded-md px-3">
+                        {/* A 32px tap target (UI-030) that still sits like a 24px label: the extra padding is
+                            taken back by negative margins, so the list keeps its spacing. */}
+                        <Link href={`/location/${locationGroup.locationSlug}/${folderGroup.folderSlug}`} className="block">
+                          <div className="-my-1 flex min-h-8 items-center gap-1.5 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground cursor-pointer hover:text-foreground rounded-md px-3">
                             <Folder className="w-3.5 h-3.5" />
                             <span className="min-w-0 break-words">{folderGroup.folderName}</span>
                             <span className="ml-auto shrink-0 normal-case tracking-normal tabular-nums">
