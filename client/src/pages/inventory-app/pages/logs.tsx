@@ -1,9 +1,11 @@
 import { inventoryFetch } from "@/pages/inventory-app/lib/queryClient";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { EmptyState, ListGroup, PageHeader } from "@/components/ds";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Select,
   SelectContent,
@@ -26,22 +28,28 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { format } from "date-fns";
+import { cn } from "@/pages/inventory-app/lib/utils";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import type { AuditLog, User as UserType } from "@shared/schema/inventory";
 
+const actionColors: Record<string, string> = {
+  created: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  updated: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+  deleted: "bg-red-500/10 text-red-600 dark:text-red-400",
+  voice_add: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
+  voice_remove: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
+  voice_set: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
+  voice_status: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
+};
+
 const actionVerbs: Record<string, string> = {
-  created: "added",
-  updated: "changed",
+  created: "created",
+  updated: "updated",
   deleted: "deleted",
-  moved: "moved",
-  split: "split",
-  batch_updated: "changed (batch)",
-  uploaded_image: "added a photo to",
-  deleted_image: "removed the photo of",
   voice_add: "added via voice",
   voice_remove: "removed via voice",
   voice_set: "set via voice",
-  voice_status: "changed the status via voice",
+  voice_status: "status changed via voice",
 };
 
 interface FieldChange {
@@ -166,125 +174,197 @@ export default function LogsPage() {
     }
   };
 
-  const hasFilters = !!(dateFrom || dateTo || selectedUser !== "all");
-  const clearFilters = () => {
-    setDateFrom(undefined);
-    setDateTo(undefined);
-    setSelectedUser("all");
-  };
-
   return (
-    <div className="mx-auto w-full max-w-5xl" data-testid="page-inventory-logs">
-      <PageHeader
-        title="Activity"
-        description="Every change to stock, folders and locations, newest first (the latest 500)."
-        actions={<Button variant="outline" className="min-h-11 md:min-h-9" onClick={handleExport} data-testid="button-export-csv"><Download />Export CSV</Button>}
-      />
+    <>
+      <div className="flex-1 overflow-y-auto pb-20 lg:pb-6">
+        <div className="p-4 lg:p-6 space-y-4">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div>
+              <h1 className="font-heading text-2xl font-semibold tracking-tight">Audit Logs</h1>
+              <p className="text-sm text-muted-foreground mt-1">
+                Track all inventory changes and user actions
+              </p>
+            </div>
 
-      <div className="flex flex-wrap gap-2">
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button variant="outline" className="min-h-11 justify-start md:min-h-9" data-testid="button-date-from">
-              <CalendarIcon />
-              {dateFrom ? format(dateFrom, "MMM d, yyyy") : "From date"}
+            <Button variant="outline" onClick={handleExport} data-testid="button-export-csv">
+              <Download className="w-4 h-4 mr-2" />
+              Export CSV
             </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-auto p-0" align="start">
-            <Calendar mode="single" selected={dateFrom} onSelect={setDateFrom} initialFocus />
-          </PopoverContent>
-        </Popover>
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button variant="outline" className="min-h-11 justify-start md:min-h-9" data-testid="button-date-to">
-              <CalendarIcon />
-              {dateTo ? format(dateTo, "MMM d, yyyy") : "To date"}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-auto p-0" align="start">
-            <Calendar mode="single" selected={dateTo} onSelect={setDateTo} initialFocus />
-          </PopoverContent>
-        </Popover>
-        {isAdmin && users && (
-          <Select value={selectedUser} onValueChange={setSelectedUser}>
-            <SelectTrigger className="h-11 w-[180px] md:h-9" data-testid="select-user-filter">
-              <SelectValue placeholder="All users" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All users</SelectItem>
-              {users.map((u) => (
-                <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" className="w-[180px] justify-start" data-testid="button-date-from">
+                  <CalendarIcon className="w-4 h-4 mr-2" />
+                  {dateFrom ? format(dateFrom, "MMM d, yyyy") : "From date"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={dateFrom}
+                  onSelect={setDateFrom}
+                  initialFocus
+                />
+              </PopoverContent>
+            </Popover>
+
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" className="w-[180px] justify-start" data-testid="button-date-to">
+                  <CalendarIcon className="w-4 h-4 mr-2" />
+                  {dateTo ? format(dateTo, "MMM d, yyyy") : "To date"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={dateTo}
+                  onSelect={setDateTo}
+                  initialFocus
+                />
+              </PopoverContent>
+            </Popover>
+
+            {isAdmin && users && (
+              <Select value={selectedUser} onValueChange={setSelectedUser}>
+                <SelectTrigger className="w-[180px]" data-testid="select-user-filter">
+                  <SelectValue placeholder="All users" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All users</SelectItem>
+                  {users.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            {(dateFrom || dateTo || selectedUser !== "all") && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setDateFrom(undefined);
+                  setDateTo(undefined);
+                  setSelectedUser("all");
+                }}
+                data-testid="button-clear-filters"
+              >
+                Clear filters
+              </Button>
+            )}
+          </div>
+
+          {isLoading && (
+            <div className="space-y-3">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <Skeleton key={i} className="h-20" />
               ))}
-            </SelectContent>
-          </Select>
-        )}
-        {hasFilters && (
-          <Button variant="ghost" className="min-h-11 text-brand md:min-h-9" onClick={clearFilters} data-testid="button-clear-filters">Clear filters</Button>
-        )}
-      </div>
+            </div>
+          )}
 
-      {isLoading ? (
-        <div className="mt-4 space-y-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
-      ) : logs && logs.length > 0 ? (
-        <ListGroup title={`${logs.length} change${logs.length === 1 ? "" : "s"}`} testId="list-logs">
-          {logs.map((log) => {
-            const changes = getChangedFields(log.beforeValues as Record<string, unknown> | null, log.afterValues as Record<string, unknown> | null);
-            const verb = actionVerbs[log.action] || log.action.replace(/_/g, " ");
-            const open = expandedLog === log.id;
-            return (
-              <li key={log.id} className="block" data-testid={`card-log-${log.id}`}>
-                <button
-                  type="button"
-                  onClick={() => setExpandedLog(open ? null : log.id)}
-                  aria-expanded={open}
-                  className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-sunk/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
-                >
-                  <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-sunk text-small font-semibold text-ink-muted">
-                    {log.userName?.charAt(0) || "?"}
-                  </span>
-                  <span className="block min-w-0 flex-1">
-                    <span className="block truncate text-[15px] leading-[22px] text-ink">
-                      <span className="font-semibold">{log.userName || "Unknown"}</span> {verb} {log.entityName ? <span className="font-semibold">{log.entityName}</span> : log.entityType}
-                    </span>
-                    <span className="block truncate text-small text-ink-muted">
-                      {[log.locationPath, format(new Date(log.createdAt), "MMM d, yyyy, h:mm a")].filter(Boolean).join(" · ")}
-                    </span>
-                  </span>
-                  {open ? <ChevronUp aria-hidden className="size-4 shrink-0 text-ink-muted" /> : <ChevronDown aria-hidden className="size-4 shrink-0 text-ink-muted" />}
-                </button>
-                {open && (
-                  <div className="border-t border-line bg-surface-sunk/40 px-4 py-3">
-                    {changes.length > 0 ? (
-                      <dl className="space-y-1">
-                        {changes.map((change, idx) => (
-                          <div key={idx} className="flex flex-wrap items-baseline gap-x-2 text-small">
-                            <dt className="font-semibold text-ink-muted">{change.label}</dt>
-                            <dd className="flex flex-wrap items-baseline gap-x-2 text-ink">
-                              <span className="text-ink-muted">{change.before}</span>
-                              <ArrowRight aria-hidden className="inline-block size-3 shrink-0 text-ink-muted" />
-                              <span>{change.after}</span>
-                            </dd>
+          {!isLoading && logs && logs.length > 0 && (
+            <div className="space-y-3">
+              {logs.map((log) => {
+                const changes = getChangedFields(
+                  log.beforeValues as Record<string, unknown> | null,
+                  log.afterValues as Record<string, unknown> | null
+                );
+                const verb = actionVerbs[log.action] || log.action;
+
+                return (
+                  <Card key={log.id} className="overflow-hidden" data-testid={`card-log-${log.id}`}>
+                    <CardContent className="p-4">
+                      <div
+                        className="flex items-start justify-between gap-4 cursor-pointer"
+                        onClick={() => setExpandedLog(expandedLog === log.id ? null : log.id)}
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          <Avatar className="w-9 h-9 flex-shrink-0">
+                            <AvatarFallback className="text-xs">
+                              {log.userName?.charAt(0) || "?"}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0">
+                            <p className="text-sm">
+                              <span className="font-medium">{log.userName || "Unknown"}</span>
+                              {" "}
+                              <Badge
+                                variant="outline"
+                                className={cn("capitalize text-xs mx-1", actionColors[log.action] || "")}
+                              >
+                                {verb}
+                              </Badge>
+                              {" "}
+                              <span className="text-muted-foreground capitalize">{log.entityType}:</span>
+                              {" "}
+                              <span className="font-medium">"{log.entityName}"</span>
+                            </p>
+                            {log.locationPath && (
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                in {log.locationPath}
+                              </p>
+                            )}
+                            <p className="text-xs text-muted-foreground mt-1">
+                              {format(new Date(log.createdAt), "MMM d, yyyy 'at' h:mm a")}
+                            </p>
                           </div>
-                        ))}
-                      </dl>
-                    ) : (
-                      <p className="text-small text-ink-muted">No field changes recorded.</p>
-                    )}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ListGroup>
-      ) : (
-        <EmptyState
-          className="mt-4 rounded-xl border border-line bg-surface"
-          icon={FileText}
-          title={hasFilters ? "No changes in this range" : "No activity yet"}
-          description={hasFilters ? undefined : "Every change to stock, folders and locations is recorded here as it happens."}
-          onClearFilter={hasFilters ? clearFilters : undefined}
-        />
-      )}
-    </div>
+                        </div>
+                        <Button variant="ghost" size="icon" className="flex-shrink-0">
+                          {expandedLog === log.id ? (
+                            <ChevronUp className="w-4 h-4" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4" />
+                          )}
+                        </Button>
+                      </div>
+
+                      {expandedLog === log.id && (
+                        <div className="mt-4 pt-4 border-t">
+                          {changes.length > 0 ? (
+                            <div className="space-y-1.5">
+                              {changes.map((change, idx) => (
+                                <div key={idx} className="text-sm flex flex-wrap items-baseline gap-x-2">
+                                  <span className="font-medium text-muted-foreground">
+                                    {change.label}:
+                                  </span>
+                                  <span className="text-foreground/70">{change.before}</span>
+                                  <ArrowRight className="w-3 h-3 text-muted-foreground flex-shrink-0 inline-block" />
+                                  <span className="text-foreground">{change.after}</span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-sm text-muted-foreground">No changes recorded.</p>
+                          )}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+
+          {!isLoading && (!logs || logs.length === 0) && (
+            <Card>
+              <CardContent className="p-8 text-center">
+                <div className="w-16 h-16 rounded-full bg-muted mx-auto flex items-center justify-center mb-4">
+                  <FileText className="w-8 h-8 text-muted-foreground" />
+                </div>
+                <h3 className="font-medium text-lg">No logs found</h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Activity will appear here when changes are made
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 

@@ -30,19 +30,18 @@ app reserves, moves and deducts stock through API-key webhooks.
 | `/login` | `client/src/pages/login.tsx` | Email + password sign-in. Also the return point for MCP OAuth sign-in (`returnTo`). |
 | `/signup` | `client/src/pages/signup.tsx` | Self sign-up (name, email, password, confirm). |
 | `/forgot-password` | `client/src/pages/forgot-password.tsx` | Request a reset; always shows "if an account exists…". |
-| `/` (and `/search` → redirect) | `client/src/pages/search.tsx` | Home = search. Search box, category/location filters, sort (name, quantity, status, updated), results grouped by folder with available/reserved counts and reserved rows. **Changed (D-45 redesign, Dec 14 2026):** home and search in one (`client/src/pages/inventory-app/pages/home.tsx`): "Inventory" with Low stock / Out of stock / Total items as filters, a search field with a filter sheet, then each location's folders as rows, or the matching items as rows that open the item page. |
-| `/inventory` | `client/src/pages/home.tsx` | Location cards with folder count, item count and low-stock count, plus recent items (from `/api/stats`). **Changed (D-45 redesign, Dec 14 2026):** redirects to home. |
-| `/location/:locationId` | `client/src/pages/location.tsx` | One location: its folders (cards with available/reserved quantities), inline rename/icon/color, add folder, delete, drag to reorder. **Changed (D-45 redesign, Dec 14 2026):** folders as rows; Select turns on rename, icon and colour, up/down and delete; "…" menu: Add folder, Edit location, Delete location. |
-| `/location/:locationId/:folderId` | `client/src/pages/location.tsx` | One folder: subfolders, sections, groups and items; tag filter; folder search; A–Z vs manual sort; select, batch edit, move, delete; CSV import; reserved items that came from this folder. Accepts slugs or UUIDs. **Changed (D-45 redesign, Dec 14 2026):** subfolders, then section headings and group lists of item rows; search field, A–Z/Manual, tag chips; Select for checkbox rows and the bottom action bar; "…" menu: Add subfolder, Add group, Add section, Import CSV, Rename or recolour folder. Old `?highlight=<item>` links open that item's page. |
-| `/item/:itemId` | `client/src/pages/inventory-app/pages/item.tsx` | New in the D-45 redesign (Dec 14 2026): one item. The amount in large figures with 56px steppers and tap-to-type (status buttons for sundries, the length for wire), Dismiss/Show again for low items, Edit, and Duplicate / Move / Delete behind "…"; bands for Stock by location (the same item everywhere, reserved copies included), Details (part or model, barcode, group, condition, tags, low-stock line; cost and sale price for people who can edit), Photo, and History (timeline from the audit log). |
-| `/low-stock` | `client/src/pages/low-stock.tsx` | Summary cards (total, critical, low, wire), items grouped by location, restock suggestion text, progress bar, dismiss button. **Changed (D-45 redesign, Dec 14 2026):** three headline numbers that filter, rows grouped by location with Out/Low badges and the shortfall; rows open the item page. |
-| `/low-stock/:locationSlug` | `client/src/pages/low-stock-location.tsx` | Low-stock items for one location, with dismiss. **Changed (D-45 redesign, Dec 14 2026):** the same rows for one location. |
-| `/logs` | `client/src/pages/logs.tsx` | Audit log list with user and date filters, before/after values, CSV export. **Changed (D-45 redesign, Dec 14 2026):** "Activity": rows that open to before/after values. |
-| `/settings` | `client/src/pages/settings.tsx` | Slack, SMS bridge (ClickSend), approved numbers, SMS test, inbound webhook URL, Product Catalog (voice aliases), CSV export, lock timeout, user management, MCP Access card. ProTech OS (Dec 14 2026): only CSV export and a link to ProTech OS Admin → Users and Bot tokens remain. **Changed (D-45 redesign, Dec 14 2026):** Export and Users and bot access bands; in the tabs' "…" menu for Inventory managers. |
+| `/` (and `/search` → redirect) | `client/src/pages/search.tsx` | Home = search. Search box, category/location filters, sort (name, quantity, status, updated), results grouped by folder with available/reserved counts and reserved rows. |
+| `/inventory` | `client/src/pages/home.tsx` | Location cards with folder count, item count and low-stock count, plus recent items (from `/api/stats`). |
+| `/location/:locationId` | `client/src/pages/location.tsx` | One location: its folders (cards with available/reserved quantities), inline rename/icon/color, add folder, delete, drag to reorder. |
+| `/location/:locationId/:folderId` | `client/src/pages/location.tsx` | One folder: subfolders, sections, groups and items; tag filter; folder search; A–Z vs manual sort; select, batch edit, move, delete; CSV import; reserved items that came from this folder. Accepts slugs or UUIDs. |
+| `/low-stock` | `client/src/pages/low-stock.tsx` | Summary cards (total, critical, low, wire), items grouped by location, restock suggestion text, progress bar, dismiss button. |
+| `/low-stock/:locationSlug` | `client/src/pages/low-stock-location.tsx` | Low-stock items for one location, with dismiss. |
+| `/logs` | `client/src/pages/logs.tsx` | Audit log list with user and date filters, before/after values, CSV export. |
+| `/settings` | `client/src/pages/settings.tsx` | Slack, SMS bridge (ClickSend), approved numbers, SMS test, inbound webhook URL, Product Catalog (voice aliases), CSV export, lock timeout, user management, MCP Access card. ProTech OS (Dec 14 2026): only CSV export and a link to ProTech OS Admin → Users and Bot tokens remain. |
 | `/sms-logs` | `client/src/pages/sms-logs.tsx` | Inbound SMS history with status filter (accepted / failed / rejected). Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9). |
 | (any other) | `client/src/pages/not-found.tsx` | 404 page. |
 | `/oauth/authorize` (server-rendered) | `server/mcp/oauth-consent.ts` | MCP OAuth consent page (Allow / Deny). |
-| Global shell | `client/src/components/layout/main-layout.tsx` | Sidebar (Inventory, Search, Low Stock, Logs, Settings + location list + add location), mobile bottom bar with search, voice button, add (+) button, lock toggle with countdown, theme toggle, logout, selection action bar (move / delete). ProTech OS (Dec 14 2026): the voice button and lock toggle are gone; the bar has add (+), search, and a select button that turns on select mode (move / delete / batch edit, and the folder organize controls). **Changed (D-45 redesign, Dec 14 2026):** the module's floating bars are retired: the shell's phone tab bar and + button (useFab "Add item"), section tabs Items / Low stock / Activity (+ Settings), and a Select button in page headers with a bottom action bar (`components/inventory/select-bar.tsx`). |
+| Global shell | `client/src/components/layout/main-layout.tsx` | Sidebar (Inventory, Search, Low Stock, Logs, Settings + location list + add location), mobile bottom bar with search, voice button, add (+) button, lock toggle with countdown, theme toggle, logout, selection action bar (move / delete). ProTech OS (Dec 14 2026): the voice button and lock toggle are gone; the bar has add (+), search, and a select button that turns on select mode (move / delete / batch edit, and the folder organize controls). |
 
 ## Data
 
@@ -175,12 +174,11 @@ folder; long-press on an item also turns select mode on.
 - **Where:** `server/routes.ts` `seedDefaultData()` (end of file).
 - **Proof:** Server test on empty DB.
 
-#### INV-013 Location CRUD (admin) — Changed (D-45 redesign)
+#### INV-013 Location CRUD (admin)
 - **What:** Admins create, rename, recolor, reorder and delete locations. Delete is refused while the location has folders. Audited.
 - **Why:** replit.md "Location Creation" / "Inline Editing".
 - **Where:** `server/routes.ts:707`, `:721`, `:735`; `client/src/components/inventory/add-location-modal.tsx`, `edit-location-modal.tsx`, inline edit in `location.tsx`.
 - **Proof:** Server test incl. non-empty delete refusal.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Admins add a location from home ("Add location" under the list); a location page's "…" menu has Edit location (name, icon, colour) and Delete location, behind a confirm sheet.
 
 #### INV-014 Readable slugs for locations and folders
 - **What:** Slugs are generated from names, kept unique (locations globally, folders per location, `-2`, `-3`…), regenerated on rename, and back-filled at startup. URLs accept slug or UUID.
@@ -188,19 +186,17 @@ folder; long-press on an item also turns select mode on.
 - **Where:** `server/utils/slug.ts`, `server/storage.ts:188-283`, `server/routes.ts:66-95` (`resolveLocation`/`resolveFolder`), `migrateSlugs()`.
 - **Proof:** Server test: rename updates slug; UUID and slug both resolve.
 
-#### INV-015 Nested folders — Changed (D-45 redesign)
+#### INV-015 Nested folders
 - **What:** Folders and subfolders with icon and 9 preset colors; create, rename, change icon/color, reorder (drag), delete. Delete is refused if the folder has subfolders or items. Audited (create/update/delete).
 - **Why:** replit.md "Folder Editing", "Icon Colors".
 - **Where:** `server/routes.ts:753-916`, `client/src/components/inventory/add-folder-modal.tsx`, `edit-folder-modal.tsx`, `location.tsx`.
 - **Proof:** Server + browser test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Folders are plain rows (folder colour tints the icon; item count and "to restock" in the meta line). With Select on, each folder row offers rename (tap the name), icon and colour (tap the icon), up and down, and delete behind a confirm sheet that names the folder. Add folder or subfolder is in the page's "…" menu.
 
-#### INV-016 Breadcrumbs and location path — Changed (D-45 redesign)
+#### INV-016 Breadcrumbs and location path
 - **What:** Folder pages show Location › Folder › Subfolder breadcrumbs; audit entries store the same path as text.
 - **Why:** Inferred: orientation on phone.
 - **Where:** `server/routes.ts:278` (`getBreadcrumbPath`), `:783` (`GET /api/folders/:id/breadcrumbs`), `:622` (page-data breadcrumbs).
 - **Proof:** Server test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): A back link names the parent (folder or location) and the page's context line shows Location › Folder; the breadcrumb bar is gone. Audit paths are unchanged.
 
 #### INV-017 One-call folder page data
 - **What:** `GET /api/locations/:id/page-data?folderId=` returns location, folder, child folders, items, groups, sections, breadcrumbs and reserved data in one request. Mutations auto-refresh it.
@@ -208,26 +204,23 @@ folder; long-press on an item also turns select mode on.
 - **Where:** `server/routes.ts:622`, `client/src/lib/queryClient.ts`.
 - **Proof:** Server test of response shape.
 
-#### INV-018 Item groups — Changed (D-45 redesign)
+#### INV-018 Item groups
 - **What:** Named groups inside a folder; create, rename, reorder, delete (client first ungroups the items). Setting an item's `groupName` creates the group if missing; reading a folder also creates missing groups for any `groupName` on items. Duplicate groups are merged at startup.
 - **Why:** replit.md "Drag and Drop"; dedupe code `deduplicateFolderGroups()`.
 - **Where:** `server/routes.ts:918-1001`, `:1104-1123`, `:1395-1409`, `:1441-1463`; `server/storage.ts:304` (create returns existing same-name group); `client/src/components/inventory/grouped-item-row.tsx`, `add-group-modal.tsx`.
 - **Proof:** Server test: two creates with the same name return one group.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Each group is its own titled list. "Add group" is in the folder's "…" menu; with Select on, a group header renames it (the group record is renamed too, so no empty copy is left behind), moves it up or down, or deletes it (its items stay, ungrouped).
 
-#### INV-019 Sections (header dividers) — Changed (D-45 redesign)
+#### INV-019 Sections (header dividers)
 - **What:** Named section headers inside a folder; create, rename, delete; ordered together with groups and items.
 - **Why:** Code comment `shared/schema.ts:165` ("different from groups").
 - **Where:** `server/routes.ts:1004-1068`, `client/src/components/inventory/section-divider.tsx`.
 - **Proof:** Server test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Sections are headings between lists. "Add section" is in the folder's "…" menu; with Select on, a section heading renames it, moves it up or down, or deletes it.
 
-#### INV-020 Mixed manual ordering (drag and drop) — Changed (D-45 redesign)
+#### INV-020 Mixed manual ordering (drag and drop)
 - **What:** Drag to reorder folders, groups, items (also inside groups) and mixed section/group/item lists (desktop HTML5 drag). Touch drag is disabled; mobile uses select-and-move.
 - **Why:** replit.md "Drag and Drop Implementation".
 - **Where:** `server/routes.ts:899`, `:984`, `:1070`, `:1327`; `client/src/lib/drag-drop.tsx`, `location.tsx`, `grouped-item-row.tsx`.
 - **Proof:** Browser test (desktop) + server test of saved order.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Drag and drop is replaced by Up and Down: in select mode on folder rows, group and section headers, and in the bottom action bar for one picked item (inside its group, or among the folder's entries). Manual order only: with A–Z or a search on, the page says to switch back first. Saved through the same reorder routes.
 
 #### INV-021 A–Z vs manual sort per folder
 - **What:** A toggle switches a folder between alphabetical and manual order; the choice is remembered per folder in the browser.
@@ -249,12 +242,11 @@ folder; long-press on an item also turns select mode on.
 - **Where:** `shared/schema.ts:199`, add/edit item modals.
 - **Proof:** Browser test.
 
-#### INV-024 Add item (with location picker) — Changed (D-45 redesign)
+#### INV-024 Add item (with location picker)
 - **What:** Add from a folder or from the global + button. The global picker defaults to Warehouse › Inventory and group "Devices". Optional fields are collapsible. Photo can be taken with the camera or chosen. Creating an item from a `groupName` creates/uses that group. Audited.
 - **Why:** add-item-modal comment (line 192); Inferred for defaults.
 - **Where:** `server/routes.ts:1386` (`POST /api/items`), `client/src/components/inventory/add-item-modal.tsx`, `client/src/lib/add-item-context.tsx`, `add-action-context.tsx`.
 - **Proof:** Browser test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): "Add item" is the page's + button on phones (the shell's floating button, useFab) and the header's primary button on desktop; from a folder it fills in that folder.
 
 #### INV-025 Edit item
 - **What:** Edit all fields in a modal (name, category, quantity, thresholds, wire length, prices, tags, group or custom group, condition, project status, photo). Only changed fields are written to the audit log.
@@ -262,61 +254,53 @@ folder; long-press on an item also turns select mode on.
 - **Where:** `server/routes.ts:1427` (`PATCH /api/items/:id`), `client/src/components/inventory/edit-item-modal.tsx`, `client/src/lib/edit-modal-context.tsx`.
 - **Proof:** Server test: audit row has only changed keys.
 
-#### INV-026 Quick quantity steppers — Changed (D-45 redesign)
+#### INV-026 Quick quantity steppers
 - **What:** +/– buttons and tap-to-type on each item row/card; changes are debounced 1.5 s then saved; quantity never below 0. Wire length can be edited inline.
 - **Why:** Inferred: fewer requests while tapping.
 - **Where:** `client/src/components/inventory/item-row.tsx:230-290`, `item-card.tsx:150-195`.
 - **Proof:** Browser test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Rows open the item page; the steppers live there as the screen's main control: the amount in large figures with 56px − and + buttons, tap the number to type one. Same 1.5 s pause and one save; a change still waiting when the page closes is saved at once instead of lost. Wire length is typed on the item page.
 
-#### INV-027 Tap to cycle sundry status — Changed (D-45 redesign)
+#### INV-027 Tap to cycle sundry status
 - **What:** Tapping a status badge cycles through the status order.
 - **Why:** Inferred: one-tap update in the field.
 - **Where:** `item-row.tsx:295`, `item-card.tsx:201`.
 - **Proof:** Browser test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): On the item page: tap the status to move to the next one, or pick any of the six from the buttons under it. Rows show the status as a badge.
 
-#### INV-028 Duplicate item — Changed (D-45 redesign)
+#### INV-028 Duplicate item
 - **What:** Copy an item (UI and MCP `duplicate_item`); the copy never keeps the Projects identity (`sourceItemId`, `projectStatus`, origin) or group id.
 - **Why:** `server/mcp/bridge.ts:38-49`; tool description.
 - **Where:** `item-row.tsx` (`handleDuplicate`), `location.tsx` (`POST /api/items`), `server/mcp/bridge.ts`.
 - **Proof:** Server test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): From the item page's "…" menu; the copy is placed right after the original and opens.
 
-#### INV-029 Delete item(s) — Changed (D-45 redesign)
+#### INV-029 Delete item(s)
 - **What:** Delete one item (confirm dialog) or many selected items. Each deletion is audited with the full item as "before".
 - **Why:** replit.md audit logging.
 - **Where:** `server/routes.ts:1658`, `:1601` (`DELETE /api/items/batch`), `client/src/components/inventory/delete-items-dialog.tsx`.
 - **Proof:** Server test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): One item: the item page's "…" menu, behind a confirm sheet. Many: select mode's Delete.
 
-#### INV-030 Multi-select — Changed (D-45 redesign)
+#### INV-030 Multi-select
 - **What:** Select items; a selection bar offers Move, Batch edit and Delete. ProTech OS (Dec 14 2026): select mode has its own button (it used to come with unlocking) and also shows the folder rename, recolor, reorder and delete controls; long-press on an item also turns it on.
 - **Why:** replit.md: "Select and Move" is the mobile alternative to drag.
 - **Where:** `client/src/lib/selection-context.tsx`, `main-layout.tsx`.
 - **Proof:** Browser test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): A "Select" button in the page header (home results and folder pages) turns on select mode: rows get checkbox leads and a bottom action bar docks above the phone tab bar (bottom right on desktop) with Move, Edit (batch edit) and Delete, and Up/Down for one item. The module's floating bars (mobile search pill, desktop floating nav) are retired. Long-press on a row no longer starts select mode (rows are links that open the item page).
 
-#### INV-031 Batch edit — Changed (D-45 redesign)
+#### INV-031 Batch edit
 - **What:** For selected items: set quantity, add/subtract a delta (floored at 0), set status, or change folder. Each item gets a `batch_updated` audit entry.
 - **Why:** Inferred.
 - **Where:** `server/routes.ts:1818` (`POST /api/items/batch`), `client/src/components/inventory/batch-edit-modal.tsx`.
 - **Proof:** Server test incl. delta floor at 0.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Opened from Edit in the select-mode action bar.
 
-#### INV-032 Move items (with split) — Changed (D-45 redesign)
+#### INV-032 Move items (with split)
 - **What:** Move selected items to another location/folder/group. Moving a single item with a smaller quantity splits it: the original keeps the rest, a copy with the moved quantity is created (`split` audit). Group-only moves inside a folder are supported. Move audit entries record source (ui / mcp / api / webhook) and actor.
 - **Why:** Inferred for split; source tracking from `server/audit-source.ts`.
 - **Where:** `server/routes.ts:1681` (`POST /api/items/move`), `server/storage.ts:539-556`, `client/src/components/inventory/move-items-modal.tsx`.
 - **Proof:** Server test: split 3 of 10 → 7 + new 3.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Move is in the select-mode action bar and the item page's "…" menu.
 
-#### INV-033 Item photos — Changed (D-45 redesign)
+#### INV-033 Item photos
 - **What:** Upload (JPEG/PNG/GIF/WebP, 5 MB) or remove an item photo; the old file is deleted. Photos are served from `/uploads/…`. Audited (`uploaded_image` / `deleted_image`).
 - **Why:** Inferred.
 - **Where:** `server/routes.ts:1895`, `:1942`, `:1981`; `item-card.tsx`, add/edit modals.
 - **Proof:** Server test + file-count check during data move.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): The item page's Photo band: Take photo (camera), Choose photo, Remove.
 
 #### INV-034 Tags and tag filter
 - **What:** Items carry tags; a folder can be filtered by one or more tags.
@@ -338,47 +322,41 @@ folder; long-press on an item also turns select mode on.
 
 ### Search and browsing
 
-#### INV-037 Smart search — Changed (D-45 redesign)
+#### INV-037 Smart search
 - **What:** Search names, barcodes, tags, folder and group names (database ILIKE), then rank: name 10, barcode 8, tags 7, group/variant 5, folder/location 4, wire notes 2; exact 100, starts-with 80, prefix 60, acronym 50, tag-exact 45, contains 20 (min 3 chars); queries of 1–2 characters keep only real matches; ties sort by name; top 50.
 - **Why:** attached prompt "Improve Search Accuracy/Relevance" (Replit `attached_assets`); weights in `server/search-scoring.ts:19-39`.
 - **Where:** `server/routes.ts:1128`, `server/storage.ts:383`, `server/search-scoring.ts`.
 - **Proof:** Same-data comparison of ranked results for a fixed query set.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): The search field is on the home page (the shell's tab bar replaces the module's search pill); results are item rows (name; location · part or model; quantity and one Low/Out badge) that open the item page.
 
-#### INV-038 Search filters, sort and persisted query — Changed (D-45 redesign)
+#### INV-038 Search filters, sort and persisted query
 - **What:** Category and location filters (Projects is left out of the location list), sort by name/quantity/status/updated, ascending/descending; the query is kept in session storage and the mobile bottom-bar search drives the page.
 - **Why:** Inferred.
 - **Where:** `client/src/pages/search.tsx`, `main-layout.tsx:86-107`.
 - **Proof:** Browser test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Filters and sort are in a sheet (a dialog on desktop). The sort now applies to the list (it was stored but not used); the default is "Best match", the server's ranking, as before. Low stock, Out of stock and Total items at the top of home filter the list too.
 
-#### INV-039 Search shows reserved stock separately — Changed (D-45 redesign)
+#### INV-039 Search shows reserved stock separately
 - **What:** Results include reserved Projects copies, shown as reserved rows under their origin folder with "N available, M reserved" totals.
 - **Why:** MCP `search_items` description; Notion "Purchasing and inventory - owner instructions" (S134 inventory gate) — https://app.notion.com/p/419ef63881a6812ab3a1db6e5102ba94. Note: Notion still says unscoped search skips Projects (Open question 3).
 - **Where:** `client/src/pages/search.tsx:107-180`, `:290-320`, `client/src/components/inventory/reserved-item-row.tsx`.
 - **Proof:** Browser + server test with a reserved fixture.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Reserved copies are rows with a lock icon: "Reserved for <project> · Not available · <origin>", or "Under review: origin unknown · Location unconfirmed"; they open the project.
 
-#### INV-040 Inventory overview and stats — Changed (D-45 redesign)
+#### INV-040 Inventory overview and stats
 - **What:** `/inventory` shows each location's folder, item and low-stock counts; `/api/stats` also returns the 10 most recently updated items and the low-stock list. Projects items are excluded from counts and recents.
 - **Why:** Inferred.
 - **Where:** `server/routes.ts:1983` (`GET /api/stats`), `client/src/pages/home.tsx`.
 - **Proof:** Same-data comparison of counts.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Home is the overview and search in one: "Inventory" with Low stock, Out of stock and Total items, then each location's folders as rows. /inventory/inventory (the old overview) and /inventory/search open home.
 
-#### INV-041 Folder search inside a location — Changed (D-45 redesign)
+#### INV-041 Folder search inside a location
 - **What:** A search box filters folders within the current location page.
 - **Why:** Inferred.
 - **Where:** `client/src/pages/location.tsx` (`input-folder-search`).
 - **Proof:** Browser test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): The folder's search field and A–Z/Manual button sit above its items.
 
-#### INV-042 Mobile navigation niceties — Changed (D-45 redesign)
+#### INV-042 Mobile navigation niceties
 - **What:** Slide animation by direction, swipe-back gesture, keyboard-aware bottom bar, light/dark theme toggle, app icon color setting.
 - **Why:** design_guidelines.md (mobile-first, 44 px targets); replit.md.
 - **Where:** `client/src/App.tsx` (`AnimatedPageWrapper`), `client/src/hooks/use-swipe-back.ts`, `client/src/lib/navigation-direction.tsx`, `client/src/lib/theme.tsx`, `main-layout.tsx:109-139`, `server/routes.ts:2053` (`GET /api/settings/public`).
 - **Proof:** Phone-width screenshot comparison.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): The keyboard-aware floating bar is gone with the floating bars; the slide animation and swipe-back stay.
 
 ### Low stock and alerts
 
@@ -388,19 +366,17 @@ folder; long-press on an item also turns select mode on.
 - **Where:** `server/storage.ts:474` (`getLowStockItems`), `server/routes.ts:1322`, `:1994-2001`.
 - **Proof:** Same-data comparison of the low-stock list.
 
-#### INV-044 Low-stock page — Changed (D-45 redesign)
+#### INV-044 Low-stock page
 - **What:** Summary cards (total, critical, low, wire), grouping by location, severity colors, progress bar, restock suggestion text ("Urgent: Restock immediately", "Order soon…", "No units available…", "Low wire: N ft remaining…"), refresh, per-location page.
 - **Why:** Inferred.
 - **Where:** `client/src/pages/low-stock.tsx`, `low-stock-location.tsx`.
 - **Proof:** Browser test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Three headline numbers that filter (To restock, Out, Running low), rows grouped by location (each location's title opens its own page), each row showing the folder and restock suggestion, how far under its line, and an Out or Low badge. The progress bars are gone.
 
-#### INV-045 Dismiss a low-stock item — Changed (D-45 redesign)
+#### INV-045 Dismiss a low-stock item
 - **What:** "Dismiss" sets `lowStockDismissed` so the item leaves the list.
 - **Why:** Inferred (MCP `update_item` description mentions low-stock dismissal).
 - **Where:** `client/src/pages/low-stock.tsx:65`.
 - **Proof:** Server test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Dismiss is on the item page while the item is on the list; a dismissed low item shows "Show again".
 
 #### INV-046 Slack low-stock alert (status)
 - **What:** When a sundry status changes to low or empty (from anything else), send "Low stock alert: <item> is now LOW at <path>".
@@ -434,12 +410,11 @@ folder; long-press on an item also turns select mode on.
 
 ### Audit log
 
-#### INV-051 Audit log of every change — Changed (D-45 redesign)
+#### INV-051 Audit log of every change
 - **What:** Creates, updates (changed fields only), moves, splits, deletes, images, users, settings, MCP tokens, voice/SMS actions, Projects deductions, flags, restores and alert attempts are logged with user, entity, location path and before/after JSON.
 - **Why:** replit.md Overview ("comprehensive audit logging").
 - **Where:** `server/routes.ts:256` (`createAuditLog`), `server/storage.ts:539`, integration modules.
 - **Proof:** Server test per action type.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Each item page shows its own history as a timeline (quantity and status changes, moves, photos).
 
 #### INV-052 Move audit source and actor
 - **What:** Move/split entries record `source` (ui, mcp, api, webhook), `actorName`, `fromFolderId`, `toFolderId`. MCP calls are proven by a per-process HMAC header so clients cannot fake "mcp".
@@ -447,12 +422,11 @@ folder; long-press on an item also turns select mode on.
 - **Where:** `server/audit-source.ts`, `server/storage.ts:539-556`, `server/mcp/bridge.ts:96`.
 - **Proof:** Server test: UI move → `ui`, MCP move → `mcp`.
 
-#### INV-053 Audit log page — Changed (D-45 redesign)
+#### INV-053 Audit log page
 - **What:** Latest 500 entries, filter by user and date range, before/after display, "Deleted User" for removed users.
 - **Why:** attached prompt "Simplify Audit Log UI (before/after)".
 - **Where:** `server/routes.ts:2167`, `client/src/pages/logs.tsx`.
 - **Proof:** Browser test.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Named "Activity": rows that open to show before and after values.
 
 #### INV-054 Audit log CSV export
 - **What:** Download Timestamp, User, Action, Entity Type, Entity Name, Location Path as CSV.
@@ -462,19 +436,17 @@ folder; long-press on an item also turns select mode on.
 
 ### Import and export
 
-#### INV-055 Inventory CSV export — Changed (D-45 redesign)
+#### INV-055 Inventory CSV export
 - **What:** Download all non-reserved items: Name, Category, Quantity, Wire Length, Consumable Status, Barcode, Tags, Folder, Location.
 - **Why:** Settings "Data Export" card.
 - **Where:** `server/routes.ts:1148` (`GET /api/items/export`), `settings.tsx:814`.
 - **Proof:** Same-data comparison of CSV.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): Settings is a two-band page (Export, Users and bot access), in the "…" menu of the module tabs for Inventory managers.
 
-#### INV-056 Inventory CSV import into a folder — Changed (D-45 redesign)
+#### INV-056 Inventory CSV import into a folder
 - **What:** Upload a CSV (10 MB) into a folder. Needs a Name column; reads category, quantity, wire length, status, barcode, tags, cost, sale price, condition. Bad categories become equipment; bad status/condition are dropped. Returns imported count and first 10 row errors. Each row audited. Template download in the dialog.
 - **Why:** Inferred.
 - **Where:** `server/routes.ts:1184`, `:138` (`parseCSV`), `client/src/components/inventory/csv-import-modal.tsx`.
 - **Proof:** Server test with a sample CSV.
-- **Status:** Changed (D-45 redesign, Dec 14 2026): "Import CSV" is in the folder's "…" menu (the dialog was in the code but not reachable from any page).
 
 ### Voice inventory
 
@@ -817,7 +789,7 @@ ProTech OS offers 61 as `inventory_*` (the four user tools are dropped; `check_a
 
 ## ProTech OS status
 
-**Where it lives.** Server: `server/inventory/` (the app's own route, storage and integration files, run on Express 4 in a sub-app mounted at `/api/inventory` by `server/inventory/index.ts`). Tables: `shared/schema/inventory.ts`, schema `inventory` (migration `0009_inventory`). Screens: `client/src/pages/inventory-app/` at `/inventory`, on the ProTech OS design system since the D-45 redesign (Dec 14 2026; before and after phone screens in `docs/design-system/screens/inventory-{before,after}-*.png`).
+**Where it lives.** Server: `server/inventory/` (the app's own route, storage and integration files, run on Express 4 in a sub-app mounted at `/api/inventory` by `server/inventory/index.ts`). Tables: `shared/schema/inventory.ts`, schema `inventory` (migration `0009_inventory`). Screens: `client/src/pages/inventory-app/` at `/inventory`, with the app's own sidebar kept inside the ProTech OS shell.
 
 **Changed to fit ProTech OS.**
 
@@ -844,7 +816,7 @@ ProTech OS offers 61 as `inventory_*` (the four user tools are dropped; `check_a
 
 ### Feature → test map
 
-Server tests: `tests/server/inventory-features.test.ts` ("features", every outside host refused), `tests/server/inventory-module.test.ts` ("module"), the ported app scripts in `tests/server/inventory/` ("deductions", "restores", "link", "reserved"), and the ProTech OS sign-in and MCP tests `tests/server/auth.test.ts` ("auth") and `tests/server/platform.test.ts` ("platform"). Browser tests: `tests/e2e/inventory.spec.ts` ("browser", desktop, plus "phone (D-45)" for the phone layout). The map found three bugs. Two came from the move into ProTech OS and are fixed: INV-033 (the `inventory_read_item_image` tool) and INV-006/088 (Settings offered the removed user and MCP-token controls; it now points to ProTech OS Admin). One was also in the Replit app and is fixed after Ben's go-ahead: INV-067 (SMS sender matching now compares whole numbers; the SMS bridge was later removed). Uncovered: INV-092, INV-093 (reasons in the table). Removed IDs (cut list A1/A2/A3/A9) are proven gone by features: "Removed features" (their routes answer 404) and the browser tests for INV-008 and INV-006/088.
+Server tests: `tests/server/inventory-features.test.ts` ("features", every outside host refused), `tests/server/inventory-module.test.ts` ("module"), the ported app scripts in `tests/server/inventory/` ("deductions", "restores", "link", "reserved"), and the ProTech OS sign-in and MCP tests `tests/server/auth.test.ts` ("auth") and `tests/server/platform.test.ts` ("platform"). Browser tests: `tests/e2e/inventory.spec.ts` ("browser", desktop only). The map found three bugs. Two came from the move into ProTech OS and are fixed: INV-033 (the `inventory_read_item_image` tool) and INV-006/088 (Settings offered the removed user and MCP-token controls; it now points to ProTech OS Admin). One was also in the Replit app and is fixed after Ben's go-ahead: INV-067 (SMS sender matching now compares whole numbers; the SMS bridge was later removed). Uncovered: INV-092, INV-093 (reasons in the table). Removed IDs (cut list A1/A2/A3/A9) are proven gone by features: "Removed features" (their routes answer 404) and the browser tests for INV-008 and INV-006/088.
 
 | Feature | Test |
 | --- | --- |
@@ -862,43 +834,43 @@ Server tests: `tests/server/inventory-features.test.ts` ("features", every outsi
 | INV-012 Default locations and folders | features: an empty database gets Van Stock (10), Packout (3), Warehouse (3) |
 | INV-013 Location CRUD | features: admins create, rename, recolor, reorder, delete; non-empty refused; audited; module: technicians refused |
 | INV-014 Readable slugs | features: slugs unique, follow renames, back-filled at start-up, slug or UUID resolves |
-| INV-015 Nested folders | features: nested folders create/rename/recolor/reorder/delete, refusals, audited with path; browser: INV-015/020/030 select mode renames (tap the name), recolours (tap the icon), reorders (up) and deletes (after a confirm) a folder |
+| INV-015 Nested folders | features: nested folders create/rename/recolor/reorder/delete, refusals, audited with path |
 | INV-016 Breadcrumbs and path | features: breadcrumbs run Location › Folder › Subfolder; audit path text |
 | INV-017 One-call page data | features: page-data returns everything in one call; reserved: search, availability and the reserved sections of location pages |
-| INV-018 Item groups | features: groups (same-name create, group from item, missing groups added, rename/reorder/delete); duplicate groups merged at start-up; groups render as their own titled lists on the folder page (D-45 redesign; the select-mode group controls are not browser-tested) |
+| INV-018 Item groups | features: groups (same-name create, group from item, missing groups added, rename/reorder/delete); duplicate groups merged at start-up |
 | INV-019 Sections | features: sections create, read, rename, delete |
-| INV-020 Manual ordering | features: manual order saved for items and mixed section/group/item lists; browser: INV-015/020/030 Up in the action bar moves a picked item and saves the order (drag and drop was replaced by Up/Down, D-45 redesign) |
+| INV-020 Manual ordering | features: manual order saved for items and mixed section/group/item lists (the drag gesture itself is not browser-tested) |
 | INV-021 A–Z vs manual sort | browser: INV-021/041 A–Z or manual order, remembered after reload|
 | INV-022 Categories and fields | features: each category keeps its own fields |
 | INV-023 Sundry tracking modes | features: each category keeps its own fields (status by default, quantity with threshold) |
-| INV-024 Add item | features: adding an item uses or creates its group, ignores a client origin, audited; browser: INV-024 add from a folder page; browser: phone (D-45) the + button opens the form |
+| INV-024 Add item | features: adding an item uses or creates its group, ignores a client origin, audited; browser: INV-024 add from a folder page |
 | INV-025 Edit item | features: editing writes only the changed fields to the audit log |
-| INV-026 Quick quantity steppers | browser: INV-010/026 steppers, tap-to-type, never below 0, one save after the pause, each save audited; the steppers moved to the item page (D-45 redesign); browser: phone (D-45) steppers are 44px or larger |
-| INV-027 Tap to cycle sundry status | browser: INV-027 status badge cycles; on the item page since the D-45 redesign |
-| INV-028 Duplicate item | features: duplicate (inventory_duplicate_item) without Projects identity, origin or group id; browser: INV-028/029/033/051 Duplicate on the item page opens the copy; both show under Stock by location |
-| INV-029 Delete item(s) | features: delete one or many, audited with the whole item; browser: INV-028/029/033/051 Delete on the item page after a confirm |
-| INV-030 Multi-select | browser: INV-030/031 in select mode rows are picked (not opened), the bottom action bar enables Move/Edit/Delete and shows the count; INV-015/020/030 folder organizing; browser: phone (D-45) Select docks the action bar above the tab bar |
+| INV-026 Quick quantity steppers | browser: INV-010/026 steppers, tap-to-type, never below 0, one save after the pause, each save audited|
+| INV-027 Tap to cycle sundry status | browser: INV-027 status badge cycles|
+| INV-028 Duplicate item | features: duplicate (inventory_duplicate_item) without Projects identity, origin or group id |
+| INV-029 Delete item(s) | features: delete one or many, audited with the whole item |
+| INV-030 Multi-select | browser: INV-030/031 rows select, selection bar Move/Delete counts|
 | INV-031 Batch edit | features: batch edit set/delta floored at 0/status/folder; browser: INV-030/031 batch edit sets the quantity |
 | INV-032 Move items (with split) | features: moving splits 3 of 10, whole moves, group-only moves; reserved: manual project-to-project moves and splits |
-| INV-033 Item photos (changed: ProTech OS storage) | features: item photos upload, private serving, replace, remove, audited, other types refused; features: inventory_read_item_image returns the photo (was a bug, fixed); browser: INV-028/029/033/051 Choose photo uploads and shows it, Remove takes it off |
+| INV-033 Item photos (changed: ProTech OS storage) | features: item photos upload, private serving, replace, remove, audited, other types refused; features: inventory_read_item_image returns the photo (was a bug, fixed) |
 | INV-034 Tags and tag filter | features: tags filter by one or more tags |
 | INV-035 “Ordered” flag (changed: notification) | features: marking ordered sends one “Order placed” notification |
 | INV-036 Barcode scanner | features: barcode lookup returns item, folder and location; the scanner screen is not tested: `barcode-scanner.tsx` is not mounted on any page |
 | INV-037 Smart search | features: search ranks name over barcode, folder and tags; short queries; ties; top 50 |
-| INV-038 Search filters, sort, persisted query | features: search filters by category, location, folder, group and folder names; browser: INV-038 category filter and query kept after reload; a result opens the item page |
+| INV-038 Search filters, sort, persisted query | features: search filters by category, location, folder, group and folder names; browser: INV-038 category filter and query kept after reload |
 | INV-039 Reserved stock in search | reserved: search, availability and the reserved sections; MCP reads, the Sanus null-origin fixture and its rendered row |
 | INV-040 Overview and stats | features: stats per location, 10 recent, low-stock list, Projects left out |
 | INV-041 Search inside a folder | browser: INV-021/041 the search box filters the folder’s items|
-| INV-042 Mobile niceties (changed: theme follows ProTech OS) | features: public settings give only the icon color; slide animation, swipe-back and keyboard-aware bar are not tested (visual); browser: phone (D-45) no module floating bar, the shell’s + button instead |
+| INV-042 Mobile niceties (changed: theme follows ProTech OS) | features: public settings give only the icon color; slide animation, swipe-back and keyboard-aware bar are not tested (visual) |
 | INV-043 Low-stock rules | features: low-stock rules (sundries, devices/equipment at 0, wire at or under; Projects and dismissed out) |
-| INV-044 Low-stock page | browser: INV-044/045 low items with restock suggestion; rows grouped by location and the per-location page (D-45 redesign) |
-| INV-045 Dismiss low-stock item | features: low-stock rules … Dismiss removes an item; browser: INV-044/045; Dismiss is on the item page since the D-45 redesign |
+| INV-044 Low-stock page | browser: INV-044/045 low items with restock suggestion|
+| INV-045 Dismiss low-stock item | features: low-stock rules … Dismiss removes an item; browser: INV-044/045 |
 | INV-046 Low-stock alert, status (changed: notification, D-16) | features: a sundry turning low or empty notifies every active Inventory manager once |
 | INV-047 Low-stock alert, threshold (changed: notification) | features: a device or equipment quantity crossing its threshold notifies |
 | INV-048 Low-wire alert (changed: notification) | features: wire crossing its low length notifies |
 | INV-049 “Order placed” alert (changed: notification) | features: marking an item ordered sends one “Order placed” notification |
 | INV-050 Slack settings (changed: Slack URL ignored) — Removed (Ben, Dec 14 2026: cut list A1/A2/A3/A9) | features: the old Slack settings are still accepted by the API, alerts go to notifications, nothing is posted to Slack; browser: Settings shows no Slack card |
-| INV-051 Audit log of every change | features: every kind of change lands in the audit log; deductions: one audit per applied ledger, flag and resolution; restores: one restore audit per restored cycle; browser: INV-028/029/033/051 and INV-010/026 the item page’s History shows each change |
+| INV-051 Audit log of every change | features: every kind of change lands in the audit log; deductions: one audit per applied ledger, flag and resolution; restores: one restore audit per restored cycle |
 | INV-052 Move audit source and actor | reserved: manual project-to-project moves and splits record who, when, source (api/mcp/ui); forward moves … the webhook audit names its service actor |
 | INV-053 Audit log page | features: lists the newest 500, filters, “Deleted User”; browser: INV-053/054 log shows who changed what |
 | INV-054 Audit log CSV export | features: audit CSV header and rows; browser: INV-053/054 CSV download |

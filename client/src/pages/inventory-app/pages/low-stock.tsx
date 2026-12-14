@@ -1,123 +1,660 @@
-// Low stock (D-45 redesign; INV-043 to INV-045). Everything the server's low-stock rule lists (sundries low or empty,
-// devices and equipment at 0, wire at or under its low length; Projects and dismissed items left out), as rows grouped
-// by location: the item, its folder and the restock suggestion, how far under its line it is, and an Out or Low badge.
-// The three headline numbers filter the list. A row opens the item, where it can be restocked or dismissed.
-// /low-stock/:locationSlug shows one location.
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "wouter";
-import { CheckCircle2, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { EmptyState, ListGroup, ListRow, PageHeader, StatusBadge } from "@/components/ds";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Link } from "wouter";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Folder, Item, Location } from "@shared/schema/inventory";
-import { STOCK_BADGE, restockSuggestion, shortfallText, stockLevel } from "@/pages/inventory-app/lib/stock";
+import { Progress } from "@/components/ui/progress";
+import {
+  AlertTriangle,
+  Package,
+  ChevronRight,
+  RefreshCw,
+  TrendingDown,
+  FolderOpen,
+  MapPin,
+  X,
+  Cable,
+} from "lucide-react";
+import { queryClient, apiRequest } from "@/pages/inventory-app/lib/queryClient";
+import { cn } from "@/pages/inventory-app/lib/utils";
+import type { Item, Location, Folder } from "@shared/schema/inventory";
+import { useMemo } from "react";
+import { getFolderIcon } from "@/pages/inventory-app/components/inventory/add-folder-modal";
+import { useIsMobile } from "@/pages/inventory-app/hooks/use-mobile";
+import { useToast } from "@/hooks/use-toast";
 
-type Row = Item & { folderName: string; location?: Location };
-type Filter = "all" | "out" | "low";
+interface LowStockItemWithContext extends Item {
+  folderName: string;
+  folderSlug: string;
+  locationName: string;
+  locationType: string;
+  locationId: string;
+  locationSlug: string;
+}
 
-export function LowStockView({ locationSlug }: { locationSlug?: string }) {
-  const [filter, setFilter] = useState<Filter>("all");
-  const { data: stats, isLoading, refetch, isRefetching } = useQuery<{ lowStockItems: Item[] }>({ queryKey: ["/api/stats"] });
-  const { data: folders = [] } = useQuery<Folder[]>({ queryKey: ["/api/folders/all"] });
-  const { data: locations = [] } = useQuery<Location[]>({ queryKey: ["/api/locations"] });
+interface LocationWithStats extends Location {
+  folderCount: number;
+  itemCount: number;
+  lowStockCount: number;
+}
 
-  const here = locationSlug ? locations.find((l) => l.slug === locationSlug || l.id === locationSlug) : undefined;
-  const rows = useMemo<Row[]>(() => {
-    const folderMap = new Map(folders.map((f) => [f.id, f]));
-    const locMap = new Map(locations.map((l) => [l.id, l]));
-    return (stats?.lowStockItems ?? []).map((item) => {
+const statusSeverity: Record<string, { color: string; priority: number; progress: number }> = {
+  empty: { color: "bg-red-500", priority: 1, progress: 0 },
+  low: { color: "bg-orange-500", priority: 2, progress: 25 },
+  ordered: { color: "bg-yellow-500", priority: 3, progress: 30 },
+  mid: { color: "bg-amber-500", priority: 4, progress: 50 },
+  good: { color: "bg-blue-500", priority: 5, progress: 75 },
+  filled: { color: "bg-emerald-500", priority: 6, progress: 100 },
+};
+
+export default function LowStockPage() {
+  const isMobile = useIsMobile();
+  const { toast } = useToast();
+  
+  const { data: stats, isLoading, refetch, isRefetching } = useQuery<{
+    locations: LocationWithStats[];
+    recentItems: Item[];
+    lowStockItems: Item[];
+  }>({
+    queryKey: ["/api/stats"],
+  });
+
+  const dismissMutation = useMutation({
+    mutationFn: async (itemId: string) => {
+      return apiRequest("PATCH", `/api/items/${itemId}`, { lowStockDismissed: true });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      toast({
+        title: "Item dismissed",
+        description: "This item won't appear in low stock alerts",
+      });
+    },
+  });
+
+  const { data: allFolders } = useQuery<Folder[]>({
+    queryKey: ["/api/folders/all"],
+  });
+
+  const { data: allLocations } = useQuery<Location[]>({
+    queryKey: ["/api/locations"],
+  });
+
+  const lowStockItems = stats?.lowStockItems || [];
+
+  const itemsWithContext: LowStockItemWithContext[] = useMemo(() => {
+    if (!allFolders || !allLocations) return [];
+    
+    const folderMap = new Map(allFolders.map(f => [f.id, f]));
+    const locationMap = new Map(allLocations.map(l => [l.id, l]));
+    
+    return lowStockItems.map(item => {
       const folder = folderMap.get(item.folderId);
-      return { ...item, folderName: folder?.name ?? "Unknown folder", location: folder ? locMap.get(folder.locationId) : undefined };
-    }).filter((r) => !locationSlug || r.location?.id === here?.id);
-  }, [stats, folders, locations, locationSlug, here?.id]);
+      const location = folder ? locationMap.get(folder.locationId) : undefined;
+      
+      return {
+        ...item,
+        folderName: folder?.name || "Unknown Folder",
+        folderSlug: folder?.slug || folder?.id || "",
+        locationName: location?.name || "Unknown Location",
+        locationType: location?.type || "unknown",
+        locationId: location?.id || "",
+        locationSlug: location?.slug || location?.id || "",
+      };
+    });
+  }, [lowStockItems, allFolders, allLocations]);
 
-  // Out first, then low; sundries before units, as the page always sorted them.
-  const sorted = useMemo(() => [...rows].sort((a, b) => {
-    const rank = (r: Row) => (stockLevel(r) === "out" ? 0 : 1);
-    return rank(a) - rank(b) || a.name.localeCompare(b.name);
-  }), [rows]);
-  const out = sorted.filter((r) => stockLevel(r) === "out");
-  const low = sorted.filter((r) => stockLevel(r) !== "out");
-  const shown = filter === "out" ? out : filter === "low" ? low : sorted;
-
-  const groups = useMemo(() => {
-    const byLoc = new Map<string, { location?: Location; items: Row[] }>();
-    for (const r of shown) {
-      const key = r.location?.id ?? "unknown";
-      const g = byLoc.get(key) ?? { location: r.location, items: [] };
-      g.items.push(r);
-      byLoc.set(key, g);
+  const groupedByLocation = useMemo(() => {
+    const groups: Record<string, { location: Location | undefined; items: LowStockItemWithContext[] }> = {};
+    
+    for (const item of itemsWithContext) {
+      const key = item.locationId || "unknown";
+      if (!groups[key]) {
+        const location = allLocations?.find(l => l.id === item.locationId);
+        groups[key] = { location, items: [] };
+      }
+      groups[key].items.push(item);
     }
-    return [...byLoc.values()].sort((a, b) => (a.location?.sortOrder ?? 99) - (b.location?.sortOrder ?? 99));
-  }, [shown]);
+    
+    return groups;
+  }, [itemsWithContext, allLocations]);
 
-  const title = here ? `${here.name}: low stock` : "Low stock";
+  const sortedItems = [...itemsWithContext].sort((a, b) => {
+    const aStatus = a.consumableStatus || "empty";
+    const bStatus = b.consumableStatus || "empty";
+    const aPriority = statusSeverity[aStatus]?.priority || 0;
+    const bPriority = statusSeverity[bStatus]?.priority || 0;
+    
+    if (a.category === "consumable" && b.category !== "consumable") return -1;
+    if (a.category !== "consumable" && b.category === "consumable") return 1;
+    
+    if (a.category === "consumable" && b.category === "consumable") {
+      return aPriority - bPriority;
+    }
+    
+    return (a.quantity || 0) - (b.quantity || 0);
+  });
+
+  const emptyCount = lowStockItems.filter(i => 
+    i.consumableStatus === "empty" || 
+    ((i.category === "device" || i.category === "equipment") && i.quantity === 0)
+  ).length;
+
+  const lowCount = lowStockItems.filter(i => i.consumableStatus === "low").length;
+
+  const wireLowCount = lowStockItems.filter(i => 
+    i.category === "wire" && i.lowStockLengthFt && i.wireLengthFt && 
+    parseFloat(i.wireLengthFt) <= parseFloat(i.lowStockLengthFt)
+  ).length;
+
+  const handleRefresh = () => {
+    refetch();
+    queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+  };
+
+  const getRestockSuggestion = (item: Item): string => {
+    if (item.category === "consumable") {
+      if (item.consumableStatus === "empty") {
+        return "Urgent: Restock immediately";
+      }
+      if (item.consumableStatus === "low") {
+        return "Order soon to avoid stockout";
+      }
+    }
+    if ((item.category === "device" || item.category === "equipment") && item.quantity === 0) {
+      return "No units available - check warehouse or order";
+    }
+    if (item.category === "wire" && item.lowStockLengthFt && item.wireLengthFt) {
+      const length = parseFloat(item.wireLengthFt);
+      if (length === 0) return "Urgent: No wire remaining - restock immediately";
+      return `Low wire: ${Math.round(length)}ft remaining (threshold: ${Math.round(parseFloat(item.lowStockLengthFt))}ft)`;
+    }
+    return "Monitor stock levels";
+  };
+
+  const getStatusProgress = (item: Item): number => {
+    if (item.category === "consumable") {
+      return statusSeverity[item.consumableStatus || "empty"]?.progress || 0;
+    }
+    if (item.category === "wire" && item.lowStockLengthFt && item.wireLengthFt) {
+      const length = parseFloat(item.wireLengthFt);
+      const threshold = parseFloat(item.lowStockLengthFt);
+      if (length === 0) return 0;
+      const ratio = length / threshold;
+      if (ratio <= 0.25) return 10;
+      if (ratio <= 0.5) return 25;
+      if (ratio <= 0.75) return 40;
+      return 50;
+    }
+    if (item.quantity === 0) return 0;
+    if (item.quantity && item.quantity < 3) return 25;
+    if (item.quantity && item.quantity < 5) return 50;
+    return 75;
+  };
+
   return (
-    <div className="mx-auto w-full max-w-5xl" data-testid="page-low-stock">
-      {locationSlug && (
-        <Link href="/low-stock" className="-ml-1 mb-2 inline-flex min-h-11 items-center gap-0.5 text-[15px] font-semibold text-brand no-underline md:min-h-8" data-testid="button-back-low-stock">
-          <ChevronLeft className="size-5" />Low stock
-        </Link>
-      )}
-      <PageHeader
-        title={title}
-        description={isLoading ? "Checking stock…" : `${rows.length} item${rows.length === 1 ? "" : "s"} to restock${here ? "" : " across every location"} · projects and dismissed items left out`}
-        actions={<Button variant="outline" className="min-h-11 md:min-h-9" onClick={() => refetch()} disabled={isRefetching} data-testid="button-refresh-stock"><RefreshCw className={isRefetching ? "animate-spin" : undefined} />{isRefetching ? "Checking…" : "Refresh"}</Button>}
-        stats={[
-          { value: rows.length, label: "To restock", onClick: () => setFilter("all"), active: filter === "all", testId: "card-summary-total" },
-          { value: out.length, label: "Out", tone: out.length ? "danger" : undefined, onClick: () => setFilter((f) => (f === "out" ? "all" : "out")), active: filter === "out", testId: "card-summary-critical" },
-          { value: low.length, label: "Running low", tone: low.length ? "warn" : undefined, onClick: () => setFilter((f) => (f === "low" ? "all" : "low")), active: filter === "low", testId: "card-summary-low" },
-        ]}
-      />
+    <>
+      <div className="flex-1 overflow-y-auto pb-20 lg:pb-6">
+        <div className="p-4 lg:p-6 space-y-4 lg:space-y-6">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div>
+              <h1 className="font-heading text-2xl font-semibold tracking-tight flex items-center gap-2">
+                <TrendingDown className="w-5 h-5 lg:w-6 lg:h-6 text-amber-500" />
+                Low Stock
+              </h1>
+              {!isMobile && (
+                <p className="text-sm text-muted-foreground mt-1">
+                  Track items that need restocking across all locations
+                </p>
+              )}
+            </div>
 
-      {isLoading ? (
-        <div className="space-y-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
-      ) : shown.length === 0 ? (
-        <EmptyState
-          className="rounded-xl border border-line bg-surface"
-          icon={CheckCircle2}
-          title={filter === "all" ? "Nothing needs restocking" : filter === "out" ? "Nothing is out" : "Nothing is running low"}
-          description={filter === "all" ? "Items show up here when a sundry runs low or empty, a device or piece of equipment hits 0, or wire drops to its low length." : undefined}
-          onClearFilter={filter === "all" ? undefined : () => setFilter("all")}
-          testId="empty-low-stock"
-        />
-      ) : (
-        groups.map((g) => (
-          <ListGroup
-            key={g.location?.id ?? "unknown"}
-            title={!locationSlug && g.location ? (
-              <Link href={`/low-stock/${g.location.slug || g.location.id}`} className="flex min-h-8 items-center gap-0.5 text-inherit no-underline hover:text-ink" data-testid={`button-location-low-stock-${g.location.id}`}>
-                {g.location.name} · {g.items.length}<ChevronRight aria-hidden className="size-3.5" />
-              </Link>
-            ) : `${g.location?.name ?? "Unknown location"} · ${g.items.length}`}
-            testId={`section-location-${g.location?.type ?? "unknown"}`}
-          >
-            {g.items.map((item) => {
-              const level = stockLevel(item) ?? "low";
-              return (
-                <ListRow
-                  key={item.id}
-                  title={item.name}
-                  meta={`${item.folderName} · ${restockSuggestion(item)}`}
-                  end={<span className="flex items-center gap-2"><span className="text-small tabular-nums text-ink-muted">{shortfallText(item)}</span><StatusBadge tone={STOCK_BADGE[level].tone}>{STOCK_BADGE[level].label}</StatusBadge></span>}
-                  href={`/item/${item.id}`}
-                  testId={`card-low-stock-item-${item.id}`}
-                />
-              );
-            })}
-          </ListGroup>
-        ))
-      )}
-    </div>
+            <Button
+              variant="outline"
+              size={isMobile ? "sm" : "default"}
+              onClick={handleRefresh}
+              disabled={isRefetching}
+              data-testid="button-refresh-stock"
+            >
+              <RefreshCw className={cn("w-4 h-4", !isMobile && "mr-2", isRefetching && "animate-spin")} />
+              {!isMobile && "Refresh"}
+            </Button>
+          </div>
+
+          {/* Stock Summary - Compact single row on mobile */}
+          <div className={cn(
+            "grid gap-2 lg:gap-4",
+            isMobile ? "grid-cols-3" : "md:grid-cols-3"
+          )}>
+            <div 
+              className={cn(
+                "rounded-md border border-red-500/20 p-2 lg:p-4",
+                isMobile ? "bg-red-500/5" : ""
+              )}
+              data-testid="card-summary-critical"
+            >
+              <div className={cn(
+                "flex items-center",
+                isMobile ? "flex-col text-center gap-1" : "gap-3"
+              )}>
+                <div className={cn(
+                  "rounded-md bg-red-500/10 flex items-center justify-center flex-shrink-0",
+                  isMobile ? "w-8 h-8" : "w-10 h-10"
+                )}>
+                  <AlertTriangle className={cn(
+                    "text-red-500",
+                    isMobile ? "w-4 h-4" : "w-5 h-5"
+                  )} />
+                </div>
+                <div>
+                  <p className={cn(
+                    "font-bold",
+                    isMobile ? "text-lg" : "text-2xl"
+                  )}>{emptyCount}</p>
+                  <p className={cn(
+                    "text-muted-foreground",
+                    isMobile ? "text-xs" : "text-sm"
+                  )}>Critical</p>
+                </div>
+              </div>
+            </div>
+
+            <div 
+              className={cn(
+                "rounded-md border border-orange-500/20 p-2 lg:p-4",
+                isMobile ? "bg-orange-500/5" : ""
+              )}
+              data-testid="card-summary-low"
+            >
+              <div className={cn(
+                "flex items-center",
+                isMobile ? "flex-col text-center gap-1" : "gap-3"
+              )}>
+                <div className={cn(
+                  "rounded-md bg-orange-500/10 flex items-center justify-center flex-shrink-0",
+                  isMobile ? "w-8 h-8" : "w-10 h-10"
+                )}>
+                  <Package className={cn(
+                    "text-orange-500",
+                    isMobile ? "w-4 h-4" : "w-5 h-5"
+                  )} />
+                </div>
+                <div>
+                  <p className={cn(
+                    "font-bold",
+                    isMobile ? "text-lg" : "text-2xl"
+                  )}>{lowCount}</p>
+                  <p className={cn(
+                    "text-muted-foreground",
+                    isMobile ? "text-xs" : "text-sm"
+                  )}>Low</p>
+                </div>
+              </div>
+            </div>
+
+            {wireLowCount > 0 && (
+              <div 
+                className={cn(
+                  "rounded-md border border-blue-500/20 p-2 lg:p-4",
+                  isMobile ? "bg-blue-500/5" : ""
+                )}
+                data-testid="card-summary-wire"
+              >
+                <div className={cn(
+                  "flex items-center",
+                  isMobile ? "flex-col text-center gap-1" : "gap-3"
+                )}>
+                  <div className={cn(
+                    "rounded-md bg-blue-500/10 flex items-center justify-center flex-shrink-0",
+                    isMobile ? "w-8 h-8" : "w-10 h-10"
+                  )}>
+                    <Cable className={cn(
+                      "text-blue-500",
+                      isMobile ? "w-4 h-4" : "w-5 h-5"
+                    )} />
+                  </div>
+                  <div>
+                    <p className={cn(
+                      "font-bold",
+                      isMobile ? "text-lg" : "text-2xl"
+                    )}>{wireLowCount}</p>
+                    <p className={cn(
+                      "text-muted-foreground",
+                      isMobile ? "text-xs" : "text-sm"
+                    )}>Wire</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div 
+              className={cn(
+                "rounded-md border border-amber-500/20 p-2 lg:p-4",
+                isMobile ? "bg-amber-500/5" : ""
+              )}
+              data-testid="card-summary-total"
+            >
+              <div className={cn(
+                "flex items-center",
+                isMobile ? "flex-col text-center gap-1" : "gap-3"
+              )}>
+                <div className={cn(
+                  "rounded-md bg-amber-500/10 flex items-center justify-center flex-shrink-0",
+                  isMobile ? "w-8 h-8" : "w-10 h-10"
+                )}>
+                  <TrendingDown className={cn(
+                    "text-amber-500",
+                    isMobile ? "w-4 h-4" : "w-5 h-5"
+                  )} />
+                </div>
+                <div>
+                  <p className={cn(
+                    "font-bold",
+                    isMobile ? "text-lg" : "text-2xl"
+                  )}>{lowStockItems.length}</p>
+                  <p className={cn(
+                    "text-muted-foreground",
+                    isMobile ? "text-xs" : "text-sm"
+                  )}>Total</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Location Buttons - on mobile, these are the main navigation */}
+          <div className="space-y-2">
+            {isMobile && (
+              <p className="text-sm text-muted-foreground">Tap a location to see items:</p>
+            )}
+            <div className={cn(
+              "grid gap-2 lg:gap-4",
+              isMobile ? "grid-cols-1" : "lg:grid-cols-3"
+            )}>
+              {stats?.locations.map((loc) => {
+                const Icon = getFolderIcon(loc.type);
+                const hasLowStock = loc.lowStockCount > 0;
+                const lowStockForLocation = groupedByLocation[loc.id]?.items.length || 0;
+                
+                if (isMobile) {
+                  return (
+                    <Link 
+                      key={loc.id} 
+                      href={`/low-stock/${loc.slug || loc.id}`}
+                      data-testid={`button-location-low-stock-${loc.id}`}
+                    >
+                      <div className={cn(
+                        "flex items-center justify-between gap-3 p-3 rounded-md border transition-colors hover-elevate",
+                        hasLowStock 
+                          ? "border-amber-500/30 bg-amber-500/5" 
+                          : "border-border bg-muted/30"
+                      )}>
+                        <div className="flex items-center gap-3">
+                          <div className={cn(
+                            "w-10 h-10 rounded-md flex items-center justify-center",
+                            hasLowStock ? "bg-amber-500/10" : "bg-muted"
+                          )}>
+                            <Icon 
+                              className="w-5 h-5" 
+                              style={loc.iconColor ? { color: loc.iconColor } : undefined} 
+                            />
+                          </div>
+                          <div>
+                            <p className="font-medium">{loc.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {loc.itemCount} total items
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {hasLowStock ? (
+                            <Badge variant="destructive" className="gap-1">
+                              <AlertTriangle className="w-3 h-3" />
+                              {lowStockForLocation}
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-emerald-600 border-emerald-500/30">
+                              OK
+                            </Badge>
+                          )}
+                          <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                }
+                
+                return (
+                  <Card 
+                    key={loc.id} 
+                    className={cn(hasLowStock && "border-amber-500/30")}
+                    data-testid={`card-location-summary-${loc.id}`}
+                  >
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-base flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2">
+                          <Icon className="w-4 h-4" style={loc.iconColor ? { color: loc.iconColor } : undefined} />
+                          {loc.name}
+                        </span>
+                        {hasLowStock && (
+                          <Badge variant="destructive" className="gap-1">
+                            <AlertTriangle className="w-3 h-3" />
+                            {loc.lowStockCount}
+                          </Badge>
+                        )}
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="pb-4">
+                      <div className="flex items-center justify-between text-sm text-muted-foreground">
+                        <span>{loc.itemCount} total items</span>
+                        <Link href={`/location/${loc.slug || loc.id}`} data-testid={`link-view-location-${loc.id}`}>
+                          <span className="text-primary hover:underline cursor-pointer flex items-center gap-1">
+                            View
+                            <ChevronRight className="w-3 h-3" />
+                          </span>
+                        </Link>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          </div>
+
+          {isLoading && (
+            <div className="space-y-3">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <Skeleton key={i} className="h-24" />
+              ))}
+            </div>
+          )}
+
+          {/* Desktop only: Items Needing Attention list */}
+          {!isLoading && !isMobile && sortedItems.length > 0 && (
+            <div className="space-y-6">
+              <h2 className="text-lg font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5 text-amber-500" />
+                Items Needing Attention
+              </h2>
+
+              {Object.entries(groupedByLocation).map(([locationId, { location, items }]) => {
+                const LocationIcon = location?.type 
+                  ? getFolderIcon(location.type) 
+                  : MapPin;
+
+                const sortedLocationItems = [...items].sort((a, b) => {
+                  const aStatus = a.consumableStatus || "empty";
+                  const bStatus = b.consumableStatus || "empty";
+                  const aPriority = statusSeverity[aStatus]?.priority || 0;
+                  const bPriority = statusSeverity[bStatus]?.priority || 0;
+                  
+                  if (a.category === "consumable" && b.category !== "consumable") return -1;
+                  if (a.category !== "consumable" && b.category === "consumable") return 1;
+                  
+                  if (a.category === "consumable" && b.category === "consumable") {
+                    return aPriority - bPriority;
+                  }
+                  
+                  return (a.quantity || 0) - (b.quantity || 0);
+                });
+
+                return (
+                  <div key={locationId} className="space-y-3" data-testid={`section-location-${location?.type || 'unknown'}`}>
+                    <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                      <LocationIcon className="w-4 h-4" style={location?.iconColor ? { color: location.iconColor } : undefined} />
+                      <span>{location?.name || "Unknown Location"}</span>
+                      <Badge variant="outline" className="text-xs">
+                        {items.length} {items.length === 1 ? "item" : "items"}
+                      </Badge>
+                    </div>
+
+                    <div className="space-y-3 pl-6">
+                      {sortedLocationItems.map((item) => {
+                        const progress = getStatusProgress(item);
+                        const suggestion = getRestockSuggestion(item);
+                        const isCritical = item.consumableStatus === "empty" || 
+                          ((item.category === "device" || item.category === "equipment") && item.quantity === 0) ||
+                          (item.category === "wire" && item.wireLengthFt !== null && parseFloat(item.wireLengthFt) === 0);
+
+                        const itemLink = `/location/${item.locationSlug}/${item.folderSlug}?highlight=${item.id}`;
+                        
+                        return (
+                          <Card 
+                            key={item.id}
+                            className={cn(
+                              "hover-elevate transition-all cursor-pointer",
+                              isCritical && "border-red-500/30 bg-red-500/5"
+                            )}
+                            data-testid={`card-low-stock-item-${item.id}`}
+                          >
+                            <CardContent className="p-4">
+                              <div className="flex items-start gap-4">
+                                <Link href={itemLink} data-testid={`link-low-stock-item-${item.id}`}>
+                                  <div className={cn(
+                                    "w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0",
+                                    isCritical ? "bg-red-500/10" : "bg-amber-500/10"
+                                  )}>
+                                    <Package className={cn(
+                                      "w-5 h-5",
+                                      isCritical ? "text-red-500" : "text-amber-500"
+                                    )} />
+                                  </div>
+                                </Link>
+
+                                <Link href={itemLink} className="flex-1 min-w-0 space-y-2">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="font-medium truncate">{item.name}</p>
+                                      <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                                        <FolderOpen className="w-3 h-3" />
+                                        {item.folderName}
+                                      </p>
+                                      <div className="flex flex-wrap items-center gap-2 mt-1">
+                                        <Badge variant="outline" className="text-xs capitalize">
+                                          {item.category}
+                                        </Badge>
+                                        {item.category === "consumable" && item.consumableStatus && (
+                                          <Badge 
+                                            variant="outline" 
+                                            className={cn(
+                                              "text-xs capitalize",
+                                              item.consumableStatus === "empty" && "border-red-500 text-red-500",
+                                              item.consumableStatus === "low" && "border-orange-500 text-orange-500"
+                                            )}
+                                          >
+                                            {item.consumableStatus}
+                                          </Badge>
+                                        )}
+                                        {(item.category === "device" || item.category === "equipment") && (
+                                          <Badge 
+                                            variant="outline" 
+                                            className="text-xs border-red-500 text-red-500"
+                                          >
+                                            Qty: {item.quantity}
+                                          </Badge>
+                                        )}
+                                        {item.category === "wire" && item.wireLengthFt !== null && (
+                                          <Badge 
+                                            variant="outline" 
+                                            className={cn(
+                                              "text-xs",
+                                              parseFloat(item.wireLengthFt) === 0 
+                                                ? "border-red-500 text-red-500" 
+                                                : "border-blue-500 text-blue-500"
+                                            )}
+                                          >
+                                            {Math.round(parseFloat(item.wireLengthFt))}ft / {item.lowStockLengthFt ? `${Math.round(parseFloat(item.lowStockLengthFt))}ft` : "?"}
+                                          </Badge>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  <div className="space-y-1">
+                                    <div className="flex items-center gap-2">
+                                      <Progress value={progress} className="h-2 flex-1" />
+                                      <span className="text-xs text-muted-foreground w-8">{progress}%</span>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground flex items-center gap-1">
+                                      <TrendingDown className="w-3 h-3" />
+                                      {suggestion}
+                                    </p>
+                                  </div>
+
+                                  {item.tags && item.tags.length > 0 && (
+                                    <div className="flex flex-wrap gap-1">
+                                      {item.tags.slice(0, 3).map((tag) => (
+                                        <Badge key={tag} variant="secondary" className="text-xs">
+                                          {tag}
+                                        </Badge>
+                                      ))}
+                                    </div>
+                                  )}
+                                </Link>
+
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-8 w-8 min-h-0 p-0 flex-shrink-0 text-muted-foreground hover:text-foreground"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    dismissMutation.mutate(item.id);
+                                  }}
+                                  disabled={dismissMutation.isPending}
+                                  data-testid={`button-dismiss-${item.id}`}
+                                >
+                                  <X className="w-4 h-4" />
+                                </Button>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {!isLoading && sortedItems.length === 0 && (
+            <Card>
+              <CardContent className="p-8 text-center">
+                <div className="w-16 h-16 rounded-full bg-emerald-500/10 mx-auto flex items-center justify-center mb-4">
+                  <Package className="w-8 h-8 text-emerald-500" />
+                </div>
+                <h3 className="font-medium text-lg">All stocked up!</h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  No items are currently low on stock
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 
-export default function LowStockPage() {
-  return <LowStockView />;
-}
-
-export function LowStockLocationPage() {
-  const params = useParams<{ locationSlug: string }>();
-  return <LowStockView locationSlug={params.locationSlug} />;
-}
+export { LowStockPage as LowStockPageContent };
