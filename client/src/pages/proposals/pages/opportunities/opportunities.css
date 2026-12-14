@@ -121,20 +121,23 @@
   display: none;
 }
 @media (max-width: 767px) {
-  .fl-root .board-pick {
+  .fl-root.fl-in-shell .board-pick.tab-strip {
     display: flex;
-    gap: 8px;
+    flex-wrap: wrap;
+    mask-image: none;
+    -webkit-mask-image: none;
+    gap: 6px;
     overflow-x: auto;
-    margin: 0 -16px;
-    padding: 0 16px;
+    margin: 0;
+    padding: 0;
   }
-  .fl-root .board-pick-chip {
+  .fl-root.fl-in-shell .board-pick .board-pick-chip {
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
     gap: 6px;
-    min-height: 40px;
-    padding: 0 14px;
+    min-height: 36px;
+    padding: 0 10px;
     border: 1px solid var(--fl-line);
     border-radius: var(--fl-radius-pill);
     background: var(--fl-surface);
@@ -154,4 +157,18 @@
   .fl-root .board-col {
     min-height: 0;
   }
+  .fl-root .opp-name, .fl-root .opp-client {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .fl-root .opp-card-main > span { max-width: 100%; }
+  .fl-root .opp-table .rowlink { display: block; width: 100%; min-height: 40px; font-size: 15px; line-height: 20px; }
+  .fl-root .opp-table .opp-client { color: var(--fl-ink-3); }
+  .fl-root .opp-table[data-phone-cards] > tbody > tr { align-items: center; grid-template-columns: minmax(0, 1fr) minmax(0, 36%); }
+  .fl-root .opp-table td[data-phone="end2"] { font-size: 12px; overflow-wrap: anywhere; }
+  .fl-root .opp-detail, .fl-root .opp-detail > * { min-width: 0; overflow-wrap: anywhere; }
 }

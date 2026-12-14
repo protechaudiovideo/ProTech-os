@@ -269,3 +269,13 @@
     flex-wrap: nowrap;
   }
 }
+
+@media (max-width: 767px) {
+  .fl-root .lib-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .fl-root .lib-card { display: grid; grid-template-columns: 74px minmax(0, 1fr); padding: 10px; gap: 6px 12px; }
+  .fl-root .lib-photo { width: 74px; height: 74px; padding: 4px; border-radius: 10px; overflow: hidden; }
+  .fl-root .lib-photo img { min-height: 0; }
+  .fl-root .lib-body { padding: 0; gap: 3px; overflow-wrap: anywhere; }
+  .fl-root .lib-foot { grid-column: 1 / -1; padding: 0; }
+  .fl-root .lib-foot label { min-height: 40px; }
+}

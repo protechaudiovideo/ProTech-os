@@ -280,9 +280,9 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
                     </AlertDescription>
                   </Alert>
                 )}
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs text-muted-foreground">Generated checklists are drafts. Verify each task against the project.</p>
-                  <div className="flex gap-2 shrink-0">
+                <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+                  <p className="text-sm text-muted-foreground">Generated checklists are drafts. Verify each task against the project.</p>
+                  <div className="flex flex-wrap gap-2 shrink-0 max-md:[&_button]:min-h-11!">
                     {editing && canEdit ? (
                       <>
                         <Button
@@ -366,12 +366,13 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
                         )}
                         <div className="space-y-2 pl-1">
                           {section.tasks.map((task, taskIndex) => (
-                            <div key={task.id} className="flex items-start gap-2">
+                            <div key={task.id} className="flex items-start gap-2 max-md:min-h-11 max-md:items-center max-md:gap-3">
                               <Checkbox
                                 checked={task.completed}
                                 onCheckedChange={(checked) => toggleTask(sectionIndex, taskIndex, checked === true)}
                                 disabled={!canEdit || saveMutation.isPending}
-                                className="mt-0.5"
+                                id={`task-${projectId}-${task.id}`}
+                                className="mt-0.5 max-md:after:absolute max-md:after:-inset-3"
                                 aria-label={`Complete task: ${task.text}`}
                               />
                               {editing ? (
@@ -385,7 +386,7 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-8 w-8 shrink-0 text-muted-foreground"
+                                    className="h-8 w-8 max-md:size-11 shrink-0 text-muted-foreground"
                                     onClick={() => removeTask(sectionIndex, taskIndex)}
                                     aria-label={`Remove task ${task.text}`}
                                     data-testid={`button-remove-checklist-task-${sectionIndex}-${taskIndex}`}
@@ -394,7 +395,7 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
                                   </Button>
                                 </>
                               ) : (
-                                <span className={`text-sm leading-5 ${task.completed ? "line-through text-muted-foreground" : ""}`}>{task.text}</span>
+                                <label htmlFor={`task-${projectId}-${task.id}`} className={`flex-1 text-sm leading-5 max-md:py-3 ${task.completed ? "line-through text-muted-foreground" : ""}`}>{task.text}</label>
                               )}
                             </div>
                           ))}

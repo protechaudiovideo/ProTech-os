@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AudioLines, BookOpen, Calculator, CreditCard, FileText, FolderKanban, LayoutDashboard, Library, Mic, Plug, Plus, Search, Settings, Target, Users } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { useIsPhone } from '@/components/ds/use-phone';
 import { ModuleTabs, type ModuleTab, type TabLinkComponent } from '@/components/page-chrome';
 import { apiFetch } from '../lib/api';
 import { useWorkspace } from '../lib/workspace';
@@ -25,7 +26,7 @@ const TABS: ModuleTab[] = [
   { href: '/overview', label: 'Overview', icon: LayoutDashboard },
   { href: '/consultations', label: 'Consultations', icon: AudioLines },
   { href: '/studio', label: 'Studio', icon: Mic },
-  { href: '/opportunities', label: 'Opportunities', icon: Target },
+  { href: '/opportunities', label: 'Opportunities', shortLabel: 'Opps', icon: Target },
   { href: '/quotes', label: 'Proposals', icon: FileText },
   { href: '/projects', label: 'Projects', icon: FolderKanban },
   { href: '/clients', label: 'Clients', icon: Users },
@@ -38,6 +39,7 @@ const MORE: ModuleTab[] = [
   { href: '/agents', label: 'Agent connections', icon: Plug, group: 'Connect' },
   { href: '/settings', label: 'Settings', icon: Settings, group: 'Connect' },
 ];
+const phoneSections = ['/overview', '/opportunities', '/projects'];
 const RouterTabLink: TabLinkComponent = ({ href, ...rest }) => <RouterLink to={href} {...rest} />;
 
 /** Fieldline's legacy hash routes (/#quotes/{id}, /#projects/{id}, /#assistant, /#dashboard) → their paths. */
@@ -79,6 +81,10 @@ export function AppShell() {
   const location = useLocation();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const canConsult = useCanConsult();
+  const phone = useIsPhone();
+  const sections = TABS.filter(t => canConsult || t.href !== '/consultations');
+  const primary = phone ? phoneSections.map(path => TABS.find(t => t.href === path)!) : sections;
+  const more = phone ? [...sections.filter(t => !phoneSections.includes(t.href)), ...MORE] : MORE;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -99,8 +105,8 @@ export function AppShell() {
       <ModuleTabs
         className="mb-0 bg-background px-2 sm:px-4"
         label="Proposals sections"
-        tabs={canConsult ? TABS : TABS.filter((t) => t.href !== '/consultations')}
-        more={MORE}
+        tabs={primary}
+        more={more}
         moreLabel="More"
         location={location.pathname}
         linkComponent={RouterTabLink}
@@ -118,7 +124,6 @@ export function AppShell() {
                 { label: 'Opportunity', icon: <Target aria-hidden />, onSelect: () => navigate('/opportunities?new=1') },
                 { label: 'Proposal', icon: <FileText aria-hidden />, onSelect: () => navigate('/quotes?new=1') },
                 { label: 'Client', icon: <Users aria-hidden />, onSelect: () => navigate('/clients?new=1') },
-                { label: 'Import call transcript', icon: <Mic aria-hidden />, onSelect: () => navigate('/studio?import=1'), separatorBefore: true },
               ]}
             />
           </div>

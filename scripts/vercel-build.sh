@@ -4,7 +4,11 @@
 set -euo pipefail
 npx vite build
 node scripts/build-server.mjs --vercel
-if [ -z "${DATABASE_URL:-}" ]; then
+# A UI-only preview must not run migrate.ts, which can also resume rehearsal and photo imports.
+commit_message="${VERCEL_GIT_COMMIT_MESSAGE:-$(git log -1 --format=%s 2>/dev/null || true)}"
+if [[ "${VERCEL_ENV:-}" = preview && "$commit_message" = "[ui-only] "* ]]; then
+  echo "UI-only preview: skipping database migrations and rehearsal imports."
+elif [ -z "${DATABASE_URL:-}" ]; then
   echo "No DATABASE_URL yet: skipping migrations (connect the Neon database in Vercel)."
 elif [ "${VERCEL_ENV:-}" = "production" ] && [ "${ALLOW_PRODUCTION_MIGRATIONS:-}" != "true" ]; then
   echo "Production build: migrations not run (set ALLOW_PRODUCTION_MIGRATIONS=true to allow)."

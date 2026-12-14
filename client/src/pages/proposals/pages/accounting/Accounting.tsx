@@ -1,3 +1,4 @@
+import { useIsPhone } from '@/components/ds/use-phone';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calculator, Check, ChevronLeft, ChevronRight, Copy, Link2, RefreshCw, Unplug } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -111,14 +112,15 @@ function fmtAmount(cents: number | null, currency: string | null): string {
 }
 
 function CopyValue({ value, label }: { value: string; label: string }) {
+  const phone = useIsPhone();
   const [copied, setCopied] = useState(false);
   return (
     <div className="qbo-copy">
       <code>{value}</code>
       <Button
         size="s"
+        iconOnly={!phone}
         variant="ghost"
-        iconOnly
         aria-label={copied ? `${label} copied` : `Copy ${label}`}
         icon={copied ? <Check aria-hidden /> : <Copy aria-hidden />}
         onClick={async () => {
@@ -130,7 +132,9 @@ function CopyValue({ value, label }: { value: string; label: string }) {
             /* clipboard unavailable: value remains selectable */
           }
         }}
-      />
+      >
+        {phone && (copied ? 'Copied' : 'Copy')}
+      </Button>
     </div>
   );
 }

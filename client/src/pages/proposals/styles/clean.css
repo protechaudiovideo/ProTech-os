@@ -275,3 +275,28 @@
     padding: 0;
   }
 }
+
+@media (max-width: 767px) {
+  .fl-root.fl-in-shell .tabs:is([aria-label="Proposal sections"], [aria-label="Catalog sections"]) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow: visible;
+    mask-image: none;
+    gap: 4px;
+  }
+  .fl-root.fl-in-shell .tabs:is([aria-label="Proposal sections"], [aria-label="Catalog sections"]) .tab {
+    white-space: normal;
+    justify-content: center;
+    padding: 6px 3px;
+    min-height: 40px;
+    line-height: 17px;
+    text-align: center;
+  }
+  .fl-root.fl-in-shell .tabs[aria-label="Catalog sections"] .tab svg { display: none; }
+  .fl-root.fl-in-shell .dir-controls .seg-bar:is([aria-label="Status filter"], [aria-label="Stage filter"]) {
+    flex-wrap: wrap;
+    gap: 3px;
+    overflow: visible;
+  }
+  .fl-root.fl-in-shell .dir-controls .seg-bar:is([aria-label="Status filter"], [aria-label="Stage filter"]) button { min-height: 36px; }
+}

@@ -86,3 +86,11 @@
   flex-direction: column;
   gap: 4px;
 }
+
+@media (max-width: 767px) {
+  .fl-root .qbo-copy { flex-direction: column; align-items: stretch; padding: 12px; gap: 10px; }
+  .fl-root .qbo-copy button { min-height: 40px; background: var(--fl-surface); }
+  .fl-root .qbo-steps { gap: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+  .fl-root .qbo-facts { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .fl-root .qbo-facts dd { margin-bottom: 8px; }
+}

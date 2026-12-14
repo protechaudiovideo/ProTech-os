@@ -125,9 +125,9 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
               </div>
             </div>
 
-            {/* Previous and next for a mouse; touch swipes. */}
-            <button className={cn(bar, 'absolute left-2 top-1/2 z-10 hidden -translate-y-1/2 bg-black/35 backdrop-blur-sm [@media(hover:hover)]:inline-flex', !chrome && 'opacity-0')} onClick={() => go(-1)} disabled={index === 0} aria-label="Previous photo" data-testid="button-prev-photo"><ChevronLeft className="size-5" /></button>
-            <button className={cn(bar, 'absolute right-2 top-1/2 z-10 hidden -translate-y-1/2 bg-black/35 backdrop-blur-sm [@media(hover:hover)]:inline-flex', !chrome && 'opacity-0')} onClick={() => go(1)} disabled={index === photos.length - 1} aria-label="Next photo" data-testid="button-next-photo"><ChevronRight className="size-5" /></button>
+            {/* Keep the swipe gesture discoverable on touch screens. */}
+            <button className={cn(bar, 'absolute left-2 top-1/2 z-10 inline-flex -translate-y-1/2 bg-black/45 backdrop-blur-sm', (!chrome || photos.length < 2) && 'invisible')} onClick={() => go(-1)} disabled={index === 0} aria-label="Previous photo" data-testid="button-prev-photo"><ChevronLeft className="size-5" /></button>
+            <button className={cn(bar, 'absolute right-2 top-1/2 z-10 inline-flex -translate-y-1/2 bg-black/45 backdrop-blur-sm', (!chrome || photos.length < 2) && 'invisible')} onClick={() => go(1)} disabled={index === photos.length - 1} aria-label="Next photo" data-testid="button-next-photo"><ChevronRight className="size-5" /></button>
 
             {/* Bottom: the caption and project in one or two lines, then the toolbar of small icons. */}
             <div

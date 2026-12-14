@@ -404,15 +404,16 @@ export const ItemRow = memo(function ItemRow({
               <div
                 className={cn(
                   "overflow-hidden transition-all duration-200 ease-out",
-                  !canEdit ? "w-0 opacity-0 -mr-1" : "w-7 opacity-100"
+                  !canEdit ? "w-0 opacity-0 -mr-1" : "w-7 max-md:w-10 opacity-100"
                 )}
               >
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 w-7 min-h-0 p-0"
+                  className="h-7 w-7 min-h-0 p-0 max-md:size-10"
                   disabled={isUpdating}
                   onClick={(e) => { e.stopPropagation(); handleQuantityChange(-1); }}
+                  aria-label={`Decrease quantity for ${item.name}`}
                   data-testid={`button-qty-minus-${item.id}`}
                 >
                   <Minus className="w-3.5 h-3.5" />
@@ -430,7 +431,7 @@ export const ItemRow = memo(function ItemRow({
                     if (e.key === "Enter") e.currentTarget.blur();
                   }}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-14 h-7 text-center text-sm font-semibold tabular-nums"
+                  className="w-14 h-7 max-md:h-10 text-center text-sm font-semibold tabular-nums"
                   autoFocus
                   data-testid={`input-qty-${item.id}`}
                 />
@@ -439,7 +440,7 @@ export const ItemRow = memo(function ItemRow({
                   onClick={(e) => { e.stopPropagation(); canEdit && setEditingQty(true); }}
                   disabled={!canEdit}
                   className={cn(
-                    "h-7 px-2 min-w-[2.25rem] text-center rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground transition-colors",
+                    "h-7 max-md:h-10 px-2 min-w-[2.25rem] text-center rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground transition-colors",
                     canEdit && "hover:bg-muted cursor-pointer"
                   )}
                   data-testid={`text-qty-${item.id}`}
@@ -451,15 +452,16 @@ export const ItemRow = memo(function ItemRow({
               <div
                 className={cn(
                   "overflow-hidden transition-all duration-200 ease-out",
-                  !canEdit ? "w-0 opacity-0 -ml-1" : "w-7 opacity-100"
+                  !canEdit ? "w-0 opacity-0 -ml-1" : "w-7 max-md:w-10 opacity-100"
                 )}
               >
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 w-7 min-h-0 p-0"
+                  className="h-7 w-7 min-h-0 p-0 max-md:size-10"
                   disabled={isUpdating}
                   onClick={(e) => { e.stopPropagation(); handleQuantityChange(1); }}
+                  aria-label={`Increase quantity for ${item.name}`}
                   data-testid={`button-qty-plus-${item.id}`}
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -549,7 +551,7 @@ export const ItemRow = memo(function ItemRow({
           <div
             className={cn(
               "overflow-hidden flex-shrink-0 transition-all duration-200 ease-out",
-              canEdit ? "w-7 opacity-100" : "w-0 opacity-0 -ml-2"
+              canEdit ? "w-7 max-md:w-10 opacity-100" : "w-0 opacity-0 -ml-2"
             )}
           >
             <DropdownMenu>
@@ -557,8 +559,9 @@ export const ItemRow = memo(function ItemRow({
                 <Button 
                   variant="ghost" 
                   size="sm"
-                  className="h-7 w-7 min-h-0 p-0"
+                  className="h-7 w-7 min-h-0 p-0 max-md:size-10"
                   onClick={(e) => e.stopPropagation()}
+                  aria-label={`More actions for ${item.name}`}
                   data-testid={`button-item-menu-${item.id}`}
                 >
                   <MoreVertical className="w-4 h-4 text-muted-foreground" />

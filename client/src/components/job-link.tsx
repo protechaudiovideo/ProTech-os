@@ -24,11 +24,22 @@ function goTo(href: string) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
+export function useJobLink(module: JobLinkModule, id: string) {
+  return useQuery<LinkState>({
+    queryKey: ['job-link', module, id],
+    queryFn: () => get<LinkState>(`/api/jobs/links/${module}/${encodeURIComponent(id)}`),
+    enabled: !!id,
+    staleTime: 30_000,
+    // Re-check the destination when returning to a project's Photos shortcut.
+    refetchOnMount: module === 'projects' ? 'always' : true,
+  });
+}
+
 export function JobLink({ module, recordId, className }: { module: JobLinkModule; recordId: string | number | null | undefined; className?: string }) {
   const id = recordId === null || recordId === undefined ? '' : String(recordId);
   const key = ['job-link', module, id];
   const qc = useQueryClient();
-  const { data, error } = useQuery<LinkState>({ queryKey: key, queryFn: () => get<LinkState>(`/api/jobs/links/${module}/${encodeURIComponent(id)}`), enabled: !!id, staleTime: 30_000 });
+  const { data, error } = useJobLink(module, id);
   const [open, setOpen] = useState(false);
   if (!id || error || !data) return null;
   const job = data.job;

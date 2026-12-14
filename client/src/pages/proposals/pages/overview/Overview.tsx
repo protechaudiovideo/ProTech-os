@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarClock, CheckCircle2, FileText, FolderKanban, Hourglass, Mic, Target } from 'lucide-react';
+import { ArrowRight, CalendarClock, CheckCircle2, FileText, FolderKanban, Hourglass, Target } from 'lucide-react';
 import { Link } from 'react-router';
 import { ACTIVE_STAGES, STAGE_LABELS } from '@shared/proposals/constants';
 import { formatDateOnly, formatInstant } from '@shared/proposals/dates';
@@ -40,7 +40,7 @@ export default function Overview() {
   const recent = [...ws.quotes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
   const draft = [...ws.quotes].filter((q) => q.status === 'open').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
   const next = tasks[0];
-  const maxStageBudget = Math.max(1, ...ACTIVE_STAGES.map((s) => pipe.byStage[s].budgetCents));
+  const maxStageCount = Math.max(1, ...ACTIVE_STAGES.map((s) => pipe.byStage[s].count));
   const empty = ws.clients.length === 0 && ws.opportunities.length === 0;
 
   return (
@@ -49,11 +49,6 @@ export default function Overview() {
         eyebrow={formatDateOnly(ws.today, 'long')}
         title="Overview"
         sub="Every figure here comes from saved records in this workspace."
-        actions={
-          <Link className="btn btn-primary" to="/studio?import=1">
-            <Mic aria-hidden /> Import a call
-          </Link>
-        }
       />
       {ws.sampleData && (
         <Banner kind="test" title="Fictional sample data">
@@ -85,9 +80,9 @@ export default function Overview() {
         <Link to="/opportunities" className="card kpi">
           <div className="stat">
             <span className="stat-label">Open pipeline</span>
-            <span className="stat-value">{formatCents(pipe.activeBudgetCents, { whole: true })}</span>
+            <span className="stat-value">{pipe.activeCount}</span>
             <span className="stat-sub">
-              {pipe.activeCount} active opportunit{pipe.activeCount === 1 ? 'y' : 'ies'} · budgets
+              Active opportunit{pipe.activeCount === 1 ? 'y' : 'ies'}
             </span>
           </div>
         </Link>
@@ -161,11 +156,11 @@ export default function Overview() {
                   <div className="row-between small">
                     <span style={{ fontWeight: 650 }}>{STAGE_LABELS[s]}</span>
                     <span className="muted num">
-                      {v.count} · {formatCents(v.budgetCents, { whole: true })}
+                      {v.count}
                     </span>
                   </div>
                   <div className="progress" aria-hidden>
-                    <span style={{ width: `${(v.budgetCents / maxStageBudget) * 100}%` }} />
+                    <span style={{ width: `${(v.count / maxStageCount) * 100}%` }} />
                   </div>
                 </div>
               );

@@ -477,3 +477,29 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+
+/* Put amount and actions on the same line. Keep the full name and editable fields available. */
+@media (max-width: 600px) {
+  .fl-root .le-row-main {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 5px 6px;
+    padding: 8px;
+  }
+  .fl-root .le-row-lead { gap: 1px; }
+  .fl-root .le-row-lead .thumb, .fl-root .picker-label .thumb { width: 32px; height: 32px; }
+  .fl-root .le-hit, .fl-root .le-handle { display: grid; place-items: center; width: 36px; height: 38px; cursor: pointer; }
+  .fl-root .le .le-check, .fl-root .picker-label input[type=checkbox] { width: 16px; height: 16px; margin: 0; flex: none; }
+  .fl-root .le-row-fields { grid-column: 1 / -1; grid-row: 2; grid-template-columns: minmax(0, 1fr) 18% minmax(105px, 32%); gap: 4px 6px; }
+  .fl-root .le-name-input { margin-left: 0; }
+  .fl-root .le-row-fields :is(.le-cell-room, .le-cell-qty) .input { min-width: 0; padding-inline: 6px; }
+  .fl-root .le-cell-label { text-transform: none; font-size: 12px; font-weight: 500; letter-spacing: normal; }
+  .fl-root .le-cell-ext { grid-column: 1 / -1; min-height: 36px; justify-content: center; padding-right: 158px; overflow-wrap: anywhere; }
+  .fl-root .le-cell-ext .le-cell-label { position: absolute; clip-path: inset(50%); }
+  .fl-root .le-ext { min-height: 0; white-space: normal; }
+  .fl-root .le-row-actions { grid-column: 1 / -1; grid-row: 2; align-self: end; justify-self: end; }
+  .fl-root .le-row-actions button { width: 36px; min-height: 36px; }
+  .fl-root .le-row-main:has(.le-include) .le-row-actions { grid-row: 3; }
+  .fl-root .le-row-main:has(.le-include) .le-cell-ext { padding: 0; min-height: 24px; }
+  .fl-root .picker-label { gap: 8px; padding: 8px; }
+  .fl-root .picker-label .picker-name { white-space: normal; overflow-wrap: anywhere; }
+}

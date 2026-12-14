@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState, type DragEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ACTIVE_STAGES, OPPORTUNITY_STAGES, STAGE_LABELS, type OpportunityStage } from '@shared/proposals/constants';
 import { formatDateOnly } from '@shared/proposals/dates';
-import { centsToInput, formatCents, parseUsdToCents } from '@shared/proposals/money';
 import type { Opportunity } from '@shared/proposals/schemas';
 import { QuoteStatusBadge, StageBadge } from '../../components/StatusBadges';
 import { Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, PageHeader, Segmented, Select, Textarea, useToast } from '../../components/ui';
@@ -47,7 +46,6 @@ export default function Opportunities() {
     return o.stage === filter;
   });
   const stagesShown: OpportunityStage[] = filter === 'active' ? [...ACTIVE_STAGES] : filter === 'all' ? [...OPPORTUNITY_STAGES] : [filter];
-  const totalBudget = filtered.reduce((a, o) => a + o.budgetCents, 0);
   const counts = (s: StageFilter) =>
     ws.opportunities.filter((o) => (s === 'all' ? true : s === 'active' ? (ACTIVE_STAGES as readonly string[]).includes(o.stage) : o.stage === s)).length;
 
@@ -63,7 +61,7 @@ export default function Opportunities() {
     <div className="stack-l">
       <PageHeader
         title="Opportunities"
-        sub={`${filtered.length} shown · ${formatCents(totalBudget, { whole: true })} in budgets`}
+        sub={`${filtered.length} shown`}
         actions={
           <Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setCreating(true)}>
             New opportunity
@@ -212,7 +210,7 @@ function Board({ stages, opportunities, onOpen }: { stages: OpportunityStage[]; 
             <header className="board-col-head">
               <span>{STAGE_LABELS[s]}</span>
               <span className="muted xs num">
-                {list.length} · {formatCents(list.reduce((a, o) => a + o.budgetCents, 0), { whole: true })}
+                {list.length}
               </span>
             </header>
             <div className="board-cards">
@@ -248,7 +246,6 @@ function OppCard({ o, onOpen, onMove }: { o: Opportunity; onOpen: (id: string) =
         <span className="opp-name">{o.name}</span>
         <span className="xs muted truncate">{client?.name}</span>
         <span className="row xs" style={{ gap: 8, marginTop: 6 }}>
-          {o.budgetCents > 0 && <span className="num" style={{ fontWeight: 700 }}>{formatCents(o.budgetCents, { whole: true })}</span>}
           {o.targetDate && <span className="muted">Decision {formatDateOnly(o.targetDate)}</span>}
         </span>
         {(latest || project) && (
@@ -288,13 +285,12 @@ function OppTable({ opportunities, onOpen }: { opportunities: Opportunity[]; onO
   if (!opportunities.length) return <div className="card"><EmptyState title="No opportunities match" /></div>;
   return (
     <div className="card table-wrap">
-      <table className="table">
+      <table className="table opp-table" data-phone-cards>
         <thead>
           <tr>
             <th>Opportunity</th>
             <th>Client</th>
             <th>Stage</th>
-            <th className="r">Budget</th>
             <th>Decision date</th>
             <th>Proposals</th>
           </tr>
@@ -307,18 +303,15 @@ function OppTable({ opportunities, onOpen }: { opportunities: Opportunity[]; onO
               <tr key={o.id}>
                 <td>
                   <button type="button" className="linklike rowlink" onClick={() => onOpen(o.id)}>
-                    {o.name}
+                    <span className="opp-name">{o.name}</span>
                   </button>
                 </td>
-                <td>{idx.clients.get(o.clientId)?.name}</td>
-                <td>
+                <td className="opp-client">{idx.clients.get(o.clientId)?.name}</td>
+                <td data-phone="end">
                   <StageBadge stage={o.stage} />
                 </td>
-                <td className="r">
-                  <Money cents={o.budgetCents} whole />
-                </td>
-                <td className="num">{formatDateOnly(o.targetDate) || <span className="muted">—</span>}</td>
-                <td className="small">
+                <td className="num" data-phone="meta"><span className="md:hidden">Decision · </span>{formatDateOnly(o.targetDate) || <span className="muted">—</span>}</td>
+                <td className="small" data-phone="end2"><span className="md:hidden">Proposals · </span>
                   {quotes.length ? `${quotes.length} version${quotes.length === 1 ? '' : 's'}` : <span className="muted">None</span>}
                   {project && (
                     <>
@@ -339,26 +332,21 @@ function OppTable({ opportunities, onOpen }: { opportunities: Opportunity[]; onO
 function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: (id: string) => void }) {
   const ws = useWs();
   const { run, pending } = useCommand();
-  const [form, setForm] = useState({ clientId: '', name: '', budget: '', targetDate: '', notes: '' });
+  const [form, setForm] = useState({ clientId: '', name: '', targetDate: '', notes: '' });
   const [error, setError] = useState<unknown>(null);
-  const [budgetError, setBudgetError] = useState<string | null>(null);
   useEffect(() => {
     if (open) setError(null);
   }, [open]);
+  const [search, setSearch] = useState('');
+  useEffect(() => { if (!open) setSearch(''); }, [open]);
   const sortedClients = useMemo(() => [...ws.clients].sort((a, b) => a.name.localeCompare(b.name)), [ws.clients]);
+  const needle = search.trim().toLowerCase();
+  const matches = sortedClients.filter(c => [c.name, c.email, c.contact, c.phone].some(value => value.toLowerCase().includes(needle)));
   const submit = async () => {
     setError(null);
-    let budgetCents = 0;
     try {
-      budgetCents = parseUsdToCents(form.budget) ?? 0;
-      setBudgetError(null);
-    } catch (e) {
-      setBudgetError(errorMessage(e));
-      return;
-    }
-    try {
-      const res = await run({ type: 'opportunity.create', clientId: form.clientId, name: form.name, budgetCents, targetDate: form.targetDate, notes: form.notes });
-      setForm({ clientId: '', name: '', budget: '', targetDate: '', notes: '' });
+      const res = await run({ type: 'opportunity.create', clientId: form.clientId, name: form.name, targetDate: form.targetDate, notes: form.notes });
+      setForm({ clientId: '', name: '', targetDate: '', notes: '' });
       onOpenChange(false);
       if (res.selectedId) onCreated(res.selectedId);
     } catch (e) {
@@ -392,31 +380,34 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
             Add a client before creating an opportunity.
           </Banner>
         ) : (
-          <Field label="Client">
-            {(p) => (
-              <Select {...p} value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
-                <option value="">Choose a client…</option>
-                {sortedClients.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
+          <>
+            {sortedClients.length > 8 && (
+              <Field label="Find a client">
+                {(p) => <Input {...p} type="search" placeholder="Name, contact, email or phone" value={search}
+                  onChange={e => {
+                    setSearch(e.target.value);
+                    setForm({ ...form, clientId: '' });
+                  }} />}
+              </Field>
             )}
-          </Field>
+            <Field label="Client">
+              {(p) => (
+                <Select {...p} value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
+                  <option value="">{matches.length ? 'Choose a client…' : 'No matching clients'}</option>
+                  {matches.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </>
         )}
         <Field label="Opportunity name" hint="e.g. Lakeview residence — whole-home audio and network">
           {(p) => <Input {...p} value={form.name} maxLength={180} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
         </Field>
         <div className="grid-2">
-          <Field label="Budget (USD, optional)" error={budgetError}>
-            {(p) => (
-              <div className="input-affix">
-                <span className="affix">$</span>
-                <Input {...p} inputMode="decimal" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} />
-              </div>
-            )}
-          </Field>
           <Field label="Target decision date">{(p) => <Input {...p} type="date" value={form.targetDate} onChange={(e) => setForm({ ...form, targetDate: e.target.value })} />}</Field>
         </div>
         <Field label="Notes">{(p) => <Textarea {...p} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />}</Field>
@@ -432,19 +423,18 @@ function OpportunityDialog({ opportunity: o, onClose }: { opportunity: Opportuni
   const { run, pending } = useCommand();
   const { quotes, project } = useLinked(o);
   const clientLocked = o.stage === 'won' || quotes.some((q) => q.status === 'presented' || q.status === 'accepted');
-  const [form, setForm] = useState({ name: o.name, clientId: o.clientId, budget: o.budgetCents ? centsToInput(o.budgetCents) : '', targetDate: o.targetDate, notes: o.notes });
+  const [form, setForm] = useState({ name: o.name, clientId: o.clientId, targetDate: o.targetDate, notes: o.notes });
   const [error, setError] = useState<unknown>(null);
   // Revision reviewed in this editor; another tab's or an agent's change to this opportunity yields a conflict instead of an overwrite.
   const [baseRevision, setBaseRevision] = useState(ws.revision);
-  const dirty = form.name !== o.name || form.clientId !== o.clientId || form.targetDate !== o.targetDate || form.notes !== o.notes || form.budget !== (o.budgetCents ? centsToInput(o.budgetCents) : '');
+  const dirty = form.name !== o.name || form.clientId !== o.clientId || form.targetDate !== o.targetDate || form.notes !== o.notes;
   const closed = o.stage === 'won' || o.stage === 'lost';
 
   const save = async () => {
     setError(null);
     try {
-      const budgetCents = parseUsdToCents(form.budget) ?? 0;
       const res = await run(
-        { type: 'opportunity.update', opportunityId: o.id, name: form.name, budgetCents, targetDate: form.targetDate, notes: form.notes, ...(form.clientId !== o.clientId ? { clientId: form.clientId } : {}) },
+        { type: 'opportunity.update', opportunityId: o.id, name: form.name, targetDate: form.targetDate, notes: form.notes, ...(form.clientId !== o.clientId ? { clientId: form.clientId } : {}) },
         { revision: baseRevision },
       );
       setBaseRevision(res.revision);
@@ -479,6 +469,7 @@ function OpportunityDialog({ opportunity: o, onClose }: { opportunity: Opportuni
       open
       wide
       onOpenChange={(open) => !open && onClose()}
+      focusTitle
       title={o.name}
       description={<span className="row" style={{ gap: 8 }}><StageBadge stage={o.stage} /> {ws.clients.find((c) => c.id === o.clientId)?.name}</span>}
       footer={
@@ -522,14 +513,6 @@ function OpportunityDialog({ opportunity: o, onClose }: { opportunity: Opportuni
             )}
           </Field>
           <div className="grid-2">
-            <Field label="Budget (USD)">
-              {(p) => (
-                <div className="input-affix">
-                  <span className="affix">$</span>
-                  <Input {...p} inputMode="decimal" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} />
-                </div>
-              )}
-            </Field>
             <Field label="Target decision date">{(p) => <Input {...p} type="date" value={form.targetDate} onChange={(e) => setForm({ ...form, targetDate: e.target.value })} />}</Field>
           </div>
           <Field label="Notes">{(p) => <Textarea {...p} rows={4} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />}</Field>

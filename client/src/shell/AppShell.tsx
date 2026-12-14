@@ -47,6 +47,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [store] = useState(() => new AppBarStore());
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const phone = useIsPhone();
+  // Reset only on phone path changes. Keep filter, modal and in-page anchor navigation intact.
+  useLayoutEffect(() => {
+    if (!phone || window.location.hash) return;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    document.querySelector('[data-shell-main]')?.scrollTo({ top: 0, behavior: 'instant' });
+  }, [phone, location]);
   const osPage = isOsPage(location);
   const app = osPage ? null : currentModule(groups, location);
   const appKey = app?.label;

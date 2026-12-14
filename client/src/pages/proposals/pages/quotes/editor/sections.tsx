@@ -10,6 +10,8 @@ import { milestoneIdFromLabel, newLineId, reorderLines } from '../../../lib/quot
 import type { Draft } from './useQuoteDraft';
 import { activeItems } from '@shared/proposals/proposalLibrary';
 import { useWorkspace } from '../../../lib/workspace';
+import { useIsPhone } from '@/components/ds/use-phone';
+import './editor.css';
 
 /** Active items of one kind from the proposals library (D-01/D-02/D-03). */
 function useLibrary() {
@@ -293,6 +295,7 @@ export function ScheduleEditor({
   /** D-02: offer the library's payment options. */
   pickFromLibrary?: boolean;
 }) {
+  const phone = useIsPhone();
   const options = activeItems(useLibrary(), 'payment_option');
   const issues = validatePaymentSchedule(schedule);
   const sum = schedule.reduce((s, m) => s + m.basisPoints, 0);
@@ -354,7 +357,9 @@ export function ScheduleEditor({
                 <span className="money qe-ms-amt">{amounts ? formatCents(amounts[i]) : '—'}</span>
               </div>
               <Field label="When it is due" className="qe-span-3">
-                {(p) => <CommitText {...p} small value={m.due} disabled={disabled} maxLength={300} placeholder="e.g. Due before rough-in" onCommit={(v) => set(i, { due: v })} />}
+                {(p) => phone
+                  ? <Textarea {...p} rows={2} value={m.due} disabled={disabled} maxLength={300} placeholder="e.g. Due before rough-in" onChange={(event) => set(i, { due: event.target.value })} />
+                  : <CommitText {...p} small value={m.due} disabled={disabled} maxLength={300} placeholder="e.g. Due before rough-in" onCommit={(v) => set(i, { due: v })} />}
               </Field>
               <Field label="Milestone ID" hint="Stable identity used for payment requests.">
                 {(p) => <CommitText {...p} small value={m.id} disabled={disabled} maxLength={80} onCommit={(v) => set(i, { id: v.trim() || m.id })} />}

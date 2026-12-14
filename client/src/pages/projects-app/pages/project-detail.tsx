@@ -1,5 +1,8 @@
 import { equipmentStatusLabel } from "@shared/projects/equipment-status";
-import { JobLink } from "@/components/job-link";
+import { JobLink, useJobLink } from "@/components/job-link";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { z } from "zod";
+import { useIsPhone } from "@/components/ds/use-phone";
 import { Group } from "@/pages/grouped";
 import { useParams, Link, useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -53,7 +56,6 @@ import {
   Loader2,
   Sparkles,
   Camera,
-  ExternalLink,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { createPortal } from "react-dom";
@@ -93,7 +95,7 @@ function scopePreview(scope: string | null | undefined): string {
     .join(" · ");
 }
 
-export default function ProjectDetail() {
+export default function ProjectDetail({ canSeePhotos }: { canSeePhotos: boolean }) {
   const { id: routeId } = useParams<{ id: string }>();
   const [, navigate] = useLocation();
   const { data: projects, isLoading, isError } = useQuery<ProjectWithStats[]>({
@@ -115,10 +117,10 @@ export default function ProjectDetail() {
   if (isLoading) return <div className="p-6">Loading project…</div>;
   if (isError) return <div className="p-6">Could not load the project. Please refresh to try again.</div>;
   if (!project) return <div className="p-6">Project not found. <Link href="/">Back to projects</Link></div>;
-  return <ProjectDetailContent key={project.id} id={project.id} />;
+  return <ProjectDetailContent key={project.id} id={project.id} canSeePhotos={canSeePhotos} />;
 }
 
-function ProjectDetailContent({ id }: { id: string }) {
+function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: boolean }) {
   const [, navigate] = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -130,6 +132,8 @@ function ProjectDetailContent({ id }: { id: string }) {
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [itemView, setItemView] = useState<"system" | "devices">("system");
+  const jobLink = useJobLink("projects", id);
+  const phone = useIsPhone();
   const [scopeOpen, setScopeOpen] = useState(false);
   const [editingScope, setEditingScope] = useState(false);
   const [scopeText, setScopeText] = useState("");
@@ -692,6 +696,88 @@ function ProjectDetailContent({ id }: { id: string }) {
     }
   };
 
+  const editScope = () => {
+    setScopeText(project.scopeOfWork || "");
+    setEditingScope(true);
+  };
+  const scopeBody = (
+    <div className="md:px-4 pb-3 pt-1">
+        {editingScope ? (
+          <div className="space-y-2">
+            <Textarea
+              value={scopeText}
+              onChange={(e) => setScopeText(e.target.value)}
+              placeholder="Enter scope of work details..."
+              className="min-h-[120px] text-sm"
+              data-testid="input-scope-of-work"
+            />
+            <div className="flex flex-wrap gap-2 justify-end">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => formatScopeMutation.mutate(scopeText)}
+                disabled={featureSettingsLoading || !aiScopeFormattingEnabled || !scopeText.trim() || formatScopeMutation.isPending}
+                title={aiScopeFormattingEnabled ? "Clean up spacing, headings and bullets without changing wording" : "AI scope formatting is disabled in Settings"}
+                data-testid="button-format-scope"
+              >
+                {formatScopeMutation.isPending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="mr-2 h-4 w-4" />
+                )}
+                {formatScopeMutation.isPending ? "Formatting…" : "Auto Format"}
+              </Button>
+              {!aiScopeFormattingEnabled && !featureSettingsLoading && (
+                <span className="self-center text-xs text-muted-foreground">
+                  AI scope formatting is disabled in Settings.
+                </span>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setEditingScope(false);
+                  setScopeText(project?.scopeOfWork || "");
+                }}
+                data-testid="button-cancel-scope"
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  updateProjectMutation.mutate({ scopeOfWork: scopeText || null } as Partial<Project>);
+                  setEditingScope(false);
+                }}
+                disabled={updateProjectMutation.isPending}
+                data-testid="button-save-scope"
+              >
+                Save
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div
+            className="group min-h-[40px] rounded-md md:cursor-pointer"
+            onClick={phone ? undefined : editScope}
+            data-testid="text-scope-of-work"
+          >
+            {project?.scopeOfWork ? (
+              <FormattedScope value={project.scopeOfWork} />
+            ) : (
+              <p className="text-sm text-muted-foreground italic">{phone ? "No scope of work yet." : "Click to add scope of work..."}</p>
+            )}
+            <Pencil className="hidden md:block h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 float-right mt-1" />
+          </div>
+        )}
+    </div>
+  );
+  // Photos uses the CRM job UUID. A legacy URL, project slug or customer is never a substitute.
+  const link = jobLink.data;
+  const verified = jobLink.isSuccess && !jobLink.isFetching && link?.module === "projects"
+    && link.recordId === id && project.id === id;
+  const photoJob = verified && link.job?.id === link.coreProjectId && z.string().uuid().safeParse(link.coreProjectId).success
+    ? link.coreProjectId : null;
   return (
       <div className="flex-1 overflow-auto overflow-x-hidden">
         {/* Phones: the shell keeps the last section clear of the bar and this page's accessory (index.css, D-51). */}
@@ -819,103 +905,41 @@ function ProjectDetailContent({ id }: { id: string }) {
                   {scopeOpen ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
                 </button>
               </CollapsibleTrigger>
-              <CollapsibleContent>
-                <div className="px-4 pb-3 pt-1">
-                    {editingScope ? (
-                      <div className="space-y-2">
-                        <Textarea
-                          value={scopeText}
-                          onChange={(e) => setScopeText(e.target.value)}
-                          placeholder="Enter scope of work details..."
-                          className="min-h-[120px] text-sm"
-                          data-testid="input-scope-of-work"
-                        />
-                        <div className="flex flex-wrap gap-2 justify-end">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => formatScopeMutation.mutate(scopeText)}
-                            disabled={featureSettingsLoading || !aiScopeFormattingEnabled || !scopeText.trim() || formatScopeMutation.isPending}
-                            title={aiScopeFormattingEnabled ? "Clean up spacing, headings and bullets without changing wording" : "AI scope formatting is disabled in Settings"}
-                            data-testid="button-format-scope"
-                          >
-                            {formatScopeMutation.isPending ? (
-                              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            ) : (
-                              <Sparkles className="mr-2 h-4 w-4" />
-                            )}
-                            {formatScopeMutation.isPending ? "Formatting…" : "Auto Format"}
-                          </Button>
-                          {!aiScopeFormattingEnabled && !featureSettingsLoading && (
-                            <span className="self-center text-xs text-muted-foreground">
-                              AI scope formatting is disabled in Settings.
-                            </span>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                              setEditingScope(false);
-                              setScopeText(project?.scopeOfWork || "");
-                            }}
-                            data-testid="button-cancel-scope"
-                          >
-                            Cancel
-                          </Button>
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              updateProjectMutation.mutate({ scopeOfWork: scopeText || null } as Partial<Project>);
-                              setEditingScope(false);
-                            }}
-                            disabled={updateProjectMutation.isPending}
-                            data-testid="button-save-scope"
-                          >
-                            Save
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div
-                        className="cursor-pointer group min-h-[40px] rounded-md"
-                        onClick={() => {
-                          setScopeText(project?.scopeOfWork || "");
-                          setEditingScope(true);
-                        }}
-                        data-testid="text-scope-of-work"
-                      >
-                        {project?.scopeOfWork ? (
-                          <FormattedScope value={project.scopeOfWork} />
-                        ) : (
-                          <p className="text-sm text-muted-foreground italic">Click to add scope of work...</p>
-                        )}
-                        <Pencil className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 float-right mt-1" />
-                      </div>
-                    )}
-                </div>
-              </CollapsibleContent>
+              {phone ? (
+                <Dialog open={scopeOpen} onOpenChange={setScopeOpen}>
+                  <DialogContent className="flex flex-col overflow-hidden">
+                    <DialogHeader>
+                      <DialogTitle>Scope of Work</DialogTitle>
+                      <DialogDescription className="break-words">{project.name}</DialogDescription>
+                      {!editingScope && (
+                        <Button variant="outline" className="min-h-11! self-start" onClick={editScope}>
+                          <Pencil className="size-4" /> {project.scopeOfWork ? "Edit scope" : "Add scope"}
+                        </Button>
+                      )}
+                    </DialogHeader>
+                    <div className="min-h-0 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">{scopeBody}</div>
+                  </DialogContent>
+                </Dialog>
+              ) : <CollapsibleContent>{scopeBody}</CollapsibleContent>}
             </Collapsible>
             <ProjectContactDetails key={project.id} project={project} />
-            <div data-testid="section-company-cam">
-              {project.companyCamUrl ? (
-                <a
-                  href={project.companyCamUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex min-h-11 items-center gap-3 px-4 py-2 hover:bg-muted/40 active:bg-muted/60"
-                  data-testid="link-company-cam"
-                >
-                  <Camera className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 flex-1 text-[15px] font-medium leading-[22px]">CompanyCam Photos</span>
-                  <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" />
-                </a>
-              ) : (
-                <span className="flex min-h-11 items-center gap-3 px-4 py-2 text-[15px] text-muted-foreground" data-testid="text-company-cam-missing">
-                  <Camera className="h-4 w-4 shrink-0" />
-                  CompanyCam link not added yet
+            {canSeePhotos && (photoJob ? (
+              <Link href={`~/photos/job-${encodeURIComponent(photoJob)}`}
+                className="flex min-h-11 items-center gap-3 px-4 py-2 hover:bg-muted/40 active:bg-muted/60"
+                data-testid="link-project-photos">
+                <Camera className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 text-[15px] font-medium leading-[22px]">Photos</span>
+                <ChevronRight className="size-4 text-muted-foreground" />
+              </Link>
+            ) : (
+              <div className="flex min-h-11 items-center gap-3 px-4 py-2" data-testid="project-photos-unavailable">
+                <Camera className="size-4 shrink-0 text-muted-foreground" />
+                <span className="text-[15px] font-medium">Photos</span>
+                <span className="ml-auto text-right text-sm text-muted-foreground">
+                  {jobLink.isFetching ? "Checking job…" : verified && !link.coreProjectId ? "No CRM job linked" : "Couldn’t verify job"}
                 </span>
-              )}
-            </div>
+              </div>
+            ))}
             <TechnicianChecklist projectId={id} scopeOfWork={project.scopeOfWork} />
             <ProjectDocuments projectId={id || ""} />
           </Group>
@@ -924,7 +948,7 @@ function ProjectDetailContent({ id }: { id: string }) {
           </Group>
         </div>
 
-        <div className="grid grid-cols-4 w-full min-w-0 rounded-xl bg-card divide-x divide-border/60">
+        <div className="grid grid-cols-4 max-[370px]:grid-cols-2 w-full min-w-0 rounded-xl bg-card divide-x divide-border/60">
           {stats.map((stat) => (
             <button
               key={stat.label}
@@ -967,7 +991,7 @@ function ProjectDetailContent({ id }: { id: string }) {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="relative h-8 w-8 min-h-0 text-muted-foreground"
+                  className="relative h-8 w-8 min-h-0 max-md:h-11 max-md:w-auto max-md:px-2 max-md:gap-1 max-md:text-[13px] text-muted-foreground"
                   title="Filter item view"
                   aria-label="Filter item view"
                   data-testid="button-item-view-filter"
@@ -976,6 +1000,7 @@ function ProjectDetailContent({ id }: { id: string }) {
                   {statusFilter && (
                     <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" />
                   )}
+                  <span className="md:hidden">Filter</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
@@ -1037,28 +1062,31 @@ function ProjectDetailContent({ id }: { id: string }) {
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 min-h-0 text-muted-foreground"
+                className="h-8 w-8 min-h-0 max-md:h-11 max-md:w-auto max-md:px-2 max-md:gap-1 max-md:text-[13px] text-muted-foreground"
                 onClick={() => expandedGroups.size >= allGroupKeys.length ? collapseAll() : expandAll()}
-                data-testid="button-toggle-expand"
+                aria-label={expandedGroups.size >= allGroupKeys.length ? "Collapse all" : "Expand all"} data-testid="button-toggle-expand"
               >
                 <ChevronsUpDown className="h-4 w-4" />
+                <span className="md:hidden">{expandedGroups.size >= allGroupKeys.length ? "Collapse" : "Expand"}</span>
               </Button>
             )}
             {itemView === "system" && (
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 min-h-0 text-primary"
+                className="h-8 w-8 min-h-0 max-md:h-11 max-md:w-auto max-md:px-2 max-md:gap-1 max-md:text-[13px] text-primary"
                 onClick={() => setIsCreatingItem(true)}
-                data-testid="button-add-item"
+                aria-label="Add item" data-testid="button-add-item"
               >
                 <Plus className="h-4 w-4" />
+                <span className="md:hidden">Add</span>
               </Button>
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8 min-h-0 text-muted-foreground" data-testid="button-project-menu">
+                <Button variant="ghost" size="icon" className="h-8 w-8 min-h-0 max-md:h-11 max-md:w-auto max-md:px-2 max-md:gap-1 max-md:text-[13px] text-muted-foreground" aria-label="More actions" data-testid="button-project-menu">
                   <MoreHorizontal className="h-4 w-4" />
+                  <span className="md:hidden">More</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

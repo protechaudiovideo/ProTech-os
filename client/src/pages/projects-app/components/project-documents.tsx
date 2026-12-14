@@ -238,13 +238,13 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
             <div className="divide-y rounded-md border">{group.documents.map((document) => {
               const Icon = fileIcon(document.mimeType);
               const fileUrl = `/api/projects/project-documents/${document.id}/file`;
-              return <div key={document.id} className="group flex items-center gap-3 px-3 py-3 transition-colors hover:bg-muted/30" data-testid={`document-row-${document.id}`}>
+              return <div key={document.id} className="group flex flex-wrap items-center gap-3 px-3 py-3 transition-colors hover:bg-muted/30" data-testid={`document-row-${document.id}`}>
                 <div className="mt-0.5 flex shrink-0 self-start text-primary"><Icon className="h-4 w-4" /></div>
                 <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium [overflow-wrap:anywhere]">{document.fileName}</p><p className="truncate text-xs text-muted-foreground"><span className="font-medium text-foreground/70">{fileTypeLabel(document.mimeType, document.fileName)}</span> · {formatSize(document.fileSize)} · {document.uploadedByName || "Team"} · {document.createdAt ? new Date(document.createdAt).toLocaleDateString() : "Recently"}</p></div>
-                <div className="flex shrink-0 items-center gap-1 opacity-100 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
-                  {document.mimeType === "application/pdf" && <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Preview ${document.fileName}`} onClick={() => setPreview(document)}><Eye className="h-4 w-4" /></Button>}
-                  <Button variant="ghost" size="icon" className="h-8 w-8" asChild aria-label={`Download ${document.fileName}`}><a href={`${fileUrl}?download=1`}><Download className="h-4 w-4" /></a></Button>
-                  {canManage && <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" aria-label={`Delete ${document.fileName}`} onClick={() => setDeleteTarget(document)}><Trash2 className="h-4 w-4" /></Button>}
+                <div className="flex shrink-0 items-center gap-1 max-md:w-full max-md:flex-wrap max-md:[&>*]:h-11 max-md:[&>*]:w-auto max-md:[&>*]:px-2 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-within:opacity-100">
+                  {document.mimeType === "application/pdf" && <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Preview ${document.fileName}`} onClick={() => setPreview(document)}><Eye className="h-4 w-4" /><span className="md:hidden text-xs">Preview</span></Button>}
+                  <Button variant="ghost" size="icon" className="h-8 w-8" asChild aria-label={`Download ${document.fileName}`}><a href={`${fileUrl}?download=1`}><Download className="h-4 w-4" /><span className="md:hidden text-xs">Download</span></a></Button>
+                  {canManage && <Button variant="ghost" size="icon" className="h-8 w-8 max-md:ml-auto text-destructive hover:text-destructive" aria-label={`Delete ${document.fileName}`} onClick={() => setDeleteTarget(document)}><Trash2 className="h-4 w-4" /><span className="md:hidden text-xs">Delete</span></Button>}
                 </div>
               </div>;
             })}</div>

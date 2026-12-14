@@ -1,4 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { useIsPhone } from "@/components/ds/use-phone";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -82,6 +84,8 @@ const dropdownCategories: { type: DropdownType; label: string; icon: any; descri
 ];
 
 export default function AdminSettings() {
+  const phone = useIsPhone();
+  const [showSections, setShowSections] = useState(true);
   const [mainTab, setMainTab] = useState<"account" | "features" | "dropdowns" | "mcp">("account");
   const [activeDropdownTab, setActiveDropdownTab] = useState<DropdownType>("pickup_location");
   const [editingOption, setEditingOption] = useState<DropdownOption | null>(null);
@@ -236,20 +240,50 @@ export default function AdminSettings() {
 
   const activeCategory = dropdownCategories.find((c) => c.type === activeDropdownTab);
 
+  const sections = [
+    { id: "account", label: "Account", icon: Lock },
+    { id: "features", label: "Features", icon: Settings2, admin: true },
+    { id: "mcp", label: "MCP access", icon: Activity, admin: true },
+    { id: "dropdowns", label: "Dropdown Options", icon: ListChecks },
+  ] as const;
+  const available = sections.filter(section => !("admin" in section) || isAdmin);
+  const active = available.find(section => section.id === mainTab);
+  const menu = phone && (showSections || !active);
+  const selectSection = (id: typeof mainTab | null) => {
+    if (id) setMainTab(id);
+    setShowSections(!id);
+    window.scrollTo(0, 0);
+  };
+
   return (
     <div className="flex-1 overflow-auto">
-      <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-5">
         <div>
+          {phone && !menu && (
+            <button className="flex min-h-11! items-center gap-1 text-primary" onClick={() => selectSection(null)}>
+              <ChevronLeft className="size-4" /> Projects settings
+            </button>
+          )}
           <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">
-            Settings
+            {phone ? (menu ? "Projects settings" : active?.label) : "Settings"}
           </h1>
-          <p className="text-muted-foreground">
-            Manage your account and application settings
-          </p>
+          {!phone && <p className="text-muted-foreground">Manage your account and application settings</p>}
         </div>
 
-        <Tabs value={mainTab} onValueChange={(v) => setMainTab(v as "account" | "features" | "dropdowns" | "mcp")}>
-          <TabsList className="mb-6">
+        {menu ? (
+          <nav aria-label="Projects settings" className="divide-y rounded-xl border bg-card">
+            {available.map(({ id, label, icon: Icon }) => (
+              <button key={id} onClick={() => selectSection(id)} data-testid={`tab-${id}`}
+                className="flex min-h-12! w-full items-center gap-3 px-4 py-3 text-left text-[15px] font-medium active:bg-muted">
+                <Icon className="size-4 text-primary" />
+                <span className="flex-1">{label}</span>
+                <ChevronRight className="size-4 text-muted-foreground" />
+              </button>
+            ))}
+          </nav>
+        ) : (
+        <Tabs value={active?.id ?? "account"} onValueChange={(v) => setMainTab(v as typeof mainTab)}>
+          <TabsList className="mb-6 hidden md:inline-flex">
             <TabsTrigger value="account" className="gap-2" data-testid="tab-account">
               <Settings2 className="h-4 w-4" />
               Account
@@ -551,6 +585,7 @@ export default function AdminSettings() {
             </div>
           </TabsContent>
         </Tabs>
+        )}
       </div>
 
       <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>

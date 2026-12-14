@@ -515,7 +515,7 @@ export default function Manuals() {
           />
         </div>
         <Badge variant="secondary" data-testid="text-manual-count">
-          {manuals.length} manual{manuals.length !== 1 ? "s" : ""}
+          {isLoading ? "Loading…" : `${manuals.length} manual${manuals.length !== 1 ? "s" : ""}`}
         </Badge>
         {manuals.length > 0 && (
           <Button

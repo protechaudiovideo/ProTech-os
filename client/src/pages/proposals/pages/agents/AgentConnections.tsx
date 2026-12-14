@@ -1,3 +1,4 @@
+import { useIsPhone } from '@/components/ds/use-phone';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clipboard, KeyRound, Plug, ShieldCheck, Trash2, XCircle } from 'lucide-react';
 import { useState } from 'react';
@@ -31,14 +32,15 @@ interface AgentInfo {
 }
 
 function CopyBlock({ text, label }: { text: string; label: string }) {
+  const phone = useIsPhone();
   const toast = useToast();
   return (
     <div className="copyblock">
       <pre aria-label={label}>{text}</pre>
       <Button
         size="s"
+        iconOnly={!phone}
         variant="ghost"
-        iconOnly
         aria-label={`Copy ${label}`}
         icon={<Clipboard aria-hidden />}
         onClick={async () => {
@@ -49,7 +51,9 @@ function CopyBlock({ text, label }: { text: string; label: string }) {
             toast.show({ kind: 'error', message: 'Copy failed — select the text and copy it manually.' });
           }
         }}
-      />
+      >
+        {phone && 'Copy'}
+      </Button>
     </div>
   );
 }

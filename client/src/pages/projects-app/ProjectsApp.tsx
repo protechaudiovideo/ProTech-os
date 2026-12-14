@@ -5,6 +5,7 @@
 //  - the app's sidebar items as section tabs, like Sign, because the ProTech OS shell has the main sidebar.
 // ProTech OS sign-in, theme and user admin replace the app's landing, login, sign-up, theme toggle and
 // User Management pages (D-07).
+import { usePhotoAccess } from "@/pages/photos/data";
 import { lazy, Suspense, type ReactNode } from "react";
 import { lazySection, usePreloadSections } from "@/lib/lazy-section";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -74,12 +75,12 @@ function Sections({ children }: { children: ReactNode }) {
   );
 }
 
-function Routes() {
+function Routes({ canSeePhotos }: { canSeePhotos: boolean }) {
   return (
     <Sections>
       <Switch>
         <Route path="/"><Dashboard /></Route>
-        <Route path="/projects/:id"><ProjectDetail /></Route>
+        <Route path="/projects/:id"><ProjectDetail canSeePhotos={canSeePhotos} /></Route>
         <Route path="/settings"><AdminSettings /></Route>
         <Route path="/admin/audit"><AdminAudit /></Route>
         <Route path="/reports"><FeatureRoute feature="reports" featureLabel="Reports"><Reports /></FeatureRoute></Route>
@@ -91,12 +92,13 @@ function Routes() {
 }
 
 export default function ProjectsApp() {
+  const { see } = usePhotoAccess();
   return (
     <div className="projects-app" data-testid="page-projects">
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <Router base={PROJECTS_BASE}>
-            <Routes />
+            <Routes canSeePhotos={see} />
           </Router>
         </TooltipProvider>
       </QueryClientProvider>

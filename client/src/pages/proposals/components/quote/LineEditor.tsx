@@ -393,7 +393,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                   <section key={g.key} className="le-group" aria-label={view.groupBy === 'none' ? 'All lines' : `${g.label} lines`}>
                     {view.groupBy !== 'none' && (
                       <div className="le-group-head">
-                        <Indeterminate state={checkStateOf(selected, gIds)} onChange={() => setSelected((s) => toggleMany(s, gIds))} label={`Select all shown lines in ${g.label}`} />
+                        <label className="le-hit"><Indeterminate state={checkStateOf(selected, gIds)} onChange={() => setSelected((s) => toggleMany(s, gIds))} label={`Select all shown lines in ${g.label}`} /></label>
                         <button
                           type="button"
                           className="le-group-toggle"
@@ -517,7 +517,7 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
               <GripVertical size={16} aria-hidden />
             </button>
           )}
-          <input type="checkbox" className="le-check" checked={checked} onChange={onToggleCheck} aria-label={`Select ${l.name}`} />
+          <label className="le-hit"><input type="checkbox" className="le-check" checked={checked} onChange={onToggleCheck} aria-label={`Select ${l.name}`} /></label>
           {isLabor ? (
             <div className="thumb le-labor-icon" aria-hidden>
               <Hammer size={18} />

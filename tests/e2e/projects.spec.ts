@@ -50,6 +50,13 @@ test('a project manager creates a project and adds equipment', async ({ page }, 
   // Plan 5.11: Settings and the audit log sit in the "Settings" menu at the end of the tabs.
   await page.getByTestId('tab-more').click();
   await page.getByTestId('nav-settings').click();
+  if (info.project.use.isMobile) {
+    await expect(page.getByRole('navigation', { name: 'Projects settings' })).toBeVisible();
+    await page.getByTestId('tab-account').click();
+    await expect(page.getByTestId('text-page-title')).toHaveText('Account');
+    await page.getByRole('button', { name: 'Projects settings' }).click();
+    await expect(page.getByTestId('tab-dropdowns')).toBeVisible();
+  }
   await page.getByTestId('nav-projects').click();
   await expect(page).toHaveURL(/\/jobs\/?$/);
   expect(errors.filter((e) => !/favicon|ResizeObserver/.test(e))).toEqual([]);
@@ -166,7 +173,7 @@ test('PRJ-013: project links use the name slug; an id link redirects to it', asy
   await expect(page.getByTestId('text-project-name')).toHaveText(project.name);
 });
 
-test('PRJ-014/018/019/020: project header — rename inline (Enter saves, Escape cancels), contact links, CompanyCam and masked WiFi', async ({ page }, info) => {
+test('PRJ-014/018/019/020: project header — rename inline (Enter saves, Escape cancels), contact links, unlinked Photos and masked WiFi', async ({ page }, info) => {
   const tag = tagFor(info.project.name);
   await login(page, 'pm@e2e.test');
   await page.goto('/jobs');
@@ -197,10 +204,9 @@ test('PRJ-014/018/019/020: project header — rename inline (Enter saves, Escape
   await expect(page.getByTestId('text-client-phone').locator('a')).toHaveAttribute('href', 'tel:610-555-0101');
   await expect(page.getByTestId('text-client-email').locator('a')).toHaveAttribute('href', 'mailto:jordan@example.invalid');
 
-  await expect(page.getByTestId('text-company-cam-missing')).toBeVisible();
-  expect((await api(page, 'PATCH', `/api/projects/projects/${project.id}`, { companyCamUrl: 'https://app.companycam.com/projects/42' })).status).toBe(200);
-  await page.reload();
-  await expect(page.getByTestId('link-company-cam')).toHaveAttribute('href', 'https://app.companycam.com/projects/42');
+  await expect(page.getByTestId('project-photos-unavailable')).toContainText('No CRM job linked');
+  await expect(page.getByTestId('link-project-photos')).toHaveCount(0);
+  await expect(page.locator('a[href*="companycam.com"]')).toHaveCount(0);
 
   await expect(page.getByTestId('text-wifi-current-name')).toHaveText('Smith-Net');
   await expect(page.getByTestId('text-wifi-current-password')).toHaveText('••••••••');

@@ -215,9 +215,12 @@ test('inside an app the bar holds its sections: six places at most, the rest beh
   await expect(bar.getByTestId('tab-inbox-answered')).toHaveCount(0);
   // Proposals runs its own router: its sections in the bar still go where they should.
   await page.goto('/proposals/overview');
-  await bar.getByTestId('tab-studio').click();
+  await expect(bar.locator('[data-app-bar] a[role=tab]')).toHaveText(['Overview', /^(Opportunities|Opps)$/, 'Projects']);
+  expect(await cutBarLabels(page)).toEqual([]);
+  await bar.getByTestId('tab-more').click();
+  await page.getByTestId('tab-studio').click();
   await expect(page).toHaveURL(/\/proposals\/studio/);
-  await expect(bar.getByTestId('tab-studio')).toHaveAttribute('aria-current', 'page');
+  await expect(bar.getByTestId('tab-more').locator('..')).toHaveAttribute('aria-selected', 'true');
 });
 
 test('the bar sits in exactly the same place on every page, OS and app (Ben, Dec 14)', async ({ page, isMobile }) => {

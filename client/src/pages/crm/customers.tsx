@@ -65,7 +65,7 @@ export function CustomersPage() {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Name, email, phone, address or number" className="pl-8" aria-label="Search customers" data-testid="input-customer-search" />
         </div>
-        <div className={filterBar}>
+        <div className={`${filterBar} max-md:flex-col max-md:items-stretch max-md:[&>div>button]:flex-1 max-md:[&>div>button]:min-h-10 max-md:[&>div>button]:px-1`}>
           <FilterSwitch label="Type" value={kind} onChange={(v) => { setKind(v); setPage(1); }} options={[{ value: 'all', label: 'All types' }, { value: 'residential', label: 'Residential' }, { value: 'commercial', label: 'Commercial' }]} />
           <FilterSwitch label="Status" value={active} onChange={(v) => { setActive(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }]} />
         </div>
@@ -251,7 +251,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
         title={c.displayName}
         description={[c.kind === 'commercial' ? 'Commercial' : 'Residential', c.number, c.isActive ? null : 'Inactive'].filter(Boolean).join(' · ')}
       />
-      <div className={actionRow} data-glass-off="" data-testid="customer-quick-actions">
+      <div className={`${actionRow} max-md:grid max-md:grid-cols-2 max-md:[&>*]:min-h-11! max-md:[&>*]:px-1 max-md:[&>*]:whitespace-normal`} data-glass-off="" data-testid="customer-quick-actions">
         {intakeEdit && <Button variant="outline" onClick={startIntake} data-testid="button-customer-start-intake"><ClipboardList /> Start intake</Button>}
         <QuickActions customerId={id} customerName={c.displayName} />
         {canEdit(level) && <Button variant="outline" onClick={() => setNewLead(true)} data-testid="button-customer-new-lead"><Plus /> Lead</Button>}

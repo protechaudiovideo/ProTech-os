@@ -148,6 +148,7 @@ export function ProductForm({
       open={open}
       onOpenChange={(o) => !pending && onOpenChange(o)}
       wide
+      pinnedHeader
       title={product ? `Edit ${product.name}` : 'Add product'}
       description="Changes apply to future proposal lines only; saved proposals keep their own copies."
       footer={

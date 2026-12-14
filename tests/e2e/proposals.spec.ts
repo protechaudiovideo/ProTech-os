@@ -60,9 +60,9 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
     await page.getByRole('button', { name: 'Add client' }).last().click();
     await expect(page.getByText('Client added')).toBeVisible();
     await page.goto('/proposals/opportunities?new=1');
-    await page.getByLabel('Client').selectOption({ label: `E2E TEST Client ${run}` });
+    await page.getByLabel('Client', { exact: true }).selectOption({ label: `E2E TEST Client ${run}` });
     await page.getByLabel('Opportunity name').fill(`E2E TEST opportunity ${run}`);
-    await page.getByLabel('Budget (USD, optional)').fill('12,500');
+    await expect(page.getByLabel(/Budget/)).toHaveCount(0);
     await page.getByRole('button', { name: 'Create opportunity' }).click();
     await expect(page.getByRole('dialog').getByText('Proposals', { exact: true }).first()).toBeVisible();
     const w = (await api(page, '/api/workspace')).body;
@@ -142,6 +142,15 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
   await test.step('3. edit quantity, save, reload; the document and agent agree on the total', async () => {
     await page.goto(`/proposals/quotes/${ids.quote}?tab=quoting`);
     const qty = page.getByLabel(`Quantity for ${ids.ampName}`);
+    if (info.project.use.isMobile) {
+      const strip = page.locator('.qe-mobilebar');
+      await expect(strip).toBeVisible();
+      const footer = (await strip.boundingBox())!;
+      expect(footer.y + footer.height).toBeLessThanOrEqual((await page.locator('[data-shell-bar]').boundingBox())!.y);
+      const area = (await page.locator('[data-shell-main]').boundingBox())!;
+      expect(area.y + area.height).toBeLessThanOrEqual(footer.y);
+      expect((await page.locator('.le-hit').first().boundingBox())!.width).toBeGreaterThanOrEqual(36);
+    }
     await qty.fill('3');
     await qty.press('Tab');
     await page.getByRole('button', { name: /^Save/ }).first().click();
@@ -368,7 +377,7 @@ test('FLD-018: opportunities: board and list views, move a stage with the select
   const tag = tagOf(info);
   await login(page, 'pm@e2e.test');
   const clientId = await command(page, { type: 'client.save', client: { name: `Board client ${tag}` } });
-  const name = `Board TEST ${tag}`;
+  const name = `Board TEST ${tag} for a long multi-room installation with distributed audio and video upstairs and downstairs`;
   const opportunityId = await command(page, { type: 'opportunity.create', clientId, name });
   await page.goto('/proposals/opportunities');
   const view = page.getByRole('group', { name: 'View' });
@@ -381,7 +390,15 @@ test('FLD-018: opportunities: board and list views, move a stage with the select
   await expect.poll(async () => (await api(page, '/api/workspace')).body.opportunities.find((o: { id: string }) => o.id === opportunityId).stage).toBe('discovery');
   await expect(page.getByRole('region', { name: 'Discovery stage' }).getByText(name, { exact: true })).toBeVisible();
   await view.getByRole('button', { name: 'List' }).click();
-  await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('Discovery');
+  const row = page.getByRole('row', { name: new RegExp(name) });
+  await expect(row).toContainText('Discovery');
+  if (info.project.use.isMobile) {
+    expect((await row.locator('.opp-name').boundingBox())!.height).toBeLessThanOrEqual(40);
+    await row.getByRole('button', { name }).click();
+    await expect(page.getByRole('dialog').getByRole('heading', { name })).toBeVisible();
+    await expect(page.getByRole('dialog').getByLabel('Name', { exact: true })).not.toBeFocused();
+    await page.keyboard.press('Escape');
+  }
   await page.getByRole('group', { name: 'Stage filter' }).getByRole('button', { name: /^Won/ }).click();
   await expect(page.getByText(name, { exact: true })).toHaveCount(0);
 });

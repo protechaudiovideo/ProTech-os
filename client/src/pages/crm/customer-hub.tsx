@@ -56,7 +56,7 @@ export function hubTabs(access: Access, counts: HubCounts['tabs'] | undefined) {
 
 export function HubNav({ tabs, tab, onTab }: { tabs: ReturnType<typeof hubTabs>; tab: HubTab; onTab: (t: HubTab) => void }) {
   return (
-    <TabStripNav activeKey={tab} className="no-scrollbar -mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Customer sections">
+    <TabStripNav activeKey={tab} className="no-scrollbar -mx-1 mb-5 flex gap-1 overflow-x-auto max-md:grid max-md:grid-cols-3 max-md:[&>button]:whitespace-normal max-md:[&>button]:px-1 max-md:[&>button]:min-h-11! border-b pb-px" aria-label="Customer sections">
       {tabs.filter((t) => t.show).map((t) => (
         <button
           key={t.key}

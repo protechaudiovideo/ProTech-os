@@ -405,9 +405,10 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: var(--shell-bottom-bar, 0px); /* above the phone tab bar (D-45) */
+    bottom: var(--shell-accessory-bottom);
+    min-height: 52px;
     z-index: 45; /* under the shared kit's dialogs and menus (z-50) */
-    padding: 10px 16px calc(10px + var(--shell-bottom-safe, env(safe-area-inset-bottom)));
+    padding: 7px 16px;
     background: var(--fl-surface);
     border-top: 1px solid var(--fl-line);
     box-shadow: var(--fl-shadow-2);
@@ -423,5 +424,29 @@
   .fl-root .qe-head:not(:has(> .qe-head-actions > :is(button:not([aria-haspopup]), a))) {
     flex-wrap: nowrap;
     align-items: flex-start;
+  }
+}
+
+@media (max-width: 767px) {
+  .fl-root .qe-ms { flex-direction: column; padding: 10px; }
+  .fl-root .qe-ms-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fl-root .qe-ms-main > :is(:first-child, .qe-span-3, :last-child) { grid-column: 1 / -1; }
+  .fl-root .qe-ms-main :is(input, textarea) { min-width: 0; min-height: 40px; }
+  .fl-root .qe-ms-amt { white-space: normal; overflow-wrap: anywhere; }
+  .fl-root .qe-ms-actions { flex-direction: row; justify-content: flex-end; gap: 8px; }
+  .fl-root .qe-ms-actions button { width: 42px; height: 42px; }
+  .fl-root .qe-ms-actions button:last-child { margin-left: auto; }
+}
+@media (max-width: 600px) {
+  /* End the scrollable area above the save strip, including when editing the very last field. */
+  [data-slot="sidebar-inset"]:has(.qe-mobilebar) {
+    height: 100dvh;
+    padding-bottom: calc(var(--shell-accessory-bottom) + 52px);
+  }
+  :root[data-tab-bar] [data-slot="sidebar-inset"] [data-shell-main]:has(.qe-mobilebar) {
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 1rem;
+    scroll-padding-block: 1rem;
   }
 }

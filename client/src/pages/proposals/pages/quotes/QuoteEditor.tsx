@@ -34,7 +34,6 @@ import { ReviewTab } from './editor/ReviewTab';
 import { ProTechTab } from './editor/ProTechTab';
 import { useQuoteDraft } from './editor/useQuoteDraft';
 import { ConsultationBanner } from '../consultations/ConsultationBanner';
-import './editor/editor.css';
 
 type TabId = 'overview' | 'quoting' | 'terms' | 'plans' | 'review' | 'protech';
 const TABS: { id: TabId; label: string }[] = [
@@ -311,7 +310,7 @@ function Editor({ quoteId }: { quoteId: string }) {
       </div>
 
       {/* Sticky footer total on narrow screens */}
-      <div className="qe-mobilebar">
+      <div className="qe-mobilebar" data-floating-bar="">
         <span className="small muted">{saveState}</span>
         <strong className="money">{totals ? formatCents(totals.totalCents) : '—'}</strong>
         {!locked && (

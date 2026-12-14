@@ -320,7 +320,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
         <div
           className={cn(
             "overflow-hidden flex-shrink-0 transition-all duration-200 ease-out",
-            canEdit ? "w-7 opacity-100" : "w-0 opacity-0 -ml-2"
+            canEdit ? "w-7 max-md:w-10 opacity-100" : "w-0 opacity-0 -ml-2"
           )}
         >
           <DropdownMenu>
@@ -328,9 +328,10 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 w-7 min-h-0 p-0"
+                className="h-7 w-7 min-h-0 p-0 max-md:size-10"
                 onClick={(e) => e.stopPropagation()}
-                data-testid={`button-group-menu-${groupName.replace(/\s+/g, '-').toLowerCase()}`}
+                aria-label={`More actions for ${groupName}`}
+                  data-testid={`button-group-menu-${groupName.replace(/\s+/g, '-').toLowerCase()}`}
               >
                 <MoreVertical className="w-4 h-4 text-muted-foreground" />
               </Button>

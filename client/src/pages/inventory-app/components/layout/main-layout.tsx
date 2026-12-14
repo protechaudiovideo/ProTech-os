@@ -52,6 +52,10 @@ export function MainLayout({ children }: MainLayoutProps) {
   const { isEditModalOpen } = useEditModal();
   const setEditModalOpen = useEditModalReporter();
   const [location, navigate] = useLocation();
+  const scrollArea = useRef<HTMLElement>(null);
+  useEffect(() => {
+    scrollArea.current?.scrollTo({ top: 0, behavior: "instant" });
+  }, [location]);
   const [addLocationOpen, setAddLocationOpen] = useState(false);
   const [moveItemsOpen, setMoveItemsOpen] = useState(false);
   const [deleteItemsOpen, setDeleteItemsOpen] = useState(false);
@@ -169,7 +173,7 @@ export function MainLayout({ children }: MainLayoutProps) {
   }, [hasSelection, selectMode, setSelectMode]);
 
   return (
-    <div className="min-h-dvh bg-background flex flex-col">
+    <div className="min-h-dvh bg-background flex flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-top)-var(--shell-accessory-bottom)-64px)] max-md:min-h-0">
       {/* ProTech OS (plan 5.11): the app's second sidebar and phone header became the shared module tabs; the
           locations are on the Inventory page. */}
       <ModuleTabs
@@ -186,7 +190,7 @@ export function MainLayout({ children }: MainLayoutProps) {
 
       {/* Main Content */}
       {/* Room below the content for the floating search / edit buttons, so they never cover the last rows. */}
-      <main className="flex-1 flex flex-col min-h-0 overflow-x-hidden pb-28 lg:pb-24">
+      <main ref={scrollArea} className="flex-1 flex flex-col min-h-0 overflow-x-hidden max-md:overflow-y-auto max-md:pb-3 pb-28 lg:pb-24">
         {children}
       </main>
 

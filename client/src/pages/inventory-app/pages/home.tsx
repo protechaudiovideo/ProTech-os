@@ -129,7 +129,11 @@ export default function HomePage() {
                     <div className="px-3 py-2 min-h-[44px] flex items-center justify-between gap-3 cursor-pointer transition-colors hover:bg-muted/50" data-testid={`card-low-stock-${item.id}`}>
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium break-words">{item.name}</p>
-                          <p className="text-xs text-muted-foreground capitalize">{item.category === "consumable" ? "sundries" : item.category}</p>
+                          <p className="text-[13px] text-muted-foreground break-words">
+                            {stats.locations.find(location => location.id === item.locationId)?.name ?? "Location unavailable"}
+                            {" · "}{item.category === "wire" && item.wireLengthFt != null ? `${item.wireLengthFt} ft` : `Qty ${item.quantity ?? "—"}`}
+                            {" · "}{item.category === "consumable" ? "Sundries" : item.category}
+                          </p>
                         </div>
                         {item.consumableStatus && (
                           <StatusBadge tone={item.consumableStatus === "empty" ? "danger" : "warn"} className="capitalize">

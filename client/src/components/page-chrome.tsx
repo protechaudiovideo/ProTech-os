@@ -23,6 +23,8 @@ import { cn } from '@/lib/utils';
 export { PageHeader, type PageHeaderProps, type HeadlineNumber, type PageAction } from '@/components/ds/page-header';
 
 export interface ModuleTab {
+  /** Only used when the full labels would push a primary section into More. */
+  shortLabel?: string;
   href: string;
   label: string;
   icon?: ComponentType<{ className?: string }>;
@@ -288,9 +290,13 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   // layout), and on resize or rotation, which also start over from six places.
   const labels = tabs.map((t) => t.label);
   const key = `${labels.join('|')}|${more.length > 0}`;
-  const [cap, setCap] = useState({ key, max: BAR_SLOTS });
+  const [cap, setCap] = useState({ key, max: BAR_SLOTS, short: false });
   const max = cap.key === key ? cap.max : BAR_SLOTS;
-  const places = barPlaces(labels, moreText, more.length > 0, withIcon, max);
+  const fullPlaces = barPlaces(labels, moreText, more.length > 0, withIcon, max);
+  const canShorten = tabs.some(t => t.shortLabel);
+  const shorten = canShorten && (fullPlaces < tabs.length || (cap.key === key && cap.short));
+  const barLabel = (t: ModuleTab) => (shorten && t.shortLabel) || t.label;
+  const places = shorten ? barPlaces(tabs.map(barLabel), moreText, more.length > 0, withIcon, max) : fullPlaces;
   const row = useRef<HTMLDivElement>(null);
   const check = useRef(() => {});
   check.current = () => {
@@ -299,7 +305,10 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
     // A label cut short, or the row wider than the room the bar has (the pill fits its row, up to the screen).
     const rowEl = row.current?.closest<HTMLElement>('[data-bar-row]');
     const over = !!rowEl && rowEl.scrollWidth > rowEl.clientWidth + 1;
-    if (shownPlaces > 2 && (over || els.some(labelCut))) setCap({ key, max: shownPlaces - 1 });
+    if (shownPlaces > 2 && (over || els.some(labelCut))) {
+      // Try the compact label before dropping a tab if the rendered font is wider than estimated.
+      setCap({ key, max: canShorten && !shorten ? max : shownPlaces - 1, short: canShorten });
+    }
   };
   useLayoutEffect(() => {
     check.current();
@@ -312,7 +321,7 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   });
   useEffect(() => {
     let alive = true;
-    const reset = () => { if (alive) setCap({ key, max: BAR_SLOTS }); };
+    const reset = () => { if (alive) setCap({ key, max: BAR_SLOTS, short: false }); };
     window.addEventListener('resize', reset);
     window.addEventListener('orientationchange', reset);
     const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
@@ -351,7 +360,7 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
                 className={barItemClass(on)}
                 data-testid={t.testId ?? `tab-${slug(t.label)}`}
               >
-                <BarItemBody on={on} icon={t.icon} label={t.label} />
+                <BarItemBody on={on} icon={t.icon} label={barLabel(t)} />
               </TabLink>
             );
           })}
@@ -366,12 +375,12 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
                 >
                   <BarItemBody on={menuActive} icon={withIcon ? MoreHorizontal : undefined} label={moreText} />
                 </DropdownMenuTrigger>
-                <MoreMenuContent groups={menu} location={location} TabLink={TabLink} side="top" className="min-w-56 rounded-2xl p-1.5 shadow-sheet" />
+                <MoreMenuContent groups={menu} location={location} TabLink={TabLink} side="top" className="min-w-60 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5 shadow-sheet [&_[role=menuitem]]:min-h-11!" />
               </DropdownMenu>
             </div>
           )}
           {/* The sections behind More size the columns too: any of them can come into the bar. */}
-          {overflow.map((t) => <BarSizer key={t.href} label={t.label} withIcon={withIcon} />)}
+          {overflow.map((t) => <BarSizer key={t.href} label={barLabel(t)} withIcon={withIcon} />)}
         </BarStrip>
     </div>
   );
