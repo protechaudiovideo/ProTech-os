@@ -200,7 +200,7 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.isAdmin || (user.access.balances ?? 'none') !== 'none') && <Route path="/accounting"><Suspense fallback={loadingProposals}><AccountingPage /></Suspense></Route>}
         {/* Photos (CompanyCam-lite, docs/features/photos.md): Photos and Customers "view". */}
         <Route path="/m/photos"><Redirect to="/photos" /></Route>
-        {crm && (user.access.photos ?? 'none') !== 'none' && <Route path="/photos"><Suspense fallback={loadingProposals}><PhotosPage /></Suspense></Route>}
+        {crm && (user.access.photos ?? 'none') !== 'none' && <Route path="/photos/*?"><Suspense fallback={loadingProposals}><PhotosPage /></Suspense></Route>}
         <Route path="/m/drive"><Redirect to="/files" /></Route>
         {(user.access.drive ?? 'none') !== 'none' && <Route path="/files/*?"><Suspense fallback={loadingProposals}><DriveApp /></Suspense></Route>}
         <Route path="/m/parkingtickets"><Redirect to="/parking-tickets" /></Route>
