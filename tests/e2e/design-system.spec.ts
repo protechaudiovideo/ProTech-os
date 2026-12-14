@@ -164,7 +164,7 @@ test('inside an app the bar holds its sections: five places at most, the rest be
   await bar.getByTestId('tab-more').click();
   await page.getByTestId('tab-purchasing-payment-run').click();
   await expect(page).toHaveURL(/\/purchasing\/payment-run/);
-  await expect(bar.getByTestId('tab-more')).toHaveAttribute('aria-selected', 'true');
+  await expect(bar.locator('[role="tab"]:has([data-testid="tab-more"])')).toHaveAttribute('aria-selected', 'true');
   // Moving between sections keeps the app's bar.
   await bar.getByTestId('tab-purchasing-orders').click();
   await expect(page).toHaveURL(/\/purchasing\/orders/);

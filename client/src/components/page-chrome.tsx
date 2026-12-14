@@ -325,18 +325,19 @@ function AppBar({ tabs, more, moreLabel, moreAriaLabel, moreTestId, label, locat
             );
           })}
           {menu.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                role="tab"
-                aria-selected={menuActive}
-                className={barItemClass(menuActive, 'label')}
-                aria-label={moreAriaLabel ?? moreLabel ?? 'More sections'}
-                data-testid={moreTestId}
-              >
-                <BarItemBody on={menuActive} icon={withIcon ? MoreIcon : undefined} label={moreText} />
-              </DropdownMenuTrigger>
-              <MoreMenuContent groups={menu} location={location} TabLink={TabLink} side="top" className="min-w-56 rounded-2xl p-1.5 shadow-sheet" />
-            </DropdownMenu>
+            // The lens travels between options with role="tab"; the menu button inside stays a button.
+            <div role="tab" aria-selected={menuActive} className="relative flex min-w-0 flex-auto">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className={cn(barItemClass(menuActive, 'label'), 'w-full')}
+                  aria-label={moreAriaLabel ?? moreLabel ?? 'More sections'}
+                  data-testid={moreTestId}
+                >
+                  <BarItemBody on={menuActive} icon={withIcon ? MoreIcon : undefined} label={moreText} />
+                </DropdownMenuTrigger>
+                <MoreMenuContent groups={menu} location={location} TabLink={TabLink} side="top" className="min-w-56 rounded-2xl p-1.5 shadow-sheet" />
+              </DropdownMenu>
+            </div>
           )}
         </BarStrip>
       </BarGlass>
