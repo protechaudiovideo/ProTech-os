@@ -67,10 +67,15 @@ Proposals uses the same controls: its own kit (`pages/proposals/components/ui`) 
 
 ## Navigation on phones
 
-- A **bottom tab bar** with five places (Today, Jobs, Packages, Clock, More) replaces the slide-out menu as the main way around. The tabs can differ by role.
-- A **floating + button** does the page's "new" action.
-- Each module's own floating bars (ProTrack's pill, Inventory's floating nav) are retired.
-- On desktop the left sidebar stays.
+One floating glass bar at the bottom of the screen, the same in every app; what is in it changes with where you are (D-50, `client/src/shell/PhoneNav.tsx`, `shell/app-bar.tsx`).
+
+- **On OS pages** (Today, Inbox, More, notifications, account) the bar holds the OS tabs: Today, Projects, Packages or Inbox, Clock, More. The tabs can differ by role.
+- **Inside an app** the bar morphs into that app's sections (the same labels, links and test ids as its desktop tabs), with a round **Home** button in front that goes back to Today. Five places at most: when an app has more, the first four stay and the rest join the app's rarely used pages behind the bar's last item (More, or Settings where the app called its menu that). The current section is under the glass lens. The swap is a quick morph; none with reduced motion.
+- Every app draws its sections with the one shared `ModuleTabs` (`components/page-chrome.tsx`); on a phone it hands them to the bar, so apps need no code of their own. A second row of tabs on a page (Admin → Data move's kinds) and an OS page's own tabs (Inbox's Waiting | Answered) stay in the page.
+- **Top header:** the same 56px header everywhere: menu, the app's name (phones, inside an app), search, light/dark and notifications. A page's own actions that sat at the end of its tab row (Proposals' search and New, Auto SMS's send state) stay at the top of the page. Back chevrons stay on detail pages.
+- **Accessories:** a module's own floating bar (ProTrack's Active/Archived/camera pill, Inventory's add/search/select bar) is the bar's accessory, as in iOS 26: it sits 8px above the bar (`--shell-accessory-bottom`), and the + button goes above both.
+- Bar sizes: 56px pill floating 8px above the bottom edge (above the iPhone home bar), 20px icons over 11px labels. Content, the + button and accessories clear it through `--shell-bottom-bar`, `--shell-bottom-safe` and `--shell-bottom-inset`.
+- **Desktop** keeps the left sidebar and a compact underline row of section tabs (13px labels, 14px icons) at the top of each app, with the app's rarely used pages in its menu at the end of the row.
 
 ## Glass
 

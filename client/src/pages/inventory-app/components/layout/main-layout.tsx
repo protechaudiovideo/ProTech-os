@@ -275,8 +275,8 @@ export function MainLayout({ children }: MainLayoutProps) {
             data-floating-bar
             className="lg:hidden fixed left-4 right-4 z-[60] flex items-center justify-center gap-3"
             style={{
-              // Above the phone tab bar (--shell-bottom-inset, D-45) where there is one.
-              bottom: mobileKeyboardInset > 0 ? mobileKeyboardInset + 12 : 'max(calc(36px + env(safe-area-inset-bottom)), calc(12px + var(--shell-bottom-inset)))',
+              // The phone bar's accessory: just above it (--shell-accessory-bottom, D-50).
+              bottom: mobileKeyboardInset > 0 ? mobileKeyboardInset + 12 : 'var(--shell-accessory-bottom)',
               transition: "bottom 160ms ease-out",
             }}
           >

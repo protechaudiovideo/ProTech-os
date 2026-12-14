@@ -4,6 +4,7 @@
 // Calendar is not connected. The browser runs in Los Angeles time to show the pages stay on Eastern (SMS-060).
 import { expect, test, type Page } from '@playwright/test';
 import { PASSWORD } from './users';
+import { openSection } from './nav';
 
 test.use({ timezoneId: 'America/Los_Angeles' });
 
@@ -109,7 +110,7 @@ test('add an event, preview its text, send it in Dry Run, and find it in the log
   await page.keyboard.press('Escape');
 
   // SMS-050: Message Logs with search and status filter.
-  await page.getByTestId('link-messages').click();
+  await openSection(page, 'link-messages');
   await expect(page.getByTestId('text-messages-title')).toHaveText('Message Logs');
   await page.getByTestId('input-search-messages').fill(phone.slice(4));
   await expect(page.getByText(`Hi ${name.split(' ')[0]}, this is Ben`)).toBeVisible();
@@ -119,7 +120,7 @@ test('add an event, preview its text, send it in Dry Run, and find it in the log
   await expect(page.getByText(`Hi ${name.split(' ')[0]}, this is Ben`)).toBeVisible();
 
   // SMS-051: Conversations.
-  await page.getByTestId('link-conversations').click();
+  await openSection(page, 'link-conversations');
   const normalized = `+1${phone.replace(/-/g, '')}`;
   await page.getByTestId(`thread-${normalized}`).click();
   await expect(page.getByText('1 messages')).toBeVisible();
@@ -154,7 +155,7 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   await expect(page.getByText('Reply Templates')).toBeVisible();
 
   // Settings: the tabs.
-  await page.getByTestId('link-settings').click();
+  await openSection(page, 'link-settings');
   await expect(page.getByTestId('text-settings-title')).toHaveText('Settings');
   await expect(page.getByTestId('text-notifications')).toContainText('ProTech OS notification');
   await page.getByTestId('tab-clicksend').click();
@@ -198,7 +199,7 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   await expect(page.getByTestId('send-state')).toContainText('Active');
 
   // Send Now while ProTech OS texting is off: held, and the event waits as Scheduled.
-  await page.getByTestId('link-dashboard').click();
+  await openSection(page, 'link-dashboard');
   const name = suffix === 'P' ? 'Hal Poe' : 'Hal Doe';
   await addEvent(page, `Project - ${name}`, 'project 215-555-0177', '2030-02-01T10:00');
   const r = row(page, name);
@@ -206,12 +207,12 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   await page.locator('[data-testid^="menu-send-"]').click();
   await toast(page, 'SMS held');
   await expect(r.getByTestId('badge-status-scheduled')).toBeVisible();
-  await page.getByTestId('link-messages').click();
+  await openSection(page, 'link-messages');
   await pick(page, 'select-status-filter', 'Held');
   await expect(page.getByText('Hi Hal, this is Ben').first()).toBeVisible();
 
   // Put Dry Run back for the next run.
-  await page.getByTestId('link-settings').click();
+  await openSection(page, 'link-settings');
   await page.getByTestId('switch-global-send').click();
   await pick(page, 'select-send-mode', 'Dry Run (log only, no SMS sent)');
   await page.getByTestId('button-save-settings').click();
@@ -223,9 +224,9 @@ test('role access: virtual assistants work events but not settings; technicians 
   await login(page, 'va@e2e.test');
   await page.getByTestId('card-module-autosms').click();
   await expect(page.getByTestId('button-add-event')).toBeVisible();
-  await page.getByTestId('link-templates').click();
+  await openSection(page, 'link-templates');
   await expect(page.getByTestId('button-new-template')).toBeVisible();
-  await page.getByTestId('link-settings').click();
+  await openSection(page, 'link-settings');
   await expect(page.getByTestId('button-save-settings')).toBeDisabled();
   await expect(page.getByTestId('input-company-name')).toBeDisabled();
   await page.getByTestId('tab-rules').click();

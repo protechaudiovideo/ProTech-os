@@ -59,11 +59,14 @@ test('the tab bar is the phone navigation; desktop keeps the sidebar', async ({ 
     await page.getByTestId('button-sidebar-toggle').click();
     await expect(page.getByTestId('nav-home')).toBeVisible();
     await page.keyboard.press('Escape');
-    // Tapping a tab goes there and marks it current.
+    // Tapping a tab goes there. Time Clock is an app, so the bar turns into its sections (D-50), the current one
+    // marked, with Home in front; Home brings back the OS tabs on Today.
     await page.getByTestId('tabbar-clock').click();
     await expect(page).toHaveURL(/\/timeclock/);
-    await expect(page.getByTestId('tabbar-clock')).toHaveAttribute('aria-current', 'page');
-    await page.getByTestId('tabbar-today').click();
+    await expect(bar.getByTestId('nav-clock-in')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('tabbar-clock')).toHaveCount(0);
+    await bar.getByTestId('tabbar-home').click();
+    await expect(page).toHaveURL(/\/$/);
     await expect(page.getByTestId('tabbar-today')).toHaveAttribute('aria-current', 'page');
   } else {
     await expect(page.getByTestId('bottom-tab-bar')).toBeHidden();
@@ -78,7 +81,8 @@ test('tabs follow the role: Inbox for admins, Packages for technicians', async (
   expect(await tabKeys(page)).toEqual(['today', 'jobs', 'inbox', 'clock', 'more']);
   await page.getByTestId('tabbar-jobs').click();
   await expect(page).toHaveURL(/\/jobs/);
-  // Packages moved under More for admins.
+  // Packages moved under More for admins (back to the OS tabs with Home first: Projects is an app, D-50).
+  await page.getByTestId('tabbar-home').click();
   await page.getByTestId('tabbar-more').click();
   await expect(page.getByTestId('more-module-protrack')).toBeVisible();
 
@@ -88,8 +92,10 @@ test('tabs follow the role: Inbox for admins, Packages for technicians', async (
   expect(await tabKeys(page)).toEqual(['today', 'jobs', 'packages', 'clock', 'more']);
   await page.getByTestId('tabbar-packages').click();
   await expect(page).toHaveURL(/\/protrack/);
-  await expect(page.getByTestId('tabbar-packages')).toHaveAttribute('aria-current', 'page');
+  // ProTrack's own sections take the bar, Packages current.
+  await expect(page.getByTestId('bottom-tab-bar').getByTestId('tab-packages')).toHaveAttribute('aria-current', 'page');
   // No inbox for a technician, so no Inbox row in More either.
+  await page.getByTestId('tabbar-home').click();
   await page.getByTestId('tabbar-more').click();
   await expect(page.getByTestId('page-more')).toBeVisible();
   await expect(page.getByTestId('more-inbox')).toHaveCount(0);
@@ -136,11 +142,44 @@ test('More lists every module the person can open, grouped like the sidebar', as
     } else {
       await expect(page.getByTestId('more-group-admin')).toHaveCount(0);
     }
-    // A row opens its module, and More stays the current tab for pages that have no tab of their own.
+    // A row opens its module, and the bar shows that app's sections (D-50), with Home in front.
     await page.getByTestId('more-module-crm').click();
     await expect(page).toHaveURL(/\/customers/);
-    await expect(page.getByTestId('tabbar-more')).toHaveAttribute('aria-current', 'page');
+    const bar = page.getByTestId('bottom-tab-bar');
+    await expect(bar.getByTestId('tab-crm-customers')).toHaveAttribute('aria-current', 'page');
+    await expect(bar.getByTestId('tabbar-home')).toBeVisible();
+    await expect(page.getByTestId('text-app-title')).toHaveText('Customers');
   }
+});
+
+test('inside an app the bar holds its sections: five places at most, the rest behind More; OS pages keep the OS tabs', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone navigation');
+  await login(page, 'admin@e2e.test');
+  const bar = page.getByTestId('bottom-tab-bar');
+  // Purchasing has six sections for an admin: at most four in the bar, Payment run and Settings behind More.
+  await page.goto('/purchasing');
+  await expect(bar.getByTestId('tab-purchasing-to-order')).toHaveAttribute('aria-current', 'page');
+  expect(await bar.getByRole('tab').count()).toBeLessThanOrEqual(5);
+  await expect(page.locator('[data-module-tabs]')).toHaveCount(0);
+  await bar.getByTestId('tab-more').click();
+  await page.getByTestId('tab-purchasing-payment-run').click();
+  await expect(page).toHaveURL(/\/purchasing\/payment-run/);
+  await expect(bar.locator('[role="tab"]:has([data-testid="tab-more"])')).toHaveAttribute('aria-selected', 'true');
+  // Moving between sections keeps the app's bar.
+  await bar.getByTestId('tab-purchasing-orders').click();
+  await expect(page).toHaveURL(/\/purchasing\/orders/);
+  await expect(bar.getByTestId('tab-purchasing-orders')).toHaveAttribute('aria-current', 'page');
+  // The Inbox is an OS page: the OS tabs stay, and its Waiting | Answered tabs stay in the page.
+  await bar.getByTestId('tabbar-home').click();
+  await page.getByTestId('tabbar-inbox').click();
+  await expect(page.getByTestId('tabbar-inbox')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('tab-inbox-answered')).toBeVisible();
+  await expect(bar.getByTestId('tab-inbox-answered')).toHaveCount(0);
+  // Proposals runs its own router: its sections in the bar still go where they should.
+  await page.goto('/proposals/overview');
+  await bar.getByTestId('tab-studio').click();
+  await expect(page).toHaveURL(/\/proposals\/studio/);
+  await expect(bar.getByTestId('tab-studio')).toHaveAttribute('aria-current', 'page');
 });
 
 test('the /design page shows every design-system component', async ({ page, isMobile }) => {

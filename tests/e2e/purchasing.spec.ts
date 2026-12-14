@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import pg from 'pg';
 import { E2E_DB } from '../../playwright.config';
 import { PASSWORD } from './users';
+import { openSection } from './nav';
 
 async function login(page: Page, email: string) {
   await page.goto('/login');
@@ -177,11 +178,11 @@ test('returns, the vendor inbox and the payment run proposal', async ({ page }, 
   await expect(ret.locator('[data-testid^="return-status-"]')).toHaveText('Sent back');
   await noSideScroll(page);
 
-  await page.getByTestId('tab-purchasing-inbox').click();
+  await openSection(page, 'tab-purchasing-inbox');
   await expect(page.getByTestId('text-page-title')).toHaveText('Vendor inbox');
   await expect(page.getByTestId('text-inbox-off')).toBeVisible();
 
-  await page.getByTestId('tab-purchasing-payment-run').click();
+  await openSection(page, 'tab-purchasing-payment-run');
   await expect(page.getByTestId('text-nothing-paid')).toBeVisible();
   await page.getByTestId('button-propose-run').click();
   await expect(page.locator('[data-testid^="card-run-"]')).toBeVisible();
