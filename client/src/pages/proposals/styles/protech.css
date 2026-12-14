@@ -1,10 +1,7 @@
 /*
- * Proposals (Fieldline) inside ProTech OS. Layout and components stay Fieldline's (plan §1); colours, type, corners
- * and shadows follow the ProTech OS design system (D-45, docs/design-system/), light and dark, like the other
- * modules. Fieldline's status colours now mean what the design system's do: signal is `warn` (waiting), success is
- * `ok` (done), info is the brand blue (moving), danger is `danger`. Only `test` (fictional sample data) keeps its
- * own purple: the design system has no colour for it. The client-facing proposal document (.pdoc) has its own
- * fixed paper palette and is not affected.
+ * Proposals (Fieldline) inside ProTech OS. Layout and components stay Fieldline's (plan §1); the base colours
+ * and fonts follow the ProTech theme, light and dark, like the other modules. Fieldline's own status colours
+ * (signal, success, info, test) are kept.
  */
 .fl-root,
 .dark .fl-root {
@@ -31,38 +28,6 @@
   --fl-danger-soft: hsl(var(--destructive) / 0.12);
   --fl-danger-ink: hsl(var(--destructive));
   --fl-focus: hsl(var(--ring));
-  /* D-45: the design-system tokens instead of Fieldline's own values. */
-  --fl-surface-2: hsl(var(--surface-sunk) / 0.5);
-  --fl-line-strong: hsl(var(--control-border));
-  --fl-primary-hover: hsl(var(--brand-hover));
-  --fl-primary-soft: hsl(var(--brand-soft));
-  --fl-primary-soft-ink: hsl(var(--brand-ink));
-  --fl-danger-soft: hsl(var(--danger-soft));
-  --fl-signal: hsl(var(--warn));
-  --fl-signal-soft: hsl(var(--warn-soft));
-  --fl-signal-ink: hsl(var(--warn));
-  --fl-success: hsl(var(--ok));
-  --fl-success-soft: hsl(var(--ok-soft));
-  --fl-success-ink: hsl(var(--ok));
-  --fl-info: hsl(var(--brand));
-  --fl-info-soft: hsl(var(--brand-soft));
-  --fl-info-ink: hsl(var(--brand-ink));
-  --fl-radius-s: 6px;
-  --fl-radius-m: 12px;
-  --fl-radius-l: 16px;
-  --fl-shadow-1: var(--elev-card);
-}
-
-/* The approval box above the client-facing document keeps Fieldline's green (client-facing pages are unchanged). */
-.fl-root .pdoc-approval {
-  --fl-success: #2f7d3b;
-  --fl-success-soft: #e4f2e5;
-  --fl-success-ink: #215a2a;
-}
-.dark .fl-root .pdoc-approval {
-  --fl-success: #6cc47a;
-  --fl-success-soft: #19301c;
-  --fl-success-ink: #a9e0b1;
 }
 
 /* Inside the ProTech OS shell: fill the main area under its 3.5rem header instead of the whole window. */

@@ -1,15 +1,12 @@
 import { ArrowRight, CalendarClock, CheckCircle2, FileText, FolderKanban, Hourglass, Mic, Target } from 'lucide-react';
-import { Link, useNavigate } from 'react-router';
-import { Figure, ListGroup, ListRow, useFab, useIsPhone } from '@/components/ds';
-import { QuoteRow } from '../../components/QuoteRow';
-import { osHref } from '../../lib/paths';
+import { Link } from 'react-router';
 import { ACTIVE_STAGES, STAGE_LABELS } from '@shared/proposals/constants';
 import { formatDateOnly, formatInstant } from '@shared/proposals/dates';
 import { formatCents } from '@shared/proposals/money';
 import { QuoteStatusBadge } from '../../components/StatusBadges';
 import { Badge, Banner, EmptyState, Money, PageHeader } from '../../components/ui';
 import { indexWorkspace, useWs } from '../../lib/workspace';
-import { bookedValue, isQuoteExpired, pipeline, presentedAwaiting, proposalCounts, quoteTotal, upcomingTasks } from '../../lib/metrics';
+import { bookedValue, isQuoteExpired, pipeline, presentedAwaiting, quoteTotal, upcomingTasks } from '../../lib/metrics';
 import './overview.css';
 
 function activityHref(refType: string, refId: string): string | null {
@@ -45,34 +42,18 @@ export default function Overview() {
   const next = tasks[0];
   const maxStageBudget = Math.max(1, ...ACTIVE_STAGES.map((s) => pipe.byStage[s].budgetCents));
   const empty = ws.clients.length === 0 && ws.opportunities.length === 0;
-  const counts = proposalCounts(ws);
-  const phone = useIsPhone();
-  const navigate = useNavigate();
-  useFab({ label: 'Import a call', icon: Mic, onClick: () => navigate('/studio?import=1'), testId: 'button-fab-import-call' });
-
-  const kpis = [
-    { to: '/opportunities', label: 'Open pipeline', value: formatCents(pipe.activeBudgetCents, { whole: true }), sub: `${pipe.activeCount} active opportunit${pipe.activeCount === 1 ? 'y' : 'ies'} · budgets` },
-    { to: '/quotes?status=presented&waiting=1', label: 'Awaiting decision', value: formatCents(waiting.valueCents, { whole: true }), sub: `${waiting.count} presented proposal${waiting.count === 1 ? '' : 's'}` },
-    { to: '/projects', label: 'Booked contracts', value: formatCents(booked, { whole: true }), sub: `${ws.projects.length} project${ws.projects.length === 1 ? '' : 's'} · current contract value` },
-    { to: '/projects?status=active', label: 'Active projects', value: String(activeProjects.length), sub: `${tasks.length} outstanding task${tasks.length === 1 ? '' : 's'}` },
-  ];
-  const actions = [
-    { to: draft ? `/quotes/${draft.id}` : '/quotes?new=1', icon: FileText, label: 'Continue a draft', text: draft ? `${draft.number} v${draft.version} · ${draft.title}` : 'No open drafts — start a proposal', empty: !draft },
-    { to: '/quotes?status=presented&waiting=1', icon: Hourglass, label: 'Review waiting proposals', text: waiting.count ? `${waiting.count} presented, awaiting a decision` : 'Nothing is waiting on a client', empty: !waiting.count },
-    { to: next ? `/projects/${next.project.id}` : '/projects', icon: CalendarClock, label: 'Next task', text: next ? `${next.task.title} · ${next.project.number}` : 'No open project tasks', empty: !next },
-  ];
 
   return (
     <div className="stack-l">
       <PageHeader
+        eyebrow={formatDateOnly(ws.today, 'long')}
         title="Overview"
-        sub={`${formatDateOnly(ws.today, 'long')} · every figure here comes from saved records in this workspace.`}
-        stats={[
-          { value: counts.waiting, label: 'Waiting on client', tone: counts.waiting ? 'warn' : undefined, onClick: () => navigate('/quotes?waiting=1'), testId: 'stat-waiting-on-client' },
-          { value: counts.acceptedThisMonth, label: 'Accepted this month', onClick: () => navigate('/quotes?month=1'), testId: 'stat-accepted-this-month' },
-          { value: counts.drafts, label: 'Drafts', onClick: () => navigate('/quotes?drafts=1'), testId: 'stat-drafts' },
-        ]}
-        primaryAction={{ label: 'Import a call', icon: Mic, onClick: () => navigate('/studio?import=1'), testId: 'button-import-call' }}
+        sub="Every figure here comes from saved records in this workspace."
+        actions={
+          <Link className="btn btn-primary" to="/studio?import=1">
+            <Mic aria-hidden /> Import a call
+          </Link>
+        }
       />
       {ws.sampleData && (
         <Banner kind="test" title="Fictional sample data">
@@ -100,47 +81,69 @@ export default function Overview() {
         </div>
       ) : null}
 
-      {phone ? (
-        <div className="fl-ds">
-          <ListGroup title="Key figures" testId="list-key-figures">
-            {kpis.map((k) => (
-              <ListRow key={k.label} title={k.label} meta={k.sub} href={osHref(k.to)} end={<Figure>{k.value}</Figure>} />
-            ))}
-          </ListGroup>
-          <ListGroup title="Next actions" testId="list-next-actions">
-            {actions.map((a) => (
-              <ListRow key={a.label} icon={a.icon} tone={a.empty ? 'neutral' : 'info'} title={a.label} meta={a.text} href={osHref(a.to)} />
-            ))}
-          </ListGroup>
-        </div>
-      ) : (
-        <>
-          <section className="kpis" aria-label="Key figures">
-            {kpis.map((k) => (
-              <Link key={k.label} to={k.to} className="card kpi">
-                <div className="stat">
-                  <span className="stat-label">{k.label}</span>
-                  <span className="stat-value">{k.value}</span>
-                  <span className="stat-sub">{k.sub}</span>
-                </div>
-              </Link>
-            ))}
-          </section>
+      <section className="kpis" aria-label="Key figures">
+        <Link to="/opportunities" className="card kpi">
+          <div className="stat">
+            <span className="stat-label">Open pipeline</span>
+            <span className="stat-value">{formatCents(pipe.activeBudgetCents, { whole: true })}</span>
+            <span className="stat-sub">
+              {pipe.activeCount} active opportunit{pipe.activeCount === 1 ? 'y' : 'ies'} · budgets
+            </span>
+          </div>
+        </Link>
+        <Link to="/quotes?status=presented&waiting=1" className="card kpi">
+          <div className="stat">
+            <span className="stat-label">Awaiting decision</span>
+            <span className="stat-value">{formatCents(waiting.valueCents, { whole: true })}</span>
+            <span className="stat-sub">
+              {waiting.count} presented proposal{waiting.count === 1 ? '' : 's'}
+            </span>
+          </div>
+        </Link>
+        <Link to="/projects" className="card kpi">
+          <div className="stat">
+            <span className="stat-label">Booked contracts</span>
+            <span className="stat-value">{formatCents(booked, { whole: true })}</span>
+            <span className="stat-sub">
+              {ws.projects.length} project{ws.projects.length === 1 ? '' : 's'} · current contract value
+            </span>
+          </div>
+        </Link>
+        <Link to="/projects?status=active" className="card kpi">
+          <div className="stat">
+            <span className="stat-label">Active projects</span>
+            <span className="stat-value">{activeProjects.length}</span>
+            <span className="stat-sub">{tasks.length} outstanding task{tasks.length === 1 ? '' : 's'}</span>
+          </div>
+        </Link>
+      </section>
 
-          <section className="next-actions" aria-label="Next actions">
-            {actions.map((a) => (
-              <Link key={a.label} className={`card action-card ${a.empty ? 'is-empty' : ''}`} to={a.to}>
-                <a.icon aria-hidden />
-                <div className="grow">
-                  <div className="eyebrow">{a.label}</div>
-                  <div className="truncate action-title">{a.text}</div>
-                </div>
-                <ArrowRight aria-hidden />
-              </Link>
-            ))}
-          </section>
-        </>
-      )}
+      <section className="next-actions" aria-label="Next actions">
+        <Link className={`card action-card ${draft ? '' : 'is-empty'}`} to={draft ? `/quotes/${draft.id}` : '/quotes?new=1'}>
+          <FileText aria-hidden />
+          <div className="grow">
+            <div className="eyebrow">Continue a draft</div>
+            <div className="truncate action-title">{draft ? `${draft.number} v${draft.version} · ${draft.title}` : 'No open drafts — start a proposal'}</div>
+          </div>
+          <ArrowRight aria-hidden />
+        </Link>
+        <Link className={`card action-card ${waiting.count ? '' : 'is-empty'}`} to="/quotes?status=presented&waiting=1">
+          <Hourglass aria-hidden />
+          <div className="grow">
+            <div className="eyebrow">Review waiting proposals</div>
+            <div className="truncate action-title">{waiting.count ? `${waiting.count} presented, awaiting a decision` : 'Nothing is waiting on a client'}</div>
+          </div>
+          <ArrowRight aria-hidden />
+        </Link>
+        <Link className={`card action-card ${next ? '' : 'is-empty'}`} to={next ? `/projects/${next.project.id}` : '/projects'}>
+          <CalendarClock aria-hidden />
+          <div className="grow">
+            <div className="eyebrow">Next task</div>
+            <div className="truncate action-title">{next ? `${next.task.title} · ${next.project.number}` : 'No open project tasks'}</div>
+          </div>
+          <ArrowRight aria-hidden />
+        </Link>
+      </section>
 
       <div className="overview-grid">
         <section className="card" aria-labelledby="pipe-h">
@@ -219,17 +222,9 @@ export default function Overview() {
           </div>
           {recent.length === 0 ? (
             <EmptyState icon={<FileText size={22} />} title="No proposals yet" />
-          ) : phone ? (
-            <div className="fl-ds overview-rows">
-              <ListGroup>
-                {recent.map((q) => (
-                  <QuoteRow key={q.id} quote={q} clientName={idx.clientOfOpportunity(q.opportunityId)?.name} total={quoteTotal(q)} expired={isQuoteExpired(q, ws.today)} />
-                ))}
-              </ListGroup>
-            </div>
           ) : (
             <div className="table-wrap">
-              <table className="table">
+              <table className="table" data-phone-cards>
                 <thead>
                   <tr>
                     <th>Proposal</th>
@@ -253,11 +248,11 @@ export default function Overview() {
                       <td className="truncate" style={{ maxWidth: 200 }}>
                         {idx.clientOfOpportunity(q.opportunityId)?.name ?? '—'}
                       </td>
-                      <td>
+                      <td data-phone="end2">
                         <QuoteStatusBadge status={q.status} expired={isQuoteExpired(q, ws.today)} />
                       </td>
-                      <td className="num">{formatDateOnly(q.expiresOn)}</td>
-                      <td className="r">
+                      <td className="num" data-phone="hide">{formatDateOnly(q.expiresOn)}</td>
+                      <td className="r" data-phone="end">
                         <Money cents={quoteTotal(q)} />
                       </td>
                     </tr>

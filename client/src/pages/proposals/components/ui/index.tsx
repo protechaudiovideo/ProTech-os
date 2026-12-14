@@ -15,7 +15,6 @@ import {
 import { formatCents } from '@shared/proposals/money';
 import { ApiError, errorMessage } from '../../lib/api';
 import { useTabStrip } from '@/components/page-chrome';
-import { PageHeader as DsPageHeader, type HeadlineNumber, type PageAction } from '@/components/ds';
 
 export { useToast, ToastProvider } from './Toast';
 
@@ -325,34 +324,18 @@ export function Loading({ label = 'Loading…', rows = 3 }: { label?: string; ro
   );
 }
 
-/**
- * The page title (D-45 redesign): Proposals' pages use the shell's one PageHeader (client/src/components/ds), so the
- * title, context line, headline numbers and primary action look as they do in every other module. `sub` is the
- * context line; what used to be an eyebrow follows it. `primaryAction` is a blue button on desktop; on phones the
- * page shows the same action as the + button (useFab), so it is hidden there.
- */
-export function PageHeader({
-  title,
-  sub,
-  actions,
-  eyebrow,
-  stats,
-  primaryAction,
-}: {
-  title: ReactNode;
-  sub?: ReactNode;
-  actions?: ReactNode;
-  eyebrow?: ReactNode;
-  stats?: ReadonlyArray<HeadlineNumber>;
-  primaryAction?: PageAction;
-}) {
-  const description = sub && eyebrow ? (
-    <>
-      {sub}
-      <span className="block">{eyebrow}</span>
-    </>
-  ) : (sub ?? eyebrow);
-  return <DsPageHeader title={title} description={description} actions={actions} stats={stats} primaryAction={primaryAction} className="fl-page-header" />;
+export function PageHeader({ title, sub, actions, eyebrow }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
+  return (
+    <header className="page-head">
+      <div className="grow">
+        {/* One title per page (plan 5.11): what used to be an eyebrow above the title now follows the description. */}
+        <h1>{title}</h1>
+        {sub && <div className="page-sub">{sub}</div>}
+        {eyebrow && <div className="page-sub">{eyebrow}</div>}
+      </div>
+      {actions && <div className="row">{actions}</div>}
+    </header>
+  );
 }
 
 export function Money({ cents, whole, className = '' }: { cents: number; whole?: boolean; className?: string }) {

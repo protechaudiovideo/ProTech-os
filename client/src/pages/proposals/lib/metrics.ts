@@ -83,21 +83,3 @@ export function nextTask(p: Project): Task | null {
   const dated = open.filter((t) => t.dueDate).sort((a, b) => compareDateOnly(a.dueDate, b.dueDate));
   return dated[0] ?? open[0] ?? null;
 }
-
-/** Accepted in the workspace's current month (by the approval's local date), for the "Accepted this month" figure. */
-export function isAcceptedInMonth(q: Quote, today: string): boolean {
-  if (q.status !== 'accepted' || !q.acceptanceSnapshot) return false;
-  const at = new Date(q.acceptanceSnapshot.acceptedAt);
-  return !Number.isNaN(at.getTime()) && at.toLocaleDateString('en-CA').slice(0, 7) === today.slice(0, 7);
-}
-
-/** The Proposals list's three headline numbers, also shown on the Overview (D-45 redesign). */
-export function proposalCounts(ws: Workspace) {
-  const latest = latestVersions(ws.quotes);
-  const current = ws.quotes.filter((q) => q.version === latest.get(versionKey(q)));
-  return {
-    waiting: presentedAwaiting(ws).count,
-    acceptedThisMonth: current.filter((q) => isAcceptedInMonth(q, ws.today)).length,
-    drafts: current.filter((q) => q.status === 'open').length,
-  };
-}

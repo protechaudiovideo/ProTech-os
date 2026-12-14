@@ -381,9 +381,7 @@ test('FLD-018: opportunities: board and list views, move a stage with the select
   await expect.poll(async () => (await api(page, '/api/workspace')).body.opportunities.find((o: { id: string }) => o.id === opportunityId).stage).toBe('discovery');
   await expect(page.getByRole('region', { name: 'Discovery stage' }).getByText(name, { exact: true })).toBeVisible();
   await view.getByRole('button', { name: 'List' }).click();
-  // D-45 redesign: phones list opportunities as rows (ListRow); desktop keeps the table.
-  const phone = (page.viewportSize()?.width ?? 1280) < 768;
-  await expect(phone ? page.getByTestId(`row-opportunity-${opportunityId}`) : page.getByRole('row', { name: new RegExp(name) })).toContainText('Discovery');
+  await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('Discovery');
   await page.getByRole('group', { name: 'Stage filter' }).getByRole('button', { name: /^Won/ }).click();
   await expect(page.getByText(name, { exact: true })).toHaveCount(0);
 });
@@ -402,24 +400,16 @@ test('FLD-021: proposal directory: search, expired highlight, sort, status filte
 
   await page.goto('/proposals/quotes');
   await page.getByLabel('Search proposals').fill(job);
-  // D-45 redesign: phones list proposals as rows (ListRow); desktop keeps the table.
-  const phone = (page.viewportSize()?.width ?? 1280) < 768;
-  const rows = phone ? page.getByTestId('list-proposals').getByRole('listitem') : page.locator('tbody tr');
+  const rows = page.locator('tbody tr');
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: number(old) })).toContainText('Expired');
   await expect(rows.filter({ hasText: number(fresh) })).not.toContainText('Expired');
   await page.getByLabel('Sort proposals').selectOption('expiry');
   await expect(rows.first()).toContainText(number(old));
-  // The main views are a segmented control; the headline numbers (Waiting on client, Drafts) are filters too.
   const status = page.getByRole('group', { name: 'Status filter' });
-  await status.getByRole('button', { name: /^Declined/ }).click();
+  await status.getByRole('button', { name: /^Presented/ }).click();
   await expect(page.getByText('No proposals match')).toBeVisible();
-  await status.getByRole('button', { name: /^Active/ }).click();
-  await expect(rows).toHaveCount(2);
-  await page.getByTestId('stat-waiting-on-client').click();
-  await expect(page.getByText('No proposals match')).toBeVisible();
-  await page.getByTestId('stat-drafts').click();
-  await expect(page.getByTestId('stat-drafts')).toHaveAttribute('aria-pressed', 'true');
+  await status.getByRole('button', { name: /^Draft/ }).click();
   await expect(rows).toHaveCount(2);
 
   await page.getByRole('button', { name: 'New proposal' }).first().click();

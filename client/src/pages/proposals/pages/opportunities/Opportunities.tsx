@@ -6,8 +6,7 @@ import { formatDateOnly } from '@shared/proposals/dates';
 import { centsToInput, formatCents, parseUsdToCents } from '@shared/proposals/money';
 import type { Opportunity } from '@shared/proposals/schemas';
 import { QuoteStatusBadge, StageBadge } from '../../components/StatusBadges';
-import { Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, PageHeader, Select, Textarea, useToast } from '../../components/ui';
-import { EmptyState as DsEmptyState, Figure, ListGroup, ListRow, Segmented as DsSegmented, useFab, useIsPhone } from '@/components/ds';
+import { Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, PageHeader, Segmented, Select, Textarea, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { quoteTotal } from '../../lib/metrics';
 import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
@@ -15,11 +14,7 @@ import { useTabStrip } from '@/components/page-chrome';
 import './opportunities.css';
 
 type View = 'board' | 'list';
-// D-45 redesign: the stage views are a Segmented control (Active, Won, Lost, All); the headline numbers under the title
-// are filters too (Open pipeline = Active, Proposals Sent, On Hold). Phones list opportunities as design-system rows.
-type StageFilter = 'active' | 'proposal' | 'on_hold' | 'won' | 'lost' | 'all';
-const SEGMENTS = ['active', 'won', 'lost', 'all'] as const;
-const SEGMENT_LABELS: Record<(typeof SEGMENTS)[number], string> = { active: 'Active', won: 'Won', lost: 'Lost', all: 'All' };
+type StageFilter = 'active' | 'on_hold' | 'won' | 'lost' | 'all';
 
 export default function Opportunities() {
   const ws = useWs();
@@ -28,7 +23,7 @@ export default function Opportunities() {
   const [view, setView] = useState<View>(() => (localStorage.getItem('fl.opp.view') as View) || 'board');
   const [filter, setFilter] = useState<StageFilter>(() => {
     const s = params.get('stage');
-    return s === 'on_hold' || s === 'proposal' || s === 'won' || s === 'lost' || s === 'all' ? s : 'active';
+    return s === 'on_hold' || s === 'won' || s === 'lost' || s === 'all' ? s : 'active';
   });
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(params.get('new') === '1');
@@ -53,10 +48,6 @@ export default function Opportunities() {
   });
   const stagesShown: OpportunityStage[] = filter === 'active' ? [...ACTIVE_STAGES] : filter === 'all' ? [...OPPORTUNITY_STAGES] : [filter];
   const totalBudget = filtered.reduce((a, o) => a + o.budgetCents, 0);
-  const phone = useIsPhone();
-  useFab({ label: 'New opportunity', icon: Plus, onClick: () => setCreating(true), testId: 'button-fab-new-opportunity' });
-  const activeBudget = ws.opportunities.filter((o) => (ACTIVE_STAGES as readonly string[]).includes(o.stage)).reduce((a, o) => a + o.budgetCents, 0);
-  const toggle = (f: StageFilter) => setFilter((cur) => (cur === f ? 'active' : f));
   const counts = (s: StageFilter) =>
     ws.opportunities.filter((o) => (s === 'all' ? true : s === 'active' ? (ACTIVE_STAGES as readonly string[]).includes(o.stage) : o.stage === s)).length;
 
@@ -73,35 +64,39 @@ export default function Opportunities() {
       <PageHeader
         title="Opportunities"
         sub={`${filtered.length} shown · ${formatCents(totalBudget, { whole: true })} in budgets`}
-        stats={[
-          { value: formatCents(activeBudget, { whole: true }), label: `Open pipeline · ${counts('active')}`, onClick: () => setFilter('active'), active: filter === 'active', testId: 'stat-open-pipeline' },
-          { value: counts('proposal'), label: STAGE_LABELS.proposal, tone: counts('proposal') ? 'warn' : undefined, onClick: () => toggle('proposal'), active: filter === 'proposal', testId: 'stat-proposals-sent' },
-          { value: counts('on_hold'), label: STAGE_LABELS.on_hold, onClick: () => toggle('on_hold'), active: filter === 'on_hold', testId: 'stat-on-hold' },
-        ]}
-        primaryAction={{ label: 'New opportunity', icon: Plus, onClick: () => setCreating(true), testId: 'button-new-opportunity' }}
+        actions={
+          <Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setCreating(true)}>
+            New opportunity
+          </Button>
+        }
       />
-      <div className="fl-ds flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
-        <DsSegmented<StageFilter>
-          aria-label="Stage filter"
-          value={filter}
-          onChange={setFilter}
-          className="max-md:[&>button]:px-2"
-          testId="segmented-stage-filter"
-          options={SEGMENTS.map((v) => ({ value: v, label: SEGMENT_LABELS[v], count: counts(v) }))}
-        />
+      <div className="row-between">
         <div className="row">
-          <div className="input-affix grow" style={{ minWidth: 220 }}>
+          <Segmented<StageFilter>
+            label="Stage filter"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { id: 'active', label: `Active (${counts('active')})` },
+              { id: 'on_hold', label: `On Hold (${counts('on_hold')})` },
+              { id: 'won', label: `Won (${counts('won')})` },
+              { id: 'lost', label: `Lost (${counts('lost')})` },
+              { id: 'all', label: `All (${counts('all')})` },
+            ]}
+          />
+        </div>
+        <div className="row">
+          <div className="input-affix" style={{ minWidth: 220 }}>
             <Search size={15} className="affix" aria-hidden />
             <Input aria-label="Search opportunities" placeholder="Search name or client" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <DsSegmented<View>
-            aria-label="View"
+          <Segmented<View>
+            label="View"
             value={view}
             onChange={setView}
-            fill={false}
             options={[
-              { value: 'board', label: <><LayoutGrid className="size-3.5" aria-hidden /> Board</> },
-              { value: 'list', label: <><List className="size-3.5" aria-hidden /> List</> },
+              { id: 'board', label: <span className="row" style={{ gap: 4 }}><LayoutGrid size={14} aria-hidden /> Board</span> },
+              { id: 'list', label: <span className="row" style={{ gap: 4 }}><List size={14} aria-hidden /> List</span> },
             ]}
           />
         </div>
@@ -130,7 +125,7 @@ export default function Opportunities() {
       ) : view === 'board' ? (
         <Board stages={stagesShown} opportunities={filtered} onOpen={setOpenId} />
       ) : (
-        phone ? <OppRows opportunities={filtered} onOpen={setOpenId} /> : <OppTable opportunities={filtered} onOpen={setOpenId} />
+        <OppTable opportunities={filtered} onOpen={setOpenId} />
       )}
 
       <CreateOpportunityDialog
@@ -283,43 +278,6 @@ function OppCard({ o, onOpen, onMove }: { o: Opportunity; onOpen: (id: string) =
         </label>
       )}
     </article>
-  );
-}
-
-function OppRows({ opportunities, onOpen }: { opportunities: Opportunity[]; onOpen: (id: string) => void }) {
-  const ws = useWs();
-  const idx = indexWorkspace(ws);
-  if (!opportunities.length) return <div className="card fl-ds"><DsEmptyState title="No opportunities match" /></div>;
-  return (
-    <div className="fl-ds">
-      <ListGroup testId="list-opportunities">
-        {opportunities.map((o) => {
-          const versions = ws.quotes.filter((q) => q.opportunityId === o.id).length;
-          const project = idx.projectByOpportunity.get(o.id);
-          const meta = [
-            idx.clients.get(o.clientId)?.name,
-            o.targetDate ? `Decision ${formatDateOnly(o.targetDate)}` : '',
-            versions ? `${versions} version${versions === 1 ? '' : 's'}` : 'No proposals',
-            project?.number,
-          ].filter(Boolean).join(' · ');
-          return (
-            <ListRow
-              key={o.id}
-              title={o.name}
-              meta={meta}
-              onClick={() => onOpen(o.id)}
-              testId={`row-opportunity-${o.id}`}
-              end={
-                <span className="flex flex-col items-end gap-1">
-                  {o.budgetCents > 0 && <Figure>{formatCents(o.budgetCents, { whole: true })}</Figure>}
-                  <StageBadge stage={o.stage} />
-                </span>
-              }
-            />
-          );
-        })}
-      </ListGroup>
-    </div>
   );
 }
 
