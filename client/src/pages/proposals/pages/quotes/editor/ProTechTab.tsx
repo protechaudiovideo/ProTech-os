@@ -86,11 +86,11 @@ export function ProTechTab({ quote, draft, dirty, ws, opportunity, project }: { 
   const latest = sharing.data?.shared[0] ?? null;
   const h = handoff.data?.handoff ?? null;
 
-  // D-43: imported D-Tools history is never shared, signed, given a job or re-priced; Revise makes a version that can.
+  // D-43: imported history is never shared, signed, given a job or re-priced; Revise makes a version that can.
   if (quote.importedFrom === 'dtools') {
     return (
       <div className="os-grid" data-testid="panel-protech">
-        <Banner kind="info" title="Imported from D-Tools">
+        <Banner kind="info" title="Imported quote">
           Pricing rules, the client page, signing and the job work on ProTech OS versions. Use Revise at the top to make one from this quote.
         </Banner>
       </div>

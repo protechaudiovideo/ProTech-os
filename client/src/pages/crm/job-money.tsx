@@ -36,7 +36,7 @@ interface InvoicesView {
   permissions: { finances: boolean; approve: boolean };
 }
 
-const TOTAL_SOURCE: Record<string, string> = { proposal: 'accepted proposal', dtools: 'D-Tools price', manual: 'typed in' };
+const TOTAL_SOURCE: Record<string, string> = { proposal: 'accepted proposal', dtools: 'job price', manual: 'typed in' };
 
 export function InvoicesTab({ jobId }: { jobId: string }) {
   const { data, isLoading } = useQuery<InvoicesView>({ queryKey: [`/api/money/jobs/${jobId}/invoices`] });
@@ -61,7 +61,7 @@ export function InvoicesTab({ jobId }: { jobId: string }) {
         </Card>
       )}
       {data.schedule && !setup && data.milestones.map((m) => <MilestoneCard key={m.id} jobId={jobId} m={m} checks={data.checks[m.id]} approve={data.permissions.approve} issued={data.protechInvoices?.[m.id] ?? null} />)}
-      <p className="text-xs text-muted-foreground">ProTech OS issues each milestone’s invoice (INV-…) with a pay link for the client, card or bank. An invoice already sent from D-Tools or QuickBooks can still be recorded by its number.</p>
+      <p className="text-xs text-muted-foreground">ProTech OS issues each milestone’s invoice (INV-…) with a pay link for the client, card or bank. An invoice already sent from QuickBooks can still be recorded by its number.</p>
     </div>
   );
 }
@@ -94,7 +94,7 @@ function ScheduleSetup({ jobId, view, onDone }: { jobId: string; view: InvoicesV
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="inv-total">Contract total</Label>
-          <Input id="inv-total" type="number" min={0} step="0.01" inputMode="decimal" placeholder={auto ? `${(auto / 100).toFixed(2)} (${view.sources.proposalCents ? 'proposal' : 'D-Tools'})` : 'Type the total'}
+          <Input id="inv-total" type="number" min={0} step="0.01" inputMode="decimal" placeholder={auto ? `${(auto / 100).toFixed(2)} (${view.sources.proposalCents ? 'proposal' : 'job price'})` : 'Type the total'}
             value={total} onChange={(e) => setTotal(e.target.value)} data-testid="input-invoice-total" />
         </div>
         <div className="flex items-end gap-2">
@@ -190,7 +190,7 @@ function RecordInvoiceDialog({ m, admin, onClose }: { m: Milestone; admin: boole
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>Record the invoice</DialogTitle><DialogDescription>{m.label}, {usd(m.amountCents)}. The number from D-Tools or QuickBooks.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Record the invoice</DialogTitle><DialogDescription>{m.label}, {usd(m.amountCents)}. The number from QuickBooks.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
           <div className="grid gap-1.5"><Label htmlFor="inv-number">Invoice number</Label><Input id="inv-number" value={number} onChange={(e) => setNumber(e.target.value)} data-testid="input-invoice-number" /></div>
           <div className="grid gap-1.5"><Label htmlFor="inv-url">Link (optional)</Label><Input id="inv-url" placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} /></div>
@@ -271,7 +271,7 @@ export function LaborTab({ jobId }: { jobId: string }) {
         <CardContent className="space-y-4 text-sm">
           <div className="grid grid-cols-3 gap-3">
             <div><div className="text-xs text-muted-foreground">Budget</div><div className="text-lg font-semibold tabular-nums" data-testid="text-labor-budget">{data.budgetHours != null ? `${data.budgetHours} h` : '—'}</div>
-              <div className="text-xs text-muted-foreground">{data.budgetSource === 'manual' ? 'Set by hand' : data.budgetSource === 'proposal' ? (data.proposalHoursFrom === 'dtools' ? 'From the D-Tools quote' : 'From the proposal') : 'Not set'}</div></div>
+              <div className="text-xs text-muted-foreground">{data.budgetSource === 'manual' ? 'Set by hand' : data.budgetSource === 'proposal' ? (data.proposalHoursFrom === 'dtools' ? 'From the imported quote' : 'From the proposal') : 'Not set'}</div></div>
             <div><div className="text-xs text-muted-foreground">Clocked</div><div className="text-lg font-semibold tabular-nums" data-testid="text-labor-actual">{data.actualHours} h</div></div>
             <div><div className="text-xs text-muted-foreground">Variance</div><div className={cn('text-lg font-semibold tabular-nums', (data.varianceHours ?? 0) > 0 ? 'text-red-700 dark:text-red-400' : 'text-green-700 dark:text-green-400')} data-testid="text-labor-variance">{data.varianceHours != null ? `${data.varianceHours > 0 ? '+' : ''}${data.varianceHours} h` : '—'}</div></div>
           </div>

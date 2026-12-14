@@ -1,4 +1,4 @@
-// Projects and products as imported from D-Tools (read views; the Projects module owns delivery later).
+// The CRM's Projects (jobs) list and the product catalog.
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { NotFoundPage, PageHeader } from '../main';
-import { canManage, CrmNav, day, DToolsTag, money, Pager, useCrmLevel, useDebounced, type Paged, type Project } from './common';
+import { canManage, CrmNav, day, money, Pager, useCrmLevel, useDebounced, type Paged, type Project } from './common';
 import { ProjectStatus } from './customers';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { cn } from '@/lib/utils';
@@ -31,7 +31,7 @@ export function ProjectsPage() {
   if (query) params.set('q', query);
   if (stage) params.set('stage', stage);
   const { data, isLoading } = useQuery<Paged<ProjectRow> & { stageCounts?: Array<{ stage: string | null; n: number }> }>({ queryKey: [`/api/crm/projects?${params}`] });
-  // Stage chips in D-Tools order (Deposit Paid … Completed), then any other stage words D-Tools sent.
+  // Stage chips in stage order (Deposit Paid … Completed), then any other stage words on imported jobs.
   const counts = new Map((data?.stageCounts ?? []).map((c) => [(c.stage ?? '').trim(), c.n]));
   const countFor = (st: string) => [...counts].filter(([k]) => k.toLowerCase() === st.toLowerCase()).reduce((t, [, n]) => t + n, 0);
   const others = [...counts.keys()].filter((k) => k && !PROJECT_STAGES.some((st) => st.toLowerCase() === k.toLowerCase()));
@@ -42,7 +42,7 @@ export function ProjectsPage() {
     <>
     <CrmNav top />
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="D-Tools projects" description="Each project is a job, sorted by its stage as in D-Tools (Deposit Paid to Completed): open it to see its equipment, time, packages and documents." />
+      <PageHeader title="Projects" description="Each project is a job, sorted by its stage (Deposit Paid to Completed): open it to see its equipment, time, packages and documents." />
       <div className="mb-4 space-y-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -94,7 +94,7 @@ export function ProjectsPage() {
   );
 }
 
-/** The D-Tools project page is the job hub (SPN-012). */
+/** The project page is the job hub (SPN-012). */
 export { JobHubPage as ProjectDetailPage } from './job';
 
 interface Product {
@@ -137,7 +137,7 @@ export function ProductsPage() {
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Products"
-        description="The one product catalog, shared by Proposals, Rack Builder and Inventory. It came from D-Tools; add and change products here."
+        description="The one product catalog, shared by Proposals, Rack Builder and Inventory. Add and change products here."
         actions={showCost ? <Button size="sm" onClick={() => setDetails('new')} data-testid="button-new-product"><Plus /> New product</Button> : undefined}
       />
       <div className="relative mb-4">
@@ -298,7 +298,7 @@ function ProductDialog({ product, onClose, onSaved }: { product: Product | null;
         <DialogHeader>
           <DialogTitle>{product ? 'Edit product' : 'New product'}</DialogTitle>
           <DialogDescription>
-            {product?.dtoolsId ? 'From D-Tools. Once you change it here, ProTech OS keeps your version.' : 'Added in ProTech OS.'}
+            {product ? 'Changes are saved to the ProTech OS catalog.' : 'Added in ProTech OS.'}
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

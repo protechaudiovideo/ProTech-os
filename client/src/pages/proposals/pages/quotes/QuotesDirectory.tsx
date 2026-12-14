@@ -135,7 +135,6 @@ export default function QuotesDirectory() {
                     <div className="xs muted truncate dir-title" style={{ maxWidth: 320 }}>
                       {quote.title}
                       {project ? ` · project ${project.number}` : ''}
-                      {quote.importedFrom === 'dtools' ? ' · from D-Tools' : ''}
                     </div>
                   </td>
                   <td className="small dir-client">{client?.name ?? '—'}</td>
