@@ -1,0 +1,207 @@
+// The Layout editor's state, ported from the standalone app's zustand store onto a tiny store of its own (no new
+// dependency): the plan document, undo/redo (100 steps), the floor shown, the tool, the selection and layers.
+// `rev` goes up on every change to the document and drives the autosave (autosave.ts).
+import { useSyncExternalStore } from 'react';
+import type { Cable, Device, PlanDoc, PlanFileInfo, Pt, Room } from '@shared/layout/types';
+import { newId } from '../api';
+
+export type Tool =
+  | { kind: 'select' }
+  | { kind: 'pan' }
+  | { kind: 'place'; type: string }
+  | { kind: 'room' }
+  | { kind: 'cable' }
+  | { kind: 'calibrate' };
+
+export type Selection = { devices: string[]; room: string | null; cable: string | null; legend: boolean };
+export const EMPTY_SEL: Selection = { devices: [], room: null, cable: null, legend: false };
+
+export interface Layers { rooms: boolean; roomNames: boolean; cables: boolean; labels: boolean; legend: boolean }
+
+export type SaveState = 'saved' | 'saving' | 'dirty' | 'error' | 'conflict';
+export interface Conflict { version: number; updatedByName: string | null; message: string }
+
+export interface EditorState {
+  planId: string;
+  planName: string;
+  files: PlanFileInfo[];
+  readOnly: boolean;
+  doc: PlanDoc | null;
+  /** the server version this document is based on (sent as expectedVersion) */
+  baseVersion: number;
+  rev: number;
+  past: PlanDoc[];
+  future: PlanDoc[];
+  floorId: string | null;
+  tool: Tool;
+  sel: Selection;
+  layers: Layers;
+  lastRot: Record<string, number>;
+  saveState: SaveState;
+  conflict: Conflict | null;
+}
+
+const clone = <T,>(v: T): T => structuredClone(v);
+
+const initial: EditorState = {
+  planId: '', planName: '', files: [], readOnly: true, doc: null, baseVersion: 0, rev: 0, past: [], future: [], floorId: null,
+  tool: { kind: 'select' }, sel: EMPTY_SEL, layers: { rooms: true, roomNames: true, cables: true, labels: false, legend: true }, lastRot: {},
+  saveState: 'saved', conflict: null,
+};
+
+let state: EditorState = initial;
+const listeners = new Set<(s: EditorState, prev: EditorState) => void>();
+
+function setState(patch: Partial<EditorState> | ((s: EditorState) => Partial<EditorState>)) {
+  const prev = state;
+  state = { ...state, ...(typeof patch === 'function' ? patch(state) : patch) };
+  for (const l of listeners) l(state, prev);
+}
+
+export function subscribe(fn: (s: EditorState, prev: EditorState) => void) {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
+export const getState = () => state;
+
+/** React hook: one slice of the editor state (the selector must return something already in the state). */
+export function useEditor<T>(select: (s: EditorState) => T): T {
+  return useSyncExternalStore((cb) => subscribe(cb), () => select(state), () => select(state));
+}
+
+function changeDoc(fn: (d: PlanDoc) => void, snapshot: boolean) {
+  const d = state.doc;
+  if (!d || state.readOnly) return;
+  const next = clone(d);
+  fn(next);
+  setState((s) => ({
+    doc: next, rev: s.rev + 1, saveState: s.saveState === 'conflict' ? 'conflict' : 'dirty',
+    ...(snapshot ? { past: [...s.past.slice(-99), d], future: [] } : {}),
+  }));
+}
+
+export const ed = {
+  load(view: { id: string; name: string; version: number; doc: PlanDoc; files: PlanFileInfo[] }, readOnly: boolean, keepFloor = false) {
+    const floorId = keepFloor && view.doc.floors.some((f) => f.id === state.floorId) ? state.floorId : (view.doc.floors[0]?.id ?? null);
+    setState({
+      ...initial, layers: state.planId === view.id ? state.layers : initial.layers, planId: view.id, planName: view.name, files: view.files, readOnly,
+      doc: view.doc, baseVersion: view.version, floorId, tool: readOnly ? { kind: 'pan' } : { kind: 'select' },
+    });
+  },
+  reset() { setState(initial); },
+  setPlanName(name: string) { setState({ planName: name }); },
+  addFile(f: PlanFileInfo) { setState((s) => ({ files: [...s.files.filter((x) => x.id !== f.id), f] })); },
+  setFloor(id: string) { setState({ floorId: id, sel: EMPTY_SEL }); },
+  setTool(t: Tool) { setState({ tool: state.readOnly && t.kind !== 'pan' && t.kind !== 'select' ? state.tool : t }); },
+  setSel(s: Partial<Selection>) { setState({ sel: { ...EMPTY_SEL, ...s } }); },
+  clearSel() { setState({ sel: EMPTY_SEL }); },
+  setLayers(l: Partial<Layers>) { setState((s) => ({ layers: { ...s.layers, ...l } })); },
+  setSave(saveState: SaveState, conflict: Conflict | null = null) { setState({ saveState, conflict }); },
+  saved(version: number, atRev: number) {
+    setState((s) => ({ baseVersion: version, saveState: s.rev === atRev ? 'saved' : 'dirty', conflict: null }));
+  },
+  /** "Keep mine" after a conflict: the next save goes on top of the version that is there now. */
+  rebase(version: number) { setState((s) => ({ baseVersion: version, conflict: null, saveState: 'dirty', rev: s.rev + 1 })); },
+  setLastRot(type: string, rot: number) { setState((s) => ({ lastRot: { ...s.lastRot, [type]: rot } })); },
+
+  /** snapshot for undo, then apply */
+  change(fn: (d: PlanDoc) => void) { changeDoc(fn, true); },
+  /** apply without snapshot (during drags, after one snapshot()) */
+  mutate(fn: (d: PlanDoc) => void) { changeDoc(fn, false); },
+  snapshot() {
+    const d = state.doc;
+    if (!d || state.readOnly) return;
+    setState((s) => ({ past: [...s.past.slice(-99), clone(d)], future: [] }));
+  },
+  dropSnapshot() { setState((s) => ({ past: s.past.slice(0, -1) })); },
+  undo() {
+    const { past, doc, future } = state;
+    if (!past.length || !doc || state.readOnly) return;
+    setState((s) => ({ doc: past[past.length - 1]!, past: past.slice(0, -1), future: [clone(doc), ...future], rev: s.rev + 1, saveState: s.saveState === 'conflict' ? 'conflict' : 'dirty', sel: EMPTY_SEL }));
+    ed.keepFloor();
+  },
+  redo() {
+    const { past, doc, future } = state;
+    if (!future.length || !doc || state.readOnly) return;
+    const [next, ...rest] = future;
+    setState((s) => ({ doc: next!, past: [...past, clone(doc)], future: rest, rev: s.rev + 1, saveState: s.saveState === 'conflict' ? 'conflict' : 'dirty', sel: EMPTY_SEL }));
+    ed.keepFloor();
+  },
+  /** After undo/redo the shown floor may no longer exist (or one came back). */
+  keepFloor() {
+    const d = state.doc;
+    if (d && !d.floors.some((f) => f.id === state.floorId)) setState({ floorId: d.floors[0]?.id ?? null });
+  },
+
+  addDevice(type: string, x: number, y: number, extra?: Partial<Device>) {
+    const id = newId();
+    const floorId = state.floorId!;
+    const rot = state.lastRot[type] ?? 0;
+    ed.change((d) => { d.devices.push({ id, floorId, type, x, y, rot, size: 1, status: 'planned', ...extra }); });
+    return id;
+  },
+  addRoom(points: Pt[]) {
+    const id = newId();
+    const floorId = state.floorId!;
+    ed.change((d) => {
+      const n = d.rooms.filter((r) => r.floorId === floorId).length + 1;
+      d.rooms.push({ id, floorId, name: `Room ${n}`, points } as Room);
+    });
+    return id;
+  },
+  addCable(points: Pt[]) {
+    const id = newId();
+    const floorId = state.floorId!;
+    ed.change((d) => { d.cables.push({ id, floorId, points, color: '#0ea5e9' } as Cable); });
+    return id;
+  },
+  deleteSelection() {
+    const { sel } = state;
+    if (!sel.devices.length && !sel.room && !sel.cable) return;
+    ed.change((d) => {
+      const ids = new Set(sel.devices);
+      d.devices = d.devices.filter((x) => !ids.has(x.id));
+      if (sel.room) d.rooms = d.rooms.filter((r) => r.id !== sel.room);
+      if (sel.cable) d.cables = d.cables.filter((c) => c.id !== sel.cable);
+    });
+    setState({ sel: EMPTY_SEL });
+  },
+  /** Copies land one icon-width down and right of the originals. */
+  duplicateSelection(offset = 12) {
+    const { sel, doc } = state;
+    if (!doc || !sel.devices.length) return;
+    const newIds: string[] = [];
+    ed.change((d) => {
+      for (const id of sel.devices) {
+        const x = d.devices.find((v) => v.id === id);
+        if (!x) continue;
+        const nd = { ...clone(x), id: newId(), x: x.x + offset, y: x.y + offset };
+        newIds.push(nd.id);
+        d.devices.push(nd);
+      }
+    });
+    setState({ sel: { ...EMPTY_SEL, devices: newIds } });
+  },
+  updateDevices(ids: string[], fn: (d: Device) => void, snapshot = true) {
+    const set = new Set(ids);
+    (snapshot ? ed.change : ed.mutate)((doc) => { for (const d of doc.devices) if (set.has(d.id)) fn(d); });
+  },
+  removeFloor(floorId: string) {
+    ed.change((d) => {
+      d.floors = d.floors.filter((x) => x.id !== floorId);
+      d.devices = d.devices.filter((x) => x.floorId !== floorId);
+      d.rooms = d.rooms.filter((r) => r.floorId !== floorId);
+      d.cables = d.cables.filter((c) => c.floorId !== floorId);
+    });
+    ed.keepFloor();
+  },
+  moveFloor(floorId: string, by: -1 | 1) {
+    ed.change((d) => {
+      const i = d.floors.findIndex((f) => f.id === floorId);
+      const j = i + by;
+      if (i < 0 || j < 0 || j >= d.floors.length) return;
+      [d.floors[i], d.floors[j]] = [d.floors[j]!, d.floors[i]!];
+    });
+  },
+};
