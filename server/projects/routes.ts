@@ -54,6 +54,7 @@ import { findClientInfoInCalendar, calendarConnected, CALENDAR_NOT_CONNECTED } f
 import { AUTH_USER_ROLES } from "@shared/schema/projects";
 import { checkedLocalManual, manualLocation } from "./mcp-files";
 import { forgetStoredManualFiles, manualFileStatuses, manualUnavailablePage } from "./manual-files";
+import { registerManualRestoreRoutes } from "./manual-restore";
 import { isManualCategory } from "@shared/projects/manual-categories";
 import {
   ensureFeatureSettingsSchema,
@@ -1755,6 +1756,9 @@ export async function registerRoutes(
       res.status(500).json({ message: "Failed to upload manual" });
     }
   });
+
+  // ProTech OS (D-51): PDFs restored from a zip, straight to storage at the key each copied row already points to.
+  registerManualRestoreRoutes(app);
 
   app.post("/api/manuals/add-link", isAuthenticated, requireRole(["Admin", "Manager"]), requireFeature("manual_uploads"), requireFeature("manual_matching"), async (req, res) => {
     try {
