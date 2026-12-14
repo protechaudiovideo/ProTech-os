@@ -7,9 +7,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/pages/inventory-app/lib/auth";
 import { EditModalProvider } from "@/pages/inventory-app/lib/edit-modal-context";
-import { DragDropProvider } from "@/pages/inventory-app/lib/drag-drop";
 import { SelectionProvider } from "@/pages/inventory-app/lib/selection-context";
-import { AddActionProvider } from "@/pages/inventory-app/lib/add-action-context";
 import { AddItemProvider } from "@/pages/inventory-app/lib/add-item-context";
 import { NavigationDirectionProvider, useNavigationDirection } from "@/pages/inventory-app/lib/navigation-direction";
 import { MainLayout } from "@/pages/inventory-app/components/layout/main-layout";
@@ -21,7 +19,7 @@ import React, { lazy, Suspense, useMemo } from "react";
 
 const HomePage = lazy(() => import("@/pages/inventory-app/pages/home"));
 const LocationPage = lazy(() => import("@/pages/inventory-app/pages/location"));
-const SearchPage = lazy(() => import("@/pages/inventory-app/pages/search"));
+const ItemPage = lazy(() => import("@/pages/inventory-app/pages/item"));
 const LogsPage = lazy(() => import("@/pages/inventory-app/pages/logs"));
 const SettingsPage = lazy(() => import("@/pages/inventory-app/pages/settings"));
 const LowStockPage = lazy(() => import("@/pages/inventory-app/pages/low-stock"));
@@ -125,8 +123,8 @@ function ProtectedRoutes() {
   const [location] = useLocation();
 
   const getPageKey = () => {
-    if (location === "/" || location === "/search") return "search";
-    if (location === "/inventory") return "inventory";
+    if (location === "/" || location === "/search" || location === "/inventory") return "home";
+    if (location.startsWith("/item/")) return `item-${location.split("/")[2]}`;
     if (location.startsWith("/location/")) {
       const parts = location.split("/");
       if (parts.length >= 4) return `folder-${parts[3]}`;
@@ -147,14 +145,18 @@ function ProtectedRoutes() {
         <AnimatedPageWrapper pageKey={pageKey} key={pageKey}>
           <Suspense fallback={<LazyFallback />}>
             <Switch>
+              {/* Home is search too (D-45 redesign): the old /inventory overview and /search land there. */}
               <Route path="/">
-                <ProtectedContent pageKey="search">
-                  <SearchPage />
+                <ProtectedContent pageKey="home">
+                  <HomePage />
                 </ProtectedContent>
               </Route>
               <Route path="/inventory">
-                <ProtectedContent pageKey="inventory">
-                  <HomePage />
+                <Redirect to="/" />
+              </Route>
+              <Route path="/item/:itemId">
+                <ProtectedContent pageKey={pageKey}>
+                  <ItemPage />
                 </ProtectedContent>
               </Route>
               <Route path="/location/:locationId/:folderId">
@@ -220,19 +222,15 @@ export default function InventoryApp() {
           <AuthProvider>
             <NavigationDirectionProvider>
               <EditModalProvider>
-                <DragDropProvider>
-                  <SelectionProvider>
-                    <AddActionProvider>
-                      <AddItemProvider>
-                        <WouterRouter base={INVENTORY_BASE}>
-                          <div className="inventory-app -m-4 sm:-m-6" data-testid="page-inventory">
-                            <Router />
-                          </div>
-                        </WouterRouter>
-                      </AddItemProvider>
-                    </AddActionProvider>
-                  </SelectionProvider>
-                </DragDropProvider>
+                <SelectionProvider>
+                <AddItemProvider>
+                  <WouterRouter base={INVENTORY_BASE}>
+                    <div className="inventory-app" data-testid="page-inventory">
+                      <Router />
+                    </div>
+                  </WouterRouter>
+                </AddItemProvider>
+              </SelectionProvider>
               </EditModalProvider>
             </NavigationDirectionProvider>
           </AuthProvider>

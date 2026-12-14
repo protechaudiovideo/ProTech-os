@@ -79,12 +79,12 @@ export const getQueryFn: <T>(options: {
     return await res.json();
   };
 
+// Any saved change refreshes what is on screen: the folder pages, the item page, the home counts and lists (D-45
+// redesign: the same item shows on several screens at once, so a change anywhere has to show everywhere).
 const mutationCache = new MutationCache({
   onSuccess: () => {
     queryClient.invalidateQueries({
-      predicate: (q) =>
-        typeof q.queryKey[0] === "string" &&
-        (q.queryKey[0] as string).endsWith("/page-data"),
+      predicate: (q) => typeof q.queryKey[0] === "string" && (q.queryKey[0] as string).startsWith("/api/"),
     });
   },
 });
