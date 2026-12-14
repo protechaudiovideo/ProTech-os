@@ -38,7 +38,8 @@ Lists are built from the code running on Replit now. Where Replit and GitHub dif
 | CompanyCam move: every CompanyCam photo into ProTech OS (Ben, Dec 13) | [companycam-move.md](companycam-move.md) | CCM | 47 | 1 | 0 |
 | Files: company folders and a folder for every customer and job (Ben, Dec 13) | [files.md](files.md) | FIL | 29 | 2 | 0 |
 | Parking tickets: photograph, read with Claude, Ben approves, Penny (GrokBot) pays on the PPA site (Ben, Dec 13) | [parking-tickets.md](parking-tickets.md) | PKT | 49 | 6 | 0 |
-| **Total** | | | **1,744** | | **125** |
+| Onboarding: Launchpad's technician training paths, practical sign-offs and readiness (D-49) | [onboarding.md](onboarding.md) | ONB | 37 | – | 0 |
+| **Total** | | | **1,781** | | **125** |
 
 Status: draft for Ben's review (Phase 0). Each app's open questions are at the end of its file.
 
