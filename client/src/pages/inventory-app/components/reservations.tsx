@@ -1,3 +1,4 @@
+import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "wouter";
@@ -72,8 +73,8 @@ export function JobInventoryLink({ projectId, revision }: { projectId: string; r
 }
 
 function FolderList({ folders }: { folders: Folder[] }) {
-  return folders.map(f => (
-    <Link key={f.id} href={folderPath(f)} className={row} data-testid={`reservation-folder-${f.id}`}>
+  return folders.map((f, i) => (
+    <Link data-alpha-index={i} key={f.id} href={folderPath(f)} className={row} data-testid={`reservation-folder-${f.id}`}>
       <span className="min-w-0 flex-1">
         <span className="block break-words font-medium">{f.name}</span>
         <span className="block text-xs text-muted-foreground">
@@ -88,10 +89,10 @@ function FolderList({ folders }: { folders: Folder[] }) {
 }
 
 function PullList({ jobs }: { jobs: Line[][] }) {
-  return jobs.map(lines => {
+  return jobs.map((lines, i) => {
     const job = lines[0]!;
     return (
-      <details key={job.projectId} className="group" open={jobs.length === 1}>
+      <details data-alpha-index={i} key={job.projectId} className="group" open={jobs.length === 1}>
         <summary className={disclosure}>
           <span className="min-w-0 flex-1 break-words font-medium">{job.projectName}</span>
           <span className="shrink-0 text-xs text-muted-foreground">{count(lines.length, "line")}</span>
@@ -124,8 +125,8 @@ export function ReservationsPage() {
     if (!pending.has(line.projectId)) pending.set(line.projectId, []);
     pending.get(line.projectId)!.push(line);
   }
-  const byName = (a: Folder, b: Folder) => a.name.localeCompare(b.name, undefined, { numeric: true });
-  const jobs = [...pending.values()].sort((a, b) => a[0]!.projectName.localeCompare(b[0]!.projectName));
+  const byName = (a: Folder, b: Folder) => compareNames(a.name, b.name);
+  const jobs = [...pending.values()].sort((a, b) => compareNames(a[0]!.projectName, b[0]!.projectName));
   const projectName = projectId && (jobs[0]?.[0]?.projectName || active[0]?.links[0]?.projectName);
   const reservedUnits = active.reduce((n, f) => n + f.unitCount, 0);
   const pullUnits = data?.pending.reduce((n, line) => n + line.quantity, 0) ?? 0;
@@ -164,12 +165,14 @@ export function ReservationsPage() {
               projectId ? "Only this project’s units are counted. Shared folders may include other items." :
               "Reserved stock is unavailable for other jobs."}
           </p>
+          <AlphabetIndex names={showPull ? waiting.map(lines => lines[0]!.projectName) : held.map(f => f.name)}>
           <div className={panel}>
             {showPull ? <PullList jobs={waiting} /> : <FolderList folders={held} />}
             {!(showPull ? waiting : held).length && <p className="p-4 text-sm text-muted-foreground">
               {term ? "No matches in this list." : showPull ? "Nothing waiting to be pulled." : projectId ? "No linked reservations." : "No stock reserved."}
             </p>}
           </div>
+          </AlphabetIndex>
           {!showPull && !!unused.length && <details className={panel + " group"} open={!!term}>
             <summary className={disclosure}>Empty folders ({unused.length}) <ChevronDown className={arrow} /></summary>
             <FolderList folders={unused} />

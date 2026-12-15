@@ -169,8 +169,7 @@ test('inside an app the bar holds its sections: six places at most, the rest beh
   await expect(bar.getByTestId('tab-purchasing-to-order')).toHaveAttribute('aria-current', 'page');
   expect(await bar.getByRole('tab').count()).toBeLessThanOrEqual(6);
   await expect(page.locator('[data-module-tabs]')).toHaveCount(0);
-  // No grid button in front (D-51). The pill fits its places (their row plus its 4px edge), never wider than the
-  // bar's column. (Polled: its width travels for a moment.)
+  // No grid button in front (D-51). The pill fills the column, with a 4px edge around the row.
   await expect(bar.getByTestId('tabbar-home')).toHaveCount(0);
   const column = await bar.evaluate((nav) => nav.firstElementChild!.getBoundingClientRect().width);
   const fit = () => bar.evaluate((nav) => {
@@ -179,7 +178,7 @@ test('inside an app the bar holds its sections: six places at most, the rest beh
     return Math.round(pill - row);
   });
   await expect.poll(fit).toBe(8);
-  expect((await bar.locator('[data-tab-bar-pill]').boundingBox())!.width).toBeLessThanOrEqual(column + 0.5);
+  expect((await bar.locator('[data-tab-bar-pill]').boundingBox())!.width).toBeCloseTo(column, 1);
   // Fixed destinations stay put on secondary pages too.
   const visibleLabels = bar.locator('[data-app-bar] [data-bar-label]');
   for (const [path, order, secondary] of [
@@ -341,11 +340,41 @@ test('Today and Projects give four tabs the same width, including on narrow phon
     await page.goto('/');
     for (const target of ['tabbar-today', 'nav-projects']) {
       await expect(bar.getByTestId(target)).toBeVisible();
-      await expect(pill).toHaveCSS('width', Math.min(width - 32, 344) + 'px');
+      await expect(pill).toHaveCSS('width', (width - 32) + 'px');
       await expect(pill).toHaveCSS('height', '56px');
       expect(await cutBarLabels(page)).toEqual([]);
       if (target === 'tabbar-today') await bar.getByTestId('tabbar-jobs').click();
     }
+  }
+});
+
+test('two to five phone tabs share the same gutters and fill the pill evenly', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone navigation');
+  await page.setViewportSize({ width: 480, height: 924 });
+  await login(page, 'admin@e2e.test');
+  const bar = page.getByTestId('bottom-tab-bar');
+  for (const [path, label, count] of [
+    ['/photos', 'Photos', 2],
+    ['/service', 'Service sections', 3],
+    ['/jobs', 'Projects sections', 4],
+    ['/sign', 'Sign sections', 5],
+  ] as const) {
+    await page.goto(path);
+    const tabs = bar.getByRole('tablist', { name: label }).getByRole('tab');
+    await expect(tabs).toHaveCount(count);
+    const pill = (await bar.locator('[data-tab-bar-pill]').boundingBox())!;
+    expect(pill.x).toBe(16);
+    expect(pill.width).toBe(448);
+    expect(pill.height).toBe(56);
+    const column = (pill.width - 8) / count;
+    for (let i = 0; i < count; i++) {
+      const tab = (await tabs.nth(i).boundingBox())!;
+      expect(tab.x).toBeCloseTo(pill.x + 4 + i * column, 1);
+      expect(tab.width).toBeCloseTo(column, 1);
+      expect(tab.y).toBe(pill.y + 4);
+      expect(tab.height).toBe(48);
+    }
+    expect(await cutBarLabels(page)).toEqual([]);
   }
 });
 
@@ -402,7 +431,7 @@ test('the bar sits in exactly the same place on every page, OS and app (Ben, Dec
     const bar = page.getByTestId('bottom-tab-bar');
     // (A moment for the shell to draw it after the page loads.)
     if (!(await bar.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) continue;
-    await page.waitForTimeout(450); // the width's travel
+    await page.waitForTimeout(450); // allow any app handover to settle
     boxes[path] = await bar.evaluate((nav) => {
       const b = nav.getBoundingClientRect();
       const p = nav.querySelector('[data-tab-bar-pill]')!.getBoundingClientRect();

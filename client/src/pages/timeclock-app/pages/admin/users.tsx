@@ -1,3 +1,4 @@
+import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useState } from "react";
 import { AdminPtoSettings } from "@/pages/timeclock-app/components/admin-pto-settings";
 import { SubcontractorDialog } from "@/pages/timeclock-app/components/subcontractor-dialog";
@@ -198,7 +199,8 @@ export default function AdminUsers() {
 
   const displayedUsers = (showInactive ? users : activeUsers)
     .filter(u => workerType === "all" || (isSubcontractor(u) ? "subcontractor" : "employee") === workerType)
-    .filter(u => [workerName(u), u.email, u.vendorCompany].some(value => value?.toLowerCase().includes(search.toLowerCase())));
+    .filter(u => [workerName(u), u.email, u.vendorCompany].some(value => value?.toLowerCase().includes(search.toLowerCase())))
+    .sort((a, b) => compareNames(workerName(a), workerName(b)));
 
   const adminCount = activeUsers.filter(u => u.role === "admin").length;
   const technicianCount = activeUsers.filter(u => u.role === "technician").length;
@@ -209,10 +211,10 @@ export default function AdminUsers() {
     ? "Project Manager"
     : role.charAt(0).toUpperCase() + role.slice(1);
 
-  const UserRow = ({ user }: { user: User }) => {
+  const UserRow = ({ user, index }: { user: User; index: number }) => {
     const inactive = user.isActive === false;
     return (
-      <TableRow key={user.id} data-testid={`row-user-${user.id}`} className={cn(inactive && "opacity-50")}>
+      <TableRow key={user.id} data-alpha-index={index} data-testid={`row-user-${user.id}`} className={cn(inactive && "opacity-50")}>
         <TableCell>
           <div className="flex items-center gap-3">
             <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center text-sm font-medium">
@@ -337,10 +339,10 @@ export default function AdminUsers() {
     );
   };
 
-  const UserCard = ({ user }: { user: User }) => {
+  const UserCard = ({ user, index }: { user: User; index: number }) => {
     const inactive = user.isActive === false;
     return (
-      <div key={user.id} className={cn("border-b border-line px-3 py-2.5 last:border-b-0", inactive && "opacity-50")} data-testid={`card-user-${user.id}`}>
+      <div key={user.id} data-alpha-index={index} className={cn("border-b border-line px-3 py-2.5 last:border-b-0", inactive && "opacity-50")} data-testid={`card-user-${user.id}`}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="h-8 w-8 rounded-full bg-surface-sunk flex items-center justify-center text-[13px] font-medium flex-shrink-0">
@@ -614,7 +616,7 @@ export default function AdminUsers() {
           </CardContent>
         </Card>
       ) : (
-        <>
+        <AlphabetIndex names={displayedUsers.map(user => workerName(user))}>
           {/* Desktop Table */}
           <Card className="overflow-hidden hidden md:block">
             <Table>
@@ -629,16 +631,16 @@ export default function AdminUsers() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {displayedUsers.map((user) => <UserRow key={user.id} user={user} />)}
+                {displayedUsers.map((user, i) => <UserRow key={user.id} index={i} user={user} />)}
               </TableBody>
             </Table>
           </Card>
 
           {/* Mobile Cards */}
           <div className="md:hidden overflow-hidden rounded-xl border border-line bg-surface">
-            {displayedUsers.map((user) => <UserCard key={user.id} user={user} />)}
+            {displayedUsers.map((user, i) => <UserCard key={user.id} index={i} user={user} />)}
           </div>
-        </>
+        </AlphabetIndex>
       )}
 
       {/* Deactivate Confirmation Dialog */}

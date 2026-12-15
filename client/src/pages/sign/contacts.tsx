@@ -1,3 +1,4 @@
+import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useListContacts, getListContactsQueryKey, useSaveContact, useDeleteContact, ContactInputRole, type Contact, type ContactInputRole as Role } from "@/pages/sign/lib/api";
@@ -30,7 +31,7 @@ export default function Contacts() {
 
   const rows = useMemo(() => {
     const s = search.toLowerCase().trim();
-    return (q.data ?? []).filter((c) => !s || [c.name, c.email, c.company ?? "", c.role].some((v) => v.toLowerCase().includes(s))).sort((a, b) => a.name.localeCompare(b.name));
+    return (q.data ?? []).filter((c) => !s || [c.name, c.email, c.company ?? "", c.role].some((v) => v.toLowerCase().includes(s))).sort((a, b) => compareNames(a.name, b.name));
   }, [q.data, search]);
 
   const emailOk = form ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) : false;
@@ -66,9 +67,10 @@ export default function Contacts() {
         <EmptyState icon={<Users className="h-5 w-5" />} title="No contacts saved" description="Save the people you work with so sending takes seconds."
           action={<Button onClick={() => setForm(blank)}>Add your first contact</Button>} />
       ) : (
+        <AlphabetIndex names={rows.map(c => c.name)}>
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
-          {rows.map((c) => (
-            <li key={c.id} className="flex items-center gap-2.5 py-2 pl-3 pr-1.5" data-testid={`row-contact-${c.id}`}>
+          {rows.map((c, i) => (
+            <li data-alpha-index={i} key={c.id} className="flex items-center gap-2.5 py-2 pl-3 pr-1.5" data-testid={`row-contact-${c.id}`}>
               <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-sunk text-xs font-medium text-ink-muted">
                 {c.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
               </div>
@@ -83,6 +85,7 @@ export default function Contacts() {
           ))}
           {!rows.length && <li className="px-4 py-6 text-center text-small text-ink-muted">No contacts match "{search}".</li>}
         </ul>
+        </AlphabetIndex>
       )}
 
       <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>

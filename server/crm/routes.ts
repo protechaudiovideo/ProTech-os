@@ -10,6 +10,7 @@ import type { Db } from '../db';
 import { notFound, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal, requireModule } from '../access/middleware';
 import { PROJECT_STAGES } from '@shared/project-stages';
+import { compareNames, letterOffsets } from '@shared/alphabet-index';
 import { audit } from '../core/audit';
 import { visibleCustomer } from './visible';
 import { addTimeline, TIMELINE_KINDS } from './timeline';
@@ -67,7 +68,11 @@ export function crmRoutes(db: Db) {
 
   r.get('/customers', view, async (req, res) => {
     const q = z
-      .object({ q: z.string().trim().max(100).optional(), kind: z.enum(['residential', 'commercial']).optional(), active: z.enum(['all', 'active', 'inactive']).default('active'), page: z.coerce.number().int().min(1).default(1) })
+      .object({
+        q: z.string().trim().max(100).optional(), kind: z.enum(['residential', 'commercial']).optional(),
+        active: z.enum(['all', 'active', 'inactive']).default('active'), page: z.coerce.number().int().min(1).default(1),
+        alphabet: z.literal('1').optional(),
+      })
       .parse(req.query);
     const conds = [visibleCustomer()];
     if (q.q) {
@@ -79,21 +84,28 @@ export function crmRoutes(db: Db) {
     if (q.kind) conds.push(eq(customers.kind, q.kind));
     if (q.active !== 'all') conds.push(eq(customers.isActive, q.active === 'active'));
     const where = conds.length ? and(...conds) : undefined;
+    const start = (q.page - 1) * PAGE;
+    const rows = db.select({
+      id: customers.id, kind: customers.kind, displayName: customers.displayName, email: customers.email, phone: customers.phone, mobile: customers.mobile,
+      number: customers.number, source: customers.source, isActive: customers.isActive,
+      city: sql<string | null>`(select p.city from core.properties p where p.customer_id = "customers"."id" order by p.is_billing, p.created_at limit 1)`,
+      openLeads: sql<number>`(select count(*)::int from core.leads l where l.customer_id = "customers"."id" and l.status = 'open')`,
+      // The customer list's "Last activity" column (plan 5.11): the newest timeline event, read only.
+      lastActivityAt: sql<string | null>`(select max(t.occurred_at) from core.timeline_events t where t.customer_id = "customers"."id")`,
+    }).from(customers);
+    if (q.alphabet) {
+      // Use the same natural order across page boundaries as the client. Only this page needs contact and activity details.
+      const names = await db.select({ id: customers.id, displayName: customers.displayName }).from(customers).where(where);
+      names.sort((a, b) => compareNames(a.displayName, b.displayName) || a.id.localeCompare(b.id));
+      const ids = names.slice(start, start + PAGE).map(c => c.id);
+      const items = ids.length ? await rows.where(and(where, inArray(customers.id, ids))) : [];
+      const rank = new Map(ids.map((id, i) => [id, i]));
+      items.sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
+      res.json({ items, total: names.length, page: q.page, pageSize: PAGE, offsets: letterOffsets(names.map(c => c.displayName)) });
+      return;
+    }
     const [items, totals] = await Promise.all([
-      db
-        .select({
-          id: customers.id, kind: customers.kind, displayName: customers.displayName, email: customers.email, phone: customers.phone, mobile: customers.mobile,
-          number: customers.number, source: customers.source, isActive: customers.isActive,
-          city: sql<string | null>`(select p.city from core.properties p where p.customer_id = "customers"."id" order by p.is_billing, p.created_at limit 1)`,
-          openLeads: sql<number>`(select count(*)::int from core.leads l where l.customer_id = "customers"."id" and l.status = 'open')`,
-          // The customer list's "Last activity" column (plan 5.11): the newest timeline event, read only.
-          lastActivityAt: sql<string | null>`(select max(t.occurred_at) from core.timeline_events t where t.customer_id = "customers"."id")`,
-        })
-        .from(customers)
-        .where(where)
-        .orderBy(asc(sql`lower(${customers.displayName})`))
-        .limit(PAGE)
-        .offset((q.page - 1) * PAGE),
+      rows.where(where).orderBy(asc(sql`lower(${customers.displayName})`)).limit(PAGE).offset(start),
       db.select({ total: sql<number>`count(*)::int` }).from(customers).where(where),
     ]);
     res.json({ items, total: totals[0]?.total ?? 0, page: q.page, pageSize: PAGE });

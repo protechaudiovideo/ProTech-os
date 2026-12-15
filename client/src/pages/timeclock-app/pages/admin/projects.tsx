@@ -1,3 +1,4 @@
+import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { JobLink } from "@/components/job-link";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -145,7 +146,8 @@ export default function AdminProjects() {
     .filter(p => 
       p.name.toLowerCase().includes(search.toLowerCase()) ||
       p.clientName?.toLowerCase().includes(search.toLowerCase())
-    );
+    )
+    .sort((a, b) => compareNames(a.clientName || a.name, b.clientName || b.name));
 
   const activeCount = projects.filter(p => p.status === "active").length;
   const archivedCount = projects.filter(p => p.status === "archived").length;
@@ -271,10 +273,10 @@ export default function AdminProjects() {
           </CardContent>
         </Card>
       ) : (
-        <>
+        <AlphabetIndex names={filteredProjects.map(p => p.clientName || p.name)}>
           <div className="overflow-hidden rounded-xl border border-line bg-surface md:hidden">
-            {filteredProjects.map((project) => (
-              <div key={project.id} className="min-w-0 border-b border-line last:border-b-0" data-testid={`card-project-${project.id}`}>
+            {filteredProjects.map((project, i) => (
+              <div key={project.id} data-alpha-index={i} className="min-w-0 border-b border-line last:border-b-0" data-testid={`card-project-${project.id}`}>
                 <div className="min-w-0 px-3 py-2.5">
                   <div className="flex min-w-0 items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -376,8 +378,8 @@ export default function AdminProjects() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredProjects.map((project) => (
-                <TableRow key={project.id} className="group" data-testid={`row-project-${project.id}`}>
+              {filteredProjects.map((project, i) => (
+                <TableRow key={project.id} data-alpha-index={i} className="group" data-testid={`row-project-${project.id}`}>
                   <TableCell className="py-2 font-medium">
                     <div className="break-words [overflow-wrap:anywhere]">{project.clientName || project.name}</div>
                   </TableCell>
@@ -467,7 +469,7 @@ export default function AdminProjects() {
             </TableBody>
           </Table>
           </Card>
-        </>
+        </AlphabetIndex>
       )}
 
       <AlertDialog

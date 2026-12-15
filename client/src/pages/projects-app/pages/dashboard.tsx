@@ -1,4 +1,5 @@
 import { Link } from "wouter";
+import { AlphabetIndex, compareNames } from "@/components/alphabet-index";
 import { projectPaths } from "@/pages/projects-app/lib/project-urls";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,7 +36,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { ProjectWithStats } from "@shared/schema/projects";
 import { CreateProjectDialog } from "@/pages/projects-app/components/create-project-dialog";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
@@ -53,15 +54,15 @@ export default function Dashboard() {
   const { features, isLoading: featureSettingsLoading } = useFeatureSettings();
   const exportsEnabled = Boolean(features?.exports);
 
-  const searchFilteredProjects = projects?.filter((project) => {
-    const matchesSearch = project.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      project.clientName?.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesSearch;
-  }) || [];
-
-  const filteredProjects = searchFilteredProjects.filter(p => 
-    statusFilter === "Active" ? p.status !== "Complete" : p.status === "Complete"
-  );
+  // Resolve duplicate slugs against all projects, including those hidden by the current filters.
+  const paths = useMemo(() => projectPaths(projects ?? []), [projects]);
+  const filteredProjects = useMemo(() => {
+    const query = searchQuery.toLowerCase();
+    return (projects ?? []).filter((project) =>
+      (statusFilter === "Active" ? project.status !== "Complete" : project.status === "Complete") &&
+      (project.name.toLowerCase().includes(query) || project.clientName?.toLowerCase().includes(query))
+    ).sort((a, b) => compareNames(a.name, b.name));
+  }, [projects, searchQuery, statusFilter]);
 
   return (
     <div className="min-h-full w-full">
@@ -145,16 +146,19 @@ export default function Dashboard() {
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-1 min-w-0 rounded-xl bg-card divide-y divide-border/60 md:rounded-none md:bg-transparent md:divide-y-0 md:gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {filteredProjects.map((project) => (
-                <ProjectCard
-                  key={project.id}
-                  project={project}
-                  href={projectPaths(projects || []).get(project.id)!}
-                  exportsEnabled={!featureSettingsLoading && exportsEnabled}
-                />
-              ))}
-            </div>
+            <AlphabetIndex names={filteredProjects.map((project) => project.name)}>
+              <div className="grid grid-cols-1 min-w-0 rounded-xl bg-card divide-y divide-border/60 md:rounded-none md:bg-transparent md:divide-y-0 md:gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {filteredProjects.map((project, i) => (
+                  <ProjectCard
+                    key={project.id}
+                    project={project}
+                    index={i}
+                    href={paths.get(project.id)!}
+                    exportsEnabled={!featureSettingsLoading && exportsEnabled}
+                  />
+                ))}
+              </div>
+            </AlphabetIndex>
           )}
         </div>
       </div>
@@ -164,7 +168,7 @@ export default function Dashboard() {
   );
 }
 
-function ProjectCard({ project, href, exportsEnabled }: { project: ProjectWithStats; href: string; exportsEnabled: boolean }) {
+function ProjectCard({ project, index, href, exportsEnabled }: { project: ProjectWithStats; index: number; href: string; exportsEnabled: boolean }) {
   const { toast } = useToast();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   
@@ -313,7 +317,7 @@ function ProjectCard({ project, href, exportsEnabled }: { project: ProjectWithSt
 
   return (
     <>
-      <Link href={href} className="block min-w-0 max-w-full">
+      <Link href={href} data-alpha-index={index} className="block min-w-0 max-w-full">
         <Card className="cursor-pointer h-full min-w-0 max-w-full overflow-hidden rounded-none border-0 bg-transparent shadow-none transition-colors hover:bg-muted/50 active:bg-muted/70 md:rounded-xl md:border md:bg-card md:shadow-sm" data-testid={`card-project-${project.id}`}>
           <CardHeader className="px-3 pt-2.5 pb-0 sm:px-4 sm:pt-3 space-y-0">
             <div className="flex items-start justify-between gap-2">

@@ -1,3 +1,4 @@
+import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { FolderKanban, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -23,7 +24,8 @@ export default function Projects() {
   const needle = q.trim().toLowerCase();
   const list = ws.projects
     .filter((p) => (filter === 'all' ? true : filter === 'active' ? p.status !== 'complete' : p.status === filter))
-    .filter((p) => !needle || [p.name, p.number, idx.clients.get(p.clientId)?.name ?? ''].some((f) => f.toLowerCase().includes(needle)));
+    .filter((p) => !needle || [p.name, p.number, idx.clients.get(p.clientId)?.name ?? ''].some((f) => f.toLowerCase().includes(needle)))
+    .sort((a, b) => compareNames(a.name, b.name));
   const active = ws.projects.filter((p) => p.status !== 'complete');
   const count = (f: Filter) => ws.projects.filter((p) => (f === 'all' ? true : f === 'active' ? p.status !== 'complete' : p.status === f)).length;
 
@@ -63,6 +65,7 @@ export default function Projects() {
           <EmptyState title="No projects match" />
         </div>
       ) : (
+        <AlphabetIndex names={list.map(p => p.name)}>
         <div className="card table-wrap">
           <table className="table" data-phone-cards>
             <thead>
@@ -76,12 +79,12 @@ export default function Projects() {
               </tr>
             </thead>
             <tbody>
-              {list.map((p) => {
+              {list.map((p, i) => {
                 const prog = projectProgress(p);
                 const nt = nextTask(p);
                 const overdue = nt?.dueDate ? compareDateOnly(nt.dueDate, ws.today) < 0 : false;
                 return (
-                  <tr key={p.id}>
+                  <tr key={p.id} data-alpha-index={i}>
                     <td>
                       <Link className="rowlink" to={`/projects/${p.id}`}>
                         {p.number}
@@ -124,6 +127,7 @@ export default function Projects() {
             </tbody>
           </table>
         </div>
+        </AlphabetIndex>
       )}
     </div>
   );

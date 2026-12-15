@@ -7,6 +7,7 @@ import type { Client } from '@shared/proposals/schemas';
 import { Banner, Button, Checkbox, Dialog, EmptyState, Field, Input, IssueList, PageHeader, Select, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { useCommand, useWs } from '../../lib/workspace';
+import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 
 type Sort = 'name' | 'recent' | 'projects';
 
@@ -56,7 +57,7 @@ export default function Clients() {
     .sort((a, b) => {
       if (sort === 'recent') return b.createdAt.localeCompare(a.createdAt);
       if (sort === 'projects') return (stats.get(b.id)?.projects ?? 0) - (stats.get(a.id)?.projects ?? 0) || a.name.localeCompare(b.name);
-      return a.name.localeCompare(b.name);
+      return compareNames(a.name, b.name);
     });
 
   const closeEditor = () => {
@@ -103,6 +104,7 @@ export default function Clients() {
           <EmptyState title="No clients match" />
         </div>
       ) : (
+        <AlphabetIndex names={sort === 'name' ? list.map(c => c.name) : []}>
         <div className="card table-wrap">
           <table className="table" data-phone-cards>
             <thead>
@@ -118,10 +120,10 @@ export default function Clients() {
               </tr>
             </thead>
             <tbody>
-              {list.map((c) => {
+              {list.map((c, i) => {
                 const s = stats.get(c.id)!;
                 return (
-                  <tr key={c.id} id={`client-${c.id}`} tabIndex={-1} style={focus === c.id ? { outline: '2px solid var(--fl-primary)', outlineOffset: -2 } : undefined}>
+                  <tr key={c.id} data-alpha-index={sort === 'name' ? i : undefined} id={`client-${c.id}`} tabIndex={-1} style={focus === c.id ? { outline: '2px solid var(--fl-primary)', outlineOffset: -2 } : undefined}>
                     <td>
                       <div style={{ fontWeight: 650 }}>{c.name}</div>
                       {c.contact && <div className="xs muted">{c.contact}</div>}
@@ -169,6 +171,7 @@ export default function Clients() {
             </tbody>
           </table>
         </div>
+        </AlphabetIndex>
       )}
       {editing && <ClientDialog client={editing === 'new' ? null : editing} onClose={closeEditor} />}
     </div>

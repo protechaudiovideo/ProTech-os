@@ -226,7 +226,7 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
     const like = `%${o.q.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
     conds.push(sql`(r.name ilike ${like} or r.number ilike ${like} or r.customer_name ilike ${like} or r.address ilike ${like})`);
   }
-  const order = o.sort === 'name' ? sql`lower(r.name) asc, r.last_at desc` : o.sort === 'count' ? sql`r.n desc, r.last_at desc` : sql`r.last_at desc nulls last, lower(r.name)`;
+  const order = o.sort === 'name' ? sql`lower(r.name) asc, r.last_at desc, r.job_id, r.cust_id` : o.sort === 'count' ? sql`r.n desc, r.last_at desc` : sql`r.last_at desc nulls last, lower(r.name)`;
   const limit = Math.min(Math.max(o.limit ?? 40, 1), 200);
   const offset = Math.max(o.offset ?? 0, 0);
   const res = await db.execute(sql`

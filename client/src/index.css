@@ -577,11 +577,10 @@ html { background: hsl(var(--background)); }
   height: var(--tab-bar-space); padding: 0 max(16px, env(safe-area-inset-right)) var(--tab-bar-gap) max(16px, env(safe-area-inset-left));
   pointer-events: none; transform: translateZ(0); contain: layout style;
 }
-/* The pill fits the places it holds, centred, and its width travels when they change (a spring-like ease; the places
-   inside keep their size, the pill clips them at its edges meanwhile). */
+/* BarFrame owns the outer gutters and width cap. Every tab count fills the same inner row. */
 .shell-bar > div, .shell-pill { height: var(--tab-bar-height); }
-.shell-pill { display: flex; justify-content: center; overflow: clip; max-width: 100%; transition: width .24s cubic-bezier(.22, 1, .36, 1); }
-.shell-pill-row { display: flex; height: 48px; flex: none; width: max-content; max-width: calc(min(100vw - 32px, 448px) - 8px); }
+.shell-pill { display: flex; overflow: clip; width: 100%; }
+.shell-pill-row { display: flex; height: 48px; min-width: 0; width: 100%; }
 /* Only the selection travels within an app. The menu and bar share a soft, light-catching rim. */
 [data-bar-strip] { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: 48px; }
 .shell-pill :is([data-app-bar], [data-bar-strip], [role=tab], [role=tab] > button) { height: 48px; }
@@ -603,13 +602,12 @@ html { background: hsl(var(--background)); }
   [data-bar-in] { animation: bar-in .16s ease-out .06s both; }
 }
 @keyframes phone-more-in { from { opacity: 0; transform: translateY(6px) scale(.94); } }
-:is([data-bar-ghost], [data-bar-frozen]) { position: absolute; top: 3px; left: 50%; translate: -50% 0; pointer-events: none; z-index: 30; }
+:is([data-bar-ghost], [data-bar-frozen]) { position: absolute; inset: 3px; width: auto; pointer-events: none; z-index: 30; }
 [data-bar-ghost] { animation: bar-out .10s ease-in both; }
 [data-bar-ghost] :is([data-glass-highlight], .sliding-highlight) { display: none; }
 @keyframes bar-in { from { opacity: 0; } }
 @keyframes bar-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .shell-pill { transition: none; }
   [data-bar-ghost] { display: none; }
 }
 
@@ -626,4 +624,23 @@ html { background: hsl(var(--background)); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* A–Z jumps clear the sticky OS header. The rail belongs below any open overlay. */
+[data-indexed-list] [data-alpha-index] { scroll-margin-top: calc(4rem + env(safe-area-inset-top)); }
+:root:has([data-covers-bar], .phone-more[data-state="open"]) [data-alphabet-index] { visibility: hidden; }
+[data-alphabet-index] {
+  --rail-top: max(calc(4rem + env(safe-area-inset-top)), var(--list-top, 0px));
+  --rail-bottom: calc(5.5rem + env(safe-area-inset-bottom) + var(--shell-fab-space, 0px));
+  top: var(--rail-top);
+  bottom: var(--rail-bottom);
+  max-height: max(0px, min(62dvh, 100dvh - var(--rail-top) - var(--rail-bottom)));
+}
+[data-alphabet-index] > span { container-type: size; }
+/* On short screens, preserve the complete drag range without overlapping letters. */
+@container (height < 12px) {
+  [data-alphabet-index] > span:nth-child(even) > .alpha-label { visibility: hidden; }
+}
+@container (height < 6px) {
+  [data-alphabet-index] > span:not(:nth-child(4n+1)) > .alpha-label { visibility: hidden; }
 }

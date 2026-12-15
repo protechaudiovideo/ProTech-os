@@ -53,14 +53,18 @@ export interface PhotoProject {
 }
 export interface ProjectPage { projects: PhotoProject[]; total: number; totals: { photos: number; noJob: number }; permissions: { take: boolean; delete: boolean } }
 
-const PROJECT_PAGE = 40;
 export function usePhotoProjects(params: { q?: string; sort?: string; scope?: string }) {
   const qs = qsOf(params);
+  // The alphabetical directory needs all folder names. Covers are still lazy-loaded by the browser.
+  const limit = params.sort === 'name' ? 200 : 40;
   return useInfiniteQuery({
     queryKey: [`/api/photos/projects?${qs}`, 'projects'],
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => get<ProjectPage>(`/api/photos/projects?${qs}${qs ? '&' : ''}limit=${PROJECT_PAGE}&offset=${pageParam}`),
-    getNextPageParam: (last, all) => { const n = all.reduce((s, p) => s + p.projects.length, 0); return n < last.total ? n : undefined; },
+    queryFn: ({ pageParam }) => get<ProjectPage>(`/api/photos/projects?${qs}${qs ? '&' : ''}limit=${limit}&offset=${pageParam}`),
+    getNextPageParam: (last, all) => {
+      const n = all.reduce((s, p) => s + p.projects.length, 0);
+      return last.projects.length && n < last.total ? n : undefined;
+    },
   });
 }
 export const usePhotoProject = (key: string) => useQuery<PhotoProject>({ queryKey: [`/api/photos/projects/${key}`] });

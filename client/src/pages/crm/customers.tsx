@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { StatusBadge } from '@/components/ds';
+import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { actionRow, FilterSwitch, filterBar, Group, GroupNote } from '../grouped';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError, del, get, patch, post } from '@/lib/api';
@@ -45,11 +46,18 @@ export function CustomersPage() {
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
   const query = useDebounced(q.trim());
-  const params = new URLSearchParams({ active, page: String(page) });
+  const params = new URLSearchParams({ active, page: String(page), alphabet: '1' });
   if (query) params.set('q', query);
   if (kind !== 'all') params.set('kind', kind);
-  const { data, isLoading } = useQuery<Paged<CustomerRow>>({ queryKey: [`/api/crm/customers?${params}`] });
-  const items = data?.items ?? [];
+  const filterKey = `${active}:${kind}:${query}`;
+  const { data, isLoading, isPlaceholderData } = useQuery<Paged<CustomerRow> & { offsets?: Record<string, number> }>({
+    queryKey: [`/api/crm/customers?${params}`],
+    meta: { filterKey },
+    // Keep the index mounted during a jump, but never carry rows over to different filters.
+    placeholderData: (previous, previousQuery) => previousQuery?.meta?.filterKey === filterKey ? previous : undefined,
+  });
+  // Respect the indexed server order so the row numbers match offsets, including ties across pages.
+  const items = data?.offsets ? data.items : [...(data?.items ?? [])].sort((a, b) => compareNames(a.displayName, b.displayName));
 
   return (
     <>
@@ -70,7 +78,14 @@ export function CustomersPage() {
           <FilterSwitch label="Status" value={active} onChange={(v) => { setActive(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }]} />
         </div>
       </div>
-      <Card>
+      <AlphabetIndex
+        names={items.map(c => c.displayName)}
+        offsets={data?.offsets}
+        total={data?.offsets ? data.total : items.length}
+        start={data?.offsets ? (data.page - 1) * data.pageSize : 0}
+        onJump={data?.offsets ? (index) => setPage(Math.floor(index / data.pageSize) + 1) : undefined}
+      >
+      <Card aria-busy={isPlaceholderData || isLoading}>
         <CardContent className="p-0">
           <Table>
             <TableHeader className="max-sm:hidden">
@@ -83,8 +98,8 @@ export function CustomersPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((c) => (
-                <TableRow key={c.id} className="cursor-pointer" onClick={() => navigate(`/customers/${c.id}`)} data-testid={`row-customer-${c.id}`}>
+              {items.map((c, i) => (
+                <TableRow key={c.id} data-alpha-index={i} className="cursor-pointer" onClick={() => navigate(`/customers/${c.id}`)} data-testid={`row-customer-${c.id}`}>
                   <TableCell>
                     <Link href={`/customers/${c.id}`} className="font-medium hover:underline touch:inline-flex touch:items-center" onClick={(e) => e.stopPropagation()}>{c.displayName}</Link>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -111,6 +126,7 @@ export function CustomersPage() {
           {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
         </CardContent>
       </Card>
+      </AlphabetIndex>
       <CustomerDialog open={adding} onOpenChange={setAdding} onSaved={(id) => navigate(`/customers/${id}`)} />
     </div>
     </>

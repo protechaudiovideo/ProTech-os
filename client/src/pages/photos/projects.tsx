@@ -1,12 +1,13 @@
 // Photos organised by project, like CompanyCam (PHO-100..106): the Photos home lists every project with photos
 // (a job; a customer's photos that are on no job; unassigned) with its cover, name, address, photo count and when the
-// last photo was taken, newest activity first, searchable, a page at a time. A project opens on its own page: its
+// last photo was taken, searchable and alphabetical by default. A project opens on its own page: its
 // photos grouped by day, with its tags as albums, and the camera for that job.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type * as React from 'react';
 import { Link } from 'wouter';
 import { ArrowUpDown, Check, ChevronLeft, ChevronRight, Download, ExternalLink, Folder, ImageOff, MapPin, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -15,8 +16,8 @@ import { PendingUploads, PhotoTimeline, TakePhotosButtons } from './components';
 import { errText, projectParams, shortWhen, useFacets, usePhotoAccess, usePhotoProject, usePhotoProjects, type PhotoProject } from './data';
 
 const SORTS = [
+  { value: 'name', label: 'Name (A–Z)' },
   { value: 'recent', label: 'Recent activity' },
-  { value: 'name', label: 'Name' },
   { value: 'count', label: 'Most photos' },
 ] as const;
 const SCOPES = [
@@ -25,29 +26,53 @@ const SCOPES = [
   { value: 'nojob', label: 'Not on a job' },
 ] as const;
 
-const KEY = 'photos.projects.sort';
-const readSort = () => { try { return (localStorage.getItem(KEY) as (typeof SORTS)[number]['value'] | null) ?? 'recent'; } catch { return 'recent'; } };
+type ProjectSort = (typeof SORTS)[number]['value'];
+// The previous default wrote "recent" even if the user never opened Sort.
+const KEY = 'photos.projects.sort.v2';
+function readSort(): ProjectSort {
+  try {
+    const saved = localStorage.getItem(KEY);
+    return SORTS.find((s) => s.value === saved)?.value ?? (localStorage.getItem('photos.projects.sort') === 'count' ? 'count' : 'name');
+  } catch { return 'name'; }
+}
 
 export function ProjectsHome({ header }: { header?: (description: string) => React.ReactNode }) {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
-  const [sort, setSort] = useState<(typeof SORTS)[number]['value']>(readSort);
+  const [sort, setSort] = useState<ProjectSort>(readSort);
   const [scope, setScope] = useState<(typeof SCOPES)[number]['value']>('all');
   useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 250); return () => clearTimeout(t); }, [text]);
-  useEffect(() => { try { localStorage.setItem(KEY, sort); } catch { /* private mode */ } }, [sort]);
+  const chooseSort = (value: string) => {
+    setSort(value as ProjectSort);
+    try { localStorage.setItem(KEY, value); } catch { /* private mode */ }
+  };
   const list = usePhotoProjects({ q, sort, scope });
-  const projects = useMemo(() => list.data?.pages.flatMap((p) => p.projects) ?? [], [list.data]);
+  const { hasNextPage, isFetching, error, fetchNextPage } = list;
+  const byName = sort === 'name';
+  const loadingDirectory = byName && hasNextPage && !error;
+  // The server sorts by lower(name). Wait for every page before collating names with accents
+  // and numbers, so a jump never targets an incomplete or subsequently reordered list.
+  const projects = useMemo(() => {
+    if (loadingDirectory) return [];
+    const rows = list.data?.pages.flatMap((p) => p.projects) ?? [];
+    return byName ? rows.sort((a, b) => compareNames(a.name, b.name)) : rows;
+  }, [list.data, byName, loadingDirectory]);
   const first = list.data?.pages[0];
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (!hasNextPage || isFetching || error) return;
+    if (byName) {
+      void fetchNextPage({ cancelRefetch: false });
+      return;
+    }
     const el = sentinel.current;
-    if (!el || !list.hasNextPage || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !list.isFetchingNextPage) void list.fetchNextPage(); }, { rootMargin: '600px 0px' });
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) void fetchNextPage({ cancelRefetch: false }); }, { rootMargin: '600px 0px' });
     io.observe(el);
     return () => io.disconnect();
-  }, [list.hasNextPage, list.isFetchingNextPage, projects.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hasNextPage, isFetching, error, byName, fetchNextPage, list.data]);
 
-  const description = first ? `${first.totals.photos.toLocaleString()} photos in ${first.total.toLocaleString()} project${first.total === 1 ? '' : 's'}` : 'Projects with photos, most recent first.';
+  const description = first ? `${first.totals.photos.toLocaleString()} photos in ${first.total.toLocaleString()} project${first.total === 1 ? '' : 's'}` : 'Projects with photos.';
   return (
     <div data-testid="photo-projects">
       {header?.(description)}
@@ -69,7 +94,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={sort} onValueChange={(v) => setSort(v as typeof sort)}>
+            <DropdownMenuRadioGroup value={sort} onValueChange={chooseSort}>
               {SORTS.map((s) => <DropdownMenuRadioItem key={s.value} value={s.value} data-testid={`sort-${s.value}`}>{s.label}</DropdownMenuRadioItem>)}
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
@@ -87,9 +112,9 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
         ))}
       </div>
 
-      {list.isLoading && <ProjectsSkeleton />}
+      {(list.isLoading || loadingDirectory) && <ProjectsSkeleton />}
       {list.error && <p className="rounded-xl bg-surface px-4 py-8 text-center text-small text-ink-muted shadow-card">{errText(list.error)}</p>}
-      {!list.isLoading && !list.error && projects.length === 0 && (
+      {!list.isLoading && !loadingDirectory && !list.error && projects.length === 0 && (
         <div className="rounded-xl bg-surface px-6 py-10 text-center shadow-card" data-testid="text-no-projects">
           <div className="mx-auto mb-2 flex size-11 items-center justify-center rounded-full bg-brand-soft text-brand-ink"><Folder className="size-5" /></div>
           <p className="text-heading text-ink">{q || scope !== 'all' ? 'No projects match' : 'No photos yet'}</p>
@@ -97,18 +122,18 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
         </div>
       )}
       {projects.length > 0 && (
-        <>
+        <AlphabetIndex names={byName && !hasNextPage ? projects.map((p) => p.name) : []}>
           {/* Phones: rows with the cover, name, address and count. Wider: an album grid. */}
           <ul className="overflow-hidden rounded-xl bg-surface shadow-card sm:hidden" data-testid="list-photo-projects">
-            {projects.map((p) => <ProjectRow key={p.key} p={p} />)}
+            {projects.map((p, i) => <ProjectRow key={p.key} p={p} index={i} />)}
           </ul>
           <ul className="hidden grid-cols-3 gap-x-4 gap-y-5 sm:grid md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6" data-testid="grid-photo-projects">
-            {projects.map((p) => <ProjectCard key={p.key} p={p} />)}
+            {projects.map((p, i) => <ProjectCard key={p.key} p={p} index={i} />)}
           </ul>
-        </>
+        </AlphabetIndex>
       )}
       <div ref={sentinel} aria-hidden className="h-px" />
-      {list.hasNextPage && (
+      {hasNextPage && !loadingDirectory && (
         <div className="mt-3 text-center"><Button variant="ghost" size="sm" className="text-brand" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage} data-testid="button-more-projects">{list.isFetchingNextPage ? 'Loading…' : 'More projects'}</Button></div>
       )}
     </div>
@@ -124,10 +149,10 @@ function Cover({ p, className }: { p: PhotoProject; className?: string }) {
     : <span className={cn('flex items-center justify-center bg-surface-sunk text-ink-muted', className)}><ImageOff className="size-5" /></span>;
 }
 
-function ProjectRow({ p }: { p: PhotoProject }) {
+function ProjectRow({ p, index }: { p: PhotoProject; index: number }) {
   const sub = p.kind === 'job' ? p.address ?? p.customerName : p.kind === 'customer' ? (p.address ? `${p.address} · no job` : 'Customer photos, no job') : 'Not on a job or customer';
   return (
-    <li className="border-b border-line last:border-b-0">
+    <li data-alpha-index={index} className="border-b border-line last:border-b-0">
       <Link href={projectHref(p)} className="flex items-center gap-3 px-3 py-2.5 active:bg-surface-sunk" data-testid={`project-${p.key}`}>
         <Cover p={p} className="size-14 shrink-0 rounded-lg" />
         <span className="min-w-0 flex-1">
@@ -141,9 +166,9 @@ function ProjectRow({ p }: { p: PhotoProject }) {
   );
 }
 
-function ProjectCard({ p }: { p: PhotoProject }) {
+function ProjectCard({ p, index }: { p: PhotoProject; index: number }) {
   return (
-    <li>
+    <li data-alpha-index={index}>
       <Link href={projectHref(p)} className="group block" data-testid={`project-card-${p.key}`}>
         <Cover p={p} className="aspect-square w-full rounded-xl transition-opacity group-hover:opacity-90" />
         <span className="mt-1.5 line-clamp-2 block text-[14px] font-semibold leading-[18px] text-ink">{p.name}</span>

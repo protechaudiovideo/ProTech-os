@@ -13,7 +13,7 @@ import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useAppBarClaim, useAppBarContext } from '@/shell/app-bar';
-import { BarItemBody, BarStrip, FIXED_TAB_WIDTH, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
+import { BarItemBody, BarStrip, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -310,7 +310,7 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   check.current = () => {
     const els = [...(row.current?.querySelectorAll<HTMLElement>('[data-bar-label]') ?? [])];
     const shownPlaces = places + (places < tabs.length || more.length > 0 ? 1 : 0);
-    // A label cut short, or the row wider than the room the bar has (the pill fits its row, up to the screen).
+    // A label cut short, or the row wider than the space inside the pill.
     const rowEl = row.current?.closest<HTMLElement>('[data-bar-row]');
     const over = !!rowEl && rowEl.scrollWidth > rowEl.clientWidth + 1;
     if (shownPlaces > 2 && (over || els.some(labelCut))) setCap({ key, max: shownPlaces - 1 });
@@ -350,13 +350,10 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   const menuActive = !current && [...overflow, ...more].some((t) => isTabActive(t, location));
   const value = current ? current.href : menuActive ? '(more)' : null;
   return (
-    // Drawn into the bar's one pill (PhoneNav.tsx BottomTabBar), which fits its width to these places.
-    <div ref={row} className="flex h-12 min-w-0 items-center" data-app-bar={label}
-      style={fixed ? { width: count * FIXED_TAB_WIDTH } : undefined}>
+    <div ref={row} className="flex h-12 w-full min-w-0 items-center" data-app-bar={label}>
         <BarStrip value={value} label={label}
           index={menuActive ? places : inPill.findIndex((t) => t === current)}
-          count={count}
-          className={fixed ? 'w-full [&_[role=tab]]:min-w-0 [&_a[role=tab]]:px-px' : undefined}>
+          count={count}>
           {inPill.map((t) => {
             const on = t === current;
             return (

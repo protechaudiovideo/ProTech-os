@@ -222,7 +222,7 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('filter-job-none')).toBeVisible({ timeout: 30_000 });
 
-  // The Photos home is organised by project, newest activity first: the job, and the customer's photos on no job.
+  // The Photos home is organised by project, A–Z by default: the job, and the customer's photos on no job.
   await page.goto('/photos');
   await expect(page.getByTestId('text-page-title')).toHaveText('Photos');
   const phone = (info.project.use as { isMobile?: boolean }).isMobile;

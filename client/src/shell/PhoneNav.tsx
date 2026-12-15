@@ -6,9 +6,9 @@
 //  - Inside an app, the app's own section tabs take the pill's place (the shared ModuleTabs draws them into the
 //    bar's slot, shell/app-bar.tsx) in the same pill (no grid button in front any more, D-51: Ben
 //    "remove the app button on each app and make the bottom bar have room for an extra button"), and the app's
-//    rarely used pages behind a trailing More (always "More" with the ellipsis). The pill fits its places and its
-//    width travels when they change, the places fading out and in (useBarMorph; none with reduced motion). From inside an app the other apps are the side panel's: the left-edge swipe or the header's
-//    menu button (AppsPanel.tsx).
+//    rarely used pages behind a trailing More (always "More" with the ellipsis). The pill keeps the same gutters
+//    as apps change. Their tabs fade out and in unless motion is reduced. Other apps are in the side panel,
+//    opened by a left-edge swipe or the header menu button (AppsPanel.tsx).
 //  - Anything that covers the screen (a dialog, a sheet, the photo viewer, the side panel: marked data-covers-bar)
 //    hides the bar, an app's accessory and the + button until it closes (index.css).
 //
@@ -23,7 +23,7 @@
 // brand-ink on its brand-soft highlight), and the glass is tinted 72% in the surface colour, so labels keep 4.5:1
 // over whatever scrolls behind. The strip around the pill lets taps through to the page. Without WebGL2 the pill is
 // a frosted CSS panel and the highlight simply moves.
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ComponentType, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -52,8 +52,8 @@ export function currentTab(tabs: ReadonlyArray<PhoneTab>, location: string): Pho
 }
 
 /** The bar's clear glass: one pill, 56px tall (3px padding, 1px border, 48px items) wherever it is drawn. */
-export function BarGlass({ children, className, testId, style, glassRef }: {
-  children: ReactNode; className?: string; testId?: string; style?: CSSProperties; glassRef?: Ref<HTMLDivElement>;
+export function BarGlass({ children, className, testId, glassRef }: {
+  children: ReactNode; className?: string; testId?: string; glassRef?: Ref<HTMLDivElement>;
 }) {
   const pill = useGlassHost<HTMLDivElement>(true, glassRef);
   // Route and filter changes can replace everything under the fixed glass without a scroll
@@ -80,7 +80,7 @@ export function BarGlass({ children, className, testId, style, glassRef }: {
       data-tab-bar-pill=""
       data-testid={testId}
       className={cn('pointer-events-auto relative box-border h-14 shrink-0 rounded-full border border-line bg-surface/75 p-[3px] shadow-sheet backdrop-blur-lg backdrop-saturate-150', className)}
-      style={pill.on ? { ...SURFACE_STYLE, ...style } : style}
+      style={pill.on ? SURFACE_STYLE : undefined}
     >
       {pill.on && <GlassLayer material="clear" tint={TAB_BAR_TINT} blur={6} swell={false} pull={false} optics={TAB_BAR_OPTICS} disabled={pill.covered} />}
       {children}
@@ -90,8 +90,7 @@ export function BarGlass({ children, className, testId, style, glassRef }: {
 
 /**
  * The row of tabs inside the pill, with the lens that marks the current one. Options carry role="tab". Every place
- * in a bar is the same width (index.css [data-bar-strip]: equal columns as wide as the widest label), so the gaps
- * between labels, and from the pill's edge to the first and last, are even.
+ * in a bar gets an equal share of the space inside the pill, including More.
  */
 export function BarStrip({ value, index, count, label, children, className }: { index: number; count: number; value: string | null; label?: string; children: ReactNode; className?: string }) {
   const strip = useGlassHost<HTMLDivElement>(true);
@@ -103,7 +102,7 @@ export function BarStrip({ value, index, count, label, children, className }: { 
       aria-orientation="horizontal"
       data-glass-host={strip.on ? '' : undefined}
       data-bar-strip=""
-      className={cn('relative isolate h-12 min-w-0 rounded-full', className)}
+      className={cn('relative isolate h-12 w-full min-w-0 rounded-full', className)}
     >
       {strip.on
         ? <GlassLens value={value} orientation="horizontal" disabled={strip.covered} />
@@ -115,14 +114,14 @@ export function BarStrip({ value, index, count, label, children, className }: { 
 
 /**
  * One tab's look: the flat highlight the lens settles into, a 20px icon over an 11px label (an 11px label alone
- * when the app's sections have no icons). Every item is exactly 48px tall and at least 64px wide with 6px either side
- * of its label, in the OS bar and in every app's; the bar's columns make the items of one bar the same width.
+ * when the app's sections have no icons). Allow 64px per place and 6px on each side of a label when deciding
+ * how many sections to show. Fixed tabs can use that breathing room on narrow screens.
  */
 export const BAR_ITEM_MIN = 64;
 export const BAR_ITEM_PAD = 12;
 export const barItemClass = (on: boolean) =>
   cn(
-    'relative box-border flex h-12 min-w-16 flex-col items-center justify-center gap-0.5 rounded-full px-1.5 outline-offset-[-4px] select-none',
+    'relative box-border flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-px outline-offset-[-4px] select-none md:min-w-16 md:px-1.5',
     on ? 'text-brand-ink [[data-glass-traveling]_&]:text-ink' : 'text-ink',
   );
 
@@ -194,7 +193,6 @@ export function labelCut(el: HTMLElement) {
   probe.setAttribute('aria-hidden', 'true');
   probe.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;white-space:nowrap;width:auto;max-width:none;overflow:visible;padding:0;margin:0;border:0';
   el.appendChild(probe);
-  // Both in screen pixels, so the bar's morph (a scale) does not matter.
   const whole = probe.getBoundingClientRect().width;
   const box = el.getBoundingClientRect().width;
   probe.remove();
@@ -204,7 +202,7 @@ export function labelCut(el: HTMLElement) {
 /**
  * How many of an app's places fit the phone bar without cutting a label short (D-50, D-51): at most six, the More
  * item included when there is one; down to two (one section and More) when even three would cut a label. The places
- * are equal columns as wide as the widest visible section label, including More.
+ * share the inner width equally, so each must fit the widest visible label, including More.
  */
 export function barPlaces(labels: string[], moreLabel: string, hasMore: boolean, withIcon: boolean, max = 6) {
   // The pill's inner width: the bar's column (16px sides, at most 448px), less the pill's edge (3px padding, 1px border).
@@ -217,9 +215,6 @@ export function barPlaces(labels: string[], moreLabel: string, hasMore: boolean,
   }
   return Math.min(1, labels.length);
 }
-
-// The OS and fixed app tabs share a preferred width. The row can shrink on narrow phones.
-export const FIXED_TAB_WIDTH = 84;
 
 /** The OS tabs (inside the bar's one pill). */
 function OsStrip({ tabs, current, counts = {} }: Omit<TabBarViewProps, 'fixed' | 'className'>) {
@@ -273,7 +268,7 @@ function BarFrame({ children, fixed = true, className }: { children: ReactNode; 
 export function TabBarView({ fixed = true, className, tabs, current, counts }: TabBarViewProps) {
   return (
     <BarFrame fixed={fixed} className={className}>
-      <BarGlass>
+      <BarGlass className="max-md:w-full">
         <OsStrip tabs={tabs} current={current} counts={counts} />
       </BarGlass>
     </BarFrame>
@@ -298,39 +293,17 @@ function stillCopy(el: HTMLElement, prune?: (copy: HTMLElement) => void) {
 }
 
 /**
- * The pill's width follows what it holds (Ben, Dec 14: "a really nice expand and contract animation to
- * increase/decrease the width of the nav bar depending on how much space it needs"). The places sit in a row of
- * their own width (never squeezed: labels keep their size), centred in the pill; the pill's width is that row's
- * measured width and moves to a new one with a spring-like ease (index.css .shell-pill), clipping the row at its
- * edges meanwhile, so nothing is scaled or squashed.
- *
  * The bar changes only when it changes hands (store.handovers: the OS tabs and an app, or two apps), never between
  * one app's sections (Ben, Dec 14: "it should change when switching between apps"). While the store holds the bar
  * for an app whose tabs are gone for a moment (its next page or section is loading), a still copy of its places
  * stays in the pill at the same width; it goes as soon as the app draws its tabs again (nothing moves), or turns into
  * the fading copy of the morph when the bar does change hands. Then the old places fade out and the new ones fade in,
- * one after the other. Reduced motion: no width animation and no fades.
+ * one after the other. Reduced motion skips the fades.
  */
 function useBarMorph(store: AppBarStore) {
   const pill = useRef<HTMLDivElement | null>(null);
   const row = useRef<HTMLDivElement | null>(null);
   const slot = useRef<HTMLDivElement | null>(null);
-  const [width, setWidth] = useState<number | null>(null);
-  const measure = useRef(() => {});
-  // The width: the row's own, measured as laid out (its places at their natural size), plus the pill's edge. Kept as
-  // it is while the bar is held.
-  useLayoutEffect(() => {
-    const el = row.current;
-    if (!el) return;
-    // To the hundredth (not a whole pixel up): the pill's 4px edge then reads the same at the sides as at the top
-    // and bottom.
-    measure.current = () => { if (!store.holding()) setWidth(Math.ceil(el.getBoundingClientRect().width * 100) / 100 + 8); };
-    measure.current();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => measure.current());
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [store]);
   useEffect(() => {
     let seen = store.handovers;
     let pending = false;
@@ -369,7 +342,6 @@ function useBarMorph(store: AppBarStore) {
           else still.remove();
           still = null;
         }
-        measure.current();
         if (!changed || reducedMotion() || !pill.current || !row.current) {
           if (ghost && ghost.isConnected) ghost.remove();
           return;
@@ -390,13 +362,12 @@ function useBarMorph(store: AppBarStore) {
     });
     return () => { unsubscribe(); timers.forEach(clearTimeout); still?.remove(); };
   }, [store]);
-  return { pill, row, slot, width };
+  return { pill, row, slot };
 }
 
 /**
  * The shell's bar: phones only (md:hidden). The OS tabs, with the open inbox count on the tab that leads to it,
- * unless an app holds the bar; then the slot shows that app's tabs (drawn by its ModuleTabs). One pill for both, so
- * its width can travel between them.
+ * unless an app holds the bar; then the slot shows that app's tabs (drawn by its ModuleTabs). Both use the same pill.
  */
 export function BottomTabBar({ tabs, location, inboxUser, store, slotRef }: {
   tabs: ReadonlyArray<PhoneTab>; location: string; inboxUser: boolean; store: AppBarStore; slotRef: (el: HTMLDivElement | null) => void;
@@ -412,17 +383,9 @@ export function BottomTabBar({ tabs, location, inboxUser, store, slotRef }: {
   const morph = useBarMorph(store);
   return (
     <BarFrame>
-      <BarGlass
-        glassRef={morph.pill}
-        className="shell-pill"
-        style={{ width: morph.width ?? undefined }}
-      >
+      <BarGlass glassRef={morph.pill} className="shell-pill">
         <div ref={morph.row} data-bar-row="" className="shell-pill-row">
-          {!taken && (
-            <div className="min-w-0 [&_a[role=tab]]:min-w-0 [&_a[role=tab]]:px-px" style={{ width: tabs.length * FIXED_TAB_WIDTH }}>
-              <OsStrip tabs={tabs} current={currentTab(tabs, location)} counts={counts} />
-            </div>
-          )}
+          {!taken && <OsStrip tabs={tabs} current={currentTab(tabs, location)} counts={counts} />}
           <div ref={(el) => { morph.slot.current = el; slotRef(el); }} data-app-bar-slot="" className="contents" />
         </div>
       </BarGlass>
