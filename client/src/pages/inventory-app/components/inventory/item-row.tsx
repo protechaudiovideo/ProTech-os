@@ -65,6 +65,8 @@ const statusOrder: ConsumableStatus[] = ["ordered", "filled", "good", "mid", "lo
 // Keep a full tap target around the smaller quantity and wire-length chips.
 const valueButtonClass = "inline-flex items-center justify-center rounded-md max-md:h-10 max-md:min-w-10 enabled:cursor-pointer";
 const valueChipClass = "inline-flex items-center justify-center h-7 px-2 rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground whitespace-nowrap max-md:h-[26px] max-md:px-1 max-md:text-[13px]";
+// Shift the glyphs 6px towards the row edge without moving their 40px tap areas.
+const stepButtonClass = "h-7 w-7 min-h-0 p-0 max-md:size-10 max-md:pl-3";
 
 interface ItemRowProps {
   item: Item & Partial<ReservationFields> & StockCommitment;
@@ -424,7 +426,7 @@ export const ItemRow = memo(function ItemRow({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 w-7 min-h-0 p-0 max-md:size-10"
+                  className={stepButtonClass}
                   disabled={isUpdating}
                   onClick={(e) => { e.stopPropagation(); handleQuantityChange(-1); }}
                   aria-label={`Decrease quantity for ${item.name}`}
@@ -454,7 +456,7 @@ export const ItemRow = memo(function ItemRow({
                   onClick={(e) => { e.stopPropagation(); canEdit && setEditingQty(true); }}
                   disabled={!canEdit}
                   aria-label={`Quantity for ${item.name}: ${pendingQty ?? item.quantity}`}
-                  className={valueButtonClass}
+                  className={cn(valueButtonClass, canEdit && "max-md:justify-end")}
                   data-testid={`text-qty-${item.id}`}
                 >
                   <span className={cn(valueChipClass, "min-w-9 max-md:min-w-7")}>
@@ -467,7 +469,7 @@ export const ItemRow = memo(function ItemRow({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 w-7 min-h-0 p-0 max-md:size-10"
+                  className={stepButtonClass}
                   disabled={isUpdating}
                   onClick={(e) => { e.stopPropagation(); handleQuantityChange(1); }}
                   aria-label={`Increase quantity for ${item.name}`}
@@ -523,7 +525,7 @@ export const ItemRow = memo(function ItemRow({
               variant="secondary"
               onClick={(e) => { e.stopPropagation(); canEdit && handleStatusCycle(); }}
               className={cn(
-                "capitalize flex-shrink-0 cursor-default border-0",
+                "capitalize flex-shrink-0 cursor-default border-0 max-md:mr-2",
                 statusColors[item.consumableStatus as ConsumableStatus],
                 canEdit && "cursor-pointer"
               )}

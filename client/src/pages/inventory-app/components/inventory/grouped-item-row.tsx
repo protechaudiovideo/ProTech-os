@@ -66,26 +66,18 @@ interface GroupedItemRowProps {
   onGroupDragOver?: () => void;
   onGroupDrop?: () => void;
   // Expansion control
-  defaultExpanded?: boolean;
-  filterKey?: string;
+  expanded: boolean;
+  onToggle: () => void;
   highlightItemId?: string;
   hideDragHandle?: boolean;
 }
 
-export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId, folderId, items = [], onEdit, onDuplicate, onMove, onItemClick, selectable, selectedIds, onSelectChange, isDropTarget, onDragOver, onDragLeave, onDrop, onItemDragStart, onItemDragEnd, onParentTouchDragOver, onParentTouchDrop, draggable, isDragTarget, isGroupBeingDragged, onGroupDragStart, onGroupDragEnd, onGroupDragOver, onGroupDrop, defaultExpanded, filterKey, highlightItemId, hideDragHandle }: GroupedItemRowProps) {
-  const [expandedNormally, setExpanded] = useState(defaultExpanded ?? false);
-  // Show hits immediately, without changing the unfiltered group’s disclosure state.
-  const [collapsedFilter, setCollapsedFilter] = useState<string>();
-  useEffect(() => setCollapsedFilter(undefined), [filterKey]);
-  const expanded = filterKey ? collapsedFilter !== filterKey : expandedNormally;
-  
-  // Auto-expand when a highlighted item is in this group
-  useEffect(() => {
-    if (highlightItemId && items.some(item => item.id === highlightItemId)) {
-      setExpanded(true);
-    }
-  }, [highlightItemId, items]);
-  
+export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId, folderId, items = [], onEdit, onDuplicate, onMove, onItemClick, selectable, selectedIds, onSelectChange, isDropTarget, onDragOver, onDragLeave, onDrop, onItemDragStart, onItemDragEnd, onParentTouchDragOver, onParentTouchDrop, draggable, isDragTarget, isGroupBeingDragged, onGroupDragStart, onGroupDragEnd, onGroupDragOver, onGroupDrop, expanded, onToggle, highlightItemId, hideDragHandle }: GroupedItemRowProps) {
+  // Keep rows alive after the first expansion. A pending quantity save
+  // belongs to its row and must survive an immediate Collapse all.
+  const [opened, setOpened] = useState(expanded);
+  useEffect(() => { if (expanded) setOpened(true); }, [expanded]);
+
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState(groupName);
@@ -307,7 +299,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
         </div>
         <button
           aria-expanded={expanded}
-          onClick={() => filterKey ? setCollapsedFilter(expanded ? filterKey : undefined) : setExpanded(!expanded)}
+          onClick={onToggle}
           className="flex min-h-10 items-center gap-2 max-md:gap-1 flex-1 text-left min-w-0"
           data-testid={`button-group-${groupName.replace(/\s+/g, '-').toLowerCase()}`}
         >
@@ -317,7 +309,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
             <ChevronRight className="w-4 h-4 flex-shrink-0 text-muted-foreground" />
           )}
 
-          <span className="min-w-0 flex-1 font-semibold text-sm break-words">
+          <span className="min-w-0 flex-1 font-semibold text-sm text-brand-ink break-words">
             {groupName}
           </span>
           <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{itemCount}</span>
@@ -364,8 +356,8 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
         </div>
       </div>
 
-      {expanded && (
-        <div className="ml-6 border-l border-border/60 pl-1 max-md:ml-3 max-md:pl-0">
+      {(expanded || opened) && (
+        <div hidden={!expanded} className="ml-6 border-l border-border/60 pl-1 max-md:ml-3 max-md:pl-0">
           {safeItems.map((item) => (
             <div
               key={item.id}

@@ -1,3 +1,4 @@
+import { ToggleAllGroups, useGroupDisclosure } from "@/pages/inventory-app/components/inventory/group-disclosure";
 import { createPortal } from "react-dom";
 import { FolderSearchSlot } from "../components/layout/main-layout";
 import { useContext, useState, useEffect, useRef, useCallback } from "react";
@@ -907,7 +908,17 @@ export default function LocationPage() {
   useSwipeBack({ enabled: !!folderId, onBack: () => navigate(backPath) });
 
   // Start the five-second highlight only once the row can actually render.
-  const targetLoaded = !!highlightItemId && items?.some(item => item.id === highlightItemId);
+  const target = highlightItemId ? items?.find(item => item.id === highlightItemId) : undefined;
+  const targetLoaded = !!target;
+  const groups = useGroupDisclosure(false, filterKey);
+  const { setOpen } = groups;
+  const targetGroup = isProjectsLocation && target
+    ? (target.projectStatus === "van" || target.projectStatus === "on_site" ? "Unstaged" : "Staged")
+    : target?.groupName;
+  useEffect(() => {
+    if (targetGroup) setOpen([targetGroup], true);
+  }, [highlightItemId, targetGroup, setOpen]);
+
   useEffect(() => {
     if (!targetLoaded) return;
     const timer = window.setTimeout(() => {
@@ -1838,13 +1849,16 @@ export default function LocationPage() {
 
             return (
               <div className="space-y-1.5">
-                <p className="px-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {selectMode 
-                    ? `Tap items to select (${selectedIds.size} selected)` 
-                    : filtering
-                      ? `${displayItems.length} of ${items?.length || 0} items`
-                      : `${items?.length || 0} ${items?.length === 1 ? "item" : "items"}${groupCount > 0 ? `, ${groupCount} ${groupCount === 1 ? "group" : "groups"}` : ""}`}
-                </p>
+                <div className="flex items-center justify-between gap-2 pl-3">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    {selectMode
+                      ? `Tap items to select (${selectedIds.size} selected)`
+                      : filtering
+                        ? `${displayItems.length} of ${items?.length || 0} items`
+                        : `${items?.length || 0} ${items?.length === 1 ? "item" : "items"}${groupCount > 0 ? `, ${groupCount} ${groupCount === 1 ? "group" : "groups"}` : ""}`}
+                  </p>
+                  <ToggleAllGroups keys={Array.from(groupedItems.keys())} groups={groups} />
+                </div>
                 <div 
                   className="rounded-xl bg-card divide-y divide-border/60 min-h-[44px]"
                   onDragOver={(e) => {
@@ -1975,8 +1989,8 @@ export default function LocationPage() {
                                 onGroupDragEnd={handleGroupReorderDragEnd}
                                 onGroupDragOver={() => groupData.groupId && handleGroupReorderDragOver(groupData.groupId, groupName)}
                                 onGroupDrop={() => groupData.groupId && handleGroupReorderDrop(groupData.groupId)}
-                                filterKey={filterKey}
-                                defaultExpanded={!!(highlightItemId && groupData.items.some(item => item.id === highlightItemId))}
+                                expanded={groups.isOpen(groupName)}
+                                onToggle={() => setOpen([groupName], !groups.isOpen(groupName))}
                                 highlightItemId={highlightItemId || undefined}
                                 hideDragHandle={filtering || sortAlphabetically}
                               />

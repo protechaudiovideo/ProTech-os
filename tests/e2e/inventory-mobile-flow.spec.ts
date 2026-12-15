@@ -81,8 +81,11 @@ test('Show in folder reveals the grouped result above search and Back works on t
     if (phone) {
       // A small rightward finger wobble at the arrow must not start an app-panel swipe.
       expect(await back.evaluate(button => {
-        const touch = (clientX: number) => new Touch({ identifier: 1, target: button, clientX, clientY: button.getBoundingClientRect().top + 20 });
-        const send = (type: string, touches: Touch[]) => button.dispatchEvent(new TouchEvent(type, { touches, bubbles: true, cancelable: true }));
+        // WebKit doesn't expose a constructible Touch. Supply the coordinates
+        // consumed by the gesture listener, then exercise the real tap below.
+        const touch = (clientX: number) => ({ identifier: 1, target: button, clientX, clientY: button.getBoundingClientRect().top + 20 });
+        const send = (type: string, touches: ReturnType<typeof touch>[]) =>
+          button.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches }));
         send('touchstart', [touch(20)]);
         const accepted = send('touchmove', [touch(22)]);
         send('touchcancel', []);
@@ -112,6 +115,8 @@ test('the search dock follows the keyboard only while typing', async ({ page }) 
   });
   await expect.poll(() => gap(page)).toBe(22);
   await field.tap();
+  await expect(field).toHaveCSS('outline-style', 'none');
+  await expect(field).toHaveCSS('box-shadow', 'none');
   await expect(page).toHaveURL(/\/inventory\/?$/);
   await expect.poll(() => gap(page)).toBe(312);
   await field.blur();
@@ -122,7 +127,56 @@ test('the search dock follows the keyboard only while typing', async ({ page }) 
   await expect(folderField).toBeVisible();
   await expect.poll(() => gap(page)).toBe(22);
   await folderField.focus();
+  await expect(folderField).toHaveCSS('outline-style', 'none');
+  await expect(folderField).toHaveCSS('box-shadow', 'none');
   await expect.poll(() => gap(page)).toBe(312);
   await folderField.blur();
   await expect.poll(() => gap(page)).toBe(22);
+});
+
+test('Inventory search stays at the screen edge through short and scrolling pages', async ({ page }) => {
+  test.skip(page.viewportSize()!.width >= 768, 'Mobile dock');
+  await page.goto('/inventory');
+  const id = (key: string) => page.getByTestId(key);
+  const search = id('input-mobile-search');
+  const folder = id('input-folder-search');
+  await expect(search).toBeVisible();
+  // Measure the visible search surface, including on pages without an edit button.
+  const fieldGap = (field: typeof search) => field.evaluate(el =>
+    innerHeight - el.closest('.glass')!.getBoundingClientRect().bottom);
+  await expect.poll(() => fieldGap(search)).toBe(8);
+  const resting = (await search.boundingBox())!.y;
+  for (const tab of ['nav-inventory', 'nav-low stock', 'nav-search']) {
+    await id(tab).tap();
+    await expect(id(tab)).toHaveAttribute('aria-current', 'page');
+    await expect.poll(() => fieldGap(search)).toBe(8);
+    const bounds = (await search.boundingBox())!;
+    expect(bounds.y).toBe(resting);
+    expect(bounds.x + bounds.width / 2).toBeCloseTo(page.viewportSize()!.width / 2, 0);
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--tab-bar-gap', '22px');
+    // Stress a page that has its own compositing layer and a local accessory offset.
+    const main = document.querySelector<HTMLElement>('[data-shell-main]')!;
+    main.style.transform = 'translateZ(0)';
+    main.style.setProperty('--shell-accessory-bottom', '90px');
+  });
+  await id('button-item-menu-i24').tap();
+  await page.getByRole('menuitem', { name: 'Show in folder' }).tap();
+  await expect(id('row-item-i24')).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => fieldGap(folder)).toBe(22);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect.poll(() => fieldGap(folder)).toBe(22);
+  for (const height of [710, 820]) {
+    await page.setViewportSize({ width: page.viewportSize()!.width, height });
+    await expect.poll(() => fieldGap(folder)).toBe(22);
+  }
+  await id('button-back').tap();
+  await expect.poll(() => fieldGap(search)).toBe(22);
+  await id('button-back').tap();
+  await expect(id('card-location-wh')).toBeVisible();
+  await expect.poll(() => fieldGap(search)).toBe(22);
+  await id('nav-search').tap();
+  await expect(id('button-item-menu-i24')).toBeVisible();
+  await expect.poll(() => fieldGap(search)).toBe(22);
 });

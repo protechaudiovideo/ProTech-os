@@ -1,4 +1,5 @@
-import { createContext, type CSSProperties, ReactNode, useState, useEffect, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import { createContext, ReactNode, useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useSwipeBack } from "@/pages/inventory-app/hooks/use-swipe-back";
 import { Link, useLocation, useRoute } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -74,7 +75,9 @@ export function MainLayout({ children }: MainLayoutProps) {
   const [mobileSearchQuery, setMobileSearchQuery] = useState(
     () => sessionStorage.getItem("search:query") || ""
   );
-  const [mobileKeyboardInset, setMobileKeyboardInset] = useState(0);
+  const dock = useRef<HTMLElement>(null);
+  const showDock = !desktop && !isEditModalOpen && location !== "/settings";
+  const [keyboardGap, setKeyboardGap] = useState<number>();
   
   // Keep a ref to always have the latest selectedIds (avoids stale closure issues)
   const selectedIdsRef = useRef<Set<string>>(selectedIds);
@@ -100,32 +103,43 @@ export function MainLayout({ children }: MainLayoutProps) {
 
   useLayoutEffect(() => {
     const viewport = window.visualViewport;
-    if (!viewport) return;
+    const bar = dock.current;
+    if (!viewport || !bar || selectMode) {
+      setKeyboardGap(undefined);
+      return;
+    }
 
-    const updateKeyboardInset = () => {
-      // Safari can retain the last visual viewport gap after blur or navigation.
-      // Only lift the dock for an actual editing focus inside Inventory.
-      const typing = document.activeElement?.matches(
-        '.inventory-app :is(input:not([readonly]):not([type=checkbox]):not([type=radio]), textarea, [contenteditable=true])'
-      );
+    // Only the two dock searches follow the keyboard. A quantity editor, a
+    // backgrounded tab or a stale viewport event must not lift the whole bar.
+    const reset = () => setKeyboardGap(undefined);
+    const update = () => {
+      const field = document.activeElement;
       const inset = window.innerHeight - viewport.height - viewport.offsetTop;
-      setMobileKeyboardInset(typing && viewport.scale === 1 && inset > 120 ? inset : 0);
+      if (field instanceof HTMLInputElement && bar.contains(field) && viewport.scale === 1 && inset > 120) {
+        setKeyboardGap(Math.round(inset) + 12);
+      } else {
+        reset();
+      }
     };
 
-    updateKeyboardInset();
-    document.addEventListener("focusin", updateKeyboardInset);
-    document.addEventListener("focusout", updateKeyboardInset);
-    viewport.addEventListener("resize", updateKeyboardInset);
-    viewport.addEventListener("scroll", updateKeyboardInset);
-    window.addEventListener("resize", updateKeyboardInset);
+    update();
+    bar.addEventListener("focusin", update);
+    bar.addEventListener("focusout", reset);
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+    window.addEventListener("pagehide", reset);
+    window.addEventListener("pageshow", update);
     return () => {
-      document.removeEventListener("focusin", updateKeyboardInset);
-      document.removeEventListener("focusout", updateKeyboardInset);
-      viewport.removeEventListener("resize", updateKeyboardInset);
-      viewport.removeEventListener("scroll", updateKeyboardInset);
-      window.removeEventListener("resize", updateKeyboardInset);
+      bar.removeEventListener("focusin", update);
+      bar.removeEventListener("focusout", reset);
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      window.removeEventListener("pagehide", reset);
+      window.removeEventListener("pageshow", update);
     };
-  }, [location]);
+  }, [location, showDock, selectMode]);
 
   const handleOpenMoveModal = () => {
     const currentIds = selectedIdsRef.current;
@@ -195,11 +209,7 @@ export function MainLayout({ children }: MainLayoutProps) {
   const visibleCount = phone ? 3 : sections.length;
 
   return (
-    <div
-      className="flex flex-col bg-background md:min-h-dvh"
-      // Keep the final row clear when the on-screen keyboard lifts the search field.
-      style={mobileKeyboardInset ? { "--shell-accessory-bottom": (mobileKeyboardInset + 12) + "px" } as CSSProperties : undefined}
-    >
+    <div className="flex flex-col bg-background md:min-h-dvh">
       <ModuleTabs
         className="inventory-sections mb-0 bg-background px-2 sm:px-4"
         label="Inventory sections"
@@ -217,7 +227,11 @@ export function MainLayout({ children }: MainLayoutProps) {
       />
 
       {/* On phones the document scrolls under search. Only the final row needs clearance. */}
-      <main ref={scrollArea} className="inventory-content flex flex-1 flex-col min-h-0 overflow-x-clip md:overflow-x-hidden md:pb-28 lg:pb-24">
+      <main
+        ref={scrollArea}
+        className="inventory-content flex flex-1 flex-col min-h-0 overflow-x-clip md:overflow-x-hidden md:pb-28 lg:pb-24"
+        style={keyboardGap ? { paddingBottom: keyboardGap + 64 } : undefined}
+      >
         <FolderSearchSlot.Provider value={desktop ? null : folderSlot}>
           {children}
         </FolderSearchSlot.Provider>
@@ -298,21 +312,19 @@ export function MainLayout({ children }: MainLayoutProps) {
         )}
       </div>
 
-      {/* Mobile search and actions */}
-      <AnimatePresence>
-        {!isEditModalOpen && location !== "/settings" && (
-          <motion.nav
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+      {/* Use the OS bar's body-level frame. Neither the page's scroll layer
+          nor an inherited accessory offset can reposition Inventory search. */}
+      {showDock && createPortal(
+        <div className="shell-bar inventory-dock lg:hidden" style={{ paddingBottom: keyboardGap }}>
+          <nav
+            ref={dock}
             data-floating-bar
             aria-label="Inventory actions"
-            className="lg:hidden fixed left-4 right-4 z-[60] flex items-center justify-center gap-3"
-            style={{
-              // Follow the keyboard when open and the home indicator otherwise.
-              bottom: 'var(--shell-accessory-bottom)',
-            }}
+            className={cn(
+              "pointer-events-auto h-12 w-full items-center justify-center gap-3",
+              // Keep the middle track centered when just one action is available.
+              canEdit && (canAdd || hasSelection) ? "grid grid-cols-[3rem_minmax(0,240px)_3rem]" : "flex",
+            )}
           >
             {/* Add button - left side */}
             {canAdd && (
@@ -328,7 +340,7 @@ export function MainLayout({ children }: MainLayoutProps) {
 
             {/* Center search shortcut */}
             <div 
-              className="glass rounded-full h-12 flex-1 max-w-[240px] flex items-center p-1 relative overflow-hidden"
+              className="glass col-start-2 min-w-0 rounded-full h-12 flex-1 max-w-[240px] flex items-center p-1 relative overflow-hidden"
               style={{ willChange: "transform" }}
             >
               {!selectMode && inFolder ? (
@@ -389,26 +401,27 @@ export function MainLayout({ children }: MainLayoutProps) {
               )}
             </div>
         
-        {/* Select mode - right side */}
-        {canEdit && hasSelection && (
-          <button
-            onClick={() => setSelectMode(!selectMode)}
-            className={cn(
-              "w-12 h-12 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition-all duration-200 ease-out",
-              selectMode
-                ? "bg-sky-500 text-white shadow-[0_8px_20px_-4px_rgba(14,165,233,0.5)] backdrop-blur-xl backdrop-saturate-[1.8] border border-white/20"
-                : "glass text-muted-foreground"
+            {/* Select mode - right side */}
+            {canEdit && hasSelection && (
+              <button
+                onClick={() => setSelectMode(!selectMode)}
+                className={cn(
+                  "w-12 h-12 rounded-full flex items-center justify-center cursor-pointer shrink-0 transition-all duration-200 ease-out",
+                  selectMode
+                    ? "bg-sky-500 text-white shadow-[0_8px_20px_-4px_rgba(14,165,233,0.5)] backdrop-blur-xl backdrop-saturate-[1.8] border border-white/20"
+                    : "glass text-muted-foreground"
+                )}
+                aria-label={selectMode ? "Done" : "Select and organize"}
+                aria-pressed={selectMode}
+                data-testid="button-select-mode"
+              >
+                <ListChecks className="w-5 h-5" />
+              </button>
             )}
-            aria-label={selectMode ? "Done" : "Select and organize"}
-            aria-pressed={selectMode}
-            data-testid="button-select-mode"
-          >
-            <ListChecks className="w-5 h-5" />
-          </button>
-        )}
-          </motion.nav>
-        )}
-      </AnimatePresence>
+          </nav>
+        </div>,
+        document.body
+      )}
       
       <AddItemModal open={isAddItemOpen} onOpenChange={(open) => !open && closeAddItem()} />
 

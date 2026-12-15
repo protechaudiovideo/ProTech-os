@@ -1,3 +1,4 @@
+import { ToggleAllGroups, useGroupDisclosure } from "@/pages/inventory-app/components/inventory/group-disclosure";
 import { LoadError } from '@/components/load-error';
 import { useState, useEffect, useMemo, useCallback, memo } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -118,7 +119,11 @@ const SearchItemRow = memo(function SearchItemRow({
 });
 
 // Memoized wrapper for grouped items - receives selectMode as prop, so rows do not re-render on selection changes
+const searchGroupKey = (folderId: string, name: string) => JSON.stringify([folderId, name]);
+
 const SearchGroupedRow = memo(function SearchGroupedRow({
+  expanded,
+  setOpen,
   groupName,
   items,
   folderId,
@@ -130,6 +135,8 @@ const SearchGroupedRow = memo(function SearchGroupedRow({
   onToggleSelection,
   onNavigate,
 }: {
+  expanded: boolean;
+  setOpen: (keys: string[], open: boolean) => void;
   groupName: string;
   items: ItemWithContext[];
   folderId: string;
@@ -162,7 +169,8 @@ const SearchGroupedRow = memo(function SearchGroupedRow({
         selectedIds={selectedIds}
         onSelectChange={onToggleSelection}
         hideDragHandle={true}
-        defaultExpanded={true}
+        expanded={expanded}
+        onToggle={() => setOpen([searchGroupKey(folderId, groupName)], !expanded)}
       />
     </div>
   );
@@ -304,6 +312,12 @@ export default function SearchPage() {
     
     return { groupedResults: Array.from(locationMap.values()), projectFolders, reservedCount };
   }, [results]);
+
+  const groups = useGroupDisclosure(true, debouncedQuery || category !== "all" || location !== "all"
+    ? JSON.stringify([debouncedQuery, category, location]) : undefined);
+  const groupKeys = useMemo(() => groupedResults.flatMap(result =>
+    result.folders.flatMap(folder => Array.from(folder.groupedItems.keys(), name => searchGroupKey(folder.folderId, name)))
+  ), [groupedResults]);
 
   const clearFilters = () => {
     setCategory("all");
@@ -488,11 +502,14 @@ export default function SearchPage() {
 
           {!error && !isLoading && results && results.length > 0 && (
             <div className="space-y-5">
-              <p className="text-xs text-muted-foreground">
-                {results.length} {results.length === 1 ? "result" : "results"}
-                {groupedResults.length > 0 && ` · ${groupedResults.length} ${groupedResults.length === 1 ? "location" : "locations"}`}
-                {reservedCount > 0 && ` · ${reservedCount} reserved`}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">
+                  {results.length} {results.length === 1 ? "result" : "results"}
+                  {groupedResults.length > 0 && ` · ${groupedResults.length} ${groupedResults.length === 1 ? "location" : "locations"}`}
+                  {reservedCount > 0 && ` · ${reservedCount} reserved`}
+                </p>
+                <ToggleAllGroups keys={groupKeys} groups={groups} />
+              </div>
               
               {groupedResults.map((locationGroup) => (
                 <div 
@@ -534,6 +551,8 @@ export default function SearchPage() {
                           {Array.from(folderGroup.groupedItems.entries()).map(([groupName, items]) => (
                             <SearchGroupedRow
                               key={`group-${groupName}`}
+                              expanded={groups.isOpen(searchGroupKey(folderGroup.folderId, groupName))}
+                              setOpen={groups.setOpen}
                               groupName={groupName}
                               items={items}
                               folderId={folderGroup.folderId}
