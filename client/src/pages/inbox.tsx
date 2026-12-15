@@ -1,6 +1,7 @@
 // The approvals inbox (plan 5.2, TOD-010..TOD-016): every decision, approval and action item waiting for Ben, in
 // plain language, grouped by client, answered in one tap. Settled items are listed under "Answered" and never
 // come back. Mission Control's TV shows the same questions.
+import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -43,7 +44,7 @@ export function InboxPage({ settled = false }: { settled?: boolean }) {
   const { user } = useAuth();
   const canAnswer = ['edit', 'manage'].includes(user?.access.missioncontrol ?? 'none');
   const url = settled ? '/api/inbox?status=settled' : '/api/inbox';
-  const { data, isLoading } = useQuery<InboxList>({ queryKey: [url], refetchInterval: 30_000 });
+  const { data, isLoading, error, refetch } = useQuery<InboxList>({ queryKey: [url], refetchInterval: 30_000 });
   const focus = new URLSearchParams(window.location.search).get('item');
 
   useEffect(() => {
@@ -59,9 +60,9 @@ export function InboxPage({ settled = false }: { settled?: boolean }) {
           title="Inbox"
           description={settled ? 'Decisions already made. They never come back.' : 'Decisions and approvals waiting for you, grouped by client.'}
           className="mb-4"
-          actions={!settled && data ? <StatusBadge tone={data.open ? 'warn' : 'neutral'} testId="text-inbox-open-count">{data.open} waiting</StatusBadge> : null}
+          actions={!settled && data && !error ? <StatusBadge tone={data.open ? 'warn' : 'neutral'} testId="text-inbox-open-count">{data.open} waiting</StatusBadge> : null}
         />
-        {isLoading ? (
+        {error ? <LoadError label="the inbox" error={error} retry={() => void refetch()} /> : isLoading ? (
           <div className="space-y-3">{[0, 1].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
         ) : !data?.items.length ? (
           <p className="rounded-xl border border-line bg-surface px-4 py-6 text-center text-small text-ink-muted" data-testid="text-inbox-empty">

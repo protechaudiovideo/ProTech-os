@@ -1,5 +1,6 @@
 // Auto SMS Templates (protech-auto-sms `client/src/pages/templates.tsx`), unchanged except that New / Edit / Delete need
 // Auto SMS "edit" access.
+import { LoadError } from '@/components/load-error';
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -251,7 +252,7 @@ export default function Templates() {
   const [editingTemplate, setEditingTemplate] = useState<Template | undefined>();
   const [isOpen, setIsOpen] = useState(false);
 
-  const { data: templates = [], isLoading } = useQuery<Template[]>({
+  const { data: templates = [], isLoading, error, refetch } = useQuery<Template[]>({
     queryKey: ["/api/autosms/templates"],
   });
 
@@ -304,7 +305,7 @@ export default function Templates() {
         </Dialog>}
       </div>
 
-      {isLoading ? (
+      {error ? <LoadError label="message templates" error={error} retry={() => void refetch()} /> : isLoading ? (
         <div className="space-y-4">
           {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-24 w-full" />

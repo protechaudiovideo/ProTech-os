@@ -9,6 +9,7 @@
 //  - Calendar: uses the one Google Calendar connected in Admin → Integrations (D-44); this tab picks which of
 //    those calendars Auto SMS imports (none ticked = all of them), the keyword filters and auto-sync
 //  - access: changing settings, rules and removing opt-outs need Auto SMS "manage"; adding an opt-out needs "edit"
+import { LoadError } from '@/components/load-error';
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -57,11 +58,11 @@ export default function SettingsPage() {
   const { toast } = useToast();
   const { canEdit, canManage } = useSmsAccess();
 
-  const { data: settings, isLoading } = useQuery<Settings>({
+  const { data: settings, isLoading, error, refetch } = useQuery<Settings>({
     queryKey: ["/api/autosms/settings"],
   });
 
-  const { data: optOuts = [] } = useQuery<OptOut[]>({
+  const { data: optOuts = [], error: optError, refetch: retryOptOuts, isLoading: loadingOptOuts } = useQuery<OptOut[]>({
     queryKey: ["/api/autosms/opt-outs"],
   });
 
@@ -137,7 +138,8 @@ export default function SettingsPage() {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  if (isLoading) {
+  if (error) return <LoadError label="Auto SMS settings" error={error} retry={() => void refetch()} />;
+  if (isLoading || !settings) {
     return (
       <div className="p-6 space-y-6 max-w-4xl mx-auto">
         <Skeleton className="h-8 w-48" />
@@ -461,7 +463,7 @@ export default function SettingsPage() {
                   Add
                 </Button>
               </fieldset>
-              {optOuts.length === 0 ? (
+              {optError ? <LoadError label="opt-outs" error={optError} retry={() => void retryOptOuts()} /> : loadingOptOuts ? <Skeleton className="h-10" /> : optOuts.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No phone numbers opted out</p>
               ) : (
                 <div className="space-y-2">
@@ -500,7 +502,7 @@ interface CalendarSettingsProps {
 }
 
 function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSettingsProps) {
-  const { data: calStatus } = useQuery<{
+  const { data: calStatus, error: calendarError, refetch: retryStatus } = useQuery<{
     connected: boolean;
     message: string | null;
     account: string | null;
@@ -513,7 +515,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
     refetchInterval: 30000,
   });
 
-  const { data: calendars = [], isLoading: calendarsLoading } = useQuery<
+  const { data: calendars = [], isLoading: calendarsLoading, error: listError, refetch: retryList } = useQuery<
     { id: string; summary: string; primary: boolean }[]
   >({
     queryKey: ["/api/autosms/calendar/list"],
@@ -540,6 +542,9 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
       toast({ title: "Sync failed", description: err.message, variant: "destructive" });
     },
   });
+
+  if (calendarError) return <LoadError label="calendar status" error={calendarError} retry={() => void retryStatus()} />;
+  if (!calStatus) return <Skeleton className="h-20" />;
 
   const toggleCalendar = (calId: string) => {
     const current = form.calendarIds || [];
@@ -636,7 +641,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
             <p className="text-sm text-muted-foreground">
               Choose which of the calendars ProTech OS reads to import events from (none ticked: all of them). Save settings after making changes.
             </p>
-            {calendarsLoading ? (
+            {listError ? <LoadError label="calendars" error={listError} retry={() => void retryList()} /> : calendarsLoading ? (
               <div className="space-y-2">
                 {[1, 2, 3].map((i) => (
                   <Skeleton key={i} className="h-10 w-full" />
@@ -867,7 +872,7 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
   const [editingRule, setEditingRule] = useState<SchedulingRule | undefined>();
   const [isOpen, setIsOpen] = useState(false);
 
-  const { data: rules = [], isLoading } = useQuery<SchedulingRule[]>({
+  const { data: rules = [], isLoading, error, refetch } = useQuery<SchedulingRule[]>({
     queryKey: ["/api/autosms/rules"],
   });
 
@@ -931,7 +936,7 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
         </Dialog>}
       </div>
 
-      {isLoading ? (
+      {error ? <LoadError label="scheduling rules" error={error} retry={() => void refetch()} /> : isLoading ? (
         <div className="space-y-4">
           {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-20 w-full" />

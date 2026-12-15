@@ -17,7 +17,19 @@
     <script src="/theme-init.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- React replaces this on mount. Keep a way out if even the entry bundle is unavailable. -->
+    <div id="root">
+      <style>
+        @keyframes show-startup-help { to { visibility: visible } }
+        #startup-help { visibility: hidden; animation: show-startup-help 0s 8s forwards;
+          margin: 20vh auto; max-width: 24rem; padding: 1.25rem; font: 1rem/1.5 system-ui; }
+        #startup-help a { display: inline-block; padding: .75rem 0; color: inherit; text-decoration: underline; }
+      </style>
+      <div id="startup-help" role="status">
+        ProTech OS is taking longer than expected. Check your connection and try again.<br />
+        <a href="">Reload page</a>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

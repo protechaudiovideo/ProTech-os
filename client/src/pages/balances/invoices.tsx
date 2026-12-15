@@ -2,6 +2,7 @@
 // (Snap AV and Origin), a sortable table on tablet/desktop and stacked cards with sort pills on phones, past-due
 // rows highlighted. Same layout. Changed to make it work (D-33): when the latest refresh failed, the last good list
 // is still shown, under a note saying why and from when (A-BAL-09); money is integer cents (A-BAL-10).
+import { LoadError } from '@/components/load-error';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'wouter';
 import { AlertCircle, ArrowLeft, ArrowUpDown } from 'lucide-react';
@@ -102,7 +103,7 @@ const PastDueTag = ({ className }: { className?: string }) => (
 
 export default function InvoicesPage() {
   const { siteId } = useParams<{ siteId: string }>();
-  const { data: view, isLoading } = useBalances();
+  const { data: view, isLoading, error, refetch } = useBalances();
   const { canManage } = useBalancesLevel();
   const site = view?.sites.find((s) => s.id === siteId);
   const invoices = site?.data?.invoices ?? [];
@@ -137,12 +138,12 @@ export default function InvoicesPage() {
               <h1 className="text-title text-ink" data-testid="text-site-name">{site?.name ?? siteId}</h1>
             </div>
             <div className="flex flex-col items-end gap-2">
-              <div className="text-right">
+              {site?.data && !error && <div className="text-right">
                 <p className="text-xs text-ink-muted">Total open</p>
                 <p className="font-mono text-[22px] font-semibold leading-7 tabular-nums text-ink" data-testid="text-total-open">{formatCents(totalCents)}</p>
                 <p className="text-xs text-ink-muted" data-testid="text-invoice-count">{invoices.length} invoice{invoices.length === 1 ? '' : 's'}</p>
-              </div>
-              {supportsPay && (
+              </div>}
+              {supportsPay && !error && (
                 <Button
                   size="sm"
                   onClick={() => setPayOpen(true)}
@@ -157,7 +158,8 @@ export default function InvoicesPage() {
           </div>
         </header>
 
-        {!site && !isLoading && (
+        {error && <LoadError label="account invoices" error={error} retry={() => void refetch()} />}
+        {!error && !site && !isLoading && (
           <Card>
             <CardHeader>
               <CardTitle>Account not found</CardTitle>

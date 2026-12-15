@@ -1,4 +1,5 @@
 // The CRM's Projects (jobs) list and the product catalog.
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -30,7 +31,7 @@ export function ProjectsPage() {
   const params = new URLSearchParams({ status, page: String(page) });
   if (query) params.set('q', query);
   if (stage) params.set('stage', stage);
-  const { data, isLoading } = useQuery<Paged<ProjectRow> & { stageCounts?: Array<{ stage: string | null; n: number }> }>({ queryKey: [`/api/crm/projects?${params}`] });
+  const { data, isLoading, error, refetch } = useQuery<Paged<ProjectRow> & { stageCounts?: Array<{ stage: string | null; n: number }> }>({ queryKey: [`/api/crm/projects?${params}`] });
   // Stage chips in stage order (Deposit Paid … Completed), then any other stage words on imported jobs.
   const counts = new Map((data?.stageCounts ?? []).map((c) => [(c.stage ?? '').trim(), c.n]));
   const countFor = (st: string) => [...counts].filter(([k]) => k.toLowerCase() === st.toLowerCase()).reduce((t, [, n]) => t + n, 0);
@@ -38,6 +39,7 @@ export function ProjectsPage() {
   const allCount = [...counts.values()].reduce((t, n) => t + n, 0);
   const chips = [...PROJECT_STAGES.filter((st) => countFor(st) > 0 || stage === st), ...others];
   const items = data?.items ?? [];
+  if (error) return <><CrmNav top /><LoadError label="projects" error={error} retry={() => void refetch()} /></>;
   return (
     <>
     <CrmNav top />
@@ -51,7 +53,7 @@ export function ProjectsPage() {
         <div className={filterBar}>
           <FilterSwitch label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }]} />
           <div className="flex shrink-0 gap-1.5 md:flex-wrap" role="group" aria-label="Project stage" data-testid="group-project-stage">
-          <button type="button" aria-pressed={stage === ''} className={cn('min-h-8 shrink-0 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', stage === '' ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted hover:text-ink')} onClick={() => { setStage(''); setPage(1); }} data-testid="chip-stage-all">All ({allCount})</button>
+          <button type="button" aria-pressed={stage === ''} className={cn('min-h-8 shrink-0 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', stage === '' ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted hover:text-ink')} onClick={() => { setStage(''); setPage(1); }} data-testid="chip-stage-all">All {data && `(${allCount})`}</button>
           {chips.map((st) => (
             <button key={st} type="button" aria-pressed={stage.toLowerCase() === st.toLowerCase()} className={cn('min-h-8 shrink-0 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', stage.toLowerCase() === st.toLowerCase() ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted hover:text-ink')} onClick={() => { setStage(st); setPage(1); }} data-testid={`chip-stage-${st.toLowerCase().replace(/\s+/g, '-')}`}>
               {st} ({countFor(st)})
@@ -123,7 +125,7 @@ export function ProductsPage() {
   const query = useDebounced(q.trim());
   const params = new URLSearchParams({ page: String(page) });
   if (query) params.set('q', query);
-  const { data, isLoading } = useQuery<Paged<Product> & { canEdit?: boolean }>({ queryKey: [`/api/crm/products?${params}`] });
+  const { data, isLoading, error, refetch } = useQuery<Paged<Product> & { canEdit?: boolean }>({ queryKey: [`/api/crm/products?${params}`] });
   const items = data?.items ?? [];
   // Dealer cost and product editing: Customers or Proposals manage (the server decides; D-43).
   const showCost = data?.canEdit ?? canManage(level);
@@ -131,6 +133,7 @@ export function ProductsPage() {
   const [editing, setEditing] = useState<Product | null>(null);
   const [details, setDetails] = useState<Product | 'new' | null>(null);
   const refresh = () => void qc.invalidateQueries({ predicate: (x) => String(x.queryKey[0]).startsWith('/api/crm/products') });
+  if (error) return <><CrmNav top /><LoadError label="products" error={error} retry={() => void refetch()} /></>;
   return (
     <>
     <CrmNav top />

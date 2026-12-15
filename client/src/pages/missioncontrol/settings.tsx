@@ -1,5 +1,6 @@
 // Mission Control > Settings (manage only): the TV / wall-screen device links of decision D-30b, which replace the
 // app's secret `/k/<token>` link. New in ProTech OS; built in the style of Admin > Bot tokens.
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Plus } from 'lucide-react';
@@ -27,7 +28,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : 'Ne
 
 export default function MissionControlSettings() {
   const qc = useQueryClient();
-  const { data } = useQuery<{ devices: DeviceLinkRow[] }>({ queryKey: KEY });
+  const { data, error, refetch } = useQuery<{ devices: DeviceLinkRow[] }>({ queryKey: KEY });
   const [creating, setCreating] = useState(false);
   const [shown, setShown] = useState<{ name: string; url: string } | null>(null);
   const [revoking, setRevoking] = useState<DeviceLinkRow | null>(null);
@@ -42,7 +43,7 @@ export default function MissionControlSettings() {
         actions={<Button size="sm" onClick={() => setCreating(true)} data-testid="button-new-device"><Plus /> Add a screen</Button>}
       />
       {/* One grouped list: the screen's name over its browser, then Created … by … · Last used …, its status and Revoke. */}
-      {devices.length === 0 ? (
+      {error ? <LoadError label="screens" error={error} retry={() => void refetch()} /> : !data ? <p className="text-sm text-muted-foreground">Loading…</p> : devices.length === 0 ? (
         <p className="rounded-xl border border-line bg-surface p-5 text-small text-ink-muted shadow-card" data-testid="text-no-devices">No screens yet.</p>
       ) : (
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">

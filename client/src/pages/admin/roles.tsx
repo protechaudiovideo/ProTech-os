@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
@@ -19,7 +20,7 @@ const LEVEL_NAMES: Record<AccessLevel, string> = { none: '—', view: 'View', ed
 export function RolesPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { data: roles = [] } = useQuery<AdminRole[]>({ queryKey: ['/api/admin/roles'] });
+  const { data: roles = [], error, refetch } = useQuery<AdminRole[]>({ queryKey: ['/api/admin/roles'] });
   const [creating, setCreating] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['/api/admin/roles'] });
   const fail = (err: unknown) => toast({ title: 'Not saved', description: err instanceof ApiError ? err.message : 'Something went wrong.', variant: 'destructive' });
@@ -43,6 +44,7 @@ export function RolesPage() {
     }
   }
 
+  if (error && !roles.length) return <><AdminNav /><LoadError label="roles" error={error} retry={() => void refetch()} /></>;
   return (
     <>
     <AdminNav />

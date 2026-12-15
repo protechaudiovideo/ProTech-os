@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { useState, useRef, useMemo, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -53,7 +54,7 @@ export default function Manuals() {
   const editInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const { data: manuals = [], isLoading } = useQuery<Manual[]>({
+  const { data: manuals = [], isLoading, error, refetch } = useQuery<Manual[]>({
     queryKey: ["/api/manuals"],
   });
   // Manuals copied from the old app whose PDF is not here yet: admins and managers restore them from a zip.
@@ -508,7 +509,7 @@ export default function Manuals() {
           />
         </div>
         <Badge variant="secondary" data-testid="text-manual-count">
-          {isLoading ? "Loading…" : `${manuals.length} manual${manuals.length !== 1 ? "s" : ""}`}
+          {error ? "Unavailable" : isLoading ? "Loading…" : `${manuals.length} manual${manuals.length !== 1 ? "s" : ""}`}
         </Badge>
         {manuals.length > 0 && (
           <Button
@@ -624,7 +625,7 @@ export default function Manuals() {
         </Card>
       )}
 
-      {isLoading ? (
+      {error ? <LoadError label="product manuals" error={error} retry={() => void refetch()} /> : isLoading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-12 w-full" />

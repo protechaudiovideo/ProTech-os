@@ -1,6 +1,7 @@
 // Parking tickets (Ben, Dec 13; docs/features/parking-tickets.md): the list (your own, or everyone's for people who
 // manage tickets, with totals and CSV), the capture page, a ticket, and the settings (auto-pay limit, vehicles).
 // ProTech OS reads, tracks and decides; Penny (GrokBot) pays on the PPA site. No card data anywhere.
+import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link, Route, Switch } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -127,7 +128,7 @@ function Totals({ totals }: { totals: NonNullable<ParkingListView['totals']> }) 
 function SettingsPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { data } = useQuery<ParkingSettingsView>({ queryKey: ['/api/parking-tickets/settings'] });
+  const { data, error, refetch } = useQuery<ParkingSettingsView>({ queryKey: ['/api/parking-tickets/settings'] });
   const [limit, setLimit] = useState('');
   const [vehicle, setVehicle] = useState('');
   useEffect(() => { if (data) setLimit(data.autoPayLimitCents != null ? String(data.autoPayLimitCents / 100) : ''); }, [data]);
@@ -136,6 +137,7 @@ function SettingsPage() {
     onSuccess: (v) => { qc.setQueryData(['/api/parking-tickets/settings'], v); toast({ title: 'Saved' }); },
     onError: (err) => toast({ title: 'Not saved', description: errorText(err), variant: 'destructive' }),
   });
+  if (error && !data) return <div className="mx-auto max-w-3xl"><ParkingTabs /><LoadError label="parking settings" error={error} retry={() => void refetch()} /></div>;
   if (!data) return <div className="mx-auto max-w-3xl"><ParkingTabs /><p className="text-sm text-muted-foreground">Loading…</p></div>;
   const on = data.autoPayLimitCents != null;
   const limitCents = Math.round(Number(limit) * 100);

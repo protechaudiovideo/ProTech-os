@@ -1,5 +1,6 @@
 // The Files module (docs/features/files.md): /files, /files/customers, /files/folder|customer|job/<id>, /files/trash,
 // with search by name across every folder the person may see.
+import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -63,7 +64,8 @@ function SearchResults({ q, onNavigate }: { q: string; onNavigate: (at: string) 
   const [debounced, setDebounced] = useState(q);
   const [preview, setPreview] = useState<Previewable | null>(null);
   useEffect(() => { const t = setTimeout(() => setDebounced(q), 200); return () => clearTimeout(t); }, [q]);
-  const { data, isFetching } = useQuery<{ hits: DriveSearchHit[] }>({ queryKey: [`/api/drive/search?q=${encodeURIComponent(debounced)}`] });
+  const { data, isFetching, error, refetch } = useQuery<{ hits: DriveSearchHit[] }>({ queryKey: [`/api/drive/search?q=${encodeURIComponent(debounced)}`] });
+  if (error) return <LoadError label="search results" error={error} retry={() => void refetch()} />;
   const hits = data?.hits ?? [];
   const open = (h: DriveSearchHit) => {
     if (h.type === 'folder' || !h.url) return onNavigate(h.at);
@@ -98,7 +100,7 @@ function TrashView() {
   const { user } = useAuth();
   const { toast } = useToast();
   const invalidate = useInvalidateDrive();
-  const { data, isLoading } = useQuery<{ entries: DriveTrashEntry[] }>({ queryKey: ['/api/drive/trash'] });
+  const { data, isLoading, error, refetch } = useQuery<{ entries: DriveTrashEntry[] }>({ queryKey: ['/api/drive/trash'] });
   const manage = (user?.access as Record<string, string> | undefined)?.drive === 'manage';
   const act = async (fn: () => Promise<unknown>, done: string) => {
     try { await fn(); await invalidate(); toast({ title: done }); } catch (err) { toast({ title: 'That did not work', description: errorText(err), variant: 'destructive' }); }
@@ -109,11 +111,11 @@ function TrashView() {
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
         <Button variant="ghost" size="sm" className="-ml-2 text-brand" asChild><Link href="/files"><ArrowLeft /> Files</Link></Button>
         <p className="min-w-0 flex-1 text-small text-ink-muted">Things in the trash are deleted for good after 30 days.</p>
-        {user?.isAdmin && entries.length > 0 && (
+        {user?.isAdmin && !error && entries.length > 0 && (
           <Button variant="destructive" size="sm" onClick={() => { if (window.confirm('Delete everything in the trash for good? This cannot be undone.')) void act(() => post('/api/drive/trash/empty'), 'Trash emptied'); }} data-testid="button-empty-trash">Empty trash</Button>
         )}
       </div>
-      {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !entries.length ? (
+      {error ? <LoadError label="the trash" error={error} retry={() => void refetch()} /> : isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !entries.length ? (
         <p className="rounded-xl border border-line bg-surface py-8 text-center text-small text-ink-muted shadow-card" data-testid="drive-trash-empty">The trash is empty.</p>
       ) : (
         <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">

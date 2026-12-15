@@ -1,6 +1,7 @@
 // Admin → Business rules (plan 4.2, SPN-030..033): one page for the rules the app and GrokBot follow
 // (rates, payment terms, ship-to, PO naming, vendor routing, approvals, order timing, card split, who sees
 // what). Each section is edited on its own; the server validates it and records every change in the audit log.
+import { LoadError } from '@/components/load-error';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -63,14 +64,14 @@ const RULE_USE: Partial<Record<BusinessRuleKey, { label: string; detail: ReactNo
 
 export function BusinessRulesPage() {
   const order = useSettingsOrder();
-  const { data, isLoading } = useQuery<RulesResponse>({ queryKey: ['/api/business-rules'] });
+  const { data, isLoading, error, refetch } = useQuery<RulesResponse>({ queryKey: ['/api/business-rules'] });
   const [editing, setEditing] = useState<BusinessRuleKey | null>(null);
   return (
     <>
     <AdminNav />
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Business rules" description="Company defaults and policy notes for the team and GrokBot. Each change is recorded." />
-      {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+      {error && !data ? <LoadError label="business rules" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-4">
           {BUSINESS_RULE_KEYS.filter((k) => data.rules[k] !== undefined).sort(order).map((k) => (
             <section key={k} className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-rule-${k}`}>

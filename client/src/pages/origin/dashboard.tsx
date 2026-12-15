@@ -4,6 +4,7 @@ import { useOriginAccess } from "./lib/access";
 import { originPath } from "./lib/paths";
 import { Plus, Loader2, Trash2, Copy, FolderOpen, Calendar, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LoadError } from "@/components/load-error";
 import { jobLabel } from "@/components/job-link";
 import type { JobRef } from "@shared/job-links";
 
@@ -42,6 +43,7 @@ export default function Dashboard() {
   const [, setLocation] = useLocation();
   const [configs, setConfigs] = useState<SavedConfig[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<number | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -54,11 +56,12 @@ export default function Dashboard() {
   const fetchConfigs = useCallback(async () => {
     try {
       setLoading(true);
+      setLoadFailed(false);
       const res = await fetch(`${API_BASE}/configs`, { credentials: "same-origin" });
-      if (res.ok) setConfigs(await res.json());
-      else setConfigs([]);
+      if (!res.ok) throw new Error("Could not load saved designs");
+      setConfigs(await res.json());
     } catch {
-      setConfigs([]);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -121,6 +124,8 @@ export default function Dashboard() {
         <div className="flex items-center justify-center py-12 text-ink-muted">
           <Loader2 className="size-5 animate-spin" />
         </div>
+      ) : loadFailed ? (
+        <LoadError label="saved designs" retry={() => void fetchConfigs()} />
       ) : configs.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-surface py-10 text-center">
           <FolderOpen className="mb-2 size-6 text-ink-muted" strokeWidth={1.5} />

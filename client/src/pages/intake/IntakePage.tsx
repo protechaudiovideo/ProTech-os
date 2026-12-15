@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { LoadError } from '@/components/load-error';
 import { useAuth } from '@/hooks/use-auth';
 import { del, get, patch, post } from '@/lib/api';
 import { intakeAsText } from '@shared/intake/logic';
@@ -21,11 +22,38 @@ export function IntakePage() {
   const level = (user?.access.intake ?? 'none') as AccessLevel;
   const canEdit = atLeast(level, 'edit');
   const qc = useQueryClient();
-  const { data: list = [], isLoading: listLoading } = useQuery<ListEntry[]>({ queryKey: ['/api/intake/intakes'] });
-  const [currentId, setCurrentId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('id') ?? remembered());
+  const { data: list, error, refetch } = useQuery<ListEntry[]>({ queryKey: ['/api/intake/intakes'] });
+  const [selected, setCurrentId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('id') ?? remembered());
+  const section = useSection();
+  // Pin the fallback selection too. A background refresh can reorder the list.
+  const currentId = list?.find((row) => row.id === selected)?.id ?? list?.[0]?.id ?? null;
+  useEffect(() => {
+    if (list && currentId !== selected) setCurrentId(currentId);
+  }, [list, currentId, selected]);
+  if (!list) return error
+    ? <LoadError label="intakes" error={error} retry={() => void refetch()} />
+    : <p role="status">Loading intakes…</p>;
+
+  return (
+    <>
+      {error && <LoadError label="the intake list" error={error} retry={() => void refetch()} />}
+      <IntakeForm key={currentId} currentId={currentId} list={list} setCurrentId={setCurrentId}
+        canEdit={canEdit} section={section} refreshList={() => qc.invalidateQueries({ queryKey: ['/api/intake/intakes'] })} />
+    </>
+  );
+}
+
+// Keep answers, dialogs, autosave queues and retries scoped to exactly one intake.
+function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshList }: {
+  currentId: string | null; list: ListEntry[]; setCurrentId: (id: string | null) => void;
+  canEdit: boolean; section: ReturnType<typeof useSection>; refreshList: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
   const [intake, setIntake] = useState<Intake | null>(null);
   const [answers, setAnswers] = useState<Answers>({});
-  const { sectionIndex, setSectionIndex, sidebarOpen, setSidebarOpen, goto } = useSection();
+  const { sectionIndex, setSectionIndex, sidebarOpen, setSidebarOpen, goto } = section;
   const sectionsButton = useRef<HTMLButtonElement>(null);
   const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 880px)').matches);
   useEffect(() => {
@@ -44,43 +72,35 @@ export function IntakePage() {
   const [modal, setModal] = useState<ModalState>(null);
   const [modalInput, setModalInput] = useState('');
   const [copyMsg, setCopyMsg] = useState<string | undefined>();
-  const [notesKey, setNotesKey] = useState(0);
 
   const save = useCallback(async (p: Record<string, Answer | null>, opts?: { keepalive?: boolean }) => {
-    if (!intake) return;
-    await sendJson('PATCH', `/api/intake/intakes/${intake.id}`, { answers: p }, opts?.keepalive);
-  }, [intake]);
+    if (!currentId) throw new Error('No intake selected');
+    await sendJson('PATCH', `/api/intake/intakes/${currentId}`, { answers: p }, opts?.keepalive);
+  }, [currentId]);
   const autosave = useAutosave(save);
-
-  // INT-002: the remembered intake if it still exists, else the first one.
-  useEffect(() => {
-    if (listLoading) return;
-    if (currentId && list.some((i) => i.id === currentId)) return;
-    setCurrentId(list[0]?.id ?? null);
-  }, [list, listLoading, currentId]);
 
   useEffect(() => {
     remember(currentId);
     setSectionIndex(0);
-    setNotesKey((k) => k + 1);
-    if (!currentId) {
-      setIntake(null);
-      setAnswers({});
-      return;
-    }
+    if (!currentId) return;
     let live = true;
     get<Intake>(`/api/intake/intakes/${currentId}`).then((i) => {
       if (!live) return;
+      if (i.id !== currentId) {
+        setLoadError(new Error('The requested intake did not match.'));
+        return;
+      }
       setIntake(i);
       setAnswers(i.answers);
-    }, () => live && setIntake(null));
+    }, (error) => { if (live) setLoadError(error); });
     return () => { live = false; };
-  }, [currentId, setSectionIndex]);
+  }, [currentId, setSectionIndex, attempt]);
 
-  const refreshList = () => qc.invalidateQueries({ queryKey: ['/api/intake/intakes'] });
   const switchTo = async (id: string | null) => {
-    await autosave.flush();
-    setCurrentId(id);
+    if (busy || currentId === id) return;
+    setBusy(true);
+    if (await autosave.flush()) setCurrentId(id);
+    setBusy(false);
   };
   const onAnswer = (qid: string, a: Answer) => {
     setAnswers((prev) => ({ ...prev, [qid]: a }));
@@ -94,8 +114,17 @@ export function IntakePage() {
     setModalInput(kind === 'rename' ? intake?.name ?? '' : '');
   }
   async function confirm() {
-    if (!modal) return;
-    await autosave.flush();
+    if (!modal || busy) return;
+    setBusy(true);
+    try {
+      if (!(await autosave.flush())) return;
+      await applyModal(modal);
+      setModal(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function applyModal(modal: NonNullable<ModalState>) {
     if (modal.kind === 'new') {
       const row = await post<{ id: string }>('/api/intake/intakes', { name: modalInput.trim() });
       await refreshList();
@@ -110,7 +139,6 @@ export function IntakePage() {
       await refreshList();
       setCurrentId(next[0]?.id ?? null);
     }
-    setModal(null);
   }
 
   /** INT-022, with "copied" / failure shown (audit A-INT-08). */
@@ -124,14 +152,14 @@ export function IntakePage() {
 
   return (
     <div className="intake intake-staff" data-testid="page-intake">
-      <div className="app">
+      <div className="app" inert={busy}>
         <Sidebar
           open={sidebarOpen} sections={SECTIONS} answers={answers} sectionIndex={sectionIndex}
           onClose={compact ? closeSections : undefined}
           onSection={(i) => { goto(i); if (sidebarOpen) closeSections(); }}
           footer={
             <>
-              <button className="btn-action" onClick={() => window.print()} data-testid="button-intake-print">Print or save as PDF</button>
+              <button className="btn-action" disabled={!intake} onClick={() => window.print()} data-testid="button-intake-print">Print or save as PDF</button>
               <button className="btn-action secondary" onClick={copyAsText} disabled={!intake} data-testid="button-intake-copy">Copy as text</button>
               {canEdit && <button className="btn-action secondary" onClick={() => open('link')} disabled={!intake} data-testid="button-intake-client-link">Client link</button>}
             </>
@@ -140,7 +168,7 @@ export function IntakePage() {
           <div className="project-switcher">
             <label htmlFor="intake-picker">Intake</label>
             <div className="project-row">
-              <select id="intake-picker" value={currentId ?? ''} onChange={(e) => void switchTo(e.target.value || null)} data-testid="select-intake">
+              <select id="intake-picker" disabled={busy} value={currentId ?? ''} onChange={(e) => void switchTo(e.target.value || null)} data-testid="select-intake">
                 {list.length === 0 ? <option value="">No intakes yet</option> : list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
@@ -164,7 +192,7 @@ export function IntakePage() {
           <button type="button" ref={sectionsButton} className={sidebarOpen ? 'sections-trigger' : 'menu-toggle sections-trigger'}
             aria-controls="intake-sections" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>Sections</button>
           <Header name={intake?.name ?? null} />
-          {!currentId || (!intake && !listLoading && list.length === 0) ? (
+          {!currentId ? (
             <div className="empty-state">
               <h2>Start an intake</h2>
               <p>Create your first intake. Name it after the client or the address.</p>
@@ -172,17 +200,19 @@ export function IntakePage() {
             </div>
           ) : intake ? (
             <SectionsView
-              key={notesKey} sections={SECTIONS} sectionIndex={sectionIndex} answers={answers} onAnswer={onAnswer} onSection={goto}
+              sections={SECTIONS} sectionIndex={sectionIndex} answers={answers} onAnswer={onAnswer} onSection={goto}
               readOnly={!canEdit} secretsHidden={intake.secretsHidden} secretsDisabled={!intake.secretsEnabled} notesField="notes" showClientNotes
             />
-          ) : null}
+          ) : loadError ? (
+            <LoadError label="this intake" error={loadError} retry={() => { setLoadError(null); setAttempt((n) => n + 1); }} />
+          ) : <p role="status">Loading intake…</p>}
         </main>
       </div>
 
       <StatusTags status={autosave.status} message={copyMsg} />
 
       {modal && (
-        <Modal onClose={() => setModal(null)}>
+        <Modal onClose={() => { if (!busy) setModal(null); }}>
           {modal.kind === 'new' && (
             <>
               <h3>New intake</h3>
@@ -205,8 +235,8 @@ export function IntakePage() {
           )}
           {(modal.kind === 'new' || modal.kind === 'rename' || modal.kind === 'delete') && (
             <div className="modal-actions">
-              <button onClick={() => setModal(null)}>Cancel</button>
-              <button className="primary" onClick={() => void confirm()} data-testid="button-intake-confirm">{modal.kind === 'delete' ? 'Delete' : modal.kind === 'new' ? 'Create' : 'Save'}</button>
+              <button disabled={busy} onClick={() => setModal(null)}>Cancel</button>
+              <button disabled={busy} className="primary" onClick={() => void confirm()} data-testid="button-intake-confirm">{modal.kind === 'delete' ? 'Delete' : modal.kind === 'new' ? 'Create' : 'Save'}</button>
             </div>
           )}
           {modal.kind === 'customer' && intake && (

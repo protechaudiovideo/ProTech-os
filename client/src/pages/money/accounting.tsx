@@ -3,6 +3,7 @@
 // switch and options, the item and account mapping, the review list for customers with several possible matches,
 // the sync log (what, when, QuickBooks link, status, the error in plain words, Retry) and the backfill. Admins change
 // things; Account Balances users look. Works on a phone: cards stack, rows wrap, buttons are at least 40px tall.
+import { LoadError } from '@/components/load-error';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ExternalLink, RefreshCw } from 'lucide-react';
@@ -68,8 +69,9 @@ function useDo() {
 }
 
 function Accounting() {
-  const { data, isLoading } = useQuery<Status>({ queryKey: ['/api/accounting'] });
+  const { data, isLoading, error, refetch } = useQuery<Status>({ queryKey: ['/api/accounting'] });
   const act = useDo();
+  if (error) return <LoadError label="accounting" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
   const change = data.permissions.change;
   return (
@@ -162,7 +164,7 @@ function Sending({ data }: { data: Status }) {
 function MappingCard({ data }: { data: Status }) {
   const act = useDo();
   const change = data.permissions.change;
-  const { data: m, isLoading } = useQuery<Mapping>({ queryKey: ['/api/accounting/mapping'], enabled: data.connected });
+  const { data: m, isLoading, error, refetch } = useQuery<Mapping>({ queryKey: ['/api/accounting/mapping'], enabled: data.connected });
   const [draft, setDraft] = useState<Partial<AccountingConfig> | null>(null);
   useEffect(() => { setDraft(null); }, [data.config]);
   const cfg = { ...data.config, ...(draft ?? {}), items: { ...data.config.items, ...(draft?.items ?? {}) } };
@@ -191,7 +193,7 @@ function MappingCard({ data }: { data: Status }) {
               <li>Refunds paid from: {data.config.refundAccount?.name ?? 'the deposit account'}</li>
             </ul>
           </div>
-        ) : isLoading || !m?.defaults ? <p className="text-muted-foreground">Reading QuickBooks…</p> : (
+        ) : error ? <LoadError label="QuickBooks accounts" error={error} retry={() => void refetch()} /> : isLoading || !m?.defaults ? <p className="text-muted-foreground">Reading QuickBooks…</p> : (
           <>
             {ITEM_KEYS.map((k) => (
               <div className="grid gap-1.5" key={k}>
@@ -217,7 +219,8 @@ function MappingCard({ data }: { data: Status }) {
 
 function ReviewList({ change }: { change: boolean }) {
   const act = useDo();
-  const { data } = useQuery<{ records: AccountingRecordView[] }>({ queryKey: ['/api/accounting/records?status=review&limit=50'] });
+  const { data, error, refetch } = useQuery<{ records: AccountingRecordView[] }>({ queryKey: ['/api/accounting/records?status=review&limit=50'] });
+  if (error) return <LoadError label="accounting records for review" error={error} retry={() => void refetch()} />;
   if (!data?.records.length) return null;
   return (
     <Section title="Pick the QuickBooks customer" testId="card-review">
@@ -248,7 +251,7 @@ function SyncLog({ change }: { change: boolean }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>('all');
   const [limit, setLimit] = useState(50);
   const key = `/api/accounting/records?status=${filter}&limit=${limit}`;
-  const { data, isLoading } = useQuery<{ records: AccountingRecordView[]; more: boolean }>({ queryKey: [key] });
+  const { data, isLoading, error, refetch } = useQuery<{ records: AccountingRecordView[]; more: boolean }>({ queryKey: [key] });
   return (
     <Section title="Sync log" testId="card-sync-log">
       <Pad>
@@ -259,6 +262,7 @@ function SyncLog({ change }: { change: boolean }) {
             ))}
           </div>
         </FilterBar>
+        {error && <LoadError label="the sync log" error={error} retry={() => void refetch()} />}
         {isLoading && <p className="text-muted-foreground">Loading…</p>}
         {data && data.records.length === 0 && <p className="text-muted-foreground" data-testid="text-log-empty">Nothing here yet. Issued invoices and recorded payments show up here as they happen.</p>}
         <ul className="-mx-4 divide-y divide-line border-t border-line" data-testid="list-sync-log">

@@ -1,6 +1,7 @@
 // Device list (D-42): the handful of devices ProTech racks, favorites first. Adding one takes 8 fields (brand, model,
 // category, rack units, depth, watts, weight; "More" for ports, PoE, outlets, half width and a picture). Managers also
 // set prices and the two rack rules (vent gap above amps, heavy gear threshold).
+import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ChevronDown, ImagePlus, Pencil, Plus, Search, Settings2, Star } from 'lucide-react';
@@ -26,7 +27,7 @@ export default function DevicesPage() {
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Device | 'new' | null>(null);
   const [rules, setRules] = useState(false);
-  const { data: devices = [], isLoading } = useQuery<Device[]>({ queryKey: ['rb-devices'], queryFn: () => get<Device[]>(`${API}/devices`) });
+  const { data: devices = [], isLoading, error, refetch } = useQuery<Device[]>({ queryKey: ['rb-devices'], queryFn: () => get<Device[]>(`${API}/devices`) });
   const term = q.trim().toLowerCase();
   const shown = devices.filter((d) => !term || `${d.manufacturer} ${d.model} ${d.category} ${d.aliases.join(' ')}`.toLowerCase().includes(term));
   const favorite = useMutation({
@@ -46,6 +47,7 @@ export default function DevicesPage() {
           {canEdit && <Button size="sm" onClick={() => setEditing('new')} data-testid="button-add-device"><Plus /> Add device</Button>}
         </div>} />
       <RackNav />
+      {error && <LoadError label="rack devices" error={error} retry={() => void refetch()} />}
       <div className="relative mb-3">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Brand, model or category" className="h-9 pl-8 text-base md:text-sm" aria-label="Search devices" data-testid="input-device-search" />
@@ -96,7 +98,7 @@ export default function DevicesPage() {
                   </TableCell>
                 </TableRow>
               ))}
-              {!isLoading && !shown.length && (
+              {!isLoading && !error && !shown.length && (
                 <TableRow><TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">{term ? 'No devices match.' : 'No devices yet.'}</TableCell></TableRow>
               )}
             </TableBody>
@@ -219,7 +221,7 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
 function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { data } = useQuery<RackSettings>({ queryKey: ['rb-settings'], queryFn: () => get<RackSettings>(`${API}/settings`), enabled: open });
+  const { data, error, refetch } = useQuery<RackSettings>({ queryKey: ['rb-settings'], queryFn: () => get<RackSettings>(`${API}/settings`), enabled: open });
   const [vent, setVent] = useState('1');
   const [heavy, setHeavy] = useState('30');
   useEffect(() => { if (data) { setVent(String(data.ventGapU)); setHeavy(String(data.heavyThresholdLb)); } }, [data]);
@@ -235,6 +237,7 @@ function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
           <DialogTitle>Rack rules</DialogTitle>
           <DialogDescription>Used by the checks and Auto-arrange on every rack.</DialogDescription>
         </DialogHeader>
+        {error && <LoadError label="rack rules" error={error} retry={() => void refetch()} />}
         <div className="grid grid-cols-2 gap-3">
           <div>
             <Label htmlFor="rb-vent" className="mb-1.5 block">Open space above amps <span className="font-normal text-muted-foreground">(U)</span></Label>
@@ -247,7 +250,7 @@ function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={() => save.mutate()} disabled={save.isPending} data-testid="button-save-rules">Save</Button>
+          <Button onClick={() => save.mutate()} disabled={save.isPending || !data || !!error} data-testid="button-save-rules">Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

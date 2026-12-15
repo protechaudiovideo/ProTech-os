@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { get } from '@/lib/api';
+import { LoadError } from '@/components/load-error';
 import { useToast } from '@/hooks/use-toast';
 import { API, useLayoutAccess, type PlanView } from '../api';
 import { ed, getState, useEditor } from './store';
@@ -35,38 +36,47 @@ export default function EditorPage({ planId }: { planId: string }) {
   const [view, setView] = useState<PlanView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const loaded = useEditor((s) => s.planId === planId && !!s.doc);
-  const started = useRef(false);
+  const request = useRef(0);
+  const [attempt, retry] = useState(0);
 
   useFullBleed();
-  useAutosave();
+  useAutosave(planId);
 
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
+    // The editor store is shared. A slow previous visit must never replace this plan.
+    const token = ++request.current;
+    setError(null);
     get<PlanView>(`${API}/plans/${planId}`)
       .then((v) => {
+        if (request.current !== token) return;
         setView(v);
         ed.load(v, !canEdit);
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => { if (request.current === token) setError(e.message); });
     return () => {
+      request.current++;
       void qc.invalidateQueries({ queryKey: ['layout-home'] });
       void qc.invalidateQueries({ queryKey: ['layout-job'] });
     };
-  }, [planId, canEdit, qc]);
+  }, [planId, canEdit, qc, attempt]);
 
   useEffect(() => () => ed.reset(), []);
 
   async function reload() {
+    const token = ++request.current;
+    const { rev } = getState();
     try {
       const v = await get<PlanView>(`${API}/plans/${planId}`);
+      if (token !== request.current || rev !== getState().rev) return;
       setView(v);
       ed.load(v, !canEdit, true);
     } catch (e) {
+      if (token !== request.current) return;
       toast({ title: 'Could not load the plan', description: (e as Error).message, variant: 'destructive' });
     }
   }
   function keepMine() {
+    request.current++;
     const c = getState().conflict;
     if (c) ed.rebase(c.version);
   }
@@ -74,7 +84,7 @@ export default function EditorPage({ planId }: { planId: string }) {
   if (error) {
     return (
       <div className="p-6">
-        <p className="text-body text-ink">{error}</p>
+        <LoadError label="the plan" retry={() => retry((n) => n + 1)} />
         <Link href="/" className="mt-2 inline-block text-small text-brand">Back to plans</Link>
       </div>
     );

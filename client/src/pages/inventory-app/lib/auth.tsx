@@ -6,6 +6,7 @@ import type { User } from "@shared/schema/inventory";
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
+  profileError: { status: number } | null;
   isTransitioning: boolean;
   login: (email: string, password: string) => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<void>;
@@ -17,16 +18,20 @@ const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [profileError, setProfileError] = useState<{ status: number } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isTransitioning, setIsTransitioning] = useState(false);
 
   const refreshUser = useCallback(async () => {
+    setProfileError(null);
+    setIsLoading(true);
     try {
       const res = await inventoryFetch("/api/auth/me", { credentials: "include" });
       if (res.ok) {
         const data = await res.json();
         setUser(data.user);
       } else {
+        setProfileError({ status: res.status });
         setUser(null);
       }
     } catch {
@@ -94,7 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, isTransitioning, login, signup, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, isLoading, profileError, isTransitioning, login, signup, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

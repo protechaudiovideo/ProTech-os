@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { DraftingCompass, Plus, Search } from 'lucide-react';
 import { EmptyState, ListGroup, useFab } from '@/components/ds';
 import { Input } from '@/components/ui/input';
+import { LoadError } from '@/components/load-error';
 import { PageHeader } from '@/components/page-chrome';
 import { get } from '@/lib/api';
 import { API, useLayoutAccess, type LayoutHome } from './api';
@@ -25,11 +26,11 @@ export default function HomePage() {
   const query = useDebounced(q.trim());
   const [picking, setPicking] = useState(false);
   const create = useNewPlan();
-  const { data, isLoading } = useQuery<LayoutHome>({
+  const { data, isLoading, error, refetch } = useQuery<LayoutHome>({
     queryKey: ['layout-home', query], queryFn: () => get<LayoutHome>(`${API}/home${query ? `?q=${encodeURIComponent(query)}` : ''}`),
   });
   useFab(canEdit ? { label: 'New plan', icon: Plus, onClick: () => setPicking(true), testId: 'button-fab-new-plan' } : null);
-  const empty = !isLoading && data && !data.jobs.length;
+  const empty = !error && !isLoading && data && !data.jobs.length;
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -41,6 +42,7 @@ export default function HomePage() {
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Plan, job, customer or address" className="pl-9" aria-label="Search plans" data-testid="input-plan-search" />
       </div>
       {isLoading && <p className="py-8 text-center text-small text-ink-muted">Loading…</p>}
+      {error && <LoadError label="plans" error={error} retry={() => void refetch()} />}
       {empty && (
         <EmptyState className="mt-6" icon={DraftingCompass} title={query ? 'No plans match' : 'No design plans yet'}
           description={query ? 'Try a job number, customer or street.' : canEdit ? 'Start one from a job: upload its floor-plan PDFs, then place the devices.' : 'Plans appear here once a project manager starts one for a job.'} />

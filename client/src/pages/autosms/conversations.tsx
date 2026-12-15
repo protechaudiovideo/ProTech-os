@@ -1,4 +1,5 @@
 // Auto SMS Conversations (protech-auto-sms `client/src/pages/conversations.tsx`), unchanged (read-only threads).
+import { LoadError } from '@/components/load-error';
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,7 +25,7 @@ interface ConversationThread {
 export default function Conversations() {
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
 
-  const { data: messages = [], isLoading } = useQuery<Message[]>({
+  const { data: messages = [], isLoading, error, refetch } = useQuery<Message[]>({
     queryKey: ["/api/autosms/messages"],
   });
 
@@ -58,7 +59,7 @@ export default function Conversations() {
         <p className="text-sm text-muted-foreground mt-1">SMS conversation threads per phone number</p>
       </div>
 
-      {isLoading ? (
+      {error ? <LoadError label="conversations" error={error} retry={() => void refetch()} /> : isLoading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-20 w-full" />

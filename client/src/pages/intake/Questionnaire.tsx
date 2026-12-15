@@ -24,45 +24,61 @@ export function useAutosave(save: (patch: Patch, opts?: { keepalive?: boolean })
   const timer = useRef<number | null>(null);
   const flashTimer = useRef<number | null>(null);
   const [status, setStatus] = useState<'idle' | 'saved' | 'error'>('idle');
-  const saveRef = useRef(save);
-  saveRef.current = save;
+  const inFlight = useRef<Promise<boolean> | null>(null);
+  const mounted = useRef(true);
 
   const flash = useCallback((s: 'saved' | 'error') => {
+    if (!mounted.current) return;
     setStatus(s);
     if (flashTimer.current) window.clearTimeout(flashTimer.current);
     if (s === 'saved') flashTimer.current = window.setTimeout(() => setStatus('idle'), 1200);
   }, []);
 
-  const flush = useCallback(async (opts?: { keepalive?: boolean }) => {
+  // Each questionnaire is keyed by its record. A switch must join any outstanding
+  // request, then save edits typed while it ran, without racing a second PATCH.
+  const flush = useCallback(async (opts?: { keepalive?: boolean }): Promise<boolean> => {
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = null;
-    const batch = pending.current;
-    if (!Object.keys(batch).length) return;
-    pending.current = {};
-    try {
-      await saveRef.current(batch, opts);
-      flash('saved');
-    } catch (err) {
-      pending.current = { ...batch, ...pending.current };
-      flash('error');
-      // Network trouble and "too many requests" retry on their own; a refused save waits for the next edit.
-      const status = (err as { status?: number }).status ?? 0;
-      if (!status || status >= 500 || status === 429) timer.current = window.setTimeout(() => void flush(), 3000);
+    while (inFlight.current || Object.keys(pending.current).length) {
+      if (!inFlight.current) {
+        const batch = pending.current;
+        pending.current = {};
+        inFlight.current = save(batch, opts).then(() => {
+          if (!Object.keys(pending.current).length) flash('saved');
+          return true;
+        }, (err: unknown) => {
+          pending.current = { ...batch, ...pending.current };
+          flash('error');
+          const code = (err as { status?: number })?.status ?? 0;
+          if (mounted.current && (!code || code >= 500 || code === 429)) {
+            if (timer.current) window.clearTimeout(timer.current);
+            timer.current = window.setTimeout(() => void flush(), 3000);
+          }
+          return false;
+        }).finally(() => { inFlight.current = null; });
+      }
+      if (!(await inFlight.current)) return false;
     }
-  }, [flash]);
+    return true;
+  }, [flash, save]);
 
   const queue = useCallback((qid: string, answer: Answer | null) => {
     pending.current[qid] = answer;
+    setStatus('idle');
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void flush(), 400);
   }, [flush]);
 
   useEffect(() => {
+    mounted.current = true;
     const onHide = () => void flush({ keepalive: true });
     window.addEventListener('pagehide', onHide);
     const onVis = () => document.visibilityState === 'hidden' && onHide();
     document.addEventListener('visibilitychange', onVis);
     return () => {
+      mounted.current = false;
+      if (flashTimer.current) window.clearTimeout(flashTimer.current);
+      if (timer.current) onHide();
       window.removeEventListener('pagehide', onHide);
       document.removeEventListener('visibilitychange', onVis);
     };
@@ -271,7 +287,7 @@ export function StatusTags({ status, message }: { status: 'idle' | 'saved' | 'er
   return (
     <>
       <div className={'save-indicator' + (status === 'saved' ? ' show' : '')} data-testid="text-intake-saved">{message ?? 'Saved'}</div>
-      {status === 'error' && <div className="error-indicator" role="alert" data-testid="text-intake-error">Not saved. Retrying…</div>}
+      {status === 'error' && <div className="error-indicator" role="alert" data-testid="text-intake-error">Not saved. Please try again.</div>}
     </>
   );
 }

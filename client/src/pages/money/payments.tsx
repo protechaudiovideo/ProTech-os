@@ -2,6 +2,7 @@
 // bank, checks, cash, wires) with filters, totals (received, Stripe's fees, refunds, net), CSV export, one payment's
 // details with refunds (admins), and the payment settings (Stripe mode and live switch, automatic sending, client
 // emails, card fee, change orders, invoice terms). Admins and Account Balances users only (D-39).
+import { LoadError } from '@/components/load-error';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useSearch } from 'wouter';
@@ -36,18 +37,18 @@ function Payments() {
   const [, navigate] = useLocation();
   const [f, setF] = useState({ from: '', to: '', status: '', method: '', q: '' });
   const qs = useMemo(() => new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString(), [f]);
-  const { data, isLoading } = useQuery<List>({ queryKey: [`/api/money/payments${qs ? `?${qs}` : ''}`] });
+  const { data, isLoading, error, refetch } = useQuery<List>({ queryKey: [`/api/money/payments${qs ? `?${qs}` : ''}`] });
   const open = new URLSearchParams(search).get('payment');
   const setOpen = (id: string | null) => navigate(id ? `/payments?payment=${id}` : '/payments');
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Payments" description="Every payment: online by card or bank, and checks, cash and wires recorded by hand." className="mb-4"
         actions={<Button size="sm" variant="outline" asChild><a href={`/api/money/payments.csv${qs ? `?${qs}` : ''}`} data-testid="button-export-csv"><Download /> Export CSV</a></Button>} />
-      <StatLine items={[
-        { label: 'Received', value: usd(data?.totals.grossCents ?? 0), testId: 'stat-gross' }, { label: 'Stripe fees', value: usd(data?.totals.feeCents ?? 0), testId: 'stat-fees' },
-        { label: 'Refunded', value: usd(data?.totals.refundedCents ?? 0), testId: 'stat-refunded' }, { label: 'Net', value: usd(data?.totals.netCents ?? 0), testId: 'stat-net' },
-        { label: 'Bank payments clearing', value: usd(data?.totals.pendingCents ?? 0), testId: 'stat-pending' },
-      ]} />
+      {error ? <LoadError label="payments" error={error} retry={() => void refetch()} /> : data && <StatLine items={[
+        { label: 'Received', value: usd(data.totals.grossCents), testId: 'stat-gross' }, { label: 'Stripe fees', value: usd(data.totals.feeCents), testId: 'stat-fees' },
+        { label: 'Refunded', value: usd(data.totals.refundedCents), testId: 'stat-refunded' }, { label: 'Net', value: usd(data.totals.netCents), testId: 'stat-net' },
+        { label: 'Bank payments clearing', value: usd(data.totals.pendingCents), testId: 'stat-pending' },
+      ]} />}
       <div data-testid="payment-filters">
         <div className="mb-2"><Label htmlFor="pf-q" className="sr-only">Customer, job or invoice</Label>
           <Input id="pf-q" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Customer, job or invoice" title="Customer, job or invoice" className="h-9 sm:max-w-xs" data-testid="input-payment-search" /></div>
@@ -111,7 +112,7 @@ interface Detail { payment: PaymentRow; refunds: Array<{ id: string; amountCents
 
 function PaymentDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const act = useAct();
-  const { data } = useQuery<Detail>({ queryKey: [`/api/money/payments/${id}`] });
+  const { data, error, refetch } = useQuery<Detail>({ queryKey: [`/api/money/payments/${id}`] });
   const [refund, setRefund] = useState(false);
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -126,8 +127,9 @@ function PaymentDialog({ id, onClose }: { id: string; onClose: () => void }) {
       <DialogContent className="max-h-[90svh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{p ? `${usd(p.amountCents)} · ${p.customerName ?? 'Payment'}` : 'Payment'}</DialogTitle>
-          <DialogDescription>{p ? `${longDay(p.receivedAt)} · ${p.methodDetail ?? p.methodLabel}` : 'Loading…'}</DialogDescription>
+          <DialogDescription>{p ? `${longDay(p.receivedAt)} · ${p.methodDetail ?? p.methodLabel}` : error ? 'Payment details unavailable.' : 'Loading…'}</DialogDescription>
         </DialogHeader>
+        {error && <LoadError label="this payment" error={error} retry={() => void refetch()} />}
         {p && (
           <div className="space-y-3 text-sm" data-testid="payment-detail">
             <div className="flex flex-wrap gap-2"><PaymentChip p={p} />{p.provider === 'stripe' ? <Chip>{p.livemode ? 'Stripe' : 'Stripe test'}</Chip> : <Chip>Recorded by hand</Chip>}</div>
@@ -184,11 +186,12 @@ function PaymentDialog({ id, onClose }: { id: string; onClose: () => void }) {
 
 function PaymentSettingsCard() {
   const act = useAct();
-  const { data } = useQuery<SettingsView>({ queryKey: ['/api/money/payments/settings'] });
+  const { data, error, refetch } = useQuery<SettingsView>({ queryKey: ['/api/money/payments/settings'] });
   const [draft, setDraft] = useState<PaymentSettings | null>(null);
   const [live, setLive] = useState<null | 'on' | 'off'>(null);
   const [typed, setTyped] = useState('');
   useEffect(() => { if (data && !draft) setDraft(data.settings); }, [data, draft]);
+  if (error) return <LoadError label="payment settings" error={error} retry={() => void refetch()} />;
   if (!data || !draft) return null;
   const admin = data.permissions.admin;
   const s = data.stripe;

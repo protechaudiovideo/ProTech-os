@@ -6,6 +6,7 @@
 //  - ReturnDetailPage (/purchasing/returns/:id): waiting for GrokBot (time since, or why the hand-off is held), the
 //    label with Print / Open-Share, RMA, drop-off instructions, the window with days left, "Dropped off / shipped",
 //    and the tracker fields (status, refund check; amounts for admins only).
+import { LoadError } from '@/components/load-error';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -241,7 +242,7 @@ async function shareLabel(label: { url: string; contentType: string; filename: s
 }
 
 export function ReturnDetailPage({ id }: { id: string }) {
-  const { data: r, error, isLoading } = useQuery<ReturnDetail>({
+  const { data: r, error, isLoading, refetch } = useQuery<ReturnDetail>({
     queryKey: [`/api/purchasing/returns/${id}`],
     refetchInterval: (q) => (q.state.data?.status === 'requested' ? 20_000 : false),
   });
@@ -255,6 +256,7 @@ export function ReturnDetailPage({ id }: { id: string }) {
   }, []);
   const left = useMemo(() => daysLeft(r?.windowEndsOn ?? null), [r?.windowEndsOn]);
   if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
+  if (error) return <LoadError label="this return" error={error} retry={() => void refetch()} />;
   if (isLoading || !r) return <div className="mx-auto max-w-4xl text-sm text-muted-foreground">Loading…</div>;
   const canEdit = !!meta?.canEdit;
   const claimed = r.status === 'requested' && r.claimedByName && r.claimExpiresAt && new Date(r.claimExpiresAt).getTime() > now;

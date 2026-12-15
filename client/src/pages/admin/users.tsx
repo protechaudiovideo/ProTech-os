@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Link2, MoreHorizontal, SlidersHorizontal, UserPlus } from 'lucide-react';
@@ -28,8 +29,8 @@ export function UsersPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { user: me } = useAuth();
-  const { data: users = [] } = useQuery<AdminUser[]>({ queryKey: ['/api/admin/users'] });
-  const { data: roles = [] } = useQuery<AdminRole[]>({ queryKey: ['/api/admin/roles'] });
+  const { data: users = [], error, refetch } = useQuery<AdminUser[]>({ queryKey: ['/api/admin/users'] });
+  const { data: roles = [], error: rolesError, refetch: retryRoles } = useQuery<AdminRole[]>({ queryKey: ['/api/admin/roles'] });
   const [inviting, setInviting] = useState(false);
   const [link, setLink] = useState<{ name: string; url: string; purpose: string } | null>(null);
   const [overridesFor, setOverridesFor] = useState<AdminUser | null>(null);
@@ -52,6 +53,8 @@ export function UsersPage() {
     }
   }
 
+  if (error && !users.length) return <><AdminNav /><LoadError label="users" error={error} retry={() => void refetch()} /></>;
+  if (rolesError && !roles.length) return <><AdminNav /><LoadError label="roles" error={rolesError} retry={() => void retryRoles()} /></>;
   return (
     <>
     <AdminNav />

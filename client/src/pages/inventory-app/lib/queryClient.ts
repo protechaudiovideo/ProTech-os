@@ -21,7 +21,7 @@ export function inventoryFetch(input: string, init?: RequestInit): Promise<Respo
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
     const text = (await res.text()) || res.statusText;
-    throw new Error(`${res.status}: ${text}`);
+    throw Object.assign(new Error(`${res.status}: ${text}`), { status: res.status });
   }
 }
 

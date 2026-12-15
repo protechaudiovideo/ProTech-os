@@ -2,6 +2,7 @@
 // partial → received, with differences and moved install dates flagged), and one order's detail: lines, proof,
 // vendor emails, tracking, the list of differences, returns and history. Ben approves or declines here until the
 // approvals inbox takes over (requestPurchaseApproval).
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -33,7 +34,7 @@ export function OrdersPage() {
   const flag = params.get('flag') ?? '';
   const status = params.get('status') ?? '';
   const qs = new URLSearchParams({ ...(flag ? { flag } : {}), ...(status ? { status } : {}) }).toString();
-  const { data, isLoading } = useQuery<{ items: Order[] }>({ queryKey: [`/api/purchasing/orders${qs ? `?${qs}` : ''}`] });
+  const { data, isLoading, error, refetch } = useQuery<{ items: Order[] }>({ queryKey: [`/api/purchasing/orders${qs ? `?${qs}` : ''}`] });
   const items = data?.items ?? [];
   const filters = [
     { label: 'All', href: '/purchasing/orders', active: !flag && !status },
@@ -56,7 +57,7 @@ export function OrdersPage() {
           ))}
         </div>
       </FilterBar>
-      {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : items.length === 0 ? (
+      {error ? <LoadError label="orders" error={error} retry={() => void refetch()} /> : isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : items.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-orders">No orders here yet. Prepare them from To order.</p></Section>
       ) : (
         <>
@@ -111,7 +112,7 @@ const Row = ({ k, children, testId }: { k: string; children: React.ReactNode; te
 );
 
 export function OrderDetailPage({ id }: { id: string }) {
-  const { data: o, error, isLoading } = useQuery<Detail>({ queryKey: [`/api/purchasing/orders/${id}`] });
+  const { data: o, error, isLoading, refetch } = useQuery<Detail>({ queryKey: [`/api/purchasing/orders/${id}`] });
   const { data: meta } = useMeta();
   const act = useAct();
   const [, navigate] = useLocation();
@@ -120,6 +121,7 @@ export function OrderDetailPage({ id }: { id: string }) {
   const [received, setReceived] = useState<Record<string, string>>({});
   const [returning, setReturning] = useState(false);
   if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
+  if (error) return <LoadError label="this order" error={error} retry={() => void refetch()} />;
   if (isLoading || !o) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
   const canEdit = !!meta?.canEdit;
   const beforeClaim = ['prepared', 'needs_approval', 'approved'].includes(o.status);

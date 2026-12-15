@@ -7,6 +7,10 @@ import { Header, SECTIONS, SectionsView, Sidebar, StatusTags, sendJson, useAutos
 interface ClientIntake { name: string; sections: string[]; answers: Answers; secretsEnabled: boolean }
 
 export function IntakeClientPage({ token }: { token: string }) {
+  return <ClientQuestionnaire key={token} token={token} />;
+}
+
+function ClientQuestionnaire({ token }: { token: string }) {
   const [data, setData] = useState<ClientIntake | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Answers>({});

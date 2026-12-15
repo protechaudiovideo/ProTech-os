@@ -6,6 +6,7 @@
 //  - Refresh All starts each site separately and the cards show per-site progress;
 //  - people with manage get Run now and the last run's diagnostic (step, page, missing element, screenshot).
 // The "Bank & credit accounts" section (Plaid) and the Rocket Money badge are not built (D-33).
+import { LoadError } from '@/components/load-error';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
@@ -214,7 +215,7 @@ export default function Home() {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshed, setRefreshed] = useState(false);
   const [running, setRunning] = useState<Record<string, boolean>>({});
-  const { data: view, isLoading } = useBalances({ poll: refreshing });
+  const { data: view, isLoading, error, refetch } = useBalances({ poll: refreshing });
   const { canRefresh, canManage } = useBalancesLevel();
 
   const handleRefresh = async () => {
@@ -242,6 +243,7 @@ export default function Home() {
     }
   };
 
+  if (error) return <LoadError label="account balances" error={error} retry={() => void refetch()} />;
   const sites = view?.sites ?? [];
   // BAL-001: the total of every site with numbers. Sites whose latest refresh failed still count with their last
   // good numbers, and the label says so; "N of M accounts loaded" counts sites whose latest refresh worked.

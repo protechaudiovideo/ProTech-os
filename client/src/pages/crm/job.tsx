@@ -3,6 +3,7 @@
 // and Documents (Sign and intakes), with links into each module. The URL stays /projects/:id.
 // The job lifecycle (plan 5.3, 5.5, 5.6; LIF-xxx) adds the stage bar, schedule, client messages and the
 // Readiness, Change orders, Daily reports and Logins tabs (job-lifecycle.tsx).
+import { LoadError } from '@/components/load-error';
 import { lazy, Suspense, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -69,7 +70,7 @@ const has = (access: Record<string, string> | undefined, m: string) => (access?.
 export function JobHubPage({ id }: { id: string }) {
   const { user } = useAuth();
   const access = user?.access as Record<string, string> | undefined;
-  const { data: p, error, isLoading } = useQuery<Project>({ queryKey: [`/api/crm/projects/${id}`] });
+  const { data: p, error, isLoading, refetch } = useQuery<Project>({ queryKey: [`/api/crm/projects/${id}`] });
   const { data: s } = useQuery<Summary>({ queryKey: [`/api/jobs/${id}/summary`] });
   const { data: life } = useLifecycle(id);
   // Photos (docs/features/photos.md): a Photos tab and a camera button in the header.
@@ -83,6 +84,7 @@ export function JobHubPage({ id }: { id: string }) {
   const [, navigate] = useLocation();
   const { toast } = useToast();
   if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
+  if (error) return <><CrmNav top /><LoadError label="this project" error={error} retry={() => void refetch()} /></>;
   if (isLoading || !p) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
   const tabs: Array<{ key: Tab; label: string; count?: number | null; show: boolean }> = [
     { key: 'overview', label: 'Overview', show: true },
@@ -263,7 +265,8 @@ function FlagNeeded({ itemId, name }: { itemId: string; name: string }) {
 function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['equipment'] }) {
   const { user } = useAuth();
   const canFlag = ['edit', 'manage'].includes(String(user?.access.projects ?? 'none'));
-  const { data, isLoading } = useQuery<{ projects: Array<{ id: string; name: string }>; items: EquipmentLine[] }>({ queryKey: [`/api/jobs/${id}/equipment`] });
+  const { data, isLoading, error, refetch } = useQuery<{ projects: Array<{ id: string; name: string }>; items: EquipmentLine[] }>({ queryKey: [`/api/jobs/${id}/equipment`] });
+  if (error) return <LoadError label="equipment" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!data.projects.length) return <EmptyCard text="No materials list is linked to this job yet. Open the list in Projects and link it to this job." />;
   return (
@@ -310,7 +313,8 @@ function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['eq
 }
 
 function TimeTab({ id }: { id: string }) {
-  const { data, isLoading } = useQuery<{ projects: Array<{ id: string; name: string }>; entries: TimeEntry[]; everyone: boolean; totalHours: number }>({ queryKey: [`/api/jobs/${id}/time`] });
+  const { data, isLoading, error, refetch } = useQuery<{ projects: Array<{ id: string; name: string }>; entries: TimeEntry[]; everyone: boolean; totalHours: number }>({ queryKey: [`/api/jobs/${id}/time`] });
+  if (error) return <LoadError label="time entries" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!data.projects.length) return <EmptyCard text="No Timeclock project is linked to this job yet." />;
   return (
@@ -339,7 +343,8 @@ function TimeTab({ id }: { id: string }) {
 }
 
 function PackagesTab({ id }: { id: string }) {
-  const { data, isLoading } = useQuery<{ packages: PackageRow[] }>({ queryKey: [`/api/jobs/${id}/packages`] });
+  const { data, isLoading, error, refetch } = useQuery<{ packages: PackageRow[] }>({ queryKey: [`/api/jobs/${id}/packages`] });
+  if (error) return <LoadError label="packages" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!data.packages.length) return <EmptyCard text="No ProTrack packages are matched to this job’s equipment yet." />;
   return (
@@ -364,7 +369,8 @@ function PackagesTab({ id }: { id: string }) {
 }
 
 function DocumentsTab({ id }: { id: string }) {
-  const { data, isLoading } = useQuery<Documents>({ queryKey: [`/api/jobs/${id}/documents`] });
+  const { data, isLoading, error, refetch } = useQuery<Documents>({ queryKey: [`/api/jobs/${id}/documents`] });
+  if (error) return <LoadError label="documents" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

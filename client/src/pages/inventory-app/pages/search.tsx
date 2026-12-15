@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { useState, useEffect, useMemo, useCallback, memo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAddItem } from "@/pages/inventory-app/lib/add-item-context";
@@ -233,7 +234,7 @@ export default function SearchPage() {
     locationId: location !== "all" ? location : undefined,
   };
   
-  const { data: results, isLoading } = useQuery<ItemWithContext[]>({
+  const { data: results, isLoading, error, refetch } = useQuery<ItemWithContext[]>({
     queryKey: ["/api/items/search", searchFilters],
     enabled: location !== "",
   });
@@ -472,6 +473,7 @@ export default function SearchPage() {
           </div>
 
           {/* Results */}
+          {error && <LoadError label="inventory results" error={error} retry={() => void refetch()} />}
           {isLoading && (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
               {[1, 2, 3, 4, 5, 6].map((i) => (
@@ -480,7 +482,7 @@ export default function SearchPage() {
             </div>
           )}
 
-          {!isLoading && results && results.length > 0 && (
+          {!error && !isLoading && results && results.length > 0 && (
             <div className="space-y-5">
               <p className="text-xs text-muted-foreground">
                 {results.length} {results.length === 1 ? "result" : "results"}
@@ -603,7 +605,7 @@ export default function SearchPage() {
             </div>
           )}
 
-          {!isLoading && (!results || results.length === 0) && (
+          {!error && !isLoading && results?.length === 0 && (
             <Card>
               <CardContent className="px-4 py-6 text-center">
                 <Package className="w-4 h-4 text-muted-foreground mx-auto mb-2" />

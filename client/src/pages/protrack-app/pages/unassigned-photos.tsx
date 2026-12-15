@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
@@ -103,11 +104,11 @@ export default function UnassignedPhotos() {
     },
   });
 
-  const { data: photos = [], isLoading: photosLoading } = useQuery<UnassignedPhoto[]>({
+  const { data: photos = [], isLoading: photosLoading, error: photosError, refetch: retryPhotos } = useQuery<UnassignedPhoto[]>({
     queryKey: ["/api/unassigned-photos"],
   });
 
-  const { data: packages = [], isLoading: packagesLoading } = useQuery<PackageType[]>({
+  const { data: packages = [], isLoading: packagesLoading, error: packagesError, refetch: retryPackages } = useQuery<PackageType[]>({
     queryKey: ["/api/packages"],
   });
 
@@ -416,6 +417,8 @@ export default function UnassignedPhotos() {
     );
   };
 
+  if (photosError) return <LoadError label="package photos" error={photosError} retry={() => void retryPhotos()} />;
+  if (packagesError) return <LoadError label="packages" error={packagesError} retry={() => void retryPackages()} />;
   return (
     <div className="min-h-dvh bg-background">
       <header className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">

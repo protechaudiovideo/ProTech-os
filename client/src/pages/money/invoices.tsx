@@ -1,6 +1,7 @@
 // The Invoices overview (plan 5.7; MNY-060..063), for admins and Account Balances users only (business finances,
 // D-39): what is due or overdue, every job's schedule (invoiced, paid, outstanding), recent payments, QuickBooks
 // (read only, off without keys), Stripe (prepared only), labor variance and untagged hours, and the reminder settings.
+import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -42,12 +43,13 @@ function Invoices() {
   const act = useAct();
   const { toast } = useToast();
   const { user } = useAuth();
-  const { data, isLoading } = useQuery<Overview>({ queryKey: ['/api/money/overview'] });
+  const { data, isLoading, error, refetch } = useQuery<Overview>({ queryKey: ['/api/money/overview'] });
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('qbo');
     if (q === 'connected') toast({ title: 'QuickBooks connected' });
     if (q === 'failed') toast({ title: 'QuickBooks did not connect', description: 'Try Connect again.', variant: 'destructive' });
   }, [toast]);
+  if (error) return <LoadError label="invoices" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
   const outstanding = data.jobs.reduce((t, j) => t + j.outstandingCents, 0);
   const overdue = data.due.filter((d) => d.status === 'overdue');
@@ -154,9 +156,10 @@ function Invoices() {
 
 function ReminderSettings({ admin }: { admin: boolean }) {
   const act = useAct();
-  const { data } = useQuery<MoneySettings>({ queryKey: ['/api/money/settings'] });
+  const { data, error, refetch } = useQuery<MoneySettings>({ queryKey: ['/api/money/settings'] });
   const [draft, setDraft] = useState<MoneySettings | null>(null);
   useEffect(() => { if (data && !draft) setDraft(data); }, [data, draft]);
+  if (error) return <LoadError label="reminder settings" error={error} retry={() => void refetch()} />;
   if (!draft) return null;
   return (
     <Section title="Overdue reminders" testId="card-reminder-settings">
@@ -179,7 +182,7 @@ interface IssuedList { invoices: InvoiceRow[] }
 function IssuedInvoices() {
   const [all, setAll] = useState(false);
   const [q, setQ] = useState('');
-  const { data } = useQuery<IssuedList>({ queryKey: [`/api/money/invoices?status=${all ? '' : 'open'}&q=${encodeURIComponent(q)}`] });
+  const { data, error, refetch } = useQuery<IssuedList>({ queryKey: [`/api/money/invoices?status=${all ? '' : 'open'}&q=${encodeURIComponent(q)}`] });
   return (
     <Section testId="card-issued-invoices" title="Invoices from ProTech OS"
       action={<>
@@ -187,7 +190,8 @@ function IssuedInvoices() {
         <Button size="sm" variant={all ? 'outline' : 'secondary'} onClick={() => setAll(!all)} data-testid="button-invoices-all">{all ? 'Open only' : 'Show all'}</Button>
       </>}>
       <div className={rows} data-testid="list-issued-invoices">
-        {!data && <p className="px-4 py-2.5 text-sm text-muted-foreground">Loading…</p>}
+        {error && <LoadError label="issued invoices" error={error} retry={() => void refetch()} />}
+        {!error && !data && <p className="px-4 py-2.5 text-sm text-muted-foreground">Loading…</p>}
         {data && data.invoices.length === 0 && <p className="px-4 py-2.5 text-sm text-muted-foreground">{all ? 'No invoices yet.' : 'No open invoices.'}</p>}
         {data?.invoices.map((i) => (
           <Link key={i.id} href={`/invoices/${i.id}`} className={rowLink} data-testid={`row-issued-${i.number}`}>

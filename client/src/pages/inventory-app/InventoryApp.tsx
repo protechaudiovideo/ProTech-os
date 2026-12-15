@@ -1,6 +1,7 @@
 // Inventory module (the Replit "ProTech Inventory" app) inside ProTech OS: the app's own App.tsx, with its
 // providers and animated pages, under the /inventory base path and inside the ProTech OS shell. ProTech OS
 // sign-in and theme replace the app's login pages and theme switch (D-07).
+import { LoadError } from '@/components/load-error';
 import { Switch, Route, Redirect, Router as WouterRouter, useLocation } from "wouter";
 import { queryClient } from "@/pages/inventory-app/lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -39,34 +40,6 @@ function LoadingScreen() {
   );
 }
 
-function ProtectedRoute({ component: Component, routeKey }: { component: () => React.JSX.Element; routeKey?: string }) {
-  const { user, isLoading } = useAuth();
-
-  if (isLoading) {
-    return <LoadingScreen />;
-  }
-
-  if (!user) {
-    return <Redirect to="/login" />;
-  }
-
-  return <Component key={routeKey} />;
-}
-
-function AuthRoute({ component: Component }: { component: React.ComponentType }) {
-  const { user, isLoading } = useAuth();
-
-  if (isLoading) {
-    return <LoadingScreen />;
-  }
-
-  if (user) {
-    return <Redirect to="/" />;
-  }
-
-  return <Component />;
-}
-
 function AnimatedPageWrapper({ children, pageKey }: { children: React.ReactNode; pageKey: string }) {
   const { direction } = useNavigationDirection();
   const slideDistance = 80;
@@ -99,22 +72,6 @@ function AnimatedPageWrapper({ children, pageKey }: { children: React.ReactNode;
       {children}
     </motion.div>
   );
-}
-
-function ProtectedContent({ children }: { children: React.ReactNode; pageKey?: string }) {
-  const { user, isLoading } = useAuth();
-
-  if (isLoading) {
-    return <LoadingScreen />;
-  }
-
-  if (!user) {
-    // ProTech OS signs people in (D-07).
-    window.location.assign("/login");
-    return null;
-  }
-
-  return <>{children}</>;
 }
 
 function LazyFallback() {
@@ -153,48 +110,32 @@ function ProtectedRoutes() {
           <Suspense fallback={<LazyFallback />}>
             <Switch>
               <Route path="/">
-                <ProtectedContent pageKey="search">
-                  <SearchPage />
-                </ProtectedContent>
+                <SearchPage />
               </Route>
               <Route path="/reservations" component={ReservationsPage} />
               <Route path="/inventory">
-                <ProtectedContent pageKey="inventory">
-                  <HomePage />
-                </ProtectedContent>
+                <HomePage />
               </Route>
               <Route path="/location/:locationId/:folderId">
-                <ProtectedContent pageKey={pageKey}>
-                  <LocationPage />
-                </ProtectedContent>
+                <LocationPage />
               </Route>
               <Route path="/location/:locationId">
-                <ProtectedContent pageKey={pageKey}>
-                  <LocationPage />
-                </ProtectedContent>
+                <LocationPage />
               </Route>
               <Route path="/search">
                 <Redirect to="/" />
               </Route>
               <Route path="/logs">
-                <ProtectedContent pageKey="logs">
-                  <LogsPage />
-                </ProtectedContent>
+                <LogsPage />
               </Route>
               <Route path="/low-stock">
-                <ProtectedContent pageKey="low-stock">
-                  <LowStockPage />
-                </ProtectedContent>
+                <LowStockPage />
               </Route>
               <Route path="/low-stock/:locationSlug">
-                <ProtectedContent pageKey={pageKey}>
-                  <LowStockLocationPage />
-                </ProtectedContent>
+                <LowStockLocationPage />
               </Route>
               <Route path="/settings">
-                <ProtectedContent pageKey="settings">
-                  <SettingsPage />
-                </ProtectedContent>
+                <SettingsPage />
               </Route>
               <Route>
                 <NotFound />
@@ -208,7 +149,10 @@ function ProtectedRoutes() {
 }
 
 function Router() {
-  // ProTech OS: the app's login, sign-up and password pages are ProTech OS's (D-07).
+  // The shell owns sign-in. A failed Inventory profile lookup must not navigate away.
+  const { user, isLoading, profileError, refreshUser } = useAuth();
+  if (isLoading) return <LoadingScreen />;
+  if (!user) return <LoadError label="your Inventory profile" error={profileError} retry={() => void refreshUser()} />;
   return (
     <Suspense fallback={<LoadingScreen />}>
       <ProtectedRoutes />

@@ -7,7 +7,8 @@ import { lazySection, usePreloadSections } from "@/lib/lazy-section";
 import { Switch, Route, Redirect, Router as WouterRouter } from "wouter";
 import { BarChart3, Calendar as CalendarIcon, ClipboardCheck, ClipboardList, Clock, FileBarChart, FileText, FolderKanban, Receipt, Settings as Settings2, Users } from "lucide-react";
 import { ModuleTabs } from "@/components/page-chrome";
-import { queryClient } from "@/pages/timeclock-app/lib/queryClient";
+import { getQueryFn, queryClient } from "@/pages/timeclock-app/lib/queryClient";
+import { LoadError } from "@/components/load-error";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { OverlayLayersProvider } from "@/components/ui/overlay-layers";
@@ -47,8 +48,9 @@ function PageLoader() {
 
 function AppContent() {
   usePreloadSections(SECTIONS);
-  const { data: currentUser, isLoading } = useQuery<User | null>({
+  const { data: currentUser, isLoading, error, refetch } = useQuery<User | null>({
     queryKey: ["/api/auth/me"],
+    queryFn: getQueryFn<User | null>({ on401: "returnNull" }),
     retry: false,
   });
 
@@ -61,6 +63,10 @@ function AppContent() {
         </div>
       </div>
     );
+  }
+
+  if (error) {
+    return <div className="p-4"><LoadError label="Time Clock" error={error} retry={() => void refetch()} /></div>;
   }
 
   if (!currentUser) {

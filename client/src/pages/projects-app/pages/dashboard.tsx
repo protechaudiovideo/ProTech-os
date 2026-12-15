@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { Link } from "wouter";
 import { AlphabetIndex, compareNames } from "@/components/alphabet-index";
 import { projectPaths } from "@/pages/projects-app/lib/project-urls";
@@ -48,7 +49,7 @@ export default function Dashboard() {
   const [statusFilter, setStatusFilter] = useState<"Active" | "Complete">("Active");
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
 
-  const { data: projects, isLoading } = useQuery<ProjectWithStats[]>({
+  const { data: projects, isLoading, error, refetch } = useQuery<ProjectWithStats[]>({
     queryKey: ["/api/projects"],
   });
   const { features, isLoading: featureSettingsLoading } = useFeatureSettings();
@@ -104,7 +105,7 @@ export default function Dashboard() {
             </Tabs>
           </div>
 
-          {isLoading ? (
+          {error ? <LoadError label="projects" error={error} retry={() => void refetch()} /> : isLoading ? (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
               {[1, 2, 3, 4, 5, 6].map((i) => (
                 <Card key={i}>

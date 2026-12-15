@@ -2,6 +2,7 @@
 // (order timing from the business rules). Mike or Ben checks the lines, picks vendors where routing could not,
 // and prepares the orders. Jobs not accepted or without a cleared deposit are blocked for their own equipment
 // lines (D-51: nothing waits on a D-Tools comparison any more). Items technicians flagged wait here until Mike or Ben takes them on.
+import { LoadError } from '@/components/load-error';
 import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -20,7 +21,7 @@ import { pillSelect, Section } from '../clean-kit';
 interface ToOrder { jobs: JobBlock[]; other: Request[] }
 
 export function ToOrderPage() {
-  const { data, isLoading } = useQuery<ToOrder>({ queryKey: ['/api/purchasing/to-order'] });
+  const { data, isLoading, error, refetch } = useQuery<ToOrder>({ queryKey: ['/api/purchasing/to-order'] });
   const { data: meta } = useMeta();
   const [adding, setAdding] = useState(false);
   const count = (data?.jobs.reduce((t, j) => t + j.requests.length, 0) ?? 0) + (data?.other.length ?? 0);
@@ -33,7 +34,7 @@ export function ToOrderPage() {
         actions={meta?.canEdit && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-add-request"><Plus /> Add item</Button>}
         className="mb-4"
       />
-      {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : count === 0 && !data.jobs.length ? (
+      {error ? <LoadError label="items to order" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : count === 0 && !data.jobs.length ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-nothing-to-order">Nothing to order. Every job line is ordered, in stock or on its way.</p></Section>
       ) : (
         <div className="space-y-5">

@@ -7,6 +7,7 @@ import { Link2, Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { LoadError } from '@/components/load-error';
 import { useToast } from '@/hooks/use-toast';
 import { get, put } from '@/lib/api';
 import { PageHeader } from '@/pages/main';
@@ -30,7 +31,7 @@ export default function HomePage() {
   const [q, setQ] = useState('');
   const query = useDebounced(q.trim());
   const [picking, setPicking] = useState<null | { mode: 'new' } | { mode: 'link'; projectId: string; name: string }>(null);
-  const { data, isLoading } = useQuery<Home>({ queryKey: ['rb-home', query], queryFn: () => get<Home>(`${API}/home${query ? `?q=${encodeURIComponent(query)}` : ''}`) });
+  const { data, isLoading, error, refetch } = useQuery<Home>({ queryKey: ['rb-home', query], queryFn: () => get<Home>(`${API}/home${query ? `?q=${encodeURIComponent(query)}` : ''}`) });
   const link = useMutation({
     mutationFn: ({ projectId, job }: { projectId: string; job: Job }) => put(`${API}/projects/${projectId}/link`, { coreProjectId: job.id }),
     onSuccess: (_r, v) => {
@@ -40,7 +41,7 @@ export default function HomePage() {
     },
     onError: (e: Error) => toast({ title: 'Could not link', description: e.message, variant: 'destructive' }),
   });
-  const empty = !isLoading && data && !data.jobs.length && !data.unlinked.length;
+  const empty = !error && !isLoading && data && !data.jobs.length && !data.unlinked.length;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -52,6 +53,7 @@ export default function HomePage() {
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Job, customer, number or rack" className="h-9 pl-8 text-base md:text-sm" aria-label="Search racks" data-testid="input-rack-search" />
       </div>
       {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>}
+      {error && <LoadError label="racks" error={error} retry={() => void refetch()} />}
       {empty && (
         <Card className="border-line shadow-card"><CardContent className="py-8 text-center text-small text-ink-muted">
           {query ? 'No racks match.' : canEdit ? 'No racks yet. Tap “New rack” and pick the job.' : 'No racks yet.'}

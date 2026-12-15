@@ -47,25 +47,8 @@ import { PageHeader } from '@/components/page-chrome';
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-
-function useKgearData() {
-  const [speakers, setSpeakers] = useState<Speaker[]>([]);
-  const [applicationTypes, setApplicationTypes] = useState<Record<string, ApplicationTypeInfo>>({});
-  const [applicationTypeOrder, setApplicationTypeOrder] = useState<ApplicationType[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    Promise.all([fetchSpeakers(), fetchApplicationTypes()])
-      .then(([s, at]) => {
-        setSpeakers(s);
-        setApplicationTypes(at.types);
-        setApplicationTypeOrder(at.order);
-      })
-      .finally(() => setLoading(false));
-  }, []);
-
-  return { speakers, applicationTypes, applicationTypeOrder, loading };
-}
+import { LoadError } from "@/components/load-error";
+import { useQuery } from "@tanstack/react-query";
 
 function StatusBadge({ status }: { status: ConfigStatus }) {
   return (
@@ -242,7 +225,15 @@ function ProjectBuilderTab({
   const [result, setResult] = useState<ProjectResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savedProjects, setSavedProjects] = useState<SavedProject[]>([]);
+  const projects = useQuery({
+    queryKey: ["kgear-projects", user?.id],
+    queryFn: fetchProjects,
+    enabled: canSave,
+    refetchOnWindowFocus: false,
+    retry: false,
+    gcTime: 0,
+  });
+  const savedProjects = projects.data ?? [];
   const [currentProjectId, setCurrentProjectId] = useState<number | null>(null);
   const [projectName, setProjectName] = useState("Untitled Project");
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
@@ -252,22 +243,17 @@ function ProjectBuilderTab({
   const openedFromLink = useRef(false);
 
   useEffect(() => {
-    if (canSave) {
-      fetchProjects().then((list) => {
-        setSavedProjects(list);
-        // ?design=<id> (from the job or customer page) opens that saved design once.
-        const wanted = Number(new URLSearchParams(window.location.search).get("design"));
-        const hit = !openedFromLink.current && wanted ? list.find((p) => p.id === wanted) : undefined;
-        if (hit) {
-          openedFromLink.current = true;
-          loadProject(hit);
-        }
-      }).catch(() => {});
-    } else {
-      setSavedProjects([]);
+    if (!canSave) {
       setCurrentProjectId(null);
+      return;
     }
-  }, [canSave]);
+    // A link from the client or job opens the design once. Refreshing the list never resets edits.
+    if (!projects.data || openedFromLink.current) return;
+    openedFromLink.current = true;
+    const wanted = Number(new URLSearchParams(window.location.search).get("design"));
+    const hit = wanted && projects.data.find((p) => p.id === wanted);
+    if (hit) loadProject(hit);
+  }, [canSave, projects.data]);
 
   function loadProject(project: SavedProject) {
     setCurrentProjectId(project.id);
@@ -329,7 +315,7 @@ function ProjectBuilderTab({
       }
       setSaveStatus(linked ? "Saved" : "Saved, job not linked");
       setTimeout(() => setSaveStatus(null), 2000);
-      fetchProjects().then(setSavedProjects).catch(() => {});
+      void projects.refetch();
     } catch {
       setSaveStatus("Failed to save");
       setTimeout(() => setSaveStatus(null), 3000);
@@ -348,7 +334,7 @@ function ProjectBuilderTab({
       setProjectName(name);
       setSaveStatus(linked ? "Saved" : "Saved, job not linked");
       setTimeout(() => setSaveStatus(null), 2000);
-      fetchProjects().then(setSavedProjects).catch(() => {});
+      void projects.refetch();
     } catch {
       setSaveStatus("Failed to save");
       setTimeout(() => setSaveStatus(null), 3000);
@@ -363,7 +349,7 @@ function ProjectBuilderTab({
         setCurrentProjectId(null);
         setProjectName("Untitled Project");
       }
-      fetchProjects().then(setSavedProjects).catch(() => {});
+      void projects.refetch();
     } catch {}
   }
 
@@ -495,9 +481,10 @@ function ProjectBuilderTab({
                 className="text-xs"
                 data-testid="button-load-projects"
               >
-                {showProjects ? "Hide" : "Load"} Projects ({savedProjects.length})
+                {showProjects ? "Hide" : "Load"} Projects{projects.data ? ` (${savedProjects.length})` : ""}
               </Button>
             </div>
+            {projects.error && <LoadError label="saved projects" error={projects.error} retry={() => void projects.refetch()} />}
             {showProjects && savedProjects.length > 0 && (
               <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface" data-testid="list-projects">
                 {savedProjects.map((p) => (
@@ -815,9 +802,16 @@ function Legend() {
 }
 
 export default function KgearCalculator({ header }: { header?: ReactNode }) {
-  const { speakers, applicationTypes, applicationTypeOrder, loading } = useKgearData();
-
-  if (loading) {
+  const { data, error, refetch } = useQuery({
+    queryKey: ["kgear-catalog"],
+    queryFn: () => Promise.all([fetchSpeakers(), fetchApplicationTypes()]),
+    staleTime: Infinity,
+    retry: false,
+  });
+  if (error) {
+    return <div className="mx-auto max-w-2xl">{header}<LoadError label="KGEAR speakers and application types" error={error} retry={() => void refetch()} /></div>;
+  }
+  if (!data) {
     return (
       <div className="flex items-center justify-center h-full p-8">
         <div className="text-muted-foreground text-sm">Loading...</div>
@@ -825,6 +819,7 @@ export default function KgearCalculator({ header }: { header?: ReactNode }) {
     );
   }
 
+  const [speakers, { types: applicationTypes, order: applicationTypeOrder }] = data;
   return (
     <div className="mx-auto max-w-2xl">
       {header ?? <PageHeader title="Speaker & amp calculator" description="Plan your speaker system and find the minimum KGEAR amplifier configuration." />}

@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { isDroppedItem } from "@shared/projects/item-visibility";
@@ -48,11 +49,11 @@ const CHART_COLORS = [
 export default function Reports() {
   const [selectedProjectId, setSelectedProjectId] = useState<string>("");
 
-  const { data: projects, isLoading: projectsLoading } = useQuery<Project[]>({
+  const { data: projects, isLoading: projectsLoading, error: projectError, refetch: retryProjects } = useQuery<Project[]>({
     queryKey: ["/api/projects"],
   });
 
-  const { data: items, isLoading: itemsLoading } = useQuery<Item[]>({
+  const { data: items, isLoading: itemsLoading, error: itemError, refetch: retryItems } = useQuery<Item[]>({
     queryKey: ["/api/projects", selectedProjectId, "items"],
     enabled: !!selectedProjectId,
   });
@@ -124,15 +125,15 @@ export default function Reports() {
             </p>
           </div>
           <div className="w-full md:w-72">
-            <Select value={selectedProjectId} onValueChange={setSelectedProjectId}>
+            <Select disabled={!!projectError} value={selectedProjectId} onValueChange={setSelectedProjectId}>
               <SelectTrigger data-testid="select-project">
                 <SelectValue placeholder="Select a project" />
               </SelectTrigger>
               <SelectContent>
                 {projectsLoading ? (
-                  <SelectItem value="" disabled>Loading...</SelectItem>
+                  <SelectItem value="__loading" disabled>Loading...</SelectItem>
                 ) : projects?.length === 0 ? (
-                  <SelectItem value="" disabled>No projects available</SelectItem>
+                  <SelectItem value="__empty" disabled>No projects available</SelectItem>
                 ) : (
                   projects?.map((project) => (
                     <SelectItem key={project.id} value={project.id}>
@@ -145,7 +146,7 @@ export default function Reports() {
           </div>
         </div>
 
-        {!selectedProjectId ? (
+        {projectError ? <LoadError label="projects" error={projectError} retry={() => void retryProjects()} /> : !selectedProjectId ? (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-16">
               <BarChart3 className="h-16 w-16 text-muted-foreground mb-4" />
@@ -156,7 +157,7 @@ export default function Reports() {
               </p>
             </CardContent>
           </Card>
-        ) : itemsLoading ? (
+        ) : itemError ? <LoadError label="project items" error={itemError} retry={() => void retryItems()} /> : itemsLoading ? (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {[1, 2, 3, 4].map((i) => (
               <Card key={i}>

@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -39,12 +40,12 @@ export function HomePage() {
 }
 
 function AllApps() {
-  const { data: allModules = [], isLoading } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
+  const { data: allModules = [], isLoading, error, refetch } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
   const modules = navModules(allModules); // Origin and KGEAR: one "Speaker & amp calculator" card
   return (
     <section className="mt-6" aria-labelledby="all-apps">
       <h2 id="all-apps" className="mb-1.5 px-1 text-small font-semibold text-ink-muted">All apps</h2>
-      {isLoading ? null : modules.length === 0 ? (
+      {error ? <LoadError label="apps" error={error} retry={() => void refetch()} /> : isLoading ? null : modules.length === 0 ? (
         <p className="rounded-xl border border-line bg-surface px-4 py-3 text-center text-small text-ink-muted">You don’t have access to any modules yet. Ask an admin.</p>
       ) : (
         <div data-glass-off="" className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3 lg:grid-cols-4" data-testid="grid-modules">
@@ -91,7 +92,7 @@ export function ModulePage({ moduleKey }: { moduleKey: string }) {
 
 export function NotificationsPage() {
   const qc = useQueryClient();
-  const { data } = useQuery<{ items: Notification[]; unread: number }>({ queryKey: ['/api/notifications'] });
+  const { data, error, refetch } = useQuery<{ items: Notification[]; unread: number }>({ queryKey: ['/api/notifications'] });
   const refresh = () => qc.invalidateQueries({ queryKey: ['/api/notifications'] });
   const readAll = useMutation({ mutationFn: () => post('/api/notifications/read-all'), onSuccess: refresh });
   const items = data?.items ?? [];
@@ -105,7 +106,7 @@ export function NotificationsPage() {
       <PushCard />
       <PreferencesCard />
       <Group>
-        {items.length === 0 && <p className="px-4 py-6 text-center text-small text-ink-muted">Nothing yet.</p>}
+        {error ? <LoadError label="notifications" error={error} retry={() => void refetch()} /> : data && items.length === 0 && <p className="px-4 py-6 text-center text-small text-ink-muted">Nothing yet.</p>}
         {items.map((n) => (
           <div key={n.id} className="flex items-start gap-3 px-4 py-3" data-testid={`row-notification-${n.id}`}>
             <span className={`mt-[7px] size-2 shrink-0 rounded-full ${n.readAt ? 'bg-transparent' : 'bg-brand'}`} />
@@ -130,12 +131,13 @@ export function NotificationsPage() {
 function PreferencesCard() {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { data } = useQuery<{ categories: NotificationPreferenceView[] }>({ queryKey: ['/api/notifications/preferences'] });
+  const { data, error, refetch } = useQuery<{ categories: NotificationPreferenceView[] }>({ queryKey: ['/api/notifications/preferences'] });
   const save = useMutation({
     mutationFn: (body: { category: string; inApp?: boolean; push?: boolean }) => put<{ categories: NotificationPreferenceView[] }>('/api/notifications/preferences', body),
     onSuccess: (res) => qc.setQueryData(['/api/notifications/preferences'], res),
     onError: (err) => toast({ title: 'Not saved', description: (err as Error).message, variant: 'destructive' }),
   });
+  if (error && !data) return <LoadError label="notification preferences" error={error} retry={() => void refetch()} />;
   if (!data?.categories.length) return null;
   return (
     <section data-testid="card-notification-preferences">

@@ -1,6 +1,7 @@
 // "My day" (plan 5.6, LIF-090..093): the phone view for technicians and project managers. Today's job(s) from the
 // schedule and the crew, the address with directions, clock in/out, the daily report, a field change capture,
 // the van sundries and pull list, the equipment with where it is (no prices) and the job's logins.
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,7 +28,7 @@ const longDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en
 
 export function MyDayPage() {
   const { user } = useAuth();
-  const { data, isLoading } = useQuery<MyDay>({ queryKey: ['/api/lifecycle/my-day'] });
+  const { data, isLoading, error, refetch } = useQuery<MyDay>({ queryKey: ['/api/lifecycle/my-day'] });
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
@@ -37,7 +38,7 @@ export function MyDayPage() {
           ? <Button variant="outline" asChild><Link href="/parking-tickets/new" data-testid="link-myday-parking-ticket"><Ticket /> Parking ticket</Link></Button>
           : undefined}
       />
-      {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+      {error && !data ? <LoadError label="your day" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-6">
           {data.jobs.length === 0 && (
             <Card><CardContent className="py-6 text-center text-small text-ink-muted" data-testid="text-no-job-today">Nothing is scheduled for you today.</CardContent></Card>

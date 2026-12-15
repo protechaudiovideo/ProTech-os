@@ -1,6 +1,7 @@
 // The service desk (plan 5.8; docs/features/money-service.md, SVC-xxx): Tickets, Sites (client sites and their
 // equipment register) and Plans. The server decides what each person may see and do (permissions come with each
 // answer); technicians never get billing amounts.
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link, Route, Switch, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -12,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { patch, post } from '@/lib/api';
+import { ApiError, patch, post } from '@/lib/api';
 import {
   BILLING_STATUS_LABELS, CHANNEL_LABELS, COVERAGE_LABELS, planTier, PRIORITY_LABELS, TICKET_CHANNELS, TICKET_PRIORITIES, TICKET_STATUS_LABELS, TICKET_STATUSES,
   WORK_KIND_LABELS, WORK_KINDS, type BillingStatus, type Coverage, type TicketChannel, type TicketPriority, type TicketStatus, type WorkKind,
@@ -58,8 +59,8 @@ function TicketsPage() {
     return { open: q.get('new') === '1', customer: id ? { id, name: q.get('customerName') ?? '' } : null };
   });
   const [adding, setAdding] = useState(preset.open);
-  const { data: summary } = useQuery<Summary>({ queryKey: ['/api/service/summary'] });
-  const { data, isLoading } = useQuery<{ tickets: TicketRow[]; permissions: ServicePermissions }>({ queryKey: [`/api/service/tickets?status=${status}${q ? `&q=${encodeURIComponent(q)}` : ''}`] });
+  const { data: summary, error: summaryError, refetch: retrySummary } = useQuery<Summary>({ queryKey: ['/api/service/summary'] });
+  const { data, isLoading, error, refetch } = useQuery<{ tickets: TicketRow[]; permissions: ServicePermissions }>({ queryKey: [`/api/service/tickets?status=${status}${q ? `&q=${encodeURIComponent(q)}` : ''}`] });
   return (
     <div className="mx-auto max-w-6xl">
       <ServiceTabs />
@@ -69,7 +70,7 @@ function TicketsPage() {
         actions={data?.permissions.works && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-ticket"><Plus /> New ticket</Button>}
         className="mb-4"
       />
-      {summary && (
+      {summaryError ? <LoadError label="service totals" error={summaryError} retry={() => void retrySummary()} /> : summary && (
         <StatLine className="max-sm:[&>dl]:grid max-sm:[&>dl]:w-full max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl]:gap-y-2 max-sm:[&>dl>div:nth-child(even)]:border-r-0 max-sm:[&_dd]:whitespace-normal" items={[
           { label: 'Open tickets', value: summary.open, testId: 'stat-open' }, { label: 'High or urgent', value: summary.urgent, testId: 'stat-urgent', tone: summary.urgent ? 'warn' : undefined },
           { label: 'Clients on a plan', value: summary.plans, testId: 'stat-plans' },
@@ -82,7 +83,7 @@ function TicketsPage() {
         </select>
         <input className={`${pillInput} max-sm:h-10 max-sm:w-full sm:w-56`} aria-label="Search tickets" placeholder="Search client, title or number" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-ticket-search" />
       </div>
-      {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.tickets.length === 0 ? (
+      {error ? <LoadError label="service tickets" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.tickets.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">No tickets here.</p></Section>
       ) : (
         <Section>
@@ -179,11 +180,12 @@ interface TicketView {
 
 function TicketPage({ id }: { id: string }) {
   const act = useAct();
-  const { data: t, isLoading, error } = useQuery<TicketView>({ queryKey: [`/api/service/tickets/${id}`] });
+  const { data: t, isLoading, error, refetch } = useQuery<TicketView>({ queryKey: [`/api/service/tickets/${id}`] });
   const { data: people } = useQuery<Array<{ id: string; name: string }>>({ queryKey: ['/api/service/people'], enabled: !!t?.permissions.works });
   const [log, setLog] = useState({ kind: 'remote_fix' as WorkKind, minutes: '15', free: true, note: '' });
   const [invoice, setInvoice] = useState('');
-  if (error) return <NotFoundPage />;
+  if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
+  if (error) return <LoadError label="this ticket" error={error} retry={() => void refetch()} />;
   if (isLoading || !t) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
   const perm = t.permissions;
   const save = (body: Record<string, unknown>, title = 'Saved') => act(() => patch(`/api/service/tickets/${t.id}`, body), title);

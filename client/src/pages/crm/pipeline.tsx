@@ -1,4 +1,5 @@
 // Pipeline board (one column per stage), lead dialogs and the follow-ups list.
+import { LoadError } from '@/components/load-error';
 import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { useState } from 'react';
 import { Link } from 'wouter';
@@ -40,8 +41,8 @@ export function PipelinePage() {
   const [status, setStatus] = useState<'open' | 'won' | 'lost'>('open');
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<Lead | null>(null);
-  const { data: stages = [] } = useQuery<Stage[]>({ queryKey: ['/api/crm/stages'] });
-  const { data: leads = [], isLoading } = useQuery<Lead[]>({ queryKey: [`/api/crm/leads?status=${status}&owner=${owner}`] });
+  const { data: stages = [], error: stagesError, refetch: retryStages, isLoading: stagesLoading } = useQuery<Stage[]>({ queryKey: ['/api/crm/stages'] });
+  const { data: leads = [], isLoading, error, refetch } = useQuery<Lead[]>({ queryKey: [`/api/crm/leads?status=${status}&owner=${owner}`] });
   // Phones show one stage at a time (UI-035): the picked stage, which follows a lead you move.
   const [pick, setPick] = useState('lead');
   const move = useMutation({
@@ -69,6 +70,8 @@ export function PipelinePage() {
       ];
   const picked = columns.find((c) => c.keys.includes(pick)) ?? columns[0];
   const strip = useTabStrip(picked?.id);
+  if (stagesError) return <><CrmNav top /><LoadError label="pipeline stages" error={stagesError} retry={() => void retryStages()} /></>;
+  if (error) return <><CrmNav top /><LoadError label="leads" error={error} retry={() => void refetch()} /></>;
 
   return (
     <>
@@ -87,7 +90,8 @@ export function PipelinePage() {
           All stages
         </label>
       </div>
-      {!isLoading && leads.length === 0 && <p className="mb-4 text-sm text-muted-foreground">No {status} leads{owner === 'me' ? ' of yours' : ''}.</p>}
+      {isLoading || stagesLoading ? <p role="status">Loading leads…</p> : <>
+      {leads.length === 0 && <p className="mb-4 text-sm text-muted-foreground">No {status} leads{owner === 'me' ? ' of yours' : ''}.</p>}
       <div ref={strip.ref} {...strip.attrs} className="tab-strip no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 md:hidden" role="tablist" aria-label="Stage" data-testid="stage-picker">
         {columns.map((col) => {
           const n = leads.filter((l) => col.keys.includes(l.stage)).length;
@@ -178,6 +182,7 @@ export function PipelinePage() {
           );
         })}
       </div>
+      </>}
       <NewLeadDialog open={adding} onOpenChange={setAdding} onSaved={() => refreshCrm(qc)} />
       {open && <LeadDialog lead={open} onClose={() => { setOpen(null); refreshCrm(qc); }} />}
     </div>
@@ -412,7 +417,7 @@ export function FollowUpsPage() {
   const [scope, setScope] = useState<'mine' | 'all'>('mine');
   const [status, setStatus] = useState<'open' | 'done'>('open');
   const key = `/api/crm/follow-ups?scope=${scope}&status=${status}`;
-  const { data: rows = [], isLoading } = useQuery<FollowUpRow[]>({ queryKey: [key] });
+  const { data: rows = [], isLoading, error, refetch } = useQuery<FollowUpRow[]>({ queryKey: [key] });
   const done = useMutation({
     mutationFn: (f: FollowUpRow) => patch(`/api/crm/follow-ups/${f.id}`, { done: !f.doneAt }),
     onSuccess: () => refreshCrm(qc),
@@ -427,6 +432,7 @@ export function FollowUpsPage() {
         { label: 'Coming up', items: rows.filter((r) => r.dueOn > t) },
       ];
 
+  if (error) return <><CrmNav top /><LoadError label="follow-ups" error={error} retry={() => void refetch()} /></>;
   return (
     <>
     <CrmNav top />

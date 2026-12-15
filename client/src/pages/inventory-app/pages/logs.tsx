@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { inventoryFetch } from "@/pages/inventory-app/lib/queryClient";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -144,7 +145,7 @@ export default function LogsPage() {
     userId: selectedUser !== "all" ? selectedUser : undefined,
   };
   
-  const { data: logs, isLoading } = useQuery<(AuditLog & { userName: string })[]>({
+  const { data: logs, isLoading, error, refetch } = useQuery<(AuditLog & { userName: string })[]>({
     queryKey: ["/api/audit-logs", logsFilters],
     refetchOnMount: "always",
   });
@@ -258,6 +259,7 @@ export default function LogsPage() {
             )}
           </div>
 
+          {error && <LoadError label="inventory activity" error={error} retry={() => void refetch()} />}
           {isLoading && (
             <div className="space-y-3">
               {[1, 2, 3, 4, 5].map((i) => (
@@ -349,7 +351,7 @@ export default function LogsPage() {
             </div>
           )}
 
-          {!isLoading && (!logs || logs.length === 0) && (
+          {!isLoading && !error && (!logs || logs.length === 0) && (
             <Card>
               <CardContent className="p-8 text-center">
                 <div className="w-16 h-16 rounded-full bg-muted mx-auto flex items-center justify-center mb-4">

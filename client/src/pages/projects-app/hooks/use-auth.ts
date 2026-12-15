@@ -9,11 +9,11 @@ async function fetchUser(): Promise<User | null> {
   });
 
   if (response.status === 401) {
-    return null;
+    throw Object.assign(new Error("Session expired"), { status: 401 });
   }
 
   if (!response.ok) {
-    throw new Error(`${response.status}: ${response.statusText}`);
+    throw Object.assign(new Error(response.statusText), { status: response.status });
   }
 
   return response.json();
@@ -21,7 +21,7 @@ async function fetchUser(): Promise<User | null> {
 
 export function useAuth() {
   const queryClient = useQueryClient();
-  const { data: user, isLoading } = useQuery<User | null>({
+  const { data: user, isLoading, error, refetch } = useQuery<User | null>({
     queryKey: ["/api/auth/user"],
     queryFn: fetchUser,
     retry: false,
@@ -60,6 +60,7 @@ export function useAuth() {
   return {
     user,
     isLoading,
+    error, refetch,
     isAuthenticated: !!user,
     login: loginMutation.mutateAsync,
     loginError: loginMutation.error,

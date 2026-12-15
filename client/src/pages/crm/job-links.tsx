@@ -1,6 +1,7 @@
 // Link review (SPN-004): module records the job spine could not attach to a job by itself (no D-Tools id or
 // number, and no exact customer + name match, or several matches). Pick the job, or dismiss a record that is
 // not for a job. Customers "manage".
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
@@ -22,7 +23,7 @@ interface Response { items: Item[]; jobs: Array<{ id: string; name: string; numb
 const REASONS: Record<string, string> = { no_match: 'No matching job', several_matches: 'More than one possible job', manual: 'Set by hand' };
 
 export function JobLinksPage() {
-  const { data, isLoading } = useQuery<Response>({ queryKey: ['/api/jobs/link-review/items'] });
+  const { data, isLoading, error, refetch } = useQuery<Response>({ queryKey: ['/api/jobs/link-review/items'] });
   const qc = useQueryClient();
   const { toast } = useToast();
   const [picking, setPicking] = useState<Item | null>(null);
@@ -46,7 +47,7 @@ export function JobLinksPage() {
         }
       />
       <CrmNav />
-      {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+      {error ? <LoadError label="job links" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground" data-testid="text-link-review-count">{data.counts.pending} to review · {data.counts.resolved} linked · {data.counts.dismissed} dismissed</p>
           {data.items.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">Nothing to review. Every record is linked or dismissed.</CardContent></Card>}

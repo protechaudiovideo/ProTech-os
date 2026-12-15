@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useParams, useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
@@ -43,7 +44,7 @@ export default function LowStockLocationPage() {
   const locationSlug = params.locationSlug;
   const { toast } = useToast();
 
-  const { data: stats, isLoading: statsLoading } = useQuery<{
+  const { data: stats, isLoading: statsLoading, error: statsError, refetch: retryStats } = useQuery<{
     locations: Location[];
     lowStockItems: Item[];
   }>({
@@ -63,11 +64,11 @@ export default function LowStockLocationPage() {
     },
   });
 
-  const { data: allFolders, isLoading: foldersLoading } = useQuery<Folder[]>({
+  const { data: allFolders, isLoading: foldersLoading, error: foldersError, refetch: retryFolders } = useQuery<Folder[]>({
     queryKey: ["/api/folders/all"],
   });
 
-  const { data: allLocations, isLoading: locationsLoading } = useQuery<Location[]>({
+  const { data: allLocations, isLoading: locationsLoading, error: locationsError, refetch: retryLocations } = useQuery<Location[]>({
     queryKey: ["/api/locations"],
   });
 
@@ -151,6 +152,9 @@ export default function LowStockLocationPage() {
     ? getFolderIcon(currentLocation.type) 
     : Package;
 
+  if (statsError) return <LoadError label="low stock" error={statsError} retry={() => void retryStats()} />;
+  if (foldersError) return <LoadError label="folders" error={foldersError} retry={() => void retryFolders()} />;
+  if (locationsError) return <LoadError label="locations" error={locationsError} retry={() => void retryLocations()} />;
   return (
     <>
       <div className="flex-1 md:overflow-y-auto md:pb-20 lg:pb-6">

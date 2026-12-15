@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import type { ReactNode } from "react";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 import type { FeatureId } from "@shared/projects/feature-settings";
@@ -58,7 +59,7 @@ export function FeatureRoute({
   featureLabel: string;
   children: ReactNode;
 }) {
-  const { isLoading, isError, isEnabled } = useFeatureSettings();
+  const { isLoading, isError, error, refetch, isEnabled } = useFeatureSettings();
 
   if (isLoading) {
     return (
@@ -70,7 +71,8 @@ export function FeatureRoute({
       </div>
     );
   }
-  if (isError || !isEnabled(feature)) {
+  if (isError) return <LoadError label="project features" error={error} retry={() => void refetch()} />;
+  if (!isEnabled(feature)) {
     return <FeatureUnavailablePage featureLabel={featureLabel} />;
   }
   return <>{children}</>;

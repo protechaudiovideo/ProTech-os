@@ -1,6 +1,7 @@
 // Auto SMS Dashboard (protech-auto-sms `client/src/pages/dashboard.tsx`), unchanged except: ProTech OS access levels
 // hide what a person may not do (Add Event, Refresh and the menu's Send Now / Skip / Delete need "edit"), Refresh
 // says when Google Calendar is not connected, and Send Now says when a text was held because ProTech OS texting is off.
+import { LoadError } from '@/components/load-error';
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
@@ -74,7 +75,7 @@ function EventTypeBadge({ type }: { type: string }) {
   );
 }
 
-function StatCard({ title, value, icon: Icon, color, labelColor, active, onClick }: { title: string; value: number; icon: any; color: string; labelColor?: string; active?: boolean; onClick?: () => void }) {
+function StatCard({ title, value, icon: Icon, color, labelColor, active, onClick }: { title: string; value: number | string; icon: any; color: string; labelColor?: string; active?: boolean; onClick?: () => void }) {
   return (
     <button
       type="button"
@@ -184,7 +185,7 @@ function AddEventForm({ onClose }: { onClose: () => void }) {
 function EventDetail({ event, onDelete }: { event: CalendarEvent; onDelete: () => void }) {
   const { toast } = useToast();
   const { canEdit } = useSmsAccess();
-  const { data: messages = [] } = useQuery<Message[]>({
+  const { data: messages = [], error: messagesError, refetch: retryMessages } = useQuery<Message[]>({
     queryKey: ["/api/autosms/messages", "event", event.id],
   });
 
@@ -239,7 +240,7 @@ function EventDetail({ event, onDelete }: { event: CalendarEvent; onDelete: () =
         </div>
       )}
 
-      {messages.length > 0 && (
+      {messagesError ? <LoadError label="event messages" error={messagesError} retry={() => void retryMessages()} /> : messages.length > 0 && (
         <div>
           <p className="text-xs text-muted-foreground mb-2">Message History</p>
           <div className="space-y-2">
@@ -290,23 +291,28 @@ export default function Dashboard() {
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [previewEventId, setPreviewEventId] = useState<string | null>(null);
 
-  const { data: previewData, isLoading: previewLoading } = useQuery<{
+  const { data: previewData, isLoading: previewLoading, error: previewError, refetch: retryPreview } = useQuery<{
     to: string;
     from: string;
     templateName: string;
     body: string;
   }>({
     queryKey: ["/api/autosms/events", previewEventId, "preview"],
-    queryFn: () => fetch(`/api/autosms/events/${previewEventId}/preview`).then(r => r.json()),
+    queryFn: () => apiRequest("GET", `/api/autosms/events/${previewEventId}/preview`).then(r => r.json()),
     enabled: !!previewEventId,
   });
 
-  const { data: events = [], isLoading: eventsLoading } = useQuery<CalendarEvent[]>({
+  const { data: events = [], isLoading: eventsLoading, error: eventsError, refetch: retryEvents } = useQuery<CalendarEvent[]>({
     queryKey: ["/api/autosms/events", timeframe],
-    queryFn: () => fetch(`/api/autosms/events?timeframe=${timeframe}`).then(r => r.json()),
+    queryFn: async () => {
+      const response = await apiRequest("GET", `/api/autosms/events?timeframe=${timeframe}`);
+      const rows = await response.json();
+      if (!Array.isArray(rows)) throw new Error("Invalid event list");
+      return rows;
+    },
   });
 
-  const { data: stats } = useQuery<any>({
+  const { data: stats, error: statsError, refetch: retryStats } = useQuery<{ upcoming: number; sent: number; confirmed: number; notSent: number }>({
     queryKey: ["/api/autosms/stats"],
   });
 
@@ -421,10 +427,11 @@ export default function Dashboard() {
         </div>}
       </div>
 
+      {statsError && <LoadError label="message totals" error={statsError} retry={() => void retryStats()} />}
       <div className="grid grid-cols-4 divide-x divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
         <StatCard
           title="Upcoming"
-          value={stats?.upcoming || 0}
+          value={statsError ? "—" : stats?.upcoming ?? "—"}
           icon={CalendarClock}
           color="bg-blue-500/10 text-blue-600 dark:text-blue-400"
           active={activeTile === "upcoming"}
@@ -438,7 +445,7 @@ export default function Dashboard() {
         />
         <StatCard
           title="Sent"
-          value={stats?.sent || 0}
+          value={statsError ? "—" : stats?.sent ?? "—"}
           icon={Send}
           color="bg-green-500/10 text-green-600 dark:text-green-400"
           labelColor="text-green-600 dark:text-green-400"
@@ -453,7 +460,7 @@ export default function Dashboard() {
         />
         <StatCard
           title="Confirmed"
-          value={stats?.confirmed || 0}
+          value={statsError ? "—" : stats?.confirmed ?? "—"}
           icon={CheckCircle2}
           color="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
           active={activeTile === "confirmed"}
@@ -467,7 +474,7 @@ export default function Dashboard() {
         />
         <StatCard
           title="Not Sent"
-          value={stats?.notSent || 0}
+          value={statsError ? "—" : stats?.notSent ?? "—"}
           icon={AlertTriangle}
           color="bg-amber-500/10 text-amber-600 dark:text-amber-400"
           active={activeTile === "notSent"}
@@ -495,10 +502,10 @@ export default function Dashboard() {
       <section className="min-w-0">
         <div className="flex items-end justify-between gap-3 px-1 pb-1.5">
           <h2 className="text-[13px] font-semibold text-ink-muted">Events</h2>
-          <span className="text-[13px] tabular-nums text-ink-muted">{filteredEvents.length}</span>
+          <span className="text-[13px] tabular-nums text-ink-muted">{eventsLoading || eventsError ? "—" : filteredEvents.length}</span>
         </div>
         <div className="overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
-          {eventsLoading ? (
+          {eventsError ? <LoadError label="events" error={eventsError} retry={() => void retryEvents()} /> : eventsLoading ? (
             <div className="p-4 space-y-3">
               {[1, 2, 3].map((i) => (
                 <div key={i} className="space-y-2">
@@ -626,7 +633,7 @@ export default function Dashboard() {
           <DialogHeader>
             <DialogTitle>Message Preview</DialogTitle>
           </DialogHeader>
-          {previewLoading ? (
+          {previewError ? <LoadError label="the message preview" error={previewError} retry={() => void retryPreview()} /> : previewLoading ? (
             <div className="space-y-3">
               <Skeleton className="h-4 w-full" />
               <Skeleton className="h-20 w-full" />

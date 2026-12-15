@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { useState, useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOriginAccess } from "./lib/access";
@@ -180,7 +181,7 @@ function CardField({ label, children }: { label: string; children: React.ReactNo
 function SpeakersTab() {
   const queryClient = useQueryClient();
   const isAdmin = useOriginAccess().canManage;
-  const { data: speakers, loading, refetch } = useFetchJson<SpeakerSpec[]>(`${API}/specs/speakers`);
+  const { data: speakers, loading, error, refetch } = useFetchJson<SpeakerSpec[]>(`${API}/specs/speakers`);
   const [search, setSearch] = useState("");
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -242,6 +243,7 @@ function SpeakersTab() {
   };
 
   if (loading) return <LoadingState />;
+  if (error) return <LoadError label="speakers" retry={refetch} />;
 
   return (
     <div>
@@ -705,7 +707,7 @@ function SpeakerForm({ initial, onSave, onCancel, saving }: {
 
 function AmplifiersTab() {
   const isAdmin = useOriginAccess().canManage;
-  const { data: amps, loading, refetch } = useFetchJson<AmpSpec[]>(`${API}/specs/amplifiers`);
+  const { data: amps, loading, error, refetch } = useFetchJson<AmpSpec[]>(`${API}/specs/amplifiers`);
   const [search, setSearch] = useState("");
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -765,6 +767,7 @@ function AmplifiersTab() {
   };
 
   if (loading) return <LoadingState />;
+  if (error) return <LoadError label="amplifiers" retry={refetch} />;
 
   return (
     <div>

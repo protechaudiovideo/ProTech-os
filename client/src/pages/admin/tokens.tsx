@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Tag } from '../clean-kit';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,10 +20,11 @@ interface TokenRow { id: string; name: string; tokenPrefix: string; scopes: stri
 
 export function TokensPage() {
   const qc = useQueryClient();
-  const { data } = useQuery<{ tokens: TokenRow[]; availableScopes: string[] }>({ queryKey: ['/api/admin/tokens'] });
+  const { data, error, refetch } = useQuery<{ tokens: TokenRow[]; availableScopes: string[] }>({ queryKey: ['/api/admin/tokens'] });
   const [creating, setCreating] = useState(false);
   const [shown, setShown] = useState<string | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['/api/admin/tokens'] });
+  if (error && !data) return <><AdminNav /><LoadError label="bot tokens" error={error} retry={() => void refetch()} /></>;
   return (
     <>
     <AdminNav />

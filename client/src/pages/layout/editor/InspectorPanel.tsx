@@ -16,7 +16,7 @@ import { cableFeet, formatFeet, roomOf } from '@shared/layout/geometry';
 import type { Device } from '@shared/layout/types';
 import { IconPreview } from '../Prims';
 import { API, plural } from '../api';
-import { ed, useEditor } from './store';
+import { ed, getState, useEditor } from './store';
 import { sectionTitle } from './FloorsPanel';
 
 const CABLE_COLORS = ['#0ea5e9', '#f97316', '#22c55e', '#a855f7', '#ef4444', '#64748b'];
@@ -235,10 +235,12 @@ function PlanSettings() {
   const rename = async () => {
     const v = name.trim();
     if (!v || v === planName) return setName(planName);
+    const { session } = getState();
     try {
       await patch(`${API}/plans/${planId}`, { name: v });
-      ed.setPlanName(v);
+      if (getState().session === session) ed.setPlanName(v);
     } catch (e) {
+      if (getState().session !== session) return;
       setName(planName);
       toast({ title: 'Could not rename the plan', description: (e as Error).message, variant: 'destructive' });
     }

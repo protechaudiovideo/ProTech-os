@@ -13,7 +13,7 @@ async function throwIfResNotOk(res: Response) {
     } catch {
       // plain text
     }
-    throw new Error(message);
+    throw Object.assign(new Error(message), { status: res.status });
   }
 }
 

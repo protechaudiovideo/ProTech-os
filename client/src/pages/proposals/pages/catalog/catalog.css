@@ -260,13 +260,13 @@
   }
 }
 
-/* Phones: the header's three small buttons on one row, with their full names; the icons give way (a spinner stays). */
+/* Keep full action labels, wrapping only when the three buttons cannot fit. */
 @media (max-width: 479px) {
   .fl-root .page-head .cat-head-btn:not([aria-busy]) svg {
     display: none;
   }
   .fl-root .page-head > .row:has(> .cat-head-btn) {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 }
 

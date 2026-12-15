@@ -2,6 +2,7 @@
 // /protrack base path and inside the ProTech OS shell. Kept: its pages (dashboard, received photos, settings,
 // activity log), header, floating phone bar, dialogs and sheet. ProTech OS sign-in replaces its landing (login)
 // and register pages (D-07); the theme switch uses the ProTech OS theme.
+import { LoadError } from '@/components/load-error';
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { Suspense, lazy } from "react";
 import { lazySection, usePreloadSections } from "@/lib/lazy-section";
@@ -54,7 +55,7 @@ function PageLoader() {
 function Router() {
   usePreloadSections(SECTIONS);
   const phone = useIsPhone();
-  const { isAuthenticated, isLoading, user } = useAuth();
+  const { isAuthenticated, isLoading, user, error, refetch } = useAuth();
 
   if (isLoading) {
     return <PageLoader />;
@@ -64,7 +65,7 @@ function Router() {
     // ProTech OS: people sign in to ProTech OS (D-07); the shell only shows ProTrack to people with access.
     return (
       <div className="min-h-[60dvh] flex items-center justify-center p-4">
-        <p className="text-muted-foreground" data-testid="text-protrack-no-access">ProTrack could not load your account. Reload the page or sign in again.</p>
+        <div data-testid="text-protrack-no-access"><LoadError label="your ProTrack profile" error={error} retry={() => void refetch()} /></div>
       </div>
     );
   }

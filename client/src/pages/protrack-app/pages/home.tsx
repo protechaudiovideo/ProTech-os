@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -164,13 +165,13 @@ export default function Home() {
     setSelectionMode(false);
   }, [search, statusFilter, carrierFilter, labelFilter]);
 
-  const { data: packages = [], isLoading: isActiveLoading } = useQuery<PackageWithLabels[]>({
+  const { data: packages = [], isLoading: isActiveLoading, error: activeError, refetch: retryActive } = useQuery<PackageWithLabels[]>({
     queryKey: ["/api/packages", "active"],
     refetchInterval: 30000, // Refresh every 30 seconds
     refetchOnWindowFocus: true, // Refresh when user returns to tab
   });
 
-  const { data: packageCounts } = useQuery<PackageCounts>({
+  const { data: packageCounts, error: countsError, refetch: retryCounts } = useQuery<PackageCounts>({
     queryKey: ["/api/packages", "counts"],
     refetchInterval: 30000,
     refetchOnWindowFocus: true,
@@ -225,6 +226,8 @@ export default function Home() {
   const {
     data: processedData,
     isLoading: isProcessedLoading,
+    error: processedError,
+    refetch: retryProcessed,
     isFetching: isProcessedFetching,
   } = useQuery<ProcessedPackagesPage>({
     queryKey: ["/api/packages", "processed", processedQueryString],
@@ -244,6 +247,8 @@ export default function Home() {
   }, [processedData, processedPage]);
 
   const isLoading = statusFilter === "processed" ? isProcessedLoading : isActiveLoading;
+  const listError = statusFilter === "processed" ? processedError : activeError;
+  const retryList = statusFilter === "processed" ? retryProcessed : retryActive;
   const processedPackages = processedData?.packages ?? [];
 
   // Derive selectedPackage from the currently loaded active and processed packages
@@ -468,11 +473,10 @@ export default function Home() {
       });
   }, [packages, processedPackages, search, statusFilter, carrierFilter, labelFilter, packageLabelsMap]);
 
-  const deployedCount = packageCounts?.deployed
-    ?? packages.filter(pkg => pkg.status !== "processed" && pkg.status !== "canceled").length;
-  const processedCount = packageCounts?.processed ?? processedData?.total ?? 0;
-  const canceledCount = packageCounts?.canceled
-    ?? packages.filter(pkg => pkg.status === "canceled").length;
+  // Use the same active snapshot as the cards. Counts can refresh independently.
+  const deployedCount = packages.filter(pkg => pkg.status !== "processed" && pkg.status !== "canceled").length;
+  const processedCount = (!countsError && packageCounts ? packageCounts.processed : processedData?.total) ?? 0;
+  const canceledCount = packages.filter(pkg => pkg.status === "canceled").length;
   const totalPackageCount = deployedCount + processedCount + canceledCount;
   const processedResultStart = processedData && processedData.total > 0
     ? (processedData.page - 1) * processedData.pageSize + 1
@@ -648,7 +652,8 @@ export default function Home() {
             }
           />
 
-        {isLoading ? (
+        {countsError && <LoadError label="package counts" error={countsError} retry={() => void retryCounts()} />}
+        {activeError ? (statusFilter === "processed" ? <LoadError label="active packages" error={activeError} retry={() => void retryActive()} /> : null) : isActiveLoading ? (
           <SkeletonStats />
         ) : (
           <StatsCards 
@@ -746,7 +751,7 @@ export default function Home() {
                 <h2 className="flex items-baseline gap-1.5 text-[17px] font-semibold tracking-[-0.01em]">
                   {statusFilter === "processed" ? "Processed" : statusFilter === "canceled" ? "Canceled" : statusFilter === "exception" ? "Exception" : "Active"}
                   <span className="text-[15px] font-normal tabular-nums text-muted-foreground" data-testid="badge-section-count">
-                    {statusFilter === "processed" ? processedCount : statusFilter === "canceled" ? canceledCount : statusFilter === "exception" ? filteredPackages.length : deployedCount}
+                    {isLoading || listError ? "—" : statusFilter === "processed" ? processedCount : statusFilter === "canceled" ? canceledCount : statusFilter === "exception" ? filteredPackages.length : deployedCount}
                   </span>
                 </h2>
                 <div className="flex items-center gap-1 sm:hidden [&_button]:h-8 [&_button]:w-8 [&_svg]:size-3.5">
@@ -1031,7 +1036,7 @@ export default function Home() {
               )}
             </div>
 
-            {isLoading ? (
+            {listError ? <LoadError label="packages" error={listError} retry={() => void retryList()} /> : isLoading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {[1, 2, 3, 4].map((i) => (
                   <SkeletonCard key={i} />

@@ -22,6 +22,8 @@ export type SaveState = 'saved' | 'saving' | 'dirty' | 'error' | 'conflict';
 export interface Conflict { version: number; updatedByName: string | null; message: string }
 
 export interface EditorState {
+  /** Distinguishes successive openings or reloads of the same plan. Never part of the saved document. */
+  session: symbol;
   planId: string;
   planName: string;
   files: PlanFileInfo[];
@@ -44,6 +46,7 @@ export interface EditorState {
 const clone = <T,>(v: T): T => structuredClone(v);
 
 const initial: EditorState = {
+  session: Symbol(),
   planId: '', planName: '', files: [], readOnly: true, doc: null, baseVersion: 0, rev: 0, past: [], future: [], floorId: null,
   tool: { kind: 'select' }, sel: EMPTY_SEL, layers: { rooms: true, roomNames: true, cables: true, labels: false, legend: true }, lastRot: {},
   saveState: 'saved', conflict: null,
@@ -85,7 +88,7 @@ export const ed = {
   load(view: { id: string; name: string; version: number; doc: PlanDoc; files: PlanFileInfo[] }, readOnly: boolean, keepFloor = false) {
     const floorId = keepFloor && view.doc.floors.some((f) => f.id === state.floorId) ? state.floorId : (view.doc.floors[0]?.id ?? null);
     setState({
-      ...initial, layers: state.planId === view.id ? state.layers : initial.layers, planId: view.id, planName: view.name, files: view.files, readOnly,
+      ...initial, session: Symbol(), layers: state.planId === view.id ? state.layers : initial.layers, planId: view.id, planName: view.name, files: view.files, readOnly,
       doc: view.doc, baseVersion: view.version, floorId, tool: readOnly ? { kind: 'pan' } : { kind: 'select' },
     });
   },

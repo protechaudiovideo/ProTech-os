@@ -25,9 +25,11 @@ export function useUploader() {
     if (!files || !('length' in files) || !files.length) return;
     setBusy(true);
     setError(null);
+    const { session } = getState();
     try {
       for (const f of Array.from(files)) {
         const { file, floors } = await uploadPlanPdf(planId, f, setStatus);
+        if (getState().session !== session) return;
         ed.addFile(file);
         const hadFloors = (getState().doc?.floors.length ?? 0) > 0;
         ed.change((d) => { d.floors.push(...floors); });

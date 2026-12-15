@@ -1,3 +1,4 @@
+import { LoadError } from '@/components/load-error';
 import { equipmentStatusLabel } from "@shared/projects/equipment-status";
 import { JobLink, useJobLink } from "@/components/job-link";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -111,7 +112,7 @@ function scopePreview(scope: string | null | undefined): string {
 export default function ProjectDetail({ canSeePhotos }: { canSeePhotos: boolean }) {
   const { id: routeId } = useParams<{ id: string }>();
   const [, navigate] = useLocation();
-  const { data: projects, isLoading, isError } = useQuery<ProjectWithStats[]>({
+  const { data: projects, isLoading, error, refetch } = useQuery<ProjectWithStats[]>({
     queryKey: ["/api/projects"],
   });
   const paths = projectPaths(projects || []);
@@ -128,7 +129,7 @@ export default function ProjectDetail({ canSeePhotos }: { canSeePhotos: boolean 
     }
   }, [canonicalPath, routeId, navigate]);
   if (isLoading) return <div className="p-6">Loading project…</div>;
-  if (isError) return <div className="p-6">Could not load the project. Please refresh to try again.</div>;
+  if (error) return <LoadError label="this project" error={error} retry={() => void refetch()} />;
   if (!project) return <div className="p-6">Project not found. <Link href="/">Back to projects</Link></div>;
   return <ProjectDetailContent key={project.id} id={project.id} canSeePhotos={canSeePhotos} />;
 }
@@ -368,11 +369,11 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     updateProjectMutation.mutate({ status: "Archived" });
   };
 
-  const { data: project, isLoading: projectLoading } = useQuery<ProjectWithStats>({
+  const { data: project, isLoading: projectLoading, error: projectError, refetch: retryProject } = useQuery<ProjectWithStats>({
     queryKey: ["/api/projects", id],
   });
 
-  const { data: items, isLoading: itemsLoading, dataUpdatedAt: itemsRevision } = useQuery<Item[]>({
+  const { data: items, isLoading: itemsLoading, error: itemError, refetch: retryItems, dataUpdatedAt: itemsRevision } = useQuery<Item[]>({
     queryKey: ["/api/projects", id, "items"],
     enabled: !!id,
   });
@@ -663,6 +664,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     setHasInitiallyExpanded(true);
   }
 
+  if (projectError) return <LoadError label="this project" error={projectError} retry={() => void retryProject()} />;
   if (projectLoading) {
     return (
       <div className="flex-1 overflow-auto p-6">
@@ -1166,7 +1168,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             </div>
           </div>
 
-          {itemsLoading ? (
+          {itemError ? <LoadError label="project items" error={itemError} retry={() => void retryItems()} /> : itemsLoading ? (
             <div className="space-y-4">
               {[1, 2, 3].map((i) => (
                 <Skeleton key={i} className="h-48" />

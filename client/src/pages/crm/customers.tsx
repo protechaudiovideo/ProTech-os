@@ -1,5 +1,6 @@
 // Customers list, new-customer form and the customer page. The customer page is the hub (plan 5.11, CRM-HUB-xxx):
 // Overview, Jobs, Proposals, Documents, Messages, Service and Timeline tabs, with quick actions (customer-hub.tsx).
+import { LoadError } from '@/components/load-error';
 import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { lazy, Suspense, useState } from 'react';
 import { Link, useLocation } from 'wouter';
@@ -48,7 +49,7 @@ export function CustomersPage() {
   const params = new URLSearchParams({ active, page: String(page), alphabet: '1' });
   if (query) params.set('q', query);
   const filterKey = `${active}:${query}`;
-  const { data, isLoading, isPlaceholderData } = useQuery<Paged<CustomerRow> & { offsets?: Record<string, number> }>({
+  const { data, isLoading, isPlaceholderData, error, refetch } = useQuery<Paged<CustomerRow> & { offsets?: Record<string, number> }>({
     queryKey: [`/api/crm/customers?${params}`],
     meta: { filterKey },
     // Keep the index mounted during a jump, but never carry rows over to different filters.
@@ -57,6 +58,7 @@ export function CustomersPage() {
   // Respect the indexed server order so the row numbers match offsets, including ties across pages.
   const items = data?.offsets ? data.items : [...(data?.items ?? [])].sort((a, b) => compareNames(a.displayName, b.displayName));
 
+  if (error) return <><CrmNav top /><LoadError label="clients" error={error} retry={() => void refetch()} /></>;
   return (
     <>
     <CrmNav top />
@@ -217,7 +219,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const level = useCrmLevel();
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { data, isLoading, error } = useQuery<CustomerDetail>({ queryKey: [`/api/crm/customers/${id}`] });
+  const { data, isLoading, error, refetch } = useQuery<CustomerDetail>({ queryKey: [`/api/crm/customers/${id}`] });
   const { data: stages = [] } = useQuery<Stage[]>({ queryKey: ['/api/crm/stages'] });
   const [editing, setEditing] = useState(false);
   const [newLead, setNewLead] = useState(false);
@@ -251,6 +253,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
   };
 
   if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
+  if (error) return <><CrmNav top /><LoadError label="this client" error={error} retry={() => void refetch()} /></>;
   if (isLoading || !data) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
   const { customer: c } = data;
   const stageLabel = (k: string) => stages.find((s) => s.key === k)?.label ?? k;
@@ -477,7 +480,7 @@ function Timeline({ customerId }: { customerId: string }) {
   const qc = useQueryClient();
   const [kind, setKind] = useState('all');
   const base = `/api/crm/customers/${customerId}/timeline`;
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery({
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, error, refetch } = useInfiniteQuery({
     queryKey: [base, kind],
     initialPageParam: '',
     queryFn: ({ pageParam }) => {
@@ -522,7 +525,8 @@ function Timeline({ customerId }: { customerId: string }) {
                   {e.body && <p className="mt-1.5 whitespace-pre-wrap text-sm">{e.body}</p>}
                 </li>
               ))}
-              {!isLoading && items.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">Nothing here yet.</li>}
+              {error && <li><LoadError label="the client timeline" error={error} retry={() => void refetch()} /></li>}
+              {!error && !isLoading && items.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted-foreground">Nothing here yet.</li>}
             </ol>
             {hasNextPage && (
               <div className="border-t p-3 text-center">

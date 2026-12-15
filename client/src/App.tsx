@@ -4,6 +4,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/toaster';
 import { queryClient } from '@/lib/queryClient';
 import { useAuth } from '@/hooks/use-auth';
+import { PageRecovery } from '@/components/page-recovery';
 import { AppShell } from '@/shell/AppShell';
 import { AccountLinkPage, LoginPage, SetupPage } from '@/pages/auth';
 import { AccountPage, HomePage, ModulePage, NotFoundPage, NotificationsPage } from '@/pages/main';
@@ -111,7 +112,7 @@ function Routes() {
 }
 
 function SignedInRoutes({ location }: { location: string }) {
-  const { data, user, isLoading, error } = useAuth();
+  const { data, user, isLoading, error, refetch } = useAuth();
 
   if (error && !data) {
     return (
@@ -119,7 +120,7 @@ function SignedInRoutes({ location }: { location: string }) {
         <div className="max-w-sm space-y-2">
           <BrandLogo className="mx-auto mb-4 h-12" />
           <p className="font-medium" data-testid="text-unavailable">ProTech OS is not available right now.</p>
-          <p className="text-sm text-muted-foreground">{error.message}</p>
+          <button type="button" className="min-h-11 px-4 text-sm text-primary" onClick={() => void refetch()}>Try again</button>
         </div>
       </div>
     );
@@ -150,7 +151,7 @@ function SignedInRoutes({ location }: { location: string }) {
   if (proposals && PROPOSALS_STANDALONE.test(location)) return <Suspense fallback={loadingProposals}><ProposalsApp standalone /></Suspense>;
   return (
     <AppShell>
-      <Switch>
+      <PageRecovery inShell><Switch>
         <Route path="/" component={HomePage} />
         <Route path="/login"><Redirect to="/" /></Route>
         <Route path="/setup"><Redirect to="/" /></Route>
@@ -243,7 +244,7 @@ function SignedInRoutes({ location }: { location: string }) {
         {crm && (user.isAdmin || ['edit', 'manage'].includes(user.access.projects ?? 'none')) && <Route path="/my-day" component={MyDayPage} />}
         {crm && (user.isAdmin || user.access.projects === 'manage') && <Route path="/job-settings" component={JobSettingsPage} />}
         <Route component={NotFoundPage} />
-      </Switch>
+      </Switch></PageRecovery>
       {/* Photos waiting to upload (kept on the device until they are sent). */}
       {crm && (user.access.photos ?? 'none') !== 'none' && <UploadDock />}
     </AppShell>
@@ -254,7 +255,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <Routes />
+        <PageRecovery><Routes /></PageRecovery>
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>

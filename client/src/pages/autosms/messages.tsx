@@ -1,5 +1,6 @@
 // Auto SMS Message Logs (protech-auto-sms `client/src/pages/messages.tsx`), unchanged except for ProTech OS's extra
 // statuses: Held (texting is off in ProTech OS or the ClickSend keys are not set) and Missed (A-SMS-13).
+import { LoadError } from '@/components/load-error';
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -48,7 +49,7 @@ export default function Messages() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [directionFilter, setDirectionFilter] = useState("all");
 
-  const { data: messages = [], isLoading } = useQuery<Message[]>({
+  const { data: messages = [], isLoading, error, refetch } = useQuery<Message[]>({
     queryKey: ["/api/autosms/messages"],
   });
 
@@ -110,7 +111,7 @@ export default function Messages() {
         </Select>
       </div>
 
-      {isLoading ? (
+      {error ? <LoadError label="messages" error={error} retry={() => void refetch()} /> : isLoading ? (
         <div className="space-y-3">
           {[1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-20 w-full" />

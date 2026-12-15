@@ -1,5 +1,6 @@
 // Returns (PUR-100..103), Vendor inbox review (PUR-094..096), the payment run proposal (PUR-110..114) and the
 // purchasing settings (PUR-120).
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -43,7 +44,7 @@ function daysLeft(ymd: string | null): number | null {
 
 export function ReturnsPage() {
   const [all, setAll] = useState(false);
-  const { data, isLoading } = useQuery<{ items: Ret[] }>({ queryKey: [`/api/purchasing/returns${all ? '?all=1' : ''}`] });
+  const { data, isLoading, error, refetch } = useQuery<{ items: Ret[] }>({ queryKey: [`/api/purchasing/returns${all ? '?all=1' : ''}`] });
   const { data: meta } = useMeta();
   const [adding, setAdding] = useState(false);
   return (
@@ -59,7 +60,7 @@ export function ReturnsPage() {
         className="mb-4"
       />
       {meta?.canEdit && <RequestReturnBox />}
-      {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.items.length === 0 ? (
+      {error ? <LoadError label="returns" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.items.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-returns">No open returns.</p></Section>
       ) : (
         <div className="space-y-3">{data.items.map((r) => <ReturnCard key={r.id} r={r} canEdit={!!meta?.canEdit} admin={!!meta?.seesAllCosts} />)}</div>
@@ -188,7 +189,7 @@ interface Email {
 
 export function InboxPage() {
   const [status, setStatus] = useState<'unmatched' | 'matched' | 'dismissed'>('unmatched');
-  const { data, isLoading } = useQuery<{ items: Email[]; enabled: boolean }>({ queryKey: [`/api/purchasing/inbox?status=${status}`] });
+  const { data, isLoading, error, refetch } = useQuery<{ items: Email[]; enabled: boolean }>({ queryKey: [`/api/purchasing/inbox?status=${status}`] });
   const { data: orders } = useQuery<{ items: Order[] }>({ queryKey: ['/api/purchasing/orders'] });
   const { data: meta } = useMeta();
   const act = useAct();
@@ -211,7 +212,7 @@ export function InboxPage() {
         ))}
       </div>
       {meta?.canEdit && <RequestReturnBox />}
-      {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.items.length === 0 ? (
+      {error ? <LoadError label="vendor messages" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.items.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-emails">Nothing here.</p></Section>
       ) : (
         <Section bodyClassName={rows}>
@@ -261,7 +262,7 @@ interface Run {
 }
 
 export function PaymentRunPage() {
-  const { data, isLoading } = useQuery<{ items: Run[] }>({ queryKey: ['/api/purchasing/payment-runs'] });
+  const { data, isLoading, error, refetch } = useQuery<{ items: Run[] }>({ queryKey: ['/api/purchasing/payment-runs'] });
   const act = useAct();
   const run = data?.items[0];
   return (
@@ -274,7 +275,7 @@ export function PaymentRunPage() {
         className="mb-4"
       />
       <p className="mb-5 rounded-xl bg-surface-sunk px-4 py-2.5 text-[13px] text-ink-muted" data-testid="text-nothing-paid">ProTech OS never pays anything here. Approving records your decision; you pay in Account Balances or on the vendor's site.</p>
-      {isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !run ? (
+      {error ? <LoadError label="payment runs" error={error} retry={() => void refetch()} /> : isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !run ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-run">No proposal yet. One is made on the 16th, or press Propose now.</p></Section>
       ) : (
         <Section testId={`card-run-${run.id}`} title={<>Run for {day(run.runDate)} · due through {day(run.throughDate)}</>}
@@ -313,7 +314,7 @@ export function PaymentRunPage() {
 interface SettingsValue { totalTolerancePercent: number; unquotedAutoLimitCents: number; namedItemNoticeLimitCents: number; claimMinutes: number; returnLabelWaitMinutes: number }
 
 export function SettingsPage() {
-  const { data } = useQuery<{ value: SettingsValue; defaults: SettingsValue }>({ queryKey: ['/api/purchasing/settings'] });
+  const { data, error, refetch } = useQuery<{ value: SettingsValue; defaults: SettingsValue }>({ queryKey: ['/api/purchasing/settings'] });
   const { data: meta } = useMeta();
   const act = useAct();
   const [form, setForm] = useState<Record<string, string> | null>(null);
@@ -324,7 +325,7 @@ export function SettingsPage() {
     <div className="mx-auto max-w-3xl">
       <PurchasingTabs />
       <PageHeader title="Purchasing settings" description="Limits the purchase rules use. Vendor routing, ship-to, PO naming, order timing and the card split are in Admin → Business rules." className="mb-4" />
-      {!f ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+      {error ? <LoadError label="purchasing settings" error={error} retry={() => void refetch()} /> : !f ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-3">
           <Section bodyClassName={rows}>
             {([

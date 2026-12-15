@@ -5,6 +5,7 @@
 //  - the app's sidebar items as section tabs, like Sign, because the ProTech OS shell has the main sidebar.
 // ProTech OS sign-in, theme and user admin replace the app's landing, login, sign-up, theme toggle and
 // User Management pages (D-07).
+import { LoadError } from '@/components/load-error';
 import { usePhotoAccess } from "@/pages/photos/data";
 import { lazy, Suspense, type ReactNode } from "react";
 import { lazySection, usePreloadSections } from "@/lib/lazy-section";
@@ -46,8 +47,9 @@ function PageLoader() {
 function Sections({ children }: { children: ReactNode }) {
   usePreloadSections(SECTIONS);
   const [location] = useLocation();
-  const { user } = useAuth();
+  const { user, error, refetch } = useAuth();
   const { isEnabled, isReady } = useFeatureSettings();
+  if (error) return <LoadError label="your Projects profile" error={error} retry={() => void refetch()} />;
   const isAdmin = user?.role?.toLowerCase() === "admin";
   // ProTech OS (plan 5.11): the shared module tabs. Settings and the Audit Log are admin pages, so
   // they sit together under a "Settings" menu instead of being top-level tabs.

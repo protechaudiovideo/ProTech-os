@@ -1,6 +1,7 @@
 // Client sites and their equipment register (SVC-020..026): installed lines copied from the job at closeout
 // (serials, MACs, IPs), manual additions, warranty dates, OvrC link, UniFi device health (read only), the jobs'
 // logins and rack printouts, and the site's tickets.
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -11,7 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { patch, post } from '@/lib/api';
+import { ApiError, patch, post } from '@/lib/api';
 import { planTier, TICKET_STATUS_LABELS, type TicketStatus } from '@shared/service';
 import { NotFoundPage } from '../main';
 import { Chip, longDay, useAct } from '../money/common';
@@ -23,14 +24,14 @@ interface SiteRow { id: string; name: string; address: string | null; customerId
 export function SitesPage() {
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
-  const { data, isLoading } = useQuery<{ sites: SiteRow[]; permissions: ServicePermissions }>({ queryKey: [`/api/service/sites${q ? `?q=${encodeURIComponent(q)}` : ''}`] });
+  const { data, isLoading, error, refetch } = useQuery<{ sites: SiteRow[]; permissions: ServicePermissions }>({ queryKey: [`/api/service/sites${q ? `?q=${encodeURIComponent(q)}` : ''}`] });
   return (
     <div className="mx-auto max-w-6xl">
       <ServiceTabs />
       <PageHeader title="Sites and equipment" description="Each client site’s installed equipment, from the job’s installed lines at closeout."
         actions={data?.permissions.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-site"><Plus /> New site</Button>} className="mb-4" />
       <FilterBar><input className={`${pillInput} w-60`} placeholder="Search client or address" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-site-search" /></FilterBar>
-      {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.sites.length === 0 ? (
+      {error ? <LoadError label="service sites" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.sites.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-sites">No sites yet. They are added at a job’s closeout (Closeout → Add to the service register).</p></Section>
       ) : (
         <Section bodyClassName={rows}>
@@ -91,9 +92,10 @@ interface SiteView {
 
 export function SiteDetailPage({ id }: { id: string }) {
   const act = useAct();
-  const { data, isLoading, error } = useQuery<SiteView>({ queryKey: [`/api/service/sites/${id}`] });
+  const { data, isLoading, error, refetch } = useQuery<SiteView>({ queryKey: [`/api/service/sites/${id}`] });
   const [adding, setAdding] = useState(false);
-  if (error) return <NotFoundPage />;
+  if (error instanceof ApiError && error.status === 404) return <NotFoundPage />;
+  if (error) return <LoadError label="this site" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <div className="mx-auto max-w-6xl text-sm text-muted-foreground">Loading…</div>;
   const { site, permissions: perm } = data;
   const saveSite = (body: Record<string, unknown>) => act(() => patch(`/api/service/sites/${site.id}`, body), 'Saved');

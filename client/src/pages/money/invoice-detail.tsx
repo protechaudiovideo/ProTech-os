@@ -1,6 +1,7 @@
 // One invoice issued by ProTech OS (docs/features/payments.md PAY-001..PAY-012), for the office: amount, balance,
 // the client's pay link (copy, open), sending (Ben sends; others ask Ben), mark sent, record a payment, void (admins),
 // the printable invoice, its payments and the job's payment schedule.
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
@@ -31,8 +32,9 @@ export function InvoiceDetailPage({ id }: { id: string }) {
 function InvoiceDetail({ id }: { id: string }) {
   const act = useAct();
   const copy = useCopy();
-  const { data, isLoading } = useQuery<Detail>({ queryKey: [`/api/money/invoices/${id}`] });
+  const { data, isLoading, error, refetch } = useQuery<Detail>({ queryKey: [`/api/money/invoices/${id}`] });
   const [paying, setPaying] = useState(false);
+  if (error) return <LoadError label="this invoice" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <div className="mx-auto max-w-4xl text-sm text-muted-foreground">Loading…</div>;
   const i = data.invoice;
   const open = i.status !== 'void' && i.status !== 'paid';

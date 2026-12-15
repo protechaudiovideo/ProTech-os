@@ -2,6 +2,7 @@
 // on/off switch, its timing numbers (stored once in the business rules' order timing; edited here or there), when it
 // last ran or fired, and what it did recently. Admins switch rules; project managers can read the page. The server
 // decides who may do what; this page only shows what it is given.
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -26,7 +27,7 @@ const RUNS: Record<AutomationRuleView['runs'], string> = { event: 'Runs when it 
 
 export function AutomationsPage() {
   const { user } = useAuth();
-  const { data, isLoading } = useQuery<AutomationsView>({ queryKey: [KEY] });
+  const { data, isLoading, error, refetch } = useQuery<AutomationsView>({ queryKey: [KEY] });
   return (
     <>
       {user?.isAdmin && <AdminNav />}
@@ -35,7 +36,7 @@ export function AutomationsPage() {
           title="Automations"
           description="What ProTech OS does by itself, and when. Each rule can be switched off. Nothing goes to clients or vendors from here, and GrokBot is only told when its switch and sending (OUTBOUND_ENABLED) are both on."
         />
-        {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+        {error && !data ? <LoadError label="automations" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
           <div className="space-y-3" data-testid="list-automations">
             {!data.canEdit && <p className="text-sm text-muted-foreground" data-testid="text-read-only">Only an admin can switch these rules.</p>}
             {data.rules.map((r) => <RuleCard key={r.key} rule={r} view={data} />)}

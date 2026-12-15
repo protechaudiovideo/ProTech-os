@@ -1,5 +1,6 @@
 // Customers → Review: the review list for matches the system won't guess. Until D-51 this page also showed the D-Tools
 // import (connection test, Import now, recent imports); D-Tools is no longer used, so that part is gone.
+import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -47,7 +48,7 @@ function ReviewSection() {
   const { toast } = useToast();
   const [status, setStatus] = useState<'pending' | 'resolved' | 'dismissed'>('pending');
   const key = `/api/crm/reviews?status=${status}`;
-  const { data } = useQuery<ReviewList>({ queryKey: [key] });
+  const { data, error, refetch } = useQuery<ReviewList>({ queryKey: [key] });
   const [picked, setPicked] = useState<Record<string, string>>({});
   const refresh = () => qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/api/crm') });
   const act = useMutation({
@@ -60,6 +61,8 @@ function ReviewSection() {
   const who = (id: string | null) => (id ? people.get(id) : undefined);
   const nameOf = (id: string | null) => { const c = who(id); return c ? `${c.name}${c.number ? ` (${c.number})` : ''}` : 'a customer'; };
 
+  if (error) return <LoadError label="the review list" error={error} retry={() => void refetch()} />;
+  if (!data) return <p role="status">Loading reviews…</p>;
   return (
     <section>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
