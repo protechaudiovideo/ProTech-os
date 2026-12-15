@@ -80,7 +80,7 @@ test('the tab bar is the phone navigation; desktop keeps the sidebar', async ({ 
   } else {
     await expect(page.getByTestId('bottom-tab-bar')).toBeHidden();
     await expect(page.getByTestId('nav-home')).toBeVisible();
-    await expect(page.getByTestId('nav-admin-design-system')).toBeVisible();
+    await expect(page.getByTestId('nav-settings-hub')).toBeVisible();
   }
 });
 
@@ -146,13 +146,9 @@ test('Apps lists every module the person can open, grouped like the sidebar', as
     expect(rows.sort()).toEqual(expectedModules(role));
     await expect(page.getByTestId('more-design')).toBeVisible();
     await expect(page.getByTestId('more-sign-out')).toBeVisible();
-    if (role === 'admin') {
-      await expect(page.getByTestId('more-group-admin')).toBeVisible();
-      await expect(page.getByTestId('more-admin-users')).toBeVisible();
-      await expect(page.getByTestId('more-invoices')).toBeVisible();
-    } else {
-      await expect(page.getByTestId('more-group-admin')).toHaveCount(0);
-    }
+    await expect(page.getByTestId('more-settings-hub')).toBeVisible();
+    await expect(page.getByTestId('more-group-admin')).toHaveCount(0);
+    if (role === 'admin') await expect(page.getByTestId('more-invoices')).toBeVisible();
     // A row opens its module, and the bar shows that app's sections (D-50), with nothing in front of them (D-51).
     await page.getByTestId('more-module-crm').click();
     await expect(page).toHaveURL(/\/customers/);
@@ -251,6 +247,11 @@ test('Settings searches locally and links directly to the shared Projects contro
   const hub = page.getByTestId('settings-hub');
   await expect(hub).toBeVisible();
   const search = hub.getByRole('searchbox');
+  await search.fill('admin');
+  for (const href of ['/admin/users', '/admin/roles', '/admin/tokens', '/admin/automations', '/admin/business-rules',
+    '/admin/integrations', '/job-settings', '/admin/data-move', '/design']) {
+    await expect(hub.locator(`a[href="${href}"]`)).toBeVisible();
+  }
   await search.fill('package tracking');
   const shared = hub.locator('a[href="/jobs/settings?section=materials"]');
   await expect(shared).toBeVisible();
@@ -492,7 +493,7 @@ test('the bookmarked Apps page and side panel show the same directory', async ({
   await expect(page.getByTestId('more-module-crm')).toBeVisible();
   const pageRows = await page.getByTestId('more-app-directory').locator('[data-testid^="more-"]:not([data-testid^="more-group-"]):not([data-testid="more-inbox-count"])')
     .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace(/^more-/, '')));
-  expect(pageRows).toEqual(expect.arrayContaining(['home', 'inbox', 'invoices', 'payments', 'accounting', 'admin-users', 'admin-automations', 'notifications', 'design']));
+  expect(pageRows).toEqual(expect.arrayContaining(['home', 'inbox', 'invoices', 'payments', 'accounting', 'settings-hub', 'notifications', 'design']));
   // Each row has its one line.
   await expect(page.getByTestId('more-invoices')).toContainText('Customer invoices');
   await expect(page.getByTestId('more-home')).toContainText('Today');

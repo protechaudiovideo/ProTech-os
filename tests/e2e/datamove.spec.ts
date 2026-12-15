@@ -49,9 +49,11 @@ test.beforeAll(async () => {
 test('admins see each app, its last run, the checks and the unmatched people', async ({ page, isMobile }) => {
   await login(page, 'admin@e2e.test');
   if (isMobile) await page.getByTestId('button-sidebar-toggle').click();
-  await page.getByTestId('nav-admin-data-move').click();
+  await page.getByTestId('nav-settings-hub').click();
+  if (isMobile) await expect(page.getByTestId('apps-panel')).toHaveCount(0);
+  await page.getByTestId('settings-maintenance').click();
+  await page.getByTestId('settings-hub').locator('a[href="/admin/data-move"]').click();
   await expect(page).toHaveURL(/\/admin\/data-move$/);
-  if (isMobile) await expect(page.getByTestId('nav-admin-data-move')).toBeHidden(); // the drawer closes on its own
   await expect(page.getByTestId('text-page-title')).toHaveText('Data move');
   await expect(page.getByTestId('text-datamove-environment')).toContainText('rehearsal');
 
@@ -79,7 +81,11 @@ test('admins see each app, its last run, the checks and the unmatched people', a
 
 test('only admins have the Data move page', async ({ page }) => {
   await login(page, 'pm@e2e.test');
-  await expect(page.getByTestId('nav-admin-data-move')).toHaveCount(0);
+  await page.goto('/settings');
+  await page.getByTestId('search-settings').fill('admin');
+  const hub = page.getByTestId('settings-hub');
+  await expect(hub.locator('a[href="/admin/automations"]')).toBeVisible();
+  await expect(hub.locator('a[href="/admin/data-move"]')).toHaveCount(0);
   await page.goto('/admin/data-move');
   await expect(page.getByTestId('text-not-found')).toBeVisible();
   expect((await page.request.get('/api/admin/datamove')).status()).toBe(403);

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ROLES, MODULES, type AccessLevel } from '@shared/modules';
 import type { Me, ModuleWithLevel } from '@/lib/types';
-import { buildNav, phoneTabs } from '@/shell/nav-model';
+import { buildNav, currentModule, isNavActive, phoneTabs } from '@/shell/nav-model';
 import { currentTab } from '@/shell/PhoneNav';
 import { directionsUrl, stageTone } from '@/components/ds/job-header';
 
@@ -126,19 +126,25 @@ describe('phone tabs by role (component-BottomTabBar.md)', () => {
 });
 
 describe('the Apps list (and the sidebar) follow the same model', () => {
-  it('lists every module the role can open, grouped like the sidebar, with Admin only for admins', () => {
-    for (const role of ['admin', 'technician', 'virtual_assistant']) {
+  it('lists every module the role can open, with one Settings entry for all administration', () => {
+    for (const role of ['admin', 'technician', 'project_manager', 'virtual_assistant']) {
       const u = me(role);
       const groups = buildNav(u, modulesFor(u));
       const moduleKeys = groups.flatMap((g) => g.items).filter((i) => i.testId.startsWith('nav-module-')).map((i) => i.key).sort();
       const expected = MODULES.filter((m) => u.access[m.key] !== 'none').map((m) => m.key).filter((k) => k !== 'origin' && k !== 'kgear');
       if (u.access.origin !== 'none' || u.access.kgear !== 'none') expected.push('calculator');
       expect(moduleKeys, role).toEqual(expected.sort());
-      expect(groups.some((g) => g.key === 'admin'), role).toBe(u.isAdmin);
+      expect(groups.some((g) => g.key === 'admin'), role).toBe(false);
+      const items = groups.flatMap((g) => g.items);
+      expect(items.filter(i => i.href === '/settings'), role).toHaveLength(1);
+      expect(items.some(i => i.href.startsWith('/admin/') || i.href === '/job-settings'), role).toBe(false);
+      for (const path of ['/admin/users', '/admin/automations', '/job-settings']) {
+        expect(items.filter(i => isNavActive(i, path)).map(i => i.key)).toEqual(['settings']);
+        expect(currentModule(groups, path)?.label).toBe('Settings');
+      }
       expect(groups[0]!.items[0]!.href).toBe('/');
     }
     const admin = buildNav(me('admin'), modulesFor(me('admin')));
-    expect(admin.find((g) => g.key === 'admin')!.items.map((i) => i.testId)).toContain('nav-admin-design-system');
     expect(admin.find((g) => g.key === 'Finance')!.items.map((i) => i.key)).toEqual(['balances', 'invoices', 'payments', 'accounting']);
   });
 });

@@ -67,6 +67,7 @@ export function settingsGroups(user: Me): Group[] {
       ['Rack Builder', 'Open Rack rules in the device library for spacing and weight checks', '/rack-builder/devices', manages('rackbuilder'), 'vent gap heavy gear'],
     ] },
     { key: 'maintenance', name: 'Maintenance', icon: HardDrive, rows: [
+      ['Design system', 'Preview the components used across ProTech OS', '/design', admin, 'UI'],
       ['Data move', 'Review legacy transfers and verification', '/admin/data-move', admin, 'migration imports'],
       ['CompanyCam connection', 'Legacy photo transfer tools and connection status', '/admin/integrations?section=companycam', admin, 'Photos migration'],
       ['Projects audit history', 'Review changes to project records', '/jobs/admin/audit', manages('projects'), 'log'],
@@ -100,8 +101,12 @@ export function SettingsHub() {
   const current = groups.find(g => g.key === params?.group);
   const terms = search.toLowerCase().trim().split(/\s+/);
   const filtering = !!search.trim();
-  const results = filtering ? groups.map(g => ({ ...g, rows: g.rows.filter(([name, detail, , , keys]) =>
-    terms.every(t => [g.name, name, detail, keys].join(' ').toLowerCase().includes(t))) })).filter(g => g.rows.length) : [current ?? groups[0]!];
+  const results = filtering ? groups.map(g => ({ ...g, rows: g.rows.filter(([name, detail, href, , keys]) => {
+    // Keep the former sidebar destinations findable by their old group name.
+    const admin = href.startsWith('/admin/') || href === '/job-settings' || href === '/design';
+    const text = [g.name, name, detail, keys, admin ? 'admin' : ''].join(' ').toLowerCase();
+    return terms.every(t => text.includes(t));
+  }) })).filter(g => g.rows.length) : [current ?? groups[0]!];
   return <div className="mx-auto max-w-4xl space-y-4" data-testid="settings-hub">
     {current && <Link href="/settings" className="-ml-1 inline-flex min-h-9 items-center text-sm text-brand-ink md:hidden" onClick={() => setSearch('')}>
       <ChevronLeft className="size-4" /> Settings

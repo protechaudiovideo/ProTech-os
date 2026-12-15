@@ -3,8 +3,7 @@
 // a module the person cannot open has no entry and no tab.
 import type { ComponentType } from 'react';
 import {
-  Banknote, BookOpenCheck, CalendarCheck, CheckSquare, Clock, DatabaseZap, FolderKanban, KeyRound, ListChecks, Package, Palette,
-  Plug, Receipt, Scale, Settings, Shield, Sunrise, Users, Workflow,
+  Banknote, BookOpenCheck, CalendarCheck, CheckSquare, Clock, FolderKanban, Package, Palette, Receipt, Settings, Sunrise,
 } from 'lucide-react';
 import { MODULE_HOME } from '@/lib/module-home';
 import { navModules } from '@/lib/module-nav';
@@ -55,15 +54,12 @@ export function buildNav(user: Me, allModules: ModuleWithLevel[]): NavGroup[] {
   // The approvals inbox follows the Mission Control permission (TOD-014).
   const inboxUser = can(user, 'missioncontrol');
   const finances = user.isAdmin || can(user, 'balances');
-  // Project managers read the Automations page (admins reach it under Admin).
-  const managerUser = !user.isAdmin && user.access.projects === 'manage';
 
   const top: NavItem[] = [{ key: 'today', label: 'Today', href: '/', icon: Sunrise, testId: 'nav-home', paths: ['/'], exact: true, description: 'Your day at a glance, and every app' }];
   if (inboxUser) top.push({ key: 'inbox', label: 'Inbox', href: '/inbox', icon: CheckSquare, testId: 'nav-inbox', paths: ['/inbox'], count: 'inbox', description: 'Decisions and approvals waiting for you' });
   // The phone "My day" view for technicians and project managers (plan 5.6, LIF-090).
   if (fieldUser) top.push({ key: 'my-day', label: 'My day', href: '/my-day', icon: CalendarCheck, testId: 'nav-my-day', paths: ['/my-day'], exact: true, description: 'Today’s job, its address and what to bring' });
-  if (managerUser) top.push({ key: 'automations', label: 'Automations', href: '/admin/automations', icon: Workflow, testId: 'nav-automations', paths: ['/admin/automations'], exact: true, description: 'What ProTech OS does by itself, and when' });
-  top.push({ key: 'settings', label: 'Settings', href: '/settings', icon: Settings, testId: 'nav-settings-hub', paths: ['/settings'], description: 'Your preferences and shared app settings' });
+  top.push({ key: 'settings', label: 'Settings', href: '/settings', icon: Settings, testId: 'nav-settings-hub', paths: ['/settings', '/admin', '/job-settings'], description: user.isAdmin ? 'Preferences and admin tools' : 'Preferences and app settings' });
   groups.push({ key: 'top', label: null, items: top });
 
   // Origin and KGEAR show as one "Speaker & amp calculator" entry (plan 5.11).
@@ -84,27 +80,6 @@ export function buildNav(user: Me, allModules: ModuleWithLevel[]): NavGroup[] {
     if (items.length) groups.push({ key: group, label: group, items });
   }
 
-  if (user.isAdmin) {
-    const admin: Array<[string, string, NavIcon, string]> = [
-      ['/admin/users', 'Users', Users, 'Invite people and set their role'],
-      ['/admin/roles', 'Roles', Shield, 'What each role can open'],
-      ['/admin/tokens', 'Bot tokens', KeyRound, 'How GrokBot signs in to ProTech OS'],
-      ['/admin/data-move', 'Data move', DatabaseZap, 'Copies the old apps’ data into ProTech OS'],
-      ['/admin/business-rules', 'Business rules', Scale, 'The rules ProTech OS and GrokBot follow'],
-      ['/admin/automations', 'Automations', Workflow, 'What ProTech OS does by itself, and when'],
-      ['/admin/integrations', 'Integrations', Plug, 'Phone, meetings, calendar, Slack and Plaud'],
-      ['/job-settings', 'Job settings', ListChecks, 'Client messages and the van checklist'],
-      // The design-system showcase (D-45); everyone signed in can open it from Apps on a phone.
-      ['/design', 'Design system', Palette, DESIGN_SYSTEM_DESCRIPTION],
-    ];
-    groups.push({
-      key: 'admin',
-      label: 'Admin',
-      items: admin.filter(([href]) => href !== '/job-settings' || can(user, 'crm')).map(([href, label, icon, description]) => ({
-        key: `admin-${href}`, label, href, icon, testId: `nav-admin-${label.toLowerCase().replace(/ /g, '-')}`, paths: [href], description,
-      })),
-    });
-  }
   return groups;
 }
 
@@ -154,13 +129,11 @@ export function isOsPage(location: string) {
   return OS_PATHS.some((p) => (p === '/' ? location === '/' || location === '' : location === p || location.startsWith(`${p}/`)));
 }
 
-/** The app (sidebar entry) whose pages these are, for the phone header's title; Admin pages are one "Admin". */
+/** The app (sidebar entry) whose pages these are, for the phone header's title. */
 export function currentModule(groups: NavGroup[], location: string): { label: string; icon: NavItem['icon'] } | null {
   for (const g of groups) {
-    if (g.key === 'top') continue;
-    const hit = g.items.find((item) => isNavActive(item, location));
-    if (hit) return g.key === 'admin' ? { label: 'Admin', icon: Shield } : { label: hit.label, icon: hit.icon };
+    const hit = g.items.find((item) => (g.key !== 'top' || item.key === 'settings') && isNavActive(item, location));
+    if (hit) return { label: hit.label, icon: hit.icon };
   }
-  if (location.startsWith('/admin/') || location === '/job-settings') return { label: 'Admin', icon: Shield };
   return null;
 }

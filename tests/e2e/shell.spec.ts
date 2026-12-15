@@ -44,13 +44,13 @@ for (const u of E2E_USERS) {
   });
 }
 
-test('the sidebar lists the same modules, and admin links only for admins', async ({ page, isMobile }) => {
+test('the technician sidebar lists the same modules and Settings', async ({ page, isMobile }) => {
   test.skip(isMobile, 'The phone layout uses the home grid; the sidebar is a drawer.');
   await login(page, 'tech@e2e.test');
   await expect(page.locator('[data-testid^="nav-module-"]').first()).toBeVisible();
   const nav = await page.locator('[data-testid^="nav-module-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace('nav-module-', '')));
   expect(nav.sort()).toEqual(expectedModules('technician'));
-  await expect(page.getByTestId('nav-admin-users')).toHaveCount(0);
+  await expect(page.getByTestId('nav-settings-hub')).toBeVisible();
   await expect(page.getByTestId('text-user-role')).toHaveText('Technician');
 });
 
