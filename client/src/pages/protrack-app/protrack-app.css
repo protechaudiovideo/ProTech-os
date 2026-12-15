@@ -28,3 +28,14 @@
 :is(.protrack-app, .protrack-portal) .font-heading {
   font-weight: 700;
 }
+
+@media (max-width: 767px) {
+  .protrack-sections .tab-strip > :is(a, button) {
+    flex: 1 0 auto;
+    justify-content: center;
+    height: 44px;
+    padding-inline: 4px;
+    gap: 3px;
+  }
+  .protrack-sections .tab-strip > a svg { display: none; }
+}

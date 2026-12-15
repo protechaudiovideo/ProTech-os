@@ -389,9 +389,9 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
       data-package-card="true"
       data-testid={`card-package-${pkg.id}`}
     >
-      <CardContent className="relative space-y-1 p-3">
+      <CardContent className="relative flex min-w-0 flex-col p-3">
         <ChevronRight className="absolute right-2.5 top-3.5 h-4 w-4 text-muted-foreground sm:hidden" />
-        {/* Name and tracking number, close together, after a small status icon. */}
+        {/* Keep tracking numbers aligned below a two-line name, including during rename. */}
         <div className="flex items-start gap-2 pr-5 sm:pr-0">
           {onSelect && (
             <input
@@ -410,7 +410,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
           <StatusIcon status={pkg.status} className="h-4 w-4 mt-[3px] shrink-0" />
           <div className="min-w-0 flex-1">
             {isEditingName ? (
-              <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+              <div className="flex h-11 items-center gap-1" onClick={(e) => e.stopPropagation()}>
                 <div className="relative flex-1 min-w-0">
                   <Input
                     value={editedName}
@@ -452,7 +452,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               </div>
             ) : (
               <div className="flex min-w-0 items-start gap-1">
-                <h3 className="min-w-0 break-words text-[15px] font-semibold leading-[22px] tracking-[-0.01em]" data-testid={`text-package-name-${pkg.id}`}>
+                <h3 title={pkg.name || undefined} className="h-11 min-w-0 line-clamp-2 [overflow-wrap:anywhere] text-[15px] font-semibold leading-[22px] tracking-[-0.01em]" data-testid={`text-package-name-${pkg.id}`}>
                   {pkg.name || `${getCarrierLabel(pkg.carrier)} Package`}
                 </h3>
                 <button
@@ -465,7 +465,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 </button>
               </div>
             )}
-            <div className="flex min-w-0 items-center gap-0.5">
+            <div className="flex h-5 min-w-0 items-center gap-0.5">
               {(() => {
                 const trackingUrl = getCarrierTrackingUrl(pkg.carrier, pkg.trackingNumber, pkg.amazonTrackingUrl);
                 return trackingUrl ? (
@@ -524,7 +524,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
         </div>
 
         {/* Labels, P.O. and delivery location on one tight line. */}
-        <div className={`flex min-w-0 flex-wrap items-center gap-1`}>
+        <div className="no-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap py-1 [&>*]:shrink-0">
           {packageLabels.map((label) => (
             <LabelBadge key={label.id} label={label} size="sm" />
           ))}
@@ -681,7 +681,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
             >
               <span className={chipPill}>
                 <FileText className="h-3 w-3 text-muted-foreground" />
-                {pkg.poNumber}
+                <span className="max-w-32 truncate" title={pkg.poNumber}>{pkg.poNumber}</span>
                 <Pencil className="h-2.5 w-2.5 text-muted-foreground" />
               </span>
             </button>
@@ -773,24 +773,24 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
         </div>
 
         {/* Where it is, when it comes (or came), and the photo buttons. */}
-        <div className={`flex items-center justify-between gap-2 text-xs text-muted-foreground`}>
+        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
           {/* Two short lines, location then delivery, so a long delivery time never cuts the location off. */}
           <div className="flex min-w-0 flex-col gap-0.5">
             <p className="flex min-w-0 items-start gap-1">
               <MapPin className="mt-0.5 h-3 w-3 flex-shrink-0" />
-              <span className="min-w-0 break-words" data-testid={`text-location-${pkg.id}`}>
+              <span className="min-w-0 truncate" title={displayLocation} data-testid={`text-location-${pkg.id}`}>
                 {displayLocation}
               </span>
             </p>
             {pkg.status !== 'delivered' ? (
-              <p className="min-w-0">
+              <p className="truncate">
                 Est. delivery:{" "}
                 <span className="font-medium text-foreground" data-testid={`text-eta-${pkg.id}`}>
                   {estimatedDelivery || "Pending"}
                 </span>
               </p>
             ) : (
-              <p className="min-w-0">
+              <p className="truncate">
                 Delivered:{" "}
                 {deliveryTime ? (
                   <Tooltip>

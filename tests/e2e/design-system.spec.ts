@@ -102,8 +102,9 @@ test('tabs follow the role: Inbox for admins, Packages for technicians', async (
   expect(await tabKeys(page)).toEqual(['today', 'jobs', 'packages', 'clock']);
   await page.getByTestId('tabbar-packages').click();
   await expect(page).toHaveURL(/\/protrack/);
-  // ProTrack's own sections take the bar, Packages current.
-  await expect(page.getByTestId('bottom-tab-bar').getByTestId('tab-packages')).toHaveAttribute('aria-current', 'page');
+  // ProTrack keeps its sections above the packages and leaves the bottom for package actions.
+  await expect(page.getByRole('navigation', { name: 'ProTrack sections' }).getByTestId('tab-packages')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
   // The panel still has the app directory, with no Inbox for a technician.
   await page.getByTestId('button-sidebar-toggle').click();
   const panel = page.getByTestId('apps-panel');
@@ -424,7 +425,7 @@ test('the bar sits in exactly the same place on every page, OS and app (Ben, Dec
   test.skip(!isMobile, 'phone navigation');
   await page.setViewportSize({ width: 393, height: 852 });
   await login(page, 'admin@e2e.test');
-  const pages = ['/', '/inbox', '/more', '/projects', '/jobs', '/jobs/reports', '/jobs/manuals', '/jobs/settings', '/protrack', '/timeclock', '/proposals/overview', '/customers', '/purchasing', '/service', '/photos', '/sign', '/admin/users', '/layout', '/onboarding'];
+  const pages = ['/', '/inbox', '/more', '/projects', '/jobs', '/jobs/reports', '/jobs/manuals', '/jobs/settings', '/timeclock', '/proposals/overview', '/customers', '/purchasing', '/service', '/photos', '/sign', '/admin/users', '/layout', '/onboarding'];
   const boxes: Record<string, { top: number; height: number; bottom: number; pillTop: number; pillBottom: number }> = {};
   for (const path of pages) {
     await page.goto(path);
@@ -498,17 +499,17 @@ test('the bar changes only between apps: an app\'s sections keep its width and p
   await bar.getByTestId('tabbar-clock').click();
   await expect(bar.getByTestId('nav-clock-in')).toHaveAttribute('aria-current', 'page');
   await page.waitForTimeout(800);
-  await go('/protrack');
+  await go('/jobs');
   const toApp = await sampleBar(page);
   expect(toApp.fades, 'app to app morphs').toBe(1);
   expect(toApp.os, 'straight from one app to the other').toBe(false);
-  await expect(bar.getByTestId('tab-packages')).toHaveAttribute('aria-current', 'page');
+  await expect(bar.getByTestId('nav-projects')).toHaveAttribute('aria-current', 'page');
   await expect.poll(async () => (await evenness()).sides).toEqual([4, 4, 4, 4]);
   expect((await evenness()).spread).toBeLessThan(0.5);
   // Within one app (sections whose code loads on demand, pages that remount): only the highlight moves.
   const within: Array<[string, string, string]> = [
-    ['/protrack', 'tab-returns', '/protrack/returns'],
-    ['/protrack', 'tab-photos', '/protrack/photos'],
+    ['/jobs', 'nav-reports', '/jobs/reports'],
+    ['/jobs', 'nav-product-manuals', '/jobs/manuals'],
     ['/timeclock', 'nav-timesheets', '/timeclock/timesheet'],
     ['/projects', 'tab-crm-pipeline', '/pipeline'],
   ];
@@ -698,7 +699,7 @@ test('bar labels are never cut short, even in a wider font that arrives after th
   });
   await login(page, 'admin@e2e.test');
   const bar = page.getByTestId('bottom-tab-bar');
-  for (const path of ['/jobs', '/purchasing', '/protrack', '/customers', '/proposals/overview']) {
+  for (const path of ['/jobs', '/purchasing', '/customers', '/proposals/overview']) {
     await page.goto(path);
     await expect(bar.locator('[data-app-bar]')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);

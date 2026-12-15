@@ -12,6 +12,7 @@ import { OverlayLayersProvider } from "@/components/ui/overlay-layers";
 import { PhotoDialogProvider } from "@/pages/protrack-app/contexts/photo-dialog-context";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { Camera, ClipboardList, Package, Settings as SettingsIcon, Undo2 } from "lucide-react";
+import { useIsPhone } from "@/components/ds/use-phone";
 import { ModuleTabs } from "@/components/page-chrome";
 import "./protrack-app.css";
 
@@ -52,6 +53,7 @@ function PageLoader() {
 
 function Router() {
   usePreloadSections(SECTIONS);
+  const phone = useIsPhone();
   const { isAuthenticated, isLoading, user } = useAuth();
 
   if (isLoading) {
@@ -69,21 +71,20 @@ function Router() {
 
   return (
     <Suspense fallback={<PageLoader />}>
-      {/* ProTech OS (plan 5.11): the shared module tabs replace the app's "ProTrack" bar on every page; settings and
-          the activity log sit in the Settings menu, as they did in the app's own menu. */}
+      {/* Keep ProTrack sections inline so phones have one floating row of package actions. */}
       <ModuleTabs
-        className="mb-0 bg-background px-2 sm:px-4"
+        className="protrack-sections mb-0 bg-background px-2 sm:px-4"
         label="ProTrack sections"
         tabs={[
           { href: "/", label: "Packages", icon: Package, testId: "tab-packages" },
           { href: "/returns", label: "Returns", icon: Undo2, testId: "tab-returns" },
-          { href: "/photos", label: "Received photos", icon: Camera, testId: "tab-photos" },
+          { href: "/photos", label: phone ? "Photos" : "Received photos", icon: Camera, testId: "tab-photos" },
         ]}
         more={[
           { href: "/settings", label: "Settings", icon: SettingsIcon, testId: "link-settings" },
           { href: "/audit-logs", label: "Activity log", icon: ClipboardList, testId: "link-audit-logs", hidden: user?.role !== "admin" },
         ]}
-        moreLabel="Settings"
+        moreLabel={phone ? "More" : "Settings"}
         moreAriaLabel="ProTrack menu"
       />
       <Switch>

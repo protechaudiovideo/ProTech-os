@@ -48,9 +48,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [store] = useState(() => new AppBarStore());
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const phone = useIsPhone();
-  // Inventory keeps section links in the page and uses the bottom edge for search.
-  const inventorySearch = phone && (location === '/inventory' || location.startsWith('/inventory/'));
-  const showBar = tabs.length > 0 && !inventorySearch;
+  // These modules keep their section links in the page and the bottom edge for local actions.
+  const inlineSections = phone && /^\/(inventory|protrack)(?:\/|$)/.test(location);
+  const showBar = tabs.length > 0 && !inlineSections;
   // Reset only on phone path changes. Keep filter, modal and in-page anchor navigation intact.
   useLayoutEffect(() => {
     if (!phone || window.location.hash) return;

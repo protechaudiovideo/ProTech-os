@@ -635,7 +635,7 @@ export default function Home() {
   return (
     <div className="min-h-dvh bg-background">
 
-        <main className="container mx-auto px-4 pt-4 space-y-3 pb-20">
+        <main className="@container container mx-auto px-4 pt-4 space-y-3 pb-20">
           <PageHeader
             className="mb-3"
             title="Packages"
@@ -1076,7 +1076,7 @@ export default function Home() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.25, ease: "easeOut" }}
-                className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-3"
+                className="grid grid-cols-1 @min-[50rem]:grid-cols-2 gap-2 md:gap-3"
                 onClick={(e) => {
                   const target = e.target as HTMLElement;
                   if (selectionMode && !target.closest('[data-package-card]')) {
@@ -1276,7 +1276,7 @@ export default function Home() {
 
       {/* Sticky floating bottom navigation bar - rendered in portal to be above sheet */}
       {!isPhotoDialogOpen && !showAddPackage && !showDeleteConfirm && createPortal(
-        <div data-floating-bar className={`protrack-portal fixed bottom-[var(--shell-accessory-bottom)] z-[200] safe-area-pb pointer-events-auto sm:hidden ${
+        <div data-floating-bar className={`protrack-portal fixed bottom-[var(--tab-bar-gap)] z-[200] pointer-events-auto sm:hidden ${
           (detailOpen && selectedPackage) || selectionMode
             ? 'right-4'
             : 'left-1/2 -translate-x-1/2'
@@ -1284,7 +1284,7 @@ export default function Home() {
           <div className={`glass-panel rounded-full flex items-center ${
             (detailOpen && selectedPackage) || selectionMode
               ? 'p-1 gap-1.5'
-              : 'p-1 gap-1 justify-between w-[min(calc(100vw-2rem),17.5rem)]'
+              : 'p-1 gap-1 justify-between w-[min(calc(100vw-2rem),28rem)]'
           }`}>
             {detailOpen && selectedPackage ? (
             <>
@@ -1394,7 +1394,7 @@ export default function Home() {
           ) : (
             <>
               <div 
-                className={`transition-all duration-300 ease-out ${
+                className={`flex-1 transition-all duration-300 ease-out ${
                   cameraMenuOpen 
                     ? 'opacity-0 pointer-events-none scale-95' 
                     : 'opacity-100 scale-100'
@@ -1403,7 +1403,7 @@ export default function Home() {
                 <button
                   onPointerDown={() => setStatusFilter("all")}
                   data-testid="button-bottom-active"
-                  className={`inline-flex items-center rounded-full px-3.5 h-8 gap-1.5 text-[13px] justify-center font-medium ${
+                  className={`inline-flex w-full items-center rounded-full px-1 h-11 gap-1.5 text-[13px] justify-center font-medium ${
                     statusFilter !== "processed" 
                       ? "bg-brand-soft text-brand-ink" 
                       : "text-muted-foreground"
@@ -1427,7 +1427,7 @@ export default function Home() {
                       navigate('/photos?mode=camera');
                       setCameraMenuOpen(false);
                     }}
-                    className="rounded-full px-4 h-9 gap-1.5 text-[13px] whitespace-nowrap"
+                    className="rounded-full px-1.5 h-11 gap-1.5 text-[13px] whitespace-nowrap"
                     data-testid="button-slide-take-photos"
                   >
                     <Camera className="h-4 w-4" />
@@ -1437,7 +1437,8 @@ export default function Home() {
                 <Button
                   variant="ghost"
                   onClick={() => setCameraMenuOpen(!cameraMenuOpen)}
-                  className="rounded-full h-9 w-9 p-0 btn-primary"
+                  aria-label="Package photos" aria-expanded={cameraMenuOpen}
+                  className="rounded-full h-11 w-11 p-0 btn-primary"
                   data-testid="button-bottom-camera-menu"
                 >
                   <Camera className="h-4 w-4" />
@@ -1455,7 +1456,7 @@ export default function Home() {
                       navigate('/photos');
                       setCameraMenuOpen(false);
                     }}
-                    className="rounded-full px-4 h-9 gap-1.5 text-[13px] whitespace-nowrap"
+                    className="rounded-full px-1.5 h-11 gap-1.5 text-[13px] whitespace-nowrap"
                     data-testid="button-slide-picked-up"
                   >
                     <Images className="h-4 w-4" />
@@ -1464,7 +1465,7 @@ export default function Home() {
                 </div>
               </div>
               <div 
-                className={`transition-all duration-300 ease-out ${
+                className={`flex-1 transition-all duration-300 ease-out ${
                   cameraMenuOpen 
                     ? 'opacity-0 pointer-events-none scale-95' 
                     : 'opacity-100 scale-100'
@@ -1473,7 +1474,7 @@ export default function Home() {
                 <button
                   onPointerDown={() => setStatusFilter("processed")}
                   data-testid="button-bottom-processed"
-                  className={`inline-flex items-center rounded-full px-3.5 h-8 gap-1.5 text-[13px] justify-center font-medium ${
+                  className={`inline-flex w-full items-center rounded-full px-1 h-11 gap-1.5 text-[13px] justify-center font-medium ${
                     statusFilter === "processed" 
                       ? "bg-ok-soft text-ok" 
                       : "text-muted-foreground"

@@ -497,7 +497,7 @@ export default function UnassignedPhotos() {
         data-testid="input-gallery-file"
       />
 
-      <main className="container mx-auto px-4 py-6">
+      <main className="container mx-auto px-4 py-6 max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]">
         {photosLoading || packagesLoading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
