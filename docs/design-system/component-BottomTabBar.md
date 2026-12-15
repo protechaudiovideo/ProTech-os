@@ -1,8 +1,9 @@
 # BottomTabBar
 
-Phone navigation: five tabs at the bottom, replacing the slide-out menu as the way people move around.
+The main phone bar shows up to four tabs, depending on access.
 
-- Default tabs: Today, Jobs, Packages, Clock, Apps. "Apps" (the grid icon, `/more`; it was "More" until D-51) opens the full app list with a line on each (Customers, Proposals, Inventory, Payments, Admin…); the side panel, swiped in from the left edge (or opened with the header's menu button), shows the same list. Tabs can differ by role: Ben's third tab is Inbox, a technician's is Packages.
+- Today, Projects, Inbox or Packages, and Clock. Admins with Inbox access see Inbox in the third position. Field roles with ProTrack access see Packages.
+- Swipe in from the left edge or use the header menu to open the full app directory. Existing links to `/more` still work. Pages without a matching tab leave the bar unselected.
 - Icon 20px over an 11px label (D-50; it was 22px over 12px). The current tab is `brand-ink` on a `brand-soft` capsule, the others `ink` (on glass, `ink-muted` would fall under 4.5:1 over some content). A red count dot only for things that need action.
 - The floating + button (56px, `brand`, tinted glass that holds still, so buttons passing under it never melt into it) sits above the bar on list pages and does the page's main "new" action (Add package, New job, Take photo).
 - **Glass (D-46).** A 56px pill of clear Liquid Glass (60px before D-50) floating 8px above the bottom edge (above the iPhone home bar), 16px in from the sides, as in iOS 26; the page scrolls on behind it. The capsule of the current tab travels to a newly chosen tab as a lens. The pill is tinted 72% in the surface colour so the labels keep 4.5:1; only the pill takes taps. The bar never scrolls away.

@@ -474,7 +474,7 @@ export function DesignPage() {
           />
         </Section>
 
-        <Section id="navigation" title="Phone navigation" note="Five tabs at the bottom on phones, chosen by role (yours are shown). Apps lists every app; swipe in from the left edge (or tap the menu button) for the same list as a side panel, the way to another app from inside one. The + button sits above the bar and does the page's main “new” action; on this page it is live on a phone.">
+        <Section id="navigation" title="Phone navigation" note="Your role determines which tabs appear below. Swipe in from the left edge or tap the menu button to switch apps. The + button above the bar starts the main action for this page.">
           <div className="grid grid-cols-1 gap-6">
             <div className="mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-line bg-canvas">
               <div className="flex justify-end p-4"><Fab label="Add package" onClick={say('Add package')} testId="design-fab" /></div>

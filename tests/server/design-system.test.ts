@@ -96,10 +96,10 @@ const modulesFor = (u: Me): ModuleWithLevel[] => MODULES.filter((m) => u.access[
 describe('phone tabs by role (component-BottomTabBar.md)', () => {
   const keys = (role: string) => phoneTabs(me(role)).map((t) => t.key);
   it('admins get Inbox as the third tab; the field roles get Packages', () => {
-    expect(keys('admin')).toEqual(['today', 'jobs', 'inbox', 'clock', 'apps']);
-    expect(keys('technician')).toEqual(['today', 'jobs', 'packages', 'clock', 'apps']);
-    expect(keys('project_manager')).toEqual(['today', 'jobs', 'packages', 'clock', 'apps']);
-    expect(keys('virtual_assistant')).toEqual(['today', 'jobs', 'packages', 'clock', 'apps']);
+    expect(keys('admin')).toEqual(['today', 'jobs', 'inbox', 'clock']);
+    expect(keys('technician')).toEqual(['today', 'jobs', 'packages', 'clock']);
+    expect(keys('project_manager')).toEqual(['today', 'jobs', 'packages', 'clock']);
+    expect(keys('virtual_assistant')).toEqual(['today', 'jobs', 'packages', 'clock']);
   });
 
   it('a module the person cannot open has no tab', () => {
@@ -107,20 +107,21 @@ describe('phone tabs by role (component-BottomTabBar.md)', () => {
     u.access.timeclock = 'none';
     u.access.protrack = 'none';
     u.access.projects = 'none';
-    expect(phoneTabs(u).map((t) => [t.key, t.href])).toEqual([['today', '/'], ['jobs', '/projects'], ['apps', '/more']]);
+    expect(phoneTabs(u).map((t) => [t.key, t.href])).toEqual([['today', '/'], ['jobs', '/projects']]);
     u.access.crm = 'none';
-    expect(phoneTabs(u).map((t) => t.key)).toEqual(['today', 'apps']);
+    expect(phoneTabs(u).map((t) => t.key)).toEqual(['today']);
   });
 
-  it('the current tab follows the page; pages without a tab of their own are under Apps', () => {
+  it('only marks a tab current for matching pages', () => {
     const tabs = phoneTabs(me('technician'));
     expect(currentTab(tabs, '/')).toBe('today');
     expect(currentTab(tabs, '/jobs/abc')).toBe('jobs');
     expect(currentTab(tabs, '/projects/abc')).toBe('jobs');
     expect(currentTab(tabs, '/protrack/returns')).toBe('packages');
     expect(currentTab(tabs, '/timeclock/timesheets')).toBe('clock');
-    expect(currentTab(tabs, '/customers')).toBe('apps');
-    expect(currentTab(tabs, '/more')).toBe('apps');
+    expect(currentTab(tabs, '/customers')).toBeNull();
+    expect(currentTab(tabs, '/more')).toBeNull();
+    expect(currentTab(tabs, '/settings')).toBeNull();
   });
 });
 

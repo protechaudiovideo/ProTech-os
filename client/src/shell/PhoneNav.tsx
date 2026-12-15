@@ -1,7 +1,7 @@
 // The phone's floating bar (D-45, D-46, D-50; docs/design-system/component-BottomTabBar.md; UI-041..UI-043): one
 // liquid-glass pill at the bottom of the screen below md that changes with where you are.
 //
-//  - On OS pages (Today, Inbox, Apps, ...) it holds the OS tabs: Today, Projects, Packages or Inbox, Clock, Apps,
+//  - On OS pages (Today, Inbox, Apps, ...) it holds the OS tabs: Today, Projects, Packages or Inbox, Clock,
 //    chosen by the person's permissions (nav-model.ts phoneTabs). A red count only for things that need action.
 //  - Inside an app, the app's own section tabs take the pill's place (the shared ModuleTabs draws them into the
 //    bar's slot, shell/app-bar.tsx) in the same pill (no grid button in front any more, D-51: Ben
@@ -46,11 +46,9 @@ const TAB_BAR_OPTICS: GlassOptics = {
   dark: { tint: 0.72, borderColor: '#ffffff', borderAlpha: 0.16 },
 };
 
-/** The tab that shows as current: the one whose pages these are, else Apps (the rest of the OS is on Apps). */
+/** Pages reached through the side panel can have no matching OS tab. */
 export function currentTab(tabs: ReadonlyArray<PhoneTab>, location: string): PhoneTab['key'] | null {
-  const hit = tabs.find((t) => t.key !== 'apps' && isNavActive(t, location));
-  if (hit) return hit.key;
-  return tabs.some((t) => t.key === 'apps') ? 'apps' : null;
+  return tabs.find((t) => isNavActive(t, location))?.key ?? null;
 }
 
 /** The bar's clear glass: one pill, 56px tall (3px padding, 1px border, 48px items) wherever it is drawn. */
@@ -406,10 +404,8 @@ export function BottomTabBar({ tabs, location, inboxUser, store, slotRef }: {
     return () => el.removeAttribute('data-tab-bar');
   }, []);
   const taken = useAppBarTaken(store);
-  const { data } = useQuery<{ open: number }>({ queryKey: ['/api/inbox/count'], refetchInterval: 60_000, enabled: inboxUser });
-  const open = inboxUser ? data?.open ?? 0 : 0;
-  // The count goes on the Inbox tab, or on Apps when the inbox is one of the Apps page's rows.
-  const counts = tabs.some((t) => t.key === 'inbox') ? { inbox: open } : { apps: open };
+  const { data } = useQuery<{ open: number }>({ queryKey: ['/api/inbox/count'], refetchInterval: 60_000, enabled: inboxUser && tabs.some(t => t.key === 'inbox') });
+  const counts = { inbox: inboxUser ? data?.open ?? 0 : 0 };
   const morph = useBarMorph(store);
   return (
     <BarFrame>

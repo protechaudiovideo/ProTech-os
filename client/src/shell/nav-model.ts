@@ -3,7 +3,7 @@
 // a module the person cannot open has no entry and no tab.
 import type { ComponentType } from 'react';
 import {
-  Banknote, BookOpenCheck, CalendarCheck, CheckSquare, Clock, DatabaseZap, FolderKanban, KeyRound, LayoutGrid, ListChecks, Package, Palette,
+  Banknote, BookOpenCheck, CalendarCheck, CheckSquare, Clock, DatabaseZap, FolderKanban, KeyRound, ListChecks, Package, Palette,
   Plug, Receipt, Scale, Settings, Shield, Sunrise, Users, Workflow,
 } from 'lucide-react';
 import { MODULE_HOME } from '@/lib/module-home';
@@ -108,7 +108,7 @@ export function buildNav(user: Me, allModules: ModuleWithLevel[]): NavGroup[] {
   return groups;
 }
 
-export type PhoneTabKey = 'today' | 'jobs' | 'packages' | 'inbox' | 'clock' | 'apps';
+export type PhoneTabKey = 'today' | 'jobs' | 'packages' | 'inbox' | 'clock';
 
 export interface PhoneTab {
   key: PhoneTabKey;
@@ -122,10 +122,8 @@ export interface PhoneTab {
 }
 
 /**
- * The phone's bottom tabs for this person (component-BottomTabBar.md): Today, Jobs, Packages, Clock, Apps, each only
- * when the person can open it. Admins (Ben) get Inbox instead of Packages as the third tab when they can open the
- * inbox; Packages is then on the Apps page. A person who cannot open a module has one tab fewer. Apps (D-51) is the
- * page of every app with a line on each (/more); the side panel shows the same list from anywhere.
+ * The OS bar holds Today, Projects, Inbox or Packages, and Clock according to access.
+ * The full directory is in the side panel, with /more retained for bookmarked links.
  */
 export function phoneTabs(user: Me): PhoneTab[] {
   const tabs: PhoneTab[] = [{ key: 'today', label: 'Today', href: '/', icon: Sunrise, paths: ['/'], exact: true }];
@@ -138,7 +136,6 @@ export function phoneTabs(user: Me): PhoneTab[] {
   else if (can(user, 'protrack')) tabs.push(packages);
   else if (can(user, 'missioncontrol')) tabs.push(inbox);
   if (can(user, 'timeclock')) tabs.push({ key: 'clock', label: 'Clock', href: '/timeclock', icon: Clock, paths: ['/timeclock'] });
-  tabs.push({ key: 'apps', label: 'Apps', href: '/more', icon: LayoutGrid, paths: ['/more', '/design'] });
   return tabs;
 }
 

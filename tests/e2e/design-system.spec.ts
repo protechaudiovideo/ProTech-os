@@ -76,9 +76,7 @@ test('the tab bar is the phone navigation; desktop keeps the sidebar', async ({ 
     await page.getByTestId('apps-panel').getByTestId('nav-home').click();
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByTestId('tabbar-today')).toHaveAttribute('aria-current', 'page');
-    await page.getByTestId('tabbar-apps').click();
-    await expect(page).toHaveURL(/\/more$/);
-    await expect(page.getByTestId('tabbar-apps')).toHaveAttribute('aria-current', 'page');
+    await expect(bar.getByTestId('tabbar-apps')).toHaveCount(0);
   } else {
     await expect(page.getByTestId('bottom-tab-bar')).toBeHidden();
     await expect(page.getByTestId('nav-home')).toBeVisible();
@@ -89,7 +87,7 @@ test('the tab bar is the phone navigation; desktop keeps the sidebar', async ({ 
 test('tabs follow the role: Inbox for admins, Packages for technicians', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await login(page, 'admin@e2e.test');
-  expect(await tabKeys(page)).toEqual(['today', 'jobs', 'inbox', 'clock', 'apps']);
+  expect(await tabKeys(page)).toEqual(['today', 'jobs', 'inbox', 'clock']);
   await page.getByTestId('tabbar-jobs').click();
   await expect(page).toHaveURL(/\/jobs/);
   // Packages is on the Apps page and in the side panel for admins (the panel is the way out of Projects, D-51).
@@ -101,17 +99,16 @@ test('tabs follow the role: Inbox for admins, Packages for technicians', async (
   await page.request.post('/api/auth/logout', { headers: { Origin: new URL(page.url()).origin } });
   await page.context().clearCookies();
   await login(page, 'tech@e2e.test');
-  expect(await tabKeys(page)).toEqual(['today', 'jobs', 'packages', 'clock', 'apps']);
+  expect(await tabKeys(page)).toEqual(['today', 'jobs', 'packages', 'clock']);
   await page.getByTestId('tabbar-packages').click();
   await expect(page).toHaveURL(/\/protrack/);
   // ProTrack's own sections take the bar, Packages current.
   await expect(page.getByTestId('bottom-tab-bar').getByTestId('tab-packages')).toHaveAttribute('aria-current', 'page');
-  // No inbox for a technician, so no Inbox row on Apps (or in the side panel) either.
+  // The panel still has the app directory, with no Inbox for a technician.
   await page.getByTestId('button-sidebar-toggle').click();
-  await page.getByTestId('apps-panel').getByTestId('nav-home').click();
-  await page.getByTestId('tabbar-apps').click();
-  await expect(page.getByTestId('page-more')).toBeVisible();
-  await expect(page.getByTestId('more-inbox')).toHaveCount(0);
+  const panel = page.getByTestId('apps-panel');
+  await expect(panel.getByTestId('nav-home')).toBeVisible();
+  await expect(panel.getByTestId('nav-inbox')).toHaveCount(0);
 });
 
 test('the inbox tab shows a red count only while something needs action', async ({ page, isMobile }, info) => {
@@ -140,10 +137,9 @@ test('Apps lists every module the person can open, grouped like the sidebar', as
   for (const [email, role] of [['tech@e2e.test', 'technician'], ['admin@e2e.test', 'admin']] as const) {
     await page.context().clearCookies();
     await login(page, email);
-    await expect(page.getByTestId('tabbar-apps')).toHaveText('Apps');
-    await page.getByTestId('tabbar-apps').click();
-    await expect(page).toHaveURL(/\/more$/);
-    await expect(page.getByTestId('tabbar-apps')).toHaveAttribute('aria-current', 'page');
+    await page.goto('/more');
+    await expect(page.getByTestId('tabbar-apps')).toHaveCount(0);
+    await expect(page.getByTestId('bottom-tab-bar').locator('[aria-current="page"]')).toHaveCount(0);
     await expect(page.getByTestId('text-page-title')).toHaveText('Apps');
     await expect(page.getByTestId('page-more')).toBeVisible();
     const rows = await page.locator('[data-testid^="more-module-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace('more-module-', '')));
@@ -487,11 +483,11 @@ async function cutBarLabels(page: Page) {
   }));
 }
 
-test('the Apps tab opens the Apps page; the side panel shows the same list', async ({ page, isMobile }) => {
+test('the bookmarked Apps page and side panel show the same directory', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await login(page, 'admin@e2e.test');
   // The Apps page: every app with a line on what it is for.
-  await page.getByTestId('bottom-tab-bar').getByTestId('tabbar-apps').click();
+  await page.goto('/more');
   await expect(page).toHaveURL(/\/more$/);
   await expect(page.getByTestId('more-module-crm')).toBeVisible();
   const pageRows = await page.getByTestId('more-app-directory').locator('[data-testid^="more-"]:not([data-testid^="more-group-"]):not([data-testid="more-inbox-count"])')
