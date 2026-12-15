@@ -1,12 +1,13 @@
 /* Native transitions can reverse from the current frame on an early dismissal.
    The separate translate used to center a dialog never changes. */
+:root[data-pilot-slow] { --pt-duration-scale: 4; }
 .pt-motion-pair[data-state] {
   animation: none;
   transition-property: opacity, transform;
-  transition-duration: var(--pt-enter);
+  transition-duration: calc(var(--pt-enter) * var(--pt-duration-scale, 1));
   transition-timing-function: var(--pt-ease-out);
 }
-.pt-motion-center { --pt-rest: scale(.985); }
+.pt-motion-center { --pt-rest: scale(.96); }
 [data-pt-side] { --pt-rest-opacity: 1; }
 [data-pt-side="right"] { --pt-rest: translateX(100%); }
 [data-pt-side="left"] { --pt-rest: translateX(-100%); }
@@ -22,16 +23,16 @@
 .pt-motion-pair[data-state="closed"] {
   opacity: var(--pt-rest-opacity, 0);
   transform: var(--pt-rest, none);
-  transition-duration: var(--pt-exit);
+  transition-duration: calc(var(--pt-exit) * var(--pt-duration-scale, 1));
   transition-timing-function: var(--pt-ease-in);
   /* Radix holds the portal through an exit animation, not a transition.
      Hide only on the last frame, then let Radix restore focus and scroll. */
-  animation: pt-dismiss var(--pt-exit) step-end forwards;
+  animation: pt-dismiss calc(var(--pt-exit) * var(--pt-duration-scale, 1)) step-end forwards;
 }
 @keyframes pt-dismiss { to { visibility: hidden; } }
 
 @media (prefers-reduced-motion: no-preference) {
-  .pt-results-enter { animation: pt-results-in var(--pt-enter) var(--pt-ease-out); }
+  .pt-results-enter { animation: pt-results-in calc(var(--pt-enter) * var(--pt-duration-scale, 1)) var(--pt-ease-out); }
 }
 @keyframes pt-results-in { from { opacity: 0; } to { opacity: 1; } }
 

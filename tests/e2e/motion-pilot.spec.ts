@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { MODULES } from '../../shared/modules';
 
 test.use({ viewport: { width: 393, height: 852 }, serviceWorkers: 'block' });
@@ -79,12 +79,14 @@ for (const reduced of [false, true]) {
 
     for (const [route, trigger, enter, exit] of [
       ['/inventory', 'button-filters', 220, 170],
-      ['/sign/contacts', 'button-add-contact', 160, 120],
+      ['/sign/contacts', 'button-add-contact', 200, 140],
     ] as const) {
       test(route + ' keeps the panel and backdrop in sync', async ({ page }) => {
         await page.goto(route);
         const button = page.getByTestId(trigger);
         const panel = page.getByRole('dialog');
+        await expect(button).toBeVisible();
+        await expect(page.getByTestId('motion-check')).toHaveCount(0);
         // Capture native transitions before Radix unmounts the closed surfaces.
         const events: { state: string; surface: string; ms: number; transforms: string[] }[] = [];
         await page.exposeFunction('recordMotion', (event: typeof events[number]) => events.push(event));
@@ -138,12 +140,13 @@ for (const reduced of [false, true]) {
       for (const mode of ['grid', 'list']) {
         if (mode === 'list') await page.getByTestId('button-view-list').click();
         await expect(results).toHaveAttribute('data-package-results', mode);
+        await expect(page.getByTestId('motion-check')).toHaveCount(0);
         await expect(cards).toHaveCount(23);
         const ms = await results.evaluate(el => {
           const style = getComputedStyle(el);
           return style.animationName === 'none' ? 0 : Math.round(parseFloat(style.animationDuration) * 1000);
         });
-        expect(ms).toBe(reduced ? 0 : 120);
+        expect(ms).toBe(reduced ? 0 : 160);
         await expect(cards.last()).toHaveCSS('opacity', '1');
         const container = await results.elementHandle();
         await search.fill('Cable 22');
@@ -196,6 +199,9 @@ test.describe('Interruptions', () => {
     const button = page.getByTestId('button-add-contact');
     const name = page.getByTestId('input-contact-name');
     await button.click();
+    if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
+      await expect(page.getByRole('heading', { name: 'Add contact' })).toBeFocused();
+    }
     await name.fill('Test contact');
     const dismiss = page.getByRole('button', { name: 'Cancel', exact: true });
     // A sticky footer in a glass pane could cover the Company input on WebKit.
@@ -215,5 +221,104 @@ test.describe('Interruptions', () => {
     await expect(button).toBeFocused();
     await button.click();
     await expect(name).toHaveValue('');
+  });
+});
+
+// Verify a completed browser transition independently of the demo readout.
+// Radix may unmount on the final exit frame, so capture its outgoing effect at start.
+async function exercisePanel(page: Page, trigger: string, enter: number, exit: number) {
+  const button = page.getByTestId(trigger);
+  const panel = page.locator('[role="dialog"]');
+  await page.evaluate(() => {
+    const timings = { enter: 0, exit: 0 };
+    Object.assign(window, { panelTimings: timings });
+    const record = (event: TransitionEvent) => {
+      const el = event.target as HTMLElement;
+      if (!el.matches('[role="dialog"]') || event.propertyName !== 'transform') return;
+      if (event.type === 'transitionend' && el.dataset.state === 'open') {
+        timings.enter = Math.round(event.elapsedTime * 1000);
+      }
+      if (event.type === 'transitionrun' && el.dataset.state === 'closed') {
+        const motion = el.getAnimations().find(a => (a as CSSTransition).transitionProperty === 'transform');
+        timings.exit = Math.round(Number(motion?.effect?.getTiming().duration));
+      }
+    };
+    document.addEventListener('transitionend', record);
+    document.addEventListener('transitionrun', record);
+    document.addEventListener('pilot-cleanup', () => {
+      document.removeEventListener('transitionend', record);
+      document.removeEventListener('transitionrun', record);
+    }, { once: true });
+  });
+  const read = () => page.evaluate(() => (window as Window & { panelTimings?: { enter: number; exit: number } }).panelTimings);
+  await button.click();
+  await expect(panel).toBeVisible();
+  await expect.poll(read).toEqual({ enter, exit: 0 });
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect.poll(read).toEqual({ enter, exit });
+  await page.evaluate(() => document.dispatchEvent(new Event('pilot-cleanup')));
+}
+
+test.describe('Opt-in motion check', () => {
+  test.use({ reducedMotion: 'no-preference' });
+
+  test('Inventory reports completed transitions and Done restores ordinary browsing', async ({ page }) => {
+    await page.goto('/inventory?motion=slow');
+    const check = page.getByTestId('motion-check');
+    await expect(check).toBeVisible();
+    await expect(check.getByRole('button', { name: '¼ speed' })).toBeVisible();
+    await exercisePanel(page, 'button-filters', 880, 680);
+    await expect(check).toContainText('880 ms');
+    await check.getByRole('button', { name: 'Normal' }).click();
+    await exercisePanel(page, 'button-filters', 220, 170);
+    await expect(check).toContainText('220 ms');
+    await check.getByRole('button', { name: '¼ speed' }).click();
+    await check.getByRole('button', { name: 'Done' }).click();
+    await expect(check).toHaveCount(0);
+    await exercisePanel(page, 'button-filters', 220, 170);
+  });
+
+  test('the Apps drawer uses the same quarter speed as filters', async ({ page }) => {
+    await page.goto('/inventory?motion=slow');
+    await expect(page.getByTestId('motion-check')).toBeVisible();
+    await exercisePanel(page, 'button-sidebar-toggle', 880, 680);
+  });
+
+  test('the contact form uses quarter speed on entry and exit', async ({ page }) => {
+    await page.goto('/sign/contacts?motion=slow');
+    await expect(page.getByTestId('motion-check')).toBeVisible();
+    await exercisePanel(page, 'button-add-contact', 800, 560);
+    await expect(page.getByTestId('motion-check')).toContainText('800 ms');
+  });
+
+  test('ProTrack completes one 640 ms results fade', async ({ page }) => {
+    await page.addInitScript(() => {
+      document.addEventListener('animationend', event => {
+        if ((event.target as HTMLElement).matches('[data-package-results]')) {
+          Object.assign(window, { resultsMs: Math.round(event.elapsedTime * 1000) });
+        }
+      });
+    });
+    await page.goto('/protrack?motion=slow');
+    await expect(page.getByTestId('motion-check')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as Window & { resultsMs?: number }).resultsMs)).toBe(640);
+    await expect(page.getByTestId('motion-check')).toContainText('640 ms');
+  });
+});
+
+test.describe('Opt-in check with Reduce Motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+  test('a slow link respects the system preference', async ({ page }) => {
+    await page.goto('/inventory?motion=slow');
+    const check = page.getByTestId('motion-check');
+    await expect(check).toContainText('Reduce Motion');
+    await page.getByTestId('button-filters').click();
+    const panel = page.getByRole('dialog');
+    await expect(panel).toBeVisible();
+    expect(await panel.evaluate(el => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(.001);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(check).toContainText('Reduce Motion');
   });
 });

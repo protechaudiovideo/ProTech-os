@@ -28,6 +28,7 @@ export default function Contacts() {
   // closing tap collapses the dialog and shifts the remaining buttons.
   const [form, setForm] = useState<Form>(blank);
   const [formOpen, setFormOpen] = useState(false);
+  const dialogTitle = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<Contact | null>(null);
@@ -99,11 +100,17 @@ export default function Contacts() {
       )}
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent motionPreset="centered" onCloseAutoFocus={(event) => {
+        <DialogContent motionPreset="centered" onOpenAutoFocus={(event) => {
+          // Keep the phone keyboard from resizing the viewport during entry.
+          if (window.matchMedia("(pointer: coarse)").matches && dialogTitle.current) {
+            event.preventDefault();
+            dialogTitle.current.focus({ preventScroll: true });
+          }
+        }} onCloseAutoFocus={(event) => {
           event.preventDefault();
           opener.current?.focus({ preventScroll: true });
         }}>
-          <DialogHeader><DialogTitle>{form.id ? "Edit contact" : "Add contact"}</DialogTitle><DialogDescription>Used to fill recipient details quickly.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle ref={dialogTitle} tabIndex={-1} className="outline-none">{form.id ? "Edit contact" : "Add contact"}</DialogTitle><DialogDescription>Used to fill recipient details quickly.</DialogDescription></DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2"><Label htmlFor="c-name">Full name</Label><Input id="c-name" value={form.name} maxLength={150} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="input-contact-name" /></div>
             <div className="space-y-2"><Label htmlFor="c-email">Email</Label><Input id="c-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} data-testid="input-contact-email" /></div>

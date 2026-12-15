@@ -25,6 +25,7 @@ import type { ModuleWithLevel } from '@/lib/types';
 import { ModuleIcon } from './ModuleIcon';
 import { buildNav, currentModule, isNavActive, isOsPage, phoneTabs, SETTINGS_ITEM, type NavItem } from './nav-model';
 import { BottomTabBar } from './PhoneNav';
+import { MotionCheck } from './MotionCheck';
 import { AppsPanel } from './AppsPanel';
 import { AppBarProvider, AppBarStore } from './app-bar';
 import { useIsPhone } from '@/components/ds/use-phone';
@@ -118,7 +119,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               <NotificationBell />
             </div>
           </header>
-          <main data-shell-main data-project-sections={phone && /^\/jobs(?:\/|$)/.test(location) ? '' : undefined} className="flex-1 p-4 sm:p-6">{children}</main>
+          <main data-shell-main data-project-sections={phone && /^\/jobs(?:\/|$)/.test(location) ? '' : undefined} className="flex-1 p-4 sm:p-6">
+            <MotionCheck path={location} />
+            {children}
+          </main>
         </SidebarInset>
         {/* Phones: the bottom tab bar and the page's + button (both md:hidden). */}
         {showBar && <BottomTabBar tabs={tabs} location={location} inboxUser={inboxUser} store={store} slotRef={setSlot} />}

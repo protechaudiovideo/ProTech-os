@@ -113,7 +113,8 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     const target = open ? 1 : 0;
     const distance = Math.abs(target - visibleShare());
     const full = open ? motionPilot.panel.enter : motionPilot.panel.exit;
-    const duration = reducedMotion() || distance < 0.001 ? 0 : Math.round(100 + (full - 100) * distance);
+    const rate = document.documentElement.hasAttribute('data-pilot-slow') ? 4 : 1;
+    const duration = reducedMotion() || distance < 0.001 ? 0 : rate * Math.round(100 + (full - 100) * distance);
     const ease = open || distance < 1 ? motionPilot.easeOut : motionPilot.easeIn;
     panel.style.transition = `transform ${duration}ms ${ease}`;
     scrim.style.transition = `opacity ${duration}ms ${ease}`;
