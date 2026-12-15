@@ -1,6 +1,12 @@
 import { useLayoutEffect, useState } from 'react';
 import { useSearchParams } from 'wouter';
 
+const speeds = [
+  { mode: 'slow', label: '¼ speed', percent: 25 },
+  { mode: '35', label: '35%', percent: 35 },
+  { mode: 'normal', label: 'Normal', percent: 100 },
+] as const;
+
 const instructions: Record<string, string> = {
   '/inventory': 'Tap the funnel next to Locations, then close Filters.',
   '/sign/contacts': 'Open Add contact, then tap Cancel.',
@@ -13,7 +19,8 @@ export function MotionCheck({ path }: { path: string }) {
   const [params, update] = useSearchParams();
   const mode = params.get('motion');
   const hint = instructions[path];
-  if (!hint || (mode !== 'slow' && mode !== 'normal')) return null;
+  const selected = speeds.find(speed => speed.mode === mode);
+  if (!hint || !selected) return null;
   if (!['protech-os-demo.vercel.app', 'localhost', '127.0.0.1'].includes(window.location.hostname)) return null;
   function choose(speed?: string) {
     const next = new URLSearchParams(params);
@@ -21,11 +28,11 @@ export function MotionCheck({ path }: { path: string }) {
     else next.delete('motion');
     update(next, { replace: true });
   }
-  return <Comparison key={path + mode} slow={mode === 'slow'} hint={hint} choose={choose} />;
+  return <Comparison key={path} selected={selected} hint={hint} choose={choose} />;
 }
 
-function Comparison({ slow, hint, choose }: {
-  slow: boolean;
+function Comparison({ selected, hint, choose }: {
+  selected: typeof speeds[number];
   hint: string;
   choose: (speed?: string) => void;
 }) {
@@ -35,7 +42,9 @@ function Comparison({ slow, hint, choose }: {
 
   useLayoutEffect(() => {
     const root = document.documentElement;
-    if (slow && !reduced) root.setAttribute('data-pilot-slow', '');
+    // Portaled surfaces and the drawer's JS settle timer use the same multiplier.
+    if (!reduced) root.style.setProperty('--pt-duration-scale', String(100 / selected.percent));
+    setMessage('');
     const changed = () => { setReduced(preference.matches); setMessage(''); };
     // Only count an actual completed entrance. Configured CSS durations alone
     // can't tell us whether the browser played anything.
@@ -57,28 +66,28 @@ function Comparison({ slow, hint, choose }: {
     document.addEventListener('transitionend', finished);
     document.addEventListener('animationend', finished);
     return () => {
-      root.removeAttribute('data-pilot-slow');
+      root.style.removeProperty('--pt-duration-scale');
       preference.removeEventListener('change', changed);
       document.removeEventListener('transitionend', finished);
       document.removeEventListener('animationend', finished);
     };
-  }, [preference, reduced, slow]);
+  }, [preference, reduced, selected]);
 
   return (
     <section aria-label="Motion pilot" data-testid="motion-check" className="mb-6 rounded-2xl border border-line bg-surface px-3 pb-3 pt-1 text-[13px]">
-      <div className="flex items-center justify-between gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-1">
         <strong>Motion pilot</strong>
-        {!reduced && <div className="flex rounded-xl bg-surface-sunk p-0.5">
-          {(['normal', 'slow'] as const).map(speed => (
-            <button key={speed} type="button" aria-pressed={slow === (speed === 'slow')}
-              onClick={() => choose(speed)} className="min-h-10 rounded-[10px] px-2 font-medium aria-pressed:bg-surface aria-pressed:text-primary">
-              {speed === 'slow' ? '¼ speed' : 'Normal'}
+        {!reduced && <div className="flex rounded-xl bg-surface-sunk p-0.5 max-[390px]:order-last max-[390px]:w-full">
+          {speeds.map(speed => (
+            <button key={speed.mode} type="button" aria-pressed={selected === speed}
+              onClick={() => choose(speed.mode)} className="min-h-10 min-w-11 flex-auto whitespace-nowrap rounded-[10px] px-2 font-medium aria-pressed:bg-surface aria-pressed:text-primary">
+              {speed.label}
             </button>
           ))}
         </div>}
         <button type="button" className="min-h-11 font-medium text-primary" onClick={() => choose()}>Done</button>
       </div>
-      <p role="status" className="text-ink-muted">{reduced ? 'Reduce Motion is on. The pilot respects this setting.' : message || hint}</p>
+      <p role="status" className="mt-1 text-ink-muted">{reduced ? 'Reduce Motion is on. The pilot respects this setting.' : message || hint}</p>
     </section>
   );
 }

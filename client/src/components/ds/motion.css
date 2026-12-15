@@ -1,6 +1,5 @@
 /* Native transitions can reverse from the current frame on an early dismissal.
    The separate translate used to center a dialog never changes. */
-:root[data-pilot-slow] { --pt-duration-scale: 4; }
 .pt-motion-pair[data-state] {
   animation: none;
   transition-property: opacity, transform;

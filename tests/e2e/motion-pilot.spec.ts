@@ -270,55 +270,72 @@ test.describe('Opt-in motion check', () => {
     await expect(check.getByRole('button', { name: '¼ speed' })).toBeVisible();
     await exercisePanel(page, 'button-filters', 880, 680);
     await expect(check).toContainText('880 ms');
+    const thirtyFive = check.getByRole('button', { name: '35%' });
+    await thirtyFive.click();
+    await expect(thirtyFive).toHaveAttribute('aria-pressed', 'true');
+    await expect(page).toHaveURL(/motion=35$/);
+    await exercisePanel(page, 'button-filters', 629, 486);
+    await expect(check).toContainText('629 ms');
     await check.getByRole('button', { name: 'Normal' }).click();
     await exercisePanel(page, 'button-filters', 220, 170);
     await expect(check).toContainText('220 ms');
     await check.getByRole('button', { name: '¼ speed' }).click();
+    await expect(check.getByRole('button', { name: '¼ speed' })).toHaveAttribute('aria-pressed', 'true');
     await check.getByRole('button', { name: 'Done' }).click();
     await expect(check).toHaveCount(0);
     await exercisePanel(page, 'button-filters', 220, 170);
   });
 
-  test('the Apps drawer uses the same quarter speed as filters', async ({ page }) => {
-    await page.goto('/inventory?motion=slow');
-    await expect(page.getByTestId('motion-check')).toBeVisible();
-    await exercisePanel(page, 'button-sidebar-toggle', 880, 680);
-  });
-
-  test('the contact form uses quarter speed on entry and exit', async ({ page }) => {
-    await page.goto('/sign/contacts?motion=slow');
-    await expect(page.getByTestId('motion-check')).toBeVisible();
-    await exercisePanel(page, 'button-add-contact', 800, 560);
-    await expect(page.getByTestId('motion-check')).toContainText('800 ms');
-  });
-
-  test('ProTrack completes one 640 ms results fade', async ({ page }) => {
-    await page.addInitScript(() => {
-      document.addEventListener('animationend', event => {
-        if ((event.target as HTMLElement).matches('[data-package-results]')) {
-          Object.assign(window, { resultsMs: Math.round(event.elapsedTime * 1000) });
-        }
-      });
+  for (const [mode, drawerIn, drawerOut, formIn, formOut, fade] of [
+    ['slow', 880, 680, 800, 560, 640],
+    ['35', 629, 486, 571, 400, 457],
+  ] as const) {
+    test(`Apps drawer opens and closes at motion=${mode}`, async ({ page }) => {
+      await page.goto(`/inventory?motion=${mode}`);
+      const check = page.getByTestId('motion-check');
+      await expect(check).toBeVisible();
+      await exercisePanel(page, 'button-sidebar-toggle', drawerIn, drawerOut);
+      await expect(check).toContainText(`${drawerIn} ms`);
     });
-    await page.goto('/protrack?motion=slow');
-    await expect(page.getByTestId('motion-check')).toBeVisible();
-    await expect.poll(() => page.evaluate(() => (window as Window & { resultsMs?: number }).resultsMs)).toBe(640);
-    await expect(page.getByTestId('motion-check')).toContainText('640 ms');
-  });
+
+    test(`Contact form opens and closes at motion=${mode}`, async ({ page }) => {
+      await page.goto(`/sign/contacts?motion=${mode}`);
+      const check = page.getByTestId('motion-check');
+      await expect(check).toBeVisible();
+      await exercisePanel(page, 'button-add-contact', formIn, formOut);
+      await expect(check).toContainText(`${formIn} ms`);
+    });
+
+    test(`ProTrack completes one ${fade} ms results fade`, async ({ page }) => {
+      await page.addInitScript(() => {
+        document.addEventListener('animationend', event => {
+          if ((event.target as HTMLElement).matches('[data-package-results]')) {
+            Object.assign(window, { resultsMs: Math.round(event.elapsedTime * 1000) });
+          }
+        });
+      });
+      await page.goto(`/protrack?motion=${mode}`);
+      await expect(page.getByTestId('motion-check')).toBeVisible();
+      await expect.poll(() => page.evaluate(() => (window as Window & { resultsMs?: number }).resultsMs)).toBe(fade);
+      await expect(page.getByTestId('motion-check')).toContainText(`${fade} ms`);
+    });
+  }
 });
 
 test.describe('Opt-in check with Reduce Motion', () => {
   test.use({ reducedMotion: 'reduce' });
-  test('a slow link respects the system preference', async ({ page }) => {
-    await page.goto('/inventory?motion=slow');
-    const check = page.getByTestId('motion-check');
-    await expect(check).toContainText('Reduce Motion');
-    await page.getByTestId('button-filters').click();
-    const panel = page.getByRole('dialog');
-    await expect(panel).toBeVisible();
-    expect(await panel.evaluate(el => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(.001);
-    await page.keyboard.press('Escape');
-    await expect(panel).toHaveCount(0);
-    await expect(check).toContainText('Reduce Motion');
-  });
+  for (const mode of ['slow', '35']) {
+    test(`motion=${mode} respects the system preference`, async ({ page }) => {
+      await page.goto(`/inventory?motion=${mode}`);
+      const check = page.getByTestId('motion-check');
+      await expect(check).toContainText('Reduce Motion');
+      await page.getByTestId('button-filters').click();
+      const panel = page.getByRole('dialog');
+      await expect(panel).toBeVisible();
+      expect(await panel.evaluate(el => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(.001);
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0);
+      await expect(check).toContainText('Reduce Motion');
+    });
+  }
 });
