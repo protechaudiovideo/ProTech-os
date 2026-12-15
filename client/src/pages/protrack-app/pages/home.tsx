@@ -1,8 +1,9 @@
+import { cn } from "@/lib/utils";
 import { LoadError } from '@/components/load-error';
 import { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { motion, AnimatePresence } from "framer-motion";
+import { motionStyle } from "@/components/ds/motion";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { usePhotoDialog } from "@/pages/protrack-app/contexts/photo-dialog-context";
 import { Button } from "@/components/ui/button";
@@ -1029,29 +1030,18 @@ export default function Home() {
                   <SkeletonCard key={i} />
                 ))}
               </div>
-            ) : filteredPackages.length === 0 ? (
-              totalPackageCount === 0 ? (
-                <EmptyState 
-                  type="no-packages" 
-                  onAddPackage={() => setShowAddPackage(true)} 
-                />
-              ) : allDelivered && statusFilter !== "processed" ? (
-                <EmptyState 
-                  type="all-delivered" 
-                  onAddPackage={() => setShowAddPackage(true)} 
-                />
-              ) : (
-                <EmptyState type="no-results" />
-              )
-            ) : effectiveViewMode === 'list' ? (
-              /* List View - Table-style rows */
-              <motion.div 
-                key={`${statusFilter}-list`}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="bg-card border border-transparent dark:border-border rounded-xl shadow-[0_1px_2px_rgba(0,0,0,0.05)] overflow-hidden"
+            ) : (
+              // Keep this surface mounted through filters and empty results. Only a view change replays the fade.
+              <div
+                key={effectiveViewMode}
+                data-package-results={effectiveViewMode}
+                style={motionStyle("results")}
+                className={cn(
+                  "pt-results-enter",
+                  filteredPackages.length > 0 && (effectiveViewMode === "list"
+                    ? "bg-card border border-transparent dark:border-border rounded-xl shadow-[0_1px_2px_rgba(0,0,0,0.05)] overflow-hidden"
+                    : "grid grid-cols-1 @min-[50rem]:grid-cols-2 gap-2 md:gap-3")
+                )}
                 onClick={(e) => {
                   const target = e.target as HTMLElement;
                   if (selectionMode && !target.closest('[data-package-card]')) {
@@ -1060,7 +1050,15 @@ export default function Home() {
                   }
                 }}
               >
-                {filteredPackages.map((pkg) => (
+                {filteredPackages.length === 0 ? (
+                  totalPackageCount === 0 ? (
+                    <EmptyState type="no-packages" onAddPackage={() => setShowAddPackage(true)} />
+                  ) : allDelivered && statusFilter !== "processed" ? (
+                    <EmptyState type="all-delivered" onAddPackage={() => setShowAddPackage(true)} />
+                  ) : (
+                    <EmptyState type="no-results" />
+                  )
+                ) : filteredPackages.map((pkg) => effectiveViewMode === "list" ? (
                   <PackageListRow
                     key={pkg.id}
                     pkg={pkg}
@@ -1069,52 +1067,27 @@ export default function Home() {
                     isEditMode={selectionMode}
                     onSelect={() => handleSelectPackage(pkg.id)}
                   />
-                ))}
-              </motion.div>
-            ) : (
-              /* Grid View - Card layout (default, always on mobile) */
-              <motion.div 
-                key={`${statusFilter}-grid`}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-                className="grid grid-cols-1 @min-[50rem]:grid-cols-2 gap-2 md:gap-3"
-                onClick={(e) => {
-                  const target = e.target as HTMLElement;
-                  if (selectionMode && !target.closest('[data-package-card]')) {
-                    setSelectionMode(false);
-                    setSelectedPackages(new Set());
-                  }
-                }}
-              >
-                {filteredPackages.map((pkg, index) => (
-                  <motion.div
+                ) : (
+                  <PackageCard
                     key={pkg.id}
-                    initial={{ opacity: 0, y: 15 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.2, delay: index * 0.03, ease: "easeOut" }}
-                  >
-                    <PackageCard
-                      pkg={pkg}
-                      onClick={() => selectionMode ? handleSelectPackage(pkg.id) : handleOpenDetail(pkg.id)}
-                      onLongPress={() => {
-                        if (!selectionMode) {
-                          setSelectionMode(true);
-                          setSelectedPackages(new Set([pkg.id]));
-                        }
-                      }}
-                      isSelected={selectedPackages.has(pkg.id)}
-                      isEditMode={selectionMode}
-                      onSelect={() => handleSelectPackage(pkg.id)}
-                      onProcess={() => handleSingleProcess(pkg.id)}
-                      onDelete={() => handleSingleDelete(pkg.id)}
-                      onUnarchive={() => bulkUnarchiveMutation.mutate([pkg.id])}
-                      actionsDisabled={isProcessing}
-                    />
-                  </motion.div>
+                    pkg={pkg}
+                    onClick={() => selectionMode ? handleSelectPackage(pkg.id) : handleOpenDetail(pkg.id)}
+                    onLongPress={() => {
+                      if (!selectionMode) {
+                        setSelectionMode(true);
+                        setSelectedPackages(new Set([pkg.id]));
+                      }
+                    }}
+                    isSelected={selectedPackages.has(pkg.id)}
+                    isEditMode={selectionMode}
+                    onSelect={() => handleSelectPackage(pkg.id)}
+                    onProcess={() => handleSingleProcess(pkg.id)}
+                    onDelete={() => handleSingleDelete(pkg.id)}
+                    onUnarchive={() => bulkUnarchiveMutation.mutate([pkg.id])}
+                    actionsDisabled={isProcessing}
+                  />
                 ))}
-              </motion.div>
+              </div>
             )}
 
           {statusFilter === "processed" && processedData && processedData.total > 0 && (

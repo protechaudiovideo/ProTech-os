@@ -384,7 +384,7 @@ export default function SearchPage() {
                     )}
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="right" className="w-80 max-w-full overflow-y-auto">
+                <SheetContent motionPreset="panel" side="right" className="w-80 max-w-full overflow-y-auto">
                   <SheetHeader>
                     <SheetTitle>Filters & Sort</SheetTitle>
                   </SheetHeader>

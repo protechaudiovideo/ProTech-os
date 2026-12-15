@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import * as SheetPrimitive from '@radix-ui/react-dialog';
+import { motionStyle } from '@/components/ds/motion';
 import { cn } from '@/lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { X } from 'lucide-react';
@@ -57,27 +58,34 @@ interface SheetContentProps
     VariantProps<typeof sheetVariants> {
   /** False for a sheet without the dimmed backdrop (ProTrack's non-modal package sheet draws its own). */
   showOverlay?: boolean;
+  motionPreset?: 'panel';
 }
 
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = 'right', className, children, showOverlay = true, ...props }, ref) => (
-  <SheetPortal>
-    {showOverlay && <SheetOverlay />}
-    <SheetPrimitive.Content
-      ref={ref}
-      className={cn(sheetVariants({ side }), useOverlayLayers().dialog, className)}
-      {...props}
-    >
-      <SheetPrimitive.Close className={cn(paneCloseClass, (side === 'left' || side === 'right' || side === 'top') && 'top-[calc(0.75rem+env(safe-area-inset-top))]')}>
-        <X strokeWidth={2.25} />
-        <span className="sr-only">Close</span>
-      </SheetPrimitive.Close>
-      {children}
-    </SheetPrimitive.Content>
-  </SheetPortal>
-));
+>(({ side = 'right', className, children, showOverlay = true, motionPreset, style, ...props }, ref) => {
+  const timing = motionPreset && motionStyle(motionPreset);
+  const motionClass = motionPreset && 'pt-motion-pair';
+  return (
+    <SheetPortal>
+      {showOverlay && <SheetOverlay className={motionClass} style={timing} />}
+      <SheetPrimitive.Content
+        ref={ref}
+        data-pt-side={motionPreset ? side : undefined}
+        style={timing ? { ...timing, ...style } : style}
+        className={cn(sheetVariants({ side }), motionClass, useOverlayLayers().dialog, className)}
+        {...props}
+      >
+        <SheetPrimitive.Close className={cn(paneCloseClass, (side === 'left' || side === 'right' || side === 'top') && 'top-[calc(0.75rem+env(safe-area-inset-top))]')}>
+          <X strokeWidth={2.25} />
+          <span className="sr-only">Close</span>
+        </SheetPrimitive.Close>
+        {children}
+      </SheetPrimitive.Content>
+    </SheetPortal>
+  );
+});
 SheetContent.displayName = SheetPrimitive.Content.displayName;
 
 const SheetHeader = ({

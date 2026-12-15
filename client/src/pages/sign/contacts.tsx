@@ -1,5 +1,5 @@
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useListContacts, getListContactsQueryKey, useSaveContact, useDeleteContact, ContactInputRole, type Contact, type ContactInputRole as Role } from "@/pages/sign/lib/api";
 import { Loader2, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
@@ -24,7 +24,11 @@ export default function Contacts() {
   const q = useListContacts({ query: { queryKey: getListContactsQueryKey() } });
   const save = useSaveContact();
   const del = useDeleteContact();
-  const [form, setForm] = useState<Form | null>(null);
+  // Keep the draft intact while Radix plays the exit. Clearing it on the
+  // closing tap collapses the dialog and shifts the remaining buttons.
+  const [form, setForm] = useState<Form>(blank);
+  const [formOpen, setFormOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<Contact | null>(null);
   const [search, setSearch] = useState("");
@@ -34,12 +38,18 @@ export default function Contacts() {
     return (q.data ?? []).filter((c) => !s || [c.name, c.email, c.company ?? "", c.role].some((v) => v.toLowerCase().includes(s))).sort((a, b) => compareNames(a.name, b.name));
   }, [q.data, search]);
 
-  const emailOk = form ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()) : false;
+  const openForm = (button: HTMLButtonElement, draft: Form) => {
+    opener.current = button;
+    setErr(null);
+    setForm(draft);
+    setFormOpen(true);
+  };
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
   const submit = () => {
-    if (!form) return;
+    if (!formOpen) return;
     setErr(null);
     save.mutate({ data: { ...(form.id ? { id: form.id } : {}), name: form.name.trim(), email: form.email.trim(), role: form.role, company: form.company.trim() || undefined } }, {
-      onSuccess: () => { qc.invalidateQueries({ queryKey: getListContactsQueryKey() }); toast({ title: form.id ? "Contact updated" : "Contact added" }); setForm(null); },
+      onSuccess: () => { qc.invalidateQueries({ queryKey: getListContactsQueryKey() }); toast({ title: form.id ? "Contact updated" : "Contact added" }); setFormOpen(false); },
       onError: (e) => setErr(errorMessage(e)),
     });
   };
@@ -54,7 +64,7 @@ export default function Contacts() {
   return (
     <div>
       <PageHeader title="Contacts" description="Clients, employees and subcontractors — pick them when adding recipients."
-        actions={q.data?.length ? <Button size="sm" onClick={() => { setErr(null); setForm(blank); }} data-testid="button-add-contact"><Plus />Add contact</Button> : undefined} />
+        actions={q.data?.length ? <Button size="sm" onClick={(e) => openForm(e.currentTarget, blank)} data-testid="button-add-contact"><Plus />Add contact</Button> : undefined} />
       {(q.data?.length ?? 0) > 0 && (
         <div className="relative mb-4 max-w-md">
           <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -65,7 +75,7 @@ export default function Contacts() {
         <div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16" />)}</div>
       ) : !q.data?.length ? (
         <EmptyState icon={<Users className="h-5 w-5" />} title="No contacts saved" description="Save the people you work with so sending takes seconds."
-          action={<Button onClick={() => { setErr(null); setForm(blank); }} data-testid="button-add-contact">Add contact</Button>} />
+          action={<Button onClick={(e) => openForm(e.currentTarget, blank)} data-testid="button-add-contact">Add contact</Button>} />
       ) : (
         <AlphabetIndex names={rows.map(c => c.name)}>
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
@@ -79,7 +89,7 @@ export default function Contacts() {
                 <div className="truncate text-xs text-ink-muted">{c.email}</div>
               </div>
               <Badge variant="secondary" className="hidden sm:inline-flex">{c.role}</Badge>
-              <Button size="icon" variant="ghost" className="size-8 text-ink-muted" aria-label="Edit" onClick={() => { setErr(null); setForm({ id: c.id, name: c.name, email: c.email, role: c.role, company: c.company ?? "" }); }} data-testid={`button-edit-contact-${c.id}`}><Pencil /></Button>
+              <Button size="icon" variant="ghost" className="size-8 text-ink-muted" aria-label="Edit" onClick={(e) => openForm(e.currentTarget, { id: c.id, name: c.name, email: c.email, role: c.role, company: c.company ?? "" })} data-testid={`button-edit-contact-${c.id}`}><Pencil /></Button>
               <Button size="icon" variant="ghost" className="size-8 text-ink-muted" aria-label="Delete" onClick={() => setToDelete(c)} data-testid={`button-delete-contact-${c.id}`}><Trash2 /></Button>
             </li>
           ))}
@@ -88,28 +98,29 @@ export default function Contacts() {
         </AlphabetIndex>
       )}
 
-      <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>{form?.id ? "Edit contact" : "Add contact"}</DialogTitle><DialogDescription>Used to fill recipient details quickly.</DialogDescription></DialogHeader>
-          {form && (
-            <div className="space-y-4">
-              <div className="space-y-2"><Label htmlFor="c-name">Full name</Label><Input id="c-name" value={form.name} maxLength={150} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="input-contact-name" /></div>
-              <div className="space-y-2"><Label htmlFor="c-email">Email</Label><Input id="c-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} data-testid="input-contact-email" /></div>
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div className="space-y-2"><Label>Role</Label>
-                  <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v as Role })}>
-                    <SelectTrigger aria-label="Role" data-testid="select-contact-role"><SelectValue /></SelectTrigger>
-                    <SelectContent>{Object.values(ContactInputRole).map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2"><Label htmlFor="c-co">Company</Label><Input id="c-co" value={form.company} maxLength={150} onChange={(e) => setForm({ ...form, company: e.target.value })} data-testid="input-contact-company" /></div>
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent motionPreset="centered" onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          opener.current?.focus({ preventScroll: true });
+        }}>
+          <DialogHeader><DialogTitle>{form.id ? "Edit contact" : "Add contact"}</DialogTitle><DialogDescription>Used to fill recipient details quickly.</DialogDescription></DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2"><Label htmlFor="c-name">Full name</Label><Input id="c-name" value={form.name} maxLength={150} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="input-contact-name" /></div>
+            <div className="space-y-2"><Label htmlFor="c-email">Email</Label><Input id="c-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} data-testid="input-contact-email" /></div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div className="space-y-2"><Label>Role</Label>
+                <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v as Role })}>
+                  <SelectTrigger aria-label="Role" data-testid="select-contact-role"><SelectValue /></SelectTrigger>
+                  <SelectContent>{Object.values(ContactInputRole).map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
+                </Select>
               </div>
-              {err && <p className="text-sm text-destructive">{err}</p>}
+              <div className="space-y-2"><Label htmlFor="c-co">Company</Label><Input id="c-co" value={form.company} maxLength={150} onChange={(e) => setForm({ ...form, company: e.target.value })} data-testid="input-contact-company" /></div>
             </div>
-          )}
-          <DialogFooter className="sticky bottom-0 bg-surface py-2">
-            <Button variant="outline" onClick={() => setForm(null)}>Cancel</Button>
-            <Button onClick={submit} disabled={!form?.name.trim() || !emailOk || save.isPending} data-testid="button-save-contact">{save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button>
+            {err && <p className="text-sm text-destructive">{err}</p>}
+          </div>
+          <DialogFooter className="py-2">
+            <Button variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>
+            <Button onClick={submit} disabled={!form.name.trim() || !emailOk || save.isPending} data-testid="button-save-contact">{save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

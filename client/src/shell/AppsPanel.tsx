@@ -17,6 +17,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { Link } from 'wouter';
 import { LogOut, X } from 'lucide-react';
+import { motionPilot } from '@/components/ds/motion';
 import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 import { AppDirectory, useSignOut } from './AppDirectory';
@@ -30,13 +31,12 @@ const SLOP = 8;
 const OPEN_AT = 0.35;
 /** A flick faster than this (px/ms) decides by its direction. */
 const FLICK = 0.45;
-const SLIDE_MS = 280;
 
 const panelWidth = () => Math.min(360, Math.round(window.innerWidth * 0.88));
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
-interface Track { x: number; y: number; t: number; lastX: number; lastT: number; v: number; phase: 'pending' | 'drag' }
+interface Track { x: number; y: number; origin: number; lastX: number; lastT: number; v: number; phase: 'pending' | 'drag' }
 
 /** The finger's speed when it let go (px/ms, towards open); a finger that stopped first did not flick. */
 const flick = (t: Track) => (performance.now() - t.lastT > 100 ? 0 : t.v);
@@ -49,16 +49,13 @@ function screenCovered() {
 export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { user } = useAuth();
   const signOut = useSignOut();
-  // How open the panel is while a finger holds it (0..1); null when no finger is on it.
-  const [drag, setDrag] = useState<number | null>(null);
-  // Whether the panel is drawn in (it slides between the two), and whether it is in the page at all.
-  const [shown, setShown] = useState(open);
+  const [dragging, setDragging] = useState(false);
   const [mounted, setMounted] = useState(open);
   const panelRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const openRef = useRef(open);
-  openRef.current = open;
-  const dragging = drag !== null;
+  const progress = useRef<number | null>(null);
+  const frame = useRef(0);
 
   // While the panel is in the shell, the left edge is its swipe: other edge gestures (Inventory's swipe back) stand aside.
   useEffect(() => {
@@ -67,45 +64,98 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     return () => el.removeAttribute('data-edge-panel');
   }, []);
 
-  // Open and close: mount, then slide in on the next frame; slide out, then unmount.
-  useLayoutEffect(() => {
-    if (open) {
+  // Read only when taking over a moving panel or starting a settle.
+  const visibleShare = useCallback(() => {
+    const rect = panelRef.current?.getBoundingClientRect();
+    return rect?.width ? clamp01(rect.right / rect.width) : 0;
+  }, []);
+
+  const draw = useCallback((amount: number) => {
+    if (panelRef.current) panelRef.current.style.transform = `translateX(${(amount - 1) * 100}%)`;
+    if (scrimRef.current) scrimRef.current.style.opacity = String(amount);
+  }, []);
+
+  // Keep the directory and its glass search field out of per-frame React renders.
+  const dragTo = useCallback((amount: number) => {
+    if (progress.current === null) {
       setMounted(true);
-      if (dragging) { setShown(true); return; }
-      if (reducedMotion()) { setShown(true); return; }
-      const raf = requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
-      return () => cancelAnimationFrame(raf);
+      setDragging(true);
+    } else if (!frame.current) {
+      frame.current = requestAnimationFrame(() => {
+        frame.current = 0;
+        if (progress.current !== null) draw(progress.current);
+      });
     }
-    setShown(false);
-    if (dragging) return;
-    const t = setTimeout(() => setMounted(false), reducedMotion() ? 0 : SLIDE_MS + 40);
-    return () => clearTimeout(t);
-    // Only on open/close; a drag that ends calls onOpenChange.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    progress.current = amount;
+  }, [draw]);
+
+  useLayoutEffect(() => {
+    if (open) setMounted(true);
+    setDragging(false);
   }, [open]);
 
-  const finish = useCallback((amount: number, velocity: number) => {
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const scrim = scrimRef.current;
+    if (!mounted || !panel || !scrim) return;
+    if (dragging) {
+      panel.style.transition = scrim.style.transition = 'none';
+      if (progress.current !== null) draw(progress.current);
+      return () => {
+        cancelAnimationFrame(frame.current);
+        frame.current = 0;
+        progress.current = null;
+      };
+    }
+
+    // A cancelled edge swipe never changes open. Let it return from the
+    // displayed position just like a normal close, with less time for short pulls.
+    const target = open ? 1 : 0;
+    const distance = Math.abs(target - visibleShare());
+    const full = open ? motionPilot.panel.enter : motionPilot.panel.exit;
+    const duration = reducedMotion() || distance < 0.001 ? 0 : Math.round(100 + (full - 100) * distance);
+    const ease = open || distance < 1 ? motionPilot.easeOut : motionPilot.easeIn;
+    panel.style.transition = `transform ${duration}ms ${ease}`;
+    scrim.style.transition = `opacity ${duration}ms ${ease}`;
+    draw(target);
+    if (open) return;
+    if (!duration) { setMounted(false); return; }
+    const done = (event: TransitionEvent) => {
+      if (event.target === panel && event.propertyName === 'transform') setMounted(false);
+    };
+    panel.addEventListener('transitionend', done);
+    // Fallback if the browser suppresses the end event. A new pull cancels both.
+    const timer = window.setTimeout(() => setMounted(false), duration + 50);
+    return () => {
+      panel.removeEventListener('transitionend', done);
+      clearTimeout(timer);
+    };
+  }, [mounted, open, dragging, draw, visibleShare]);
+
+  const finish = useCallback((velocity: number, cancelled = false) => {
+    const amount = progress.current;
+    if (amount === null) return;
+    progress.current = null;
+    setDragging(false);
+    if (cancelled) return;
     // velocity > 0: moving towards open (rightwards).
-    const keepOpen = Math.abs(velocity) > FLICK ? velocity > 0 : amount > (openRef.current ? 1 - OPEN_AT : OPEN_AT);
-    setShown(keepOpen);
-    setDrag(null);
-    if (keepOpen) setMounted(true);
-    if (keepOpen !== openRef.current) onOpenChange(keepOpen);
-    else if (!keepOpen) setMounted(false);
-  }, [onOpenChange]);
+    const keepOpen = Math.abs(velocity) > FLICK ? velocity > 0 : amount > (open ? 1 - OPEN_AT : OPEN_AT);
+    if (keepOpen !== open) onOpenChange(keepOpen);
+  }, [open, onOpenChange]);
 
   // The edge swipe that opens the panel, listened for on the whole page while it is closed.
   useEffect(() => {
     if (open) return;
     let track: Track | null = null;
     const start = (e: TouchEvent) => {
+      if (track?.phase === 'drag') finish(0, true);
       track = null;
       if (e.touches.length !== 1) return;
       const t = e.touches[0];
       if (t.clientX > EDGE_SWIPE_ZONE || screenCovered()) return;
       if ((e.target as Element | null)?.closest?.('[data-no-edge-swipe]')) return;
       const now = performance.now();
-      track = { x: t.clientX, y: t.clientY, t: now, lastX: t.clientX, lastT: now, v: 0, phase: 'pending' };
+      track = { x: t.clientX, y: t.clientY, origin: 0, lastX: t.clientX, lastT: now, v: 0, phase: 'pending' };
     };
     const move = (e: TouchEvent) => {
       if (!track) return;
@@ -121,14 +171,14 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         // Up, down or to the left: not ours (the page scrolls as usual).
         if (dx <= 0 || dy > dx) { track = null; return; }
         track.phase = 'drag';
-        setMounted(true);
+        track.origin = visibleShare();
       }
       e.preventDefault();
       const now = performance.now();
       if (now > track.lastT) track.v = (t.clientX - track.lastX) / (now - track.lastT);
       track.lastX = t.clientX;
       track.lastT = now;
-      setDrag(clamp01(dx / panelWidth()));
+      dragTo(clamp01(track.origin + dx / panelWidth()));
     };
     const end = (e: TouchEvent) => {
       if (!track) return;
@@ -136,10 +186,10 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
       track = null;
       if (was.phase !== 'drag') return;
       e.preventDefault();
-      finish(clamp01((was.lastX - was.x) / panelWidth()), flick(was));
+      finish(flick(was));
     };
     const cancel = () => {
-      if (track?.phase === 'drag') finish(0, 0);
+      if (track?.phase === 'drag') finish(0, true);
       track = null;
     };
     document.addEventListener('touchstart', start, { passive: true });
@@ -152,7 +202,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
       document.removeEventListener('touchend', end);
       document.removeEventListener('touchcancel', cancel);
     };
-  }, [open, finish]);
+  }, [open, finish, dragTo, visibleShare]);
 
   // Swiping the open panel back out to the left (on the panel or on the dimmed page).
   useEffect(() => {
@@ -160,11 +210,12 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     if (!open || !root) return;
     let track: Track | null = null;
     const start = (e: TouchEvent) => {
+      if (track?.phase === 'drag') finish(0, true);
       track = null;
       if (e.touches.length !== 1 || (e.target as Element | null)?.closest?.('input')) return;
       const t = e.touches[0];
       const now = performance.now();
-      track = { x: t.clientX, y: t.clientY, t: now, lastX: t.clientX, lastT: now, v: 0, phase: 'pending' };
+      track = { x: t.clientX, y: t.clientY, origin: 0, lastX: t.clientX, lastT: now, v: 0, phase: 'pending' };
     };
     const move = (e: TouchEvent) => {
       if (!track) return;
@@ -176,13 +227,14 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         // Up and down scroll the list.
         if (dx <= 0 || dy > dx) { track = null; return; }
         track.phase = 'drag';
+        track.origin = visibleShare();
       }
       e.preventDefault();
       const now = performance.now();
       if (now > track.lastT) track.v = (t.clientX - track.lastX) / (now - track.lastT);
       track.lastX = t.clientX;
       track.lastT = now;
-      setDrag(clamp01(1 - dx / panelWidth()));
+      dragTo(clamp01(track.origin - dx / panelWidth()));
     };
     const end = (e: TouchEvent) => {
       if (!track) return;
@@ -191,10 +243,10 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
       if (was.phase !== 'drag') return;
       // No tap on what the finger ended on.
       e.preventDefault();
-      finish(clamp01(1 - (was.x - was.lastX) / panelWidth()), flick(was));
+      finish(flick(was));
     };
     const cancel = () => {
-      if (track?.phase === 'drag') finish(1, 0);
+      if (track?.phase === 'drag') finish(0, true);
       track = null;
     };
     root.addEventListener('touchstart', start, { passive: true });
@@ -207,7 +259,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
       root.removeEventListener('touchend', end);
       root.removeEventListener('touchcancel', cancel);
     };
-  }, [open, mounted, finish]);
+  }, [open, mounted, finish, dragTo, visibleShare]);
 
   // While open: Escape closes, focus moves into the panel and comes back after, and the page behind is inert.
   useEffect(() => {
@@ -228,20 +280,18 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   }, [open, onOpenChange]);
 
   if ((!open && !mounted && !dragging) || !user) return null;
-  const amount = drag ?? (shown ? 1 : 0);
-  const still = dragging || reducedMotion();
-  const ease = `${SLIDE_MS}ms cubic-bezier(.32,.72,0,1)`;
   const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
   return createPortal(
-    <div ref={rootRef} className="md:hidden" data-apps-panel-root="">
+    <div ref={rootRef} className="md:hidden" data-apps-panel-root="" inert={!open}>
       {/* The dimmed page: a tap closes the panel. It also hides the floating bar while the panel is open or a finger
           is pulling it in (the bar would otherwise sit over the panel's lower half mid-swipe). */}
       <div
+        ref={scrimRef}
         aria-hidden
         className="fixed inset-0 z-[300] bg-black/50"
-        style={{ opacity: amount, transition: still ? 'none' : `opacity ${ease}`, touchAction: 'none' }}
+        style={{ opacity: 0, touchAction: 'none' }}
         onClick={() => onOpenChange(false)}
-        data-covers-bar={open || dragging ? '' : undefined}
+        data-covers-bar=""
         data-apps-panel-scrim=""
         data-testid="apps-panel-scrim"
       />
@@ -255,8 +305,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         className="fixed inset-y-0 left-0 z-[301] flex h-dvh max-h-none flex-col border-r border-line bg-canvas text-ink shadow-sheet outline-none"
         style={{
           width: 'min(360px, 88vw)',
-          transform: `translateX(${(amount - 1) * 100}%)`,
-          transition: still ? 'none' : `transform ${ease}`,
+          transform: 'translateX(-100%)',
           // The list scrolls up and down; sideways is the swipe that closes the panel.
           touchAction: 'pan-y',
           // Focus moves to the panel itself when it opens; that needs no ring.
