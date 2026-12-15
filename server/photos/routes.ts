@@ -1,12 +1,14 @@
 // /api/photos (docs/features/photos.md). Every route checks Photos and Customers access on the server; images are
 // served only through here (no public file URLs). Uploads arrive already resized by the browser.
 import { Router, raw, type Request } from 'express';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { customers, files, photos, projects } from '@shared/schema';
 import { markupChangesPhoto, markupSchema, tagsSchema, uploadMetaSchema, PHOTO_TYPES } from '@shared/photos';
 import type { Db } from '../db';
 import { currentPrincipal } from '../access/middleware';
+import { osmAddress } from '../lib/osm-address';
+import { photoAddress } from './address';
 import { audit } from '../core/audit';
 import { badRequest, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
 import { getStorage, MAX_UPLOAD_BYTES, saveFile } from '../platform/files';
@@ -216,6 +218,31 @@ export function photosRoutes(db: Db) {
     res.json({ moved: rows.length });
   });
 
+  // Triggered only from the Info sheet. Take the pin from an authorized photo,
+  // never arbitrary coordinates supplied by the browser. Do not geocode the grid.
+  r.post('/:id/street-address', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (p.via !== 'session') throw forbidden();
+    const row = await loadVisible(db, p, uuidParam.parse(req.params.id));
+    const { lat, lng } = row;
+    if (row.deletedAt || lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng) ||
+        Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) {
+      return res.json({ streetAddress: null });
+    }
+    const saved = await photoWithNames(db, p, row);
+    if (saved.streetAddress) return res.json({ streetAddress: saved.streetAddress, approximate: false });
+    const address = await osmAddress(db, Number(lat.toFixed(4)), Number(lng.toFixed(4)));
+    const road = address.road || address.street || address.pedestrian;
+    const stateCode = address['ISO3166-2-lvl4'];
+    const streetAddress = road ? photoAddress({
+      address1: [address.house_number, road].filter(Boolean).join(' '),
+      city: address.city || address.town || address.village || address.municipality,
+      state: stateCode?.startsWith('US-') ? stateCode.slice(3) : address.state,
+      postalCode: address.postcode,
+    }) : null;
+    res.json({ streetAddress, approximate: true });
+  });
+
   r.get('/:id', async (req, res) => {
     const p = currentPrincipal(req);
     const row = await loadVisible(db, p, uuidParam.parse(req.params.id));
@@ -263,6 +290,22 @@ export function photosRoutes(db: Db) {
   });
 
   // PHO-044: soft delete and restore, admins only.
+  r.post('/delete', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (!canDeletePhotos(p)) throw forbidden('Only admins delete photos.');
+    const body = parseBody(z.object({ ids: z.array(uuidParam).min(1).max(500) }), req);
+    const ids = [...new Set(body.ids.map((id) => id.toLowerCase()))];
+    await db.transaction(async (tx) => {
+      const now = new Date();
+      const rows = await tx.update(photos).set({ deletedAt: now, deletedById: p.userId, updatedAt: now })
+        .where(and(inArray(photos.id, ids), isNull(photos.deletedAt))).returning({ id: photos.id });
+      // A stale selection (including a concurrent delete) rolls back the entire batch.
+      if (rows.length !== ids.length) throw notFound('A selected photo is no longer available. No photos were deleted.');
+      await audit(tx, req, { module: 'photos', action: 'photo.deleted', after: { ids } });
+    });
+    res.json({ deleted: ids.length });
+  });
+
   r.delete('/:id', async (req, res) => {
     const p = currentPrincipal(req);
     if (!canDeletePhotos(p)) throw forbidden('Only admins delete photos.');

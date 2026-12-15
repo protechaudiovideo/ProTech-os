@@ -12,6 +12,7 @@ import { PayrollError } from "./payroll-calculation";
 import { registerPtoRoutes } from "./pto-routes";
 import { approvedPtoMinutes } from "./pto";
 import { db } from "./db";
+import { osmAddress } from "../lib/osm-address";
 import {
   previewPaycheck, recalculatePaycheck, createPayrollPaycheck,
   editPayrollPaycheck, deletePayrollPaycheck,
@@ -1333,13 +1334,7 @@ export async function registerRoutes(
     const coords = parseCoordinates(req.query.lat, req.query.lon);
     if (!coords) return res.status(400).json({ message: "Invalid coordinates." });
     try {
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${coords.latitude}&lon=${coords.longitude}&addressdetails=1&zoom=18`,
-        { headers: { Accept: "application/json", "User-Agent": "ProTechOS-Timeclock/1.0" }, signal: AbortSignal.timeout(10_000) },
-      );
-      if (!response.ok) return res.status(502).json({ message: "Geocoding request failed" });
-      const data = await response.json() as { address?: Record<string, unknown> };
-      res.json({ address: data.address ?? {} });
+      res.json({ address: await osmAddress(db, coords.latitude, coords.longitude) });
     } catch {
       res.status(502).json({ message: "Geocoding request failed" });
     }

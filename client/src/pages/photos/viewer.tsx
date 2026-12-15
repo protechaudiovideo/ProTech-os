@@ -446,9 +446,25 @@ function Compare({ before, after, onDone }: { before: string; after: string; onD
 function InfoSheet({ photo, detail, loading, focusTag, onChanged, onClose, onNavigate }: {
   photo: PhotoView; detail?: PhotoDetail; loading: boolean; focusTag: boolean; onChanged: (p: PhotoView) => void; onClose: () => void; onNavigate: () => void;
 }) {
-  const address = detail?.streetAddress;
   const hasPin = photo.lat != null && Math.abs(photo.lat) <= 90 && photo.lng != null && Math.abs(photo.lng) <= 180
     && (photo.lat !== 0 || photo.lng !== 0);
+  // Viewing thumbnails, swiping through the viewer and editing tags must not send GPS.
+  const lookupId = !focusTag && hasPin && detail && !detail.streetAddress && !detail.deletedAt ? detail.id : null;
+  const [readyId, setReadyId] = useState<string | null>(null);
+  useEffect(() => {
+    setReadyId(null);
+    if (!lookupId) return;
+    const timer = setTimeout(() => setReadyId(lookupId), 350);
+    return () => clearTimeout(timer);
+  }, [lookupId]);
+  const lookup = useQuery<{ streetAddress: string | null; approximate: boolean }>({
+    queryKey: ['photo-street-address', lookupId],
+    queryFn: () => post(`/api/photos/${lookupId}/street-address`),
+    enabled: !!lookupId && readyId === lookupId,
+    retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false, staleTime: 86_400_000,
+  });
+  const address = detail?.streetAddress || lookup.data?.streetAddress;
+  const finding = loading || (!!lookupId && lookup.isPending);
   const mapQuery = hasPin ? `${photo.lat},${photo.lng}` : address && encodeURIComponent(address.replace(/\n/g, ', '));
   const mapUrl = mapQuery ? `https://www.google.com/maps/search/?api=1&query=${mapQuery}` : null;
   const comments = (detail?.extra?.comments ?? []).map((c) => (typeof c === 'string' ? { author: null, text: c, at: null } : c));
@@ -500,7 +516,7 @@ function InfoSheet({ photo, detail, loading, focusTag, onChanged, onClose, onNav
             </InfoRow>
           )}
           <InfoRow label="Location" wrap>
-            {loading ? <span className="text-ink-muted">Loading address…</span> : mapUrl ? (
+            {finding ? <span className="text-ink-muted">Finding address…</span> : mapUrl ? (
               <a href={mapUrl} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-start justify-end gap-1.5 text-brand hover:underline" data-testid="link-photo-map">
                 <MapPin className="mt-0.5 size-4 shrink-0" />
                 <span className="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">
@@ -509,6 +525,11 @@ function InfoSheet({ photo, detail, loading, focusTag, onChanged, onClose, onNav
                 </span>
               </a>
             ) : <span className="text-ink-muted">Address unavailable</span>}
+            {address && lookup.data?.approximate && (
+              <span className="mt-0.5 block text-xs text-ink-muted">
+                Approximate · <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
+              </span>
+            )}
           </InfoRow>
           {photo.width && photo.height && <InfoRow label="Size"><span className="text-ink-muted">{photo.width} × {photo.height}</span></InfoRow>}
         </div>

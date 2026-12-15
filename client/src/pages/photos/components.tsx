@@ -12,9 +12,12 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { del, post } from '@/lib/api';
+import { post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { dayKey, dayLabel, errText, invalidatePhotos, usePhotoAccess, usePhotoList, when } from './data';
 import { PhotoViewer } from './viewer';
@@ -26,6 +29,10 @@ export { invalidatePhotos, useFacets, usePhotoAccess, usePhotoList, when, type F
 export { PhotoViewer } from './viewer';
 
 // ---------- Timeline ----------
+
+const MAX_SELECTION = 500;
+const photoCount = (n: number) => `${n} photo${n === 1 ? '' : 's'}`;
+const batchButton = 'min-h-10 min-w-0 flex-1 gap-1 px-1 aria-disabled:pointer-events-none aria-disabled:opacity-50';
 
 /**
  * Photos grouped by day, newest first: a tight grid of square thumbnails (edge to edge on phones, like Photos),
@@ -40,13 +47,11 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
   const q = usePhotoList(params);
   const qc = useQueryClient();
   const { toast } = useToast();
-  const access = usePhotoAccess();
   const photos = useMemo(() => q.data?.pages.flatMap((p) => p.photos) ?? [], [q.data]);
   const total = q.data?.pages[0]?.total ?? 0;
   const [open, setOpen] = useState<number | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [moving, setMoving] = useState(false);
   const groups = useMemo(() => {
     const out: Array<{ key: string; label: string; items: Array<{ p: PhotoView; index: number }> }> = [];
     photos.forEach((p, index) => {
@@ -57,77 +62,194 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
     });
     return out;
   }, [photos]);
-  useEffect(() => { setSelected(new Set()); }, [JSON.stringify(params)]); // eslint-disable-line react-hooks/exhaustive-deps
   // More photos load as the end of the grid comes near (the Load more button stays for keyboards and old phones).
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || !q.hasNextPage || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !q.isFetchingNextPage) void q.fetchNextPage(); }, { rootMargin: '800px 0px' });
+    if (!el || !q.hasNextPage || q.isFetchNextPageError || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting) && !q.isFetchingNextPage) void q.fetchNextPage({ cancelRefetch: false }); }, { rootMargin: '800px 0px' });
     io.observe(el);
     return () => io.disconnect();
-  }, [q.hasNextPage, q.isFetchingNextPage, photos.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q.hasNextPage, q.isFetchingNextPage, q.isFetchNextPageError, photos.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const ids = [...selected];
+  const permissions = q.data?.pages[0]?.permissions;
+  const canSelect = params.deleted !== '1' && params.deleted !== 'true';
+  const [gathering, setGathering] = useState(false);
+  const [action, setAction] = useState<'move' | 'delete' | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const generation = useRef(0);
+  const reset = () => {
+    generation.current++;
+    setGathering(false);
+    setAction(null);
+    setSelecting(false);
+    setSelected(new Set());
+  };
+  const scope = JSON.stringify(params);
+  useEffect(() => {
+    reset();
+    return () => { generation.current++; };
+  }, [scope]);
+
+  // Only act on photos still in this result, even after a background refresh.
+  const chosen = useMemo(() => photos.filter(p => selected.has(p.id)), [photos, selected]);
+  const ids = useMemo(() => [...new Set(chosen.map(p => p.id))], [chosen]);
+  const blockedMove = chosen.some(p => !p.canEdit);
+  // Close any confirmation if a selected ID disappears during a refresh.
+  useEffect(() => {
+    if (q.data && ids.length !== selected.size && !deleting) {
+      setAction(null);
+      setSelected(new Set(ids));
+      if (!photos.length) setSelecting(false);
+    }
+  }, [q.data, selected, deleting, photos.length, ids]);
+  const limitNotice = () => toast({ title: 'Select up to 500 photos at a time.' });
+  const toggle = (id: string) => {
+    if (gathering || action) return;
+    if (!selected.has(id) && ids.length >= MAX_SELECTION) { limitNotice(); return; }
+    setSelecting(true);
+    const next = new Set(ids);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
+  };
+
+  // A day can cross the 60-photo page boundary. Use the same filtered query,
+  // stop as soon as the requested range is complete, and discard a cancelled run.
+  const selectRange = async (day?: string) => {
+    const version = ++generation.current;
+    setGathering(true);
+    try {
+      let rows = photos;
+      let more = q.hasNextPage;
+      const matches = (p: PhotoView) => !day || dayKey(p.takenAt) === day;
+      while (more && rows.length && matches(rows[rows.length - 1]!) &&
+        (day ? rows.filter(matches).length <= MAX_SELECTION : rows.length < MAX_SELECTION)) {
+        const result = await q.fetchNextPage({ cancelRefetch: false });
+        if (version !== generation.current) return;
+        if (result.error) throw result.error;
+        const loaded = result.data?.pages.flatMap(page => page.photos) ?? [];
+        if (loaded.length <= rows.length) throw new Error('Incomplete photo list');
+        rows = loaded;
+        more = result.hasNextPage;
+      }
+      const range = day ? rows.filter(matches) : rows.slice(0, MAX_SELECTION);
+      const next = new Set(day ? ids : []);
+      const clear = range.every(p => selected.has(p.id));
+      for (const p of range) {
+        if (clear) next.delete(p.id);
+        else next.add(p.id);
+      }
+      if (next.size > MAX_SELECTION) { limitNotice(); return; }
+      setSelected(next);
+    } catch (err) {
+      if (version === generation.current) toast({ title: 'Could not select photos', description: errText(err), variant: 'destructive' });
+    } finally {
+      if (version === generation.current) setGathering(false);
+    }
+  };
+
   const deleteSelected = async () => {
-    if (!window.confirm(`Delete ${ids.length} photo(s)? Admins can restore them later.`)) return;
-    try { for (const id of ids) await del(`/api/photos/${id}`); toast({ title: `${ids.length} photo(s) deleted` }); setSelected(new Set()); setSelecting(false); await invalidatePhotos(qc); } catch (err) { toast({ title: 'Not deleted', description: errText(err), variant: 'destructive' }); }
+    if (!permissions?.delete || deleting || !ids.length) return;
+    setDeleting(true);
+    try {
+      await post('/api/photos/delete', { ids });
+      toast({ title: `${photoCount(ids.length)} moved to Deleted` });
+      reset();
+    } catch (err) {
+      toast({ title: 'Could not delete photos', description: errText(err), variant: 'destructive' });
+      setAction(null);
+    } finally {
+      setDeleting(false);
+      void invalidatePhotos(qc);
+    }
   };
 
   if (q.isLoading) return <GridSkeleton bleed={bleed} />;
-  if (q.error) return <p className="rounded-xl bg-surface px-4 py-8 text-center text-small text-ink-muted shadow-card">{errText(q.error)}</p>;
+  if (q.error && !q.data) return <p className="rounded-xl bg-surface px-4 py-8 text-center text-small text-ink-muted shadow-card">{errText(q.error)}</p>;
   return (
     <div data-testid={testId}>
-      <div className="mb-1.5 flex min-h-8 items-center justify-between gap-2">
-        <span className="text-[13px] text-ink-muted" data-testid="text-photo-count">{total} photo{total === 1 ? '' : 's'}</span>
-        <div className="flex items-center gap-1">
-          {toolbar}
-          {photos.length > 0 && (
-            <button
-              className={cn('h-8 rounded-full px-3 text-[13px] font-semibold', selecting ? 'bg-brand text-white' : 'bg-surface-sunk text-brand')}
-              onClick={() => { setSelecting((s) => !s); setSelected(new Set()); }} data-testid="button-select-photos"
-            >
+      <div className={cn('mb-1.5', selecting && 'sticky z-[15] rounded-2xl border border-line bg-surface/95 p-1 shadow-card backdrop-blur-md')}
+        style={selecting ? { top: 'calc(3.5rem + env(safe-area-inset-top) + 4px)' } : undefined}
+        data-testid={selecting ? 'bar-photo-selection' : undefined}>
+        <div className="flex min-h-9 items-center justify-between gap-1">
+          {selecting ? (
+            <>
+              <span className="pl-2 text-[13px] font-semibold tabular-nums" role="status" data-testid="text-selected-count">
+                {gathering ? 'Selecting…' : `${ids.length} selected`}
+              </span>
+              <button className="ml-auto min-h-10 px-2 text-[13px] font-medium text-brand" disabled={gathering}
+                data-testid="button-select-all-photos" onClick={() => ids.length === Math.min(total, MAX_SELECTION) ? setSelected(new Set()) : void selectRange()}>
+                {ids.length === Math.min(total, MAX_SELECTION) ? 'Clear' : total > MAX_SELECTION ? 'First 500' : 'Select all'}
+              </button>
+            </>
+          ) : <span className="text-[13px] text-ink-muted" data-testid="text-photo-count">{photoCount(total)}</span>}
+          {!selecting && toolbar}
+          {canSelect && photos.length > 0 && (
+            <button className="min-h-9 rounded-full bg-surface-sunk px-3 text-[13px] font-semibold text-brand"
+              onClick={() => selecting ? reset() : setSelecting(true)} data-testid="button-select-photos">
               {selecting ? 'Done' : 'Select'}
             </button>
           )}
         </div>
+        {selecting && (
+          <>
+            <div className="flex items-center gap-1 border-t border-line pt-1">
+              {permissions?.take && <Button variant="ghost" size="sm" className={batchButton + ' text-brand'} disabled={!ids.length || gathering || blockedMove} onClick={() => setAction('move')} data-testid="button-move-photos"><FolderInput /> Move</Button>}
+              <Button variant="ghost" size="sm" className={batchButton + ' text-brand'} asChild>
+                <a href={ids.length && !gathering ? `/api/photos/zip?ids=${ids.join(',')}` : undefined} download aria-disabled={!ids.length || gathering} data-testid="button-download-zip"><Download /> Zip</a>
+              </Button>
+              {permissions?.delete && <Button variant="ghost" size="sm" className={batchButton + ' text-destructive'} disabled={!ids.length || gathering} onClick={() => setAction('delete')} data-testid="button-delete-photos"><Trash2 /> Delete</Button>}
+            </div>
+            {permissions?.take && blockedMove && <p className="px-2 pb-1 text-xs text-ink-muted">To move photos, select only ones you can edit.</p>}
+          </>
+        )}
       </div>
       {photos.length === 0 && <p className="rounded-xl bg-surface px-4 py-10 text-center text-small text-ink-muted shadow-card" data-testid="text-no-photos">{emptyText}</p>}
-      <div className="space-y-3">
+      <div className="space-y-3" key={scope}>
         {groups.map((g) => (
           <section key={g.key} data-testid={`photo-day-${g.key}`}>
             <div className="mb-1 flex items-baseline justify-between gap-2">
               <h3 className="text-[13px] font-semibold text-ink">{g.label} <span className="font-normal text-ink-muted">{g.items.length}</span></h3>
               {selecting && (
-                <button className="text-[12px] font-medium text-brand" onClick={() => setSelected((s) => { const n = new Set(s); const all = g.items.every((x) => n.has(x.p.id)); for (const x of g.items) { if (all) n.delete(x.p.id); else n.add(x.p.id); } return n; })}>
-                  Select day
+                <button disabled={gathering} className="-my-1 min-h-9 px-1 text-[12px] font-medium text-brand"
+                  onClick={() => void selectRange(g.key)}>
+                  {g.items.every(({ p }) => selected.has(p.id)) && !(q.hasNextPage && g === groups[groups.length - 1]) ? 'Clear day' : 'Select day'}
                 </button>
               )}
             </div>
             <div className={cn('grid grid-cols-3 gap-[2px] sm:mx-0 sm:grid-cols-4 sm:gap-1 md:grid-cols-6 lg:grid-cols-8', bleed && '-mx-4')}>
               {g.items.map(({ p, index }) => (
-                <PhotoTile key={p.id} p={p} showJob={showJob} selecting={selecting} selected={selected.has(p.id)} onClick={() => (selecting ? toggle(p.id) : setOpen(index))} />
+                <PhotoTile key={p.id} p={p} showJob={showJob} selecting={selecting} selected={selected.has(p.id)}
+                  onHold={canSelect && !selecting ? () => toggle(p.id) : undefined}
+                  onClick={() => (selecting ? toggle(p.id) : setOpen(index))} />
               ))}
             </div>
           </section>
         ))}
       </div>
+      {q.isFetchNextPageError && <p role="alert" className="mt-3 text-center text-sm text-ink-muted">Couldn’t load more photos. Try again below.</p>}
       <div ref={sentinel} aria-hidden className="h-px" />
       {q.hasNextPage && (
-        <div className="mt-3 text-center"><Button variant="ghost" size="sm" className="text-brand" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage} data-testid="button-more-photos">{q.isFetchingNextPage ? 'Loading…' : `Load more (${total - photos.length})`}</Button></div>
+        <div className="mt-3 text-center"><Button variant="ghost" size="sm" className="text-brand" onClick={() => q.fetchNextPage()} disabled={gathering || q.isFetchingNextPage} data-testid="button-more-photos">{q.isFetchingNextPage ? 'Loading…' : `Load more (${total - photos.length})`}</Button></div>
       )}
-      {selecting && (
-        <div className={cn('sticky z-20 mt-3 flex items-center gap-1 border-t border-line bg-background/90 py-2 backdrop-blur', bleed && '-mx-4 px-4 sm:mx-0 sm:px-0')} style={{ bottom: 'var(--shell-bottom-bar)', paddingBottom: 'max(0.5rem, var(--shell-bottom-safe))' }} data-testid="bar-photo-selection">
-          <span className="mr-auto text-[14px] font-semibold" data-testid="text-selected-count">{ids.length} selected</span>
-          <Button variant="ghost" size="sm" className="text-brand" asChild disabled={!ids.length}>
-            <a href={ids.length ? `/api/photos/zip?ids=${ids.join(',')}` : undefined} download aria-disabled={!ids.length} data-testid="button-download-zip"><Download /> Zip</a>
-          </Button>
-          {access.take && <Button variant="ghost" size="sm" className="text-brand" disabled={!ids.length} onClick={() => setMoving(true)} data-testid="button-move-photos"><FolderInput /> Move</Button>}
-          {access.admin && <Button variant="ghost" size="sm" className="text-destructive" disabled={!ids.length} onClick={deleteSelected} data-testid="button-delete-photos"><Trash2 /> Delete</Button>}
-        </div>
-      )}
-      {moving && <MoveDialog ids={ids} onClose={() => setMoving(false)} onMoved={() => { setMoving(false); setSelected(new Set()); setSelecting(false); }} />}
+      {action === 'move' && !!ids.length && !blockedMove && permissions?.take &&
+        <MoveDialog ids={ids} onClose={() => setAction(null)} onMoved={reset} />}
+      <AlertDialog open={action === 'delete' && !!ids.length && !!permissions?.delete}
+        onOpenChange={next => { if (!next && !deleting) setAction(null); }}>
+        <AlertDialogContent data-testid="dialog-delete-photos">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {photoCount(ids.length)}?</AlertDialogTitle>
+            <AlertDialogDescription>These photos will move to Deleted. An admin can restore them later.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <Button variant="destructive" onClick={deleteSelected} disabled={deleting} data-testid="confirm-delete-photos">
+              {deleting ? 'Deleting…' : `Delete ${photoCount(ids.length)}`}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {open !== null && photos[open] && (
         <PhotoViewer photos={photos} index={open} total={total} onIndex={(i) => { setOpen(i); if (i >= photos.length - 3 && q.hasNextPage) void q.fetchNextPage(); }} onClose={() => setOpen(null)} />
       )}
@@ -135,18 +257,51 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
   );
 }
 
-function PhotoTile({ p, showJob, selecting, selected, onClick }: { p: PhotoView; showJob: boolean; selecting: boolean; selected: boolean; onClick: () => void }) {
+function PhotoTile({ p, showJob, selecting, selected, onClick, onHold }: {
+  p: PhotoView; showJob: boolean; selecting: boolean; selected: boolean; onClick: () => void; onHold?: () => void;
+}) {
   const label = showJob ? p.jobName ?? p.customerName : null;
+  const press = useRef<{ id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const skipClick = useRef(false);
+  const cancel = () => {
+    if (press.current) clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  useEffect(() => cancel, [p.id, selecting]);
   return (
     <button
       type="button" title={p.caption ?? undefined} aria-label={p.caption ?? `Photo ${when(p.takenAt)}`}
-      onClick={onClick}
-      className={cn('group relative aspect-square overflow-hidden bg-surface-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:rounded-[3px]', selected && 'after:absolute after:inset-0 after:bg-white/25')}
+      aria-pressed={selecting ? selected : undefined}
+      style={{ WebkitTouchCallout: 'none' }}
+      onContextMenu={e => { if (onHold || selecting) e.preventDefault(); }}
+      onPointerDown={e => {
+        cancel();
+        if (!e.isPrimary || e.button !== 0) return;
+        skipClick.current = false;
+        if (!onHold) return;
+        const timer = setTimeout(() => {
+          press.current = null;
+          skipClick.current = true;
+          onHold();
+        }, 450);
+        press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, timer };
+      }}
+      onPointerMove={e => {
+        const start = press.current;
+        if (start && e.pointerId === start.id && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
+          skipClick.current = true;
+          cancel();
+        }
+      }}
+      onPointerUp={cancel} onPointerLeave={cancel} onPointerCancel={cancel} onLostPointerCapture={cancel}
+      onKeyDown={() => { skipClick.current = false; }}
+      onClick={() => { if (!skipClick.current) onClick(); }}
+      className={cn('group relative aspect-square touch-manipulation select-none overflow-hidden bg-surface-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:rounded-[3px]', selected && 'after:absolute after:inset-0 after:bg-white/25')}
       data-testid={`photo-tile-${p.id}`} data-selected={selected || undefined}
     >
-      <img src={p.urls.thumb} alt="" loading="lazy" decoding="async" className={cn('size-full object-cover transition-transform', selected && 'scale-[0.94]')} draggable={false} />
+      <img src={p.urls.thumb} alt="" loading="lazy" decoding="async" className={cn('pointer-events-none size-full object-cover transition-transform', selected && 'scale-[0.94]')} draggable={false} />
       {p.hasMarkup && <span className="absolute left-1 top-1 rounded-full bg-black/50 p-[3px] text-white" title="Marked up"><PenLine className="size-2.5" /></span>}
-      {selecting && <span className={cn('absolute bottom-1 right-1 z-10 flex size-5 items-center justify-center rounded-full border-[1.5px] border-white shadow-sm', selected ? 'bg-brand' : 'bg-black/25')}>{selected && <Check className="size-3 text-white" strokeWidth={3} />}</span>}
+      {selecting && <span className={cn('absolute top-1.5 right-1.5 z-10 flex size-6 items-center justify-center rounded-full border-[1.5px] border-white shadow-sm', selected ? 'bg-brand' : 'bg-black/25')}>{selected && <Check className="size-3 text-white" strokeWidth={3} />}</span>}
       {label && (
         <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1.5 pb-1 pt-4 text-left text-[11px] font-medium leading-[14px] text-white">{label}</span>
       )}
@@ -300,24 +455,38 @@ function JobChooser({ customer, onPick, pickLabel }: { customer?: { id: string; 
 function MoveDialog({ ids, onClose, onMoved }: { ids: string[]; onClose: () => void; onMoved: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const move = async (j: PickerJob | null) => {
-    if (!j) return;
+  const [destination, setDestination] = useState<PickerJob | null>(null);
+  const [saving, setSaving] = useState(false);
+  const move = async () => {
+    if (!destination || saving) return;
+    setSaving(true);
     try {
-      await post('/api/photos/move', { ids, jobId: j.id });
-      toast({ title: `${ids.length} photo(s) moved to ${j.name}` });
-      await invalidatePhotos(qc);
+      await post('/api/photos/move', { ids, jobId: destination.id });
+      toast({ title: `${photoCount(ids.length)} moved to ${destination.name}` });
       onMoved();
-    } catch (err) { toast({ title: 'Not moved', description: errText(err), variant: 'destructive' }); }
+      void invalidatePhotos(qc);
+    } catch (err) {
+      toast({ title: 'Could not move photos', description: errText(err), variant: 'destructive' });
+      setSaving(false);
+    }
   };
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+    <Dialog open onOpenChange={o => { if (!o && !saving) onClose(); }}>
       <DialogContent className="max-w-lg" data-testid="dialog-move-photos">
         <DialogHeader>
-          <DialogTitle>Move {ids.length} photo{ids.length === 1 ? '' : 's'}</DialogTitle>
-          <DialogDescription>Choose the job they belong to.</DialogDescription>
+          <DialogTitle>Move {photoCount(ids.length)}</DialogTitle>
+          <DialogDescription>{destination ? 'Move the selection to this job?' : 'Choose a destination job.'}</DialogDescription>
         </DialogHeader>
-        <JobChooser onPick={move} />
-        <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button></DialogFooter>
+        {destination ? (
+          <div className="rounded-xl bg-surface-sunk p-3 text-sm [overflow-wrap:anywhere]">
+            <p className="font-semibold">{destination.name}</p>
+            <p className="text-ink-muted">{[destination.customerName, destination.number].filter(Boolean).join(' · ')}</p>
+          </div>
+        ) : <JobChooser onPick={setDestination} />}
+        <DialogFooter>
+          <Button variant="outline" disabled={saving} onClick={() => destination ? setDestination(null) : onClose}>{destination ? 'Back' : 'Cancel'}</Button>
+          {destination && <Button disabled={saving} onClick={move} data-testid="confirm-move-photos">{saving ? 'Moving…' : 'Move here'}</Button>}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
