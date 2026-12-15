@@ -44,6 +44,50 @@ async function position(element: Locator) {
   return { x: Math.round(box.x), y: Math.round(box.y) };
 }
 
+test('placement selects existing devices and adds only on open PDF space', async ({ page, hasTouch }) => {
+  const devices = page.getByTestId('plan-device');
+  const tv = page.locator('[data-dev="tv"]');
+  const undo = page.getByTestId('button-undo');
+  const palette = page.getByTestId('palette-ceiling_speaker');
+  const placing = page.getByTestId('bar-placing');
+  if (hasTouch) {
+    await page.getByTestId('button-phone-add').tap();
+    await palette.tap();
+    await expect(page.getByTestId('sheet-add')).toHaveCount(0);
+    await tv.tap();
+  } else {
+    await palette.click();
+    await tv.click();
+  }
+  await expect(devices).toHaveCount(1);
+  await expect(undo).toBeDisabled();
+
+  const pdf = (await page.getByTestId('plan-canvas').locator('image').boundingBox())!;
+  for (const fraction of [0.25, 0.75]) {
+    const x = pdf.x + pdf.width * fraction, y = pdf.y + pdf.height / 2;
+    if (hasTouch) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+  }
+  await expect(page.locator('[data-dev][data-type="ceiling_speaker"]')).toHaveCount(2);
+
+  // Return to the original TV after placing both speakers. Only the two placements are undoable.
+  if (hasTouch) {
+    await tv.tap();
+    await placing.getByRole('button', { name: 'Done' }).tap();
+    await expect(page.getByTestId('card-selection')).toContainText('TV');
+  } else {
+    await tv.click();
+    await expect(palette).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('text-selected-device')).toHaveText('TV');
+  }
+  await expect(devices).toHaveCount(3);
+  await undo.click();
+  await undo.click();
+  await expect(devices).toHaveCount(1);
+  await expect(tv).toBeVisible();
+  await expect(undo).toBeDisabled();
+});
+
 test('dragging the PDF pans the plan and devices together without editing or clearing selection', async ({ page }) => {
   const pdf = page.getByTestId('plan-canvas').locator('image');
   const device = page.getByTestId('plan-device');

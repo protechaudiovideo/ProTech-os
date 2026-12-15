@@ -15,7 +15,7 @@ import { ScaleDialog } from './dialogs';
 type View = { tx: number; ty: number; s: number };
 
 type Drag =
-  | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number; draw?: boolean; moved?: boolean; px?: number; py?: number }
+  | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number; start: Pt; drawTarget?: Element; moved?: boolean }
   | { kind: 'move'; sx: number; sy: number; ids: string[]; orig: Record<string, Pt>; moved: boolean }
   | { kind: 'rotate'; id: string; cx: number; cy: number }
   | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number }
@@ -214,12 +214,28 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
   const legend = useMemo(() => legendLayout(doc, planName, floor), [doc, planName, floor]);
 
   // ------------------------------------------------------------ pointer handling
-  function drawAt(t: Tool, p: Pt, e: React.PointerEvent) {
+  // Only the paper and room interiors accept new devices. SVG groups also catch
+  // their icons and labels, so selecting one never creates an undo or save.
+  function placeOrSelect(type: string, p: Pt, target: Element | null) {
+    const device = target?.closest('[data-dev]')?.getAttribute('data-dev');
+    if (device) return ed.setSel({ devices: [device] });
+    const cable = target?.closest('[data-cable]')?.getAttribute('data-cable');
+    if (cable) return ed.setSel({ cable });
+    if (target?.closest('[data-legend]')) return ed.setSel({ legend: true });
+    const room = target?.closest('[data-room-label]')?.getAttribute('data-room-label');
+    if (room) return ed.setSel({ room });
+    if (!target?.hasAttribute('data-plan-space') || p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) return;
+    const id = ed.addDevice(type, p[0], p[1]);
+    ed.setSel({ devices: [id] });
+  }
+
+  function drawAt(t: Tool, p: Pt, e: React.PointerEvent, target: Element) {
     const touch = e.pointerType === 'touch';
     if (t.kind === 'place') {
-      const id = ed.addDevice(t.type, p[0], p[1]);
-      ed.setSel({ devices: [id] });
-      return;
+      // Pointer capture sends the release to the SVG. Respect the original
+      // hit, and avoid placing if a small finger movement ends on an icon.
+      const hit = target.hasAttribute('data-plan-space') ? document.elementFromPoint(e.clientX, e.clientY) : target;
+      return placeOrSelect(t.type, p, hit);
     }
     if (t.kind === 'room' || t.kind === 'cable') {
       if (t.kind === 'room' && draft.length >= 3) {
@@ -267,16 +283,17 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
     const target = e.target as Element;
     const t = getState().tool;
     const touch = e.pointerType === 'touch';
+    const pan = { kind: 'pan' as const, sx: e.clientX, sy: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty, start: p };
 
     if (e.button === 1 || e.button === 2 || spaceDown.current || t.kind === 'pan' || readOnly) {
       // In pan mode a tap still opens a device's details.
-      setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty, px: p[0], py: p[1] });
+      setDrag(pan);
       return;
     }
     if (t.kind !== 'select') {
-      // A first finger can still become a pan or pinch. Only a completed tap should edit the drawing.
-      if (touch) setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty, px: p[0], py: p[1], draw: true });
-      else drawAt(t, p, e);
+      // Wait for a completed click or tap so a pan or pinch never places a device.
+      if (touch || t.kind === 'place') setDrag({ ...pan, drawTarget: target });
+      else drawAt(t, p, e, target);
       return;
     }
 
@@ -329,7 +346,7 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
     if (e.shiftKey) {
       setDrag({ kind: 'marquee', x0: p[0], y0: p[1], x1: p[0], y1: p[1] });
     } else {
-      setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty, px: p[0], py: p[1] });
+      setDrag(pan);
     }
   }
 
@@ -423,9 +440,9 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
       const dev = getState().doc?.devices.find((x) => x.id === d.id);
       if (dev) ed.setLastRot(dev.type, dev.rot);
     }
-    if (d.kind === 'pan' && !d.moved && e.type !== 'pointercancel' && d.px !== undefined && d.py !== undefined) {
-      if (d.draw) drawAt(getState().tool, [d.px, d.py], e);
-      else tapAt(e, [d.px, d.py]);
+    if (d.kind === 'pan' && !d.moved && e.type !== 'pointercancel') {
+      if (d.drawTarget) drawAt(getState().tool, d.start, e, d.drawTarget);
+      else tapAt(e, d.start);
     }
     if (d.kind === 'marquee' && e.type !== 'pointercancel') {
       const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1);
@@ -456,9 +473,7 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
     const type = e.dataTransfer.getData('text/x-device-type');
     if (!type || !DEVICE_MAP[type] || readOnly) return;
     e.preventDefault();
-    const p = toPage(e.clientX, e.clientY);
-    const id = ed.addDevice(type, p[0], p[1]);
-    ed.setSel({ devices: [id] });
+    placeOrSelect(type, toPage(e.clientX, e.clientY), e.target as Element);
   }
 
   // ------------------------------------------------------------ render
@@ -478,7 +493,7 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
       <svg ref={svgRef} className={`absolute inset-0 h-full w-full select-none ${cursorClass}`} data-testid="plan-canvas"
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={() => setHover(null)}>
         <g transform={`translate(${view.tx} ${view.ty}) scale(${s})`}>
-          <rect x={0} y={0} width={W} height={H} fill="#fff" stroke="#94a3b8" strokeWidth={hpx(1)} />
+          <rect data-plan-space="" x={0} y={0} width={W} height={H} fill="#fff" stroke="#94a3b8" strokeWidth={hpx(1)} />
           {img && <image href={img} x={0} y={0} width={W} height={H} preserveAspectRatio="none" pointerEvents="none" />}
 
           {/* rooms */}
@@ -488,11 +503,11 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
             const label = isSel ? { size: Math.max(hpx(11), W / 160), lines: [r.name] } : roomLabel(r.points, r.name, Math.max(hpx(11), W / 160), s);
             return (
               <g key={r.id} data-testid="plan-room">
-                <polygon points={r.points.map((q) => q.join(',')).join(' ')} fill={isSel ? 'rgba(37,99,201,0.14)' : 'rgba(37,99,201,0.05)'}
+                <polygon data-plan-space="" points={r.points.map((q) => q.join(',')).join(' ')} fill={isSel ? 'rgba(37,99,201,0.14)' : 'rgba(37,99,201,0.05)'}
                   stroke={isSel ? BLUE : 'rgba(37,99,201,0.55)'} strokeWidth={hpx(isSel ? 2 : 1.2)} strokeDasharray={`${hpx(6)} ${hpx(4)}`} />
                 {layers.roomNames && label && (
                   <text x={c[0]} y={c[1] - ((label.lines.length - 1) * label.size * 1.2) / 2} fontSize={label.size} fill={BLUE} textAnchor="middle" dominantBaseline="central" fontWeight={600}
-                    style={{ pointerEvents: 'none' }} opacity={0.85}>
+                    data-room-label={r.id} className={tool.kind === 'place' ? 'cursor-pointer' : undefined} opacity={0.85}>
                     {label.lines.length === 1 ? r.name : label.lines.map((l, i) => <tspan key={i} x={c[0]} dy={i ? label.size * 1.2 : 0}>{l}</tspan>)}
                   </text>
                 )}
@@ -509,13 +524,13 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
             const caption = layers.labels ? cableCaption(c, floor) : '';
             const mid = caption ? polylineMidpoint(c.points) : null;
             return (
-              <g key={c.id} data-cable={c.id} data-testid="plan-cable" className={tool.kind === 'select' ? 'cursor-pointer' : undefined}>
+              <g key={c.id} data-cable={c.id} data-testid="plan-cable" className={tool.kind === 'select' || tool.kind === 'place' ? 'cursor-pointer' : undefined}>
                 <polyline points={c.points.map((q) => q.join(',')).join(' ')} fill="none" stroke="transparent" strokeWidth={hpx(14)} />
                 <polyline points={c.points.map((q) => q.join(',')).join(' ')} fill="none" stroke={c.color} strokeWidth={hpx(sel.cable === c.id ? 3.5 : 2)}
                   strokeDasharray={`${hpx(8)} ${hpx(4)}`} strokeLinejoin="round" />
                 {mid && (
                   <text x={mid[0]} y={mid[1] - Math.max(hpx(8), unitPt * 0.35)} fontSize={Math.max(hpx(10), unitPt * 0.36)} textAnchor="middle" fill={c.color}
-                    stroke="#fff" strokeWidth={Math.max(hpx(3), unitPt * 0.08)} paintOrder="stroke" style={{ pointerEvents: 'none' }}>
+                    stroke="#fff" strokeWidth={Math.max(hpx(3), unitPt * 0.08)} paintOrder="stroke">
                     {caption}
                   </text>
                 )}
@@ -542,7 +557,7 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
                   <PrimsSvg prims={iconPrims(def)} />
                 </g>
                 {layers.labels && d.label && (
-                  <text x={d.x} y={d.y + ext + Math.max(hpx(9), unit * 0.35)} fontSize={Math.max(hpx(9), unit * 0.4)} textAnchor="middle" fill="#334155" style={{ pointerEvents: 'none' }}>
+                  <text x={d.x} y={d.y + ext + Math.max(hpx(9), unit * 0.35)} fontSize={Math.max(hpx(9), unit * 0.4)} textAnchor="middle" fill="#334155">
                     {d.label}
                   </text>
                 )}

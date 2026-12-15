@@ -304,7 +304,7 @@ export function Palette({ onPicked }: { onPicked?: () => void }) {
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
         <Input className="pl-8" placeholder="Search devices" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search devices" data-testid="input-device-search" />
       </div>
-      {!onPicked && <p className="mb-2 text-small text-ink-muted">Drag a device onto the plan or select it and tap to place.</p>}
+      {!onPicked && <p className="mb-2 text-small text-ink-muted">Drag a device to a blank spot or choose one and click to place it. Click an existing device to select it.</p>}
       {!floorId && <p className="mb-2 text-small text-warn">Add a plan PDF first.</p>}
       {CATEGORIES.map((cat) => {
         const items = list.filter((d) => d.category === cat);

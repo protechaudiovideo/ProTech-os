@@ -33,7 +33,7 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 | ID | Feature | Why it exists | Test | Status |
 |---|---|---|---|---|
 | LAY-10 | Built-in ProTech icon set (~30 types) in Ben's 2026 style: S circle, in-wall S, SW, TV, SB, AP, TS, DB, camera, R, sensors, locks, shades, lighting | Ben re-imported his icons into Illustrator on every job | `tests/server/layout.test.ts` "the icon set"; Icon key screen | Built in ProTech OS |
-| LAY-11 | Place by clicking a device then the plan (repeatable), or by dragging onto the plan | Fast placement of many speakers | `tests/e2e/layout.spec.ts` (palette then tap, desktop and phone) | Built in ProTech OS |
+| LAY-11 | Click, tap or drop on open plan space to place a device. Clicking an existing device selects it and keeps the placement tool active. | Fast placement of many speakers | `tests/e2e/layout-pan.spec.ts` and `tests/e2e/layout.spec.ts` | Built in ProTech OS |
 | LAY-12 | Move by dragging; nudge with arrow keys (Shift = ×10) | | Editor (drag, arrow keys); not yet in a spec | Built in ProTech OS |
 | LAY-13 | Rotate with a handle (15° snaps, Shift = free), R / Shift+R, ±90° buttons, or typed degrees; new devices reuse the last rotation of that type | TVs and soundbars sit against walls at any angle | `tests/e2e/layout.spec.ts` (rotate button, phone card) | Built in ProTech OS |
 | LAY-14 | Resize one device or many (slider, 75/100/150/200 % buttons, [ and ]) | Ben asked for mass resize (the competitor tool lacked it) | `tests/e2e/layout.spec.ts` desktop (box-select 3 → 150 %) | Built in ProTech OS |

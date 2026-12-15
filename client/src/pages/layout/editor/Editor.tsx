@@ -119,7 +119,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         <BottomSheet open={sheet === 'floors'} onOpenChange={(o) => !o && setSheet(null)} title="Floors and rooms" testId="sheet-floors">
           <FloorsPanel className="-mx-3" onPicked={() => setSheet(null)} />
         </BottomSheet>
-        <BottomSheet open={sheet === 'add'} onOpenChange={(o) => !o && setSheet(null)} title="Add a device" description="Pinch to zoom. Choose a device and tap the plan to place it." testId="sheet-add">
+        <BottomSheet open={sheet === 'add'} onOpenChange={(o) => !o && setSheet(null)} title="Add a device" description="Tap a blank spot to place a device. Tap an existing device to select it. Pinch to zoom." testId="sheet-add">
           <div className="-mx-3"><Palette onPicked={() => setSheet(null)} /></div>
         </BottomSheet>
         <BottomSheet open={sheet === 'details'} onOpenChange={(o) => !o && setSheet(null)} title="Details" testId="sheet-details">
@@ -284,7 +284,7 @@ function PhoneToolbar({ onFloors, onAdd, onDetails }: { onFloors: () => void; on
     <div className="flex shrink-0 flex-col items-center gap-1 bg-surface-sunk px-2 pb-2" data-glass-off="">
       {placing && (
         <div className="flex max-w-full items-center gap-2 rounded-xl bg-surface py-1 pl-2.5 pr-1 text-small shadow-sheet" data-testid="bar-placing">
-          <IconPreview def={placing} size={18} /> <span className="truncate font-semibold">{placing.name}</span><span className="shrink-0 text-ink-muted">tap the plan</span>
+          <IconPreview def={placing} size={18} /> <span className="truncate font-semibold">{placing.name}</span><span className="shrink-0 text-ink-muted">tap a blank spot</span>
           <Button size="sm" variant="outline" onClick={() => ed.setTool({ kind: 'select' })}>Done</Button>
         </div>
       )}
