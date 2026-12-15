@@ -112,13 +112,6 @@ export function BarStrip({ value, index, count, label, children, className }: { 
   );
 }
 
-/**
- * One tab's look: the flat highlight the lens settles into, a 20px icon over an 11px label (an 11px label alone
- * when the app's sections have no icons). Allow 64px per place and 6px on each side of a label when deciding
- * how many sections to show. Fixed tabs can use that breathing room on narrow screens.
- */
-export const BAR_ITEM_MIN = 64;
-export const BAR_ITEM_PAD = 12;
 export const barItemClass = (on: boolean) =>
   cn(
     'relative box-border flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-px outline-offset-[-4px] select-none md:min-w-16 md:px-1.5',
@@ -157,63 +150,6 @@ export interface TabBarViewProps {
   /** false: drawn in place (the /design showcase) instead of fixed to the bottom of the screen. */
   fixed?: boolean;
   className?: string;
-}
-
-/**
- * Room the labels need, in px (a 500 11px label, or a 600 11px one without icons), measured in the font a bar label
- * is drawn in. This is only the first guess: canvas may not know the system font (Safari and -apple-system), so the
- * bar also checks the labels as drawn (labelCut) and gives up a place while one is cut short.
- */
-let measure: CanvasRenderingContext2D | null | undefined;
-export function labelWidth(label: string, withIcon: boolean) {
-  if (measure === undefined) {
-    try {
-      measure = document.createElement('canvas').getContext('2d');
-    } catch {
-      measure = null;
-    }
-  }
-  if (!measure) return label.length * (withIcon ? 6.4 : 6.7);
-  const drawn = document.querySelector('[data-shell-bar] [data-bar-label]');
-  const cs = getComputedStyle(drawn ?? document.body);
-  measure.font = `${withIcon ? 500 : 600} 11px ${cs.fontFamily}`;
-  const spacing = Number.parseFloat(cs.letterSpacing);
-  // A little extra: SF is wider than most fallbacks.
-  return measure.measureText(label).width * 1.04 + (drawn && Number.isFinite(spacing) ? spacing * label.length : 0);
-}
-
-/**
- * Whether a bar label is cut short as drawn. Not from scrollWidth alone (WebKit can report no overflow on an
- * ellipsised line): the label's text is also measured whole, in its own computed font, by a hidden copy inside it.
- */
-export function labelCut(el: HTMLElement) {
-  if (el.scrollWidth > el.clientWidth + 1) return true;
-  const probe = document.createElement('span');
-  probe.textContent = el.textContent;
-  probe.setAttribute('aria-hidden', 'true');
-  probe.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;white-space:nowrap;width:auto;max-width:none;overflow:visible;padding:0;margin:0;border:0';
-  el.appendChild(probe);
-  const whole = probe.getBoundingClientRect().width;
-  const box = el.getBoundingClientRect().width;
-  probe.remove();
-  return whole > box + 0.5;
-}
-
-/**
- * How many of an app's places fit the phone bar without cutting a label short (D-50, D-51): at most six, the More
- * item included when there is one; down to two (one section and More) when even three would cut a label. The places
- * share the inner width equally, so each must fit the widest visible label, including More.
- */
-export function barPlaces(labels: string[], moreLabel: string, hasMore: boolean, withIcon: boolean, max = 6) {
-  // The pill's inner width: the bar's column (16px sides, at most 448px), less the pill's edge (3px padding, 1px border).
-  const width = typeof window === 'undefined' ? 320 : Math.min(window.innerWidth - 32, 448) - 8;
-  const need = (l: string) => Math.max(BAR_ITEM_MIN, labelWidth(l, withIcon) + BAR_ITEM_PAD);
-  for (let k = Math.min(max, labels.length + (hasMore ? 1 : 0)); k >= 2; k--) {
-    const all = !hasMore && k >= labels.length;
-    const column = Math.max(...(all ? labels : [...labels.slice(0, k - 1), moreLabel]).map(need));
-    if (k * column <= width) return all ? labels.length : k - 1;
-  }
-  return Math.min(1, labels.length);
 }
 
 /** The OS tabs (inside the bar's one pill). */

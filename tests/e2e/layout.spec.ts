@@ -64,6 +64,23 @@ async function tapPlan(page: Page, fx: number, fy: number) {
   else await page.mouse.click(p.x, p.y);
 }
 
+async function checkPhoneTools(page: Page) {
+  const original = page.viewportSize()!;
+  for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 844, height: 390 }, original]) {
+    await page.setViewportSize(size);
+    await expect(page.locator('[data-shell-bar]')).toHaveCount(0);
+    await expect(page.getByTestId('link-editor-back')).toBeInViewport({ ratio: 1 });
+    const toolbar = page.getByTestId('phone-toolbar');
+    await expect(toolbar).toBeInViewport({ ratio: 1 });
+    const canvas = (await page.getByTestId('plan-canvas').boundingBox())!;
+    expect(canvas.y + canvas.height).toBeLessThanOrEqual((await toolbar.boundingBox())!.y);
+    for (const button of await toolbar.locator('button').all()) {
+      const box = (await button.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    }
+  }
+}
+
 async function newPlanFor(page: Page, j: { id: string; name: string }) {
   await page.goto(`/layout/jobs/${j.id}`);
   await expect(page.getByTestId('text-page-title')).toHaveText(j.name);
@@ -95,8 +112,9 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
 
   // Place two speakers and a TV (LAY-11).
   if (phone()) {
-    await page.getByTestId('button-phone-add').click();
-    await page.getByTestId('palette-ceiling_speaker').click();
+    await checkPhoneTools(page);
+    await page.getByTestId('button-phone-add').tap();
+    await page.getByTestId('palette-ceiling_speaker').tap();
     await expect(page.getByTestId('bar-placing')).toContainText('In-Ceiling Speaker');
     await expect(page.getByTestId('sheet-add')).toHaveCount(0);
   } else {
@@ -105,6 +123,8 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
   await tapPlan(page, 0.4, 0.45);
   await tapPlan(page, 0.55, 0.45);
   if (phone()) {
+    await expect(page.getByTestId('card-selection')).toHaveCount(0);
+    await expect(page.getByTestId('bar-placing')).toBeInViewport({ ratio: 1 });
     await page.getByTestId('bar-placing').getByRole('button', { name: 'Done' }).click();
     await page.getByTestId('button-phone-add').click();
     await page.getByTestId('palette-tv').click();

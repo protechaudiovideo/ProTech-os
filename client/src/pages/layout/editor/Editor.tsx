@@ -1,6 +1,6 @@
 // The Layout editor (ported from the standalone app, same layout): a top bar (plan, save state, tools, undo/redo,
 // zoom, layers, export), floors and rooms on the left, the plan in the middle, details and the device palette on the
-// right. Desktop docks both panels; an iPad slides them over the plan; a phone gets a compact top bar, a floating
+// right. Desktop docks both panels; an iPad slides them over the plan; a phone gets a compact top bar, a dedicated
 // tool bar, a card for the selection and bottom sheets for floors, devices and details.
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'wouter';
@@ -50,7 +50,8 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
   const readOnly = useEditor((s) => s.readOnly);
   const canUndo = useEditor((s) => s.past.length > 0);
   const canRedo = useEditor((s) => s.future.length > 0);
-  const phone = useIsPhone();
+  const landscapePhone = useMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 540px) and (max-width: 1023px)');
+  const phone = useIsPhone() || landscapePhone;
   const wide = useMedia('(min-width: 1280px)'); // both panels docked
   const mid = useMedia('(min-width: 1024px)'); // the right panel docked
   const [exportOpen, setExportOpen] = useState(false);
@@ -112,9 +113,9 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         {conflict && <ConflictBar message={conflict.message} onReload={onReload} onKeepMine={onKeepMine} />}
         <main className="relative min-h-0 flex-1">
           {floor ? <PlanCanvas key={floor.id} floor={floor} /> : <EmptyPlan readOnly={readOnly} />}
-          <PhoneSelectionCard onDetails={() => setSheet('details')} />
-          <PhoneToolbar onFloors={() => setSheet('floors')} onAdd={() => setSheet('add')} onDetails={() => setSheet('details')} />
+          {tool.kind !== 'place' && <PhoneSelectionCard onDetails={() => setSheet('details')} />}
         </main>
+        <PhoneToolbar onFloors={() => setSheet('floors')} onAdd={() => setSheet('add')} onDetails={() => setSheet('details')} />
         <BottomSheet open={sheet === 'floors'} onOpenChange={(o) => !o && setSheet(null)} title="Floors and rooms" testId="sheet-floors">
           <FloorsPanel className="-mx-3" onPicked={() => setSheet(null)} />
         </BottomSheet>
@@ -250,8 +251,8 @@ function ConflictBar({ message, onReload, onKeepMine }: { message: string; onRel
 function EmptyPlan({ readOnly }: { readOnly: boolean }) {
   const up = useUploader();
   return (
-    <div className="flex h-full items-center justify-center bg-surface-sunk p-6">
-      <div className="max-w-sm text-center">
+    <div className="flex h-full justify-center overflow-y-auto bg-surface-sunk p-4">
+      <div className="my-auto max-w-sm text-center">
         <div className="mb-1 text-heading text-ink">{readOnly ? 'No floor plans yet' : 'Add the floor plans to start'}</div>
         <p className="text-small text-ink-muted">
           {readOnly ? 'A project manager uploads the plan PDFs for this job.' : 'Every page of each PDF becomes a floor you can rename. Scanned PDFs are fine.'}
@@ -276,17 +277,18 @@ function PhoneToolbar({ onFloors, onAdd, onDetails }: { onFloors: () => void; on
   const tool = useEditor((s) => s.tool);
   const readOnly = useEditor((s) => s.readOnly);
   const canUndo = useEditor((s) => s.past.length > 0);
+  const canRedo = useEditor((s) => s.future.length > 0);
   const placing = tool.kind === 'place' ? DEVICE_MAP[tool.type] : null;
-  const btn = 'inline-flex min-w-11 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1 text-[11px] font-medium leading-3 text-ink active:bg-surface-sunk disabled:opacity-35';
+  const btn = 'inline-flex h-11 flex-col items-center justify-center gap-0.5 rounded-xl text-[12px] font-medium leading-3 text-ink active:bg-surface-sunk disabled:opacity-35';
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex flex-col items-center gap-2 px-2" data-glass-off="">
+    <div className="flex shrink-0 flex-col items-center gap-1 bg-surface-sunk px-2 pb-2" data-glass-off="">
       {placing && (
-        <div className="pointer-events-auto flex items-center gap-2 rounded-xl bg-surface py-1 pl-2.5 pr-1 text-small shadow-sheet" data-testid="bar-placing">
-          <IconPreview def={placing} size={18} /> <span className="font-semibold">{placing.name}</span><span className="text-ink-muted">tap the plan</span>
+        <div className="flex max-w-full items-center gap-2 rounded-xl bg-surface py-1 pl-2.5 pr-1 text-small shadow-sheet" data-testid="bar-placing">
+          <IconPreview def={placing} size={18} /> <span className="truncate font-semibold">{placing.name}</span><span className="shrink-0 text-ink-muted">tap the plan</span>
           <Button size="sm" variant="outline" onClick={() => ed.setTool({ kind: 'select' })}>Done</Button>
         </div>
       )}
-      <div className="pointer-events-auto flex items-center gap-0.5 rounded-2xl border border-line bg-surface/95 p-1 shadow-sheet backdrop-blur" data-testid="phone-toolbar">
+      <div role="group" aria-label="Plan tools" className={cn('grid w-full gap-0.5 rounded-2xl border border-line bg-surface p-1 shadow-sheet', readOnly ? 'max-w-48 grid-cols-3' : 'max-w-sm grid-cols-6')} data-testid="phone-toolbar">
         <button type="button" className={btn} onClick={onFloors} data-testid="button-phone-floors"><PanelLeft className="size-5" />Floors</button>
         {!readOnly && <button type="button" className={btn} onClick={onAdd} data-testid="button-phone-add"><Plus className="size-5" />Add</button>}
         {!readOnly && (
@@ -307,7 +309,7 @@ function PhoneToolbar({ onFloors, onAdd, onDetails }: { onFloors: () => void; on
           <DropdownMenuTrigger className={btn} data-testid="button-phone-more"><MoreHorizontal className="size-5" />More</DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="min-w-56">
             <DropdownMenuItem onSelect={onDetails}><Info /> Plan details</DropdownMenuItem>
-            {!readOnly && <DropdownMenuItem disabled={!getState().future.length} onSelect={() => ed.redo()}><Redo2 /> Redo</DropdownMenuItem>}
+            {!readOnly && <DropdownMenuItem disabled={!canRedo} onSelect={() => ed.redo()}><Redo2 /> Redo</DropdownMenuItem>}
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="text-small text-ink-muted">Show on the plan</DropdownMenuLabel>
             <LayerItems />
@@ -337,7 +339,7 @@ function PhoneSelectionCard({ onDetails }: { onDetails: () => void }) {
   const ids = devices.map((d) => d.id);
   const act = 'inline-flex size-9 items-center justify-center rounded-lg text-ink active:bg-surface-sunk';
   return (
-    <div className="absolute inset-x-2 bottom-[4.75rem] z-10 flex items-center gap-2 rounded-2xl border border-line bg-surface p-2 shadow-sheet" data-glass-off="" data-testid="card-selection">
+    <div className="absolute inset-x-2 bottom-2 z-10 mx-auto flex max-w-lg items-center gap-2 rounded-2xl border border-line bg-surface p-2 shadow-sheet" data-glass-off="" data-testid="card-selection">
       {def && <IconPreview def={def} size={26} />}
       <button type="button" className="min-w-0 flex-1 text-left" onClick={onDetails}>
         <span className="block truncate text-[15px] font-semibold leading-5">{title}</span>

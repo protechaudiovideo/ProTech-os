@@ -20,13 +20,13 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, get, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import {
-  autoArrange, firstFree, isFiller, isFree, placeableRu, rackChecks, rackTotals, RACK_DEPTHS, RACK_SIZES,
+  autoArrange, firstFree, isFiller, isFree, placeableRu, rackChecks, rackTotals,
   type DeviceSpec, type RackDoc, type Side,
 } from '@shared/rackbuilder-rules';
 import {
   API, categoryLabel, categoryTone, dateTime, deviceName, newId, rackSize, useRackAccess, type Device, type RackView, type VersionRow,
 } from './api';
-import { LockBadge } from './common';
+import { DeviceHeightDialog, type HeightDevice, LockBadge, RackSizeFields } from './common';
 import { DRAG_TYPE, Elevation, type DragPayload } from './Elevation';
 
 type Armed = { kind: 'new'; deviceId: string } | { kind: 'move'; id: string } | null;
@@ -215,9 +215,11 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
     let next: RackDoc = { ...doc, devices: [...doc.devices] };
     let added = 0;
     const missed: string[] = [];
+    const needsHeight = new Set<string>();
     for (const l of lines) {
       const d = l.device ? specs.get(l.device.id) : undefined;
       for (let i = l.device ? next.devices.filter((p) => p.modelId === l.device!.id).length : 0; i < l.qty; i++) {
+        if (d && !placeableRu(d)) { needsHeight.add(nameOf(d)); break; }
         const spot = d ? firstFree(next, specs, d) : null;
         if (!d || !spot) { missed.push(l.name); continue; }
         next = { ...next, devices: [...next.devices, { id: newId(), modelId: d.id, name: nameOf(d), uBottom: spot.uBottom, ...(spot.side ? { side: spot.side } : {}) }] };
@@ -225,10 +227,13 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       }
     }
     if (added) change(next);
-    setListOpen(false);
+    if (!needsHeight.size) setListOpen(false);
     toast({
       title: added ? `Added ${added} ${added === 1 ? 'device' : 'devices'} from the job` : 'Nothing new to add',
-      description: missed.length ? `${missed.length} did not fit: ${[...new Set(missed)].join(', ')}. Try a taller rack.` : added ? 'Tap Auto-arrange to put them in order.' : undefined,
+      description: [
+        needsHeight.size ? `Set height first for ${[...needsHeight].join(', ')}.` : '',
+        missed.length ? `Could not place ${[...new Set(missed)].join(', ')}.` : '',
+      ].filter(Boolean).join(' ') || (added ? 'Tap Auto-arrange to put them in order.' : undefined),
     });
   };
   const blankPanel = devices.find((d) => isFiller(d) && placeableRu(d) === 1);
@@ -299,7 +304,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
               <DropdownMenuItem onClick={() => setDialog('history')} data-testid="menu-history"><History /> Version history</DropdownMenuItem>
-              {!readOnly && <DropdownMenuItem onClick={() => setDialog('size')} data-testid="menu-rack-size"><Settings2 /> Rack name, size and depth</DropdownMenuItem>}
+              {!readOnly && <DropdownMenuItem onClick={() => setDialog('size')} data-testid="menu-rack-size"><Settings2 /> Rack name and size</DropdownMenuItem>}
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => void print('technician')}><Printer /> Print (technician copy)</DropdownMenuItem>
               {canManage && <DropdownMenuItem onClick={() => void print('office')} data-testid="menu-print-office"><Printer /> Print office copy (with prices)</DropdownMenuItem>}
@@ -422,6 +427,7 @@ function DevicePanel({ devices, lines, unmatched, placedCount, readOnly, armedId
   devices: Device[]; lines: NonNullable<RackView['equipment']>['lines']; unmatched: number; placedCount: (id: string) => number; readOnly: boolean;
   armedId: string | null; onArm: (id: string) => void; onAddAll: () => void;
 }) {
+  const [heightDevice, setHeightDevice] = useState<HeightDevice | null>(null);
   const [q, setQ] = useState('');
   const term = q.trim().toLowerCase();
   const shown = devices.filter((d) => !term || `${d.manufacturer} ${d.model} ${d.category} ${d.aliases.join(' ')}`.toLowerCase().includes(term));
@@ -436,12 +442,14 @@ function DevicePanel({ devices, lines, unmatched, placedCount, readOnly, armedId
           </div>
           <ul className="space-y-1" data-testid="list-from-job">
             {lines.map((l) => {
-              const placed = l.device ? placedCount(l.device.id) : 0;
+              if (!l.device) return null;
+              const d = devices.find((device) => device.id === l.device!.id) ?? l.device;
+              const placed = placedCount(d.id);
               return (
                 <li key={l.itemId}>
-                  <DeviceButton label={`${l.device!.manufacturer} ${l.device!.model}`} sub={`${placed} of ${l.qty} placed`} category={l.device!.category}
-                    done={placed >= l.qty} disabled={readOnly || !l.device!.ru} armed={armedId === l.device!.id} deviceId={l.device!.id}
-                    onClick={() => onArm(l.device!.id)} testId={`job-line-${l.itemId}`} />
+                  <DeviceButton label={deviceName(d)} sub={`${placed} of ${l.qty} placed`} category={d.category}
+                    done={placed >= l.qty} disabled={readOnly} needsHeight={!d.ru} armed={armedId === d.id} deviceId={d.id}
+                    onClick={() => d.ru ? onArm(d.id) : setHeightDevice(d)} testId={`job-line-${l.itemId}`} />
                 </li>
               );
             })}
@@ -458,24 +466,26 @@ function DevicePanel({ devices, lines, unmatched, placedCount, readOnly, armedId
         <ul className="space-y-1">
           {shown.map((d) => (
             <li key={d.id}>
-              <DeviceButton label={deviceName(d)} sub={`${d.ru ? `${d.ru}U${d.width === 'half' ? ' half' : ''}` : 'Rack units not set'} · ${categoryLabel(d.category)}`}
-                category={d.category} favorite={d.favorite} disabled={readOnly || !d.ru} armed={armedId === d.id} deviceId={d.id}
-                onClick={() => onArm(d.id)} testId={`library-item-${d.id}`} />
+              <DeviceButton label={deviceName(d)} sub={d.rackMountable === false ? 'Not rack-mounted' :
+                [d.ru ? `${d.ru}U${d.width === 'half' ? ' half' : ''}` : '', categoryLabel(d.category)].filter(Boolean).join(' · ')}
+                category={d.category} favorite={d.favorite} disabled={readOnly || d.rackMountable === false} needsHeight={!d.ru && d.rackMountable !== false}
+                armed={armedId === d.id} deviceId={d.id} onClick={() => d.ru ? onArm(d.id) : setHeightDevice(d)} testId={`library-item-${d.id}`} />
             </li>
           ))}
           {!shown.length && <li className="py-3 text-center text-sm text-muted-foreground">No devices match. <Link href="/devices" className="underline">Add one</Link></li>}
         </ul>
       </section>
+      {!readOnly && heightDevice && <DeviceHeightDialog device={heightDevice} onClose={() => setHeightDevice(null)} onPlace={onArm} />}
     </div>
   );
 }
 
-function DeviceButton({ label, sub, category, favorite, done, disabled, armed, deviceId, onClick, testId }: {
-  label: string; sub: string; category: string | null; favorite?: boolean; done?: boolean; disabled: boolean; armed: boolean;
+function DeviceButton({ label, sub, category, favorite, done, disabled, needsHeight, armed, deviceId, onClick, testId }: {
+  label: string; sub: string; category: string | null; favorite?: boolean; done?: boolean; disabled: boolean; needsHeight: boolean; armed: boolean;
   deviceId: string; onClick: () => void; testId: string;
 }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} data-testid={testId} draggable={!disabled}
+    <button type="button" onClick={onClick} disabled={disabled} data-testid={testId} draggable={!disabled && !needsHeight}
       onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ kind: 'new', deviceId } satisfies DragPayload)); e.dataTransfer.effectAllowed = 'copy'; }}
       className={cn('flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-sm hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-60',
         armed && 'border-primary bg-primary/10', done && 'opacity-70')}>
@@ -484,6 +494,7 @@ function DeviceButton({ label, sub, category, favorite, done, disabled, armed, d
         <span className="block truncate font-medium">{label}</span>
         <span className="block truncate text-xs text-muted-foreground">{sub}</span>
       </span>
+      {needsHeight && <span className="shrink-0 text-xs font-medium text-brand">{disabled ? 'Height needed' : 'Set height'}</span>}
       {favorite && <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-400" aria-label="Favorite" />}
       {done && <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-label="All placed" />}
     </button>
@@ -570,39 +581,13 @@ function SizeDialog({ open, onOpenChange, doc, onSave }: { open: boolean; onOpen
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
-        <DialogHeader><DialogTitle>Rack name, size and depth</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Rack name and size</DialogTitle></DialogHeader>
         <div className="space-y-4">
           <div>
             <Label htmlFor="rb-rename" className="mb-2 block">Name</Label>
             <Input id="rb-rename" value={rack.name} maxLength={200} onChange={(e) => setRack({ ...rack, name: e.target.value })} data-testid="input-rename" />
           </div>
-          <div>
-            <Label className="mb-2 block">Size</Label>
-            <div className="flex flex-wrap gap-2">
-              {RACK_SIZES.map((s) => (
-                <button key={s.key} type="button" onClick={() => setRack({ ...rack, heightU: s.heightU, type: s.type })}
-                  className={cn('min-h-10 rounded-full border px-4 text-sm font-medium', rack.heightU === s.heightU && rack.type === s.type ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted')}>{s.label}</button>
-              ))}
-            </div>
-            <div className="mt-2 flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Custom:</span>
-              <Input type="number" inputMode="numeric" min={1} max={60} value={rack.heightU} className="w-20" aria-label="Rack units"
-                onChange={(e) => setRack({ ...rack, heightU: Math.max(1, Math.min(60, Math.round(Number(e.target.value) || 1))) })} />
-              <span>U</span>
-              <select className="h-9 rounded-md border bg-background px-2" value={rack.type} aria-label="Rack type" onChange={(e) => setRack({ ...rack, type: e.target.value as RackDoc['rack']['type'] })}>
-                <option value="wall">Wall</option><option value="swing">Swing-out</option><option value="floor">Floor</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <Label className="mb-2 block">Depth (inches)</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {RACK_DEPTHS.map((d) => (
-                <button key={d} type="button" onClick={() => setRack({ ...rack, depthIn: d })}
-                  className={cn('min-h-9 min-w-11 rounded-md border px-2 text-sm', rack.depthIn === d ? 'border-primary bg-primary/10 font-semibold' : 'text-muted-foreground hover:bg-muted')}>{d}"</button>
-              ))}
-            </div>
-          </div>
+          <RackSizeFields value={rack} original={doc.rack} onChange={(next) => setRack({ ...rack, ...next })} />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>

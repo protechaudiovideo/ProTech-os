@@ -87,6 +87,18 @@ import { projectPaths } from "@/pages/projects-app/lib/project-urls";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 import { visibleProjectItems } from "@shared/projects/item-visibility";
 
+// Keep each system recognizable when it repeats under different rooms.
+function systemTitleColor(system: string) {
+  switch (system.trim().toLowerCase()) {
+    case "security": return "text-rose-700 dark:text-rose-300";
+    case "audio & video": return "text-violet-700 dark:text-violet-300";
+    case "network": return "text-blue-700 dark:text-blue-300";
+    case "lighting": return "text-amber-800 dark:text-amber-300";
+    case "sundries": return "text-teal-700 dark:text-teal-300";
+    default: return "text-foreground";
+  }
+}
+
 /** The scope as one short line for the collapsed row: line breaks and list markers become " · ". */
 function scopePreview(scope: string | null | undefined): string {
   return (scope ?? "")
@@ -782,7 +794,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   return (
       <div className="flex-1 overflow-auto overflow-x-hidden">
         {/* Phones: the shell keeps the last section clear of the bar and this page's accessory (index.css, D-51). */}
-        <div className="px-4 pt-3 pb-4 sm:px-6 sm:pt-6 md:pb-12 max-w-7xl mx-auto space-y-4 min-w-0" data-testid="project-detail-content">
+        <div className="px-3 pt-2 pb-4 sm:px-6 md:pt-6 md:pb-12 max-w-7xl mx-auto space-y-2.5 md:space-y-4 min-w-0" data-testid="project-detail-content">
         {/* D-51 (Ben: "the scope of work and the contact and all that stuff ... more organized at the top"): a clean
             header (name, status, address with a map link, the linked job), then the job's summary as grouped rows
             (iOS Settings style), then the item counts and the equipment list. Nothing else moved. */}
@@ -838,7 +850,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               </div>
             ) : (
               <>
-                <h1 className="min-w-0 pt-0.5 text-xl font-semibold leading-snug tracking-tight break-words" data-testid="text-project-name">
+                <h1 className="min-w-0 pt-1 text-[17px] md:pt-0.5 md:text-xl font-semibold leading-snug tracking-tight break-words" data-testid="text-project-name">
                   {project.name}
                 </h1>
                 <Button
@@ -873,7 +885,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 data-testid="text-client-address"
               >
                 <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span className="min-w-0 whitespace-pre-line break-words">{project.siteAddress}</span>
+                <span className="min-w-0 md:whitespace-pre-line break-words max-md:text-[13px]">{project.siteAddress}</span>
               </a>
             )}
             {/* SPN-005: the job this list belongs to. */}
@@ -882,23 +894,24 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           </div>
         </header>
 
-        <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
+        <div className="grid min-w-0 grid-cols-1 md:gap-4 lg:grid-cols-2 lg:items-start">
           <Group
             as="div"
-            title={<span id="job-details-heading">Job details</span>}
+            title={!phone && <span id="job-details-heading">Job details</span>}
+            bodyClassName="max-md:rounded-b-none max-md:border-b-0"
             testId="section-job-details"
           >
             <Collapsible open={scopeOpen} onOpenChange={setScopeOpen}>
               <CollapsibleTrigger asChild>
                 <button
                   type="button"
-                  className="flex min-h-11 w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-muted/40 active:bg-muted/60"
+                  className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left md:min-h-11 md:gap-3 md:px-4 md:items-start md:py-2.5 hover:bg-muted/40 active:bg-muted/60"
                   data-testid="button-toggle-scope"
                 >
                   <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-medium leading-[22px]">Scope of Work</span>
-                    {!scopeOpen && (
+                    <span className="block text-[13px] font-medium md:text-[15px] md:leading-[22px]">Scope of Work</span>
+                    {!phone && !scopeOpen && (
                       <span className="line-clamp-2 text-[13px] leading-[18px] text-muted-foreground">
                         {scopePreview(project.scopeOfWork) || "No scope of work yet"}
                       </span>
@@ -927,17 +940,17 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             <ProjectContactDetails key={project.id} project={project} />
             {canSeePhotos && (photoJob ? (
               <Link href={`~/photos/job-${encodeURIComponent(photoJob)}`}
-                className="flex min-h-11 items-center gap-3 px-4 py-2 hover:bg-muted/40 active:bg-muted/60"
+                className="flex min-h-10 items-center gap-2 px-3 py-2 md:min-h-11 md:gap-3 md:px-4 hover:bg-muted/40 active:bg-muted/60"
                 data-testid="link-project-photos">
                 <Camera className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 text-[15px] font-medium leading-[22px]">Photos</span>
+                <span className="min-w-0 flex-1 text-[13px] font-medium md:text-[15px] md:leading-[22px]">Photos</span>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
             ) : (
-              <div className="flex min-h-11 items-center gap-3 px-4 py-2" data-testid="project-photos-unavailable">
+              <div className="flex min-h-10 items-center gap-2 px-3 py-2 md:min-h-11 md:gap-3 md:px-4" data-testid="project-photos-unavailable">
                 <Camera className="size-4 shrink-0 text-muted-foreground" />
-                <span className="text-[15px] font-medium">Photos</span>
-                <span className="ml-auto text-right text-sm text-muted-foreground">
+                <span className="text-[13px] font-medium md:text-[15px]">Photos</span>
+                <span className="ml-auto text-right text-xs md:text-sm text-muted-foreground">
                   {jobLink.isFetching ? "Checking job…" : verified && !link.coreProjectId ? "No CRM job linked" : "Couldn’t verify job"}
                 </span>
               </div>
@@ -945,28 +958,28 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             <TechnicianChecklist projectId={id} scopeOfWork={project.scopeOfWork} />
             <ProjectDocuments projectId={id || ""} />
           </Group>
-          <Group as="div" bodyClassName="divide-y-0">
-            <ProjectWifiDetails key={`wifi-${project.id}`} project={project} />
+          <Group as="div" bodyClassName="divide-y-0 max-md:rounded-t-none">
+            <ProjectWifiDetails key={`wifi-${project.id}`} project={project} compact={phone} />
           </Group>
         </div>
 
-        <div className="grid grid-cols-4 max-[370px]:grid-cols-2 w-full min-w-0 rounded-xl bg-card divide-x divide-border/60">
+        <div className="grid grid-cols-4 w-full min-w-0 rounded-xl bg-card divide-x divide-border/60">
           {stats.map((stat) => (
             <button
               key={stat.label}
               onClick={() => handleFilterClick(stat.filter)}
-              className={`flex flex-col items-start px-3 py-2 text-left transition-colors first:rounded-l-xl last:rounded-r-xl ${
+              className={`flex flex-col items-center px-1 py-1.5 md:items-start md:px-3 md:py-2 text-left transition-colors first:rounded-l-xl last:rounded-r-xl ${
                 activeFilter === stat.filter 
                   ? "bg-primary/10" 
                   : "hover:bg-muted/50"
               }`}
               data-testid={`button-filter-${stat.filter}`}
             >
-              <span className="text-lg font-semibold leading-tight tabular-nums" data-testid={`text-stat-${stat.label.toLowerCase().replace(/\s+/g, '-')}`}>
+              <span className="text-base md:text-lg font-semibold leading-tight tabular-nums" data-testid={`text-stat-${stat.label.toLowerCase().replace(/\s+/g, '-')}`}>
                 {stat.value}
               </span>
               <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                <stat.icon className={`h-3 w-3 shrink-0 ${stat.color}`} />
+                <stat.icon className={`h-3 w-3 shrink-0 max-[385px]:hidden ${stat.color}`} />
                 {stat.label}
               </span>
             </button>
@@ -987,13 +1000,13 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 data-testid="input-search-items-desktop"
               />
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-1">
+            <div className="flex items-center justify-end gap-1 max-md:[&>button]:h-11 max-md:[&>button]:min-w-0! max-md:[&>button]:flex-1 max-md:[&>button]:flex-col max-md:[&>button]:gap-0.5 max-md:[&>button]:px-0 max-md:[&>button]:text-[11px] md:flex-wrap">
               <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="relative h-8 w-8 min-h-0 max-md:h-11 max-md:w-auto max-md:px-2 max-md:gap-1 max-md:text-[13px] text-muted-foreground"
+                  className="relative h-8 w-8 min-h-0 text-muted-foreground"
                   title="Filter item view"
                   aria-label="Filter item view"
                   data-testid="button-item-view-filter"
@@ -1048,8 +1061,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 }
                 data-testid="button-sync-packages"
               >
-                <RefreshCw className={`h-4 w-4 mr-1 ${syncPackagesMutation.isPending ? "animate-spin" : ""}`} />
-                {!packageSyncReady
+                <RefreshCw className={`h-4 w-4 md:mr-1 ${syncPackagesMutation.isPending ? "animate-spin" : ""}`} />
+                {phone ? "Sync" : !packageSyncReady
                   ? featureSettingsLoading
                     ? "Checking..."
                     : "Sync Unavailable"
@@ -1064,7 +1077,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 min-h-0 max-md:h-11 max-md:w-auto max-md:px-2 max-md:gap-1 max-md:text-[13px] text-muted-foreground"
+                className="h-8 w-8 min-h-0 text-muted-foreground"
                 onClick={() => expandedGroups.size >= allGroupKeys.length ? collapseAll() : expandAll()}
                 aria-label={expandedGroups.size >= allGroupKeys.length ? "Collapse all" : "Expand all"} data-testid="button-toggle-expand"
               >
@@ -1076,7 +1089,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 min-h-0 max-md:h-11 max-md:w-auto max-md:px-2 max-md:gap-1 max-md:text-[13px] text-primary"
+                className="h-8 w-8 min-h-0 text-primary"
                 onClick={() => setIsCreatingItem(true)}
                 aria-label="Add item" data-testid="button-add-item"
               >
@@ -1086,7 +1099,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8 min-h-0 max-md:h-11 max-md:w-auto max-md:px-2 max-md:gap-1 max-md:text-[13px] text-muted-foreground" aria-label="More actions" data-testid="button-project-menu">
+                <Button variant="ghost" size="icon" className="h-8 w-8 min-h-0 text-muted-foreground" aria-label="More actions" data-testid="button-project-menu">
                   <MoreHorizontal className="h-4 w-4" />
                   <span className="md:hidden">More</span>
                 </Button>
@@ -1339,7 +1352,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                         </div>
                                       ) : (
                                         <>
-                                          <CardTitle className="text-sm font-semibold">{toTitleCase(system)}</CardTitle>
+                                          <CardTitle className={`min-w-0 break-words text-sm font-semibold ${systemTitleColor(system)}`}>{toTitleCase(system)}</CardTitle>
                                           {isEditMode && (
                                             <Button
                                               size="sm"
@@ -1353,8 +1366,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                           )}
                                         </>
                                       )}
-                                      <span className="text-xs tabular-nums text-muted-foreground">
-                                        {items.length} items
+                                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                                        {items.length} {items.length === 1 ? "item" : "items"}
                                       </span>
                                     </div>
                                   </div>
@@ -1620,7 +1633,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
       )}
 
       {/* The job page's accessory on phones (D-50, D-51): search, and the pencil for edit mode in the Room / System
-          view, one row 8px above the bottom bar like ProTrack's and Inventory's (--shell-accessory-bottom); marked
+          view, one floating row above the safe area (--shell-accessory-bottom); marked
           data-floating-bar so the page's end scrolls clear of it and overlays cover it. Hidden while editing, viewing
           or creating an item. On desktop only the pencil floats. */}
       {!isEditMode && !selectedItemId && !isCreatingItem && createPortal(

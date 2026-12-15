@@ -71,7 +71,7 @@ export function DeviceSummaryList({ summaries }: DeviceSummaryListProps) {
                 {summary.name}
               </p>
               <div className="flex shrink-0 items-baseline gap-1">
-                <span className="text-[0.7rem] text-muted-foreground">Req</span>
+                <span className="text-[0.7rem] text-muted-foreground">Required</span>
                 <span className="text-sm font-semibold tabular-nums">{summary.total}</span>
               </div>
             </div>

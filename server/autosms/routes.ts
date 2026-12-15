@@ -24,6 +24,7 @@ import {
   parsedFields, pickTemplate, recordOnTimeline, renderFor, statusFromParse, updateEvent, updateSettings,
 } from './core';
 import { normalizePhone, parseEvent } from './parser';
+import { excludedAppointment } from './exclusions';
 import { claimAndSend, insertOnce, sendExisting } from './outbound';
 import { now, runScheduler } from './scheduler';
 
@@ -200,7 +201,8 @@ export function autosmsRoutes(db: Db) {
     const { rawTitle, rawDescription, rawLocation, eventStart } = parseBody(eventBody, req);
     const parsed = parseEvent(rawTitle, rawDescription || '');
     const [event] = await db.insert(smsEvents).values({
-      rawTitle, rawDescription: rawDescription || null, rawLocation: rawLocation || null, ...parsedFields(parsed), eventStart: new Date(eventStart), status: statusFromParse(parsed),
+      rawTitle, rawDescription: rawDescription || null, rawLocation: rawLocation || null, ...parsedFields(parsed), eventStart: new Date(eventStart),
+      status: excludedAppointment({ rawTitle, rawDescription, rawLocation }) ? 'skipped' : statusFromParse(parsed),
     }).returning();
     res.json(event);
   });
@@ -208,6 +210,7 @@ export function autosmsRoutes(db: Db) {
   r.post('/events/:id/send-now', edit, async (req, res) => {
     const event = await eventById(db, idParam(req));
     if (!event) throw notFound('Event not found');
+    if (excludedAppointment(event)) throw conflict('Auto SMS skips this appointment.', 'excluded_appointment');
     if (!event.phoneNormalized) throw badRequest('No phone number');
     if (await isOptedOut(db, event.phoneNormalized)) throw badRequest(OPTED_OUT, 'opted_out');
     const settings = await getSettings(db);
@@ -461,7 +464,7 @@ export function autosmsWebhookRoutes(db: Db) {
     if (replyType === 'stop') {
       await db.insert(smsOptOuts).values({ phone, reason: 'STOP reply' }).onConflictDoNothing();
       if (lastOutbound?.eventId) await updateEvent(db, lastOutbound.eventId, { status: 'opted_out' });
-    } else if ((replyType === 'yes' || replyType === 'no') && lastOutbound?.eventId) {
+    } else if ((replyType === 'yes' || replyType === 'no') && lastOutbound?.eventId && last && !excludedAppointment(last.event)) {
       const matchedEvent = await updateEvent(db, lastOutbound.eventId, { status: replyType === 'yes' ? 'confirmed' : 'reschedule_requested' });
       const settings = await getSettings(db);
       if (matchedEvent) {

@@ -208,11 +208,22 @@ test('PRJ-014/018/019/020: project header — rename inline (Enter saves, Escape
   await expect(page.getByTestId('link-project-photos')).toHaveCount(0);
   await expect(page.locator('a[href*="companycam.com"]')).toHaveCount(0);
 
+  const wifi = page.getByTestId('button-toggle-wifi-details');
+  if (info.project.use.isMobile) {
+    await expect(wifi).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('text-wifi-current-name')).toBeHidden();
+    await wifi.click();
+  }
   await expect(page.getByTestId('text-wifi-current-name')).toHaveText('Smith-Net');
   await expect(page.getByTestId('text-wifi-current-password')).toHaveText('••••••••');
   await expect(page.getByTestId('wifi-section-new')).toHaveCount(0); // no change requested, no new values
   await page.getByTestId('button-toggle-wifi-current-password').click();
   await expect(page.getByTestId('text-wifi-current-password')).toHaveText('TEST-PW-123');
+  if (info.project.use.isMobile) {
+    await wifi.click();
+    await wifi.click();
+    await expect(page.getByTestId('text-wifi-current-password')).toHaveText('••••••••');
+  }
 });
 
 test('PRJ-038/039/041/042/043: items grouped by Location then System; stat buttons, search and status filter; Devices view', async ({ page, isMobile }, info) => {
@@ -356,7 +367,7 @@ test('PRJ-045/062: phone cards change only in Edit mode; bulk edit sets staging 
   await expect(page.getByTestId('button-toggle-edit-mode')).toBeVisible();
 });
 
-test('D-51: on a phone the job page’s search and pencil sit 8px above the bar, and the page’s end scrolls clear of them', async ({ page, isMobile }, info) => {
+test('D-51: on a phone the job page’s search and pencil float above the safe area, with sections at the top', async ({ page, isMobile }, info) => {
   test.skip(!isMobile, 'phone accessory');
   const tag = tagFor(info.project.name);
   await login(page, 'pm@e2e.test');
@@ -367,10 +378,12 @@ test('D-51: on a phone the job page’s search and pencil sit 8px above the bar,
   const accessory = page.getByTestId('project-accessory');
   await expect(accessory.getByTestId('input-search-items-mobile')).toBeVisible();
   await expect(accessory.getByTestId('button-toggle-edit-mode')).toBeVisible();
-  // One row, 8px above the bar, like ProTrack's and Inventory's.
+  await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
+  const tabs = page.getByRole('navigation', { name: 'Projects sections' });
+  await expect(tabs.getByTestId('nav-projects')).toBeVisible();
+  expect((await tabs.boundingBox())!.y).toBeLessThan((await page.getByTestId('project-header').boundingBox())!.y);
   const acc = (await accessory.boundingBox())!;
-  const bar = (await page.getByTestId('bottom-tab-bar').boundingBox())!;
-  expect(Math.round(bar.y - (acc.y + acc.height))).toBe(8);
+  expect(Math.round(page.viewportSize()!.height - (acc.y + acc.height))).toBe(8);
   const search = (await accessory.getByTestId('input-search-items-mobile').boundingBox())!;
   const pencil = (await accessory.getByTestId('button-toggle-edit-mode').boundingBox())!;
   expect(Math.round(search.y + search.height)).toBe(Math.round(pencil.y + pencil.height));
@@ -387,7 +400,7 @@ test('D-51: on a phone the job page’s search and pencil sit 8px above the bar,
   expect(end).toBeLessThanOrEqual(acc.y);
 });
 
-test('PRJ-048/049: Add Item opens the drawer in create mode; the details drawer shows Inventory status and Activity', async ({ page, isMobile }, info) => {
+test('PRJ-048/049: the item editor creates items and shows Inventory status and Activity', async ({ page, isMobile }, info) => {
   const tag = tagFor(info.project.name);
   await login(page, 'pm@e2e.test');
   await page.goto('/jobs');
@@ -397,6 +410,8 @@ test('PRJ-048/049: Add Item opens the drawer in create mode; the details drawer 
   await openProject(page, project);
 
   if (isMobile) {
+    const row = visible(page, `row-item-${amp.id}`);
+    for (const label of ['Required', 'Ordered', 'Pickup']) await expect(row.getByText(label, { exact: true })).toBeVisible();
     await visible(page, `button-view-${amp.id}`).click();
   } else {
     await page.getByTestId(`button-item-menu-${amp.id}`).click();
@@ -406,6 +421,15 @@ test('PRJ-048/049: Add Item opens the drawer in create mode; the details drawer 
   await expect(drawer.getByText('Item Details')).toBeVisible();
   await expect(drawer.getByTestId('input-item-name')).toHaveValue('E2E Sonos Amp');
   await expect(drawer.getByTestId('inventory-status')).toContainText('No Inventory status');
+  if (isMobile) {
+    await expect(page.getByTestId('project-accessory')).toBeHidden();
+    await expect(drawer.getByRole('tab')).toHaveCount(3);
+    await drawer.getByTestId('select-status-1').scrollIntoViewIfNeeded();
+    await expect(drawer.getByTestId('button-save-item')).toBeInViewport();
+    const rect = (await drawer.boundingBox())!;
+    expect(rect.x).toBeGreaterThan(0);
+    expect(rect.x + rect.width).toBeLessThan(page.viewportSize()!.width);
+  }
   await drawer.getByRole('tab', { name: 'Activity' }).click();
   await expect(drawer.getByText('itemName')).toBeVisible();
   await expect(drawer.getByText('Pat Manager').first()).toBeVisible();

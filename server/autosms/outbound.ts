@@ -5,13 +5,22 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { smsMessages, type SmsEvent, type SmsMessage } from '@shared/schema';
 import type { Db } from '../db';
 import { sendSMS, type SendResult } from './clicksend';
-import { recordOnTimeline } from './core';
+import { eventById, recordOnTimeline } from './core';
+import { excludedAppointment } from './exclusions';
 
 export type NewMessage = Omit<typeof smsMessages.$inferInsert, 'status' | 'direction'>;
 
 export interface Outcome {
   message: SmsMessage;
   result: SendResult;
+}
+
+// Recheck the stored event immediately before claiming a send. A calendar refresh can
+// exclude an appointment after the scheduler loaded it or a queued text was reviewed.
+async function blocked(db: Db, event: SmsEvent | null) {
+  if (!event) return false; // Explicit test texts and unrelated lifecycle messages.
+  const current = await eventById(db, event.id);
+  return !current || excludedAppointment(current);
 }
 
 async function finish(db: Db, claimed: SmsMessage, to: string, event: SmsEvent | null): Promise<Outcome> {
@@ -33,6 +42,7 @@ async function finish(db: Db, claimed: SmsMessage, to: string, event: SmsEvent |
 
 /** Claims a new outbound row and sends it; null when another run already holds this dedupe key. */
 export async function claimAndSend(db: Db, values: NewMessage, event: SmsEvent | null): Promise<Outcome | null> {
+  if (await blocked(db, event)) return null;
   const [claimed] = await db.insert(smsMessages).values({ ...values, direction: 'outbound', status: 'sending' }).onConflictDoNothing().returning();
   if (!claimed) return null;
   return finish(db, claimed, values.phone, event);
@@ -40,6 +50,7 @@ export async function claimAndSend(db: Db, values: NewMessage, event: SmsEvent |
 
 /** A-SMS-14: approving a queued (Manual Approval) or held text sends that same row; null if someone else took it first. */
 export async function sendExisting(db: Db, message: SmsMessage, event: SmsEvent | null): Promise<Outcome | null> {
+  if (await blocked(db, event)) return null;
   const [claimed] = await db
     .update(smsMessages)
     .set({ status: 'sending' })

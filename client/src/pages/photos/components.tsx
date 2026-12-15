@@ -1,7 +1,10 @@
 // Photos UI pieces shared by the job tab, the customer tab and the Photos page (docs/features/photos.md):
-// the timeline (grouped by day, newest first), selection with zip download and move, the "Take photos" button with
+// the timeline (grouped by day, newest first), selection with saving and move, the "Take photos" button with
 // its job picker, and the upload queue dock. The full-screen viewer is in viewer.tsx, the data hooks in data.ts.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useAppBarContext } from '@/shell/app-bar';
+import { SavePhotos } from './SavePhotos';
 import type * as React from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -36,7 +39,7 @@ const batchButton = 'min-h-10 min-w-0 flex-1 gap-1 px-1 aria-disabled:pointer-ev
 
 /**
  * Photos grouped by day, newest first: a tight grid of square thumbnails (edge to edge on phones, like Photos),
- * more loading as you scroll. Select several (or a day) to download as a zip, move to another job or delete.
+ * more loading as you scroll. Select several (or a day) to save, move to another job or delete.
  * `showJob` puts the project's name on each tile (the All photos view, where photos of many projects mix).
  */
 export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'photo-timeline', toolbar, bleed = false }: {
@@ -75,7 +78,8 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
   const permissions = q.data?.pages[0]?.permissions;
   const canSelect = params.deleted !== '1' && params.deleted !== 'true';
   const [gathering, setGathering] = useState(false);
-  const [action, setAction] = useState<'move' | 'delete' | null>(null);
+  const bar = useAppBarContext();
+  const [action, setAction] = useState<'save' | 'move' | 'delete' | null>(null);
   const [deleting, setDeleting] = useState(false);
   const generation = useRef(0);
   const reset = () => {
@@ -92,8 +96,8 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
   }, [scope]);
 
   // Only act on photos still in this result, even after a background refresh.
-  const chosen = useMemo(() => photos.filter(p => selected.has(p.id)), [photos, selected]);
-  const ids = useMemo(() => [...new Set(chosen.map(p => p.id))], [chosen]);
+  const chosen = useMemo(() => Array.from(new Map(photos.filter(p => selected.has(p.id)).map(p => [p.id, p])).values()), [photos, selected]);
+  const ids = useMemo(() => chosen.map(p => p.id), [chosen]);
   const blockedMove = chosen.some(p => !p.canEdit);
   // Close any confirmation if a selected ID disappears during a refresh.
   useEffect(() => {
@@ -165,6 +169,14 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
     }
   };
 
+  const docked = bar?.phone && !!bar.slot;
+  const actions = (
+    <div data-photo-actions="" role="group" aria-label="Selected photos" className={cn('flex w-full items-center gap-1', docked ? 'h-12 [&_button]:h-12 [&_button]:flex-col [&_button]:rounded-full [&_button]:text-[11px]' : 'border-t border-line pt-1')}>
+      {permissions?.take && <Button variant="ghost" size="sm" className={batchButton + ' text-brand'} disabled={!ids.length || gathering || blockedMove} onClick={() => setAction('move')} data-testid="button-move-photos"><FolderInput /> Move</Button>}
+      <Button variant="ghost" size="sm" className={batchButton + ' text-brand'} disabled={!ids.length || gathering} onClick={() => setAction('save')} data-testid="button-save-photos"><Download /> Save</Button>
+      {permissions?.delete && <Button variant="ghost" size="sm" className={batchButton + ' text-destructive'} disabled={!ids.length || gathering} onClick={() => setAction('delete')} data-testid="button-delete-photos"><Trash2 /> Delete</Button>}
+    </div>
+  );
   if (q.isLoading) return <GridSkeleton bleed={bleed} />;
   if (q.error && !q.data) return <p className="rounded-xl bg-surface px-4 py-8 text-center text-small text-ink-muted shadow-card">{errText(q.error)}</p>;
   return (
@@ -194,13 +206,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
         </div>
         {selecting && (
           <>
-            <div className="flex items-center gap-1 border-t border-line pt-1">
-              {permissions?.take && <Button variant="ghost" size="sm" className={batchButton + ' text-brand'} disabled={!ids.length || gathering || blockedMove} onClick={() => setAction('move')} data-testid="button-move-photos"><FolderInput /> Move</Button>}
-              <Button variant="ghost" size="sm" className={batchButton + ' text-brand'} asChild>
-                <a href={ids.length && !gathering ? `/api/photos/zip?ids=${ids.join(',')}` : undefined} download aria-disabled={!ids.length || gathering} data-testid="button-download-zip"><Download /> Zip</a>
-              </Button>
-              {permissions?.delete && <Button variant="ghost" size="sm" className={batchButton + ' text-destructive'} disabled={!ids.length || gathering} onClick={() => setAction('delete')} data-testid="button-delete-photos"><Trash2 /> Delete</Button>}
-            </div>
+            {docked && bar?.slot ? createPortal(actions, bar.slot) : actions}
             {permissions?.take && blockedMove && <p className="px-2 pb-1 text-xs text-ink-muted">To move photos, select only ones you can edit.</p>}
           </>
         )}
@@ -233,6 +239,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
       {q.hasNextPage && (
         <div className="mt-3 text-center"><Button variant="ghost" size="sm" className="text-brand" onClick={() => q.fetchNextPage()} disabled={gathering || q.isFetchingNextPage} data-testid="button-more-photos">{q.isFetchingNextPage ? 'Loading…' : `Load more (${total - photos.length})`}</Button></div>
       )}
+      {action === 'save' && !!ids.length && <SavePhotos key={ids.join(',')} photos={chosen} onClose={() => setAction(null)} />}
       {action === 'move' && !!ids.length && !blockedMove && permissions?.take &&
         <MoveDialog ids={ids} onClose={() => setAction(null)} onMoved={reset} />}
       <AlertDialog open={action === 'delete' && !!ids.length && !!permissions?.delete}

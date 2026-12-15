@@ -14,9 +14,10 @@ import { conflict } from '../lib/http';
 import { calendarConnected, listCalendars as connectedCalendars, listEventsPage, NOT_CONNECTED_MESSAGE } from '../integrations/calendar';
 import { deleteEvents, ensureSeeded, getSettings, log, parsedFields, statusFromParse, updateEvent, updateSettings } from './core';
 import { parseEvent } from './parser';
+import { excludedAppointment, type InviteDetails } from './exclusions';
 import { now } from './scheduler';
 
-export interface GCalEvent {
+export interface GCalEvent extends InviteDetails {
   id?: string | null;
   summary?: string | null;
   description?: string | null;
@@ -99,7 +100,8 @@ export async function syncCalendarEvents(db: Db, force = false): Promise<SyncRes
   }
 
   // Auto SMS's own ticks, among the calendars ProTech OS reads; none of them ticked here means all of them.
-  const readable = (await calendar.listCalendars()).map((c) => c.id);
+  const calendars = await calendar.listCalendars();
+  const readable = calendars.map((c) => c.id);
   const chosen = settings.calendarIds || [];
   const picked = chosen.filter((id) => readable.includes(id));
   const calendarIds = picked.length ? picked : readable;
@@ -116,12 +118,14 @@ export async function syncCalendarEvents(db: Db, force = false): Promise<SyncRes
   const stored = await db.select().from(smsEvents).where(isNotNull(smsEvents.calendarEventId));
   const byCalendarId = new Map<string, SmsEvent>(stored.map((e) => [e.calendarEventId!, e]));
   const seenCalendarEventIds = new Set<string>();
+  const excludedIds = new Set<string>();
   const failedCalendars = new Set<string>();
 
   const when = (v?: { dateTime?: string | null; date?: string | null } | null) =>
     v?.dateTime ? new Date(v.dateTime) : v?.date ? zonedMidnight(v.date, timezone) : null;
 
   for (const calendarId of calendarIds) {
+    const calendarName = calendars.find(c => c.id === calendarId)?.summary;
     try {
       let pageToken: string | undefined;
       do {
@@ -131,9 +135,24 @@ export async function syncCalendarEvents(db: Db, force = false): Promise<SyncRes
         pageToken = res.nextPageToken || undefined;
 
         for (const gcalEvent of gcalEvents) {
-          if (!gcalEvent.id || !gcalEvent.summary) continue;
+          if (!gcalEvent.id) continue;
+          const existing = byCalendarId.get(gcalEvent.id);
+          if (excludedAppointment({
+            rawTitle: gcalEvent.summary ?? '', rawDescription: gcalEvent.description, rawLocation: gcalEvent.location, calendarId,
+          }, gcalEvent, calendarName)) excludedIds.add(gcalEvent.id);
+          // The same invitation can appear on multiple calendars with different detail visibility.
+          const excluded = excludedIds.has(gcalEvent.id);
+          // An old reminder can still be waiting even when today's invitation no longer
+          // matches a keyword filter. Retire it before any early return, without deleting history.
+          const newlySkipped = excluded && existing && existing.status !== 'skipped' && existing.status !== 'opted_out';
+          if (newlySkipped) {
+            await updateEvent(db, existing.id, { status: 'skipped' });
+            existing.status = 'skipped';
+            result.updated++;
+          }
+          if (!gcalEvent.summary && !excluded) continue;
           seenCalendarEventIds.add(gcalEvent.id);
-
+          if (!gcalEvent.summary) continue;
           if (filters.length > 0) {
             const searchText = (gcalEvent.description || '').toLowerCase();
             const matchesFilter = filters.some((f) => searchText.includes(f)) || searchText.includes('service call');
@@ -154,7 +173,6 @@ export async function syncCalendarEvents(db: Db, force = false): Promise<SyncRes
           const description = gcalEvent.description || '';
           const location = gcalEvent.location || '';
           const parsed = parseEvent(title, description);
-          const existing = byCalendarId.get(gcalEvent.id);
 
           if (existing) {
             const existingEndTime = existing.eventEnd ? new Date(existing.eventEnd).getTime() : null;
@@ -178,14 +196,14 @@ export async function syncCalendarEvents(db: Db, force = false): Promise<SyncRes
               await updateEvent(db, existing.id, {
                 calendarId, rawTitle: title, rawDescription: description || null, rawLocation: location || null, ...parsedFields(parsed), eventStart, eventEnd, status,
               });
-              result.updated++;
+              if (!newlySkipped) result.updated++;
             } else if (existing.calendarId !== calendarId) {
               await updateEvent(db, existing.id, { calendarId });
             }
           } else {
             const [row] = await db.insert(smsEvents).values({
               calendarEventId: gcalEvent.id, calendarId, rawTitle: title, rawDescription: description || null, rawLocation: location || null,
-              ...parsedFields(parsed), eventStart, eventEnd, status: statusFromParse(parsed),
+              ...parsedFields(parsed), eventStart, eventEnd, status: excluded ? 'skipped' : statusFromParse(parsed),
             }).returning();
             byCalendarId.set(gcalEvent.id, row!);
             result.created++;
@@ -198,12 +216,13 @@ export async function syncCalendarEvents(db: Db, force = false): Promise<SyncRes
     }
   }
 
-  // Not seen this time: removed from the calendar (SMS-009). Kept when texted (sent / confirmed), when the event has
+  // Not seen this time: removed from the calendar (SMS-009). A skipped event may already have message history.
+  // Kept when texted (sent / confirmed), when the event has
   // already started (A-SMS-09) and when its calendar failed to load (A-SMS-08; rows from before ProTech OS recorded
   // no calendar, so they wait until every calendar loads).
   const toDelete = stored.filter((event) => {
     if (seenCalendarEventIds.has(event.calendarEventId!)) return false;
-    if (['sent', 'confirmed'].includes(event.status)) return false;
+    if (['sent', 'confirmed', 'skipped'].includes(event.status)) return false;
     if (new Date(event.eventStart).getTime() < start.getTime()) return false;
     if (event.calendarId ? failedCalendars.has(event.calendarId) : failedCalendars.size > 0) return false;
     return true;

@@ -2,7 +2,7 @@
 // test JPEG carrying EXIF time and GPS), opens one in the full-screen viewer (swipe, info sheet, caption, tag chips),
 // marks it up with a few strokes, then crops and turns it, and saves; swipe down closes the viewer. The customer's
 // Photos tab with its job filter; the Photos home organised by project (search, scope, a project's page with its
-// tag albums); All photos with filters, selection and the zip link; the global "Take photos" picker. Runs on desktop
+// tag albums); All photos with filters, selection and saving; the global "Take photos" picker. Runs on desktop
 // and phone (same database, one after the other).
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
@@ -256,11 +256,16 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await page.getByTestId('link-back-projects').click();
   await expect(page.getByTestId('photo-projects')).toBeVisible();
 
-  // All photos: filter by tag and by person, search captions, select and download a zip.
+  // All photos: filter by tag and by person, search captions, select and save originals.
   await page.goto('/photos/all');
   await expect(page.getByTestId('text-page-title')).toHaveText('Photos');
   // Phones fold the filters behind a "Filters" button.
   if (await page.getByTestId('button-photo-filters').isVisible()) await page.getByTestId('button-photo-filters').click();
+  const order = page.getByTestId('select-photo-order');
+  await expect(order).toHaveValue('');
+  await order.selectOption('oldest');
+  await page.getByTestId('button-clear-photo-filters').click();
+  await expect(order).toHaveValue('');
   await page.getByTestId('select-photo-tag').selectOption('rough-in');
   const tiles = page.locator('[data-testid^="photo-tile-"]');
   await expect(tiles.first()).toBeVisible();
@@ -278,10 +283,15 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await tiles.first().click();
   await tiles.nth(1).click();
   await expect(page.getByTestId('text-selected-count')).toHaveText('2 selected');
-  const href = await page.getByTestId('button-download-zip').getAttribute('href');
-  expect(href).toMatch(/^\/api\/photos\/zip\?ids=[0-9a-f-]{36},[0-9a-f-]{36}$/);
-  const zip = await page.request.get(href!);
-  expect(zip.headers()['content-type']).toBe('application/zip');
+  const save = page.getByTestId('button-save-photos');
+  await expect(save).toBeEnabled();
+  if (await page.getByTestId('bottom-tab-bar').isVisible()) {
+    await expect(page.getByTestId('bottom-tab-bar').getByTestId('button-save-photos')).toBeVisible();
+    await expect(page.getByTestId('tab-photos-all')).toBeHidden();
+  }
+  await save.click();
+  await expect(page.getByTestId('dialog-save-photos')).toBeVisible();
+  await page.keyboard.press('Escape');
   await noSideScroll(page);
 
   // The global "Take photos": recent jobs on top, then search; it uploads to the chosen job.

@@ -71,7 +71,9 @@ test('job → new 24U rack → Add all → Auto-arrange → Lock → Print, in a
   let taps = 0;
   const tap = async (testId: string) => { taps++; await page.getByTestId(testId).click(); };
   await tap('button-job-new-rack');
-  await tap('chip-size-24-floor');
+  await expect(page.getByTestId('rack-type-floor')).toBeChecked();
+  await expect(page.getByTestId('select-rack-units')).toHaveValue('24');
+  await expect(page.getByTestId('rack-depth')).toHaveText('Fit reference · Strong SR-FS · 18.25″ rail to rail');
   await tap('button-create-rack');
   await expect(page).toHaveURL(/\/rack-builder\/racks\/[0-9a-f-]+$/);
   const rackId = page.url().split('/').pop()!;
@@ -114,6 +116,43 @@ test('job → new 24U rack → Add all → Auto-arrange → Lock → Print, in a
   await expect(page.getByTestId(`group-job-${jobId}`)).toContainText('Rack 1');
   await expect(page.getByTestId(`link-rack-${rackId}`)).toContainText('Locked');
   void ups;
+});
+
+test('wall rack uses the Strong wall depth and an unset device height can be resolved while placing', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  const t = tag();
+  const item = await device(page, { manufacturer: 'Example', model: `MODEL-${t}`, ru: null });
+  const jobId = await jobWithLines(t, [{ name: 'Receiver', brand: item.manufacturer, model: item.model, qty: 2 }]);
+  await page.goto(`/rack-builder/jobs/${jobId}`);
+  await page.getByTestId('button-job-new-rack').click();
+  await page.getByTestId('rack-type-wall').check();
+  await page.getByTestId('select-rack-units').selectOption('10');
+  await expect(page.getByTestId('rack-depth')).toHaveText('Fit reference · Strong SR-WMS · 14″ rail to rail');
+  await page.getByTestId('button-create-rack').click();
+  await expect(page.getByTestId('text-rack-name')).toBeVisible();
+  const rackId = page.url().split('/').pop()!;
+  const rack = await (await page.request.get(`${API}/racks/${rackId}`)).json();
+  expect(rack.doc.rack).toMatchObject({ heightU: 10, type: 'wall', depthIn: 14 });
+
+  if (phone()) await page.getByTestId('button-add-device').click();
+  const line = page.getByTestId('list-from-job').filter({ visible: true }).getByRole('button');
+  await expect(line).toContainText('Set height');
+  await line.click();
+  await expect(page.getByTestId('button-save-height')).toBeDisabled();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect((await (await page.request.get(`${API}/devices/${item.id}`)).json()).ru).toBeNull();
+
+  await page.getByTestId(`library-item-${item.id}`).filter({ visible: true }).click();
+  await page.getByTestId('select-device-height').selectOption('2');
+  await page.getByTestId('button-save-height').click();
+  await expect(page.getByTestId('banner-armed')).toBeVisible();
+  await page.getByTestId('slot-u5').click();
+  await expect(page.getByTestId('text-save-state')).toHaveText('Saved');
+  expect((await (await page.request.get(`${API}/devices/${item.id}`)).json()).ru).toBe(2);
+  await page.getByTestId('slot-u1').click();
+  if (phone()) await page.getByTestId('button-add-device').click();
+  await expect(line).toContainText('1 of 2 placed');
+  await expect(line).not.toContainText('Set height');
 });
 
 test('tap a device then a U; move, undo and remove; autosaved to the server', async ({ page }) => {

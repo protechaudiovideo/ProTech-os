@@ -49,15 +49,21 @@ export interface RackSettings {
 }
 export const DEFAULT_SETTINGS: RackSettings = { ventGapU: 1, heavyThresholdLb: 30 };
 
-/** The size chips on "New rack" (plan 5.10). Depth is a starting value the person can change. */
+// Planning reference only, independent of the chosen U count. Rail spacing is not enclosure depth.
+// Snap One drawings, p. 2 of SR-FS-SYSTEM-15U_CS and SR-WMS-10U_12U_16U.
+export const RACK_REFERENCE = {
+  floor: { series: 'Strong SR-FS', depthIn: 18.25 },
+  wall: { series: 'Strong SR-WMS', depthIn: 14 },
+} as const;
+
+/** Existing size keys for tool callers, including legacy swing-out racks. */
 export const RACK_SIZES = [
-  { key: '6-wall', label: '6U wall', heightU: 6, type: 'wall', depthIn: 16 },
-  { key: '12-wall', label: '12U wall', heightU: 12, type: 'wall', depthIn: 18 },
+  { key: '6-wall', label: '6U wall', heightU: 6, type: 'wall', depthIn: RACK_REFERENCE.wall.depthIn },
+  { key: '12-wall', label: '12U wall', heightU: 12, type: 'wall', depthIn: RACK_REFERENCE.wall.depthIn },
   { key: '18-swing', label: '18U swing', heightU: 18, type: 'swing', depthIn: 22 },
-  { key: '24-floor', label: '24U floor', heightU: 24, type: 'floor', depthIn: 24 },
-  { key: '42-floor', label: '42U floor', heightU: 42, type: 'floor', depthIn: 30 },
+  { key: '24-floor', label: '24U floor', heightU: 24, type: 'floor', depthIn: RACK_REFERENCE.floor.depthIn },
+  { key: '42-floor', label: '42U floor', heightU: 42, type: 'floor', depthIn: RACK_REFERENCE.floor.depthIn },
 ] as const satisfies ReadonlyArray<{ key: string; label: string; heightU: number; type: RackType; depthIn: number }>;
-export const RACK_DEPTHS = [12, 16, 18, 20, 22, 24, 26, 30, 36] as const;
 export const MAX_HEIGHT_U = 60;
 export const MAX_DEPTH_IN = 48;
 

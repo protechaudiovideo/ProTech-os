@@ -203,19 +203,19 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
       {/* D-51: a row in the job's grouped summary; the checklist opens under it. */}
       <button
         type="button"
-        className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/40 active:bg-muted/60"
+        className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left md:min-h-11 md:gap-3 md:px-4 hover:bg-muted/40 active:bg-muted/60"
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         data-testid="button-toggle-technician-checklist"
       >
         <ClipboardList className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 flex-1 text-[15px] font-medium leading-[22px]">Technician Checklist</span>
+        <span className="min-w-0 flex-1 text-[13px] font-medium md:text-[15px] md:leading-[22px]">Technician Checklist</span>
         {data?.checklist?.status === "draft" && <Badge variant="outline" className="text-[10px]">Draft</Badge>}
         {data?.stale && <Badge variant="secondary" className="text-[10px]">Scope changed</Badge>}
         {open ? <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
       </button>
       {open && (
-        <div className="space-y-4 px-4 pb-3 pt-1">
+        <div className="space-y-3 px-3 pb-3 pt-1 md:space-y-4 md:px-4">
             {isLoading ? (
               <div className="space-y-2">
                 <Skeleton className="h-5 w-48" />
@@ -280,9 +280,9 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
                     </AlertDescription>
                   </Alert>
                 )}
-                <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
-                  <p className="text-sm text-muted-foreground">Generated checklists are drafts. Verify each task against the project.</p>
-                  <div className="flex flex-wrap gap-2 shrink-0 max-md:[&_button]:min-h-11!">
+                <div className="flex flex-col justify-between gap-2 md:gap-3 xl:flex-row xl:items-center">
+                  <p className="text-xs leading-4 text-muted-foreground md:text-sm">Draft checklist. Verify each task against the project.</p>
+                  <div className="flex gap-2 shrink-0 max-md:grid max-md:grid-cols-2 max-md:[&_button]:h-9 max-md:[&_button]:gap-1 max-md:[&_button]:px-1 max-md:[&_button]:text-xs max-md:[&_svg]:mr-0 max-md:[&_svg]:size-3.5">
                     {editing && canEdit ? (
                       <>
                         <Button
@@ -326,7 +326,7 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
                       : "No checklist tasks were supported by the scope."}
                   </p>
                 ) : (
-                  <div className="space-y-5">
+                  <div className="space-y-4 md:space-y-5">
                     {draft.map((section, sectionIndex) => (
                       <div key={section.id} className="space-y-2">
                         {editing ? (
@@ -362,11 +362,11 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
                             />
                           </div>
                         ) : (
-                          <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground/70">Why:</span> {section.why}</p>
+                          section.why?.trim() && <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground/70">Why:</span> {section.why}</p>
                         )}
-                        <div className="space-y-2 pl-1">
+                        <div className="divide-y divide-line pl-1 md:space-y-2 md:divide-y-0">
                           {section.tasks.map((task, taskIndex) => (
-                            <div key={task.id} className="flex items-start gap-2 max-md:min-h-11 max-md:items-center max-md:gap-3">
+                            <div key={task.id} className="flex items-start gap-2 max-md:min-h-10 max-md:items-center max-md:gap-2.5">
                               <Checkbox
                                 checked={task.completed}
                                 onCheckedChange={(checked) => toggleTask(sectionIndex, taskIndex, checked === true)}
@@ -395,7 +395,7 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
                                   </Button>
                                 </>
                               ) : (
-                                <label htmlFor={`task-${projectId}-${task.id}`} className={`flex-1 text-sm leading-5 max-md:py-3 ${task.completed ? "line-through text-muted-foreground" : ""}`}>{task.text}</label>
+                                <label htmlFor={`task-${projectId}-${task.id}`} className={`min-w-0 flex-1 break-words text-[13px] leading-5 max-md:py-2.5 md:text-sm ${task.completed ? "line-through text-muted-foreground" : ""}`}>{task.text}</label>
                               )}
                             </div>
                           ))}

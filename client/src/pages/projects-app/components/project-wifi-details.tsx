@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Copy, Eye, EyeOff, Pencil, Wifi } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Eye, EyeOff, Pencil, Wifi } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -82,7 +82,9 @@ function PasswordInput({ id, value, disabled, onChange, testId }: {
   );
 }
 
-export function ProjectWifiDetails({ project }: { project: ProjectWithStats }) {
+export function ProjectWifiDetails({ project, compact }: { project: ProjectWithStats; compact: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const open = !compact || expanded;
   const { toast } = useToast();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => wifiDraft(project));
@@ -130,19 +132,34 @@ export function ProjectWifiDetails({ project }: { project: ProjectWithStats }) {
   return (
     // D-51: a block in the job's grouped summary (no card of its own).
     <div data-testid="project-wifi-details">
-      <div className="flex min-h-11 items-center justify-between gap-2 py-1 pl-4 pr-2">
-        <h3 className="flex items-center gap-3 text-[15px] font-medium leading-[22px]">
-          <Wifi className="h-4 w-4 text-muted-foreground" />
-          WiFi Details
-        </h3>
-        {!editing && (
+      <div className="flex min-h-10 items-center justify-between gap-2 pl-3 pr-3 md:min-h-11 md:py-1 md:pl-4 md:pr-2">
+        {compact ? (
+          <button
+            type="button"
+            className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left text-[13px] font-medium"
+            aria-expanded={open}
+            onClick={() => setExpanded(!expanded)}
+            data-testid="button-toggle-wifi-details"
+          >
+            <Wifi className="size-4 shrink-0 text-muted-foreground" />
+            WiFi Details
+            {!open && project.wifiChangeRequested && <span className="ml-auto text-xs text-brand-ink">Change requested</span>}
+            {open ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />}
+          </button>
+        ) : (
+          <h3 className="flex items-center gap-3 text-[15px] font-medium leading-[22px]">
+            <Wifi className="h-4 w-4 text-muted-foreground" />
+            WiFi Details
+          </h3>
+        )}
+        {open && !editing && (
           <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-primary" onClick={beginEditing} data-testid="button-edit-wifi-details">
             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
             Edit
           </Button>
         )}
       </div>
-      <div className="space-y-2 px-4 pb-3">
+      {open && <div className="space-y-2 px-4 pb-3">
         <div className="flex min-h-9 items-center justify-between gap-3">
           <Label htmlFor={`wifi-change-${project.id}`} className="text-sm font-normal">Client wants network change</Label>
           <Switch
@@ -236,7 +253,7 @@ export function ProjectWifiDetails({ project }: { project: ProjectWithStats }) {
             ))}
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

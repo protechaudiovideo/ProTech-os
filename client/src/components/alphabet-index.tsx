@@ -15,8 +15,10 @@ type Props = {
 
 export function AlphabetIndex({ names, offsets, start = 0, total = names.length, onJump, children }: Props) {
   const starts = useMemo(() => offsets ?? letterOffsets(names), [names, offsets]);
-  const letters = Object.keys(starts).sort((a, b) => starts[a] - starts[b]);
-  const enabled = total >= 12 && letters.length > 1;
+  const letters = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+  if ('#' in starts) letters.push('#');
+  const available = letters.filter(l => l in starts);
+  const enabled = total >= 12 && available.length > 1;
   const list = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
   const realign = useRef<() => void>(() => {});
@@ -84,11 +86,14 @@ export function AlphabetIndex({ names, offsets, start = 0, total = names.length,
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setPreview(false), 400);
   };
+  // Empty initials land on the next populated section, or the last one at the end.
+  const resolve = (letter: string) => letters.slice(letters.indexOf(letter)).find(l => l in starts) ?? available[available.length - 1];
   const jump = (letter: string) => {
     clearTimeout(timer.current);
     setPreview(true);
-    setSelected(letter);
-    const index = starts[letter];
+    const target = resolve(letter);
+    setSelected(target);
+    const index = starts[target];
     pending.current = index;
     if (index >= start && index < start + names.length) reveal(index);
     // Coalesce intermediate page requests during a fast sweep. Local rows jump immediately.
@@ -100,7 +105,7 @@ export function AlphabetIndex({ names, offsets, start = 0, total = names.length,
     if (!rect.height) return;
     const i = Math.floor((event.clientY - rect.top) * letters.length / rect.height);
     const letter = letters[Math.max(0, Math.min(letters.length - 1, i))];
-    if (event.type === 'pointerdown' || letter !== selected) jump(letter);
+    if (event.type === 'pointerdown' || resolve(letter) !== selected) jump(letter);
   };
 
   return (
@@ -109,8 +114,8 @@ export function AlphabetIndex({ names, offsets, start = 0, total = names.length,
       <div ref={rail} role="slider" tabIndex={0} aria-label="Jump to letter" aria-orientation="vertical"
         aria-valuemin={1} aria-valuemax={letters.length} aria-valuenow={current + 1} aria-valuetext={letters[current]}
         data-no-edge-swipe="" data-alphabet-index=""
-        className="fixed z-[15] my-auto flex w-7 touch-none select-none flex-col rounded-full text-brand outline-none focus-visible:ring-2 focus-visible:ring-brand"
-        style={{ height: letters.length * 24, WebkitTouchCallout: 'none' }}
+        className="fixed z-[15] my-auto flex w-7 touch-none select-none flex-col rounded-full text-ink/60 dark:text-white/60 outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        style={{ height: letters.length * 16, WebkitTouchCallout: 'none' }}
         onPointerDown={event => {
           if (!event.isPrimary || event.button !== 0) return;
           event.preventDefault();
@@ -123,18 +128,20 @@ export function AlphabetIndex({ names, offsets, start = 0, total = names.length,
         onPointerCancel={finish}
         onLostPointerCapture={event => { if (event.pointerId === pointer.current) finish(); }}
         onKeyDown={event => {
-          const keys: Record<string, number> = { ArrowUp: current - 1, ArrowDown: current + 1, Home: 0, End: letters.length - 1 };
+          const prev = letters.slice(0, current).reverse().find(l => l in starts);
+          const next = letters.findIndex((l, i) => i > current && l in starts);
+          const keys: Record<string, number> = { ArrowUp: prev ? letters.indexOf(prev) : -1, ArrowDown: next, Home: 0, End: letters.length - 1 };
           const index = keys[event.key] ?? letters.indexOf(event.key.toUpperCase());
           if (index < 0 || index >= letters.length) return;
           event.preventDefault();
           jump(letters[index]);
           finish();
         }}>
-        {letters.map(letter => (
-          <span key={letter} aria-hidden="true" className="relative flex min-h-0 flex-1 items-center justify-center text-[11px] font-semibold leading-none">
+        {letters.map((letter, index) => (
+          <span key={letter} aria-hidden="true" className="relative flex min-h-0 flex-1 items-center justify-center text-[10px] font-medium leading-none">
             {preview && letter === selected &&
               <span className="pointer-events-none absolute right-9 flex size-12 items-center justify-center rounded-2xl bg-primary text-2xl text-primary-foreground shadow-lg">{letter}</span>}
-            <span className="alpha-label">{letter}</span>
+            <span className="alpha-label">{index % 2 && letter !== 'Z' ? '•' : letter}</span>
           </span>
         ))}
       </div>

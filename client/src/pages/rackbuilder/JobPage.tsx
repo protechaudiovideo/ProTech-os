@@ -1,4 +1,4 @@
-// A job's racks (D-42): /rack-builder/jobs/:coreProjectId. Open from a job; "New rack" picks a size chip.
+// A job's racks (D-42): /rack-builder/jobs/:coreProjectId. Open from a job; "New rack" picks mount and height.
 import { useEffect, useState } from 'react';
 import { Link, useSearch } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -7,11 +7,12 @@ import { Button } from '@/components/ui/button';
 import { get } from '@/lib/api';
 import { PageHeader } from '@/pages/main';
 import { API, categoryLabel, useRackAccess, type JobPageData } from './api';
-import { NewRackDialog, RackNav, RackRow } from './common';
+import { DeviceHeightDialog, type HeightDevice, NewRackDialog, RackNav, RackRow } from './common';
 
 export default function JobPage({ coreProjectId }: { coreProjectId: string }) {
   const { canEdit } = useRackAccess();
   const search = useSearch();
+  const [heightDevice, setHeightDevice] = useState<HeightDevice | null>(null);
   const [creating, setCreating] = useState(false);
   const { data, isLoading, error } = useQuery<JobPageData>({ queryKey: ['rb-job', coreProjectId], queryFn: () => get<JobPageData>(`${API}/jobs/${coreProjectId}`) });
   useEffect(() => {
@@ -41,8 +42,10 @@ export default function JobPage({ coreProjectId }: { coreProjectId: string }) {
               <li key={l.itemId} className="flex items-center justify-between gap-3 px-3.5 py-2 text-sm">
                 <span className="min-w-0">
                   <span className="font-medium">{l.device!.manufacturer} {l.device!.model}</span>
-                  <span className="block text-xs text-ink-muted">{categoryLabel(l.device!.category)} · {l.device!.ru ? `${l.device!.ru}U` : 'rack units not set'}</span>
+                  <span className="block text-xs text-ink-muted">{categoryLabel(l.device!.category)}{l.device!.ru ? ` · ${l.device!.ru}U` : canEdit ? '' : ' · Height needed'}</span>
                 </span>
+                {canEdit && !l.device!.ru && <Button variant="outline" size="sm" className="ml-auto shrink-0" onClick={() => setHeightDevice(l.device)}
+                  data-testid={`set-height-${l.itemId}`}>Set height</Button>}
                 <span className="shrink-0 tabular-nums">× {l.qty}</span>
               </li>
             ))}
@@ -54,6 +57,7 @@ export default function JobPage({ coreProjectId }: { coreProjectId: string }) {
           </p>
         )}
       </div>
+      {canEdit && heightDevice && <DeviceHeightDialog device={heightDevice} onClose={() => setHeightDevice(null)} />}
       {canEdit && <NewRackDialog job={job} open={creating} onOpenChange={setCreating} />}
     </div>
   );

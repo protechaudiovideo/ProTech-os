@@ -7,7 +7,7 @@ import { Check, Undo2, X } from 'lucide-react';
 import { DEVICE_MAP, baseIconPt } from '@shared/layout/devices';
 import { cableCaption, centroid, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, roomOf } from '@shared/layout/geometry';
 import type { Device, Floor, Pt } from '@shared/layout/types';
-import { ed, getState, useEditor } from './store';
+import { ed, getState, useEditor, type Tool } from './store';
 import { renderPage, renderWidth } from './pdf';
 import { PrimsSvg } from '../Prims';
 import { ScaleDialog } from './dialogs';
@@ -15,7 +15,7 @@ import { ScaleDialog } from './dialogs';
 type View = { tx: number; ty: number; s: number };
 
 type Drag =
-  | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number; touch?: boolean; moved?: boolean; px?: number; py?: number }
+  | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number; draw?: boolean; moved?: boolean; px?: number; py?: number }
   | { kind: 'move'; sx: number; sy: number; ids: string[]; orig: Record<string, Pt>; moved: boolean }
   | { kind: 'rotate'; id: string; cx: number; cy: number }
   | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number; add: boolean }
@@ -214,32 +214,8 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
   const legend = useMemo(() => legendLayout(doc, planName, floor), [doc, planName, floor]);
 
   // ------------------------------------------------------------ pointer handling
-  function onPointerDown(e: React.PointerEvent) {
-    const svg = svgRef.current!;
-    svg.setPointerCapture(e.pointerId);
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.current.size === 2) {
-      // start pinch, cancel other gestures (and drop a move's no-op undo step)
-      const [a, b] = [...pointers.current.values()];
-      const r = svg.getBoundingClientRect();
-      const v = viewRef.current;
-      pinch.current = { d: Math.hypot(a!.x - b!.x, a!.y - b!.y), s: v.s, cx: (a!.x + b!.x) / 2 - r.left, cy: (a!.y + b!.y) / 2 - r.top, tx: v.tx, ty: v.ty };
-      const d = dragRef.current;
-      if (d?.kind === 'move' && !d.moved) ed.dropSnapshot();
-      setDrag(null);
-      return;
-    }
-    if (pointers.current.size > 2) return;
-    const p = toPage(e.clientX, e.clientY);
-    const target = e.target as Element;
-    const t = getState().tool;
+  function drawAt(t: Tool, p: Pt, e: React.PointerEvent) {
     const touch = e.pointerType === 'touch';
-
-    if (e.button === 1 || e.button === 2 || spaceDown.current || t.kind === 'pan' || readOnly) {
-      // In pan mode a tap still opens a device's details.
-      setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty, touch: true, moved: false, px: p[0], py: p[1] });
-      return;
-    }
     if (t.kind === 'place') {
       const id = ed.addDevice(t.type, p[0], p[1]);
       ed.setSel({ devices: [id] });
@@ -267,6 +243,40 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
         setDraft(next);
         setScaleLine(Math.hypot(next[1]![0] - next[0]![0], next[1]![1] - next[0]![1]));
       } else setDraft(next);
+      return;
+    }
+  }
+
+  function onPointerDown(e: React.PointerEvent) {
+    const svg = svgRef.current!;
+    svg.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      // start pinch, cancel other gestures (and drop a move's no-op undo step)
+      const [a, b] = [...pointers.current.values()];
+      const r = svg.getBoundingClientRect();
+      const v = viewRef.current;
+      pinch.current = { d: Math.hypot(a!.x - b!.x, a!.y - b!.y), s: v.s, cx: (a!.x + b!.x) / 2 - r.left, cy: (a!.y + b!.y) / 2 - r.top, tx: v.tx, ty: v.ty };
+      const d = dragRef.current;
+      if (d?.kind === 'move' && !d.moved) ed.dropSnapshot();
+      setDrag(null);
+      return;
+    }
+    if (pointers.current.size > 2) return;
+    const p = toPage(e.clientX, e.clientY);
+    const target = e.target as Element;
+    const t = getState().tool;
+    const touch = e.pointerType === 'touch';
+
+    if (e.button === 1 || e.button === 2 || spaceDown.current || t.kind === 'pan' || readOnly) {
+      // In pan mode a tap still opens a device's details.
+      setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty, px: p[0], py: p[1] });
+      return;
+    }
+    if (t.kind !== 'select') {
+      // A first finger can still become a pan or pinch. Only a completed tap should edit the drawing.
+      if (touch) setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty, px: p[0], py: p[1], draw: true });
+      else drawAt(t, p, e);
       return;
     }
 
@@ -317,7 +327,7 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
     }
     // Empty plan (or a room's fill). Touch: one finger pans (a tap selects the room); mouse: box-select.
     if (touch && !e.shiftKey) {
-      setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty, touch: true, moved: false, px: p[0], py: p[1] });
+      setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty, px: p[0], py: p[1] });
       return;
     }
     setDrag({ kind: 'marquee', x0: p[0], y0: p[1], x1: p[0], y1: p[1], add: e.shiftKey });
@@ -413,7 +423,10 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
       const dev = getState().doc?.devices.find((x) => x.id === d.id);
       if (dev) ed.setLastRot(dev.type, dev.rot);
     }
-    if (d.kind === 'pan' && !d.moved && d.px !== undefined && d.py !== undefined) tapAt(e, [d.px, d.py]);
+    if (d.kind === 'pan' && !d.moved && e.type !== 'pointercancel' && d.px !== undefined && d.py !== undefined) {
+      if (d.draw) drawAt(getState().tool, [d.px, d.py], e);
+      else tapAt(e, [d.px, d.py]);
+    }
     if (d.kind === 'marquee') {
       const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1);
       const y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);

@@ -408,6 +408,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                         size="icon"
                         className="-mr-1 -mt-0.5 h-7 w-7 min-h-0 text-muted-foreground"
                         onClick={() => onItemClick(item.id)}
+                        aria-label={`View details for ${item.itemName || "item"}`}
                         data-testid={`button-view-${item.id}`}
                       >
                         <Info className="h-4 w-4" />
@@ -420,19 +421,20 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
               {/* Details section */}
               <div className="px-3 pb-2.5 space-y-1.5" onClick={!isEditMode ? (e) => e.stopPropagation() : undefined}>
                 {/* Quantities row */}
-                <div className="flex items-center gap-3 text-xs">
-                  <div className="flex items-center gap-1">
-                    <span className="text-[0.7rem] uppercase tracking-wide text-muted-foreground">REQ</span>
+                <div className="grid grid-cols-[1fr_1fr_1.5fr] gap-2 text-xs">
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-muted-foreground">Required</span>
                     <span className="tabular-nums font-semibold">{item.qtyRequired || 0}</span>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <span className="text-[0.7rem] uppercase tracking-wide text-muted-foreground">ORD</span>
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-muted-foreground">Ordered</span>
                     {isEditMode ? (
                       <input
                         type="number"
                         min="0"
                         defaultValue={item.qtyOrdered || 0}
-                        className="w-8 h-5 text-center tabular-nums font-semibold bg-muted border rounded text-xs [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        aria-label="Ordered"
+                        className="w-full max-w-20 h-[34px] text-center tabular-nums font-semibold bg-muted border rounded-md text-base [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                         onClick={(e) => e.stopPropagation()}
                         onBlur={(e) => {
                           const newValue = parseInt(e.target.value) || 0;
@@ -451,8 +453,8 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                       <span className="tabular-nums font-semibold">{item.qtyOrdered || 0}</span>
                     )}
                   </div>
-                  <div className="flex items-center gap-1 min-w-0">
-                    <span className="text-[0.7rem] uppercase tracking-wide text-muted-foreground shrink-0">Pickup</span>
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-muted-foreground">Pickup</span>
                     {renderPickupLocation(item, isEditMode)}
                   </div>
                 </div>
@@ -528,8 +530,8 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
               </TableHead>
               <TableHead className="min-w-[300px]">Item Name</TableHead>
               <TableHead className="min-w-[140px]">Model / Part #</TableHead>
-              <TableHead className="w-16 text-right">Qty Req</TableHead>
-              <TableHead className="w-16 text-right">Qty Ord</TableHead>
+              <TableHead className="w-20 text-right">Required</TableHead>
+              <TableHead className="w-20 text-right">Ordered</TableHead>
               <TableHead className="w-28">Pickup Status</TableHead>
               <TableHead className="w-32">Item Status</TableHead>
               <TableHead className="w-24">Pickup Location</TableHead>

@@ -72,20 +72,20 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
       data-testid="project-contact-details"
     >
       {/* D-51: one row in the job's grouped summary: name under the label, call and email one tap away. */}
-      <div className="flex min-h-11 items-center gap-1 pr-2">
+      <div className="flex min-h-10 items-center gap-1 pr-1.5 md:min-h-11 md:pr-2">
         <button
           type="button"
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 py-2 pl-4 text-left hover:bg-muted/40 active:bg-muted/60"
+          className="flex min-h-10 min-w-0 flex-1 items-center gap-2 py-2 pl-3 md:min-h-11 md:gap-3 md:pl-4 text-left hover:bg-muted/40 active:bg-muted/60"
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open}
           aria-controls={`contact-details-${project.id}`}
           data-testid="button-toggle-contact-details"
         >
           <Contact className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-medium leading-[22px]">Contact Info</span>
+          <span className="min-w-0 flex-1 max-md:flex max-md:items-baseline max-md:gap-2">
+            <span className="block shrink-0 text-[13px] font-medium md:text-[15px] md:leading-[22px]">Contact Info</span>
             {!open && (
-              <span className="block truncate text-[13px] leading-[18px] text-muted-foreground">
+              <span className="block truncate text-xs md:text-[13px] leading-[18px] max-[355px]:hidden text-muted-foreground">
                 {project.clientName?.trim() || "No contact yet"}
               </span>
             )}

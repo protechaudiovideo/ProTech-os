@@ -35,6 +35,7 @@ test('Photos jumps across batches and the Clients rail reaches another page', as
   const rail = page.getByRole('slider', { name: 'Jump to letter' });
   await expect(rail).toBeVisible();
   await expect(page.getByTestId('list-photo-projects').locator('li').first()).toContainText('A House 1');
+  await expect(rail.locator('.alpha-label')).toHaveText(Array.from('A•C•E•G•I•K•M•O•Q•S•U•W•YZ'));
   const box = (await rail.boundingBox())!;
   const move = (index: number) => page.mouse.move(box.x + box.width / 2, box.y + box.height * (index + .5) / 26);
   await move(1);

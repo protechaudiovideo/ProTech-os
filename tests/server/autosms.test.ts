@@ -403,6 +403,21 @@ describe('Send Now (SMS-022, A-SMS-07, A-SMS-11, A-SMS-14)', () => {
 });
 
 describe('scheduler (SMS-027..036)', () => {
+  it('excludes HBA and virtual appointments even for older events, without blocking an on-site visit', async () => {
+    const a = await admin();
+    const hba = await addEvent(a, 'HBA board', 'Meeting 215-555-0101', at(24 * HOUR));
+    const online = await addEvent(a, 'Lee', 'Consultation 215-555-0102', at(24 * HOUR), 'Zoom');
+    const ordinary = await addEvent(a, 'Taylor', 'Meeting 215-555-0103', at(24 * HOUR), '123 Main St');
+    expect([hba.status, online.status]).toEqual(['skipped', 'skipped']);
+    await db.update(smsEvents).set({ status: 'ready' }).where(eq(smsEvents.id, hba.id));
+    await setMode(a, { globalSendEnabled: true, sendMode: 'manual_approval' });
+    await runScheduler(db);
+    expect((await eventRow(hba.id)).status).toBe('skipped');
+    expect((await msgs()).map(m => [m.eventId, m.status])).toEqual([[ordinary.id, 'queued']]);
+    expect((await a.post(`/api/autosms/events/${online.id}/send-now`)).status).toBe(409);
+    expect(sent).toHaveLength(0);
+  });
+
   async function seededEvent(desc: string, start: Date, title = 'Jane Doe') {
     const a = await admin();
     return addEvent(a, title, desc, start);
@@ -874,6 +889,27 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
     expect(await eventRow(eb!.id)).toMatchObject({ status: 'ready', phoneNormalized: '+12155550109' });
     setSchedulerClock(() => at(24 * HOUR));
     expect((await runScheduler(db)).sent).toBe(1); // the new time has its own dedupe key
+  });
+
+  it('a conference added after queueing blocks approval and auto-replies, even if a filter now hides the invite', async () => {
+    const invite = ev('a', 'Meeting 215-555-0101', 24);
+    fakeCalendar({ primary: [invite] });
+    const a = await admin();
+    await setMode(a, { calendarFilters: ['meeting'], globalSendEnabled: true, sendMode: 'manual_approval' });
+    await a.post('/api/autosms/calendar/sync');
+    await runScheduler(db);
+    const [queued] = await msgs();
+    expect(queued?.status).toBe('queued');
+    invite.description = 'Schedule updated';
+    invite.conferenceData = { entryPoints: [{ entryPointType: 'video', uri: 'https://example.invalid/conf' }] };
+    await a.post('/api/autosms/calendar/sync');
+    const id = queued!.eventId!;
+    expect((await eventRow(id)).status).toBe('skipped');
+    expect((await a.post(`/api/autosms/events/${id}/send-now`)).status).toBe(409);
+    await inbound({ from: '+12155550101', body: 'YES' });
+    expect((await eventRow(id)).status).toBe('skipped');
+    expect((await msgs()).filter(m => m.direction === 'outbound')).toEqual([queued]);
+    expect(sent).toHaveLength(0);
   });
 
   it('SMS-009 / A-SMS-08 / A-SMS-09: removed events are deleted unless texted, started, or their calendar failed to load', async () => {

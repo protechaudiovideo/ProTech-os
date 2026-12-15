@@ -2,7 +2,9 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useId } from "react";
+import { useIsPhone } from "@/components/ds/use-phone";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Sheet,
   SheetContent,
@@ -30,7 +32,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -107,6 +108,14 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
   const manualMatchingEnabled = Boolean(features?.manual_matching);
   const manualItemActionsEnabled = manualUploadsEnabled && manualMatchingEnabled;
   const isCreateMode = mode === "create";
+  const phone = useIsPhone();
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { setSaved(false); }, [itemId]);
+  useEffect(() => {
+    if (!saved) return;
+    const timeout = window.setTimeout(() => setSaved(false), 1800);
+    return () => window.clearTimeout(timeout);
+  }, [saved]);
   const [newComment, setNewComment] = useState("");
 
   const { data: item, isLoading: itemLoading } = useQuery<Item>({
@@ -367,10 +376,9 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
       queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId] });
       queryClient.invalidateQueries({ queryKey: ["/api/projects"], exact: true });
       queryClient.invalidateQueries({ queryKey: ["/api/item-locations"] });
-      toast({
-        title: "Saved",
-        description: "Item updated successfully",
-      });
+      // A phone toast would cover the popup's close button.
+      if (phone) setSaved(true);
+      else toast({ title: "Saved", description: "Item updated successfully" });
     },
     onError: () => {
       toast({
@@ -456,12 +464,25 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
   const isOpen = isCreateMode || !!itemId;
   const isSaving = isCreateMode ? createMutation.isPending : updateMutation.isPending;
 
+  const formId = useId();
+  const Panel = phone ? Dialog : Sheet;
+  const PanelContent = phone ? DialogContent : SheetContent;
+  const PanelHeader = phone ? DialogHeader : SheetHeader;
+  const PanelTitle = phone ? DialogTitle : SheetTitle;
+  const PanelDescription = phone ? DialogDescription : SheetDescription;
+
   return (
-    <Sheet open={isOpen} onOpenChange={() => onClose()}>
-      <SheetContent className="w-full sm:max-w-lg flex flex-col p-0 !h-full" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <SheetHeader className="px-6 pt-6 pb-4 shrink-0">
+    <Panel open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <PanelContent
+        className={phone
+          ? "flex h-[88dvh] flex-col gap-0 overflow-hidden p-0"
+          : "flex h-full! w-full flex-col p-0 sm:max-w-lg"}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        data-testid="project-item-editor"
+      >
+        <PanelHeader className="shrink-0 px-4 py-3 pr-12 md:px-6 md:pt-6 md:pb-4">
           <div className="flex items-center justify-between">
-            <SheetTitle>{isCreateMode ? "Add New Item" : "Item Details"}</SheetTitle>
+            <PanelTitle>{isCreateMode ? "Add New Item" : "Item Details"}</PanelTitle>
             {!isCreateMode && packageTrackingNumber && (
               <Button
                 variant="outline"
@@ -481,10 +502,10 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
               </Button>
             )}
           </div>
-          <SheetDescription>
+          <PanelDescription className="line-clamp-2 break-words">
             {isCreateMode ? "Add a new material item to this project" : (item?.itemName || "Edit item information")}
-          </SheetDescription>
-        </SheetHeader>
+          </PanelDescription>
+        </PanelHeader>
 
         {!isCreateMode && itemLoading ? (
           <div className="space-y-4 px-6 py-4">
@@ -494,7 +515,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
           </div>
         ) : (
           <Tabs defaultValue="details" className="flex-1 flex flex-col min-h-0 overflow-hidden">
-            <TabsList className="grid w-full grid-cols-4 mx-6 shrink-0" style={{ width: 'calc(100% - 3rem)' }}>
+            <TabsList className="mx-3 grid h-11 shrink-0 grid-cols-3 md:mx-6 md:h-9 max-md:[&>button]:px-0 max-md:[&>button]:text-xs">
               <TabsTrigger value="details">Details</TabsTrigger>
               <TabsTrigger value="manuals" className="relative">
                 Manuals
@@ -506,18 +527,18 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
             </TabsList>
 
             <TabsContent value="details" className="flex-1 min-h-0 mt-4 overflow-hidden data-[state=active]:flex data-[state=active]:flex-col">
-              <ScrollArea className="flex-1 px-6">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 md:px-6">
                 <Form {...form}>
-                  <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 pb-20">
+                  <form id={formId} onChange={() => setSaved(false)} onSubmit={form.handleSubmit(onSubmit)} className="space-y-3 pb-4 md:space-y-4 max-md:[&_label]:text-xs max-md:[&_label]:block max-md:[&_button[role=combobox]]:mb-0 max-md:[&_h4]:text-[13px] max-md:[&_button[role=combobox]]:px-2">
                     {!isCreateMode && (
-                      <div className="mb-4" data-testid="inventory-status">
+                      <div className="max-md:rounded-lg max-md:bg-muted/60 max-md:px-3 max-md:py-2 max-md:[&_p]:text-xs" data-testid="inventory-status">
                         <p className="text-sm font-medium">Inventory status</p>
                         <p className="text-sm whitespace-pre-wrap break-words text-muted-foreground">
                           {item?.inventoryReservedNote || "No Inventory status"}
                         </p>
                       </div>
                     )}
-                    <fieldset disabled={readOnly} className="space-y-4">
+                    <fieldset disabled={readOnly} className="min-w-0 space-y-3 md:space-y-4 max-md:[&>div]:space-y-2.5">
                     <div className="space-y-4">
                       <h4 className="text-sm font-medium text-muted-foreground">Basic Info</h4>
                       
@@ -547,7 +568,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                         )}
                       />
 
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-2 items-end gap-2 md:gap-4">
                         <FormField
                           control={form.control}
                           name="brand"
@@ -555,7 +576,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                             <FormItem>
                               <FormLabel>Brand</FormLabel>
                               <FormControl>
-                                <Input {...field} onKeyDown={handleKeyboardDismiss} enterKeyHint="done" placeholder="e.g. Sony, Samsung" data-testid="input-brand" />
+                                <Input {...field} onKeyDown={handleKeyboardDismiss} enterKeyHint="done" placeholder="e.g. Sony" data-testid="input-brand" />
                               </FormControl>
                             </FormItem>
                           )}
@@ -604,7 +625,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                         )}
                       />
 
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-2 items-end gap-2 md:gap-4">
                         <FormField
                           control={form.control}
                           name="itemType"
@@ -650,13 +671,13 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                     <div className="space-y-4">
                       <h4 className="text-sm font-medium text-muted-foreground">Quantities & Cost</h4>
                       
-                      <div className="grid grid-cols-3 gap-4">
+                      <div className="grid grid-cols-3 items-end gap-2 md:gap-4">
                         <FormField
                           control={form.control}
                           name="qtyRequired"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Qty Required</FormLabel>
+                              <FormLabel>Required</FormLabel>
                               <FormControl>
                                 <Input type="number" min="0" {...field} onKeyDown={handleKeyboardDismiss} enterKeyHint="done" inputMode="numeric" data-testid="input-qty-required" />
                               </FormControl>
@@ -669,7 +690,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                           name="qtyOrdered"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Qty Ordered</FormLabel>
+                              <FormLabel>Ordered</FormLabel>
                               <FormControl>
                                 <Input type="number" min="0" {...field} onKeyDown={handleKeyboardDismiss} enterKeyHint="done" inputMode="numeric" data-testid="input-qty-ordered" />
                               </FormControl>
@@ -691,7 +712,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                         />
                       </div>
 
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-2 items-end gap-2 md:gap-4">
                         <FormField
                           control={form.control}
                           name="costPerUnit"
@@ -739,13 +760,13 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                     <div className="space-y-4">
                       <h4 className="text-sm font-medium text-muted-foreground">Status & Location</h4>
 
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 items-end gap-2 min-[392px]:grid-cols-2 md:gap-4">
                         <FormField
                           control={form.control}
                           name="pickupLocation1"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Pickup Location</FormLabel>
+                              <FormLabel>Pickup</FormLabel>
                               <FormControl>
                                 <ComboboxWithAdd
                                   options={getOptionsByType("pickup_location")}
@@ -788,34 +809,29 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
 
                     </div>
 
-                    <Separator />
-
                     </fieldset>
-
-                    {!readOnly && (
-                      <div className="fixed bottom-0 left-0 right-0 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-background border-t sm:left-auto sm:w-full sm:max-w-lg">
-                        <Button 
-                          type="submit" 
-                          className="w-full gap-2"
-                          disabled={isSaving}
-                          data-testid="button-save-item"
-                        >
-                          {isSaving ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Save className="h-4 w-4" />
-                          )}
-                          {isCreateMode ? "Add Item" : "Save Changes"}
-                        </Button>
-                      </div>
-                    )}
                   </form>
                 </Form>
-              </ScrollArea>
+              </div>
+              {!readOnly && (
+                <div className="shrink-0 border-t px-4 py-3 md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                  <Button
+                    type="submit"
+                    form={formId}
+                    aria-live="polite"
+                    className="w-full gap-2"
+                    disabled={isSaving}
+                    data-testid="button-save-item"
+                  >
+                    {isSaving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                    {isCreateMode ? "Add Item" : saved && !isSaving ? "Saved" : "Save Changes"}
+                  </Button>
+                </div>
+              )}
             </TabsContent>
 
             <TabsContent value="manuals" className="flex-1 min-h-0 mt-4 overflow-hidden data-[state=active]:flex data-[state=active]:flex-col">
-              <ScrollArea className="flex-1 px-6">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 md:px-6">
                 <div className="space-y-4 pb-4">
                   <input
                     ref={fileInputRef}
@@ -830,7 +846,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                     <div className="flex gap-2">
                       <Button
                         variant="outline"
-                        className="flex-1 gap-2"
+                        className="flex-1 gap-2 max-md:gap-1 max-md:px-1 max-md:text-xs"
                         onClick={() => fileInputRef.current?.click()}
                          disabled={featureSettingsLoading || !manualItemActionsEnabled || isUploading}
                          title={manualItemActionsEnabled ? "Upload and link a manual to this item" : "Manual uploads and matching must be enabled in Settings"}
@@ -845,7 +861,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                       </Button>
                       <Button
                         variant="outline"
-                        className="flex-1 gap-2"
+                        className="flex-1 gap-2 max-md:gap-1 max-md:px-1 max-md:text-xs"
                         onClick={() => setShowAddLink(!showAddLink)}
                         disabled={featureSettingsLoading || !manualItemActionsEnabled}
                         title={manualItemActionsEnabled ? "Add and link an outside-app manual" : "Manual uploads and matching must be enabled in Settings"}
@@ -873,7 +889,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                       />
                       <div className="flex gap-2">
                         <Button
-                          className="flex-1 gap-2"
+                          className="flex-1 gap-2 max-md:gap-1 max-md:px-1 max-md:text-xs"
                           onClick={handleAddLink}
                          disabled={featureSettingsLoading || !manualItemActionsEnabled || isAddingLink || !linkName.trim() || !linkUrl.trim()}
                          title={manualItemActionsEnabled ? "Save and link an outside-app manual" : "Manual uploads and matching must be enabled in Settings"}
@@ -1001,11 +1017,11 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                     )}
                   </div>
                 </div>
-              </ScrollArea>
+              </div>
             </TabsContent>
 
             <TabsContent value="activity" className="flex-1 min-h-0 mt-4 overflow-hidden data-[state=active]:flex data-[state=active]:flex-col">
-              <ScrollArea className="flex-1 px-6">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 md:px-6">
                 <div className="space-y-4 pb-4">
                   {activityLog?.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-8 text-center">
@@ -1038,12 +1054,12 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                     ))
                   )}
                 </div>
-              </ScrollArea>
+              </div>
             </TabsContent>
 
           </Tabs>
         )}
-      </SheetContent>
-    </Sheet>
+      </PanelContent>
+    </Panel>
   );
 }

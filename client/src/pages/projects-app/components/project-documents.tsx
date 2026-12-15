@@ -156,13 +156,13 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
       {/* D-51: a row in the job's grouped summary; the documents open in their dialog as before. */}
       <button
         type="button"
-        className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/40 active:bg-muted/60"
+        className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left md:min-h-11 md:gap-3 md:px-4 hover:bg-muted/40 active:bg-muted/60"
         onClick={() => setDocumentsOpen(true)}
         data-testid="button-project-documents"
       >
         <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 flex-1 text-[15px] font-medium leading-[22px]">Documents</span>
-        <span className="text-[15px] tabular-nums text-muted-foreground">{documents.length}</span>
+        <span className="min-w-0 flex-1 text-[13px] font-medium md:text-[15px] md:leading-[22px]">Documents</span>
+        <span className="text-[13px] md:text-[15px] tabular-nums text-muted-foreground">{documents.length}</span>
         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       </button>
 

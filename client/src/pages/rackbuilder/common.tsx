@@ -9,10 +9,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { get, post } from '@/lib/api';
+import { get, patch, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { RACK_DEPTHS, RACK_SIZES } from '@shared/rackbuilder-rules';
-import { API, rackSize, shortDate, type Job, type LockInfo, type RackSummary, type RackView } from './api';
+import { MAX_HEIGHT_U, RACK_REFERENCE, type RackDoc } from '@shared/rackbuilder-rules';
+import { API, deviceName, rackSize, shortDate, type Device, type Job, type LockInfo, type RackSummary, type RackView } from './api';
 
 export function RackNav() {
   const [location] = useLocation();
@@ -108,19 +108,106 @@ export function JobPicker({ open, onOpenChange, title, description, onPick, busy
   );
 }
 
-/** "New rack": a size chip and a depth; the name is optional. */
+type RackSize = Pick<RackDoc['rack'], 'heightU' | 'type' | 'depthIn'>;
+
+function UnitOptions({ original }: { original?: number }) {
+  return <>
+    {Array.from({ length: MAX_HEIGHT_U }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}U</option>)}
+    {original != null && original > MAX_HEIGHT_U && <option value={original}>{original}U (saved)</option>}
+  </>;
+}
+
+export function RackSizeFields({ value, original, onChange }: {
+  value: RackSize; original?: RackSize; onChange: (next: RackSize) => void;
+}) {
+  const reference = value.type !== 'swing' && RACK_REFERENCE[value.type];
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-3 gap-2">
+        <fieldset className="col-span-2 min-w-0">
+          <legend className="mb-1.5 text-sm font-medium">Mount</legend>
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-surface-sunk p-1">
+            {(['floor', 'wall'] as const).map((type) => (
+              <label key={type} className="relative cursor-pointer">
+                <input type="radio" name="rack-mount-type" className="peer absolute inset-0 size-full cursor-pointer opacity-0" checked={value.type === type}
+                  data-testid={`rack-type-${type}`} onChange={() => onChange({ ...value, type,
+                    depthIn: original?.type === type ? original.depthIn : RACK_REFERENCE[type].depthIn })} />
+                <span className="flex h-9 items-center justify-center rounded-md text-sm font-medium peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
+                  {type === 'floor' ? 'Floor' : 'Wall'}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <label className="text-sm font-medium">Height
+          <select aria-label="Rack units" className="mt-1.5 h-11 w-full rounded-lg border bg-background px-2 text-base" data-testid="select-rack-units"
+            value={value.heightU} onChange={(e) => onChange({ ...value, heightU: Number(e.target.value) })}>
+            <UnitOptions original={original?.heightU} />
+          </select>
+        </label>
+      </div>
+      <p className="text-xs text-ink-muted" data-testid="rack-depth">
+        {reference && value.depthIn === reference.depthIn
+          ? `Fit reference · ${reference.series} · ${value.depthIn}″ rail to rail`
+          : `Saved ${value.type === 'swing' ? 'swing-out ' : ''}depth · ${value.depthIn}″`}
+      </p>
+    </div>
+  );
+}
+
+export type HeightDevice = Pick<Device, 'id' | 'manufacturer' | 'model'>;
+
+export function DeviceHeightDialog({ device, onClose, onPlace }: {
+  device: HeightDevice; onClose: () => void; onPlace?: (id: string) => void;
+}) {
+  const qc = useQueryClient();
+  const [height, setHeight] = useState('');
+  const save = useMutation({
+    mutationFn: () => patch<Device>(`${API}/devices/${device.id}`, { ru: Number(height) }),
+    onSuccess: (saved) => {
+      // Preserve favorites. A job may match a device beyond the library's first page.
+      qc.setQueryData<Device[]>(['rb-devices'], (old) => !old ? old : old.some((d) => d.id === saved.id)
+        ? old.map((d) => d.id === saved.id ? { ...d, ru: saved.ru } : d) : [...old, saved]);
+      void qc.invalidateQueries({ queryKey: ['rb-job'] });
+      void qc.invalidateQueries({ queryKey: ['rb-rack'], refetchType: 'none' });
+      onClose();
+      onPlace?.(saved.id);
+    },
+  });
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !save.isPending) onClose(); }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Set rack height</DialogTitle>
+          <DialogDescription>Use the manufacturer’s height for {deviceName(device)}. Saving updates this model in Devices for all unlocked racks.</DialogDescription>
+        </DialogHeader>
+        <label className="text-sm font-medium">Device height
+          <select className="mt-1.5 h-11 w-full rounded-lg border bg-background px-2 text-base" value={height}
+            disabled={save.isPending} onChange={(e) => setHeight(e.target.value)} data-testid="select-device-height">
+            <option value="" disabled>Choose height…</option>
+            <UnitOptions />
+          </select>
+        </label>
+        {save.isError && <p role="alert" className="text-sm text-destructive">{save.error.message}</p>}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={save.isPending}>Cancel</Button>
+          <Button onClick={() => save.mutate()} disabled={!height || save.isPending} data-testid="button-save-height">
+            {save.isPending ? 'Saving…' : onPlace ? 'Save and place' : 'Save height'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function NewRackDialog({ job, open, onOpenChange }: { job: Job; open: boolean; onOpenChange: (o: boolean) => void }) {
   const [, navigate] = useLocation();
   const qc = useQueryClient();
   const { toast } = useToast();
-  const [size, setSize] = useState<string>('24-floor');
-  const [depth, setDepth] = useState<number>(24);
+  const [size, setSize] = useState<RackSize>({ heightU: 24, type: 'floor', depthIn: RACK_REFERENCE.floor.depthIn });
   const [name, setName] = useState('');
   const create = useMutation({
-    mutationFn: () => {
-      const s = RACK_SIZES.find((x) => x.key === size)!;
-      return post<RackView>(`${API}/jobs/${job.id}/racks`, { heightU: s.heightU, type: s.type, depthIn: depth, ...(name.trim() ? { name: name.trim() } : {}) });
-    },
+    mutationFn: () => post<RackView>(`${API}/jobs/${job.id}/racks`, { ...size, ...(name.trim() ? { name: name.trim() } : {}) }),
     onSuccess: (rack) => {
       void qc.invalidateQueries({ queryKey: ['rb-home'] });
       void qc.invalidateQueries({ queryKey: ['rb-job', job.id] });
@@ -137,29 +224,7 @@ export function NewRackDialog({ job, open, onOpenChange }: { job: Job; open: boo
           <DialogDescription>For {job.name}{job.customerName ? ` · ${job.customerName}` : ''}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          <div>
-            <Label className="mb-2 block">Size</Label>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Rack size">
-              {RACK_SIZES.map((s) => (
-                <button key={s.key} type="button" role="radio" aria-checked={size === s.key} data-testid={`chip-size-${s.key}`}
-                  onClick={() => { setSize(s.key); setDepth(s.depthIn); }}
-                  className={cn('min-h-8 rounded-lg px-3 text-[13px] font-medium', size === s.key ? 'bg-primary text-primary-foreground' : 'bg-surface-sunk text-ink hover:bg-muted')}>
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <Label className="mb-2 block">Depth (inches)</Label>
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Rack depth">
-              {RACK_DEPTHS.map((d) => (
-                <button key={d} type="button" role="radio" aria-checked={depth === d} onClick={() => setDepth(d)} data-testid={`chip-depth-${d}`}
-                  className={cn('min-h-8 min-w-10 rounded-lg px-2 text-[13px]', depth === d ? 'bg-brand-soft font-semibold text-brand' : 'bg-surface-sunk text-ink-muted hover:bg-muted')}>
-                  {d}"
-                </button>
-              ))}
-            </div>
-          </div>
+          <RackSizeFields value={size} onChange={setSize} />
           <div>
             <Label htmlFor="rb-new-name" className="mb-2 block">Name <span className="font-normal text-muted-foreground">(optional)</span></Label>
             <Input id="rb-new-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Main rack, Theater rack" maxLength={200} data-testid="input-rack-name" />

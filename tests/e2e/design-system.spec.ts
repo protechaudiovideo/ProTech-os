@@ -160,15 +160,14 @@ test('Apps lists every module the person can open, grouped like the sidebar', as
   }
 });
 
-test('inside an app the bar holds its sections: six places at most, the rest behind More; OS pages keep the OS tabs', async ({ page, isMobile }) => {
+test('app bars keep at most four tabs and open secondary sections under More', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await login(page, 'admin@e2e.test');
   const bar = page.getByTestId('bottom-tab-bar');
-  // Purchasing has six sections for an admin: as many as fit whole, the rest behind More (six places with More at
-  // most). Opening one from More leaves the same sections in place and selects More.
+  // Purchasing has six sections for an admin. Its first three stay in place when a secondary page opens.
   await page.goto('/purchasing');
   await expect(bar.getByTestId('tab-purchasing-to-order')).toHaveAttribute('aria-current', 'page');
-  expect(await bar.getByRole('tab').count()).toBeLessThanOrEqual(6);
+  await expect(bar.getByRole('tab')).toHaveCount(4);
   await expect(page.locator('[data-module-tabs]')).toHaveCount(0);
   // No grid button in front (D-51). The pill fills the column, with a 4px edge around the row.
   await expect(bar.getByTestId('tabbar-home')).toHaveCount(0);
@@ -182,29 +181,23 @@ test('inside an app the bar holds its sections: six places at most, the rest beh
   expect((await bar.locator('[data-tab-bar-pill]').boundingBox())!.width).toBeCloseTo(column, 1);
   // Fixed destinations stay put on secondary pages too.
   const visibleLabels = bar.locator('[data-app-bar] [data-bar-label]');
-  for (const [path, order, secondary] of [
-    ['/customers', ['Clients', 'Pipeline', 'Follow-ups', 'More'], 'tab-crm-products'],
-    ['/jobs', ['Projects', 'Reports', 'Manuals', 'More'], 'nav-settings'],
-  ] as const) {
-    await page.goto(path);
-    await expect(visibleLabels).toHaveText([...order]);
-    await bar.getByTestId('tab-more').click();
-    await page.getByTestId(secondary).click();
-    await expect(bar.getByTestId('tab-more').locator('..')).toHaveAttribute('aria-selected', 'true');
-    await expect(visibleLabels).toHaveText([...order]);
-    expect(await cutBarLabels(page)).toEqual([]);
-  }
+  await page.goto('/customers');
+  const clientOrder = ['Clients', 'Pipeline', 'Follow-ups', 'More'];
+  await expect(visibleLabels).toHaveText(clientOrder);
+  await bar.getByTestId('tab-more').click();
+  await page.getByTestId('tab-crm-products').click();
+  await expect(bar.getByTestId('tab-more').locator('..')).toHaveAttribute('aria-selected', 'true');
+  await expect(visibleLabels).toHaveText(clientOrder);
+  expect(await cutBarLabels(page)).toEqual([]);
   await page.goto('/purchasing');
-  await expect(bar.getByTestId('tab-purchasing-to-order')).toHaveAttribute('aria-current', 'page');
-  const paymentVisible = await bar.getByTestId('tab-purchasing-payment-run').isVisible();
-  const purchasingOrder = await visibleLabels.allTextContents();
-  if (!paymentVisible) await bar.getByTestId('tab-more').click();
+  const purchasingOrder = ['To order', 'Orders', 'Returns', 'More'];
+  await expect(visibleLabels).toHaveText(purchasingOrder);
+  await bar.getByTestId('tab-more').click();
   await page.getByTestId('tab-purchasing-payment-run').click();
   await expect(page).toHaveURL(/\/purchasing\/payment-run/);
   await expect(visibleLabels).toHaveText(purchasingOrder);
-  if (paymentVisible) await expect(bar.getByTestId('tab-purchasing-payment-run')).toHaveAttribute('aria-current', 'page');
-  else await expect(bar.getByTestId('tab-more').locator('..')).toHaveAttribute('aria-selected', 'true');
-  expect(await bar.getByRole('tab').count()).toBeLessThanOrEqual(6);
+  await expect(bar.getByTestId('tab-more').locator('..')).toHaveAttribute('aria-selected', 'true');
+  await expect(bar.getByRole('tab')).toHaveCount(4);
   // Moving between sections keeps the app's bar.
   await bar.getByTestId('tab-purchasing-orders').click();
   await expect(page).toHaveURL(/\/purchasing\/orders/);
@@ -331,7 +324,7 @@ test('Inventory scrolls under one search toolbar with its sections at the top', 
   await expect(page.getByTestId('tabbar-today')).toBeVisible();
 });
 
-test('Today and Projects give four tabs the same width, including on narrow phones', async ({ page, isMobile }) => {
+test('Today and Time Clock give four tabs the same width, including on narrow phones', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await login(page, 'admin@e2e.test');
   const bar = page.getByTestId('bottom-tab-bar');
@@ -339,17 +332,17 @@ test('Today and Projects give four tabs the same width, including on narrow phon
   for (const width of [320, 393, 412]) {
     await page.setViewportSize({ width, height: 924 });
     await page.goto('/');
-    for (const target of ['tabbar-today', 'nav-projects']) {
+    for (const target of ['tabbar-today', 'nav-clock-in']) {
       await expect(bar.getByTestId(target)).toBeVisible();
       await expect(pill).toHaveCSS('width', (width - 32) + 'px');
       await expect(pill).toHaveCSS('height', '56px');
       expect(await cutBarLabels(page)).toEqual([]);
-      if (target === 'tabbar-today') await bar.getByTestId('tabbar-jobs').click();
+      if (target === 'tabbar-today') await bar.getByTestId('tabbar-clock').click();
     }
   }
 });
 
-test('two to five phone tabs share the same gutters and fill the pill evenly', async ({ page, isMobile }) => {
+test('two to four phone tabs share the same gutters and fill the pill evenly', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await page.setViewportSize({ width: 480, height: 924 });
   await login(page, 'admin@e2e.test');
@@ -357,8 +350,8 @@ test('two to five phone tabs share the same gutters and fill the pill evenly', a
   for (const [path, label, count] of [
     ['/photos', 'Photos', 2],
     ['/service', 'Service sections', 3],
-    ['/jobs', 'Projects sections', 4],
-    ['/sign', 'Sign sections', 5],
+    ['/timeclock', 'Timeclock sections', 4],
+    ['/sign', 'Sign sections', 4],
   ] as const) {
     await page.goto(path);
     const tabs = bar.getByRole('tablist', { name: label }).getByRole('tab');
@@ -379,53 +372,86 @@ test('two to five phone tabs share the same gutters and fill the pill evenly', a
   }
 });
 
-test('Projects, Reports and Manuals keep the phone bar anchored through each tap', async ({ page, isMobile }) => {
+test('Projects keeps sections above the page without the phone bar, including Settings and Audit log', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
-  await page.setViewportSize({ width: 412, height: 924 });
   await login(page, 'admin@e2e.test');
-  await page.goto('/jobs');
-  const bar = page.getByTestId('bottom-tab-bar');
-  await expect(bar.locator('[data-app-bar] [data-bar-label]')).toHaveText(['Projects', 'Reports', 'Manuals', 'More']);
-  // Ensure even a sparsely seeded dashboard scrolls. This extra height unmounts with the dashboard.
-  await page.getByTestId('text-page-title').evaluate((el) => { el.style.minHeight = '200vh'; });
-  const scroller = page.locator('html');
-  await scroller.evaluate((el) => el.scrollTo(0, 650));
-  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(650);
-  const sampler = await page.evaluateHandle(() => {
-    const frames = new Map<string, number[]>();
-    let frame = 0;
-    const sample = () => {
-      const pill = document.querySelector('[data-shell-bar] [data-tab-bar-pill]')?.getBoundingClientRect();
-      const tab = document.querySelector('[data-bar-row] [role=tab]')?.getBoundingClientRect();
-      const viewport = window.visualViewport!;
-      const bottom = viewport.height + viewport.offsetTop;
-      const box = [bottom - (pill?.bottom ?? 0), pill?.height ?? 0, bottom - (tab?.bottom ?? 0), tab?.height ?? 0];
-      frames.set(box.join(), box);
-      frame = requestAnimationFrame(sample);
-    };
-    sample();
-    return () => { cancelAnimationFrame(frame); return [...frames.values()]; };
-  });
-  for (const target of ['nav-reports', 'nav-product-manuals', 'nav-reports', 'nav-projects']) {
-    await bar.getByTestId(target).click();
-    await expect(bar.getByTestId(target)).toHaveAttribute('aria-current', 'page');
-    if (target === 'nav-reports') {
-      await expect(page.getByTestId('select-project')).toBeVisible();
-      expect(await page.locator('[data-slot="sidebar-inset"]').evaluate((el) =>
-        el.getBoundingClientRect().bottom >= window.innerHeight && getComputedStyle(el).overflowY === 'visible'
-      )).toBe(true);
-    }
-    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
-    await page.waitForTimeout(300); // include the selection animation
+  await page.getByTestId('tabbar-jobs').click();
+  const sections = page.getByRole('navigation', { name: 'Projects sections' });
+  const check = async () => {
+    await expect(sections.locator(':scope > a, :scope > button')).toHaveText(['Projects', 'Reports', 'Manuals', 'Settings']);
+    await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
+    expect(await sections.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  };
+  for (const width of [320, 393, 412]) {
+    await page.setViewportSize({ width, height: 924 });
+    await check();
   }
-  expect(await sampler.evaluate((stop) => stop())).toEqual([[8, 56, 12, 48]]);
+  // A short dashboard should exercise the same scroll reset as a long list of jobs.
+  await page.getByTestId('text-page-title').evaluate(el => { el.style.minHeight = '200vh'; });
+  await page.evaluate(() => window.scrollTo(0, 650));
+  expect(await page.evaluate(() => scrollY)).toBe(650);
+  for (const target of ['nav-reports', 'nav-product-manuals', 'nav-projects']) {
+    await sections.getByTestId(target).click();
+    await expect(sections.getByTestId(target)).toHaveAttribute('aria-current', 'page');
+    if (target === 'nav-reports') await expect(page.getByTestId('select-project')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await check();
+  }
+  for (const [target, path] of [['nav-settings', '/jobs/settings'], ['nav-audit-log', '/jobs/admin/audit']]) {
+    await sections.getByTestId('tab-more').click();
+    await page.getByTestId(target).click();
+    await expect(page).toHaveURL(new RegExp(path + '$'));
+    await check();
+  }
+  await page.getByTestId('button-sidebar-toggle').click();
+  await page.getByTestId('apps-panel').getByTestId('nav-home').click();
+  await expect(page.getByTestId('tabbar-today')).toHaveAttribute('aria-current', 'page');
+});
+
+test('only the Layout editor trades the phone bar for drawing tools', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone navigation');
+  await login(page, 'admin@e2e.test');
+  await page.route('**/api/layout/plans/nav-test', route => route.fulfill({ json: {
+    id: 'nav-test', name: 'Plan', version: 1, files: [], job: null,
+    doc: { schema: 1, address: '', designer: '', iconScale: 1, floors: [], rooms: [], devices: [], cables: [] },
+  } }));
+  await page.goto('/layout/plans/nav-test');
+  await expect(page.getByTestId('phone-toolbar')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
+  await page.getByTestId('link-editor-back').click();
+  await expect(page.getByTestId('bottom-tab-bar').getByTestId('tab-layout-plans')).toHaveAttribute('aria-current', 'page');
+});
+
+test('Time Clock keeps Clock in, Timesheets, Reports and More in place through resize and navigation', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone navigation');
+  await login(page, 'admin@e2e.test');
+  await page.goto('/timeclock');
+  const bar = page.getByTestId('bottom-tab-bar');
+  const check = async () => {
+    await expect(bar.locator('[data-app-bar] [data-bar-label]')).toHaveText(['Clock in', 'Timesheets', 'Reports', 'More']);
+    expect(await cutBarLabels(page)).toEqual([]);
+  };
+  await check();
+  for (const [width, height, target] of [[320, 568, 'nav-timesheets'], [640, 360, 'nav-reports'], [412, 924, 'nav-clock-in']] as const) {
+    await page.setViewportSize({ width, height });
+    await check();
+    await bar.getByTestId(target).tap();
+    await expect(bar.getByTestId(target)).toHaveAttribute('aria-current', 'page');
+    await check();
+  }
+  await bar.getByTestId('button-user-menu').tap();
+  await page.getByTestId('menu-item-settings').tap();
+  await expect(page).toHaveURL(/\/timeclock\/settings$/);
+  await expect(bar.getByTestId('button-user-menu').locator('..')).toHaveAttribute('aria-selected', 'true');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await check();
 });
 
 test('the bar sits in exactly the same place on every page, OS and app (Ben, Dec 14)', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await page.setViewportSize({ width: 393, height: 852 });
   await login(page, 'admin@e2e.test');
-  const pages = ['/', '/inbox', '/more', '/projects', '/jobs', '/jobs/reports', '/jobs/manuals', '/jobs/settings', '/timeclock', '/proposals/overview', '/customers', '/purchasing', '/service', '/photos', '/sign', '/admin/users', '/layout', '/onboarding'];
+  const pages = ['/', '/inbox', '/more', '/projects', '/timeclock', '/proposals/overview', '/customers', '/purchasing', '/service', '/photos', '/sign', '/admin/users', '/layout', '/onboarding'];
   const boxes: Record<string, { top: number; height: number; bottom: number; pillTop: number; pillBottom: number }> = {};
   for (const path of pages) {
     await page.goto(path);
@@ -499,17 +525,17 @@ test('the bar changes only between apps: an app\'s sections keep its width and p
   await bar.getByTestId('tabbar-clock').click();
   await expect(bar.getByTestId('nav-clock-in')).toHaveAttribute('aria-current', 'page');
   await page.waitForTimeout(800);
-  await go('/jobs');
+  await go('/customers');
   const toApp = await sampleBar(page);
   expect(toApp.fades, 'app to app morphs').toBe(1);
   expect(toApp.os, 'straight from one app to the other').toBe(false);
-  await expect(bar.getByTestId('nav-projects')).toHaveAttribute('aria-current', 'page');
+  await expect(bar.getByTestId('tab-crm-customers')).toHaveAttribute('aria-current', 'page');
   await expect.poll(async () => (await evenness()).sides).toEqual([4, 4, 4, 4]);
   expect((await evenness()).spread).toBeLessThan(0.5);
   // Within one app (sections whose code loads on demand, pages that remount): only the highlight moves.
   const within: Array<[string, string, string]> = [
-    ['/jobs', 'nav-reports', '/jobs/reports'],
-    ['/jobs', 'nav-product-manuals', '/jobs/manuals'],
+    ['/customers', 'tab-crm-follow-ups', '/follow-ups'],
+    ['/purchasing', 'tab-purchasing-inbox', '/purchasing/inbox'],
     ['/timeclock', 'nav-timesheets', '/timeclock/timesheet'],
     ['/projects', 'tab-crm-pipeline', '/pipeline'],
   ];
@@ -560,17 +586,17 @@ async function barOnTop(page: Page) {
   });
 }
 
-/** Labels in the bar that are cut short: the whole text, measured by a copy of it, is wider than the label's box. */
+/** App labels may wrap onto a second line. Check both dimensions to catch clipped or clamped text. */
 async function cutBarLabels(page: Page) {
   return page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-testid="bottom-tab-bar"] [data-bar-label]')].flatMap((el) => {
-    const probe = document.createElement('span');
-    probe.textContent = el.textContent;
-    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;max-width:none;width:auto';
-    el.appendChild(probe);
-    const whole = probe.getBoundingClientRect().width;
+    const box = el.getBoundingClientRect();
+    const probe = el.cloneNode(true) as HTMLElement;
+    probe.style.cssText = `position:absolute;visibility:hidden;display:block;max-width:none;width:${box.width}px;height:auto;overflow:visible;-webkit-line-clamp:unset`;
+    el.after(probe);
+    // Compare the unclamped line boxes. Tall font metrics can extend beyond a line without adding a line.
+    const cut = probe.scrollWidth > el.clientWidth + 1 || probe.clientHeight > el.clientHeight + 1;
     probe.remove();
-    const box = el.getBoundingClientRect().width;
-    return whole > box + 0.5 || el.scrollWidth > el.clientWidth + 1 ? [`${el.textContent} (${whole.toFixed(1)} > ${box.toFixed(1)})`] : [];
+    return cut ? [el.textContent] : [];
   }));
 }
 
@@ -700,14 +726,17 @@ test('bar labels are never cut short, even in a wider font that arrives after th
   });
   await login(page, 'admin@e2e.test');
   const bar = page.getByTestId('bottom-tab-bar');
-  for (const path of ['/jobs', '/purchasing', '/customers', '/proposals/overview']) {
+  for (const path of ['/timeclock', '/purchasing', '/customers', '/proposals/overview']) {
     await page.goto(path);
-    await expect(bar.locator('[data-app-bar]')).toBeVisible();
+    const labels = bar.locator('[data-app-bar] [data-bar-label]');
+    await expect(labels).toHaveCount(4);
+    const order = await labels.allTextContents();
+    if (path === '/timeclock') expect(order).toEqual(['Clock in', 'Timesheets', 'Reports', 'More']);
     await page.evaluate(() => document.fonts.ready);
     await expect.poll(() => page.evaluate(() => document.fonts.check('11px "E2E Wide"'))).toBe(true);
     await page.waitForTimeout(300);
     expect(await cutBarLabels(page), path).toEqual([]);
-    // The overflow always reads More (Projects called its menu "Settings").
+    await expect(labels).toHaveText(order);
     const more = bar.locator('[data-app-bar] [aria-haspopup="menu"]');
     if (await more.count()) await expect(more.locator('[data-bar-label]')).toHaveText('More');
   }
@@ -824,7 +853,7 @@ test.describe('screenshots for Ben', () => {
     }
   });
 
-  test('D-51 phone navigation: Projects bar at full width and the side panel from the left (nav3-*)', async ({ browser }, info) => {
+  test('D-51 phone navigation: Projects inline tabs and the side panel from the left (nav3-*)', async ({ browser }, info) => {
     test.skip(info.project.name !== 'desktop', 'one run makes the phone size');
     test.setTimeout(240_000);
     for (const theme of ['light', 'dark'] as const) {
@@ -833,8 +862,7 @@ test.describe('screenshots for Ben', () => {
       const page = await ctx.newPage();
       await login(page, 'admin@e2e.test');
       const shot = (what: string) => page.screenshot({ path: `docs/design-system/screens/nav3-${what}-${theme}.png` });
-      // Projects: a job with items, its bar across the full width (no grid button; Projects has three sections, so its
-      // labels get the room) and the search + pencil accessory.
+      // Projects: a job with inline sections and the search and edit controls at the bottom.
       const made = await page.evaluate(async () => {
         const post = (url: string, body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
         const p = await post('/api/projects/projects', { name: `Garcia residence ${Date.now().toString(36)}`, clientName: 'Maria Garcia' }) as { id: string };
@@ -848,7 +876,7 @@ test.describe('screenshots for Ben', () => {
       await page.waitForLoadState('networkidle').catch(() => {});
       await page.waitForTimeout(600);
       await shot('projects');
-      // Purchasing: six sections for an admin; Vendor inbox joins the bar now that the grid button is gone.
+      // Purchasing: the first three destinations and More.
       await page.goto('/purchasing');
       await expect(page.getByTestId('bottom-tab-bar').getByTestId('tab-purchasing-to-order')).toHaveAttribute('aria-current', 'page');
       await page.waitForLoadState('networkidle').catch(() => {});

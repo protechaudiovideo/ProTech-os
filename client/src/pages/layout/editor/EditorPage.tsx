@@ -1,6 +1,5 @@
-// /layout/plans/:id: loads the plan into the editor, fills the space under the shell header (and above the phone's
-// tab bar), autosaves, and resolves a save conflict (load their version, or keep mine on top of theirs).
-import { useEffect, useRef, useState } from 'react';
+// /layout/plans/:id: loads the plan, autosaves, and resolves a save conflict.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import { get } from '@/lib/api';
@@ -10,15 +9,19 @@ import { ed, getState, useEditor } from './store';
 import { useAutosave } from './autosave';
 import Editor from './Editor';
 
-/** The shell's page padding is for scrolling pages; the editor fills the page edge to edge while it is open. */
+/** Let the shell's flex column allocate the space below its actual header (including the notch). */
 function useFullBleed() {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const main = document.querySelector<HTMLElement>('[data-shell-main]');
-    if (!main) return;
+    const column = main?.parentElement;
+    if (!main || !column) return;
     const before = main.getAttribute('style');
-    main.style.padding = '0';
+    const previousHeight = column.style.height;
+    column.style.height = '100dvh';
+    main.style.padding = '0 env(safe-area-inset-right) var(--shell-bottom-inset, 0px) env(safe-area-inset-left)';
     main.style.overflow = 'hidden';
     return () => {
+      column.style.height = previousHeight;
       if (before === null) main.removeAttribute('style');
       else main.setAttribute('style', before);
     };
@@ -68,7 +71,6 @@ export default function EditorPage({ planId }: { planId: string }) {
     if (c) ed.rebase(c.version);
   }
 
-  const height = 'h-[calc(100dvh-3.5rem-var(--shell-bottom-bar,0px))]';
   if (error) {
     return (
       <div className="p-6">
@@ -77,11 +79,9 @@ export default function EditorPage({ planId }: { planId: string }) {
       </div>
     );
   }
-  if (!view || !loaded) return <div className={`${height} flex items-center justify-center text-small text-ink-muted`}>Loading the plan…</div>;
+  if (!view || !loaded) return <div className="flex h-full items-center justify-center text-small text-ink-muted">Loading the plan…</div>;
   const backHref = view.job ? `/jobs/${view.job.id}` : '/';
   return (
-    <div className={height}>
-      <Editor backHref={backHref} jobName={view.job ? [view.job.name, view.job.customerName].filter(Boolean).join(' · ') : null} onReload={() => void reload()} onKeepMine={keepMine} />
-    </div>
+    <Editor backHref={backHref} jobName={view.job ? [view.job.name, view.job.customerName].filter(Boolean).join(' · ') : null} onReload={() => void reload()} onKeepMine={keepMine} />
   );
 }

@@ -9,6 +9,7 @@ import { smsEvents, smsOptOuts, smsRules, type SmsSettings } from '@shared/schem
 import type { Db } from '../db';
 import { ensureSeeded, getSettings, listTemplates, log, pickTemplate, renderFor, updateEvent } from './core';
 import { claimAndSend, insertOnce } from './outbound';
+import { excludedAppointment } from './exclusions';
 
 export interface SchedulerResult {
   processed: number;
@@ -50,6 +51,11 @@ export async function runScheduler(db: Db): Promise<SchedulerResult> {
 
     if (['skipped', 'opted_out', 'sent', 'confirmed'].includes(event.status)) {
       log(`  [${who}] Skipped — status is ${event.status}`, 'scheduler');
+      continue;
+    }
+    // Also cover appointments saved before these rules, even when calendar sync is off.
+    if (excludedAppointment(event)) {
+      await updateEvent(db, event.id, { status: 'skipped' });
       continue;
     }
     if (!event.phoneNormalized) {

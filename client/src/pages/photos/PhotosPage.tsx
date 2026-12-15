@@ -2,7 +2,7 @@
 //  - Projects (/photos): every project with photos, like CompanyCam (PHO-100), and one project at /photos/<key>
 //    (`job-<id>`, `customer-<id>` for a customer's photos on no job, `none` for unassigned).
 //  - All photos (/photos/all, PHO-053): every job's photos in one timeline, filtered by job, customer, tag, person
-//    and date, with a caption search; select several to download as a zip or move.
+//    and date, with a caption search; select several to save or move.
 // "Take photos" picks the job first (recent on top). Old links (/photos?jobId=…) open All photos with that filter.
 import { useEffect, useState } from 'react';
 import { useLocation, useSearch } from 'wouter';
@@ -35,7 +35,7 @@ export function PhotosPage() {
         <ProjectPhotosPage key={projectKey} projectKey={projectKey} />
       ) : (
         <>
-          {all && <PhotosHeader description="Every photo, newest first." />}
+          {all && <PhotosHeader description="Browse photos by date taken." />}
           {all ? <AllPhotos /> : <ProjectsHome header={(description) => <PhotosHeader description={description} />} />}
         </>
       )}
@@ -49,8 +49,8 @@ function PhotosHeader({ description }: { description: string }) {
   return <PageHeader title="Photos" description={description} actions={access.take ? <TakePhotosDialogButton small /> : undefined} className="mb-3" />;
 }
 
-type Filters = { q: string; jobId: string; customerId: string; tag: string; takenById: string; from: string; to: string; deleted: boolean };
-const EMPTY: Filters = { q: '', jobId: '', customerId: '', tag: '', takenById: '', from: '', to: '', deleted: false };
+type Filters = { order: string; q: string; jobId: string; customerId: string; tag: string; takenById: string; from: string; to: string; deleted: boolean };
+const EMPTY: Filters = { order: '', q: '', jobId: '', customerId: '', tag: '', takenById: '', from: '', to: '', deleted: false };
 
 const field = 'h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-base md:text-sm';
 
@@ -67,8 +67,8 @@ function AllPhotos() {
   useEffect(() => { const t = setTimeout(() => setF((x) => ({ ...x, q: q.trim() })), 300); return () => clearTimeout(t); }, [q]);
   const set = (k: keyof Filters) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
   const any = Object.entries(f).some(([k, v]) => (k === 'deleted' ? v : !!v));
-  const params = { q: f.q, jobId: f.jobId, customerId: f.customerId, tag: f.tag, takenById: f.takenById, from: f.from, to: f.to, deleted: f.deleted ? '1' : undefined };
-  const active = [f.jobId, f.customerId, f.tag, f.takenById, f.from, f.to].filter(Boolean).length;
+  const params = { order: f.order || 'newest', q: f.q, jobId: f.jobId, customerId: f.customerId, tag: f.tag, takenById: f.takenById, from: f.from, to: f.to, deleted: f.deleted ? '1' : undefined };
+  const active = [f.order, f.deleted, f.jobId, f.customerId, f.tag, f.takenById, f.from, f.to].filter(Boolean).length;
   return (
     <>
       {/* Search with a small Filters button beside it on phones; the rest of the filters are compact fields (two per
@@ -83,13 +83,17 @@ function AllPhotos() {
             <SlidersHorizontal /> Filters{active ? <span className="rounded-full bg-brand px-1.5 text-[11px] text-white">{active}</span> : null}
           </Button>
         </div>
-        <div className={cn('grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6', more ? 'grid' : 'hidden sm:grid')}>
+        <div className={cn('grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4', more ? 'grid' : 'hidden sm:grid')}>
+          <select value={f.order} onChange={set('order')} className={field} aria-label="Date taken" data-testid="select-photo-order">
+            <option value="">Newest first</option>
+            <option value="oldest">Oldest first</option>
+          </select>
           <select value={f.jobId} onChange={set('jobId')} className={field} aria-label="Job" data-testid="select-photo-job">
             <option value="">All jobs</option>
             {facets?.jobs.map((j) => <option key={j.id} value={j.id}>{j.name}{j.customerName ? ` · ${j.customerName}` : ''} ({j.count})</option>)}
           </select>
-          <select value={f.customerId} onChange={set('customerId')} className={field} aria-label="Customer" data-testid="select-photo-customer">
-            <option value="">All customers</option>
+          <select value={f.customerId} onChange={set('customerId')} className={field} aria-label="Client" data-testid="select-photo-customer">
+            <option value="">All clients</option>
             {facets?.customers.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.count})</option>)}
           </select>
           <select value={f.tag} onChange={set('tag')} className={field} aria-label="Tag" data-testid="select-photo-tag">

@@ -7,13 +7,13 @@
 //    admin) go in a menu at the end of the row (the bar's More) instead of being top-level tabs.
 //  - PageHeader (components/ds/page-header.tsx, re-exported here) is the page's only title: no brand bars, welcome
 //    heroes or eyebrows above it.
-import { type ComponentType, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type ComponentType, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useAppBarClaim, useAppBarContext } from '@/shell/app-bar';
-import { BarItemBody, BarStrip, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
+import { BarItemBody, BarStrip, barItemClass } from '@/shell/PhoneNav';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -133,10 +133,6 @@ export type TabLinkComponent = ComponentType<{
   role?: string; 'aria-selected'?: boolean; 'aria-label'?: string;
 }>;
 
-/** How many places the phone bar has for an app's sections at most, the More item included (D-50; six since the
- * grid button left the bar, D-51). */
-const BAR_SLOTS = 6;
-
 /**
  * Section tabs. `more` items go in a menu at the end of the row (label `moreLabel`, or ⋯ when omitted); the menu
  * shows as active while one of its pages is open. `bleed` stretches the row edge to edge under the shell header (the
@@ -144,7 +140,7 @@ const BAR_SLOTS = 6;
  *
  * On phones (D-50) the first ModuleTabs on an app's page becomes the floating bar at the bottom of the screen: its
  * tabs replace the OS tabs there (shell/app-bar.tsx, shell/PhoneNav.tsx), same labels, links and test ids. The bar
- * shows up to six places: when there are more, the first five tabs stay and the rest join the `more` pages behind
+ * defaults to four places: when there are more, the first three tabs stay and the rest join the `more` pages behind
  * the bar's More item. Only `end` stays at the top of the page. A second ModuleTabs on a page, and the tabs of an OS
  * page (Inbox), stay in the page as a row.
  */
@@ -213,7 +209,7 @@ export function ModuleTabs({
           return (
             <TabLink key={t.href} href={t.href} className={cn('module-tab', tabClass(active))} aria-current={active ? 'page' : undefined} data-testid={t.testId ?? `tab-${slug(t.label)}`}>
               {t.icon && <t.icon className="size-3.5" />}
-              {t.label}
+              {bar?.phone && t.phoneLabel ? t.phoneLabel : t.label}
             </TabLink>
           );
         })}
@@ -294,53 +290,10 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
 }) {
   const moreText = 'More';
   const withIcon = tabs.some((t) => t.icon);
-  // As many sections as fit with their whole label (six places at most); the rest go behind More. Labels are never
-  // cut short: the estimate from the measured labels is checked against the bar as drawn, and while a label is cut,
-  // one place fewer. The check runs again whenever the bar or its text may have changed size: after every render,
-  // when the bar or a label resizes, when fonts finish loading (iOS draws in SF, which can arrive after the first
-  // layout), and on resize or rotation, which also start over from six places.
+  // Never change destinations in response to font loading, keyboard resize or route changes.
   const barLabel = (t: ModuleTab) => t.phoneLabel ?? t.label;
-  const labels = tabs.map(barLabel);
-  const key = `${labels.join('|')}|${more.length > 0}`;
-  const [cap, setCap] = useState({ key, max: BAR_SLOTS });
-  const max = cap.key === key ? cap.max : BAR_SLOTS;
-  const places = fixed ? Math.min(fixed, tabs.length) : barPlaces(labels, moreText, more.length > 0, withIcon, max);
-  const row = useRef<HTMLDivElement>(null);
-  const check = useRef(() => {});
-  check.current = () => {
-    const els = [...(row.current?.querySelectorAll<HTMLElement>('[data-bar-label]') ?? [])];
-    const shownPlaces = places + (places < tabs.length || more.length > 0 ? 1 : 0);
-    // A label cut short, or the row wider than the space inside the pill.
-    const rowEl = row.current?.closest<HTMLElement>('[data-bar-row]');
-    const over = !!rowEl && rowEl.scrollWidth > rowEl.clientWidth + 1;
-    if (shownPlaces > 2 && (over || els.some(labelCut))) setCap({ key, max: shownPlaces - 1 });
-  };
-  useLayoutEffect(() => {
-    if (fixed) return;
-    check.current();
-    const el = row.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => check.current());
-    ro.observe(el);
-    for (const label of el.querySelectorAll('[data-bar-label]')) ro.observe(label);
-    return () => ro.disconnect();
-  });
-  useEffect(() => {
-    if (fixed) return;
-    let alive = true;
-    const reset = () => { if (alive) setCap({ key, max: BAR_SLOTS }); };
-    window.addEventListener('resize', reset);
-    window.addEventListener('orientationchange', reset);
-    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
-    fonts?.ready.then(reset).catch(() => {});
-    fonts?.addEventListener?.('loadingdone', reset);
-    return () => {
-      alive = false;
-      window.removeEventListener('resize', reset);
-      window.removeEventListener('orientationchange', reset);
-      fonts?.removeEventListener?.('loadingdone', reset);
-    };
-  }, [key, fixed]);
+  const capacity = more.length || tabs.length > 4 ? 3 : 4;
+  const places = Math.min(fixed || capacity, tabs.length);
   // Routing changes the selection only. Keep the same items under More even while one is active.
   const inPill = tabs.slice(0, places);
   const overflow = tabs.slice(places);
@@ -350,7 +303,7 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   const menuActive = !current && [...overflow, ...more].some((t) => isTabActive(t, location));
   const value = current ? current.href : menuActive ? '(more)' : null;
   return (
-    <div ref={row} className="flex h-12 w-full min-w-0 items-center" data-app-bar={label}>
+    <div className="flex h-12 w-full min-w-0 items-center" data-app-bar={label}>
         <BarStrip value={value} label={label}
           index={menuActive ? places : inPill.findIndex((t) => t === current)}
           count={count}>
