@@ -39,16 +39,14 @@ import { useToast } from "@/hooks/use-toast";
 import { useLongPress } from "@/pages/inventory-app/hooks/use-long-press";
 import { useTouchDrag } from "@/pages/inventory-app/hooks/use-touch-drag";
 import { cn } from "@/pages/inventory-app/lib/utils";
-import { Link } from "wouter";
+import { ReservationDetails } from "./reserved-item-row";
 import { toneClasses } from "@/components/ds";
 import type { Item, ConsumableStatus } from "@shared/schema/inventory";
 import type { ReservationFields } from "@shared/inventory/reserved-items";
 
-type ReservationOriginFields = {
-  reservedStatus: "reserved" | "under_review_origin_unknown" | null;
-  reservedOriginLocationId: string | null;
-  reservedOriginLocationName: string | null;
-  reservedLocationLabel: string | null;
+type StockCommitment = {
+  promisedQuantity?: number;
+  promisedTo?: Array<{ projectName: string; quantity: number }>;
 };
 
 // Quiet design-system tones (docs/design-system/component-Badge.md): green good, amber low, red empty, blue ordered.
@@ -64,7 +62,7 @@ const statusColors: Record<ConsumableStatus, string> = {
 const statusOrder: ConsumableStatus[] = ["ordered", "filled", "good", "mid", "low", "empty"];
 
 interface ItemRowProps {
-  item: Item & Partial<ReservationFields> & Partial<ReservationOriginFields>;
+  item: Item & Partial<ReservationFields> & StockCommitment;
   selectable?: boolean;
   selected?: boolean;
   onSelectChange?: (selected: boolean) => void;
@@ -107,7 +105,7 @@ export const ItemRow = memo(function ItemRow({
   const setSelectMode = useSetSelectMode();
   const { user } = useAuth();
   const { toast } = useToast();
-  const canEdit = user?.role !== "viewer";
+  const canEdit = !!user && user.role !== "viewer";
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editingQty, setEditingQty] = useState(false);
   const [tempQty, setTempQty] = useState(String(item.quantity || 0));
@@ -268,6 +266,8 @@ export const ItemRow = memo(function ItemRow({
   };
 
   const isUpdating = updateMutation.isPending;
+  const committed = !item.isReserved && (item.promisedQuantity ?? 0) > 0;
+  const promises = item.promisedTo ?? [];
 
   const handleRowClick = () => {
     if (selectable && onSelectChange) {
@@ -282,6 +282,7 @@ export const ItemRow = memo(function ItemRow({
         className={cn(
           "flex items-center gap-2 px-3 py-1 min-h-[40px] rounded-lg transition-colors border border-transparent overflow-hidden",
           "hover:bg-muted/50",
+          (item.isReserved || committed) && "flex-wrap gap-y-0",
           selectable && "cursor-pointer",
           selected && "bg-blue-500/10 border-blue-500/30",
           isDragTarget && "bg-primary/20 border-primary/50",
@@ -362,51 +363,13 @@ export const ItemRow = memo(function ItemRow({
           {item.groupName && item.variantLabel && (
             <p className="text-xs text-muted-foreground truncate">{item.name}</p>
           )}
-          {item.isReserved && (
-            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-              {item.reservedLink ? (
-                <Link
-                  href={item.reservedLink}
-                  className="inline-flex max-w-full items-center"
-                  data-interactive="true"
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  <Badge variant="outline" className={`max-w-full whitespace-normal border-0 ${toneClasses.warn}`}>
-                    <span className="break-words">Reserved for {item.reservedProjectName || "Project"}</span>
-                  </Badge>
-                </Link>
-              ) : (
-                <Badge variant="outline" className={`max-w-full whitespace-normal border-0 ${toneClasses.warn}`}>
-                  <span className="break-words">Reserved for {item.reservedProjectName || "Project"}</span>
-                </Badge>
-              )}
-              <span className="text-[11px] text-muted-foreground">Not available</span>
-              {item.reservedStatus === "under_review_origin_unknown" ? (
-                <>
-                  <span className="text-[11px] font-medium text-amber-800 dark:text-amber-200">Under review: origin unknown</span>
-                  <Badge variant="outline" className={`border-0 ${toneClasses.warn}`}>
-                    Location unconfirmed
-                  </Badge>
-                </>
-              ) : (item.reservedLocationLabel || item.reservedOriginLocationName) ? (
-                <Badge variant="outline" className="max-w-full whitespace-normal">
-                  <span className="break-words">{item.reservedLocationLabel || item.reservedOriginLocationName}</span>
-                </Badge>
-              ) : null}
-            </div>
-          )}
         </div>
 
         {/* Trailing controls container - always flush right */}
         <div className="ml-auto flex items-center gap-2 flex-shrink-0">
           {(item.category === "device" || item.category === "equipment" || (item.category === "consumable" && item.sundryTrackingMode === "quantity")) && (
             <div className="flex items-center gap-1">
-              <div
-                className={cn(
-                  "overflow-hidden transition-all duration-200 ease-out",
-                  !canEdit ? "w-0 opacity-0 -mr-1" : "w-7 max-md:w-10 opacity-100"
-                )}
-              >
+              {canEdit && <div className="w-7 max-md:w-10">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -418,7 +381,7 @@ export const ItemRow = memo(function ItemRow({
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </Button>
-              </div>
+              </div>}
 
               {editingQty ? (
                 <Input
@@ -449,12 +412,7 @@ export const ItemRow = memo(function ItemRow({
                 </button>
               )}
 
-              <div
-                className={cn(
-                  "overflow-hidden transition-all duration-200 ease-out",
-                  !canEdit ? "w-0 opacity-0 -ml-1" : "w-7 max-md:w-10 opacity-100"
-                )}
-              >
+              {canEdit && <div className="w-7 max-md:w-10">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -466,7 +424,7 @@ export const ItemRow = memo(function ItemRow({
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </Button>
-              </div>
+              </div>}
             </div>
           )}
 
@@ -547,13 +505,7 @@ export const ItemRow = memo(function ItemRow({
             </Badge>
           )}
 
-          {/* Menu button - CSS transition for better performance */}
-          <div
-            className={cn(
-              "overflow-hidden flex-shrink-0 transition-all duration-200 ease-out",
-              canEdit ? "w-7 max-md:w-10 opacity-100" : "w-0 opacity-0 -ml-2"
-            )}
-          >
+          {canEdit && <div className="w-7 shrink-0 max-md:w-10">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button 
@@ -599,8 +551,24 @@ export const ItemRow = memo(function ItemRow({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          </div>
+          </div>}
         </div>
+        {item.isReserved && (
+          <div className="min-w-0 basis-full pb-1">
+            <ReservationDetails
+              item={item}
+              inProjectFolder={hideProjectStatus || item.reservedProjectFolderId === item.folderId}
+            />
+          </div>
+        )}
+        {committed && (
+          <p className="min-w-0 basis-full pb-1 text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]" data-testid={`commitment-${item.id}`}>
+            {item.availableQuantity != null && `${item.availableQuantity} available · `}
+            {item.promisedQuantity} committed
+            {promises.length > 0 && ` to ${promises[0].projectName}`}
+            {promises.length > 1 && ` + ${promises.length - 1} more`}
+          </p>
+        )}
       </div>
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>

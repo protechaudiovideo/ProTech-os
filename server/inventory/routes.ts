@@ -320,7 +320,7 @@ export async function registerRoutes(
         ? await resolveFolder(folderIdOrSlug, req.params.locationId)
         : undefined;
 
-      if (folderIdOrSlug && !currentFolder) {
+      if (folderIdOrSlug && (!currentFolder || currentFolder.locationId !== location.id)) {
         return res.status(404).json({ message: "Folder not found" });
       }
 
@@ -357,7 +357,8 @@ export async function registerRoutes(
           : Promise.resolve([{ id: location.id, name: location.name, slug: location.slug, type: "location" as const }]),
       ]);
 
-      if (resolvedFolderId && items.length > 0) {
+      // Project folders use the recorded staging status. Viewing them never needs to create groups.
+      if (resolvedFolderId && items.length > 0 && !isProjectsLocation(location.name)) {
         const existingGroupNames = new Set(folderGroups.map(g => g.name));
         const uniqueGroupNames = new Set<string>();
         items.forEach(item => {

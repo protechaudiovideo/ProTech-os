@@ -84,7 +84,7 @@ const mutationCache = new MutationCache({
     queryClient.invalidateQueries({
       predicate: (q) =>
         typeof q.queryKey[0] === "string" &&
-        (q.queryKey[0] as string).endsWith("/page-data"),
+        (q.queryKey[0].endsWith("/page-data") || q.queryKey[0] === "/api/reservation-overview"),
     });
   },
 });
@@ -97,15 +97,15 @@ export const queryClient = new QueryClient({
       refetchInterval: false,
       refetchOnWindowFocus: (query) => {
         const key = query.queryKey[0];
-        if (typeof key === "string" && key.endsWith("/page-data")) {
+        if (typeof key === "string" && (key.endsWith("/page-data") || key === "/api/stats" || key === "/api/items/search")) {
           return true;
         }
         return false;
       },
       staleTime: (query) => {
         const key = query.queryKey[0];
-        if (typeof key === "string" && key.endsWith("/page-data")) {
-          return 30_000;
+        if (typeof key === "string" && (key.endsWith("/page-data") || key === "/api/stats" || key === "/api/items/search")) {
+          return 0;
         }
         return Infinity;
       },

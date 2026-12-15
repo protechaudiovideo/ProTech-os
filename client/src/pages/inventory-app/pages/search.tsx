@@ -33,13 +33,12 @@ import {
   SortAsc,
   SortDesc,
 } from "lucide-react";
-import { cn } from "@/pages/inventory-app/lib/utils";
-import type { Item, ItemCategory, ConsumableStatus, Location } from "@shared/schema/inventory";
+import type { Item, ItemCategory, Location } from "@shared/schema/inventory";
 import { Link, useLocation } from "wouter";
 import { MapPin, Folder, ChevronRight } from "lucide-react";
 import { useSelection } from "@/pages/inventory-app/lib/selection-context";
 import { useAddAction } from "@/pages/inventory-app/lib/add-action-context";
-import type { ItemWithReservation } from "@shared/inventory/reserved-items";
+import { isProjectsLocation, type ItemWithReservation } from "@shared/inventory/reserved-items";
 
 type ItemWithContext = ItemWithReservation & {
   folderName: string;
@@ -103,10 +102,6 @@ const SearchItemRow = memo(function SearchItemRow({
     onToggleSelection(item.id);
   }, [onToggleSelection, item.id]);
 
-  if (item.isReserved) {
-    return <ReservedItemRow item={item} />;
-  }
-  
   return (
     <div onClick={handleClick} className="cursor-pointer">
       <ItemRow 
@@ -152,31 +147,21 @@ const SearchGroupedRow = memo(function SearchGroupedRow({
     }
   }, [selectMode, onToggleSelection, onNavigate, locationSlug, folderSlug]);
 
-  const reservedItems = items.filter((item) => item.isReserved);
-  const availableItems = items.filter((item) => !item.isReserved);
-  
   return (
     <div className="py-0.5">
-      {availableItems.length > 0 && (
-        <div>
-          <GroupedItemRow
-            groupName={groupName}
-            groupId={items.find((item) => !item.isReserved)?.groupId || undefined}
-            folderId={folderId}
-            items={availableItems}
-            onEdit={onEdit}
-            onItemClick={handleItemClick}
-            selectable={selectMode}
-            selectedIds={selectedIds}
-            onSelectChange={onToggleSelection}
-            hideDragHandle={true}
-            defaultExpanded={true}
-          />
-        </div>
-      )}
-      {reservedItems.map((item) => (
-        <ReservedItemRow key={item.id} item={item} compact />
-      ))}
+      <GroupedItemRow
+        groupName={groupName}
+        groupId={items[0]?.groupId || undefined}
+        folderId={folderId}
+        items={items}
+        onEdit={onEdit}
+        onItemClick={handleItemClick}
+        selectable={selectMode}
+        selectedIds={selectedIds}
+        onSelectChange={onToggleSelection}
+        hideDragHandle={true}
+        defaultExpanded={true}
+      />
     </div>
   );
 });
@@ -255,12 +240,21 @@ export default function SearchPage() {
 
   // Group results by location, then by folder, pre-compute grouped/ungrouped items
   // Memoized to prevent recomputation during animations
-  const groupedResults = useMemo<GroupedResults[]>(() => {
-    if (!results) return [];
-    
+  const { groupedResults, projectFolders, reservedCount } = useMemo(() => {
     const locationMap = new Map<string, GroupedResults>();
-    
-    results.forEach((item) => {
+    const projectFolders = new Map<string, ItemWithContext[]>();
+    let reservedCount = 0;
+
+    results?.forEach((item) => {
+      // Physical reservations live in project folders. Keep them out of editable stock groups.
+      if (item.isReserved) {
+        const folderId = item.reservedProjectFolderId ?? item.folderId;
+        const items = projectFolders.get(folderId) ?? [];
+        items.push(item);
+        projectFolders.set(folderId, items);
+        reservedCount++;
+        return;
+      }
       if (!locationMap.has(item.locationId)) {
         locationMap.set(item.locationId, {
           locationId: item.locationId,
@@ -299,14 +293,14 @@ export default function SearchPage() {
       }
     });
     const foldersById = new Map(Array.from(locationMap.values()).flatMap(group => group.folders.map(folder => [folder.folderId, folder] as const)));
-    for (const item of results) {
+    for (const item of results ?? []) {
       if (item.isReserved && item.originFolderId) {
         const origin = foldersById.get(item.originFolderId);
         if (origin) origin.reservedQuantity += item.reservedQuantity ?? 0;
       }
     }
     
-    return Array.from(locationMap.values());
+    return { groupedResults: Array.from(locationMap.values()), projectFolders, reservedCount };
   }, [results]);
 
   const clearFilters = () => {
@@ -320,7 +314,7 @@ export default function SearchPage() {
 
   // Memoize selected items to prevent recomputation during animations
   const selectedItems = useMemo(() => {
-    return results?.filter((item) => selectedIds.has(item.id)) || [];
+    return results?.filter((item) => !item.isReserved && selectedIds.has(item.id)) || [];
   }, [results, selectedIds]);
 
   const handleBatchComplete = () => {
@@ -397,7 +391,7 @@ export default function SearchPage() {
                         <SelectContent>
                           <SelectItem value="all">All locations</SelectItem>
                           {locations
-                            .filter((item) => item.name !== "Projects")
+                            .filter((item) => !isProjectsLocation(item.name))
                             .map((item) => (
                               <SelectItem key={item.id} value={item.id}>
                                 {item.name}
@@ -489,7 +483,9 @@ export default function SearchPage() {
           {!isLoading && results && results.length > 0 && (
             <div className="space-y-5">
               <p className="text-xs text-muted-foreground">
-                {results.length} {results.length === 1 ? "result" : "results"} in {groupedResults.length} {groupedResults.length === 1 ? "location" : "locations"}
+                {results.length} {results.length === 1 ? "result" : "results"}
+                {groupedResults.length > 0 && ` · ${groupedResults.length} ${groupedResults.length === 1 ? "location" : "locations"}`}
+                {reservedCount > 0 && ` · ${reservedCount} reserved`}
               </p>
               
               {groupedResults.map((locationGroup) => (
@@ -565,6 +561,45 @@ export default function SearchPage() {
                   </div>
                 </div>
               ))}
+              {reservedCount > 0 && (
+                <details
+                  key={JSON.stringify(searchFilters)}
+                  open={Boolean(debouncedQuery.trim()) || hasFilters}
+                  className="group/reservations rounded-xl bg-card"
+                  data-testid="project-reservations"
+                >
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                    <Folder className="size-4 text-primary" aria-hidden />
+                    Project reservations
+                    <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">{reservedCount}</span>
+                    <ChevronRight className="size-4 text-muted-foreground group-open/reservations:rotate-90" aria-hidden />
+                  </summary>
+                  {Array.from(projectFolders, ([folderId, items]) => {
+                    const project = items[0];
+                    const quantity = items.reduce((total, item) => total + (item.reservedQuantity ?? item.quantity ?? 0), 0);
+                    return (
+                      <section key={folderId} className="border-t border-border/60">
+                        <Link
+                          href={project.reservedLink || `/location/${encodeURIComponent(project.locationSlug || project.locationId)}/${encodeURIComponent(project.folderSlug || folderId)}`}
+                          className="flex min-h-10 items-center gap-2 px-3 py-1 text-sm font-medium text-primary"
+                        >
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{project.reservedProjectName || project.folderName}</span>
+                          <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">{quantity} reserved</span>
+                          <ChevronRight className="size-4 shrink-0" aria-hidden />
+                        </Link>
+                        <div className="divide-y divide-border/60">
+                          {items.map((item) => (
+                            <ReservedItemRow key={item.id} item={item} compact inProjectFolder />
+                          ))}
+                        </div>
+                      </section>
+                    );
+                  })}
+                  <Link href="/reservations" className="flex min-h-11 items-center gap-1 border-t border-border/60 px-3 text-sm text-primary">
+                    All project reservations <ChevronRight className="size-4" aria-hidden />
+                  </Link>
+                </details>
+              )}
             </div>
           )}
 

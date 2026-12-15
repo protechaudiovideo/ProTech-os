@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { StatusBadge } from "@/components/ds";
+import { ListGroup, ListRow, StatusBadge } from "@/components/ds";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -20,6 +20,8 @@ import {
 import { queryClient, apiRequest } from "@/pages/inventory-app/lib/queryClient";
 import { cn } from "@/pages/inventory-app/lib/utils";
 import type { Item, Location, Folder } from "@shared/schema/inventory";
+import { isProjectsLocation } from "@shared/inventory/reserved-items";
+import type { InventoryStats } from "./home";
 import { useMemo } from "react";
 import { getFolderIcon } from "@/pages/inventory-app/components/inventory/add-folder-modal";
 import { useIsMobile } from "@/pages/inventory-app/hooks/use-mobile";
@@ -32,12 +34,6 @@ interface LowStockItemWithContext extends Item {
   locationType: string;
   locationId: string;
   locationSlug: string;
-}
-
-interface LocationWithStats extends Location {
-  folderCount: number;
-  itemCount: number;
-  lowStockCount: number;
 }
 
 const statusSeverity: Record<string, { color: string; priority: number; progress: number }> = {
@@ -53,11 +49,7 @@ export default function LowStockPage() {
   const isMobile = useIsMobile();
   const { toast } = useToast();
   
-  const { data: stats, isLoading, refetch, isRefetching } = useQuery<{
-    locations: LocationWithStats[];
-    recentItems: Item[];
-    lowStockItems: Item[];
-  }>({
+  const { data: stats, isError, isLoading, refetch, isRefetching } = useQuery<InventoryStats>({
     queryKey: ["/api/stats"],
   });
 
@@ -74,68 +66,40 @@ export default function LowStockPage() {
     },
   });
 
+  // The stats response has location IDs and slugs. Only the desktop item list needs folder names.
   const { data: allFolders } = useQuery<Folder[]>({
     queryKey: ["/api/folders/all"],
+    enabled: !isMobile && !!stats?.lowStockItems?.length,
   });
 
-  const { data: allLocations } = useQuery<Location[]>({
-    queryKey: ["/api/locations"],
-  });
-
-  const lowStockItems = stats?.lowStockItems || [];
-
-  const itemsWithContext: LowStockItemWithContext[] = useMemo(() => {
-    if (!allFolders || !allLocations) return [];
-    
-    const folderMap = new Map(allFolders.map(f => [f.id, f]));
-    const locationMap = new Map(allLocations.map(l => [l.id, l]));
-    
-    return lowStockItems.map(item => {
-      const folder = folderMap.get(item.folderId);
-      const location = folder ? locationMap.get(folder.locationId) : undefined;
-      
-      return {
-        ...item,
-        folderName: folder?.name || "Unknown Folder",
-        folderSlug: folder?.slug || folder?.id || "",
-        locationName: location?.name || "Unknown Location",
-        locationType: location?.type || "unknown",
-        locationId: location?.id || "",
-        locationSlug: location?.slug || location?.id || "",
-      };
-    });
-  }, [lowStockItems, allFolders, allLocations]);
+  const locations = useMemo(() => stats?.locations?.filter(loc => !isProjectsLocation(loc.name)) ?? [], [stats]);
+  const lowStockItems = useMemo(() => {
+    const reserved = new Set(stats?.locations?.filter(loc => isProjectsLocation(loc.name)).map(loc => loc.id));
+    return stats?.lowStockItems?.filter(item => !reserved.has(item.locationId ?? "")) ?? [];
+  }, [stats]);
 
   const groupedByLocation = useMemo(() => {
     const groups: Record<string, { location: Location | undefined; items: LowStockItemWithContext[] }> = {};
-    
-    for (const item of itemsWithContext) {
-      const key = item.locationId || "unknown";
-      if (!groups[key]) {
-        const location = allLocations?.find(l => l.id === item.locationId);
-        groups[key] = { location, items: [] };
-      }
-      groups[key].items.push(item);
+    const folderMap = new Map(allFolders?.map(folder => [folder.id, folder]));
+    const locationMap = new Map(locations.map(loc => [loc.id, loc]));
+    for (const item of lowStockItems) {
+      const folder = folderMap.get(item.folderId);
+      const locationId = item.locationId || folder?.locationId || "";
+      const location = locationMap.get(locationId);
+      const key = locationId || "unknown";
+      groups[key] ??= { location, items: [] };
+      groups[key].items.push({
+        ...item,
+        folderName: folder?.name || "Unknown folder",
+        folderSlug: item.folderSlug || folder?.slug || item.folderId,
+        locationName: location?.name || "Unknown location",
+        locationType: location?.type || "unknown",
+        locationId,
+        locationSlug: item.locationSlug || location?.slug || locationId,
+      });
     }
-    
     return groups;
-  }, [itemsWithContext, allLocations]);
-
-  const sortedItems = [...itemsWithContext].sort((a, b) => {
-    const aStatus = a.consumableStatus || "empty";
-    const bStatus = b.consumableStatus || "empty";
-    const aPriority = statusSeverity[aStatus]?.priority || 0;
-    const bPriority = statusSeverity[bStatus]?.priority || 0;
-    
-    if (a.category === "consumable" && b.category !== "consumable") return -1;
-    if (a.category !== "consumable" && b.category === "consumable") return 1;
-    
-    if (a.category === "consumable" && b.category === "consumable") {
-      return aPriority - bPriority;
-    }
-    
-    return (a.quantity || 0) - (b.quantity || 0);
-  });
+  }, [lowStockItems, allFolders, locations]);
 
   const emptyCount = lowStockItems.filter(i => 
     i.consumableStatus === "empty" || 
@@ -151,7 +115,7 @@ export default function LowStockPage() {
 
   const handleRefresh = () => {
     refetch();
-    queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+    if (!isMobile) queryClient.invalidateQueries({ queryKey: ["/api/folders/all"] });
   };
 
   const getRestockSuggestion = (item: Item): string => {
@@ -194,6 +158,25 @@ export default function LowStockPage() {
     return 75;
   };
 
+  if (isLoading || !stats) {
+    return (
+      <div className="space-y-3 p-4 lg:p-6">
+        <h1 className="font-heading text-xl font-semibold tracking-tight">Low stock</h1>
+        {isError ? (
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2 text-sm">
+            Couldn’t load low stock.
+            <Button size="sm" variant="outline" onClick={handleRefresh} disabled={isRefetching}>Retry</Button>
+          </div>
+        ) : (
+          <div role="status" className="space-y-2">
+            <span className="sr-only">Loading low stock</span>
+            {[1, 2, 3].map(i => <Skeleton key={i} className="h-14 rounded-xl" />)}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <>
       <div className="flex-1 md:overflow-y-auto md:pb-20 lg:pb-6">
@@ -202,7 +185,7 @@ export default function LowStockPage() {
             <div>
               <h1 className="font-heading text-xl font-semibold tracking-tight flex items-center gap-2">
                 <TrendingDown className="w-4 h-4 text-warn" />
-                Low Stock
+                Low stock
               </h1>
               {!isMobile && (
                 <p className="text-sm text-muted-foreground mt-1">
@@ -214,7 +197,8 @@ export default function LowStockPage() {
             <Button
               variant={isMobile ? "ghost" : "outline"}
               size="sm"
-              className={cn(isMobile && "h-8 w-8 min-h-0 p-0 text-muted-foreground")}
+              aria-label="Refresh low stock"
+              className={cn(isMobile && "size-11 p-0 text-muted-foreground")}
               onClick={handleRefresh}
               disabled={isRefetching}
               data-testid="button-refresh-stock"
@@ -224,6 +208,8 @@ export default function LowStockPage() {
             </Button>
           </div>
 
+          {isError && <p role="alert" className="text-sm text-warn">Couldn’t refresh low stock. Showing the last known counts.</p>}
+
           {/* Stock Summary: one compact row of counts with small tone icons */}
           <div className="grid grid-flow-col auto-cols-fr rounded-xl bg-card divide-x divide-border/60">
             {[
@@ -232,65 +218,49 @@ export default function LowStockPage() {
               ...(wireLowCount > 0 ? [{ key: "wire", label: "Wire", count: wireLowCount, icon: Cable, tone: "text-brand-ink" }] : []),
               { key: "total", label: "Total", count: lowStockItems.length, icon: TrendingDown, tone: "text-muted-foreground" },
             ].map(({ key, label, count, icon: StatIcon, tone }) => (
-              <div key={key} className="px-3 py-2 lg:px-4 lg:py-3" data-testid={`card-summary-${key}`}>
+              <div key={key} className="px-2 py-2 sm:px-3 lg:px-4 lg:py-3" data-testid={`card-summary-${key}`}>
                 <p className="text-lg font-semibold tabular-nums leading-tight lg:text-2xl">{count}</p>
                 <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <StatIcon className={cn("w-3.5 h-3.5", tone)} />
+                  <StatIcon className={cn("hidden size-3.5 min-[375px]:block", tone)} />
                   {label}
                 </p>
               </div>
             ))}
           </div>
 
-          {/* Location Buttons - on mobile, these are the main navigation */}
-          <div className="space-y-1.5">
-            {isMobile && (
-              <p className="px-3 text-xs text-muted-foreground">Tap a location to see items:</p>
-            )}
-            <div className={cn(
-              isMobile ? "rounded-xl bg-card divide-y divide-border/60" : "grid gap-4 lg:grid-cols-3"
-            )}>
-              {stats?.locations.map((loc) => {
-                const Icon = getFolderIcon(loc.type);
-                const hasLowStock = loc.lowStockCount > 0;
-                const lowStockForLocation = groupedByLocation[loc.id]?.items.length || 0;
-                
-                if (isMobile) {
+          {isMobile ? (
+            locations.length > 0 && (
+              <ListGroup>
+                {locations.map(loc => {
+                  const Icon = getFolderIcon(loc.type);
+                  const count = groupedByLocation[loc.id]?.items.length ?? 0;
                   return (
-                    <Link 
-                      key={loc.id} 
-                      href={`/low-stock/${loc.slug || loc.id}`}
-                      data-testid={`button-location-low-stock-${loc.id}`}
-                    >
-                      <div className="flex items-center justify-between gap-3 px-3 py-2 min-h-[48px] transition-colors hover:bg-muted/50 active:bg-muted/70">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <Icon 
-                            className="w-4 h-4 flex-shrink-0 text-muted-foreground" 
-                            style={loc.iconColor ? { color: loc.iconColor } : undefined} 
-                          />
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium">{loc.name}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {loc.itemCount} total items
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {hasLowStock ? (
-                            <StatusBadge tone="warn" dot={false}>
-                              <AlertTriangle className="w-3 h-3" />
-                              {lowStockForLocation}
-                            </StatusBadge>
-                          ) : (
-                            <StatusBadge tone="ok">OK</StatusBadge>
-                          )}
-                          <ChevronRight className="w-4 h-4 text-muted-foreground/70" />
-                        </div>
-                      </div>
-                    </Link>
+                    <ListRow
+                      key={loc.id}
+                      href={`/low-stock/${encodeURIComponent(loc.slug || loc.id)}`}
+                      testId={`button-location-low-stock-${loc.id}`}
+                      className="gap-2.5 px-3 py-2"
+                      lead={
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand-ink">
+                          <Icon aria-hidden className="size-[18px]" style={loc.iconColor ? { color: loc.iconColor } : undefined} />
+                        </span>
+                      }
+                      title={loc.name}
+                      meta={`${loc.itemCount} ${loc.itemCount === 1 ? "item" : "items"}`}
+                      end={count > 0
+                        ? <StatusBadge tone="warn" dot={false}>{count} low</StatusBadge>
+                        : <StatusBadge tone="ok">OK</StatusBadge>}
+                    />
                   );
-                }
-                
+                })}
+              </ListGroup>
+            )
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-3">
+              {locations.map(loc => {
+                const Icon = getFolderIcon(loc.type);
+                const lowStockCount = groupedByLocation[loc.id]?.items.length ?? 0;
+                const hasLowStock = lowStockCount > 0;
                 return (
                   <Card 
                     key={loc.id} 
@@ -306,7 +276,7 @@ export default function LowStockPage() {
                         {hasLowStock && (
                           <Badge variant="destructive" className="gap-1">
                             <AlertTriangle className="w-3 h-3" />
-                            {loc.lowStockCount}
+                            {lowStockCount}
                           </Badge>
                         )}
                       </CardTitle>
@@ -326,18 +296,10 @@ export default function LowStockPage() {
                 );
               })}
             </div>
-          </div>
-
-          {isLoading && (
-            <div className="space-y-3">
-              {[1, 2, 3, 4, 5].map((i) => (
-                <Skeleton key={i} className="h-24" />
-              ))}
-            </div>
           )}
 
           {/* Desktop only: Items Needing Attention list */}
-          {!isLoading && !isMobile && sortedItems.length > 0 && (
+          {!isMobile && lowStockItems.length > 0 && (
             <div className="space-y-6">
               <h2 className="text-lg font-semibold flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-500" />
@@ -486,6 +448,7 @@ export default function LowStockPage() {
                                     dismissMutation.mutate(item.id);
                                   }}
                                   disabled={dismissMutation.isPending}
+                                  aria-label={`Dismiss low stock alert for ${item.name}`}
                                   data-testid={`button-dismiss-${item.id}`}
                                 >
                                   <X className="w-4 h-4" />
@@ -502,13 +465,13 @@ export default function LowStockPage() {
             </div>
           )}
 
-          {!isLoading && sortedItems.length === 0 && (
+          {lowStockItems.length === 0 && (
             <Card>
               <CardContent className="px-4 py-6 text-center">
                 <Package className="w-4 h-4 text-ok mx-auto mb-2" />
-                <h3 className="font-medium text-sm">All stocked up!</h3>
+                <h3 className="font-medium text-sm">{locations.length ? "No low stock alerts" : "No stock locations yet"}</h3>
                 <p className="text-sm text-muted-foreground mt-1">
-                  No items are currently low on stock
+                  {locations.length ? "Items that need restocking will appear here." : "Alerts will appear here when your team adds stock."}
                 </p>
               </CardContent>
             </Card>

@@ -12,6 +12,7 @@ import { SelectionProvider } from "@/pages/inventory-app/lib/selection-context";
 import { AddActionProvider } from "@/pages/inventory-app/lib/add-action-context";
 import { AddItemProvider } from "@/pages/inventory-app/lib/add-item-context";
 import { NavigationDirectionProvider, useNavigationDirection } from "@/pages/inventory-app/lib/navigation-direction";
+import { ReservationsPage } from "./components/reservations";
 import { MainLayout } from "@/pages/inventory-app/components/layout/main-layout";
 import { AnimatePresence, motion } from "framer-motion";
 import NotFound from "@/pages/inventory-app/pages/not-found";
@@ -156,6 +157,7 @@ function ProtectedRoutes() {
                   <SearchPage />
                 </ProtectedContent>
               </Route>
+              <Route path="/reservations" component={ReservationsPage} />
               <Route path="/inventory">
                 <ProtectedContent pageKey="inventory">
                   <HomePage />

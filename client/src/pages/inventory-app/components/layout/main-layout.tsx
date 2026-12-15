@@ -170,7 +170,7 @@ export function MainLayout({ children }: MainLayoutProps) {
   }, [hasSelection, selectMode, setSelectMode]);
 
   const sections: ModuleTab[] = [
-    { href: "/inventory", label: "Inventory", icon: Package, testId: "nav-inventory", active: location === "/inventory" || location.startsWith("/location") },
+    { href: "/inventory", label: "Inventory", icon: Package, testId: "nav-inventory", active: location === "/inventory" || location === "/reservations" || location.startsWith("/location") },
     { href: "/", label: "Search", icon: Search, testId: "nav-search", active: location === "/" },
     { href: "/low-stock", label: "Low stock", icon: TrendingDown, testId: "nav-low stock" },
     { href: "/logs", label: "Logs", icon: FileText, testId: "nav-logs" },

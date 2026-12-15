@@ -4,7 +4,7 @@ import { useAddItem } from "@/pages/inventory-app/lib/add-item-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { ItemRow } from "@/pages/inventory-app/components/inventory/item-row";
 import { GroupedItemRow } from "@/pages/inventory-app/components/inventory/grouped-item-row";
-import { ReservedItemRow } from "@/pages/inventory-app/components/inventory/reserved-item-row";
+import { ReservationFolderHeading, ReservedByProject } from "../components/reservations";
 import { SectionDivider } from "@/pages/inventory-app/components/inventory/section-divider";
 import { AddFolderModal, getFolderIcon, folderIcons } from "@/pages/inventory-app/components/inventory/add-folder-modal";
 import { EditItemModal } from "@/pages/inventory-app/components/inventory/edit-item-modal";
@@ -79,7 +79,7 @@ import { cn } from "@/pages/inventory-app/lib/utils";
 import { useSelection } from "@/pages/inventory-app/lib/selection-context";
 import { useAddAction } from "@/pages/inventory-app/lib/add-action-context";
 import type { Folder as FolderType, Item, Location as LocationType, FolderGroup, FolderSection } from "@shared/schema/inventory";
-import type { ItemWithReservation } from "@shared/inventory/reserved-items";
+import { isProjectsLocation as isReservedLocation, type ItemWithReservation } from "@shared/inventory/reserved-items";
 
 export default function LocationPage() {
   const [pathname, navigate] = useLocation();
@@ -910,7 +910,7 @@ export default function LocationPage() {
 
   const pageDataKey = [`/api/locations/${locationId}/page-data`, folderId ? { folderId } : {}] as const;
 
-  const { data: pageData, isLoading } = useQuery<{
+  const { data: pageData, isLoading, isError, refetch } = useQuery<{
     location: LocationType;
     currentFolder: FolderType | null;
     folders: FolderType[];
@@ -936,7 +936,7 @@ export default function LocationPage() {
   const reservedItems = pageData?.reservedItems ?? [];
   const folderAvailability = pageData?.folderAvailability ?? {};
   const Icon = getFolderIcon(location?.type);
-  const isProjectsLocation = location?.name === "Projects";
+  const isProjectsLocation = isReservedLocation(location?.name ?? "");
 
   useEffect(() => {
     registerAddAction({
@@ -1028,6 +1028,14 @@ export default function LocationPage() {
     setEditModalOpen(moveItemsOpen && !!resolvedFolderId);
   }, [moveItemsOpen, resolvedFolderId, setEditModalOpen]);
 
+  if (isError && !pageData) {
+    return <div className="space-y-2 p-4 text-sm" role="alert">
+      <p>Couldn’t open this inventory folder.</p>
+      <Button variant="outline" onClick={() => void refetch()}>Retry</Button>
+      <Link className="ml-4 text-primary" href="/inventory">Inventory</Link>
+    </div>;
+  }
+
   // Get the item IDs for move modal - either from selection or single item
   const moveItemIds = singleMoveItemId ? [singleMoveItemId] : Array.from(selectedIds);
 
@@ -1047,7 +1055,7 @@ export default function LocationPage() {
                   if (folderId) {
                     const backPath = currentFolder?.parentFolderId 
                       ? `/location/${locationId}/${currentFolder.parentFolderId}` 
-                      : `/location/${locationId}`;
+                      : isProjectsLocation ? "/reservations" : `/location/${locationId}`;
                     navigate(backPath);
                   } else {
                     navigate('/inventory');
@@ -1339,8 +1347,9 @@ export default function LocationPage() {
             </div>
           </div>
 
+          {isProjectsLocation && resolvedFolderId && <ReservationFolderHeading folderId={resolvedFolderId} />}
           {/* Breadcrumbs */}
-          {folderId && breadcrumbs && breadcrumbs.length > 0 && (
+          {folderId && !isProjectsLocation && breadcrumbs && breadcrumbs.length > 0 && (
             <Breadcrumb>
               <BreadcrumbList className="text-xs sm:text-sm items-center">
                 <BreadcrumbItem>
@@ -1581,7 +1590,7 @@ export default function LocationPage() {
                               </span>
                               {(folderAvailability[folder.id]?.reservedQuantity ?? 0) > 0 && (
                                 <span className="ml-2 shrink-0 text-xs text-muted-foreground">
-                                  {folderAvailability[folder.id]?.availableQuantity ?? 0} available, {folderAvailability[folder.id]?.reservedQuantity ?? 0} reserved
+                                  {folderAvailability[folder.id]?.availableQuantity ?? 0} on hand, {folderAvailability[folder.id]?.reservedQuantity ?? 0} reserved
                                 </span>
                               )}
                               </>
@@ -1694,8 +1703,27 @@ export default function LocationPage() {
             </div>
           )}
 
+          {/* A project's stage is a field, not an editable group. Keep the original controls in organize mode. */}
+          {folderId && isProjectsLocation && !organizing && !!items?.length && (
+            <div className="space-y-3" data-testid="reserved-stock">
+              {(["inventory", "locker", "van", "on_site", null] as const).map(stage => {
+                const lines = filteredAndSortedItems.filter(item => (item.projectStatus ?? null) === stage);
+                if (!lines.length) return null;
+                const name = stage ? { inventory: "Inventory", locker: "Locker", van: "Van", on_site: "On site" }[stage] : "Stage unconfirmed";
+                return <section key={stage ?? "unknown"}>
+                  <h2 className="mb-1.5 px-1 text-sm font-semibold">{name} <span className="ml-1 text-xs font-normal text-muted-foreground">{lines.length}</span></h2>
+                  <div className="divide-y divide-border/60 rounded-xl bg-card px-1">
+                    {lines.map(item => <ItemRow key={item.id} item={item}
+                      onEdit={handleEditItem} onDuplicate={handleDuplicateItem} onMove={handleMoveItem}
+                      hideProjectStatus isHighlighted={highlightItemId === item.id} />)}
+                  </div>
+                </section>;
+              })}
+              {!filteredAndSortedItems.length && <p className="py-4 text-center text-sm text-muted-foreground">No matching items</p>}
+            </div>
+          )}
           {/* Items List */}
-          {folderId && !isLoading && ((items && items.length > 0) || (folderGroups && folderGroups.length > 0)) && (() => {
+          {folderId && (!isProjectsLocation || organizing) && !isLoading && ((items && items.length > 0) || (folderGroups && folderGroups.length > 0)) && (() => {
             const displayItems = filteredAndSortedItems;
             const groupedItems = new Map<string, { items: Item[], groupId?: string, sortOrder: number }>();
             const ungroupedItems: Item[] = [];
@@ -2176,22 +2204,7 @@ export default function LocationPage() {
             </Card>
           )}
 
-          {!isLoading && reservedItems.length > 0 && (
-            <section className="space-y-2 pt-2" aria-labelledby="reserved-project-items-heading">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h2 id="reserved-project-items-heading" className="text-base font-semibold">Reserved for projects</h2>
-                  <p className="mt-0.5 text-sm text-muted-foreground">Committed stock stays visible, but cannot be used here.</p>
-                </div>
-                <Badge variant="secondary">{reservedItems.length}</Badge>
-              </div>
-              <div className="rounded-xl bg-card divide-y divide-border/60 px-1 py-0.5">
-                {reservedItems.map((item) => (
-                  <ReservedItemRow key={item.id} item={item} />
-                ))}
-              </div>
-            </section>
-          )}
+          {!isLoading && reservedItems.length > 0 && <ReservedByProject items={reservedItems} />}
         </div>
       </div>
 

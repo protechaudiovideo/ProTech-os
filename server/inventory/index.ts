@@ -11,10 +11,11 @@ import { type NextFunction, type Request, type Response, Router } from "express"
 // The app was written for Express 4 (route syntax, query parsing), so its routes run on Express 4.
 import express from "express4";
 import { atLeast } from "@shared/modules";
-import { forbidden, unauthorized } from "../lib/http";
+import { badRequest, forbidden, unauthorized } from "../lib/http";
 import { hasScope } from "../access/middleware";
 import type { Principal } from "../access/permissions";
 import { registerRoutes } from "./routes";
+import { reservationOverview } from "./reservation-overview";
 import { internalProjectsKey, isInternalProjectsKey } from "./projects-key";
 
 let ready: Promise<express.Express> | undefined;
@@ -59,6 +60,18 @@ export function inventoryRoutes(): Router {
       const level = reading ? "view" : "edit";
       if (!atLeast(p.access.inventory ?? "none", level)) return next(forbidden());
       if (p.via === "token" && !hasScope(p, "inventory", level)) return next(forbidden("This token does not have that scope."));
+      // This read also runs from Projects. Keep it outside the legacy app's startup
+      // routines, which initialize settings, seed locations and migrate existing rows.
+      if (/^\/reservation-overview\/?$/i.test(req.path)) {
+        if (!reading) return res.set("Allow", "GET, HEAD").sendStatus(405);
+        const projectId = req.query.projectId;
+        if (projectId !== undefined && (typeof projectId !== "string" || !projectId.trim() || projectId.length > 500 || projectId.includes("\0"))) {
+          return next(badRequest("Invalid project ID."));
+        }
+        const canReadProjects = atLeast(p.access.projects ?? "none", "view") && hasScope(p, "projects", "view");
+        if (projectId !== undefined && !canReadProjects) return next(forbidden());
+        return res.json(await reservationOverview(canReadProjects, projectId));
+      }
       // /api/inventory/x → /api/x; /api/inventory/_root/uploads/x → /uploads/x (item photos).
       req.url = req.url.startsWith("/_root/") ? req.url.slice("/_root".length) : `/api${req.url}`;
       // Express 5 gives req.query through a prototype getter, which Express 4 drops when it swaps the request's

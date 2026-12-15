@@ -70,6 +70,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import type { Project, Item, ProjectWithStats, DropdownOption } from "@shared/schema/projects";
+import { JobInventoryLink } from "@/pages/inventory-app/components/reservations";
 import { ItemDrawer } from "@/pages/projects-app/components/item-drawer";
 import { MaterialsTable } from "@/pages/projects-app/components/materials-table";
 import { DeviceSummaryList } from "@/pages/projects-app/components/device-summary";
@@ -359,7 +360,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     queryKey: ["/api/projects", id],
   });
 
-  const { data: items, isLoading: itemsLoading } = useQuery<Item[]>({
+  const { data: items, isLoading: itemsLoading, dataUpdatedAt: itemsRevision } = useQuery<Item[]>({
     queryKey: ["/api/projects", id, "items"],
     enabled: !!id,
   });
@@ -877,6 +878,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             )}
             {/* SPN-005: the job this list belongs to. */}
             <JobLink module="projects" recordId={project.id} />
+            {features?.inventory_app && !itemsLoading && <JobInventoryLink projectId={project.id} revision={itemsRevision} />}
           </div>
         </header>
 

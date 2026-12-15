@@ -1,8 +1,5 @@
 import * as React from "react";
 import { Link } from "wouter";
-import { Star } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { toneClasses } from "@/components/ds";
 import { cn } from "@/pages/inventory-app/lib/utils";
 
 export type ReservedItemDisplay = {
@@ -22,63 +19,47 @@ type ReservedItemRowProps = {
   item: ReservedItemDisplay;
   className?: string;
   compact?: boolean;
+  inProjectFolder?: boolean;
 };
 
-export function ReservedItemRow({ item, className, compact = false }: ReservedItemRowProps) {
-  const quantity = item.reservedQuantity ?? item.quantity;
-  const projectName = item.reservedProjectName || "Project";
-  const originLocation = item.reservedLocationLabel || item.reservedOriginLocationName;
-  const originUnknown = item.reservedStatus === "under_review_origin_unknown";
+export function ReservationDetails({ item, inProjectFolder }: ReservedItemRowProps) {
+  const project = item.reservedProjectName || "Project";
+  const origin = item.reservedLocationLabel || item.reservedOriginLocationName;
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-2 text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]">
+      {!inProjectFolder && (item.reservedLink ? (
+        <Link
+          href={item.reservedLink}
+          className="inline-flex min-h-8 items-center font-medium text-primary hover:underline"
+          data-interactive="true"
+          onClick={(event) => event.stopPropagation()}
+        >
+          Reserved for {project}
+        </Link>
+      ) : <span className="font-medium">Reserved for {project}</span>)}
+      {!inProjectFolder && <span>Not available</span>}
+      {item.reservedStatus === "under_review_origin_unknown" ? (
+        <span className="font-medium text-amber-800 dark:text-amber-200">
+          {inProjectFolder ? "Location unconfirmed" : "Location unconfirmed · Under review: origin unknown"}
+        </span>
+      ) : origin ? <span>{origin === "Location unconfirmed" ? origin : "From " + origin}</span> : null}
+    </div>
+  );
+}
 
+export function ReservedItemRow({ item, className, compact = false, inProjectFolder }: ReservedItemRowProps) {
+  const quantity = item.reservedQuantity ?? item.quantity ?? 0;
   return (
     <div
-      className={cn(
-        "flex min-w-0 items-center gap-2 rounded-lg px-3",
-        compact ? "min-h-9 py-1.5" : "min-h-11 py-1.5",
-        className
-      )}
+      className={cn("flex min-w-0 items-center gap-2 rounded-lg px-3", compact ? "py-1.5" : "py-2", className)}
       data-testid={`row-reserved-item-${item.id}`}
     >
-      <Star className="h-3.5 w-3.5 shrink-0 fill-amber-500/15 text-amber-600 dark:text-amber-400" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="break-words text-sm font-medium">{item.name}</span>
-          {item.reservedLink ? (
-            <Link
-              href={item.reservedLink}
-              className="inline-flex max-w-full items-center"
-              data-interactive="true"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <Badge variant="outline" className={`max-w-full whitespace-normal border-0 ${toneClasses.warn}`}>
-                <span className="break-words">Reserved for {projectName}</span>
-              </Badge>
-            </Link>
-          ) : (
-            <Badge variant="outline" className={`max-w-full whitespace-normal border-0 ${toneClasses.warn}`}>
-              <span className="break-words">Reserved for {projectName}</span>
-            </Badge>
-          )}
-        </div>
-        <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-          <span>Not available</span>
-          {originUnknown ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="font-medium text-amber-800 dark:text-amber-200">Under review: origin unknown</span>
-              <Badge variant="outline" className={`border-0 ${toneClasses.warn}`}>
-                Location unconfirmed
-              </Badge>
-            </>
-          ) : originLocation ? (
-            <Badge variant="outline" className="max-w-full whitespace-normal">
-              <span className="break-words">{originLocation}</span>
-            </Badge>
-          ) : null}
-        </div>
+        <p className="text-sm font-medium [overflow-wrap:anywhere]">{item.name}</p>
+        <ReservationDetails item={item} inProjectFolder={inProjectFolder} />
       </div>
-      <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-sm font-semibold tabular-nums text-foreground" aria-label={`Quantity ${quantity ?? 0}`}>
-        {quantity ?? 0}
+      <span className="shrink-0 text-sm font-semibold tabular-nums" aria-label={`Quantity ${quantity}`}>
+        {quantity}
       </span>
     </div>
   );
