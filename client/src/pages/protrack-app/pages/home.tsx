@@ -704,7 +704,7 @@ export default function Home() {
                       size="icon"
                       className={`h-8 w-8 rounded-lg [&_svg]:size-3.5 ${viewMode === 'grid' ? 'bg-background text-foreground shadow-sm ring-1 ring-inset ring-border' : 'text-muted-foreground'}`}
                       onClick={() => setViewMode('grid')}
-                      data-testid="button-view-grid"
+                      data-pilot-press="" data-testid="button-view-grid"
                       title="Grid view"
                     >
                       <LayoutGrid />
@@ -714,7 +714,7 @@ export default function Home() {
                       size="icon"
                       className={`h-8 w-8 rounded-lg [&_svg]:size-3.5 ${viewMode === 'list' ? 'bg-background text-foreground shadow-sm ring-1 ring-inset ring-border' : 'text-muted-foreground'}`}
                       onClick={() => setViewMode('list')}
-                      data-testid="button-view-list"
+                      data-pilot-press="" data-testid="button-view-list"
                       title="List view"
                     >
                       <List />

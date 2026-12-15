@@ -162,37 +162,39 @@ for (const reduced of [false, true]) {
 test.describe('Interruptions', () => {
   test.use({ reducedMotion: 'no-preference' });
 
-  test('closing filters during entry reverses from the current position', async ({ page }) => {
-    await page.goto('/inventory');
-    const button = page.getByTestId('button-filters');
-    await expect(button).toBeVisible();
-    const sample = await button.evaluate(async trigger => {
-      const next = () => new Promise(requestAnimationFrame);
-      (trigger as HTMLButtonElement).click();
-      await next();
-      await next();
-      const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
-      const backdrop = document.querySelector<HTMLElement>('[data-covers-bar][data-state]')!;
-      // Freeze the entrance at one quarter, independent of test-runner speed.
-      for (const surface of [panel, backdrop]) {
-        for (const a of surface.getAnimations()) {
-          a.pause();
-          a.currentTime = Number(a.effect!.getTiming().duration) * 0.25;
+  for (const route of ['/inventory', '/inventory?motion=ios']) {
+    test(`closing filters during entry reverses from the current position on ${route}`, async ({ page }) => {
+      await page.goto(route);
+      const button = page.getByTestId('button-filters');
+      await expect(button).toBeVisible();
+      const sample = await button.evaluate(async trigger => {
+        const next = () => new Promise(requestAnimationFrame);
+        (trigger as HTMLButtonElement).click();
+        await next();
+        await next();
+        const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
+        const backdrop = document.querySelector<HTMLElement>('[data-covers-bar][data-state]')!;
+        // Freeze the entrance at one quarter, independent of test-runner speed.
+        for (const surface of [panel, backdrop]) {
+          for (const a of surface.getAnimations()) {
+            a.pause();
+            a.currentTime = Number(a.effect!.getTiming().duration) * 0.25;
+          }
         }
-      }
-      const read = () => ({ x: panel.getBoundingClientRect().x, opacity: Number(getComputedStyle(backdrop).opacity) });
-      const before = read();
-      panel.querySelector<HTMLButtonElement>('button:has(.sr-only)')!.click();
-      await next();
-      return { before, after: read() };
+        const read = () => ({ x: panel.getBoundingClientRect().x, opacity: Number(getComputedStyle(backdrop).opacity) });
+        const before = read();
+        panel.querySelector<HTMLButtonElement>('button:has(.sr-only)')!.click();
+        await next();
+        return { before, after: read() };
+      });
+      expect(sample.before.opacity).toBeGreaterThan(0);
+      expect(sample.before.opacity).toBeLessThan(0.99);
+      expect(sample.after.opacity).toBeLessThanOrEqual(sample.before.opacity + .02);
+      expect(sample.after.x).toBeGreaterThanOrEqual(sample.before.x - 1);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(button).toBeFocused();
     });
-    expect(sample.before.opacity).toBeGreaterThan(0);
-    expect(sample.before.opacity).toBeLessThan(0.99);
-    expect(sample.after.opacity).toBeLessThanOrEqual(sample.before.opacity + .02);
-    expect(sample.after.x).toBeGreaterThanOrEqual(sample.before.x - 1);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(button).toBeFocused();
-  });
+  }
 
   test('closing a contact keeps fields in place through exit and reopens blank', async ({ page }) => {
     await page.goto('/sign/contacts');
@@ -286,9 +288,34 @@ test.describe('Opt-in motion check', () => {
     await exercisePanel(page, 'button-filters', 220, 170);
   });
 
+  test('iOS feel applies to filters, switches back to 35% and clears on Done', async ({ page }) => {
+    await page.goto('/inventory?motion=ios');
+    const check = page.getByTestId('motion-check');
+    const ios = check.getByRole('button', { name: 'iOS feel', exact: true });
+    await expect(ios).toHaveAttribute('aria-pressed', 'true');
+    await exercisePanel(page, 'button-filters', 420, 320);
+    await expect(check).toContainText('420 ms');
+
+    await check.getByRole('button', { name: '35%' }).click();
+    await expect(page).toHaveURL(/motion=35$/);
+    await expect(ios).toHaveAttribute('aria-pressed', 'false');
+    await exercisePanel(page, 'button-filters', 629, 486);
+    await expect(check).toContainText('629 ms');
+
+    await ios.click();
+    await expect(page).toHaveURL(/motion=ios$/);
+    await expect(page.locator('html')).toHaveAttribute('data-pilot-ios');
+    await check.getByRole('button', { name: 'Done' }).click();
+    await expect(page).toHaveURL(/\/inventory$/);
+    await expect(check).toHaveCount(0);
+    await expect(page.locator('html')).not.toHaveAttribute('data-pilot-ios');
+    await exercisePanel(page, 'button-filters', 220, 170);
+  });
+
   for (const [mode, drawerIn, drawerOut, formIn, formOut, fade] of [
     ['slow', 880, 680, 800, 560, 640],
     ['35', 629, 486, 571, 400, 457],
+    ['ios', 420, 320, 360, 240, 220],
   ] as const) {
     test(`Apps drawer opens and closes at motion=${mode}`, async ({ page }) => {
       await page.goto(`/inventory?motion=${mode}`);
@@ -324,7 +351,7 @@ test.describe('Opt-in motion check', () => {
 
 test.describe('Opt-in check with Reduce Motion', () => {
   test.use({ reducedMotion: 'reduce' });
-  for (const mode of ['slow', '35']) {
+  for (const mode of ['slow', '35', 'ios']) {
     test(`motion=${mode} respects the system preference`, async ({ page }) => {
       await page.goto(`/inventory?motion=${mode}`);
       const check = page.getByTestId('motion-check');

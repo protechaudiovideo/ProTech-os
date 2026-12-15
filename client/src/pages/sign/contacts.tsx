@@ -65,7 +65,7 @@ export default function Contacts() {
   return (
     <div>
       <PageHeader title="Contacts" description="Clients, employees and subcontractors — pick them when adding recipients."
-        actions={q.data?.length ? <Button size="sm" onClick={(e) => openForm(e.currentTarget, blank)} data-testid="button-add-contact"><Plus />Add contact</Button> : undefined} />
+        actions={q.data?.length ? <Button size="sm" onClick={(e) => openForm(e.currentTarget, blank)} data-pilot-press="" data-testid="button-add-contact"><Plus />Add contact</Button> : undefined} />
       {(q.data?.length ?? 0) > 0 && (
         <div className="relative mb-4 max-w-md">
           <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -76,7 +76,7 @@ export default function Contacts() {
         <div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16" />)}</div>
       ) : !q.data?.length ? (
         <EmptyState icon={<Users className="h-5 w-5" />} title="No contacts saved" description="Save the people you work with so sending takes seconds."
-          action={<Button onClick={(e) => openForm(e.currentTarget, blank)} data-testid="button-add-contact">Add contact</Button>} />
+          action={<Button onClick={(e) => openForm(e.currentTarget, blank)} data-pilot-press="" data-testid="button-add-contact">Add contact</Button>} />
       ) : (
         <AlphabetIndex names={rows.map(c => c.name)}>
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">

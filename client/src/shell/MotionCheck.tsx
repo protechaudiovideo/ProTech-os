@@ -1,9 +1,11 @@
 import { useLayoutEffect, useState } from 'react';
 import { useSearchParams } from 'wouter';
+import { enableIosPilot } from '@/components/ds/motion';
 
-const speeds = [
+const modes = [
   { mode: 'slow', label: '¼ speed', percent: 25 },
   { mode: '35', label: '35%', percent: 35 },
+  { mode: 'ios', label: 'iOS feel' },
   { mode: 'normal', label: 'Normal', percent: 100 },
 ] as const;
 
@@ -19,7 +21,7 @@ export function MotionCheck({ path }: { path: string }) {
   const [params, update] = useSearchParams();
   const mode = params.get('motion');
   const hint = instructions[path];
-  const selected = speeds.find(speed => speed.mode === mode);
+  const selected = modes.find(speed => speed.mode === mode);
   if (!hint || !selected) return null;
   if (!['protech-os-demo.vercel.app', 'localhost', '127.0.0.1'].includes(window.location.hostname)) return null;
   function choose(speed?: string) {
@@ -32,7 +34,7 @@ export function MotionCheck({ path }: { path: string }) {
 }
 
 function Comparison({ selected, hint, choose }: {
-  selected: typeof speeds[number];
+  selected: typeof modes[number];
   hint: string;
   choose: (speed?: string) => void;
 }) {
@@ -43,7 +45,8 @@ function Comparison({ selected, hint, choose }: {
   useLayoutEffect(() => {
     const root = document.documentElement;
     // Portaled surfaces and the drawer's JS settle timer use the same multiplier.
-    if (!reduced) root.style.setProperty('--pt-duration-scale', String(100 / selected.percent));
+    const disableIos = !reduced && selected.mode === 'ios' ? enableIosPilot(root) : undefined;
+    if (!reduced && selected.mode !== 'ios') root.style.setProperty('--pt-duration-scale', String(100 / selected.percent));
     setMessage('');
     const changed = () => { setReduced(preference.matches); setMessage(''); };
     // Only count an actual completed entrance. Configured CSS durations alone
@@ -66,6 +69,7 @@ function Comparison({ selected, hint, choose }: {
     document.addEventListener('transitionend', finished);
     document.addEventListener('animationend', finished);
     return () => {
+      disableIos?.();
       root.style.removeProperty('--pt-duration-scale');
       preference.removeEventListener('change', changed);
       document.removeEventListener('transitionend', finished);
@@ -77,10 +81,10 @@ function Comparison({ selected, hint, choose }: {
     <section aria-label="Motion pilot" data-testid="motion-check" className="mb-6 rounded-2xl border border-line bg-surface px-3 pb-3 pt-1 text-[13px]">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <strong>Motion pilot</strong>
-        {!reduced && <div className="flex rounded-xl bg-surface-sunk p-0.5 max-[390px]:order-last max-[390px]:w-full">
-          {speeds.map(speed => (
+        {!reduced && <div className="flex rounded-xl bg-surface-sunk p-0.5 max-[480px]:order-last max-[480px]:w-full">
+          {modes.map(speed => (
             <button key={speed.mode} type="button" aria-pressed={selected === speed}
-              onClick={() => choose(speed.mode)} className="min-h-10 min-w-11 flex-auto whitespace-nowrap rounded-[10px] px-2 font-medium aria-pressed:bg-surface aria-pressed:text-primary">
+              onClick={() => choose(speed.mode)} className="min-h-10 min-w-11 flex-auto whitespace-nowrap rounded-[10px] px-1.5 sm:px-2 font-medium aria-pressed:bg-surface aria-pressed:text-primary">
               {speed.label}
             </button>
           ))}

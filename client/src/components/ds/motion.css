@@ -31,6 +31,15 @@
 @keyframes pt-dismiss { to { visibility: hidden; } }
 
 @media (prefers-reduced-motion: no-preference) {
+  :root[data-pilot-ios] .pt-motion-center { --pt-rest: scale(.935); }
+  /* Compress only the glyph, leaving the button's hit area fixed. */
+  :root[data-pilot-ios] [data-pilot-press] > svg {
+    transition: scale 260ms var(--pt-ios-curve);
+  }
+  :root[data-pilot-ios] [data-pilot-press]:active > svg {
+    scale: .89;
+    transition: scale 70ms ease-out;
+  }
   .pt-results-enter { animation: pt-results-in calc(var(--pt-enter) * var(--pt-duration-scale, 1)) var(--pt-ease-out); }
 }
 @keyframes pt-results-in { from { opacity: 0; } to { opacity: 1; } }

@@ -377,7 +377,7 @@ export default function SearchPage() {
 
               <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="ghost" size="icon" className="ml-auto max-md:ml-0 h-8 w-8 max-md:size-10 min-h-0 relative text-muted-foreground" aria-label="Filters and sort" data-testid="button-filters">
+                  <Button variant="ghost" size="icon" className="ml-auto max-md:ml-0 h-8 w-8 max-md:size-10 min-h-0 relative text-muted-foreground" aria-label="Filters and sort" data-pilot-press="" data-testid="button-filters">
                     <Filter className="w-4 h-4" />
                     {hasFilters && (
                       <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-primary rounded-full" />

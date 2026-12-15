@@ -17,7 +17,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { Link } from 'wouter';
 import { LogOut, X } from 'lucide-react';
-import { motionPilot } from '@/components/ds/motion';
+import { iosPilot, motionPilot } from '@/components/ds/motion';
 import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 import { AppDirectory, useSignOut } from './AppDirectory';
@@ -55,6 +55,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   const scrimRef = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const progress = useRef<number | null>(null);
+  const releaseVelocity = useRef(0);
   const frame = useRef(0);
 
   // While the panel is in the shell, the left edge is its swipe: other edge gestures (Inventory's swipe back) stand aside.
@@ -112,12 +113,26 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     // displayed position just like a normal close, with less time for short pulls.
     const target = open ? 1 : 0;
     const distance = Math.abs(target - visibleShare());
-    const full = open ? motionPilot.panel.enter : motionPilot.panel.exit;
-    const scale = Number(document.documentElement.style.getPropertyValue('--pt-duration-scale')) || 1;
+    const root = document.documentElement;
+    const ios = root.hasAttribute('data-pilot-ios');
+    const motion = ios ? iosPilot : motionPilot;
+    const full = open ? motion.panel.enter : motion.panel.exit;
+    const scale = ios ? 1 : Number(root.style.getPropertyValue('--pt-duration-scale')) || 1;
+    // Carry momentum only towards the destination. Cap noisy last-touch samples at 3 px/ms.
+    const speed = ios ? Math.max(0, Math.min(3, releaseVelocity.current * (open ? 1 : -1))) : 0;
+    releaseVelocity.current = 0;
     // Round the gesture's base duration before scaling. WebKit can leave a
     // fraction of a pixel at the edge even for a fully closed drawer.
-    const duration = reducedMotion() || distance < 0.001 ? 0 : scale * Math.round(100 + (full - 100) * distance);
-    const ease = open || distance < 1 ? motionPilot.easeOut : motionPilot.easeIn;
+    const duration = reducedMotion() || distance < 0.001 ? 0
+      : scale * Math.round(100 + (full - 100) * distance / (1 + speed / 2));
+    let ease: string = open || distance < 1 ? motion.easeOut : motion.easeIn;
+    if (duration && speed) {
+      // A cubic's initial slope is y1/x1. Match the finger's speed, then
+      // decelerate to rest without letting the panel overshoot its edge.
+      const slope = speed * duration / (distance * panelWidth());
+      const x = Math.min(.22, .85 / slope);
+      ease = `cubic-bezier(${x}, ${x * slope}, .3, 1)`;
+    }
     panel.style.transition = `transform ${duration}ms ${ease}`;
     scrim.style.transition = `opacity ${duration}ms ${ease}`;
     draw(target);
@@ -138,6 +153,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
   const finish = useCallback((velocity: number, cancelled = false) => {
     const amount = progress.current;
     if (amount === null) return;
+    releaseVelocity.current = cancelled ? 0 : velocity;
     progress.current = null;
     setDragging(false);
     if (cancelled) return;
