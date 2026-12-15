@@ -287,6 +287,24 @@ test('Settings hides unavailable groups and never opens an operational screen du
   expect(requests).toEqual([]);
 });
 
+test('Today and Projects give four tabs the same width, including on narrow phones', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone navigation');
+  await login(page, 'admin@e2e.test');
+  const bar = page.getByTestId('bottom-tab-bar');
+  const pill = bar.locator('[data-tab-bar-pill]');
+  for (const width of [320, 393, 412]) {
+    await page.setViewportSize({ width, height: 924 });
+    await page.goto('/');
+    for (const target of ['tabbar-today', 'nav-projects']) {
+      await expect(bar.getByTestId(target)).toBeVisible();
+      await expect(pill).toHaveCSS('width', Math.min(width - 32, 344) + 'px');
+      await expect(pill).toHaveCSS('height', '56px');
+      expect(await cutBarLabels(page)).toEqual([]);
+      if (target === 'tabbar-today') await bar.getByTestId('tabbar-jobs').click();
+    }
+  }
+});
+
 test('Projects, Reports and Manuals keep the phone bar anchored through each tap', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await page.setViewportSize({ width: 412, height: 924 });

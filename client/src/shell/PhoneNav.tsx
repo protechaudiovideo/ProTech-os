@@ -218,6 +218,9 @@ export function barPlaces(labels: string[], moreLabel: string, hasMore: boolean,
   return Math.min(1, labels.length);
 }
 
+// The OS and fixed app tabs share a preferred width. The row can shrink on narrow phones.
+export const FIXED_TAB_WIDTH = 84;
+
 /** The OS tabs (inside the bar's one pill). */
 function OsStrip({ tabs, current, counts = {} }: Omit<TabBarViewProps, 'fixed' | 'className'>) {
   return (
@@ -415,7 +418,11 @@ export function BottomTabBar({ tabs, location, inboxUser, store, slotRef }: {
         style={{ width: morph.width ?? undefined }}
       >
         <div ref={morph.row} data-bar-row="" className="shell-pill-row">
-          {!taken && <OsStrip tabs={tabs} current={currentTab(tabs, location)} counts={counts} />}
+          {!taken && (
+            <div className="min-w-0 [&_a[role=tab]]:min-w-0 [&_a[role=tab]]:px-px" style={{ width: tabs.length * FIXED_TAB_WIDTH }}>
+              <OsStrip tabs={tabs} current={currentTab(tabs, location)} counts={counts} />
+            </div>
+          )}
           <div ref={(el) => { morph.slot.current = el; slotRef(el); }} data-app-bar-slot="" className="contents" />
         </div>
       </BarGlass>

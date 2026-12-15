@@ -13,7 +13,7 @@ import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useAppBarClaim, useAppBarContext } from '@/shell/app-bar';
-import { BarItemBody, BarStrip, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
+import { BarItemBody, BarStrip, FIXED_TAB_WIDTH, barItemClass, barPlaces, labelCut } from '@/shell/PhoneNav';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -352,7 +352,7 @@ function AppBar({ tabs, more, moreAriaLabel, moreTestId, label, location, TabLin
   return (
     // Drawn into the bar's one pill (PhoneNav.tsx BottomTabBar), which fits its width to these places.
     <div ref={row} className="flex h-12 min-w-0 items-center" data-app-bar={label}
-      style={fixed ? { width: count * 84 } : undefined}>
+      style={fixed ? { width: count * FIXED_TAB_WIDTH } : undefined}>
         <BarStrip value={value} label={label}
           index={menuActive ? places : inPill.findIndex((t) => t === current)}
           count={count}
