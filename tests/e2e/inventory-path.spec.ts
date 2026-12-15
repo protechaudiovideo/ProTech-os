@@ -16,12 +16,17 @@ test.beforeEach(async ({ page }) => {
   const locations = [warehouse, van];
   const items = [racks, parts, spares].flatMap(folder => {
     const location = locations.find(l => l.id === folder.locationId)!;
-    return Array.from({ length: 36 }, (_, index) => ({
-      id: folder.id + index, name: 'Mount kit ' + index, tags: [], sortOrder: index,
-      folderId: folder.id, folderName: folder.name, folderSlug: folder.slug,
-      locationId: location.id, locationName: location.name, locationSlug: location.slug,
-      category: 'equipment', quantity: 2, status: 'good', groupName: 'Mount supplies', groupId: 'g-' + folder.id,
-    }));
+    // The first folder has 36 mounts, 24 cables and 20 ungrouped items. Each has two units.
+    return Array.from({ length: folder === racks ? 80 : 36 }, (_, index) => {
+      const groupName = index < 36 ? 'Mount supplies' : index < 60 ? 'Power cables' : null;
+      return {
+        id: folder.id + index, name: (index < 3 ? 'Sonos ' : 'Stock item ') + index, tags: [], sortOrder: index,
+        folderId: folder.id, folderName: folder.name, folderSlug: folder.slug,
+        locationId: location.id, locationName: location.name, locationSlug: location.slug,
+        category: 'equipment', quantity: 2, status: 'good', groupName,
+        groupId: groupName ? (index < 36 ? 'g-' : 'cables-') + folder.id : null,
+      };
+    });
   });
   const fixtures: Record<string, unknown> = {
     '/api/auth/state': { user },
@@ -33,6 +38,9 @@ test.beforeEach(async ({ page }) => {
   };
   await page.route('**/api/**', route => {
     const url = new URL(route.request().url());
+    if (url.pathname === '/api/inventory/items/search' && url.searchParams.get('q') === 'Sonos') {
+      return route.fulfill({ json: items.filter(item => item.name.startsWith('Sonos')) });
+    }
     if (url.pathname !== '/api/inventory/locations/warehouse/page-data') {
       return route.fulfill({ json: fixtures[url.pathname] ?? [] });
     }
@@ -41,7 +49,10 @@ test.beforeEach(async ({ page }) => {
     return route.fulfill({ json: {
       location: warehouse, currentFolder: trail.at(-1) ?? null, folders: id === parts.id ? [] : id ? [parts] : [racks],
       breadcrumbs: [{ ...warehouse, type: 'location' }, ...trail.map(folder => ({ ...folder, type: 'folder' }))],
-      folderGroups: id ? [{ id: 'g-' + id, name: 'Mount supplies', sortOrder: 1 }] : [],
+      folderGroups: id ? [
+        { id: 'g-' + id, name: 'Mount supplies', sortOrder: 1 },
+        ...(id === racks.id ? [{ id: 'cables-' + id, name: 'Power cables', sortOrder: 2 }] : []),
+      ] : [],
       folderSections: [], items: items.filter(item => item.folderId === id),
     } });
   });
@@ -65,6 +76,88 @@ async function checkPinned(page: Page, path: Locator, rowId: string) {
   })).toEqual({ pinned: true, active: true, fits: true });
 }
 
+test('Locations and All inventory link to each other, with reservations below stock locations', async ({ page }) => {
+  await page.goto('/inventory');
+  const locations = page.getByTestId('nav-inventory');
+  await expect(locations).toHaveAccessibleName('Locations');
+  await press(locations);
+  await expect(page).toHaveURL(/\/inventory\/inventory$/);
+  const all = page.getByTestId('nav-all-inventory');
+  await expect(all).toHaveAccessibleName('All inventory');
+  const reservations = page.getByTestId('reservation-shortcut');
+  await expect(reservations).toBeVisible();
+  for (const location of [warehouse, van]) {
+    const card = page.getByTestId('card-location-' + location.id);
+    await expect(card).toBeVisible();
+    const rect = (await card.boundingBox())!;
+    expect(rect.y + rect.height).toBeLessThanOrEqual((await reservations.boundingBox())!.y);
+  }
+  await press(all);
+  await expect(page).toHaveURL(/\/inventory\/?$/);
+  await expect(locations).toBeVisible();
+  await expect(page.getByTestId('row-item-racks0')).toBeVisible();
+});
+
+test('Search counts item rows and shows only the scrolled group in the pinned path', async ({ page }) => {
+  await page.goto('/inventory');
+  const path = page.locator(pathSelector).filter({ hasText: racks.name });
+  const group = path.locator('[data-path-group]');
+  const count = path.locator('[data-path-count]');
+  const card = page.locator('[data-folder-card]').first();
+  await expect(count).toHaveText('80');
+  await expect(group).toBeHidden();
+  await expect(card).toBeInViewport();
+  const header = (await path.boundingBox())!;
+  expect((await card.boundingBox())!.y - header.y - header.height).toBeGreaterThanOrEqual(8);
+  for (const [index, label] of [
+    [15, 'Mount supplies'], [49, 'Power cables'], [74, null], [49, 'Power cables'], [15, 'Mount supplies'],
+  ] as const) {
+    await checkPinned(page, path, 'racks' + index);
+    if (label) await expect(group).toHaveText(label);
+    else await expect(group).toBeHidden();
+    await expect(count).toHaveText('80');
+  }
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect(group).toBeHidden();
+  await press(page.getByTestId('button-toggle-all-groups'));
+  await expect(page.getByTestId('row-item-racks0')).toBeHidden();
+  await expect(page.getByTestId('row-item-racks60')).toBeVisible();
+  await expect(count).toHaveText('80');
+});
+
+test('Sonos search leaves a gap above the first card and counts individual matches', async ({ page }) => {
+  await page.goto('/inventory');
+  const path = page.locator(pathSelector).filter({ hasText: racks.name });
+  await expect(path.locator('[data-path-count]')).toHaveText('80');
+  await page.getByTestId('input-mobile-search').fill('Sonos');
+  await expect(path.locator('[data-path-count]')).toHaveText('3');
+  const header = (await path.boundingBox())!;
+  const card = (await page.locator('[data-folder-card]').first().boundingBox())!;
+  expect(card.y - header.y - header.height).toBeGreaterThanOrEqual(8);
+});
+
+test('the path stays flush under the shell throughout a folder change', async ({ page }) => {
+  await page.goto('/inventory');
+  await expect(page.locator(pathSelector)).toHaveCount(3);
+  const drift = await page.evaluate(async selector => {
+    const header = document.querySelector('[data-shell-header]')!;
+    const next = document.querySelectorAll(selector)[1];
+    const boundary = next.getBoundingClientRect().top + scrollY - header.getBoundingClientRect().bottom;
+    let maximum = 0;
+    for (let offset = -56; offset <= 16; offset += 4) {
+      window.scrollTo({ top: boundary + offset, behavior: 'instant' });
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const y = header.getBoundingClientRect().bottom;
+      const path = document.elementFromPoint(innerWidth / 2, y + 1)?.closest(selector);
+      if (!path) return -1;
+      maximum = Math.max(maximum, Math.abs(path.getBoundingClientRect().top - y));
+    }
+    return maximum;
+  }, pathSelector);
+  expect(drift).toBeGreaterThanOrEqual(0);
+  expect(drift).toBeLessThanOrEqual(1);
+});
+
 test('Search follows the active folder and location when scrolling in both directions', async ({ page }) => {
   await page.goto('/inventory');
   const paths = page.locator(pathSelector);
@@ -74,6 +167,8 @@ test('Search follows the active folder and location when scrolling in both direc
     const location = folder.locationId === warehouse.id ? warehouse : van;
     const path = paths.filter({ hasText: location.name }).filter({ hasText: folder.name });
     await checkPinned(page, path, folder.id + '15');
+    await expect(path.locator('[data-path-count]')).toHaveText(folder === racks ? '80' : '36');
+    await expect(path.locator('[data-path-group]')).toHaveText('Mount supplies');
   }
 });
 

@@ -59,6 +59,7 @@ type FolderWithItems = {
   folderSlug: string;
   groupedItems: Map<string, ItemWithContext[]>;
   ungroupedItems: ItemWithContext[];
+  itemCount: number;
   availableQuantity: number;
   reservedQuantity: number;
 };
@@ -276,11 +277,13 @@ export default function SearchPage() {
           folderSlug: item.folderSlug || item.folderId,
           groupedItems: new Map(),
           ungroupedItems: [],
+          itemCount: 0,
           availableQuantity: 0,
           reservedQuantity: 0,
         };
         location.folders.push(folder);
       }
+      folder.itemCount++;
       folder.availableQuantity += item.availableQuantity ?? 0;
       folder.reservedQuantity += item.reservedQuantity ?? 0;
       
@@ -533,7 +536,7 @@ export default function SearchPage() {
                   {/* Folders within location */}
                   <div className="space-y-3">
                     {locationGroup.folders.map((folderGroup) => (
-                      <div key={folderGroup.folderId} className="space-y-0.5">
+                      <div key={folderGroup.folderId} className={phone ? "space-y-2.5" : "space-y-0.5"}>
                         {phone ? (
                           <>
                             <InventoryPath
@@ -542,8 +545,8 @@ export default function SearchPage() {
                                 { name: locationGroup.locationName, href: `/location/${locationGroup.locationSlug}` },
                                 { name: folderGroup.folderName, href: `/location/${locationGroup.locationSlug}/${folderGroup.folderSlug}` },
                               ]}
-                              trailing={<span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                                {folderGroup.groupedItems.size + folderGroup.ungroupedItems.length}
+                              trailing={<span data-path-count={folderGroup.itemCount} className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                                {folderGroup.itemCount}
                               </span>}
                             />
                             {folderGroup.reservedQuantity > 0 && (
@@ -560,14 +563,14 @@ export default function SearchPage() {
                               <span className="ml-auto shrink-0 normal-case tracking-normal tabular-nums">
                                 {folderGroup.reservedQuantity > 0
                                   ? `${folderGroup.availableQuantity} available, ${folderGroup.reservedQuantity} reserved`
-                                  : folderGroup.groupedItems.size + folderGroup.ungroupedItems.length}
+                                  : folderGroup.itemCount}
                               </span>
                             </div>
                           </Link>
                         )}
 
                         {/* Items within folder - using memoized wrapper components */}
-                        <div className="rounded-xl bg-card divide-y divide-border/60 px-1 py-0.5">
+                        <div data-folder-card="" className="rounded-xl bg-card divide-y divide-border/60 px-1 py-0.5">
                           {/* Render groups first */}
                           {Array.from(folderGroup.groupedItems.entries()).map(([groupName, items]) => (
                             <SearchGroupedRow

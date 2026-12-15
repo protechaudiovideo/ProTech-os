@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/pages/inventory-app/lib/utils";
 import { getFolderIcon } from "@/pages/inventory-app/components/inventory/add-folder-modal";
+import { InventoryPathLayer } from "../inventory/inventory-path";
 import { AddLocationModal } from "@/pages/inventory-app/components/inventory/add-location-modal";
 import { MoveItemsModal } from "@/pages/inventory-app/components/inventory/move-items-modal";
 import { DeleteItemsDialog } from "@/pages/inventory-app/components/inventory/delete-items-dialog";
@@ -234,7 +235,9 @@ export function MainLayout({ children }: MainLayoutProps) {
         style={keyboardGap ? { paddingBottom: keyboardGap + 64 } : undefined}
       >
         <FolderSearchSlot.Provider value={desktop ? null : folderSlot}>
-          {children}
+          <InventoryPathLayer enabled={phone && (location === "/" || location.startsWith("/location/"))} content={scrollArea}>
+            {children}
+          </InventoryPathLayer>
         </FolderSearchSlot.Provider>
       </main>
 
