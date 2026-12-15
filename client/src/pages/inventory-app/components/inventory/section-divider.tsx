@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
+import { iosMotion } from "@/components/ds/motion";
 import { GripVertical, Pencil, Trash2, MoreHorizontal, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,6 +58,10 @@ export function SectionDivider({
   onItemDrop,
   hideDragHandle,
 }: SectionDividerProps) {
+  const reducedMotion = useReducedMotion();
+  const reveal = reducedMotion
+    ? { duration: 0 }
+    : { type: "spring" as const, duration: iosMotion.results.enter / 1000, bounce: 0 };
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(section.name);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -162,7 +167,7 @@ export function SectionDivider({
             opacity: (draggable && !hideDragHandle) ? 1 : 0,
             marginRight: (draggable && !hideDragHandle) ? 0 : -8
           }}
-          transition={{ type: "spring", stiffness: 300, damping: 28 }}
+          transition={reveal}
         >
           <div
             draggable
@@ -235,7 +240,7 @@ export function SectionDivider({
             width: (canEdit && !isEditing) ? "auto" : 0,
             opacity: (canEdit && !isEditing) ? 1 : 0
           }}
-          transition={{ type: "spring", stiffness: 300, damping: 28 }}
+          transition={reveal}
         >
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

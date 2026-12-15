@@ -74,8 +74,8 @@
 
   --fl-sidebar-w: 248px;
   --fl-topbar-h: 60px;
-  --fl-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --fl-dur: 160ms;
+  --fl-ease: var(--pt-ease-out);
+  --fl-dur: var(--pt-menu-enter);
   color-scheme: light;
 }
 .dark .fl-root {

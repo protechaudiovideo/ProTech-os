@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useCallback, useState } from "react";
 import {
   Drawer,
   DrawerContent,
@@ -31,45 +31,25 @@ export function MobilePicker({
   value,
   onSelect,
 }: MobilePickerProps) {
-  const selectedRef = useRef<HTMLButtonElement>(null);
-  const [internalOpen, setInternalOpen] = useState(open);
-  const pendingValue = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      setInternalOpen(true);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (internalOpen && selectedRef.current) {
-      setTimeout(() => {
-        selectedRef.current?.scrollIntoView({ block: "center", behavior: "instant" });
-      }, 100);
-    }
-  }, [internalOpen]);
-
-  const handleClose = useCallback(() => {
-    setInternalOpen(false);
-    setTimeout(() => {
-      if (pendingValue.current !== null) {
-        onSelect(pendingValue.current);
-        pendingValue.current = null;
-      }
-      onOpenChange(false);
-    }, 300);
-  }, [onSelect, onOpenChange]);
+  const [closing, setClosing] = useState(false);
+  // Center the current option when the drawer mounts, without a delayed
+  // scroll or moving the project behind it.
+  const centerOption = useCallback((button: HTMLButtonElement | null) => {
+    const list = button?.parentElement;
+    if (!button || !list) return;
+    list.scrollTop += button.getBoundingClientRect().top - list.getBoundingClientRect().top
+      - (list.clientHeight - button.offsetHeight) / 2;
+  }, []);
 
   return (
-    <Drawer
-      open={internalOpen}
-      onOpenChange={(isOpen) => {
-        if (!isOpen) {
-          handleClose();
-        }
-      }}
-    >
-      <DrawerContent className="z-[10000]" overlayClassName="z-[10000]">
+    <Drawer open={open && !closing} onOpenChange={(next) => setClosing(!next)}>
+      <DrawerContent
+        className="z-[10000]"
+        overlayClassName="z-[10000]"
+        // The table unmounts this picker on close. Let the portal finish
+        // restoring focus before releasing it, without delaying the selection.
+        onCloseAutoFocus={() => { if (closing) onOpenChange(false); }}
+      >
         <DrawerHeader className="pb-2">
           <DrawerTitle>{title}</DrawerTitle>
         </DrawerHeader>
@@ -79,13 +59,14 @@ export function MobilePicker({
             return (
               <button
                 key={opt.value}
-                ref={isSelected ? selectedRef : undefined}
+                disabled={closing}
+                ref={isSelected ? centerOption : undefined}
                 className={`w-full flex items-center gap-3 px-6 py-3.5 text-left active:bg-muted/80 transition-colors ${
                   isSelected ? "bg-muted/50" : ""
                 }`}
                 onClick={() => {
-                  pendingValue.current = opt.value;
-                  handleClose();
+                  setClosing(true);
+                  onSelect(opt.value);
                 }}
                 data-testid={`picker-option-${opt.value}`}
               >

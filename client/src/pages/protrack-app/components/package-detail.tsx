@@ -1,3 +1,4 @@
+import { motionStyle } from "@/components/ds/motion";
 import {
   Dialog,
   DialogContent,
@@ -1469,11 +1470,14 @@ function DesktopPackageModal({
     <>
       <div 
         data-covers-bar=""
-        className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80" 
+        data-state="open"
+        style={motionStyle("centered")}
+        className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 pt-motion-pair"
         onClick={handleBackdropClick}
       >
         <div 
-          className="bg-background w-full max-w-2xl max-h-[85dvh] rounded-lg shadow-lg relative mx-4" 
+          data-state="open"
+          className="bg-background w-full max-w-2xl max-h-[85dvh] rounded-lg shadow-lg relative mx-4 pt-motion-pair pt-motion-center"
           onClick={(e) => e.stopPropagation()}
         >
           <button 
@@ -1594,14 +1598,21 @@ export function PackageDetail({ pkg, open, onOpenChange, onMutationStateChange }
   if (isMobile) {
     return (
       <>
-        {open && (
-          <div 
-            className="fixed inset-0 z-[49] backdrop-blur-sm bg-black/20 transition-all"
-            onClick={() => onOpenChange(false)}
-          />
-        )}
         <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
           <SheetContent side="bottom" className="h-[90dvh] flex flex-col" showOverlay={false}>
+            {/* Keep the non-modal backdrop in the sheet's presence lifecycle
+                but outside its transform, so it covers the entire viewport. */}
+            {createPortal(
+              <div
+                aria-hidden
+                data-covers-bar=""
+                data-state={open ? "open" : "closed"}
+                style={motionStyle("panel")}
+                className="fixed inset-0 z-[49] backdrop-blur-sm bg-black/20 pt-motion-pair"
+                onClick={() => onOpenChange(false)}
+              />,
+              document.body,
+            )}
             <SheetHeader className="sr-only">
               <SheetTitle>Package Details</SheetTitle>
             </SheetHeader>

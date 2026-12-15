@@ -20,11 +20,12 @@ const SheetPortal = SheetPrimitive.Portal;
 const SheetOverlay = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Overlay>,
   React.ComponentPropsWithoutRef<typeof SheetPrimitive.Overlay>
->(({ className, ...props }, ref) => (
+>(({ className, style, ...props }, ref) => (
   <SheetPrimitive.Overlay
     data-covers-bar=""
+    style={{ ...motionStyle('panel'), ...style }}
     className={cn(
-      'fixed inset-0 z-50 bg-black/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+      'fixed inset-0 z-50 bg-black/60 pt-motion-pair',
       useOverlayLayers().overlay,
       className,
     )}
@@ -35,16 +36,16 @@ const SheetOverlay = React.forwardRef<
 SheetOverlay.displayName = SheetPrimitive.Overlay.displayName;
 
 const sheetVariants = cva(
-  'fixed z-50 min-w-0 [overflow-wrap:anywhere] [&>*]:min-w-0 gap-4 border-line bg-surface p-5 text-ink shadow-lg transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500 data-[state=open]:animate-in data-[state=closed]:animate-out',
+  'fixed z-50 min-w-0 [overflow-wrap:anywhere] [&>*]:min-w-0 gap-4 border-line bg-surface p-5 text-ink shadow-lg pt-motion-pair',
   {
     variants: {
       side: {
-        top: 'inset-x-0 top-0 rounded-b-2xl border-b pt-[calc(1.25rem+env(safe-area-inset-top))] data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top',
+        top: 'inset-x-0 top-0 rounded-b-2xl border-b pt-[calc(1.25rem+env(safe-area-inset-top))]',
         bottom:
-          'inset-x-0 bottom-0 rounded-t-2xl border-t pb-[calc(1.25rem+env(safe-area-inset-bottom))] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom',
-        left: 'inset-y-0 left-0 h-full w-3/4 border-r pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-sm',
+          'inset-x-0 bottom-0 rounded-t-2xl border-t pb-[calc(1.25rem+env(safe-area-inset-bottom))]',
+        left: 'inset-y-0 left-0 h-full w-3/4 border-r pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))]',
         right:
-          'inset-y-0 right-0 h-full w-3/4 border-l pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-sm',
+          'inset-y-0 right-0 h-full w-3/4 border-l pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))]',
       },
     },
     defaultVariants: {
@@ -58,23 +59,20 @@ interface SheetContentProps
     VariantProps<typeof sheetVariants> {
   /** False for a sheet without the dimmed backdrop (ProTrack's non-modal package sheet draws its own). */
   showOverlay?: boolean;
-  motionPreset?: 'panel';
 }
 
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = 'right', className, children, showOverlay = true, motionPreset, style, ...props }, ref) => {
-  const timing = motionPreset && motionStyle(motionPreset);
-  const motionClass = motionPreset && 'pt-motion-pair';
+>(({ side = 'right', className, children, showOverlay = true, style, ...props }, ref) => {
   return (
     <SheetPortal>
-      {showOverlay && <SheetOverlay className={motionClass} style={timing} />}
+      {showOverlay && <SheetOverlay />}
       <SheetPrimitive.Content
         ref={ref}
-        data-pt-side={motionPreset ? side : undefined}
-        style={timing ? { ...timing, ...style } : style}
-        className={cn(sheetVariants({ side }), motionClass, useOverlayLayers().dialog, className)}
+        data-pt-side={side ?? 'right'}
+        style={{ ...motionStyle('panel'), ...style }}
+        className={cn(sheetVariants({ side }), useOverlayLayers().dialog, className)}
         {...props}
       >
         <SheetPrimitive.Close className={cn(paneCloseClass, (side === 'left' || side === 'right' || side === 'top') && 'top-[calc(0.75rem+env(safe-area-inset-top))]')}>

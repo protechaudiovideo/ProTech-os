@@ -13,7 +13,7 @@ export const fieldClass =
 /** The floating surface of a dropdown menu, a select list and a popover: frosted (glass.tsx) or, without glass, a
  *  solid surface with a hairline edge and one soft shadow. */
 export const menuSurfaceClass =
-  'max-md:max-w-[calc(100vw-1rem)] [overflow-wrap:anywhere] rounded-[14px] border border-line bg-popover text-popover-foreground shadow-lg outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2';
+  'max-md:max-w-[calc(100vw-1rem)] [overflow-wrap:anywhere] rounded-[14px] border border-line bg-popover text-popover-foreground shadow-lg outline-none';
 
 /** A row in a menu or a select list: 14px text, 16px icons in the text colour, 10px corners, a soft brand highlight. */
 export const menuItemClass =

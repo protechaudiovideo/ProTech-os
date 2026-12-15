@@ -30,7 +30,7 @@ export interface FabOptions {
   testId?: string;
 }
 
-const fabClass = 'flex size-14 items-center justify-center rounded-full bg-brand text-on-brand shadow-sheet hover:bg-brand-hover active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-transform';
+const fabClass = 'flex size-14 items-center justify-center rounded-full bg-brand text-on-brand shadow-sheet hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-transform';
 
 export function Fab({ label, icon: Icon = Plus, onClick, href, testId = 'button-fab', className }: FabOptions & { className?: string }) {
   const glass = useGlassHost<HTMLElement>(true);

@@ -28,6 +28,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
+import { iosMotion } from '@/components/ds/motion';
 import { SlidingHighlight } from '@/components/ui/sliding-highlight';
 import { GlassLens } from '@/components/liquid-glass/glass-lens';
 import { GlassLayer, SURFACE_STYLE, useGlassHost } from '@/components/ui/glass';
@@ -66,7 +67,7 @@ export function BarGlass({ children, className, testId, glassRef }: {
     let timer: number;
     const refresh = () => {
       clearTimeout(timer);
-      timer = window.setTimeout(() => host.dispatchEvent(new Event('glass-measure')), 160);
+      timer = window.setTimeout(() => host.dispatchEvent(new Event('glass-measure')), iosMotion.results.enter);
     };
     const observer = new MutationObserver(refresh);
     observer.observe(main, { childList: true, subtree: true, characterData: true });
@@ -218,7 +219,7 @@ function stillCopy(el: HTMLElement, prune?: (copy: HTMLElement) => void) {
   const copy = el.cloneNode(true) as HTMLElement;
   prune?.(copy);
   for (const node of [copy, ...copy.querySelectorAll<HTMLElement>('*')]) {
-    for (const a of ['data-testid', 'id', 'role', 'aria-selected', 'aria-current', 'aria-label', 'aria-haspopup', 'aria-expanded', 'aria-controls', 'href', 'data-glass-host', 'data-app-bar', 'data-app-bar-slot', 'data-bar-row', 'tabindex']) node.removeAttribute(a);
+    for (const a of ['data-testid', 'id', 'role', 'aria-selected', 'aria-current', 'aria-label', 'aria-haspopup', 'aria-expanded', 'aria-controls', 'href', 'data-glass-host', 'data-app-bar', 'data-app-bar-slot', 'data-bar-row', 'data-bar-in', 'tabindex']) node.removeAttribute(a);
     // A Suspense boundary may have hidden the places already: the copy shows them as they were.
     if (node.style?.display === 'none') node.style.removeProperty('display');
   }
@@ -233,8 +234,8 @@ function stillCopy(el: HTMLElement, prune?: (copy: HTMLElement) => void) {
  * one app's sections (Ben, Dec 14: "it should change when switching between apps"). While the store holds the bar
  * for an app whose tabs are gone for a moment (its next page or section is loading), a still copy of its places
  * stays in the pill at the same width; it goes as soon as the app draws its tabs again (nothing moves), or turns into
- * the fading copy of the morph when the bar does change hands. Then the old places fade out and the new ones fade in,
- * one after the other. Reduced motion skips the fades.
+ * the fading copy of the morph when the bar does change hands. Crossfade both rows together so the pill never goes
+ * blank. A new handover interrupts the last one. Reduced motion skips the fades.
  */
 function useBarMorph(store: AppBarStore) {
   const pill = useRef<HTMLDivElement | null>(null);
@@ -245,7 +246,8 @@ function useBarMorph(store: AppBarStore) {
     let pending = false;
     let still: HTMLElement | null = null;
     let before: HTMLElement | null = null;
-    const timers: number[] = [];
+    let disposed = false;
+    let endFade: (() => void) | undefined;
     const unsubscribe = store.subscribe(() => {
       // Held: keep a still copy of the app's places where they were (taken now, while they are still drawn).
       if (store.holding() && !still && pill.current && slot.current?.firstElementChild) {
@@ -268,6 +270,7 @@ function useBarMorph(store: AppBarStore) {
       }
       // Decided once the commit is over: a page of the same app that releases and claims in one commit is no change.
       queueMicrotask(() => {
+        if (disposed) return;
         pending = false;
         const changed = store.handovers !== seen;
         seen = store.handovers;
@@ -278,25 +281,37 @@ function useBarMorph(store: AppBarStore) {
           else still.remove();
           still = null;
         }
-        if (!changed || reducedMotion() || !pill.current || !row.current) {
-          if (ghost && ghost.isConnected) ghost.remove();
+        const r = row.current;
+        if (changed && endFade) {
+          endFade();
+          // Restart the incoming row only when a second handover interrupted it.
+          if (r) void r.offsetWidth;
+        }
+        if (!changed || reducedMotion() || !pill.current || !r || !ghost?.childElementCount || !ghost.textContent) {
+          ghost?.remove();
           return;
         }
-        if (ghost && ghost.childElementCount && ghost.textContent) {
-          ghost.removeAttribute('data-bar-frozen');
-          ghost.setAttribute('data-bar-ghost', '');
-          if (!ghost.isConnected) pill.current.appendChild(ghost);
-          const g = ghost;
-          timers.push(window.setTimeout(() => g.remove(), 260));
-        } else if (ghost?.isConnected) ghost.remove();
-        const r = row.current;
-        r.removeAttribute('data-bar-in');
-        void r.offsetWidth; // restart the fade-in
+        const outgoing = ghost;
+        outgoing.removeAttribute('data-bar-frozen');
+        outgoing.setAttribute('data-bar-ghost', '');
+        if (!outgoing.isConnected) pill.current.appendChild(outgoing);
         r.setAttribute('data-bar-in', '');
-        timers.push(window.setTimeout(() => r.removeAttribute('data-bar-in'), 700));
+        // Scope cleanup to this handover, including when a quick navigation
+        // cancels it before the browser dispatches animationend.
+        const complete = (event?: AnimationEvent) => {
+          if (event && (event.target !== outgoing || event.animationName !== 'bar-out')) return;
+          clearTimeout(timer);
+          outgoing.removeEventListener('animationend', complete);
+          outgoing.remove();
+          r.removeAttribute('data-bar-in');
+          endFade = undefined;
+        };
+        const timer = window.setTimeout(complete, iosMotion.results.enter + 80);
+        endFade = complete;
+        outgoing.addEventListener('animationend', complete);
       });
     });
-    return () => { unsubscribe(); timers.forEach(clearTimeout); still?.remove(); };
+    return () => { disposed = true; unsubscribe(); endFade?.(); still?.remove(); };
   }, [store]);
   return { pill, row, slot };
 }

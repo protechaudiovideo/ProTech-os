@@ -279,7 +279,7 @@
   .fl-root .opp-directory .opp-status .seg-count { display: none; }
 }
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
-  .fl-root .board-col:not(.board-col-off) .board-cards { animation: opp-reveal .16s ease-out; }
+  .fl-root .board-col:not(.board-col-off) .board-cards { animation: opp-reveal var(--pt-results-enter) var(--pt-ease-out); }
 }
 @keyframes opp-reveal { from { opacity: .55; } }
 

@@ -4,10 +4,11 @@
 //
 // Liquid Glass (D-46): the selection travels as the kit's glass lens (GlassLens). Each option is a button with
 // aria-pressed; inside it, a presentational part carries role="radio" (the lens's contract: inside a button it is not
-// a control of its own) and, on the selected option, the flat highlight the lens settles into. Without WebGL2 or with
-// reduced motion the highlight simply moves.
+// a control of its own) and, on the selected option, the flat highlight the lens settles into. Without WebGL2 the flat
+// marker travels; reduced motion updates it instantly.
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { useSelectionTravel } from '@/components/ui/sliding-highlight';
 import { GlassLens } from '@/components/liquid-glass/glass-lens';
 import { useGlassHost } from '@/components/ui/glass';
 
@@ -35,7 +36,8 @@ export function Segmented<T extends string = string>({ options, value, onChange,
   if (import.meta.env.DEV && (options.length < 2 || options.length > 4)) {
     console.warn('Segmented: use 2 to 4 options; more than four belong in tabs or a filter sheet.');
   }
-  const { on: glass, ref: root, covered } = useGlassHost<HTMLDivElement>(true);
+  const { on: glass, ref: root, node, covered } = useGlassHost<HTMLDivElement>(true);
+  useSelectionTravel(glass ? null : node, value);
   return (
     <div
       ref={root}
@@ -64,7 +66,11 @@ export function Segmented<T extends string = string>({ options, value, onChange,
             )}
           >
             <span role="radio" aria-checked={on} className="relative flex flex-1 items-center justify-center gap-1.5 rounded-[inherit] px-4">
-              {on && <span aria-hidden data-glass-highlight="" className="absolute inset-0 rounded-[inherit] bg-surface shadow-card dark:bg-line [[data-glass-moving]_&]:opacity-0" />}
+              <span
+                aria-hidden
+                data-glass-highlight={on ? '' : undefined}
+                className={cn('pointer-events-none absolute inset-0 rounded-[inherit] bg-surface shadow-card dark:bg-line [[data-glass-moving]_&]:opacity-0', !on && 'invisible')}
+              />
               <span className="relative z-20 inline-flex items-center gap-1.5">
                 {o.label}
                 {o.count != null && <span className={cn('tabular-nums', on ? 'text-ink-muted' : 'opacity-80')}>{o.count}</span>}

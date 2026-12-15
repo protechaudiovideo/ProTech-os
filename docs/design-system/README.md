@@ -78,10 +78,23 @@ One floating glass bar at the bottom of the screen, the same in every app; what 
 - **Top header:** the same 56px header everywhere: menu (the side panel on phones), the app's name (phones, inside an app), search, light/dark and notifications. A page's own actions that sat at the end of its tab row (Proposals' search and New, Auto SMS's send state) stay at the top of the page. Back chevrons stay on detail pages.
 - **Accessories:** a module's own floating bar (ProTrack's Active/Archived/camera pill, Inventory's add/search/select bar, Projects' search and pencil on a job) is the bar's accessory, as in iOS 26: it sits 8px above the bar (`--shell-accessory-bottom`), marked `data-floating-bar`; the + button goes above both, and the page's end scrolls clear of both.
 - **One place on every page** (Ben, Dec 14: "make it stay in the exact same vertical space"): the bar is one fixed strip drawn straight into `<body>` (no page's transform, filter or scroller can become its containing block), exactly `--shell-bottom-bar` tall (the 56px pill and the gap under it) on the bottom edge, in its own layer (`.shell-bar` in `index.css`). The OS tabs and every app's sections sit in the same pill: 56px tall, 48px items, 20px icons, 11px labels (500 under an icon, 600 alone), one line each. Before, each app drew its own pill into the bar and the bar was a flex child of the shell; on Ben's iPhone it sat at different heights from app to app. `design-system.spec.ts` checks the bar's and the pill's top, height and bottom on sixteen OS and app pages at 393×852 (±0.5px).
-- **Motion.** Only the highlight travels between sections of an app. The glass lens has a sliding CSS fallback on devices without hardware acceleration. Switching apps fades the sections together and eases any width change over 240 ms. Reduced motion keeps selection changes immediate. See `useBarMorph` in `shell/PhoneNav.tsx`.
+- **Motion.** The highlight follows the selected section, with a 360 ms CSS slide when the glass lens is unavailable. Switching apps crossfades the sections over 220 ms while the bar stays anchored. A new tap interrupts the previous transition. Reduced motion keeps selection changes immediate. See `shell/PhoneNav.tsx`.
 - Bar sizes: 56px pill floating 8px above the bottom edge (above the iPhone home bar), 20px icons over 11px labels. Content, the + button and accessories clear it through `--shell-bottom-bar`, `--shell-bottom-safe` and `--shell-bottom-inset`.
 - Screens: `screens/nav4-today.png`, `nav4-projects.png`, `nav4-purchasing.png` (the bar in one place, its width fitting each), `screens/nav3-*.png` (Projects' and Purchasing's bars at full width, the side panel pulled in from the left and open), `screens/nav2-photo-viewer-*.png` (the photo viewer over the bar); `screens/nav2-projects-*.png` and `nav2-panel-*.png` show the earlier grid button and right-hand panel.
 - **Desktop** keeps the left sidebar and a compact underline row of section tabs (13px labels, 14px icons) at the top of each app, with the app's rarely used pages in its menu at the end of the row.
+
+## Shared motion
+
+Use the shared tabs, menus, dialogs and sheets for new screens. They inherit the OS motion settings automatically. At startup, `installMotionTokens` in `client/src/components/ds/motion.ts` publishes the `iosMotion` timings and curves on the document root so overlays rendered in portals inherit them too.
+
+| Interaction | Enter | Exit |
+| --- | ---: | ---: |
+| Side panel or sheet | 420 ms | 320 ms |
+| Centered dialog | 360 ms | 240 ms |
+| Menu or popover | 180 ms | 120 ms |
+| New results | 220 ms | Immediate |
+
+For a custom surface, use `motionStyle` to choose the matching timings. Keep the backdrop and content on the same mount and dismissal lifecycle. Let gestures follow the finger and make tapping, typing and scrolling work immediately. Avoid timeouts that delay actions. Use `pt-results-enter` once when results appear and avoid replaying it for every keystroke. Keep transforms off ancestors of fixed controls. Check rapid reversals and test with Reduce Motion enabled.
 
 ## Glass
 

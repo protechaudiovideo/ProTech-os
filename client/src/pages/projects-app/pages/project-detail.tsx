@@ -209,24 +209,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     });
   };
 
-  const [showFloatingBar, setShowFloatingBar] = useState(false);
-  const [isBarActive, setIsBarActive] = useState(false);
   const [bulkMenuOpen, setBulkMenuOpen] = useState(false);
-
-  useEffect(() => {
-    if (isEditMode) {
-      setShowFloatingBar(true);
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          setIsBarActive(true);
-        });
-      });
-    } else {
-      setIsBarActive(false);
-      const timer = setTimeout(() => setShowFloatingBar(false), 300);
-      return () => clearTimeout(timer);
-    }
-  }, [isEditMode]);
 
   const exitEditMode = () => {
     setIsEditMode(false);
@@ -1422,10 +1405,10 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
       )}
 
       {/* Floating action bar for edit mode */}
-      {showFloatingBar && itemView === "system" && createPortal(
-        <div data-floating-bar="" className={`fixed left-1/2 -translate-x-1/2 z-[9999] flex flex-col items-center gap-2 transition-all duration-300 ease-out ${isBarActive ? "bottom-[var(--shell-accessory-bottom)] opacity-100" : "-bottom-20 opacity-0"}`}>
+      {isEditMode && itemView === "system" && createPortal(
+        <div data-floating-bar="" className="fixed left-1/2 -translate-x-1/2 z-[9999] flex flex-col items-center gap-2 bottom-[var(--shell-accessory-bottom)] project-toolbar">
           {/* Secondary bulk action bubbles */}
-          <div className={`flex items-center gap-1.5 px-2 transition-all duration-200 ease-out ${bulkMenuOpen ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4 pointer-events-none"}`}>
+          <div inert={!bulkMenuOpen} className={`flex items-center gap-1.5 px-2 project-bulk-actions ${bulkMenuOpen ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
             {/* Bulk Staged dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -1661,7 +1644,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           </div>
           {itemView === "system" && (
             <button
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#1b1b1f]/85 text-zinc-200 shadow-[0_10px_30px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.38)] backdrop-blur-2xl backdrop-saturate-150 transition-all hover:bg-[#242429]/90 animate-in fade-in zoom-in-75 duration-200 active:scale-90"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#1b1b1f]/85 text-zinc-200 shadow-[0_10px_30px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16),inset_0_-1px_0_rgba(0,0,0,0.38)] backdrop-blur-2xl backdrop-saturate-150 transition-colors hover:bg-[#242429]/90"
               onClick={() => setIsEditMode(true)}
               aria-label="Edit items"
               data-testid="button-toggle-edit-mode"

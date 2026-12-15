@@ -414,8 +414,8 @@ export function TvDashboard(p: TvDashboardProps) {
               </p>
             ) : (
               <ol className="tv-tasks">
-                {top.map((t, i) => (
-                  <TaskRow key={t.id} task={t} index={i} now={now} />
+                {top.map((t) => (
+                  <TaskRow key={t.id} task={t} now={now} />
                 ))}
               </ol>
             )}
@@ -677,7 +677,7 @@ function QuestionGridSlot({
   );
 }
 
-function TaskRow({ task, index, now }: { task: Task; index: number; now: Date }) {
+function TaskRow({ task, now }: { task: Task; now: Date }) {
   const due = formatDue(task.due, now);
   const client = plainLanguage(task.client);
   const note = plainLanguage(task.note);
@@ -685,7 +685,6 @@ function TaskRow({ task, index, now }: { task: Task; index: number; now: Date })
   return (
     <li
       className="mc-rise grid grid-cols-[auto_1fr] items-center gap-x-4 border-b border-[color:var(--tv-secondary)]/15 py-1.5 last:border-0 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-[1.1vw] lg:py-[0.45vh]"
-      style={{ animationDelay: `${index * 60}ms` }}
       data-testid={`row-task-${task.id}`}
     >
       <span

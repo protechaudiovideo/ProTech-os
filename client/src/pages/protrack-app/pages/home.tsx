@@ -3,7 +3,6 @@ import { LoadError } from '@/components/load-error';
 import { useState, useMemo, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { motionStyle } from "@/components/ds/motion";
 import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { usePhotoDialog } from "@/pages/protrack-app/contexts/photo-dialog-context";
 import { Button } from "@/components/ui/button";
@@ -704,7 +703,7 @@ export default function Home() {
                       size="icon"
                       className={`h-8 w-8 rounded-lg [&_svg]:size-3.5 ${viewMode === 'grid' ? 'bg-background text-foreground shadow-sm ring-1 ring-inset ring-border' : 'text-muted-foreground'}`}
                       onClick={() => setViewMode('grid')}
-                      data-pilot-press="" data-testid="button-view-grid"
+                      data-testid="button-view-grid"
                       title="Grid view"
                     >
                       <LayoutGrid />
@@ -714,7 +713,7 @@ export default function Home() {
                       size="icon"
                       className={`h-8 w-8 rounded-lg [&_svg]:size-3.5 ${viewMode === 'list' ? 'bg-background text-foreground shadow-sm ring-1 ring-inset ring-border' : 'text-muted-foreground'}`}
                       onClick={() => setViewMode('list')}
-                      data-pilot-press="" data-testid="button-view-list"
+                      data-testid="button-view-list"
                       title="List view"
                     >
                       <List />
@@ -1035,7 +1034,6 @@ export default function Home() {
               <div
                 key={effectiveViewMode}
                 data-package-results={effectiveViewMode}
-                style={motionStyle("results")}
                 className={cn(
                   "pt-results-enter",
                   filteredPackages.length > 0 && (effectiveViewMode === "list"

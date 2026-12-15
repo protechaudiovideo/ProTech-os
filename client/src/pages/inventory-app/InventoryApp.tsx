@@ -1,7 +1,6 @@
 // Inventory module (the Replit "ProTech Inventory" app) inside ProTech OS: the app's own App.tsx, with its
 // providers and animated pages, under the /inventory base path and inside the ProTech OS shell. ProTech OS
 // sign-in and theme replace the app's login pages and theme switch (D-07).
-import { useIsPhone } from "@/components/ds/use-phone";
 import { LoadError } from '@/components/load-error';
 import { Switch, Route, Redirect, Router as WouterRouter, useLocation } from "wouter";
 import { queryClient } from "@/pages/inventory-app/lib/queryClient";
@@ -16,7 +15,6 @@ import { AddItemProvider } from "@/pages/inventory-app/lib/add-item-context";
 import { NavigationDirectionProvider, useNavigationDirection } from "@/pages/inventory-app/lib/navigation-direction";
 import { ReservationsPage } from "./components/reservations";
 import { MainLayout } from "@/pages/inventory-app/components/layout/main-layout";
-import { motion, useReducedMotion } from "framer-motion";
 import NotFound from "@/pages/inventory-app/pages/not-found";
 import "./inventory-app.css";
 import { Loader2 } from "lucide-react";
@@ -43,18 +41,12 @@ function LoadingScreen() {
 
 function AnimatedPageWrapper({ children }: { children: React.ReactNode }) {
   const { direction } = useNavigationDirection();
-  const phone = useIsPhone();
-  const reducedMotion = useReducedMotion();
-  // A sliding Back target can move out from under a finger mid-tap.
+  // Fade only within Inventory. Translating this wrapper would move Back
+  // targets and make fixed children relative to the transitioning page.
   return (
-    <motion.div
-      initial={reducedMotion || direction === "none" ? false : { x: phone ? 0 : direction === "back" ? -80 : 80, opacity: 0 }}
-      animate={{ x: 0, opacity: 1 }}
-      transition={{ duration: phone ? 0.12 : 0.2, ease: [0.25, 0.1, 0.25, 1] }}
-      className="flex-1 flex flex-col"
-    >
+    <div className={`flex-1 flex flex-col${direction === "none" ? "" : " pt-results-enter"}`}>
       {children}
-    </motion.div>
+    </div>
   );
 }
 

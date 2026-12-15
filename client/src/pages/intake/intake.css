@@ -134,7 +134,7 @@
 .intake .header .lede { margin-top: 4px; font-size: 14px; color: var(--ink-3); max-width: 620px; }
 
 .intake .section { display: none; }
-.intake .section.active { display: block; animation: intakeFadeIn .2s ease; }
+.intake .section.active { display: block; animation: intakeFadeIn var(--pt-results-enter) var(--pt-ease-out); }
 @keyframes intakeFadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 
 .intake .section-card { border: 1px solid hsl(var(--card-border)); border-radius: var(--radius); background: hsl(var(--card)); }
@@ -296,11 +296,11 @@
     width: 100%;
     max-width: 320px;
     transform: translateX(-100%);
-    transition: transform .3s ease;
+    transition: transform var(--pt-panel-exit) var(--pt-ease-in);
     z-index: 40;
     box-shadow: var(--shadow-lg);
   }
-  .intake .sidebar.open { transform: translateX(0); }
+  .intake .sidebar.open { transform: translateX(0); transition: transform var(--pt-panel-enter) var(--pt-ease-out); }
   .intake .menu-toggle { display: inline-flex; align-items: center; }
   .intake .main { padding: 64px 16px 80px; }
   .intake .questions { padding: 0 14px; }

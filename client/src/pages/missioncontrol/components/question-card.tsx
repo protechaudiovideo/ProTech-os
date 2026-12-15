@@ -124,7 +124,7 @@ export function QuestionCard({
       data-testid={tid(`card-question-${id}`)}
       aria-busy={phase === 'sending'}
       className={cn(
-        'relative overflow-hidden rounded-xl border border-[color:var(--tv-secondary)]/35 bg-card transition-[opacity,transform] duration-300',
+        'relative overflow-hidden rounded-xl border border-[color:var(--tv-secondary)]/35 bg-card transition-[opacity,scale] duration-[var(--pt-results-enter)] ease-[var(--pt-ease-out)]',
         !measuring && 'mc-rise',
         done && 'scale-[0.98] opacity-60',
         phase === 'failed' && 'border-destructive/60',

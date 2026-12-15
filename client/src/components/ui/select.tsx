@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { motionStyle } from '@/components/ds/motion';
 import * as SelectPrimitive from '@radix-ui/react-select';
 import { cn } from '@/lib/utils';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
@@ -85,7 +86,7 @@ const SelectContent = React.forwardRef<
       className={cn(
         // Tailwind 4 reads a CSS variable in parentheses (`max-h-[--x]` is no rule at all): the list never grows
         // past the room Radix measured, so a long list scrolls inside its viewport instead of running off a phone.
-        'relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] overflow-y-auto overflow-x-hidden origin-(--radix-select-content-transform-origin)',
+        'relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] overflow-y-auto overflow-x-hidden pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-select-content-transform-origin)]',
         menuSurfaceClass,
         position === 'popper' &&
           'data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1',
@@ -95,7 +96,7 @@ const SelectContent = React.forwardRef<
       )}
       position={position}
       collisionPadding={collisionPadding}
-      {...surfaceHostProps(on, style)}
+      {...surfaceHostProps(on, { ...motionStyle('menu'), ...style })}
       {...props}
     >
       {on && <GlassSurfaceLayer />}

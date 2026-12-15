@@ -18,14 +18,15 @@ const DialogClose = DialogPrimitive.Close;
 const DialogOverlay = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Overlay>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
->(({ className, ...props }, ref) => (
+>(({ className, style, ...props }, ref) => (
   <DialogPrimitive.Overlay
     data-covers-bar=""
+    style={{ ...motionStyle('centered'), ...style }}
     ref={ref}
     // The glass of the pane pictures the page as it is, not its dim.
     data-glass-skip=""
     className={cn(
-      'fixed inset-0 z-50 bg-black/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+      'fixed inset-0 z-50 bg-black/60 pt-motion-pair',
       useOverlayLayers().overlay,
       className,
     )}
@@ -71,24 +72,23 @@ function useVisualViewportFit(enabled: boolean) {
 
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { overlayClassName?: string; motionPreset?: 'centered' }
->(({ className, children, overlayClassName, motionPreset, style, ...props }, ref) => {
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { overlayClassName?: string }
+>(({ className, children, overlayClassName, style, ...props }, ref) => {
   const layers = useOverlayLayers();
-  const timing = motionPreset && motionStyle(motionPreset);
-  const contentStyle = timing ? { ...timing, ...style } : style;
+  const contentStyle = { ...motionStyle('centered'), ...style };
   const fit = useVisualViewportFit(!!layers.fitVisualViewport);
   // Liquid Glass (D-46): a frosted glass pane while its content fits; a dialog that scrolls (a long form) stays solid.
   const glass = useGlassPane<HTMLDivElement>(ref, className, fit ? { ...contentStyle, top: fit.top + fit.height / 2, maxHeight: Math.max(0, fit.height - 24) } : contentStyle);
   return (
     <DialogPortal>
-      <DialogOverlay style={timing} className={cn(motionPreset && 'pt-motion-pair', overlayClassName)} />
+      <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
         ref={glass.ref}
         className={cn(
           // Design system: a 16px-cornered pane inset from the phone's edges (kit-styles paneClass), 20px padding.
           paneClass,
           'fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg max-h-[calc(100dvh-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto overscroll-contain rounded-2xl p-5',
-          motionPreset ? 'pt-motion-pair pt-motion-center' : 'duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%]',
+          'pt-motion-pair pt-motion-center',
           layers.dialog,
           className,
         )}

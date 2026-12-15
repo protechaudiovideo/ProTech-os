@@ -17,6 +17,7 @@ import type { Markup, PhotoView } from '@shared/photos';
 import { useToast } from '@/hooks/use-toast';
 import { del, patch, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { iosMotion } from '@/components/ds/motion';
 import { MarkupEditor } from './markup';
 import { errText, invalidatePhotos, useFacets, usePhotoAccess, when } from './data';
 
@@ -201,25 +202,55 @@ function Stage({ photos, index, current, showOriginal, onGo, onClose, onTap, onS
   edges.current = { hasPrev, hasNext };
 
   const paint = (animate: boolean) => {
+    const settle = animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timing = settle ? `${iosMotion.centered.enter}ms ${iosMotion.easeOut}` : '';
     const s = g.current;
     if (track.current) {
-      track.current.style.transition = animate ? 'transform 260ms cubic-bezier(.2,.8,.2,1)' : 'none';
+      track.current.style.transition = settle ? `transform ${timing}` : 'none';
       track.current.style.transform = `translate3d(${s.dx}px, 0, 0)`;
     }
     if (zoomEl.current) {
-      zoomEl.current.style.transition = animate ? 'transform 260ms cubic-bezier(.2,.8,.2,1)' : 'none';
+      zoomEl.current.style.transition = settle ? `transform ${timing}` : 'none';
       const down = s.dy > 0 ? s.dy : 0;
       const shrink = 1 - Math.min(0.25, down / 1600);
       zoomEl.current.style.transform = `translate3d(${s.tx}px, ${s.ty + down}px, 0) scale(${s.scale * shrink})`;
     }
     if (shade.current) {
-      shade.current.style.transition = animate ? 'opacity 260ms' : 'none';
+      shade.current.style.transition = settle ? `opacity ${timing}` : 'none';
       shade.current.style.opacity = String(1 - Math.min(0.85, Math.max(0, s.dy) / 400));
     }
   };
   const reset = (animate: boolean) => { const s = g.current; s.dx = 0; s.dy = 0; s.scale = 1; s.tx = 0; s.ty = 0; setZoomed(false); paint(animate); };
-  // A new photo starts unzoomed and centred, without sliding.
-  useLayoutEffect(() => { reset(false); }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Commit the index immediately. Offset the rebased slides by the distance
+  // still on screen, including a partially completed swipe, then settle to zero.
+  const lastIndex = useRef(index);
+  useLayoutEffect(() => {
+    const delta = index - lastIndex.current;
+    lastIndex.current = index;
+    const el = track.current!;
+    const rect = stage.current!.getBoundingClientRect();
+    const offset = el.getBoundingClientRect().left - rect.left;
+    const from = clamp(offset + delta * rect.width, -rect.width, rect.width);
+    const s = g.current;
+    if (s.tapTimer) window.clearTimeout(s.tapTimer);
+    s.lastTap = null;
+    s.tapTimer = null;
+    reset(false);
+    if (Math.abs(delta) === 1 && Math.abs(from) > 0.5 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.style.transform = `translate3d(${from}px, 0, 0)`;
+      // Establish the correct starting frame once per navigation, never per pointer move.
+      el.getBoundingClientRect();
+      paint(true);
+    }
+    const slide = zoomEl.current;
+    return () => {
+      if (s.tapTimer) window.clearTimeout(s.tapTimer);
+      if (slide) {
+        slide.style.transition = 'none';
+        slide.style.transform = '';
+      }
+    };
+  }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const bounds = (scale: number) => {
     const r = stage.current?.getBoundingClientRect();
@@ -297,12 +328,18 @@ function Stage({ photos, index, current, showOriginal, onGo, onClose, onTap, onS
       paint(false);
       return;
     }
-    if (s.mode === 'pending' && s.moved) s.mode = Math.abs(dx) > Math.abs(dy) ? 'x' : dy > 0 ? 'y' : 'up';
+    if (s.mode === 'pending' && s.moved) {
+      s.mode = Math.abs(dx) > Math.abs(dy) ? 'x' : dy > 0 ? 'y' : 'up';
+      if (s.mode === 'x') {
+        // A second drag takes over at the track's current visual position.
+        s.dx = track.current!.getBoundingClientRect().left - stage.current!.getBoundingClientRect().left;
+      }
+    }
     if (s.mode === 'up') { s.dy = dy; return; }
     if (s.mode === 'x') {
       // Rubber band at the first and last photo.
       const blocked = (dx > 0 && !edges.current.hasPrev) || (dx < 0 && !edges.current.hasNext);
-      s.dx = blocked ? dx / 3 : dx;
+      s.dx += (e.clientX - prev.x) / (blocked ? 3 : 1);
       paint(false);
     } else if (s.mode === 'y') {
       s.dy = dy;
@@ -326,13 +363,12 @@ function Stage({ photos, index, current, showOriginal, onGo, onClose, onTap, onS
     const mode = s.mode;
     s.mode = 'none';
     if (mode === 'x') {
-      const fast = Math.abs(s.dx) / dt > 0.45;
-      const dir = s.dx < 0 ? 1 : -1;
+      const travel = e.clientX - s.startX;
+      const fast = Math.abs(travel) / dt > 0.45;
+      const dir = travel < 0 ? 1 : -1;
       const can = dir === 1 ? edges.current.hasNext : edges.current.hasPrev;
-      if (can && (Math.abs(s.dx) > w * 0.25 || (fast && Math.abs(s.dx) > 30))) {
-        s.dx = -dir * w;
-        paint(true);
-        window.setTimeout(() => cb.current.onGo(dir), 240);
+      if (e.type !== 'pointercancel' && can && (Math.abs(travel) > w * 0.25 || (fast && Math.abs(travel) > 30))) {
+        cb.current.onGo(dir);
       } else { s.dx = 0; paint(true); }
       return;
     }
@@ -474,10 +510,15 @@ function InfoSheet({ photo, detail, loading, focusTag, onChanged, onClose, onNav
   return (
     <div
       className={cn(
-        'absolute inset-x-0 bottom-0 z-20 flex max-h-[64dvh] flex-col rounded-t-[18px] bg-surface text-ink shadow-[0_-8px_30px_rgba(0,0,0,0.35)] animate-in slide-in-from-bottom duration-200',
-        'md:static md:inset-auto md:max-h-none md:w-[340px] md:shrink-0 md:rounded-none md:border-l md:border-line md:shadow-none md:slide-in-from-right md:animate-in',
+        'absolute inset-x-0 bottom-0 z-20 flex max-h-[64dvh] flex-col rounded-t-[18px] bg-surface text-ink shadow-[0_-8px_30px_rgba(0,0,0,0.35)] motion-safe:animate-in motion-safe:slide-in-from-bottom',
+        'md:static md:inset-auto md:max-h-none md:w-[340px] md:shrink-0 md:rounded-none md:border-l md:border-line md:shadow-none md:motion-safe:slide-in-from-right',
       )}
-      style={{ transform: drag ? `translateY(${drag}px)` : undefined, paddingBottom: 'env(safe-area-inset-bottom)' }}
+      style={{
+        transform: drag ? `translateY(${drag}px)` : undefined,
+        paddingBottom: 'env(safe-area-inset-bottom)',
+        animationDuration: 'var(--pt-panel-enter)', animationTimingFunction: 'var(--pt-ease-out)',
+        transition: drag ? 'none' : 'transform var(--pt-results-enter) var(--pt-ease-out)',
+      }}
       data-testid="photo-details"
     >
       {/* Grab here to pull the sheet down. */}

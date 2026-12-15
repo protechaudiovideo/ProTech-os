@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { motionStyle } from '@/components/ds/motion';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { cn } from '@/lib/utils';
 import { Check, ChevronRight, Circle } from 'lucide-react';
@@ -52,13 +53,13 @@ const DropdownMenuSubContent = React.forwardRef<
     <DropdownMenuPrimitive.SubContent
       ref={setRef}
       className={cn(
-        'z-50 min-w-[10rem] overflow-hidden p-1 origin-(--radix-dropdown-menu-content-transform-origin)',
+        'z-50 min-w-[10rem] overflow-hidden p-1 pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-dropdown-menu-content-transform-origin)]',
         menuSurfaceClass,
         on && 'overflow-visible',
         useOverlayLayers().menu,
         className,
       )}
-      {...surfaceHostProps(on, style)}
+      {...surfaceHostProps(on, { ...motionStyle('menu'), ...style })}
       {...props}
     >
       {on && <GlassSurfaceLayer />}
@@ -83,13 +84,13 @@ const DropdownMenuContent = React.forwardRef<
         ref={setRef}
         sideOffset={sideOffset}
         className={cn(
-          'z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[10rem] overflow-y-auto overflow-x-hidden p-1 origin-(--radix-dropdown-menu-content-transform-origin)',
+          'z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-[10rem] overflow-y-auto overflow-x-hidden p-1 pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-dropdown-menu-content-transform-origin)]',
           menuSurfaceClass,
           on && 'flex flex-col overflow-visible',
           useOverlayLayers().menu,
           className,
         )}
-        {...surfaceHostProps(on, style)}
+        {...surfaceHostProps(on, { ...motionStyle('menu'), ...style })}
         {...props}
       >
         {on && <GlassSurfaceLayer />}

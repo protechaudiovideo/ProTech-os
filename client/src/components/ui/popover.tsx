@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { motionStyle } from '@/components/ds/motion';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { cn } from '@/lib/utils';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
@@ -26,12 +27,12 @@ const PopoverContent = React.forwardRef<
         sideOffset={sideOffset}
         className={cn(
           // Design system: the same floating surface as menus and select lists (kit-styles menuSurfaceClass).
-          'z-50 w-72 p-4 text-[14px] origin-(--radix-popover-content-transform-origin)',
+          'z-50 w-72 p-4 text-[14px] pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-popover-content-transform-origin)]',
           menuSurfaceClass,
           layers.menu,
           className,
         )}
-        {...surfaceHostProps(on, style)}
+        {...surfaceHostProps(on, { ...motionStyle('menu'), ...style })}
         {...props}
       >
         {on && <GlassSurfaceLayer />}

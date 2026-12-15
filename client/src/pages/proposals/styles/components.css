@@ -333,7 +333,10 @@
   background: rgb(15 18 21 / 0.45);
   backdrop-filter: blur(2px);
   z-index: 200;
-  animation: fl-fade-in var(--fl-dur) var(--fl-ease);
+}
+.fl-root .dialog-overlay,
+.fl-root .palette {
+  animation: fl-fade-in var(--pt-centered-enter) var(--fl-ease);
 }
 @keyframes fl-fade-in {
   from {
@@ -364,7 +367,7 @@
   border-radius: var(--fl-radius-m);
   box-shadow: var(--fl-shadow-3);
   font-size: var(--fl-text-s);
-  animation: fl-toast-in 200ms var(--fl-ease);
+  animation: fl-toast-in var(--pt-results-enter) var(--fl-ease);
 }
 .fl-root .toast.error {
   background: var(--fl-danger);

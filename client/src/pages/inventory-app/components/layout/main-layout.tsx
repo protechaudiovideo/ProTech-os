@@ -3,7 +3,6 @@ import { createContext, ReactNode, useState, useEffect, useLayoutEffect, useRef 
 import { useSwipeBack } from "@/pages/inventory-app/hooks/use-swipe-back";
 import { Link, useLocation, useRoute } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { useSelection } from "@/pages/inventory-app/lib/selection-context";
 import { useAddAction } from "@/pages/inventory-app/lib/add-action-context";
@@ -243,48 +242,41 @@ export function MainLayout({ children }: MainLayoutProps) {
 
       {/* Desktop actions */}
       <div className="hidden lg:flex fixed bottom-6 right-6 z-40 items-center gap-3">
-        <AnimatePresence mode="wait" initial={false}>
-          {selectMode && (
-            <motion.div
-              key="desktop-action-bar"
-              initial={{ opacity: 0, x: 20, scale: 0.9 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 20, scale: 0.9 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              className="flex items-center gap-2 bg-background/80 backdrop-blur-xl border rounded-full px-2 py-1.5 shadow-lg"
-              data-testid="desktop-action-bar"
+        {selectMode && (
+          <div
+            className="pt-results-enter flex items-center gap-2 bg-background/80 backdrop-blur-xl border rounded-full px-2 py-1.5 shadow-lg"
+            data-testid="desktop-action-bar"
+          >
+            <button
+              onClick={handleOpenMoveModal}
+              disabled={selectedCount === 0}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-2 rounded-full transition-colors text-sm",
+                selectedCount === 0
+                  ? "text-muted-foreground/50 cursor-not-allowed"
+                  : "bg-primary/10 border border-primary/20 text-primary hover:bg-primary/20"
+              )}
+              data-testid="desktop-nav-move"
             >
-              <button
-                onClick={handleOpenMoveModal}
-                disabled={selectedCount === 0}
-                className={cn(
-                  "flex items-center gap-1.5 px-3 py-2 rounded-full transition-colors text-sm",
-                  selectedCount === 0
-                    ? "text-muted-foreground/50 cursor-not-allowed"
-                    : "bg-primary/10 border border-primary/20 text-primary hover:bg-primary/20"
-                )}
-                data-testid="desktop-nav-move"
-              >
-                <FolderInput className="w-4 h-4" />
-                <span className="font-medium">Move ({selectedCount})</span>
-              </button>
-              <button
-                onClick={handleOpenDeleteDialog}
-                disabled={selectedCount === 0}
-                className={cn(
-                  "flex items-center gap-1.5 px-3 py-2 rounded-full transition-colors text-sm",
-                  selectedCount === 0
-                    ? "text-muted-foreground/50 cursor-not-allowed"
-                    : "bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/20"
-                )}
-                data-testid="desktop-nav-delete"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span className="font-medium">Delete ({selectedCount})</span>
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              <FolderInput className="w-4 h-4" />
+              <span className="font-medium">Move ({selectedCount})</span>
+            </button>
+            <button
+              onClick={handleOpenDeleteDialog}
+              disabled={selectedCount === 0}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-2 rounded-full transition-colors text-sm",
+                selectedCount === 0
+                  ? "text-muted-foreground/50 cursor-not-allowed"
+                  : "bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/20"
+              )}
+              data-testid="desktop-nav-delete"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span className="font-medium">Delete ({selectedCount})</span>
+            </button>
+          </div>
+        )}
 
         {canAdd && (
           <button
@@ -366,14 +358,9 @@ export function MainLayout({ children }: MainLayoutProps) {
                 </div>
               ) : (
                   /* Action buttons - shown in select mode */
-                  <motion.div
+                  <div
                     key="action-bar"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.1, ease: "easeOut" }}
-                    className="flex items-center w-full gap-1"
-                    style={{ willChange: "opacity" }}
+                    className="pt-results-enter flex items-center w-full gap-1"
                   >
                     <button
                       onClick={handleOpenMoveModal}
@@ -401,7 +388,7 @@ export function MainLayout({ children }: MainLayoutProps) {
                     >
                       <span className="font-medium">Delete ({selectedCount})</span>
                     </button>
-                  </motion.div>
+                  </div>
               )}
             </div>
         

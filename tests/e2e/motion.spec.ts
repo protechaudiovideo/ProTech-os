@@ -78,8 +78,8 @@ for (const reduced of [false, true]) {
     });
 
     for (const [route, trigger, enter, exit] of [
-      ['/inventory', 'button-filters', 220, 170],
-      ['/sign/contacts', 'button-add-contact', 200, 140],
+      ['/inventory', 'button-filters', 420, 320],
+      ['/sign/contacts', 'button-add-contact', 360, 240],
     ] as const) {
       test(route + ' keeps the panel and backdrop in sync', async ({ page }) => {
         await page.goto(route);
@@ -146,7 +146,7 @@ for (const reduced of [false, true]) {
           const style = getComputedStyle(el);
           return style.animationName === 'none' ? 0 : Math.round(parseFloat(style.animationDuration) * 1000);
         });
-        expect(ms).toBe(reduced ? 0 : 160);
+        expect(ms).toBe(reduced ? 0 : 220);
         await expect(cards.last()).toHaveCSS('opacity', '1');
         const container = await results.elementHandle();
         await search.fill('Cable 22');
@@ -162,39 +162,37 @@ for (const reduced of [false, true]) {
 test.describe('Interruptions', () => {
   test.use({ reducedMotion: 'no-preference' });
 
-  for (const route of ['/inventory', '/inventory?motion=ios']) {
-    test(`closing filters during entry reverses from the current position on ${route}`, async ({ page }) => {
-      await page.goto(route);
-      const button = page.getByTestId('button-filters');
-      await expect(button).toBeVisible();
-      const sample = await button.evaluate(async trigger => {
-        const next = () => new Promise(requestAnimationFrame);
-        (trigger as HTMLButtonElement).click();
-        await next();
-        await next();
-        const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
-        const backdrop = document.querySelector<HTMLElement>('[data-covers-bar][data-state]')!;
-        // Freeze the entrance at one quarter, independent of test-runner speed.
-        for (const surface of [panel, backdrop]) {
-          for (const a of surface.getAnimations()) {
-            a.pause();
-            a.currentTime = Number(a.effect!.getTiming().duration) * 0.25;
-          }
+  test('closing filters during entry reverses from the current position', async ({ page }) => {
+    await page.goto('/inventory');
+    const button = page.getByTestId('button-filters');
+    await expect(button).toBeVisible();
+    const sample = await button.evaluate(async trigger => {
+      const next = () => new Promise(requestAnimationFrame);
+      (trigger as HTMLButtonElement).click();
+      await next();
+      await next();
+      const panel = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      const backdrop = document.querySelector<HTMLElement>('[data-covers-bar][data-state]')!;
+      // Freeze the entrance at one quarter, independent of test-runner speed.
+      for (const surface of [panel, backdrop]) {
+        for (const a of surface.getAnimations()) {
+          a.pause();
+          a.currentTime = Number(a.effect!.getTiming().duration) * 0.25;
         }
-        const read = () => ({ x: panel.getBoundingClientRect().x, opacity: Number(getComputedStyle(backdrop).opacity) });
-        const before = read();
-        panel.querySelector<HTMLButtonElement>('button:has(.sr-only)')!.click();
-        await next();
-        return { before, after: read() };
-      });
-      expect(sample.before.opacity).toBeGreaterThan(0);
-      expect(sample.before.opacity).toBeLessThan(0.99);
-      expect(sample.after.opacity).toBeLessThanOrEqual(sample.before.opacity + .02);
-      expect(sample.after.x).toBeGreaterThanOrEqual(sample.before.x - 1);
-      await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(button).toBeFocused();
+      }
+      const read = () => ({ x: panel.getBoundingClientRect().x, opacity: Number(getComputedStyle(backdrop).opacity) });
+      const before = read();
+      panel.querySelector<HTMLButtonElement>('button:has(.sr-only)')!.click();
+      await next();
+      return { before, after: read() };
     });
-  }
+    expect(sample.before.opacity).toBeGreaterThan(0);
+    expect(sample.before.opacity).toBeLessThan(0.99);
+    expect(sample.after.opacity).toBeLessThanOrEqual(sample.before.opacity + .02);
+    expect(sample.after.x).toBeGreaterThanOrEqual(sample.before.x - 1);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(button).toBeFocused();
+  });
 
   test('closing a contact keeps fields in place through exit and reopens blank', async ({ page }) => {
     await page.goto('/sign/contacts');
@@ -226,7 +224,7 @@ test.describe('Interruptions', () => {
   });
 });
 
-// Verify a completed browser transition independently of the demo readout.
+// Measure the browser's actual transition rather than just the configured duration.
 // Radix may unmount on the final exit frame, so capture its outgoing effect at start.
 async function exercisePanel(page: Page, trigger: string, enter: number, exit: number) {
   const button = page.getByTestId(trigger);
@@ -247,7 +245,7 @@ async function exercisePanel(page: Page, trigger: string, enter: number, exit: n
     };
     document.addEventListener('transitionend', record);
     document.addEventListener('transitionrun', record);
-    document.addEventListener('pilot-cleanup', () => {
+    document.addEventListener('motion-cleanup', () => {
       document.removeEventListener('transitionend', record);
       document.removeEventListener('transitionrun', record);
     }, { once: true });
@@ -259,110 +257,110 @@ async function exercisePanel(page: Page, trigger: string, enter: number, exit: n
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);
   await expect.poll(read).toEqual({ enter, exit });
-  await page.evaluate(() => document.dispatchEvent(new Event('pilot-cleanup')));
+  await page.evaluate(() => document.dispatchEvent(new Event('motion-cleanup')));
 }
 
-test.describe('Opt-in motion check', () => {
+
+test.describe('Shared motion', () => {
   test.use({ reducedMotion: 'no-preference' });
 
-  test('Inventory reports completed transitions and Done restores ordinary browsing', async ({ page }) => {
-    await page.goto('/inventory?motion=slow');
-    const check = page.getByTestId('motion-check');
-    await expect(check).toBeVisible();
-    await expect(check.getByRole('button', { name: '¼ speed' })).toBeVisible();
-    await exercisePanel(page, 'button-filters', 880, 680);
-    await expect(check).toContainText('880 ms');
-    const thirtyFive = check.getByRole('button', { name: '35%' });
-    await thirtyFive.click();
-    await expect(thirtyFive).toHaveAttribute('aria-pressed', 'true');
-    await expect(page).toHaveURL(/motion=35$/);
-    await exercisePanel(page, 'button-filters', 629, 486);
-    await expect(check).toContainText('629 ms');
-    await check.getByRole('button', { name: 'Normal' }).click();
-    await exercisePanel(page, 'button-filters', 220, 170);
-    await expect(check).toContainText('220 ms');
-    await check.getByRole('button', { name: '¼ speed' }).click();
-    await expect(check.getByRole('button', { name: '¼ speed' })).toHaveAttribute('aria-pressed', 'true');
-    await check.getByRole('button', { name: 'Done' }).click();
-    await expect(check).toHaveCount(0);
-    await exercisePanel(page, 'button-filters', 220, 170);
-  });
-
-  test('iOS feel applies to filters, switches back to 35% and clears on Done', async ({ page }) => {
-    await page.goto('/inventory?motion=ios');
-    const check = page.getByTestId('motion-check');
-    const ios = check.getByRole('button', { name: 'iOS feel', exact: true });
-    await expect(ios).toHaveAttribute('aria-pressed', 'true');
+  test('Apps and filters use the same clock without a comparison link', async ({ page }) => {
+    await page.goto('/inventory');
+    await exercisePanel(page, 'button-sidebar-toggle', 420, 320);
     await exercisePanel(page, 'button-filters', 420, 320);
-    await expect(check).toContainText('420 ms');
-
-    await check.getByRole('button', { name: '35%' }).click();
-    await expect(page).toHaveURL(/motion=35$/);
-    await expect(ios).toHaveAttribute('aria-pressed', 'false');
-    await exercisePanel(page, 'button-filters', 629, 486);
-    await expect(check).toContainText('629 ms');
-
-    await ios.click();
-    await expect(page).toHaveURL(/motion=ios$/);
-    await expect(page.locator('html')).toHaveAttribute('data-pilot-ios');
-    await check.getByRole('button', { name: 'Done' }).click();
-    await expect(page).toHaveURL(/\/inventory$/);
-    await expect(check).toHaveCount(0);
-    await expect(page.locator('html')).not.toHaveAttribute('data-pilot-ios');
-    await exercisePanel(page, 'button-filters', 220, 170);
+    await expect(page.locator('#root')).not.toHaveAttribute('inert', '');
   });
 
-  for (const [mode, drawerIn, drawerOut, formIn, formOut, fade] of [
-    ['slow', 880, 680, 800, 560, 640],
-    ['35', 629, 486, 571, 400, 457],
-    ['ios', 420, 320, 360, 240, 220],
-  ] as const) {
-    test(`Apps drawer opens and closes at motion=${mode}`, async ({ page }) => {
-      await page.goto(`/inventory?motion=${mode}`);
-      const check = page.getByTestId('motion-check');
-      await expect(check).toBeVisible();
-      await exercisePanel(page, 'button-sidebar-toggle', drawerIn, drawerOut);
-      await expect(check).toContainText(`${drawerIn} ms`);
-    });
+  test('a previous comparison URL opens the ordinary app', async ({ page }) => {
+    await page.goto('/inventory?motion=35');
+    await exercisePanel(page, 'button-filters', 420, 320);
+    await expect(page.getByTestId('motion-check')).toHaveCount(0);
+  });
 
-    test(`Contact form opens and closes at motion=${mode}`, async ({ page }) => {
-      await page.goto(`/sign/contacts?motion=${mode}`);
-      const check = page.getByTestId('motion-check');
-      await expect(check).toBeVisible();
-      await exercisePanel(page, 'button-add-contact', formIn, formOut);
-      await expect(check).toContainText(`${formIn} ms`);
-    });
+  test('the theme menu shares the menu timing and gives focus back', async ({ page }) => {
+    await page.goto('/more');
+    const trigger = page.getByTestId('button-theme');
+    await trigger.focus();
+    await trigger.press('Enter');
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    await expect(menu).toHaveCSS('transition-duration', '0.18s');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  });
 
-    test(`ProTrack completes one ${fade} ms results fade`, async ({ page }) => {
-      await page.addInitScript(() => {
-        document.addEventListener('animationend', event => {
-          if ((event.target as HTMLElement).matches('[data-package-results]')) {
-            Object.assign(window, { resultsMs: Math.round(event.elapsedTime * 1000) });
-          }
+  test('a nested select closes without dismissing the sheet or trapping the next tap', async ({ page }) => {
+    await page.goto('/inventory');
+    await page.getByTestId('button-filters').click();
+    const category = page.getByTestId('select-filter-category');
+    await category.click();
+    const options = page.getByRole('listbox');
+    await expect(options).toBeVisible();
+    await expect(options).toHaveCSS('transition-duration', '0.18s');
+    await page.keyboard.press('Escape');
+    await expect(options).toHaveCount(0);
+    await expect(category).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByTestId('button-filters').click();
+    await expect(category).toBeVisible();
+  });
+
+  test('press feedback keeps the tap target fixed', async ({ page }) => {
+    await page.goto('/inventory');
+    const trigger = page.getByTestId('button-filters');
+    await expect(trigger).toBeVisible();
+    const before = (await trigger.boundingBox())!;
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+    await page.mouse.down();
+    await expect(trigger.locator('svg')).toHaveCSS('scale', '0.89');
+    expect(await trigger.boundingBox()).toEqual(before);
+    await page.mouse.up();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+});
+
+for (const reduced of [false, true]) {
+  test.describe(reduced ? 'Reduced motion in the kit' : 'Standard motion in the kit', () => {
+    test.use({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
+    test('overlays open from the shared controls, restore input and release the page', async ({ page }) => {
+      await page.goto('/design');
+      for (const [sample, role, duration] of [
+        ['kit-menu', 'menu', 180], ['kit-select', 'listbox', 180], ['kit-popover', 'dialog', 180],
+        ['kit-dialog', 'dialog', 360], ['kit-alert', 'alertdialog', 360],
+      ] as const) {
+        const trigger = page.getByTestId('design-' + sample);
+        await trigger.click();
+        const surface = page.getByRole(role).filter({ visible: true });
+        await expect(surface).toBeVisible();
+        const timing = await surface.evaluate(el => {
+          const style = getComputedStyle(el);
+          return { ms: Math.round(parseFloat(style.transitionDuration) * 1000), curve: style.transitionTimingFunction };
         });
-      });
-      await page.goto(`/protrack?motion=${mode}`);
-      await expect(page.getByTestId('motion-check')).toBeVisible();
-      await expect.poll(() => page.evaluate(() => (window as Window & { resultsMs?: number }).resultsMs)).toBe(fade);
-      await expect(page.getByTestId('motion-check')).toContainText(`${fade} ms`);
+        expect(timing.ms, sample).toBe(reduced ? 0 : duration);
+        if (!reduced) expect(timing.curve).toMatch(/^(linear\(|cubic-bezier\()/);
+        await page.keyboard.press('Escape');
+        await expect(surface).toHaveCount(0);
+        await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none');
+      }
     });
-  }
-});
 
-test.describe('Opt-in check with Reduce Motion', () => {
-  test.use({ reducedMotion: 'reduce' });
-  for (const mode of ['slow', '35', 'ios']) {
-    test(`motion=${mode} respects the system preference`, async ({ page }) => {
-      await page.goto(`/inventory?motion=${mode}`);
-      const check = page.getByTestId('motion-check');
-      await expect(check).toContainText('Reduce Motion');
-      await page.getByTestId('button-filters').click();
-      const panel = page.getByRole('dialog');
-      await expect(panel).toBeVisible();
-      expect(await panel.evaluate(el => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(.001);
-      await page.keyboard.press('Escape');
-      await expect(panel).toHaveCount(0);
-      await expect(check).toContainText('Reduce Motion');
+    test('a sample bottom sheet presents and dismisses with its backdrop', async ({ page }) => {
+      await page.goto('/design');
+      await page.getByTestId('design-open-sheet').click();
+      const drawer = page.locator('[data-vaul-drawer]');
+      await expect(drawer).toBeVisible();
+      const overlay = page.locator('[data-vaul-overlay]');
+      await expect(overlay).toBeVisible();
+      for (const surface of [drawer, overlay]) {
+        const duration = await surface.evaluate(el => Math.round(parseFloat(getComputedStyle(el).animationDuration) * 1000));
+        expect(duration).toBe(reduced ? 0 : 420);
+      }
+      await drawer.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(drawer).toHaveCount(0);
+      await expect(overlay).toHaveCount(0);
+      await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none');
     });
-  }
-});
+  });
+}
