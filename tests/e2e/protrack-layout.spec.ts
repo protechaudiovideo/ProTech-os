@@ -38,16 +38,21 @@ test('ProTrack keeps one mobile dock and aligns short and long package tiles', a
       const style = getComputedStyle(title);
       const tracking = card.querySelector('[data-testid^="button-copy-tracking-"]')!;
       return {
-        height: card.getBoundingClientRect().height,
+        height: Math.round(card.getBoundingClientRect().height),
         lines: title.offsetHeight / parseFloat(style.lineHeight),
         clamp: style.webkitLineClamp,
-        trackingOffset: tracking.getBoundingClientRect().top - card.getBoundingClientRect().top,
+        trackingOffset: Math.round(tracking.getBoundingClientRect().top - card.getBoundingClientRect().top),
       };
     }));
     expect(layout[0]).toMatchObject({ lines: 2, clamp: '2' });
     for (const tile of layout) expect(tile).toEqual(layout[0]);
   }
   await page.setViewportSize({ width: 393, height: 852 });
+  await page.getByTestId('button-carrier-filter').filter({ visible: true }).click();
+  await page.getByTestId('filter-status-canceled').click();
+  await expect(page.getByTestId('button-bottom-active')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByTestId('button-bottom-active').click();
+  await expect(cards).toHaveCount(packages.length);
   await sections.getByTestId('tab-returns').click();
   await expect(page.getByTestId('text-returns-title')).toBeVisible();
   await sections.getByTestId('tab-photos').click();

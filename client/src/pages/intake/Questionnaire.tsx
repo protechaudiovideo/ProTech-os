@@ -80,8 +80,9 @@ export async function sendJson(method: string, url: string, body: unknown, keepa
   return res.json().catch(() => null);
 }
 
-export function Sidebar({ open, children, sections, answers, sectionIndex, onSection, footer }: {
+export function Sidebar({ open, children, sections, answers, sectionIndex, onSection, onClose, footer }: {
   open: boolean; children: ReactNode; sections: Section[]; answers: Answers; sectionIndex: number; onSection: (i: number) => void; footer: ReactNode;
+  onClose?: () => void;
 }) {
   let answered = 0;
   let total = 0;
@@ -92,7 +93,15 @@ export function Sidebar({ open, children, sections, answers, sectionIndex, onSec
   }
   const pct = total ? Math.round((answered / total) * 100) : 0;
   return (
-    <aside className={'sidebar' + (open ? ' open' : '')} data-testid="intake-sidebar">
+    <aside id="intake-sections" aria-label="Intake sections" inert={!!onClose && !open}
+      className={'sidebar' + (open ? ' open' : '')} data-testid="intake-sidebar"
+      onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose?.(); }}>
+      {open && onClose && (
+        <div className="sections-heading">
+          <strong>Sections</strong>
+          <button type="button" autoFocus className="menu-toggle" aria-label="Close sections" onClick={onClose}>Close</button>
+        </div>
+      )}
       {children}
       <div className="progress" data-testid="text-intake-progress">
         <span>{pct}</span>% answered
@@ -102,10 +111,13 @@ export function Sidebar({ open, children, sections, answers, sectionIndex, onSec
         {sections.map((sec, i) => {
           const c = sectionCompletion(sec, answers);
           return (
-            <li key={sec.id} className={'nav-section' + (i === sectionIndex ? ' active' : '')} onClick={() => onSection(i)} data-testid={`nav-intake-${sec.id}`}>
-              <span className="nav-num">{SECTIONS.indexOf(sec) + 1}</span>
-              <span className="nav-label">{sentence(sec.title)}</span>
-              <span className="nav-check">{c.answered}/{c.total}</span>
+            <li key={sec.id}>
+              <button type="button" className={'nav-section' + (i === sectionIndex ? ' active' : '')}
+                aria-current={i === sectionIndex ? 'step' : undefined} onClick={() => onSection(i)} data-testid={`nav-intake-${sec.id}`}>
+                <span className="nav-num">{SECTIONS.indexOf(sec) + 1}</span>
+                <span className="nav-label">{sentence(sec.title)}</span>
+                <span className="nav-check">{c.answered}/{c.total}</span>
+              </button>
             </li>
           );
         })}

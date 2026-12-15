@@ -419,7 +419,8 @@
   .fl-root .qe-mobilebar strong {
     margin-left: auto;
   }
-  .fl-root .qe-head-actions .qe-savestate {
+  /* The floating row supplies both Save and its status at this breakpoint. */
+  .fl-root .qe-head-actions :is(.qe-savestate, .qe-header-save) {
     display: none;
   }
   /* A locked proposal has only the "…" menu here: it stays in the title row, at the top right, instead of taking a

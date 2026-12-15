@@ -1,4 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
+import { FolderSearchSlot } from "../components/layout/main-layout";
+import { useContext, useState, useEffect, useRef, useCallback } from "react";
 import { Link, useLocation } from "wouter";
 import { useAddItem } from "@/pages/inventory-app/lib/add-item-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -33,7 +35,7 @@ import { Button } from "@/components/ui/button";
 import { useSwipeBack } from "@/pages/inventory-app/hooks/use-swipe-back";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -101,7 +103,10 @@ export default function LocationPage() {
   const [batchEditOpen, setBatchEditOpen] = useState(false);
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
   const [sortAlphabetically, setSortAlphabeticallyState] = useState(false);
+  const folderSlot = useContext(FolderSearchSlot);
   const [folderSearch, setFolderSearch] = useState("");
+  const filtering = !!folderSearch.trim() || selectedTags.size > 0;
+  const filterKey = filtering ? JSON.stringify([folderSearch.trim(), ...selectedTags]) : undefined;
   const [dragSourceItem, setDragSourceItem] = useState<Item | null>(null);
   const [dragTargetItem, setDragTargetItem] = useState<Item | null>(null);
   const [dragSourceFolder, setDragSourceFolder] = useState<FolderType | null>(null);
@@ -216,6 +221,7 @@ export default function LocationPage() {
   useEffect(() => {
     clearSelection();
     setSelectedTags(new Set());
+    setFolderSearch("");
     closeAddItem();
     setAddFolderOpen(false);
     setEditItemOpen(false);
@@ -611,7 +617,7 @@ export default function LocationPage() {
 
   const handleItemDrop = (targetItem: Item) => {
     if (!dragSourceItem || dragSourceItem.id === targetItem.id || !folderId) return;
-    if (selectedTags.size > 0 || sortAlphabetically) return;
+    if (filtering || sortAlphabetically) return;
     
     // Use the unified list reordering for consistency
     const allEntries: Array<{ type: 'section' | 'group' | 'item'; id: string; sortOrder: number }> = [];
@@ -930,7 +936,9 @@ export default function LocationPage() {
   const resolvedFolderId = currentFolder?.id;
   const folders = pageData?.folders;
   const items = pageData?.items;
-  const breadcrumbs = pageData?.breadcrumbs;
+  // The response includes the location, which is already the first link.
+  const breadcrumbs = pageData?.breadcrumbs?.filter(crumb => crumb.type === "folder");
+  const showParentLink = folderId && !currentFolder?.parentFolderId && !!location;
   const folderGroups = pageData?.folderGroups;
   const folderSections = pageData?.folderSections;
   const reservedItems = pageData?.reservedItems ?? [];
@@ -1036,6 +1044,27 @@ export default function LocationPage() {
     </div>;
   }
 
+  const folderField = (
+    <div className={folderSlot ? "relative h-full" : "relative min-w-0 flex-1 max-lg:basis-full lg:max-w-sm"}>
+      <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+      <Input
+        aria-label="Search this folder"
+        placeholder="Search this folder"
+        value={folderSearch}
+        onChange={(e) => setFolderSearch(e.target.value)}
+        className={cn("h-10 pl-9 pr-10", folderSlot && "h-full rounded-full! border-0 bg-transparent shadow-none focus-visible:ring-0")}
+        data-testid="input-folder-search"
+      />
+      {folderSearch && (
+        <button type="button" onClick={() => setFolderSearch("")}
+          aria-label="Clear folder search" className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-full text-muted-foreground"
+          data-testid="button-clear-folder-search">
+          <X className="size-4" />
+        </button>
+      )}
+    </div>
+  );
+
   // Get the item IDs for move modal - either from selection or single item
   const moveItemIds = singleMoveItemId ? [singleMoveItemId] : Array.from(selectedIds);
 
@@ -1049,7 +1078,7 @@ export default function LocationPage() {
               <Button 
                 variant="ghost" 
                 size="sm" 
-                className="-ml-3 h-8 text-muted-foreground" 
+                className="-ml-3 min-h-10 max-w-full text-muted-foreground"
                 data-testid="button-back"
                 onClick={() => {
                   if (folderId) {
@@ -1063,7 +1092,7 @@ export default function LocationPage() {
                 }}
               >
                 <ArrowLeft className="w-4 h-4 mr-1" />
-                Back
+                <span className="truncate">{showParentLink ? (isProjectsLocation ? "Reservations" : location.name) : "Back"}</span>
               </Button>
               <div className="flex items-center gap-2">
                 {/* Icon - clickable when unlocked */}
@@ -1327,11 +1356,6 @@ export default function LocationPage() {
                       </h1>
                     )
                   )}
-                  {!folderId && (
-                    <p className="text-sm text-muted-foreground">
-                      {folders?.length || 0} folders
-                    </p>
-                  )}
                 </div>
               </div>
             </div>
@@ -1349,7 +1373,7 @@ export default function LocationPage() {
 
           {isProjectsLocation && resolvedFolderId && <ReservationFolderHeading folderId={resolvedFolderId} />}
           {/* Breadcrumbs */}
-          {folderId && !isProjectsLocation && breadcrumbs && breadcrumbs.length > 0 && (
+          {folderId && !showParentLink && !isProjectsLocation && breadcrumbs && breadcrumbs.length > 0 && (
             <Breadcrumb>
               <BreadcrumbList className="text-xs sm:text-sm items-center">
                 <BreadcrumbItem>
@@ -1395,7 +1419,7 @@ export default function LocationPage() {
           {!isLoading && folders && folders.length > 0 && (
             <div className="space-y-1.5">
               <p className="px-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                {isDragging ? "Drop item into a folder" : `${folders.length} folders`}
+                {isDragging ? "Drop item into a folder" : `${folders.length} ${folders.length === 1 ? "folder" : "folders"}`}
               </p>
               <div className="rounded-xl bg-card divide-y divide-border/60">
                   {[...folders].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)).map((folder) => {
@@ -1631,75 +1655,51 @@ export default function LocationPage() {
             </div>
           )}
 
-          {/* Search, Tag Filters and Sort Toggle */}
-          {folderId && !isLoading && items && items.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                {/* In-folder search */}
-                <div className="relative flex-1 min-w-[140px] max-w-[240px]">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    type="text"
-                    placeholder="Search items..."
-                    value={folderSearch}
-                    onChange={(e) => setFolderSearch(e.target.value)}
-                    className="h-8 pl-8 pr-8 text-sm"
-                    data-testid="input-folder-search"
-                  />
-                  {folderSearch && (
-                    <button
-                      onClick={() => setFolderSearch("")}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                      data-testid="button-clear-folder-search"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                
-                <Button
-                  variant={sortAlphabetically ? "secondary" : "outline"}
-                  size="sm"
-                  onClick={() => setSortAlphabetically(!sortAlphabetically)}
-                  data-testid="button-sort-toggle"
-                >
-                  {sortAlphabetically ? (
-                    <ArrowDownAZ className="w-4 h-4 mr-2" />
-                  ) : (
-                    <ArrowDownWideNarrow className="w-4 h-4 mr-2" />
-                  )}
-                  {sortAlphabetically ? "A-Z" : "Manual"}
+          {folderId && folderSlot && createPortal(folderField, folderSlot)}
+          {folderId && !isLoading && !!items?.length && (
+            <div className="flex flex-wrap items-center gap-2">
+              {!folderSlot && folderField}
+              <Button
+                variant="secondary" size="sm" className="min-h-10! gap-1.5"
+                onClick={() => setSortAlphabetically(!sortAlphabetically)}
+                aria-label={sortAlphabetically ? "Sort: A-Z" : "Sort: Manual"}
+                data-testid="button-sort-toggle"
+              >
+                {sortAlphabetically ? <ArrowDownAZ /> : <ArrowDownWideNarrow />}
+                {sortAlphabetically ? "A-Z" : "Manual"}
+              </Button>
+              {allTags.length > 0 && (
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button variant={selectedTags.size ? "default" : "outline"} size="sm" className="min-h-10! gap-1.5" data-testid="button-filter-tags">
+                      <Filter /> Tags{selectedTags.size > 0 && ` (${selectedTags.size})`}
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-sm gap-3" aria-describedby={undefined}>
+                    <DialogHeader><DialogTitle>Filter by tag</DialogTitle></DialogHeader>
+                    <p className="text-sm text-muted-foreground">Show items with any selected tag.</p>
+                    <div className="max-h-[48dvh] divide-y overflow-y-auto overscroll-contain">
+                      {allTags.map(tag => (
+                        <button key={tag} type="button" aria-pressed={selectedTags.has(tag)}
+                          onClick={() => toggleTag(tag)} data-testid={`badge-tag-${tag}`}
+                          className="flex min-h-11 w-full items-center justify-between gap-2 py-2 text-left text-sm aria-pressed:text-primary">
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{tag}</span>
+                          {selectedTags.has(tag) && <CheckSquare className="size-4 shrink-0" />}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <Button variant="ghost" disabled={!selectedTags.size} onClick={clearTagFilters}>Clear tags</Button>
+                      <DialogClose asChild><Button>Done</Button></DialogClose>
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              )}
+              {selectedTags.size > 0 && (
+                <Button variant="ghost" size="sm" className="min-h-10! gap-1 px-2" onClick={clearTagFilters} data-testid="button-clear-tags">
+                  <X /> Clear
                 </Button>
-                
-                {allTags.length > 0 && (
-                  <>
-                    <div className="h-4 w-px bg-border" />
-                    <Filter className="w-4 h-4 text-muted-foreground" />
-                    {allTags.map((tag) => (
-                      <Badge
-                        key={tag}
-                        variant={selectedTags.has(tag) ? "default" : "outline"}
-                        className="cursor-pointer"
-                        onClick={() => toggleTag(tag)}
-                        data-testid={`badge-tag-${tag}`}
-                      >
-                        {tag}
-                      </Badge>
-                    ))}
-                    {selectedTags.size > 0 && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={clearTagFilters}
-                        data-testid="button-clear-tags"
-                      >
-                        <X className="w-3 h-3 mr-1" />
-                        Clear
-                      </Button>
-                    )}
-                  </>
-                )}
-              </div>
+              )}
             </div>
           )}
 
@@ -1739,7 +1739,7 @@ export default function LocationPage() {
                   stagedItems.push(item);
                 }
               });
-              if (stagedItems.length > 0 || unstagedItems.length === 0) {
+              if (stagedItems.length > 0 || (!filtering && unstagedItems.length === 0)) {
                 groupedItems.set("Staged", { items: stagedItems, sortOrder: 0 });
               }
               if (unstagedItems.length > 0) {
@@ -1762,8 +1762,8 @@ export default function LocationPage() {
               });
             }
 
-            // Add empty groups from folderGroups that don't have items
-            folderGroups?.forEach((group) => {
+            // Empty groups are useful as organization targets only in the full list.
+            if (!filtering) folderGroups?.forEach((group) => {
               if (!groupedItems.has(group.name)) {
                 groupedItems.set(group.name, { items: [], groupId: group.id, sortOrder: group.sortOrder ?? 0 });
               }
@@ -1856,9 +1856,13 @@ export default function LocationPage() {
               unifiedList.sort((a, b) => a.sortOrder - b.sortOrder);
             }
 
-            const groupEntries = Array.from(groupedItems.entries());
+            // A section only labels the entries before the next section.
+            const visibleList = filtering ? unifiedList.filter((entry, i) =>
+              entry.type !== "section" || (i + 1 < unifiedList.length && unifiedList[i + 1].type !== "section")
+            ) : unifiedList;
+            const groupCount = groupedItems.size;
 
-            if (displayItems.length === 0 && groupEntries.length === 0) {
+            if (displayItems.length === 0 && groupCount === 0) {
               return (
                 <Card>
                   <CardContent className="p-6 text-center">
@@ -1875,22 +1879,22 @@ export default function LocationPage() {
                 <p className="px-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   {selectMode 
                     ? `Tap items to select (${selectedIds.size} selected)` 
-                    : selectedTags.size > 0 
+                    : filtering
                       ? `${displayItems.length} of ${items?.length || 0} items`
-                      : `${items?.length || 0} items${groupEntries.length > 0 ? `, ${groupEntries.length} groups` : ""}`}
+                      : `${items?.length || 0} ${items?.length === 1 ? "item" : "items"}${groupCount > 0 ? `, ${groupCount} ${groupCount === 1 ? "group" : "groups"}` : ""}`}
                 </p>
                 <div 
                   className="rounded-xl bg-card divide-y divide-border/60 min-h-[44px]"
                   onDragOver={(e) => {
                     // Allow drop on blank space when dragging items/groups/sections
-                    if ((dragSourceItem || draggedItem || dragSourceGroup || dragSourceSection) && organizing && !sortAlphabetically) {
+                    if ((dragSourceItem || draggedItem || dragSourceGroup || dragSourceSection) && organizing && !filtering && !sortAlphabetically) {
                       e.preventDefault();
                       e.dataTransfer.dropEffect = "move";
                     }
                   }}
                   onDrop={(e) => {
                     // Handle drop on blank space - move to end of list
-                    if (!folderId || !organizing || sortAlphabetically) return;
+                    if (!folderId || !organizing || filtering || sortAlphabetically) return;
                     
                     const hasActiveDrag = dragSourceItem || draggedItem || dragSourceGroup || dragSourceSection;
                     if (!hasActiveDrag) return;
@@ -1950,13 +1954,13 @@ export default function LocationPage() {
                     setItemDropTargetSection(null);
                   }}
                 >
-                      {unifiedList.map((entry) => {
+                      {visibleList.map((entry) => {
                         if (entry.type === 'section') {
                           return (
                             <SectionDivider
                               key={`section-${entry.section.id}`}
                               section={entry.section}
-                              draggable={organizing && !sortAlphabetically}
+                              draggable={organizing && !filtering && !sortAlphabetically}
                               isDragTarget={dragTargetSection?.id === entry.section.id}
                               isItemDropTarget={itemDropTargetSection?.id === entry.section.id}
                               onDragStart={() => handleSectionDragStart(entry.section)}
@@ -1964,7 +1968,7 @@ export default function LocationPage() {
                               onDragOver={() => handleSectionDragOver(entry.section)}
                               onDrop={() => handleSectionDrop(entry.section)}
                               onItemDragOver={(e) => {
-                                if ((dragSourceItem || draggedItem || dragSourceGroup) && organizing && !sortAlphabetically) {
+                                if ((dragSourceItem || draggedItem || dragSourceGroup) && organizing && !filtering && !sortAlphabetically) {
                                   e.preventDefault();
                                   e.stopPropagation();
                                   setItemDropTargetSection(entry.section);
@@ -1976,7 +1980,7 @@ export default function LocationPage() {
                                 e.stopPropagation();
                                 handleItemDropOnSection(entry.section);
                               }}
-                              hideDragHandle={sortAlphabetically}
+                              hideDragHandle={filtering || sortAlphabetically}
                             />
                           );
                         } else if (entry.type === 'group') {
@@ -2002,16 +2006,17 @@ export default function LocationPage() {
                                 onItemDragEnd={() => setDraggedItem(null)}
                                 onParentTouchDragOver={handleTouchDragOver}
                                 onParentTouchDrop={handleTouchDrop}
-                                draggable={organizing && !!groupData.groupId}
+                                draggable={organizing && !filtering && !sortAlphabetically && !!groupData.groupId}
                                 isDragTarget={dragTargetGroup?.groupId === groupData.groupId}
                                 isGroupBeingDragged={!!dragSourceGroup}
                                 onGroupDragStart={() => groupData.groupId && handleGroupReorderDragStart(groupData.groupId, groupName)}
                                 onGroupDragEnd={handleGroupReorderDragEnd}
                                 onGroupDragOver={() => groupData.groupId && handleGroupReorderDragOver(groupData.groupId, groupName)}
                                 onGroupDrop={() => groupData.groupId && handleGroupReorderDrop(groupData.groupId)}
+                                filterKey={filterKey}
                                 defaultExpanded={!!(highlightItemId && groupData.items.some(item => item.id === highlightItemId))}
                                 highlightItemId={highlightItemId || undefined}
-                                hideDragHandle={sortAlphabetically}
+                                hideDragHandle={filtering || sortAlphabetically}
                               />
                             </div>
                           );
@@ -2031,7 +2036,7 @@ export default function LocationPage() {
                               data-drop-type="item"
                               onDragOver={(e) => {
                                 // Handle group being dragged over an item (only in manual sort mode)
-                                if (dragSourceGroup && !sortAlphabetically) {
+                                if (dragSourceGroup && !filtering && !sortAlphabetically) {
                                   e.preventDefault();
                                   e.stopPropagation();
                                   e.dataTransfer.dropEffect = "move";
@@ -2066,7 +2071,7 @@ export default function LocationPage() {
                                   return;
                                 }
                                 // Handle dropping a group onto an item (only in manual sort mode)
-                                if (dragSourceGroup && folderId && !sortAlphabetically) {
+                                if (dragSourceGroup && folderId && !filtering && !sortAlphabetically) {
                                   // Build new ordered list with group inserted at item's position
                                   const targetIndex = unifiedList.findIndex(
                                     entry => entry.type === 'item' && entry.item.id === item.id
@@ -2109,7 +2114,7 @@ export default function LocationPage() {
                                   onEdit={handleEditItem}
                                   onDuplicate={handleDuplicateItem}
                                   onMove={handleMoveItem}
-                                  draggable={organizing && !sortAlphabetically}
+                                  draggable={organizing && !filtering && !sortAlphabetically}
                                   onDragStart={(item) => {
                                     handleItemDragStart(item);
                                     setDraggedItem(item);
@@ -2124,7 +2129,7 @@ export default function LocationPage() {
                                   onTouchDragOver={handleTouchDragOver}
                                   onTouchDrop={handleTouchDrop}
                                   isHighlighted={highlightItemId === item.id}
-                                  hideDragHandle={sortAlphabetically}
+                                  hideDragHandle={filtering || sortAlphabetically}
                                   hideProjectStatus={isProjectsLocation}
                                 />
                             </div>

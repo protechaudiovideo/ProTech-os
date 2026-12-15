@@ -1,6 +1,6 @@
-import { type CSSProperties, ReactNode, useState, useEffect, useRef } from "react";
+import { createContext, type CSSProperties, ReactNode, useState, useEffect, useRef } from "react";
 import { useSwipeBack } from "@/pages/inventory-app/hooks/use-swipe-back";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useRoute } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
@@ -39,6 +39,10 @@ interface MainLayoutProps {
   children: ReactNode;
 }
 
+// A folder owns its query. On small screens it renders its field in the dock instead
+// of competing with the inventory-wide search, which is always available in Search.
+export const FolderSearchSlot = createContext<HTMLDivElement | null>(null);
+
 export function MainLayout({ children }: MainLayoutProps) {
   const { user } = useAuth();
   const phone = useIsPhone();
@@ -49,6 +53,15 @@ export function MainLayout({ children }: MainLayoutProps) {
   const { isEditModalOpen } = useEditModal();
   const setEditModalOpen = useEditModalReporter();
   const [location, navigate] = useLocation();
+  const [inFolder] = useRoute("/location/:locationId/:folderId");
+  const [folderSlot, setFolderSlot] = useState<HTMLDivElement | null>(null);
+  const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 64rem)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 64rem)");
+    const changed = () => setDesktop(media.matches);
+    media.addEventListener("change", changed);
+    return () => media.removeEventListener("change", changed);
+  }, []);
   const scrollArea = useRef<HTMLElement>(null);
   useEffect(() => {
     scrollArea.current?.scrollTo({ top: 0, behavior: "instant" });
@@ -197,7 +210,9 @@ export function MainLayout({ children }: MainLayoutProps) {
 
       {/* On phones the document scrolls under search. Only the final row needs clearance. */}
       <main ref={scrollArea} className="inventory-content flex flex-1 flex-col min-h-0 overflow-x-clip md:overflow-x-hidden md:pb-28 lg:pb-24">
-        {children}
+        <FolderSearchSlot.Provider value={desktop ? null : folderSlot}>
+          {children}
+        </FolderSearchSlot.Provider>
       </main>
 
       {/* Desktop actions */}
@@ -308,7 +323,9 @@ export function MainLayout({ children }: MainLayoutProps) {
               className="glass rounded-full h-12 flex-1 max-w-[240px] flex items-center p-1 relative overflow-hidden"
               style={{ willChange: "transform" }}
             >
-              {!selectMode ? (
+              {!selectMode && inFolder ? (
+                <div className="h-full w-full" ref={setFolderSlot} />
+              ) : !selectMode ? (
                 <div className="relative h-full w-full">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input

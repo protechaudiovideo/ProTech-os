@@ -1,5 +1,5 @@
 // Intake module, staff side: every intake is on the server (D-04), shared by the team.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/use-auth';
@@ -26,6 +26,21 @@ export function IntakePage() {
   const [intake, setIntake] = useState<Intake | null>(null);
   const [answers, setAnswers] = useState<Answers>({});
   const { sectionIndex, setSectionIndex, sidebarOpen, setSidebarOpen, goto } = useSection();
+  const sectionsButton = useRef<HTMLButtonElement>(null);
+  const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 880px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 880px)');
+    const resize = () => {
+      setCompact(media.matches);
+      if (!media.matches) setSidebarOpen(false);
+    };
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, [setSidebarOpen]);
+  function closeSections() {
+    setSidebarOpen(false);
+    requestAnimationFrame(() => sectionsButton.current?.focus({ preventScroll: true }));
+  }
   const [modal, setModal] = useState<ModalState>(null);
   const [modalInput, setModalInput] = useState('');
   const [copyMsg, setCopyMsg] = useState<string | undefined>();
@@ -109,10 +124,11 @@ export function IntakePage() {
 
   return (
     <div className="intake intake-staff" data-testid="page-intake">
-      <button className="menu-toggle" onClick={() => setSidebarOpen((v) => !v)}>Sections</button>
       <div className="app">
         <Sidebar
-          open={sidebarOpen} sections={SECTIONS} answers={answers} sectionIndex={sectionIndex} onSection={goto}
+          open={sidebarOpen} sections={SECTIONS} answers={answers} sectionIndex={sectionIndex}
+          onClose={compact ? closeSections : undefined}
+          onSection={(i) => { goto(i); if (sidebarOpen) closeSections(); }}
           footer={
             <>
               <button className="btn-action" onClick={() => window.print()} data-testid="button-intake-print">Print or save as PDF</button>
@@ -122,9 +138,9 @@ export function IntakePage() {
           }
         >
           <div className="project-switcher">
-            <label>Intake</label>
+            <label htmlFor="intake-picker">Intake</label>
             <div className="project-row">
-              <select value={currentId ?? ''} onChange={(e) => void switchTo(e.target.value || null)} data-testid="select-intake">
+              <select id="intake-picker" value={currentId ?? ''} onChange={(e) => void switchTo(e.target.value || null)} data-testid="select-intake">
                 {list.length === 0 ? <option value="">No intakes yet</option> : list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
@@ -144,7 +160,9 @@ export function IntakePage() {
           </div>
         </Sidebar>
 
-        <main className="main">
+        <main className="main" inert={sidebarOpen}>
+          <button type="button" ref={sectionsButton} className={sidebarOpen ? 'sections-trigger' : 'menu-toggle sections-trigger'}
+            aria-controls="intake-sections" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>Sections</button>
           <Header name={intake?.name ?? null} />
           {!currentId || (!intake && !listLoading && list.length === 0) ? (
             <div className="empty-state">

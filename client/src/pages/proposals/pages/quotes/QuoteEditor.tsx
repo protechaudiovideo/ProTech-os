@@ -172,7 +172,7 @@ function Editor({ quoteId }: { quoteId: string }) {
             {saveState}
           </span>
           {!locked && (
-            <Button icon={<Save aria-hidden />} onClick={() => void doSave()} pending={saving} disabled={!dirty} variant={dirty ? 'default' : 'ghost'}>
+            <Button className="qe-header-save" icon={<Save aria-hidden />} onClick={() => void doSave()} pending={saving} disabled={!dirty} variant={dirty ? 'default' : 'ghost'}>
               Save
             </Button>
           )}
@@ -311,7 +311,7 @@ function Editor({ quoteId }: { quoteId: string }) {
 
       {/* Sticky footer total on narrow screens */}
       <div className="qe-mobilebar" data-floating-bar="">
-        <span className="small muted">{saveState}</span>
+        <span className="small muted" role="status" aria-live="polite">{saveState}</span>
         <strong className="money">{totals ? formatCents(totals.totalCents) : '—'}</strong>
         {!locked && (
           <Button size="s" variant="primary" pending={saving} disabled={!dirty} onClick={() => void doSave()}>

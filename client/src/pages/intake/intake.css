@@ -100,6 +100,8 @@
 .intake .nav { list-style: none; flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .intake .nav-section {
   display: flex;
+  width: 100%;
+  text-align: left;
   align-items: center;
   gap: 10px;
   padding: 7px 8px;
@@ -362,12 +364,38 @@
 .intake-staff .q-notes-toggle { padding: 2px 0; }
 .intake-staff .nav-buttons { margin-top: 16px; }
 .intake-staff .empty-state { border-color: hsl(var(--line)); border-radius: 12px; background: hsl(var(--surface)); padding: 40px 20px; }
-.intake-staff .menu-toggle { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: hsl(var(--secondary)); font-weight: 600; box-shadow: none; }
+.intake-staff .sections-trigger { display: none; }
 @media (max-width: 880px) {
   .intake-staff .main { padding: 16px 16px 80px; }
-  /* Room at the right of the title for the Sections pill. */
-  .intake-staff .header { padding-right: 96px; }
+  /* Keep Sections beside the title, never on top of a question as it scrolls past. */
+  .intake-staff .menu-toggle, .intake-staff .sections-trigger {
+    display: inline-flex;
+    align-items: center;
+    position: static;
+    height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: hsl(var(--secondary));
+    color: hsl(var(--secondary-foreground));
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: none;
+  }
+  .intake-staff .sections-trigger { float: right; margin: 0 0 4px 12px; }
+  .intake-staff .header { overflow-wrap: anywhere; }
+  .intake-staff .sections-heading {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;
+  }
+  .intake-staff .sections-trigger[aria-expanded="true"] { visibility: hidden; }
+  /* The OS sidebar occupies the left edge on compact tablets. Open from the trigger side. */
+  .intake-staff .sidebar { left: auto; right: 0; transform: translateX(100%); overscroll-behavior: contain; }
+  .intake-staff .sidebar.open { transform: translateX(0); }
+  .intake-staff .nav-section { min-height: 44px; }
   .intake-staff .questions { padding: 0 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intake-staff .sidebar { transition: none; }
 }
 @media print {
   .intake-staff .questions { border: none; box-shadow: none; padding: 0; }

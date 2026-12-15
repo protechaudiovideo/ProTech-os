@@ -19,6 +19,7 @@ const statusConfig: Record<string, { label: string; tone: StatusTone }> = {
   delivered: { label: "Delivered", tone: "ok" },
   picked_up: { label: "Picked Up", tone: "ok" },
   processed: { label: "Processed", tone: "neutral" },
+  canceled: { label: "Canceled", tone: "neutral" },
   exception: { label: "Exception", tone: "danger" },
   unknown: { label: "Unknown", tone: "neutral" },
 };

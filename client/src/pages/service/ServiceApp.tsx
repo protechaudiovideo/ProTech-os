@@ -20,7 +20,7 @@ import {
 import { NotFoundPage } from '../main';
 import { Chip, hours, longDay, nativeSelect, shortDay, todayYmd, useAct, usd } from '../money/common';
 import { CustomerPicker, ServiceTabs, type ServicePermissions } from './common';
-import { FilterBar, Pad, pillInput, pillSelect, rowLink, rows, Section, StatLine } from '../clean-kit';
+import { Pad, pillInput, pillSelect, rowLink, rows, Section, StatLine } from '../clean-kit';
 import { SiteDetailPage, SitesPage } from './sites';
 import { PlansPage } from './plans';
 
@@ -70,18 +70,18 @@ function TicketsPage() {
         className="mb-4"
       />
       {summary && (
-        <StatLine items={[
+        <StatLine className="max-sm:[&>dl]:grid max-sm:[&>dl]:w-full max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl]:gap-y-2 max-sm:[&>dl>div:nth-child(even)]:border-r-0 max-sm:[&_dd]:whitespace-normal" items={[
           { label: 'Open tickets', value: summary.open, testId: 'stat-open' }, { label: 'High or urgent', value: summary.urgent, testId: 'stat-urgent', tone: summary.urgent ? 'warn' : undefined },
           { label: 'Clients on a plan', value: summary.plans, testId: 'stat-plans' },
           { label: 'Free work, 30 days', value: `${hours(summary.freeWork.minutes)} · ${summary.freeWork.tickets} ticket${summary.freeWork.tickets === 1 ? '' : 's'}`, testId: 'stat-free-work' },
         ]} />
       )}
-      <FilterBar>
-        <select className={pillSelect} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which tickets" data-testid="select-ticket-status">
+      <div className="mb-3 flex flex-col gap-1.5 sm:flex-row">
+        <select className={`${pillSelect} max-sm:h-10`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which tickets" data-testid="select-ticket-status">
           <option value="open">Open</option><option value="closed">Resolved and closed</option><option value="all">All</option>
         </select>
-        <input className={`${pillInput} w-56`} placeholder="Search client, title or number" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-ticket-search" />
-      </FilterBar>
+        <input className={`${pillInput} max-sm:h-10 max-sm:w-full sm:w-56`} aria-label="Search tickets" placeholder="Search client, title or number" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-ticket-search" />
+      </div>
       {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.tickets.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">No tickets here.</p></Section>
       ) : (

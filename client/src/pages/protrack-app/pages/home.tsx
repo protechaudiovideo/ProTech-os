@@ -744,9 +744,9 @@ export default function Home() {
               </div>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex items-baseline gap-1.5 text-[17px] font-semibold tracking-[-0.01em]">
-                  {statusFilter === "processed" ? "Processed" : statusFilter === "canceled" ? "Canceled" : "Active"}
+                  {statusFilter === "processed" ? "Processed" : statusFilter === "canceled" ? "Canceled" : statusFilter === "exception" ? "Exception" : "Active"}
                   <span className="text-[15px] font-normal tabular-nums text-muted-foreground" data-testid="badge-section-count">
-                    {statusFilter === "processed" ? processedCount : statusFilter === "canceled" ? canceledCount : deployedCount}
+                    {statusFilter === "processed" ? processedCount : statusFilter === "canceled" ? canceledCount : statusFilter === "exception" ? filteredPackages.length : deployedCount}
                   </span>
                 </h2>
                 <div className="flex items-center gap-1 sm:hidden [&_button]:h-8 [&_button]:w-8 [&_svg]:size-3.5">
@@ -768,12 +768,23 @@ export default function Home() {
                       <Button 
                         variant={carrierFilter !== "all" ? "default" : "outline"} 
                         size="icon"
+                        aria-label="Filter packages by status or carrier"
                         data-testid="button-carrier-filter"
                       >
                         <Filter className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
+                    {/* Phones don't have the desktop status tabs. Keep the two missing states reachable. */}
+                    {(["exception", "canceled"] as const).map(status => (
+                      <DropdownMenuItem key={status} className="flex min-h-10 justify-between gap-2"
+                        data-testid={`filter-status-${status}`}
+                        onSelect={() => setStatusFilter(statusFilter === status ? "all" : status)}>
+                        {status === "exception" ? "Exception" : "Canceled"}
+                        {statusFilter === status && <Check className="size-4" />}
+                      </DropdownMenuItem>
+                    ))}
+                    <DropdownMenuSeparator />
                     {[
                       { value: "all", label: "All Carriers" },
                       { value: "fedex", label: "FedEx" },
@@ -1401,10 +1412,11 @@ export default function Home() {
                 }`}
               >
                 <button
-                  onPointerDown={() => setStatusFilter("all")}
+                  onClick={() => setStatusFilter("all")}
+                  aria-pressed={statusFilter !== "processed" && statusFilter !== "canceled"}
                   data-testid="button-bottom-active"
                   className={`inline-flex w-full items-center rounded-full px-1 h-11 gap-1.5 text-[13px] justify-center font-medium ${
-                    statusFilter !== "processed" 
+                    statusFilter !== "processed" && statusFilter !== "canceled"
                       ? "bg-brand-soft text-brand-ink" 
                       : "text-muted-foreground"
                   }`}
@@ -1472,7 +1484,8 @@ export default function Home() {
                 }`}
               >
                 <button
-                  onPointerDown={() => setStatusFilter("processed")}
+                  onClick={() => setStatusFilter("processed")}
+                  aria-pressed={statusFilter === "processed"}
                   data-testid="button-bottom-processed"
                   className={`inline-flex w-full items-center rounded-full px-1 h-11 gap-1.5 text-[13px] justify-center font-medium ${
                     statusFilter === "processed" 

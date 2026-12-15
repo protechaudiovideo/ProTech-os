@@ -65,17 +65,18 @@ export default function Messages() {
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   return (
-    <div className="p-6 space-y-6 max-w-5xl mx-auto">
+    <div className="p-4 space-y-4 sm:p-6 sm:space-y-6 max-w-5xl mx-auto">
       <div>
         <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-messages-title">Message Logs</h1>
         <p className="text-sm text-muted-foreground mt-1">All outbound and inbound SMS messages</p>
       </div>
 
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
+      <div className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_9rem_9rem] sm:gap-3">
+        <div className="relative col-span-2 min-w-0 sm:col-span-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="Search by phone or content..."
+            aria-label="Search messages"
+            placeholder="Search by phone or content…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-9"
@@ -83,21 +84,21 @@ export default function Messages() {
           />
         </div>
         <Select value={directionFilter} onValueChange={setDirectionFilter}>
-          <SelectTrigger className="w-36" data-testid="select-direction-filter">
+          <SelectTrigger className="w-full min-w-0" aria-label="Message direction" data-testid="select-direction-filter">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All</SelectItem>
+            <SelectItem value="all">All directions</SelectItem>
             <SelectItem value="outbound">Outbound</SelectItem>
             <SelectItem value="inbound">Inbound</SelectItem>
           </SelectContent>
         </Select>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-36" data-testid="select-status-filter">
+          <SelectTrigger className="w-full min-w-0" aria-label="Message status" data-testid="select-status-filter">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Status</SelectItem>
+            <SelectItem value="all">All statuses</SelectItem>
             <SelectItem value="queued">Queued</SelectItem>
             <SelectItem value="sent">Sent</SelectItem>
             <SelectItem value="delivered">Delivered</SelectItem>

@@ -8,7 +8,7 @@ import { Route, Switch, Router as WouterRouter, useLocation } from "wouter";
 import { ModuleTabs } from "@/components/page-chrome";
 import { FileText, LayoutDashboard, MessageSquareText, MessagesSquare, Settings } from "lucide-react";
 import type { SmsSettings } from "@shared/schema";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ds";
 import { queryClient } from "./lib/queryClient";
 import { displayTimezone, setDisplayTimezone } from "./lib/format-date";
 import Dashboard from "./dashboard";
@@ -34,25 +34,30 @@ const NAV = [
   { title: "Settings", url: "/settings", icon: Settings },
 ];
 
-function SendState({ settings }: { settings: SettingsView | undefined }) {
-  return (
-    <div className="flex shrink-0 items-center gap-2" data-testid="send-state">
-      <div className={`w-2 h-2 rounded-full ${settings?.globalSendEnabled ? "bg-green-500" : "bg-red-500"}`} />
-      <span className="text-xs text-muted-foreground whitespace-nowrap" data-testid="text-send-mode">
-        {settings?.sendMode === "auto" ? "Auto Send" : settings?.sendMode === "manual_approval" ? "Manual" : "Dry Run"}
+function SendState({ settings, error }: { settings: SettingsView | undefined; error: boolean }) {
+  if (!settings || error) {
+    return (
+      <span role="status" className="text-xs text-muted-foreground" data-testid="send-state">
+        {error ? "Sending status unavailable" : "Checking sending status…"}
       </span>
-      {settings?.globalSendEnabled ? (
-        <Badge variant="outline">Active</Badge>
-      ) : (
-        <Badge variant="secondary">Paused</Badge>
-      )}
+    );
+  }
+  const mode = settings.sendMode === "auto" ? "Auto Send" : settings.sendMode === "manual_approval" ? "Manual" : "Dry Run";
+  // Dry runs and the app pause take precedence over the OS delivery switch.
+  const status = !settings.globalSendEnabled ? "Paused"
+    : settings.sendMode === "dry_run" ? "Log only"
+    : !settings.outboundEnabled ? "Held" : "Active";
+  return (
+    <div role="status" className="flex shrink-0 items-center gap-2" data-testid="send-state">
+      <span className="text-xs text-muted-foreground whitespace-nowrap" data-testid="text-send-mode">{mode}</span>
+      <StatusBadge tone={status === "Active" ? "ok" : status === "Held" ? "warn" : "neutral"}>{status}</StatusBadge>
     </div>
   );
 }
 
 function Layout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
-  const { data: settings } = useQuery<SettingsView>({ queryKey: ["/api/autosms/settings"] });
+  const { data: settings, isError } = useQuery<SettingsView>({ queryKey: ["/api/autosms/settings"] });
   // A-SMS-18: page dates follow the same time zone as the texts.
   if (settings?.defaultTimezone && settings.defaultTimezone !== displayTimezone()) setDisplayTimezone(settings.defaultTimezone);
   return (
@@ -61,11 +66,12 @@ function Layout({ children }: { children: ReactNode }) {
         className="mb-0 bg-background px-2 sm:px-4"
         label="Auto SMS sections"
         tabs={NAV.map((item) => ({ href: item.url, label: item.title, icon: item.icon, testId: `link-${item.title.toLowerCase()}`, active: item.url === "/" ? location === "/" : location.startsWith(item.url) }))}
-        end={<SendState settings={settings} />}
+        end={<SendState settings={settings} error={isError} />}
       />
-      {settings && !settings.outboundEnabled && (
+      {settings && !isError && !settings.outboundEnabled && (
         <div className="border-b bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-300" data-testid="text-outbound-off">
-          Texting is switched off in ProTech OS: nothing goes to ClickSend. Texts that would be sent are saved as "held" and listed in Message Logs.
+          Texting is off in ProTech OS. Nothing goes to ClickSend.
+          {settings.globalSendEnabled && settings.sendMode !== "dry_run" && " Outgoing texts are held in Message Logs."}
         </div>
       )}
       <div key={settings?.defaultTimezone ?? "tz"}>{children}</div>

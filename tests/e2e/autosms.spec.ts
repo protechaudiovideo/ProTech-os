@@ -196,7 +196,8 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   await page.getByTestId('button-save-settings').click();
   await toast(page, 'Settings saved');
   await expect(page.getByTestId('send-state')).toContainText('Auto Send');
-  await expect(page.getByTestId('send-state')).toContainText('Active');
+  await expect(page.getByTestId('send-state')).toContainText('Held');
+  await expect(page.getByTestId('text-outbound-off')).toBeVisible();
 
   // Send Now while ProTech OS texting is off: held, and the event waits as Scheduled.
   await openSection(page, 'link-dashboard');

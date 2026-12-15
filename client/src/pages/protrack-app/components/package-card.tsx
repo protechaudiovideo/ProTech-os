@@ -782,7 +782,9 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 {displayLocation}
               </span>
             </p>
-            {pkg.status !== 'delivered' ? (
+            {pkg.status === 'canceled' ? (
+              <p className="truncate">Delivery canceled</p>
+            ) : pkg.status !== 'delivered' ? (
               <p className="truncate">
                 Est. delivery:{" "}
                 <span className="font-medium text-foreground" data-testid={`text-eta-${pkg.id}`}>

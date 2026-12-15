@@ -93,7 +93,10 @@ test('a client fills in their part through the link, without login and without s
   await expect(client.getByTestId('text-intake-saved')).toHaveClass(/show/);
 
   await page.reload();
+  // The closed phone drawer stays out of the tab order, including the intake picker.
+  await openMenuIfPhone(page, isMobile);
   await page.getByTestId('select-intake').selectOption({ label: name });
+  await openMenuIfPhone(page, isMobile);
   await expect(page.getByTestId('input-client_names')).toHaveValue('Sam Park');
   await client.close();
 });
