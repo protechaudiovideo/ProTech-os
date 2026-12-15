@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 import { MarkupEditor } from './markup';
 import { errText, invalidatePhotos, useFacets, usePhotoAccess, when } from './data';
 
-interface PhotoDetail extends PhotoView { markup: Markup | null; extra: { comments?: Array<{ author: string | null; text: string; at: string | null } | string> } }
+interface PhotoDetail extends PhotoView { streetAddress: string | null; markup: Markup | null; extra: { comments?: Array<{ author: string | null; text: string; at: string | null } | string> } }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -162,7 +162,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
             </div>
           </div>
 
-          {sheet && <InfoSheet photo={current} detail={detail.data?.id === current.id ? detail.data : undefined} focusTag={sheet === 'tag'} onChanged={changed} onClose={() => setSheet(null)} onNavigate={onClose} />}
+          {sheet && <InfoSheet photo={current} loading={detail.isPending} detail={detail.data?.id === current.id ? detail.data : undefined} focusTag={sheet === 'tag'} onChanged={changed} onClose={() => setSheet(null)} onNavigate={onClose} />}
           {marking && <MarkupEditor photo={current} onClose={() => setMarking(false)} onSaved={(np) => { setMarking(false); setShowOriginal(false); changed(np); void qc.invalidateQueries({ queryKey: [`/api/photos/${np.id}`] }); }} />}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
@@ -443,10 +443,14 @@ function Compare({ before, after, onDone }: { before: string; after: string; onD
 
 // ---------- Info sheet ----------
 
-function InfoSheet({ photo, detail, focusTag, onChanged, onClose, onNavigate }: {
-  photo: PhotoView; detail?: PhotoDetail; focusTag: boolean; onChanged: (p: PhotoView) => void; onClose: () => void; onNavigate: () => void;
+function InfoSheet({ photo, detail, loading, focusTag, onChanged, onClose, onNavigate }: {
+  photo: PhotoView; detail?: PhotoDetail; loading: boolean; focusTag: boolean; onChanged: (p: PhotoView) => void; onClose: () => void; onNavigate: () => void;
 }) {
-  const mapUrl = photo.lat != null && photo.lng != null ? `https://www.google.com/maps/search/?api=1&query=${photo.lat},${photo.lng}` : null;
+  const address = detail?.streetAddress;
+  const hasPin = photo.lat != null && Math.abs(photo.lat) <= 90 && photo.lng != null && Math.abs(photo.lng) <= 180
+    && (photo.lat !== 0 || photo.lng !== 0);
+  const mapQuery = hasPin ? `${photo.lat},${photo.lng}` : address && encodeURIComponent(address.replace(/\n/g, ', '));
+  const mapUrl = mapQuery ? `https://www.google.com/maps/search/?api=1&query=${mapQuery}` : null;
   const comments = (detail?.extra?.comments ?? []).map((c) => (typeof c === 'string' ? { author: null, text: c, at: null } : c));
   const startY = useRef<number | null>(null);
   const [drag, setDrag] = useState(0);
@@ -495,11 +499,17 @@ function InfoSheet({ photo, detail, focusTag, onChanged, onClose, onNavigate }: 
               <Link href={`/customers/${photo.customerId}?tab=photos`} className="text-brand hover:underline" onClick={onNavigate} data-testid="link-photo-customer">{photo.customerName}</Link>
             </InfoRow>
           )}
-          {mapUrl && (
-            <InfoRow label="Location">
-              <a href={mapUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand hover:underline" data-testid="link-photo-map"><MapPin className="size-3.5" /> Map</a>
-            </InfoRow>
-          )}
+          <InfoRow label="Location" wrap>
+            {loading ? <span className="text-ink-muted">Loading address…</span> : mapUrl ? (
+              <a href={mapUrl} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-start justify-end gap-1.5 text-brand hover:underline" data-testid="link-photo-map">
+                <MapPin className="mt-0.5 size-4 shrink-0" />
+                <span className="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">
+                  {address || 'Address unavailable'}
+                  {!address && <span className="block text-xs">View pin on map</span>}
+                </span>
+              </a>
+            ) : <span className="text-ink-muted">Address unavailable</span>}
+          </InfoRow>
           {photo.width && photo.height && <InfoRow label="Size"><span className="text-ink-muted">{photo.width} × {photo.height}</span></InfoRow>}
         </div>
         {comments.length > 0 && (
@@ -520,11 +530,11 @@ function InfoSheet({ photo, detail, focusTag, onChanged, onClose, onNavigate }: 
   );
 }
 
-function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+function InfoRow({ label, children, wrap }: { label: string; children: ReactNode; wrap?: boolean }) {
   return (
     <div className="flex min-h-10 items-center justify-between gap-3 px-3 py-2">
       <span className="shrink-0 text-ink-muted">{label}</span>
-      <span className="min-w-0 truncate text-right">{children}</span>
+      <span className={cn('min-w-0 text-right', !wrap && 'truncate')}>{children}</span>
     </div>
   );
 }

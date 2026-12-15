@@ -2,7 +2,8 @@
 // docs/features/photos.md PHO-0xx. No prices or money anywhere.
 import { and, asc, desc, eq, gte, ilike, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { atLeast } from '@shared/modules';
-import { customers, photos, projects, type PhotoRow } from '@shared/schema';
+import { companycamProjects, customers, photos, projects, properties, type PhotoRow } from '@shared/schema';
+import { photoAddress } from './address';
 import type { PhotoView } from '@shared/photos';
 import type { Db } from '../db';
 import type { Principal } from '../access/permissions';
@@ -83,9 +84,32 @@ export async function listPhotos(db: Db, p: Principal, f: PhotoFilters, page: { 
 }
 
 export async function photoWithNames(db: Db, p: Principal, row: PhotoRow) {
-  const [names] = await db.select({ jobName: projects.name, customerName: customers.displayName }).from(photos)
-    .leftJoin(projects, eq(projects.id, photos.jobId)).leftJoin(customers, eq(customers.id, photos.customerId)).where(eq(photos.id, row.id));
-  return { ...photoView(p, row, names?.jobName ?? null, names?.customerName ?? null), markup: row.markup ?? null, extra: publicExtra(row.extra) };
+  // The job's exact property is authoritative. Never guess from a customer's other sites.
+  // Imported photos may also have a saved CompanyCam site. Reject it after a move to a different job or customer.
+  const [names] = await db.select({
+    jobName: projects.name, customerName: customers.displayName,
+    site: {
+      address1: properties.address1, address2: properties.address2, city: properties.city,
+      state: properties.state, postalCode: properties.postalCode,
+    },
+    imported: companycamProjects.address,
+  }).from(photos)
+    .leftJoin(projects, eq(projects.id, photos.jobId))
+    .leftJoin(customers, eq(customers.id, photos.customerId))
+    .leftJoin(properties, eq(properties.id, projects.propertyId))
+    .leftJoin(companycamProjects, and(
+      eq(photos.source, 'companycam'),
+      eq(companycamProjects.ccId, sql`${photos.extra}->'companycam'->>'projectId'`),
+      sql`${companycamProjects.jobId} is not distinct from ${photos.jobId}`,
+      sql`${companycamProjects.customerId} is not distinct from ${photos.customerId}`,
+      or(isNotNull(photos.jobId), isNotNull(photos.customerId)),
+    ))
+    .where(eq(photos.id, row.id));
+  return {
+    ...photoView(p, row, names?.jobName ?? null, names?.customerName ?? null),
+    streetAddress: photoAddress(names?.site, names?.imported),
+    markup: row.markup ?? null, extra: publicExtra(row.extra),
+  };
 }
 
 /** Only harmless importer details are shown (CompanyCam comments and the like). */
