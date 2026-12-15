@@ -10,6 +10,7 @@ import { ErrorState, PageHeader } from "@/pages/sign/components/states";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/pages/sign/lib/helpers";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/use-auth";
 import { EmailEvents } from "@/pages/sign/components/email-events";
 
 function Ready({ ok, label, hint }: { ok: boolean; label: string; hint: string }) {
@@ -22,6 +23,8 @@ function Ready({ ok, label, hint }: { ok: boolean; label: string; hint: string }
 }
 
 export default function SettingsPage() {
+  const { user } = useAuth();
+  const canEdit = ["edit", "manage"].includes(user?.access.sign ?? "none");
   const qc = useQueryClient();
   const { toast } = useToast();
   const q = useGetSettings({ query: { queryKey: getGetSettingsQueryKey() } });
@@ -65,13 +68,16 @@ export default function SettingsPage() {
           <section>
             <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">Readiness</h2>
             <div className="divide-y divide-line rounded-xl border border-line bg-surface px-3.5 shadow-card">
-              <Ready ok={q.data!.emailReady} label="Email delivery" hint={q.data!.emailReady ? "Signing invitations and reminders can be sent." : "Email isn't configured yet. Sender email must be an address verified with Resend."} />
+              <Ready ok={q.data!.emailReady} label="Sender address" hint={q.data!.emailReady ? "Sender saved. It must also be verified with Resend." : "Enter a verified sender email below."} />
+              <Ready ok={q.data!.emailReady && q.data!.emailSwitchedOn} label="Email delivery" hint={!q.data!.emailSwitchedOn ? "Sending is disabled on the server. Invitations and reminders cannot go out." : q.data!.emailReady ? "Sending is enabled for invitations and reminders." : "Sending is enabled but a sender address is required."} />
               <Ready ok={q.data!.storageReady} label="File storage" hint={q.data!.storageReady ? "Uploads and signed copies are stored privately." : "Storage isn't available, so uploads will fail."} />
               <Ready ok={health.data?.ok === true} label="API" hint={health.isLoading ? "Checking…" : health.error ? errorMessage(health.error) : `Status: ${health.data?.ok ? "ok" : "unknown"}`} />
             </div>
           </section>
 
           <form onSubmit={submit} className="space-y-6">
+            {!canEdit && <p className="text-sm text-ink-muted">You have read-only access to Sign settings.</p>}
+            <fieldset disabled={!canEdit} className="min-w-0 space-y-6">
             <section>
               <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">Business &amp; sender</h2>
               <div className="space-y-3.5 rounded-xl border border-line bg-surface p-3.5 shadow-card">
@@ -108,9 +114,10 @@ export default function SettingsPage() {
                 </div>
               </div>
             </section>
+            </fieldset>
             {err && <p className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive" data-testid="text-settings-error">{err}</p>}
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" disabled={save.isPending} data-testid="button-save-settings">{save.isPending && <Loader2 className="animate-spin" />}Save settings</Button>
+              {canEdit && <Button type="submit" disabled={save.isPending} data-testid="button-save-settings">{save.isPending && <Loader2 className="animate-spin" />}Save settings</Button>}
               <Button type="button" variant="outline" asChild><a href="/api/sign/export" download data-testid="link-export-settings"><Download />Download records backup</a></Button>
             </div>
           </form>

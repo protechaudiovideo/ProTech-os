@@ -37,10 +37,7 @@ async function clearanceAtEnd(page: Page, testId: string) {
   await page.waitForLoadState('networkidle').catch(() => {});
   // Twice: late content (lists that load) can make the page longer after the first scroll.
   for (let i = 0; i < 2; i++) {
-    await page.evaluate(() => {
-      const page = document.querySelector('[data-shell-scroll]') ?? document.scrollingElement!;
-      page.scrollTo(0, page.scrollHeight);
-    });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(200);
   }
   return page.evaluate((id) => {
@@ -251,6 +248,48 @@ test('inside an app the bar holds its sections: six places at most, the rest beh
   }
 });
 
+test('Settings searches locally and links directly to the shared Projects controls', async ({ page, isMobile }) => {
+  await login(page, 'admin@e2e.test');
+  if (isMobile) await page.getByTestId('button-sidebar-toggle').click();
+  await page.getByTestId('nav-settings-hub').click();
+  const hub = page.getByTestId('settings-hub');
+  await expect(hub).toBeVisible();
+  const search = hub.getByRole('searchbox');
+  await search.fill('package tracking');
+  const shared = hub.locator('a[href="/jobs/settings?section=materials"]');
+  await expect(shared).toBeVisible();
+  await shared.click();
+  await expect(page.getByTestId('switch-feature-package_sync')).toBeVisible();
+  await page.goBack();
+  await expect(hub).toBeVisible();
+  await search.fill('does-not-exist');
+  await expect(hub.getByRole('status')).toContainText('No matching settings');
+  await hub.getByRole('button', { name: 'Clear search' }).click();
+  await expect(hub.getByTestId('settings-jobs')).toBeVisible();
+});
+
+test('Settings hides unavailable groups and never opens an operational screen during search', async ({ page }) => {
+  const requests: string[] = [];
+  await page.route('**/api/auth/state', route => route.fulfill({ json: {
+    user: { id: 'viewer', name: 'Viewer', role: 'viewer', email: 'viewer@example.test', isAdmin: false, access: { projects: 'view' } },
+  } }));
+  await page.route('**/api/modules', route => route.fulfill({ json: [] }));
+  await page.route(/\/api\/(admin|projects|protrack|inventory|integrations)\//, route => {
+    requests.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto('/settings/access');
+  const hub = page.getByTestId('settings-hub');
+  await expect(hub.getByTestId('settings-jobs')).toBeVisible();
+  await expect(hub.getByTestId('settings-access')).toHaveCount(0);
+  await hub.getByRole('searchbox').fill('roles');
+  await expect(hub.getByRole('status')).toContainText('No matching settings');
+  await hub.getByRole('searchbox').fill('tracking');
+  await expect(hub.locator('a[href="/jobs/settings?section=materials"]')).toBeVisible();
+  await expect(hub.locator('a[href="/protrack/settings"]')).toHaveCount(0);
+  expect(requests).toEqual([]);
+});
+
 test('Projects, Reports and Manuals keep the phone bar anchored through each tap', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await page.setViewportSize({ width: 412, height: 924 });
@@ -260,7 +299,7 @@ test('Projects, Reports and Manuals keep the phone bar anchored through each tap
   await expect(bar.locator('[data-app-bar] [data-bar-label]')).toHaveText(['Projects', 'Reports', 'Manuals', 'More']);
   // Ensure even a sparsely seeded dashboard scrolls. This extra height unmounts with the dashboard.
   await page.getByTestId('text-page-title').evaluate((el) => { el.style.minHeight = '200vh'; });
-  const scroller = page.locator('[data-shell-scroll]');
+  const scroller = page.locator('html');
   await scroller.evaluate((el) => el.scrollTo(0, 650));
   expect(await scroller.evaluate((el) => el.scrollTop)).toBe(650);
   const sampler = await page.evaluateHandle(() => {
@@ -271,7 +310,7 @@ test('Projects, Reports and Manuals keep the phone bar anchored through each tap
       const tab = document.querySelector('[data-bar-row] [role=tab]')?.getBoundingClientRect();
       const viewport = window.visualViewport!;
       const bottom = viewport.height + viewport.offsetTop;
-      const box = [bottom - (pill?.bottom ?? 0), pill?.height ?? 0, bottom - (tab?.bottom ?? 0), tab?.height ?? 0, window.scrollY];
+      const box = [bottom - (pill?.bottom ?? 0), pill?.height ?? 0, bottom - (tab?.bottom ?? 0), tab?.height ?? 0];
       frames.set(box.join(), box);
       frame = requestAnimationFrame(sample);
     };
@@ -281,11 +320,16 @@ test('Projects, Reports and Manuals keep the phone bar anchored through each tap
   for (const target of ['nav-reports', 'nav-product-manuals', 'nav-reports', 'nav-projects']) {
     await bar.getByTestId(target).click();
     await expect(bar.getByTestId(target)).toHaveAttribute('aria-current', 'page');
-    if (target === 'nav-reports') await expect(page.getByTestId('select-project')).toBeVisible();
+    if (target === 'nav-reports') {
+      await expect(page.getByTestId('select-project')).toBeVisible();
+      expect(await page.locator('[data-slot="sidebar-inset"]').evaluate((el) =>
+        el.getBoundingClientRect().bottom >= window.innerHeight && getComputedStyle(el).overflowY === 'visible'
+      )).toBe(true);
+    }
     await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
     await page.waitForTimeout(300); // include the selection animation
   }
-  expect(await sampler.evaluate((stop) => stop())).toEqual([[8, 56, 12, 48, 0]]);
+  expect(await sampler.evaluate((stop) => stop())).toEqual([[8, 56, 12, 48]]);
 });
 
 test('the bar sits in exactly the same place on every page, OS and app (Ben, Dec 14)', async ({ page, isMobile }) => {

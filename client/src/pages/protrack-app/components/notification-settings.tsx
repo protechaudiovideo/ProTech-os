@@ -20,7 +20,7 @@ interface AppSettings {
 }
 
 export function NotificationSettings() {
-  const { data: settings, isLoading } = useQuery<AppSettings>({
+  const { data: settings, isLoading, isError } = useQuery<AppSettings>({
     queryKey: ['/api/settings'],
   });
 
@@ -35,9 +35,12 @@ export function NotificationSettings() {
       return apiRequest('PATCH', '/api/settings', updates);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/settings'] });
+      return queryClient.invalidateQueries({ queryKey: ['/api/settings'] });
     },
   });
+
+  if (isLoading) return <p role="status" className="text-sm text-muted-foreground">Loading team alerts…</p>;
+  if (isError || !settings) return <p role="alert" className="text-sm text-muted-foreground">Could not load team alerts.</p>;
 
   const isEnabled = settings?.slackNotificationsEnabled ?? true;
 
@@ -85,10 +88,11 @@ export function NotificationSettings() {
       <CardHeader className="pb-3">
         <CardTitle className="text-base font-heading flex items-center gap-2">
           <Bell className="h-4 w-4" />
-          Notifications
+          Team alerts
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-3">
+        {updateSettings.isError && <p role="alert" className="text-sm text-destructive">Could not save team alerts. Try again.</p>}
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex shrink-0">
@@ -104,8 +108,8 @@ export function NotificationSettings() {
               </p>
               <p className="text-xs text-muted-foreground">
                 {isEnabled 
-                  ? "Package updates are sent to the team in ProTech OS" 
-                  : "All ProTrack notifications are paused"}
+                  ? "Everyone with ProTrack access gets the selected alerts in ProTech OS. Phone delivery depends on device settings."
+                  : "Team alerts are paused. Your choices below are saved."}
               </p>
             </div>
           </div>
@@ -113,7 +117,7 @@ export function NotificationSettings() {
 
         <div className="flex items-center justify-between">
           <Label htmlFor="slack-notifications" className="text-sm font-medium">
-            Master Toggle
+            Enable team alerts
           </Label>
           <Switch
             id="slack-notifications"
@@ -128,43 +132,42 @@ export function NotificationSettings() {
           />
         </div>
 
-        {isEnabled && (
-          <div className="border-t pt-4 space-y-3">
-            <p className="text-xs text-muted-foreground font-medium">
-              Notification Types
-            </p>
-            {notificationTypes.map((type) => {
-              const Icon = type.icon;
-              const isTypeEnabled = settings?.[type.key] ?? true;
-              return (
-                <div key={type.key} className="flex items-center justify-between py-1">
-                  <div className="flex items-center gap-3">
-                    <Icon className={`h-4 w-4 ${isTypeEnabled ? 'text-foreground' : 'text-muted-foreground'}`} />
-                    <div>
-                      <p className={`text-sm ${isTypeEnabled ? 'text-foreground' : 'text-muted-foreground'}`}>
-                        {type.label}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {type.description}
-                      </p>
-                    </div>
+        <div className="border-t pt-3 space-y-3">
+          <p className="text-xs text-muted-foreground font-medium">
+            Package events
+          </p>
+          {notificationTypes.map((type) => {
+            const Icon = type.icon;
+            const isTypeEnabled = settings?.[type.key] ?? true;
+            return (
+              <div key={type.key} className="flex items-center justify-between py-1">
+                <div className="flex items-center gap-3">
+                  <Icon className={`h-4 w-4 ${isTypeEnabled ? 'text-foreground' : 'text-muted-foreground'}`} />
+                  <div>
+                    <p className={`text-sm ${isTypeEnabled ? 'text-foreground' : 'text-muted-foreground'}`}>
+                      {type.label}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {type.description}
+                    </p>
                   </div>
-                  <Switch
-                    id={type.key}
-                    checked={isTypeEnabled}
-                    onCheckedChange={(checked) => {
-                      if (isAdmin) {
-                        updateSettings.mutate({ [type.key]: checked });
-                      }
-                    }}
-                    disabled={isLoading || updateSettings.isPending || !isAdmin}
-                    data-testid={`switch-${type.key}`}
-                  />
                 </div>
-              );
-            })}
-          </div>
-        )}
+                <Switch
+                  id={type.key}
+                  aria-label={type.label}
+                  checked={isTypeEnabled}
+                  onCheckedChange={(checked) => {
+                    if (isAdmin && isEnabled) {
+                      updateSettings.mutate({ [type.key]: checked });
+                    }
+                  }}
+                  disabled={!isEnabled || updateSettings.isPending || !isAdmin}
+                  data-testid={`switch-${type.key}`}
+                />
+              </div>
+            );
+          })}
+        </div>
 
         {!isAdmin && (
           <p className="text-xs text-muted-foreground">

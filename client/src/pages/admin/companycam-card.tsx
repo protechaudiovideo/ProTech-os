@@ -38,16 +38,16 @@ export function CompanyCamCard() {
   });
   if (!data) return null;
   return (
-    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-integration-companycam">
+    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 lg:col-span-2" data-testid="card-integration-companycam">
       <div className="px-4 pb-2 pt-3">
         <h2 className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-5">
-          CompanyCam
+          CompanyCam <Tag>Maintenance</Tag>
           {data.connected
             ? <Tag tone="good" data-testid="badge-companycam-status"><CheckCircle2 className="size-3" /> Connected</Tag>
             : <Tag data-testid="badge-companycam-status"><CirclePause className="size-3" /> Off</Tag>}
         </h2>
         <p className="mt-0.5 text-[13px] text-muted-foreground">
-          Moves every CompanyCam photo into ProTech OS, on the right customer and job, so the CompanyCam subscription can be cancelled. CompanyCam is only read; nothing is changed or deleted there.
+          This read-only connection is for copying historical photos. New job photos belong in Photos. <Link href="/settings/maintenance" className="underline">Maintenance tools</Link>
         </p>
       </div>
       <div className="px-4 pb-3 space-y-3 text-sm">
@@ -84,6 +84,7 @@ export function CompanyCamCard() {
             <li>Copy it and paste it here. CompanyCam’s API needs the Pro, Premium or Elite plan.</li>
           </ol>
         </details>
+        <p className="text-xs text-muted-foreground">Opening the transfer page continues a move already in progress.</p>
         <div className="flex flex-wrap items-center gap-2 border-t pt-3">
           <Button asChild size="sm" variant={data.connected ? 'default' : 'outline'} className="gap-1">
             <Link href="/admin/data-move/companycam" data-testid="link-companycam-move">Open the photo move <ArrowRight className="size-3" /></Link>

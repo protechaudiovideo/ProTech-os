@@ -10,9 +10,11 @@ import { useAddItem } from "@/pages/inventory-app/lib/add-item-context";
 import { useEditModal, useEditModalReporter } from "@/pages/inventory-app/lib/edit-modal-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useInventoryExport } from "@/pages/inventory-app/hooks/use-inventory-export";
 import { ModuleTabs } from "@/components/page-chrome";
 import type { Location, Item } from "@shared/schema/inventory";
 import {
+  Download,
   Package,
   Search,
   FileText,
@@ -46,6 +48,7 @@ const sidebarNavItems = [
 
 export function MainLayout({ children }: MainLayoutProps) {
   const { user } = useAuth();
+  const exportCSV = useInventoryExport();
   const { selectMode, setSelectMode, selectedIds, clearSelection, selectedCount } = useSelection();
   const { handler: addActionHandler } = useAddAction();
   const { isAddItemOpen, closeAddItem } = useAddItem();
@@ -180,6 +183,11 @@ export function MainLayout({ children }: MainLayoutProps) {
         fixedPhoneTabs={3}
         className="mb-0 bg-background px-2 sm:px-4"
         label="Inventory sections"
+        moreLabel="More"
+        more={[{
+          href: "/settings", active: false, label: "Export inventory CSV", icon: Download,
+          hidden: user?.role !== "admin", testId: "action-export-inventory", onSelect: exportCSV,
+        }]}
         tabs={[
           { href: "/inventory", label: "Inventory", icon: Package, testId: "nav-inventory", active: location === "/inventory" || location.startsWith("/location") },
           { href: "/", label: "Search", icon: Search, testId: "nav-search", active: location === "/" },

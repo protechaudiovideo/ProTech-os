@@ -124,7 +124,7 @@ function Timing({ rule, canEdit }: { rule: AutomationRuleView; canEdit: boolean 
       <div className="min-w-0">
         <div className="text-xs text-muted-foreground">Timing</div>
         <div data-testid={`text-timing-${rule.key}`}>{t.label}</div>
-        {t.field && <div className="text-xs text-muted-foreground">From <Link href="/admin/business-rules" className="underline">Business rules → Order timing</Link>, the same number purchasing uses.</div>}
+        {t.field && <div className="text-xs text-muted-foreground">{canEdit ? <Link href="/admin/business-rules?section=orderTiming" className="underline">Business rules → Order timing</Link> : 'Business rules → Order timing'} · Shared with Purchasing</div>}
       </div>
       {t.field && canEdit && (
         <div className="flex items-end gap-2">

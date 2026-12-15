@@ -125,12 +125,10 @@ function Invoices() {
             <Pad>
               <Chip tone={data.qbo.state === 'connected' ? 'good' : 'muted'} testId="text-qbo-state">{data.qbo.label}</Chip>
               {data.qbo.lastSyncAt && <p className="text-xs text-muted-foreground">Last read {longDay(data.qbo.lastSyncAt)}: {data.qbo.lastSyncDetail}</p>}
-              <p className="text-xs text-muted-foreground">Marks a milestone paid when its QuickBooks invoice has no balance. Sending invoices and payments to QuickBooks is set up on <Link href="/accounting" className="underline" data-testid="link-accounting">Accounting</Link>.</p>
-              {admin && data.qbo.state === 'not_connected' && <Button size="sm" onClick={async () => { const r = await act(() => post<{ url: string }>('/api/money/qbo/connect'), null); if (r) window.location.assign(r.url); }} data-testid="button-qbo-connect">Connect QuickBooks</Button>}
+              <p className="text-xs text-muted-foreground">Marks a milestone paid when its QuickBooks invoice has no balance. Manage the connection, mappings and sending in <Link href="/accounting" className="underline" data-testid="link-accounting">Accounting</Link>.</p>
               {admin && data.qbo.state === 'connected' && (
                 <div className="flex gap-2">
                   <Button size="sm" variant="outline" onClick={() => act(() => post('/api/money/qbo/sync'), 'Read from QuickBooks')}><RefreshCw /> Read now</Button>
-                  <Button size="sm" variant="ghost" onClick={() => act(() => post('/api/money/qbo/disconnect'), 'Disconnected')}>Disconnect</Button>
                 </div>
               )}
             </Pad>

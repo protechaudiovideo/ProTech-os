@@ -23,6 +23,8 @@ import { cn } from '@/lib/utils';
 export { PageHeader, type PageHeaderProps, type HeadlineNumber, type PageAction } from '@/components/ds/page-header';
 
 export interface ModuleTab {
+  /** A command in More, such as a CSV download. It never changes the current page. */
+  onSelect?: () => void;
   /** Optional compact text for the phone bar. The full label stays accessible. */
   phoneLabel?: string;
   href: string;
@@ -111,6 +113,7 @@ export function TabStripNav({ activeKey, className, children, ...rest }: { activ
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export function isTabActive(tab: ModuleTab, location: string) {
+  if (tab.onSelect) return false;
   if (typeof tab.active === 'boolean') return tab.active;
   if (tab.active === 'exact' || tab.href === '/' || tab.href === '') return location === tab.href || (tab.href === '/' && location === '');
   return location === tab.href || location.startsWith(`${tab.href}/`);
@@ -258,7 +261,12 @@ function MoreMenuContent({ groups, location, TabLink, side, className }: { group
         <div key={`${g.group ?? ''}-${i}`}>
           {i > 0 && <DropdownMenuSeparator />}
           {g.group && <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{g.group}</DropdownMenuLabel>}
-          {g.items.map((t) => (
+          {g.items.map((t) => t.onSelect ? (
+            <DropdownMenuItem key={t.testId ?? t.label} onSelect={t.onSelect} data-testid={t.testId}>
+              {t.icon && <t.icon className="size-4" />}
+              {t.label}
+            </DropdownMenuItem>
+          ) : (
             <DropdownMenuItem key={t.href} asChild className={cn(isTabActive(t, location) && 'bg-accent text-accent-foreground')}>
               <TabLink href={t.href} aria-current={isTabActive(t, location) ? 'page' : undefined} data-testid={t.testId ?? `tab-${slug(t.label)}`}>
                 {t.icon && <t.icon className="size-4" />}

@@ -24,13 +24,19 @@ export function useTheme() {
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
   }, [choice]);
+  // The header and Settings share one device preference, including when storage is unavailable.
+  useEffect(() => {
+    const sync = (event: Event) => setChoice((event as CustomEvent<ThemeChoice>).detail);
+    window.addEventListener('protech-theme-change', sync);
+    return () => window.removeEventListener('protech-theme-change', sync);
+  }, []);
   const set = useCallback((c: ThemeChoice) => {
     try {
       localStorage.setItem(KEY, c);
     } catch {
       /* private mode */
     }
-    setChoice(c);
+    window.dispatchEvent(new CustomEvent('protech-theme-change', { detail: c }));
   }, []);
   return { choice, setChoice: set };
 }

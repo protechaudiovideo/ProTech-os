@@ -12,7 +12,7 @@ interface AppSettings {
 }
 
 export function PhotoRequirementsSettings() {
-  const { data: settings, isLoading } = useQuery<AppSettings>({
+  const { data: settings, isLoading, isError } = useQuery<AppSettings>({
     queryKey: ['/api/settings'],
   });
 
@@ -27,9 +27,12 @@ export function PhotoRequirementsSettings() {
       return apiRequest('PATCH', '/api/settings', { photoRequiredForProcessing: enabled });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/settings'] });
+      return queryClient.invalidateQueries({ queryKey: ['/api/settings'] });
     },
   });
+
+  if (isLoading) return <p role="status" className="text-sm text-muted-foreground">Loading photo requirements…</p>;
+  if (isError || !settings) return <p role="alert" className="text-sm text-muted-foreground">Could not load photo requirements.</p>;
 
   const isEnabled = settings?.photoRequiredForProcessing ?? true;
 
@@ -38,10 +41,11 @@ export function PhotoRequirementsSettings() {
       <CardHeader className="pb-3">
         <CardTitle className="text-base font-heading flex items-center gap-2">
           <Camera className="h-4 w-4" />
-          Photo Requirements
+          Package photos
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-3">
+        {updateSettings.isError && <p role="alert" className="text-sm text-destructive">Could not save photo requirements. Try again.</p>}
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="flex shrink-0">
@@ -57,8 +61,8 @@ export function PhotoRequirementsSettings() {
               </p>
               <p className="text-xs text-muted-foreground">
                 {isEnabled 
-                  ? "Packages need at least 1 photo to be processed" 
-                  : "Packages can be processed without photos"}
+                  ? "Each package needs a photo, including when processed in bulk."
+                  : "Single and bulk processing allow packages without photos."}
               </p>
             </div>
           </div>

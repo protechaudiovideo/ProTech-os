@@ -16,7 +16,7 @@ import { isUnauthorizedError } from "@/pages/protrack-app/lib/authUtils";
 import { Mail, RefreshCw, CheckCircle2, AlertCircle, Clock, Settings2, LogOut } from "lucide-react";
 import { SiGoogle } from "@/pages/protrack-app/components/brand-icons";
 import { formatRelativeEST } from "@/pages/protrack-app/lib/date-utils";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 interface EmailScanStatus {
   connected: boolean;
@@ -37,12 +37,18 @@ interface EmailScanCardProps {
 export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
   const { toast } = useToast();
 
-  const { data: status, isLoading: statusLoading } = useQuery<EmailScanStatus>({
+  const [open, setOpen] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const { data: status, isLoading: statusLoading, isError: statusError } = useQuery<EmailScanStatus>({
     queryKey: ["/api/email/status"],
+    refetchOnMount: "always",
   });
 
-  const { data: settings } = useQuery<EmailSettings>({
+  // This GET can queue an overdue scan. Only request it after the manager opens the controls.
+  const { data: settings, isError: settingsError } = useQuery<EmailSettings>({
+    enabled: isAdmin && open && !!status?.connected && !statusError,
     queryKey: ["/api/email/settings"],
+    staleTime: 0,
     refetchInterval: 30000, // Refresh every 30 seconds to show updated last scan time
     refetchOnWindowFocus: true,
   });
@@ -92,6 +98,8 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
       return await apiRequest("POST", "/api/gmail/disconnect");
     },
     onSuccess: () => {
+      setOpen(false);
+      setChoosing(false);
       queryClient.invalidateQueries({ queryKey: ["/api/email/status"] });
       queryClient.invalidateQueries({ queryKey: ["/api/email/settings"] });
     },
@@ -139,7 +147,8 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
       return await apiRequest("PATCH", "/api/email/settings", newSettings);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/email/settings"] });
+      setChoosing(false);
+      return queryClient.invalidateQueries({ queryKey: ["/api/email/settings"] });
     },
     onError: (error: Error) => {
       if (isUnauthorizedError(error)) {
@@ -154,9 +163,13 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
     },
   });
 
-  const lastScanTime = settings?.lastEmailScan
+  const interval = settings?.emailScanInterval ?? "manual";
+  const automatic = !!settings?.emailScanEnabled && interval !== "manual";
+  const lastScanTime = settings?.lastEmailScan && Number.isFinite(Date.parse(settings.lastEmailScan))
     ? formatRelativeEST(settings.lastEmailScan)
     : null;
+
+  if (statusError) return <p role="alert" className="text-sm text-muted-foreground">Gmail status is unavailable.</p>;
 
   if (statusLoading) {
     return (
@@ -176,12 +189,12 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
       <CardHeader className="pb-3">
         <CardTitle className="text-base font-heading flex items-center gap-2">
           <Mail className="h-4 w-4" />
-          Email Integration
+          Shipping mailbox
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="flex shrink-0">
               {status?.connected ? (
                 <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />
@@ -189,7 +202,7 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
                 <AlertCircle className="h-4 w-4 text-muted-foreground" />
               )}
             </div>
-            <div>
+            <div className="min-w-0 [overflow-wrap:anywhere]">
               <p className="font-medium text-sm">
                 {status?.connected ? "Gmail Connected" : "Gmail Not Connected"}
               </p>
@@ -215,7 +228,7 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
         {!status?.connected && isAdmin && (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Connect your Gmail to automatically find tracking numbers from shipping confirmation emails.
+              Connect your own Gmail to find tracking numbers in shipping confirmations. This is separate from the shared Calendar account.
             </p>
             {!status?.configured && (
               <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-md p-3 text-sm">
@@ -254,55 +267,65 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
 
         {status?.connected && !isAdmin && (
           <div className="bg-muted/50 rounded-md p-3 text-sm text-muted-foreground">
-            Connected to team Gmail account{status.email ? `: ${status.email}` : ""}. Only administrators can modify this connection.
+            Connected to Gmail{status.email ? `: ${status.email}` : ""}. Only administrators can modify this connection.
           </div>
         )}
 
-        {status?.connected && (
-          <>
-            {lastScanTime && (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Clock className="h-3.5 w-3.5" />
-                <span>Last scanned {lastScanTime}</span>
-              </div>
-            )}
-
-            {isAdmin && (
-              <div className="border-t border-border pt-4 space-y-4">
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  <Settings2 className="h-4 w-4" />
-                  Auto-Scan Settings
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="auto-scan" className="text-sm">
-                    Automatic scanning
+        {status?.connected && isAdmin && (
+          <div className="space-y-3 border-t pt-3">
+            <p className="text-xs text-muted-foreground">
+              This mailbox belongs to your account, separate from the shared Calendar connection.
+              Opening scan settings can queue an overdue scan.
+            </p>
+            <Button variant="outline" aria-expanded={open} data-testid="button-open-scan-settings"
+              onClick={() => { setOpen(!open); setChoosing(false); }}>
+              {open ? "Close scan settings" : "Open scan settings"}
+            </Button>
+            {open && (settingsError ? <p role="alert">Scan settings are unavailable.</p>
+              : !settings ? <p role="status">Loading scan settings…</p>
+              : <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="auto-scan" className="flex items-center gap-2 text-sm">
+                    <Settings2 className="size-4" /> Automatic scanning
                   </Label>
                   <Switch
                     id="auto-scan"
-                    checked={settings?.emailScanEnabled || false}
-                    onCheckedChange={(checked) => 
-                      updateSettingsMutation.mutate({ emailScanEnabled: checked })
-                    }
+                    checked={automatic}
+                    disabled={updateSettingsMutation.isPending}
+                    onCheckedChange={(checked) => {
+                      if (checked && interval === "manual") setChoosing(true);
+                      else updateSettingsMutation.mutate({ emailScanEnabled: checked });
+                    }}
                     data-testid="switch-auto-scan"
                   />
                 </div>
-
-                {settings?.emailScanEnabled && (
+                <p className="text-sm text-muted-foreground" role="status" data-testid="scan-status">
+                  {automatic ? "Automatic scans are on. The exact next scan time is unavailable."
+                    : settings.emailScanEnabled ? "Paused. Choose a frequency to replace the saved Manual setting."
+                    : choosing ? "Choose a frequency to turn on automatic scans."
+                    : "Manual only. Use Scan Now to check this mailbox."}
+                </p>
+                {(settings.emailScanEnabled || choosing) && (
                   <div className="space-y-2">
-                    <Label htmlFor="scan-interval" className="text-sm">
-                      Scan frequency
-                    </Label>
-                    <Select
-                      value={settings?.emailScanInterval || 'manual'}
-                      onValueChange={(value) => 
-                        updateSettingsMutation.mutate({ emailScanInterval: value as EmailSettings['emailScanInterval'] })
-                      }
-                    >
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="scan-interval" className="text-sm">Scan frequency</Label>
+                      {choosing && !settings.emailScanEnabled && (
+                        <Button variant="ghost" size="sm" onClick={() => setChoosing(false)}>Cancel</Button>
+                      )}
+                    </div>
+                    <Select value={choosing && !settings.emailScanEnabled ? "" : interval} disabled={updateSettingsMutation.isPending}
+                      onValueChange={(value) => {
+                        if (value === "manual" && !settings.emailScanEnabled) { setChoosing(false); return; }
+                        updateSettingsMutation.mutate({
+                          emailScanEnabled: value !== "manual",
+                          emailScanInterval: value as EmailSettings["emailScanInterval"],
+                        });
+                      }}>
                       <SelectTrigger id="scan-interval" data-testid="select-scan-interval">
                         <SelectValue placeholder="Select frequency" />
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="manual">Manual only</SelectItem>
                         <SelectItem value="15min">Every 15 minutes</SelectItem>
                         <SelectItem value="30min">Every 30 minutes</SelectItem>
                         <SelectItem value="1hour">Every hour</SelectItem>
@@ -310,14 +333,17 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
                         <SelectItem value="daily">Once daily</SelectItem>
                       </SelectContent>
                     </Select>
-                    <p className="text-xs text-muted-foreground">
-                      We'll automatically check your inbox for new shipping notifications.
-                    </p>
                   </div>
                 )}
-              </div>
-            )}
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Clock className="size-3.5" />
+                  <span>{lastScanTime ? `Last completed scan ${lastScanTime}` : "No completed scans yet"}</span>
+                </div>
+              </div>)}
+          </div>
+        )}
 
+        {status?.connected && (
             <Button 
               onClick={() => scanMutation.mutate()}
               disabled={scanMutation.isPending}
@@ -336,7 +362,6 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
                 </>
               )}
             </Button>
-          </>
         )}
       </CardContent>
     </Card>

@@ -2,6 +2,7 @@
 // nothing leaves ProTech OS while OUTBOUND_ENABLED is off) and the van sundries checklist template.
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useSearch } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,14 +17,17 @@ import { errorText } from './crm/job-lifecycle';
 interface SettingsAnswer { comms: CommSettings; sundries: string[]; canEditComms: boolean }
 
 export function JobSettingsPage() {
+  const checklistFirst = new URLSearchParams(useSearch()).get('section') === 'checklist';
   const { data } = useQuery<SettingsAnswer>({ queryKey: ['/api/lifecycle/settings'] });
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Job settings" description="Client messages on the job’s schedule, and the van sundries checklist." />
+      <Link href="/settings/jobs" className="mb-1 inline-flex min-h-10 items-center text-sm font-medium text-primary">← Jobs and materials</Link>
+      <PageHeader title="Job settings" description="Shared by Customers and Projects. Changes apply across jobs." />
       {!data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-6">
+          {checklistFirst && <SundriesSettings initial={data.sundries} />}
           <CommsSettings initial={data.comms} canEdit={data.canEditComms} />
-          <SundriesSettings initial={data.sundries} />
+          {!checklistFirst && <SundriesSettings initial={data.sundries} />}
         </div>
       )}
     </div>
@@ -47,8 +51,9 @@ function CommsSettings({ initial, canEdit }: { initial: CommSettings; canEdit: b
       <div className="px-4 pb-2 pt-3">
         <h2 className="text-[15px] font-semibold leading-5">Client messages</h2>
         <p className="text-sm text-muted-foreground">
-          Prepared on every scheduled job. A message goes out only when its kind is on here <strong>and</strong> sending is switched on for ProTech OS (OUTBOUND_ENABLED). Texts go through Auto SMS (its send mode, opt-outs and the project confirmation template); emails through ProTech OS email.
+          Each message needs its own switch and outbound sending enabled in ProTech OS. Email uses the address below and the OS email service. Texts follow Auto SMS sending mode and client opt-outs.
           {!canEdit && ' Only an admin can change these.'}
+          {canEdit && <> <Link href="/settings/communications" className="underline">Communication settings</Link></>}
         </p>
       </div>
       <div className="px-4 pb-3 space-y-4">
@@ -96,7 +101,7 @@ function SundriesSettings({ initial }: { initial: string[] }) {
     <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid="card-sundries-settings">
       <div className="px-4 pb-2 pt-3">
         <h2 className="text-[15px] font-semibold leading-5">Van sundries checklist</h2>
-        <p className="text-sm text-muted-foreground">One item per line. Every job’s readiness check ticks these before “Ready”.</p>
+        <p className="text-sm text-muted-foreground">One item per line. My Day shows this list. The field team checks each item before the job is ready.</p>
       </div>
       <div className="px-4 pb-3 space-y-3">
         <Textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} data-testid="input-sundries-template" />

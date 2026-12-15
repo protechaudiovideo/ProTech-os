@@ -1,23 +1,21 @@
-import { Download, Lock, Moon, Sun, Upload, Monitor } from 'lucide-react';
+import { Download, Lock, Upload } from 'lucide-react';
 import { formatPhoneInput } from '@shared/phone';
 import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient } from '@/lib/queryClient';
+import type { AuthState } from '@/lib/types';
 import { useSearchParams } from 'react-router';
 import type { Company } from '@shared/proposals/schemas';
 import { formatInstant } from '@shared/proposals/dates';
 import { useAuthState } from '../../components/AppShell';
-import { Banner, Button, Field, Input, IssueList, PageHeader, Segmented, Textarea, TestBadge, useToast } from '../../components/ui';
+import { Banner, Button, Field, Input, IssueList, PageHeader, Textarea, TestBadge, useToast } from '../../components/ui';
 import { apiFetch, downloadFromApi, errorMessage } from '../../lib/api';
 import { useCommand, useWs } from '../../lib/workspace';
 
-type Theme = 'system' | 'light' | 'dark';
-
-function applyTheme(t: Theme) {
-  if (t === 'system') document.documentElement.removeAttribute('data-theme');
-  else document.documentElement.setAttribute('data-theme', t);
-}
-
 export default function Settings() {
   const ws = useWs();
+  const { data: session } = useQuery<AuthState>({ queryKey: ['/api/auth/state'], staleTime: 60_000 }, queryClient);
+  const canManage = session?.user?.access.proposals === 'manage';
   const auth = useAuthState();
   const [params] = useSearchParams();
   const toast = useToast();
@@ -27,22 +25,7 @@ export default function Settings() {
   const [error, setError] = useState<unknown>(null);
   const [uploading, setUploading] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [theme, setTheme] = useState<Theme>(() => {
-    try {
-      return (localStorage.getItem('fl.theme') as Theme) || 'system';
-    } catch {
-      return 'system';
-    }
-  });
   const fileRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    applyTheme(theme);
-    try {
-      localStorage.setItem('fl.theme', theme);
-    } catch {
-      /* storage unavailable */
-    }
-  }, [theme]);
 
   const dirty = JSON.stringify(form) !== JSON.stringify(ws.company);
   useEffect(() => {
@@ -98,7 +81,8 @@ export default function Settings() {
           <h2 id="co-h">Company</h2>
           <span className="xs muted">Used for future previews and new snapshots only</span>
         </div>
-        <div className="card-body stack">
+        <fieldset disabled={!canManage} className="card-body stack" style={{ minWidth: 0, border: 0, margin: 0 }}>
+          {!canManage && <p className="small muted">Only people with Proposals manage access can edit company details.</p>}
           {!!error && (
             <Banner kind="danger">
               {errorMessage(error)}
@@ -163,8 +147,8 @@ export default function Settings() {
               </div>
             </div>
           </div>
-        </div>
-        <div className="card-foot row-between">
+        </fieldset>
+        {canManage && <div className="card-foot row-between">
           <span className="small muted">{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
           <div className="row">
             <Button disabled={!dirty || pending} onClick={() => setForm(ws.company)}>
@@ -174,7 +158,7 @@ export default function Settings() {
               Save company
             </Button>
           </div>
-        </div>
+        </div>}
       </section>
 
       <section className="card" aria-labelledby="access-h">
@@ -189,7 +173,7 @@ export default function Settings() {
             <li>
               Signed in as <strong>{auth.data?.user?.name}</strong> ({auth.data?.user?.email}).
             </li>
-            <li>Proposal previews and fixed snapshots are owner-only pages. There is no public customer link, nothing is emailed, and no online signatures are collected.</li>
+            <li>Internal previews stay in ProTech OS. Clients can review and sign proposals shared with them through the client portal.</li>
             <li>Agents connect with ProTech OS bot tokens, limited to the proposals_* tools their scopes allow (see Agent connections).</li>
             <li>Environment: {auth.data?.environment}.</li>
           </ul>

@@ -585,8 +585,8 @@ export default function Settings({ user }: SettingsProps) {
               Digest Guest Exclusions
             </CardTitle>
             <CardDescription>
-              Events that include any of these email addresses as guests will be excluded from the Slack digest.
-              Use this to hide events shared with your technicians since they already know about those.
+              These exclusions are saved for your account. The scheduled digest uses the calendar connection owner’s list
+              or a fallback administrator’s list, so changes here may not affect the team digest.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

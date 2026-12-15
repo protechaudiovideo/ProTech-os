@@ -14,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, del, patch, post, put } from '@/lib/api';
 import { PageHeader } from '../main';
-import { AdminNav } from './nav';
+import { AdminNav, useSettingsOrder } from './nav';
 import { ClientPortalCard } from './client-portal-card';
 import { CompanyCamCard } from './companycam-card';
 import { GoogleCalendarConnectionSection, type CalendarConnection } from './google-calendar-section';
@@ -59,22 +59,76 @@ const STATUS_WORDS: Record<string, string> = {
 };
 
 export function IntegrationsPage() {
-  const { data } = useQuery<ListResponse>({ queryKey: [KEY] });
+  const { data, isLoading, isError } = useQuery<ListResponse>({ queryKey: [KEY] });
+  const order = useSettingsOrder();
+  const providers = data?.items.find((item) => item.key === 'plaud')?.plaud;
+  const cards = [
+    ...(data?.items.map((item) => <IntegrationCard key={item.key} item={item} slackKinds={data.slackKinds} />) ?? []),
+    ...(providers ? [<SharedAiCard key="ai" details={providers} />] : []),
+    <ClientPortalCard key="client-portal" />,
+    <CompanyCamCard key="companycam" />,
+  ];
   return (
     <>
     <AdminNav />
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Integrations"
-        description="Phone, meetings, calendar, Slack and the Plaud recorder. Each stays off until its keys are added and you switch it on. Nothing is sent anywhere unless sending (OUTBOUND_ENABLED) is on too."
+        description="Shared connections for the team. Each service has its own access and delivery rules."
       />
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {(data?.items ?? []).map((i) => <IntegrationCard key={i.key} item={i} slackKinds={data!.slackKinds} />)}
-        <ClientPortalCard />
-        <CompanyCamCard />
+      {isLoading && <p className="mb-3 text-sm text-muted-foreground">Checking connections…</p>}
+      {isError && <p role="alert" className="mb-3 text-sm text-destructive">Some connection details could not be loaded.</p>}
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
+        {cards.sort((a, b) => order(String(a.key), String(b.key)))}
       </div>
     </div>
     </>
+  );
+}
+
+function SharedAiCard({ details }: { details: PlaudDetails }) {
+  const configured = !!details.claude.source;
+  return (
+    <section className="min-w-0 space-y-3 rounded-xl bg-surface px-4 py-3 text-sm ring-1 ring-line/70" data-testid="card-shared-ai">
+      <h2 className="text-[15px] font-semibold">Shared AI services</h2>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">Claude</span>
+          <Tag tone={configured ? 'good' : 'warn'}>{configured ? 'Key configured' : 'Key missing'}</Tag>
+        </div>
+        <p className="text-muted-foreground">Consultation drafts, project checklists and parking ticket reading share this key. Each feature also has its own requirements.</p>
+        <p className="break-words text-xs text-muted-foreground">Model · {details.model}</p>
+      </div>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">Deepgram</span>
+          <Tag tone={details.deepgram.source ? 'good' : 'warn'}>{details.deepgram.source ? 'Key configured' : 'Key missing'}</Tag>
+        </div>
+        <p className="text-muted-foreground">Transcribes consultation recordings that arrive without a transcript.</p>
+      </div>
+      <p className="text-xs text-muted-foreground">This shows saved configuration. Studio checks its own provider separately.</p>
+      <Link className="inline-flex min-h-10 items-center font-medium text-primary" href="/admin/integrations?section=plaud">Manage provider keys in Plaud →</Link>
+    </section>
+  );
+}
+
+function CalendarAccess({ item }: { item: Integration }) {
+  const count = item.calendars?.length ?? 0;
+  const oauth = item.connection?.connected;
+  const writes = !item.enabled ? 'Off in Integrations'
+    : !count ? 'No available calendar'
+    : oauth && !item.connection?.canWrite ? 'Read-only Google access'
+    : !item.status.outboundEnabled ? 'Outbound sending is off'
+    : 'Enabled for the default calendar';
+  return (
+    <div className="space-y-1 rounded-lg bg-surface-sunk/60 p-3 text-[13px]" data-testid="calendar-access">
+      <p><strong>Read</strong> · {count} {count === 1 ? 'calendar' : 'calendars'} available to Auto SMS, Time Clock, Projects and conflict checks.</p>
+      <p><strong>Write</strong> · {writes}</p>
+      <p className="text-xs text-muted-foreground">
+        {oauth ? 'The switch controls event writes. Your Google connection can still read selected calendars while it is off.' : 'The switch controls both reads and writes for a service account.'}
+        {' '}ProTrack uses a separate mailbox connection.
+      </p>
+    </div>
   );
 }
 
@@ -82,6 +136,7 @@ function StatusBadge({ status }: { status: Integration['status'] }) {
   if (status.state === 'connected') {
     return <Tag tone="good" data-testid="badge-status"><CheckCircle2 className="size-3" /> Connected</Tag>;
   }
+  if (status.state === 'needs_keys') return <Tag tone="warn" data-testid="badge-status">Setup needed</Tag>;
   return <Tag data-testid="badge-status"><CirclePause className="size-3" /> Off</Tag>;
 }
 
@@ -117,10 +172,13 @@ function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: 
       <div className="px-4 pb-3 space-y-3 text-sm">
         <p className={`flex gap-2 ${item.status.state === 'needs_keys' ? 'text-destructive' : ''}`} data-testid={`text-status-${item.key}`}>
           {item.status.state === 'connected' ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" />}
-          <span>{item.status.label}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{item.key === 'google_calendar' && item.connection?.connected
+            ? `Connected as ${item.connection.email}`
+            : item.status.label}</span>
         </p>
-        {item.status.sendingHeld && (
-          <p className="text-muted-foreground" data-testid={`text-held-${item.key}`}>Sending is off (OUTBOUND_ENABLED), so messages and calendar changes are held in ProTech OS and not sent.</p>
+        {item.key === 'google_calendar' && <CalendarAccess item={item} />}
+        {item.status.sendingHeld && item.key !== 'google_calendar' && (
+          <p className="text-muted-foreground" data-testid={`text-held-${item.key}`}>Outbound sending is off. ProTech OS holds outgoing messages.</p>
         )}
         {item.webhookPath && (
           <div>
@@ -132,7 +190,7 @@ function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: 
           <p className="text-muted-foreground">Calls and texts from numbers no customer has wait on the <Link href="/crm/review" className="underline">review list</Link>. Business texts are sent only through <Link href="/auto-sms" className="underline">Auto SMS</Link>.</p>
         )}
         {item.key === 'fireflies' && (
-          <p className="text-muted-foreground">Meetings with no clear customer wait on the <Link href="/crm/review" className="underline">review list</Link>. Action items stay on the meeting note until the approvals inbox is ready.</p>
+          <p className="text-muted-foreground">Meetings with no clear customer wait on the <Link href="/crm/review" className="underline">review list</Link>. ProTech OS also posts meeting action items to the <Link href="/inbox" className="underline">Inbox</Link> for review.</p>
         )}
         {item.key === 'google_calendar' && item.connection && <GoogleCalendarConnectionSection connection={item.connection} />}
         {item.key === 'google_calendar' && <CalendarSection item={item} />}
@@ -319,7 +377,8 @@ function PlaudSection({ details }: { details: PlaudDetails }) {
         </details>
       </div>
       <KeyRow which="deepgram" label="Deepgram key (transcribes recordings that come without a transcript)" envName="DEEPGRAM_API_KEY" state={details.deepgram} pastingEnabled={details.pastingEnabled} />
-      <KeyRow which="claude" label={`Claude key (drafts the proposal; model ${details.model})`} envName="ANTHROPIC_API_KEY" state={details.claude} pastingEnabled={details.pastingEnabled} />
+      <p className="text-xs text-muted-foreground">Replacing or removing the shared Claude key can affect Projects and Parking tickets as well as consultations.</p>
+      <KeyRow which="claude" label="Shared Claude key" envName="ANTHROPIC_API_KEY" state={details.claude} pastingEnabled={details.pastingEnabled} />
       <p className="text-muted-foreground">Drafts appear in <Link href="/proposals/consultations" className="underline">Proposals → Consultations</Link> and in your inbox. Nothing is sent to a client.</p>
     </div>
   );

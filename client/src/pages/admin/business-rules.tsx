@@ -1,7 +1,8 @@
 // Admin → Business rules (plan 4.2, SPN-030..033): one page for the rules the app and GrokBot follow
 // (rates, payment terms, ship-to, PO naming, vendor routing, approvals, order timing, card split, who sees
 // what). Each section is edited on its own; the server validates it and records every change in the audit log.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Minus, Pencil, Plus, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,8 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, del, put } from '@/lib/api';
 import { BUSINESS_RULE_KEYS, BUSINESS_RULE_TITLES, type BusinessRuleKey, type BusinessRules } from '@shared/business-rules';
 import { PageHeader } from '../main';
-import { AdminNav } from './nav';
+import { Tag } from '../clean-kit';
+import { AdminNav, useSettingsOrder } from './nav';
 
 interface RulesResponse { rules: Partial<BusinessRules>; meta: { defaults: BusinessRuleKey[]; updatedAt: Partial<Record<BusinessRuleKey, string>> }; canEdit: boolean }
 
@@ -20,7 +22,7 @@ const LABELS: Record<string, string> = {
   standardCents: 'Standard rate (per hour)', standardLabel: 'Standard rate applies to', withAlmanCents: 'Rate with Alman (per hour)', withAlmanLabel: 'Alman rate applies to',
   changeOrderPerTechCents: 'Change-order labor (per technician per hour)', wholeHome: 'Whole-home schedule', neverFullUpfront: 'Never 100% upfront',
   primary: 'Delivery address', line1: 'Street', line2: 'Street (line 2)', postalCode: 'ZIP', siteOptionLabel: 'Client-site option name', siteOptionEnabled: 'Offer the client-site option',
-  rules: 'Rules, in order', businessExpensesLabel: 'Name for orders not for a job', routes: 'Routes', items: 'Items', steps: 'Vendors, in order',
+  rules: 'Naming guidance', businessExpensesLabel: 'Name for orders not for a job', routes: 'Routes', items: 'Items', steps: 'Vendors, in order',
   autoApproveWhenAll: 'Approved automatically when all of these hold', otherwiseApprover: 'Otherwise approved by', neverWithoutApproval: 'Always needs approval',
   standardDaysBefore: 'Standard orders (days before install)', courierDaysBefore: 'Courier to site (days before install)', recheckDaysBefore: 'Recheck (days before install)',
   thresholdCents: 'Split orders above', field: 'Technicians see', projectManager: 'Project manager sees', milestones: 'Milestones', percent: 'Percent',
@@ -30,23 +32,56 @@ const dollars = (cents: number) => (cents / 100).toLocaleString('en-US', { style
 
 type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
 
+// Some fields are guidance for people and agents. Describe the effective controls
+// separately so an edit to prose never looks like a permission or approval change.
+const RULE_USE: Partial<Record<BusinessRuleKey, { label: string; detail: ReactNode }>> = {
+  purchaseApproval: {
+    label: 'Policy reference',
+    detail: <>This text describes approval policy. Order checks and <Link href="/purchasing/settings" className="underline">Purchasing limits</Link> determine which orders need approval.</>,
+  },
+  visibility: {
+    label: 'Policy reference',
+    detail: <>Editing this description leaves access unchanged. <Link href="/admin/roles" className="underline">Roles</Link> and the server’s access checks control what people can see.</>,
+  },
+  poNaming: {
+    label: 'Guidance and default',
+    detail: 'Purchasing builds PO names from the customer or company. The naming guidance is for reference. The fallback name is used for business expenses.',
+  },
+  cardSplit: {
+    label: 'Order instructions',
+    detail: 'Above this amount, Purchasing adds a split-payment instruction to the order. No card is charged by this rule.',
+  },
+  orderTiming: {
+    label: 'Shared timing',
+    detail: <>Purchasing and <Link href="/admin/automations" className="underline">Automations</Link> use these same timing values.</>,
+  },
+  laborRates: {
+    label: 'Shared rates',
+    detail: 'Proposals use the project rates. Service uses the change-order rate unless a separate service rate has been set.',
+  },
+};
+
 export function BusinessRulesPage() {
+  const order = useSettingsOrder();
   const { data, isLoading } = useQuery<RulesResponse>({ queryKey: ['/api/business-rules'] });
   const [editing, setEditing] = useState<BusinessRuleKey | null>(null);
   return (
     <>
     <AdminNav />
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Business rules" description="The rules ProTech OS and GrokBot follow. Change them here, not in Notion or bot prompts; every change is recorded." />
+      <PageHeader title="Business rules" description="Company defaults and policy notes for the team and GrokBot. Each change is recorded." />
       {isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-4">
-          {BUSINESS_RULE_KEYS.filter((k) => data.rules[k] !== undefined).map((k) => (
+          {BUSINESS_RULE_KEYS.filter((k) => data.rules[k] !== undefined).sort(order).map((k) => (
             <section key={k} className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-rule-${k}`}>
               <div className="px-4 pb-2 pt-3">
                 <div>
-                  <h2 className="text-[15px] font-semibold leading-5">{BUSINESS_RULE_TITLES[k].title}</h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-[15px] font-semibold leading-5">{BUSINESS_RULE_TITLES[k].title}</h2>
+                    <Tag tone={RULE_USE[k]?.label === 'Policy reference' ? 'warn' : 'info'}>{RULE_USE[k]?.label ?? 'Workflow default'}</Tag>
+                  </div>
                   <p className="mt-0.5 text-[13px] text-muted-foreground">
-                    {BUSINESS_RULE_TITLES[k].description}{' '}
+                    {RULE_USE[k]?.detail ?? BUSINESS_RULE_TITLES[k].description}{' '}
                     {data.meta.defaults.includes(k) ? <span>(default)</span> : data.meta.updatedAt[k] ? <span>(changed {new Date(data.meta.updatedAt[k]!).toLocaleDateString()})</span> : null}
                   </p>
                 </div>

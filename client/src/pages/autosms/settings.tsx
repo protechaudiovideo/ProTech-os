@@ -318,7 +318,7 @@ export default function SettingsPage() {
               <fieldset disabled={!canManage} className="min-w-0 space-y-2">
                 <Label>Send Test SMS</Label>
                 <p className="text-xs text-muted-foreground">
-                  Enter a phone number to send a real test message.
+                  A test can send a real text even in Dry Run or with automatic messages off. Company outbound limits still apply.
                 </p>
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                   <Input

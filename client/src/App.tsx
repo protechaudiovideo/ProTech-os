@@ -25,6 +25,7 @@ import { ReviewPage } from '@/pages/crm/review';
 import { JobLinksPage } from '@/pages/crm/job-links';
 import { BusinessRulesPage } from '@/pages/admin/business-rules';
 import { AutomationsPage } from '@/pages/admin/automations';
+import { SettingsHub } from '@/pages/settings-hub';
 import { IntakePage } from '@/pages/intake/IntakePage';
 import { IntakeClientPage } from '@/pages/intake/IntakeClientPage';
 import { SignLayout } from '@/pages/sign/layout';
@@ -224,6 +225,7 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/inbox/answered"><InboxPage settled /></Route>}
         <Route path="/notifications" component={NotificationsPage} />
         <Route path="/account" component={AccountPage} />
+        <Route path="/settings/:group?" component={SettingsHub} />
         {/* Phones: the tab bar's More (everything this person can open), and the design-system showcase. */}
         <Route path="/more" component={MorePage} />
         <Route path="/design"><Suspense fallback={loadingProposals}><DesignPage /></Suspense></Route>

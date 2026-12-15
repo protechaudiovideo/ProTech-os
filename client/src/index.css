@@ -544,17 +544,9 @@ html { background: hsl(var(--background)); }
   /* D-46, D-50: the bar is a 56px glass pill floating --tab-bar-gap above the bottom edge (8px, or above the iPhone home
      bar), so the strip it takes is the pill and the gap. */
   :root[data-tab-bar] { --shell-bottom-bar: var(--tab-bar-space); --shell-bottom-safe: 0px; }
-  /* Scroll the signed-in page independently of the phone bar. Switching from a long project list
-     to a short report must never collapse the browser's scroll range or move the browser toolbar.
-     Keep the header in this scroller so existing sticky offsets still include its height. */
-  [data-shell-scroll] {
-    height: 100dvh;
-    overflow: hidden auto;
-    overscroll-behavior-y: contain;
-    scroll-padding-block: calc(3.5rem + env(safe-area-inset-top)) var(--shell-bottom-bar);
-  }
-  [data-shell-scroll] > [data-shell-header] { flex-shrink: 0; }
-  :root:has([data-covers-bar]) [data-shell-scroll] { overflow-y: hidden; }
+  /* Let the document scroll beneath the floating bar, including the iPhone home indicator.
+     Short pages fill the available viewport. Long pages must be free to grow past it. */
+  :root[data-tab-bar] [data-slot="sidebar-wrapper"] { min-height: 100dvh; }
   :root[data-tab-bar][data-fab] { --shell-fab-space: 72px; }
   :root[data-tab-bar] [data-shell-main] { padding-bottom: calc(1.5rem + var(--shell-bottom-bar) + var(--shell-fab-space, 0px)); }
   /* A module's own floating bar (marked data-floating-bar) is the bar's accessory (D-50, iOS 26 "bottom accessory"):
@@ -562,6 +554,8 @@ html { background: hsl(var(--background)); }
   :root:has([data-floating-bar]) { --shell-fab-lift: 60px; }
   /* ... and the page's last lines scroll clear of the accessory too (Projects' job page, D-51). */
   :root[data-tab-bar]:has([data-floating-bar]) [data-shell-main] { padding-bottom: calc(1.5rem + var(--shell-bottom-bar) + 60px + var(--shell-fab-space, 0px)); }
+  /* Inventory search and floating actions can otherwise sit above commands in More. */
+  :root:has(.phone-more[data-state="open"]) :is([data-floating-bar], [data-testid="fab-outlet"]) { visibility: hidden; pointer-events: none; }
   /* D-51: whatever covers the screen (dialogs, sheets, drawers, the photo viewer, the side panel: data-covers-bar)
      covers the bar, an app's accessory and the + button too. They sit at z-30 to z-[9999] (modules' own floating
      bars), so rather than out-stack every one of them, they step aside until it closes. */

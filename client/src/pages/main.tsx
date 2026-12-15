@@ -141,7 +141,7 @@ function PreferencesCard() {
     <section data-testid="card-notification-preferences">
       <div className="px-1 pb-1.5">
         <h2 className="text-small font-semibold text-ink-muted">What to tell me</h2>
-        <p className="text-[12px] leading-4 text-ink-muted">Turn a kind of notice off, or choose whether it also goes to your phone.</p>
+        <p className="text-[12px] leading-4 text-ink-muted">Choose your alerts here. Phone alerts also need push enabled on this device. Company rules determine which events generate alerts.</p>
       </div>
       <div data-glass-off="" className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
         {data.categories.map((c) => (
@@ -230,7 +230,10 @@ export function AccountPage() {
     <div className="mx-auto max-w-xl space-y-4">
       <PageHeader title="Account" description={`${user.name} · ${user.email} · ${user.role}`} />
       <Card>
-        <CardHeader><CardTitle className="text-base">Change password</CardTitle></CardHeader>
+        <CardHeader>
+          <CardTitle className="text-base">Change password</CardTitle>
+          <CardDescription>Use your current ProTech OS password here. If you only sign in with Google, manage your password in Google.</CardDescription>
+        </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-4">
             {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}

@@ -52,8 +52,8 @@ test('a project manager creates a project and adds equipment', async ({ page }, 
   await page.getByTestId('nav-settings').click();
   if (info.project.use.isMobile) {
     await expect(page.getByRole('navigation', { name: 'Projects settings' })).toBeVisible();
-    await page.getByTestId('tab-account').click();
-    await expect(page.getByTestId('text-page-title')).toHaveText('Account');
+    await page.getByTestId('tab-jobs').click();
+    await expect(page.getByTestId('text-page-title')).toHaveText('Job defaults');
     await page.getByRole('button', { name: 'Projects settings' }).click();
     await expect(page.getByTestId('tab-dropdowns')).toBeVisible();
   }
@@ -269,10 +269,7 @@ test('PRJ-038/039/041/042/043: items grouped by Location then System; stat butto
 
   // D-51: on phones the end of the page clears the floating Search and edit buttons.
   if (isMobile) {
-    await page.evaluate(() => {
-      const page = document.querySelector('[data-shell-scroll]') ?? document.scrollingElement!;
-      page.scrollTo(0, page.scrollHeight);
-    });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.locator('[data-testid="main-content"], [data-shell-main]').first().evaluate((el) => el.scrollTo(0, el.scrollHeight)).catch(() => {});
     const note = await page.getByTestId('text-dropped-rows-hidden').boundingBox();
     const bar = await page.getByTestId('input-search-items-mobile').boundingBox();
@@ -379,10 +376,7 @@ test('D-51: on a phone the job page’s search and pencil sit 8px above the bar,
   expect(Math.round(search.y + search.height)).toBe(Math.round(pencil.y + pencil.height));
   // The end of the page scrolls fully above the accessory.
   for (let i = 0; i < 2; i++) {
-    await page.evaluate(() => {
-      const page = document.querySelector('[data-shell-scroll]') ?? document.scrollingElement!;
-      page.scrollTo(0, page.scrollHeight);
-    });
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(200);
   }
   const end = await page.evaluate(() => {

@@ -75,6 +75,7 @@ export const fullAddress = (p: Pick<Property, 'address1' | 'address2' | 'city' |
  */
 export function CrmNav({ top = false }: { top?: boolean }) {
   const level = useCrmLevel();
+  const { user } = useAuth();
   const phone = useIsPhone();
   const tabs: ModuleTab[] = [
     { href: '/customers', label: 'Customers', icon: phone ? Users : undefined, testId: 'tab-crm-customers' },
@@ -84,6 +85,7 @@ export function CrmNav({ top = false }: { top?: boolean }) {
     { href: '/projects', label: 'Projects', testId: 'tab-crm-projects' },
     { href: '/products', label: 'Products', testId: 'tab-crm-products' },
     { href: '/crm/review', label: 'Review', testId: 'tab-crm-review', hidden: !canManage(level) },
+    { href: '/job-settings', label: 'Job settings', testId: 'tab-crm-job-settings', hidden: !user?.isAdmin && user?.access.projects !== 'manage' },
     { href: '/crm/job-links', label: 'Job links', testId: 'tab-crm-job-links', hidden: !canManage(level) },
   ];
   return <ModuleTabs fixedPhoneTabs={3} tabs={tabs} label="Customers sections" bleed={top} />;

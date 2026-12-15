@@ -1,57 +1,20 @@
-import { scrollPageTop } from '@/lib/scroll-page';
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { useIsPhone } from "@/components/ds/use-phone";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Link, useLocation, useSearch } from "wouter";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import {
+  Activity, ArrowDown, ArrowUp, BookOpen, Building2, ChevronLeft, ChevronRight, FolderTree, History,
+  ListChecks, Loader2, Lock, MapPin, Monitor, Package, Pencil, Plus, Settings2, Trash2, UserCheck, type LucideIcon,
+} from "lucide-react";
+import { useIsPhone } from "@/components/ds/use-phone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { 
-  Plus, 
-  Pencil, 
-  Trash2, 
-  MapPin, 
-  Activity, 
-  Layers,
-  Monitor,
-  Package,
-  Building2,
-  Tag,
-  FolderTree,
-  UserCheck,
-  Loader2,
-  Lock,
-  Eye,
-  EyeOff,
-  Settings2,
-  ListChecks,
-  ArrowUp,
-  ArrowDown
-} from "lucide-react";
+import { scrollPageTop } from "@/lib/scroll-page";
+import { queryClient as osClient } from "@/lib/queryClient";
+import type { AuthState } from "@/lib/types";
 import { Label } from "@/components/ui/label";
 import type { DropdownOption, DropdownType } from "@shared/schema/projects";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
@@ -61,20 +24,8 @@ import { STATUS_COLOR_PRESETS, COLOR_CSS_MAP } from "@/pages/projects-app/lib/st
 import { useFeatureSettings, useFeatureSettingsMutation } from "@/pages/projects-app/hooks/use-feature-settings";
 import { FEATURE_DEFINITIONS } from "@shared/projects/feature-settings";
 import type { FeatureId } from "@shared/projects/feature-settings";
-import { McpAdmin } from "@/pages/projects-app/components/mcp-admin";
 
-const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, "Current password is required"),
-  newPassword: z.string().min(8, "New password must be at least 8 characters"),
-  confirmPassword: z.string(),
-}).refine((data) => data.newPassword === data.confirmPassword, {
-  message: "Passwords do not match",
-  path: ["confirmPassword"],
-});
-
-type ChangePasswordFormValues = z.infer<typeof changePasswordSchema>;
-
-const dropdownCategories: { type: DropdownType; label: string; icon: any; description: string }[] = [
+const dropdownCategories: { type: DropdownType; label: string; icon: LucideIcon; description: string }[] = [
   { type: "pickup_location", label: "Pickup Locations", icon: MapPin, description: "Where items can be picked up" },
   { type: "status", label: "Statuses", icon: Activity, description: "Item order and shipping statuses" },
   { type: "system", label: "Systems", icon: Monitor, description: "System types for items" },
@@ -84,76 +35,180 @@ const dropdownCategories: { type: DropdownType; label: string; icon: any; descri
   { type: "who_supplies", label: "Who Supplies", icon: UserCheck, description: "Who provides the item" },
 ];
 
+const sections = [
+  { id: "jobs", label: "Job defaults", icon: Settings2, hint: "Calendar, scope and technician checklists" },
+  { id: "materials", label: "Materials and tracking", icon: Package, hint: "Inventory, stock deductions and ProTrack" },
+  { id: "documents", label: "Documents and manuals", icon: BookOpen, hint: "Files, library, reports and exports" },
+  { id: "lists", label: "Lists", icon: ListChecks, hint: "Statuses, vendors and other dropdowns" },
+] as const;
+type Section = (typeof sections)[number]["id"];
+
+type VisibleFeature = Exclude<FeatureId, "dtools" | "dtools_auto_import">;
+const featureGroups: Record<Exclude<Section, "lists">, VisibleFeature[]> = {
+  jobs: ["calendar_sync", "ai_scope_formatting", "ai_checklist"],
+  materials: ["inventory_app", "inventory_webhook", "package_tracker_app", "package_sync", "external_app_links"],
+  documents: ["project_documents", "manuals", "manual_uploads", "manual_matching", "ai_manual_matching", "reports", "exports"],
+};
+
+// Presentation only. Feature IDs, saved preferences and server dependencies remain unchanged.
+const descriptions: Record<VisibleFeature, [string, string]> = {
+  calendar_sync: ["Look up clients in Calendar", "Read contact details from events in the company’s selected calendars."],
+  ai_scope_formatting: ["Format scope of work", "Apply formatting rules while preserving the original wording."],
+  ai_checklist: ["AI technician checklists", "Use Claude to turn the scope of work into a checklist."],
+  inventory_app: ["Inventory connection", "Show reservation notes on project items and allow stock deductions."],
+  inventory_webhook: ["Automatic stock deductions", "Deduct stock when an Inventory item moves to Van or Onsite, or is marked installed. Returning it to Inventory can restore stock."],
+  package_tracker_app: ["ProTrack connection", "Allow package lookups and links from project items."],
+  package_sync: ["Sync package tracking", "Advance matched items to Ordered, In Transit or NextFab based on package updates and status order."],
+  external_app_links: ["Open in ProTrack", "Show a shortcut from an item to its tracking number in ProTrack."],
+  project_documents: ["Project documents", "Attach and manage files on individual projects."],
+  manuals: ["Product manuals", "Open the manual library and linked manuals on items."],
+  manual_uploads: ["Manage manuals", "Allow authorized users to upload, edit and remove manuals."],
+  manual_matching: ["Match manuals to items", "Match imported items automatically and manage manual links."],
+  ai_manual_matching: ["AI manual matching", "Identify and name manuals with Claude. Requires the D-Tools product library."],
+  reports: ["Reports", "Show the project cost and status reports page."],
+  exports: ["Exports", "Download project data as Excel or CSV files."],
+};
+
 export default function AdminSettings() {
   const phone = useIsPhone();
-  const [showSections, setShowSections] = useState(true);
-  const [mainTab, setMainTab] = useState<"account" | "features" | "dropdowns" | "mcp">("account");
+  const search = useSearch();
+  const [, navigate] = useLocation();
+  const section = new URLSearchParams(search).get("section");
+  const active = sections.find((s) => s.id === section) ?? (phone ? undefined : sections[0]);
+  const { user } = useAuth();
+  const canManage = user?.role?.toLowerCase() === "admin";
+  // Projects has its own query client and role names. Shared OS links require the shell's permissions.
+  const { data } = useQuery<AuthState>({ queryKey: ["/api/auth/state"] }, osClient);
+  const osAdmin = !!data?.user?.isAdmin;
+  const jobAccess = (data?.user?.access.crm ?? "none") !== "none" && (osAdmin || canManage);
+  useEffect(() => { scrollPageTop("instant"); }, [section]);
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-3 p-4 sm:p-6">
+      {phone && active && (
+        <Button variant="ghost" size="sm" className="-ml-2 gap-1" onClick={() => navigate("/settings", { replace: true })}>
+          <ChevronLeft className="size-4" /> Projects settings
+        </Button>
+      )}
+      <h1 className="font-heading text-xl font-semibold tracking-tight" data-testid="text-page-title">
+        {phone && active ? active.label : "Projects settings"}
+      </h1>
+      <div className="grid items-start gap-4 md:grid-cols-[15rem_minmax(0,1fr)]">
+        {(!phone || !active) && (
+          <div className="space-y-3">
+            <nav aria-label="Projects settings" className="divide-y overflow-hidden rounded-xl border bg-card">
+              {sections.map(({ id, label, hint, icon: Icon }) => (
+                <Link key={id} href={`/settings?section=${id}`} data-testid={id === "lists" ? "tab-dropdowns" : `tab-${id}`}
+                  aria-current={active?.id === id ? "page" : undefined}
+                  className="flex items-center gap-3 px-3 py-3 hover:bg-muted aria-[current=page]:bg-accent">
+                  <Icon className="size-4 shrink-0 text-primary" />
+                  <span className="min-w-0 flex-1 text-sm font-medium">{label}
+                    <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{hint}</span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                </Link>
+              ))}
+            </nav>
+            <div className="divide-y rounded-xl border bg-card text-sm">
+              <Link className="flex items-center gap-3 px-3 py-3" href="~/account"><UserCheck className="size-4" />My account</Link>
+              {osAdmin && <Link className="flex items-center gap-3 px-3 py-3" href="~/admin/tokens"><Lock className="size-4" />OS bot tokens</Link>}
+              {canManage && <Link className="flex items-center gap-3 px-3 py-3" href="/admin/audit"><History className="size-4" />Projects audit history</Link>}
+            </div>
+          </div>
+        )}
+        {active && (
+          <section className="min-w-0 space-y-3" aria-label={active.label}>
+            {!phone && <h2 className="text-lg font-semibold">{active.label}</h2>}
+            {active.id === "jobs" && jobAccess && (
+              <Link href="~/job-settings" className="flex items-center justify-between gap-2 rounded-xl border bg-card p-3 text-sm font-medium">
+                <span>Shared job settings<span className="block text-xs font-normal text-muted-foreground">Client messages and van checklist · Customers and Projects</span></span>
+                <ChevronRight className="size-4 shrink-0" />
+              </Link>
+            )}
+            {active.id === "lists"
+              ? <ProjectLists canManage={canManage} canAdd={canManage || user?.role?.toLowerCase() === "manager"} />
+              : <ProjectFeatures section={active.id} canManage={canManage} osAdmin={osAdmin} />}
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type ProviderInfo = { items: Array<{ key: string; calendars?: string[]; plaud?: { claude?: { source: string | null } } }> };
+
+function ProjectFeatures({ section, canManage, osAdmin }: {
+  section: Exclude<Section, "lists">; canManage: boolean; osAdmin: boolean;
+}) {
+  const { data, isLoading, isError, refetch } = useFeatureSettings();
+  const mutation = useFeatureSettingsMutation();
+  const { data: providers } = useQuery<ProviderInfo>({
+    queryKey: ["/api/admin/integrations"], enabled: osAdmin && section !== "materials",
+  }, osClient);
+  const claude = osAdmin ? providers?.items?.find(i => i.key === "plaud")?.plaud?.claude : undefined;
+  const calendars = osAdmin ? providers?.items?.find(i => i.key === "google_calendar")?.calendars : undefined;
+  if (isLoading) return <Skeleton className="h-36 rounded-xl" />;
+  if (isError || !data?.features) return (
+    <div role="alert" className="text-sm">Could not load project settings. <Button variant="outline" onClick={() => refetch()}>Retry</Button></div>
+  );
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">Applies to everyone in Projects. {canManage ? "Changes save immediately." : "Only people with Projects manage access can change these settings."}</p>
+      {mutation.isError && <p role="alert" className="text-sm text-destructive">Unable to save the change. Please try again.</p>}
+      <div className="divide-y rounded-xl border bg-card">
+        {featureGroups[section].map(id => {
+          const [label, description] = descriptions[id];
+          // The item drawer requires both switches, though the API stores the shortcut independently.
+          const parent: FeatureId | undefined = FEATURE_DEFINITIONS.find(d => d.id === id)?.parent;
+          const dependency = id === "external_app_links" ? "package_tracker_app" : parent === "dtools" ? undefined : parent;
+          const parentOff = dependency && !data.features[dependency];
+          const requested = data.requestedFeatures?.[id] ?? data.features[id] ?? false;
+          const usesClaude = id === "ai_manual_matching" || id === "ai_checklist";
+          const blocked = parentOff && dependency ? descriptions[dependency][0]
+            : id === "ai_manual_matching" && !data.features.dtools ? "D-Tools product library"
+            : usesClaude && claude && !claude.source ? "Claude key"
+            : id === "calendar_sync" && calendars?.length === 0 ? "Calendar selection" : null;
+          const unverified = (usesClaude && !claude) || (id === "calendar_sync" && calendars === undefined) || id === "ai_manual_matching";
+          const state = !requested ? "Off" : blocked || !data.features[id] ? "Saved on · Paused" : unverified ? "Saved on" : "On";
+          const pending = mutation.isPending && mutation.variables?.id === id;
+          return (
+            <div key={id} className="flex items-start gap-3 p-3">
+              <div className="min-w-0 flex-1 space-y-1">
+                <Label htmlFor={`feature-toggle-${id}`} className="text-sm font-medium">{label}</Label>
+                <p className="text-xs leading-4 text-muted-foreground">{description}</p>
+                {blocked && <p className="text-xs font-medium text-amber-800 dark:text-amber-300">Requires {blocked}.</p>}
+                {usesClaude && <p className="text-xs text-muted-foreground">{!claude ? "Claude configuration unverified." : claude.source ? "Claude key configured." : "Claude key missing."}</p>}
+                {id === "calendar_sync" && <p className="text-xs text-muted-foreground" data-testid="text-calendar-sync-managed">
+                  {calendars ? `${calendars.length} calendar${calendars.length === 1 ? "" : "s"} selected.` : "Calendar connection unverified."}
+                </p>}
+                {osAdmin && (usesClaude || id === "calendar_sync") && (
+                  <Link href="~/admin/integrations" className="inline-flex items-center text-xs font-medium text-primary underline">OS integrations</Link>
+                )}
+              </div>
+              <div className="flex max-w-24 flex-col items-end gap-1 pt-0.5 text-right text-xs text-muted-foreground">
+                {canManage && <Switch id={`feature-toggle-${id}`} checked={requested} aria-label={label}
+                  aria-describedby={`feature-state-${id}`} data-testid={`switch-feature-${id}`}
+                  onCheckedChange={enabled => mutation.mutate({ id, enabled })}
+                  disabled={mutation.isPending || !!parentOff} />}
+                <span id={`feature-state-${id}`} aria-live="polite">{pending ? "Saving…" : state}</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boolean }) {
+  const { toast } = useToast();
   const [activeDropdownTab, setActiveDropdownTab] = useState<DropdownType>("pickup_location");
   const [editingOption, setEditingOption] = useState<DropdownOption | null>(null);
   const [newValue, setNewValue] = useState("");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const { toast } = useToast();
-  const { user } = useAuth();
-  const isAdmin = user?.role?.toLowerCase() === "admin";
-
-  const passwordForm = useForm<ChangePasswordFormValues>({
-    resolver: zodResolver(changePasswordSchema),
-    defaultValues: {
-      currentPassword: "",
-      newPassword: "",
-      confirmPassword: "",
-    },
-  });
-
-  const changePasswordMutation = useMutation({
-    mutationFn: async (data: ChangePasswordFormValues) => {
-      const response = await apiRequest("POST", "/api/auth/change-password", data);
-      return response.json();
-    },
-    onSuccess: () => {
-      toast({
-        title: "Password Changed",
-        description: "Your password has been updated successfully.",
-      });
-      passwordForm.reset();
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Error",
-        description: error.message || "Failed to change password",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const onPasswordSubmit = (data: ChangePasswordFormValues) => {
-    changePasswordMutation.mutate(data);
-  };
-
-  const { data: options, isLoading } = useQuery<DropdownOption[]>({
+  const { data: options, isLoading, isError, refetch } = useQuery<DropdownOption[]>({
     queryKey: ["/api/dropdown-options"],
   });
-
-  const {
-    data: featureSettings,
-    isLoading: featureSettingsLoading,
-    isError: featureSettingsError,
-    refetch: refetchFeatureSettings,
-  } = useFeatureSettings();
-  const featureMutation = useFeatureSettingsMutation();
-
-  useEffect(() => {
-    if (featureMutation.error) {
-      toast({
-        title: "Could not update feature",
-        description: (featureMutation.error as Error).message || "Try again in a moment.",
-        variant: "destructive",
-      });
-    }
-  }, [featureMutation.error, toast]);
 
   const filteredOptions = options?.filter((opt) => opt.type === activeDropdownTab) || [];
 
@@ -227,7 +282,7 @@ export default function AdminSettings() {
   };
 
   const handleToggleActive = (option: DropdownOption) => {
-    updateMutation.mutate({ id: option.id, updates: { isActive: !option.isActive } });
+    updateMutation.mutate({ id: option.id, updates: { isActive: !(option.isActive ?? true) } });
   };
 
   const handleUpdateValue = () => {
@@ -241,358 +296,86 @@ export default function AdminSettings() {
 
   const activeCategory = dropdownCategories.find((c) => c.type === activeDropdownTab);
 
-  const sections = [
-    { id: "account", label: "Account", icon: Lock },
-    { id: "features", label: "Features", icon: Settings2, admin: true },
-    { id: "mcp", label: "MCP access", icon: Activity, admin: true },
-    { id: "dropdowns", label: "Dropdown Options", icon: ListChecks },
-  ] as const;
-  const available = sections.filter(section => !("admin" in section) || isAdmin);
-  const active = available.find(section => section.id === mainTab);
-  const menu = phone && (showSections || !active);
-  const selectSection = (id: typeof mainTab | null) => {
-    if (id) setMainTab(id);
-    setShowSections(!id);
-    scrollPageTop();
-  };
+
+  const addStatuses = useMutation({
+    mutationFn: async () => (await apiRequest("POST", "/api/dropdown-options/sop-statuses", {})).json(),
+    onSuccess: ({ added }: { added: string[] }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/dropdown-options"] });
+      toast({ title: added.length ? `Added ${added.join(", ")}` : "Every SOP status is already on the list" });
+    },
+    onError: () => toast({ title: "Could not add missing statuses", variant: "destructive" }),
+  });
 
   return (
-    <div className="flex-1 overflow-auto">
-      <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-5">
-        <div>
-          {phone && !menu && (
-            <button className="flex min-h-11! items-center gap-1 text-primary" onClick={() => selectSection(null)}>
-              <ChevronLeft className="size-4" /> Projects settings
-            </button>
-          )}
-          <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">
-            {phone ? (menu ? "Projects settings" : active?.label) : "Settings"}
-          </h1>
-          {!phone && <p className="text-muted-foreground">Manage your account and application settings</p>}
-        </div>
-
-        {menu ? (
-          <nav aria-label="Projects settings" className="divide-y rounded-xl border bg-card">
-            {available.map(({ id, label, icon: Icon }) => (
-              <button key={id} onClick={() => selectSection(id)} data-testid={`tab-${id}`}
-                className="flex min-h-12! w-full items-center gap-3 px-4 py-3 text-left text-[15px] font-medium active:bg-muted">
-                <Icon className="size-4 text-primary" />
-                <span className="flex-1">{label}</span>
-                <ChevronRight className="size-4 text-muted-foreground" />
-              </button>
-            ))}
-          </nav>
-        ) : (
-        <Tabs value={active?.id ?? "account"} onValueChange={(v) => setMainTab(v as typeof mainTab)}>
-          <TabsList className="mb-6 hidden md:inline-flex">
-            <TabsTrigger value="account" className="gap-2" data-testid="tab-account">
-              <Settings2 className="h-4 w-4" />
-              Account
-            </TabsTrigger>
-            {isAdmin && (
-              <TabsTrigger value="features" className="gap-2" data-testid="tab-features">
-                <Settings2 className="h-4 w-4" />
-                Features
-              </TabsTrigger>
-            )}
-            {isAdmin && <TabsTrigger value="mcp" data-testid="tab-mcp">MCP access</TabsTrigger>}
-            <TabsTrigger value="dropdowns" className="gap-2" data-testid="tab-dropdowns">
-              <ListChecks className="h-4 w-4" />
-              Dropdown Options
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="account" className="space-y-6">
-            {/* ProTech OS: sign-in and passwords belong to ProTech OS (D-07); the app's own form is gone. */}
-            <Card className="max-w-md" data-testid="card-protech-account">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Lock className="h-4 w-4" />
-                  Change Password
-                </CardTitle>
-                <CardDescription>
-                  Your password is your ProTech OS password. Change it on your <a className="underline" href="/account">ProTech OS account page</a>.
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="features" className="space-y-6">
-            <div>
-              <h2 className="text-xl font-semibold">Advanced features</h2>
-              <p className="text-sm text-muted-foreground">
-                Control optional integrations and automation without removing any existing project data.
-              </p>
-            </div>
-            {featureSettingsLoading ? (
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                {[1, 2, 3, 4, 5, 6].map((item) => <Skeleton key={item} className="h-24 w-full" />)}
-              </div>
-            ) : featureSettingsError || !featureSettings?.features ? (
-              <Card>
-                <CardContent className="space-y-3 p-6">
-                  <p className="text-sm text-destructive">
-                    Feature settings could not be loaded. Optional controls remain unavailable until the current values are known.
-                  </p>
-                  <Button variant="outline" onClick={() => refetchFeatureSettings()}>Retry</Button>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="space-y-6">
-                {(["connections", "ai_automation", "docs_reporting"] as const).map((category) => {
-                  const definitions = FEATURE_DEFINITIONS.filter((definition) => {
-                    const normalized = String(definition.category).toLowerCase().replace(/[\s/-]+/g, "_");
-                    const id = String(definition.id);
-                    // D-51: D-Tools is no longer used, so its switches are not shown (their stored values stay).
-                    if (id === "dtools" || id === "dtools_auto_import") return false;
-                    if (category === "connections") return normalized.includes("connection") || normalized.includes("outside") || normalized.includes("integration")
-                      || ["external_app_links", "inventory_webhook", "package_sync", "calendar_sync"].includes(id);
-                    if (category === "ai_automation") return normalized.includes("ai") || normalized.includes("automation")
-                      || ["ai_scope_formatting", "ai_checklist", "manual_matching", "ai_manual_matching"].includes(id);
-                    return normalized.includes("doc") || normalized.includes("report")
-                      || ["manuals", "manual_uploads", "project_documents", "reports", "exports"].includes(id);
-                  });
-                  if (!definitions.length) return null;
-                  const categoryLabel = category === "connections"
-                    ? "Connections & outside apps"
-                    : category === "ai_automation"
-                      ? "AI & automation"
-                      : "Documents & reporting";
-                  return (
-                    <Card key={category}>
-                      <CardHeader>
-                        <CardTitle>{categoryLabel}</CardTitle>
-                        <CardDescription>These settings apply across the application for all users.</CardDescription>
-                      </CardHeader>
-                      <CardContent className="space-y-3">
-                        {definitions.map((definition) => {
-                          const id = definition.id as FeatureId;
-                          const parentDefinition = definition.parent
-                            ? FEATURE_DEFINITIONS.find((candidate) => candidate.id === definition.parent)
-                            : undefined;
-                          const parentEnabled = !definition.parent || featureSettings.features[definition.parent as FeatureId] === true;
-                          const requested = featureSettings.requestedFeatures?.[id] ?? featureSettings.features[id] ?? false;
-                          const pending = featureMutation.isPending && featureMutation.variables?.id === id;
-                          return (
-                            <div key={id} className="flex items-start justify-between gap-6 rounded-lg border p-4">
-                              <div className="min-w-0 space-y-1">
-                                <Label htmlFor={`feature-toggle-${id}`} className="font-medium">{definition.label}</Label>
-                                <p className="text-sm text-muted-foreground">{definition.description}</p>
-                                {id === "calendar_sync" && (
-                                  <p className="text-xs text-muted-foreground" data-testid="text-calendar-sync-managed">
-                                    Uses the calendar connected in <a href="/admin/integrations" className="underline">Admin → Integrations</a>.
-                                  </p>
-                                )}
-                                {!parentEnabled && (
-                                  <p className="text-xs text-amber-600 dark:text-amber-400">
-                                    Unavailable while {parentDefinition?.label || "its parent feature"} is disabled. Your preference is saved.
-                                  </p>
-                                )}
-                              </div>
-                              <div className="flex shrink-0 items-center gap-2">
-                                {pending && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                                <Switch
-                                  id={`feature-toggle-${id}`}
-                                  checked={Boolean(requested)}
-                                  onCheckedChange={(enabled) => featureMutation.mutate({ id, enabled })}
-                                  disabled={pending || !isAdmin || !parentEnabled}
-                                  aria-label={definition.label}
-                                  data-testid={`switch-feature-${id}`}
-                                />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
-          </TabsContent>
-
-          {isAdmin && <TabsContent value="mcp"><McpAdmin /></TabsContent>}
-          <TabsContent value="dropdowns">
-            <div className="flex flex-col gap-6 lg:flex-row">
-              <Card className="lg:w-64 shrink-0">
-                <CardHeader>
-                  <CardTitle className="text-base">Categories</CardTitle>
-                </CardHeader>
-                <CardContent className="p-2">
-                  <div className="space-y-1">
-                    {dropdownCategories.map((category) => {
-                      const count = options?.filter((o) => o.type === category.type).length || 0;
-                      return (
-                        <button
-                          key={category.type}
-                          onClick={() => setActiveDropdownTab(category.type)}
-                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-sm transition-colors ${
-                            activeDropdownTab === category.type 
-                              ? "bg-primary text-primary-foreground" 
-                              : "hover-elevate"
-                          }`}
-                          data-testid={`tab-${category.type}`}
-                        >
-                          <div className="flex items-center gap-2">
-                            <category.icon className="h-4 w-4" />
-                            <span>{category.label}</span>
-                          </div>
-                          <Badge variant="secondary">
-                            {count}
-                          </Badge>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className="flex-1">
-            <CardHeader className="flex flex-row items-start justify-between gap-4">
-              <div>
-                <CardTitle className="flex items-center gap-2">
-                  {activeCategory && <activeCategory.icon className="h-5 w-5" />}
-                  {activeCategory?.label}
-                </CardTitle>
-                <CardDescription>{activeCategory?.description}</CardDescription>
-              </div>
-              <Button 
-                onClick={() => setAddDialogOpen(true)} 
-                className="gap-2"
-                data-testid="button-add-option"
-              >
-                <Plus className="h-4 w-4" />
-                Add Option
-              </Button>
-            </CardHeader>
-            <CardContent>
-              {isLoading ? (
-                <div className="space-y-3">
-                  {[1, 2, 3, 4, 5].map((i) => (
-                    <Skeleton key={i} className="h-12" />
-                  ))}
-                </div>
-              ) : filteredOptions.length === 0 ? (
-                <div className="text-center py-8">
-                  <Package className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                  <p className="text-muted-foreground mb-4">No options configured yet</p>
-                  <Button onClick={() => setAddDialogOpen(true)} variant="outline" className="gap-2">
-                    <Plus className="h-4 w-4" />
-                    Add First Option
-                  </Button>
-                </div>
-              ) : (
-                <>
-                {activeDropdownTab === "status" && (
-                  <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-                    <p className="text-sm text-muted-foreground">
-                      Statuses are ordered from lowest to highest. Automated updates and package syncs will only move items up this list, never down. "Staples" is shown as NextFab.
-                    </p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      data-testid="button-add-sop-statuses"
-                      onClick={async () => {
-                        const res = await apiRequest("POST", "/api/dropdown-options/sop-statuses", {});
-                        const { added } = (await res.json()) as { added: string[] };
-                        queryClient.invalidateQueries({ queryKey: ["/api/dropdown-options"] });
-                        toast({ title: added.length ? `Added ${added.join(", ")}` : "Every SOP status is already on the list" });
-                      }}
-                    >
-                      Add missing SOP statuses
-                    </Button>
-                  </div>
-                )}
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-16 text-center">Order</TableHead>
-                      <TableHead>Value</TableHead>
-                      <TableHead className="w-24 text-center">Active</TableHead>
-                      <TableHead className="w-24 text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredOptions.map((option, index) => (
-                      <TableRow key={option.id} data-testid={`row-option-${option.id}`}>
-                        <TableCell>
-                          <div className="flex items-center justify-center gap-0.5">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7"
-                              disabled={index === 0 || reorderMutation.isPending}
-                              onClick={() => handleMoveOption(index, "up")}
-                              data-testid={`button-move-up-${option.id}`}
-                            >
-                              <ArrowUp className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7"
-                              disabled={index === filteredOptions.length - 1 || reorderMutation.isPending}
-                              onClick={() => handleMoveOption(index, "down")}
-                              data-testid={`button-move-down-${option.id}`}
-                            >
-                              <ArrowDown className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                        <TableCell className="font-medium">
-                          <div className="flex items-center gap-2">
-                            {option.type === "status" && option.color && COLOR_CSS_MAP[option.color] && (
-                              <span className={`inline-block h-3 w-3 rounded-full shrink-0 ${COLOR_CSS_MAP[option.color].swatch}`} />
-                            )}
-                            {option.value}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-center">
-                          <Switch
-                            checked={option.isActive ?? true}
-                            onCheckedChange={() => handleToggleActive(option)}
-                            data-testid={`switch-active-${option.id}`}
-                          />
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => setEditingOption(option)}
-                              data-testid={`button-edit-${option.id}`}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => deleteMutation.mutate(option.id)}
-                              disabled={deleteMutation.isPending}
-                              data-testid={`button-delete-${option.id}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                </>
-              )}
-            </CardContent>
-              </Card>
-            </div>
-          </TabsContent>
-        </Tabs>
-        )}
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">
+        Shared across Projects. {canManage ? "Edit the choices and their order." : canAdd ? "You can add choices. Other changes require Projects manage access." : "You have read-only access."}
+      </p>
+      <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-3" aria-label="List categories" role="group">
+        {dropdownCategories.map(({ type, label, icon: Icon }) => (
+          <button type="button" key={type} onClick={() => setActiveDropdownTab(type)} aria-pressed={activeDropdownTab === type}
+            data-testid={`tab-${type}`} className="flex min-h-10 items-center gap-2 rounded-lg border bg-card px-2 py-1 text-left text-xs font-medium aria-pressed:border-primary/50 aria-pressed:bg-accent aria-pressed:text-accent-foreground">
+            <Icon className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1">{label}</span>
+            <span className="tabular-nums text-muted-foreground">{options?.filter(o => o.type === type).length}</span>
+          </button>
+        ))}
       </div>
-
-      <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold">{activeCategory?.label}</h3>
+          <p className="text-xs text-muted-foreground">{activeCategory?.description}</p>
+        </div>
+        {canAdd && <Button size="sm" onClick={() => setAddDialogOpen(true)} data-testid="button-add-option">
+          <Plus className="size-4" /> Add option
+        </Button>}
+      </div>
+      {activeDropdownTab === "status" && (
+        <div className="space-y-1 text-xs leading-4 text-muted-foreground">
+          <p>Automation only advances items from earlier to later statuses. Reordering this list changes which updates are allowed. Staples appears as NextFab.</p>
+          {canManage && <Button variant="outline" size="sm" data-testid="button-add-sop-statuses"
+            disabled={addStatuses.isPending} onClick={() => addStatuses.mutate()}>Add missing SOP statuses</Button>}
+        </div>
+      )}
+      {isLoading ? <Skeleton className="h-32" /> : isError ? (
+        <div role="alert">Could not load lists. <Button variant="outline" onClick={() => refetch()}>Retry</Button></div>
+      ) : filteredOptions.length === 0 ? (
+        <p className="p-4 text-center text-sm text-muted-foreground">No options yet.</p>
+      ) : (
+        <ul className="divide-y rounded-xl border bg-card">
+          {filteredOptions.map((option, index) => (
+            <li key={option.id} data-testid={`row-option-${option.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+              <span className="flex min-w-0 flex-1 basis-36 items-center gap-2 text-sm font-medium [overflow-wrap:anywhere]">
+                {option.type === "status" && option.color && COLOR_CSS_MAP[option.color] &&
+                  <span className={`size-3 shrink-0 rounded-full ${COLOR_CSS_MAP[option.color].swatch}`} />}
+                {option.value}
+              </span>
+              {canManage ? (
+                <div className="flex items-center gap-1">
+                  <Switch checked={option.isActive ?? true} aria-label={`Active · ${option.value}`} disabled={updateMutation.isPending}
+                    onCheckedChange={() => handleToggleActive(option)} data-testid={`switch-active-${option.id}`} />
+                  {(["up", "down"] as const).map((direction) => (
+                    <Button variant="ghost" size="icon" key={direction} aria-label={`Move ${option.value} ${direction}`}
+                      disabled={reorderMutation.isPending || (direction === "up" ? index === 0 : index === filteredOptions.length - 1)}
+                      onClick={() => handleMoveOption(index, direction)} data-testid={`button-move-${direction}-${option.id}`}>
+                      {direction === "up" ? <ArrowUp className="size-4" /> : <ArrowDown className="size-4" />}
+                    </Button>
+                  ))}
+                  <Button variant="ghost" size="icon" aria-label={`Edit ${option.value}`}
+                    onClick={() => setEditingOption(option)} data-testid={`button-edit-${option.id}`}><Pencil className="size-4" /></Button>
+                  <Button variant="ghost" size="icon" aria-label={`Delete ${option.value}`} disabled={deleteMutation.isPending}
+                    onClick={() => { if (window.confirm(`Delete “${option.value}” from this list?`)) deleteMutation.mutate(option.id); }}
+                    data-testid={`button-delete-${option.id}`}><Trash2 className="size-4 text-destructive" /></Button>
+                </div>
+              ) : <span className="text-xs text-muted-foreground">{option.isActive === false ? "Inactive" : "Active"}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Dialog open={canAdd && addDialogOpen} onOpenChange={setAddDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add {activeCategory?.label?.slice(0, -1)}</DialogTitle>
+            <DialogTitle>Add option</DialogTitle>
             <DialogDescription>
               Add a new option to the {activeCategory?.label?.toLowerCase()} list.
             </DialogDescription>
@@ -621,7 +404,7 @@ export default function AdminSettings() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!editingOption} onOpenChange={() => setEditingOption(null)}>
+      <Dialog open={canManage && !!editingOption} onOpenChange={() => setEditingOption(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit Option</DialogTitle>
@@ -651,13 +434,13 @@ export default function AdminSettings() {
                     <span className="text-sm text-muted-foreground">Default (auto)</span>
                   )}
                 </div>
-                <div className="grid grid-cols-8 gap-1.5">
+                <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-8">
                   {STATUS_COLOR_PRESETS.map((preset) => (
                     <button
                       key={preset.value}
                       type="button"
                       onClick={() => setEditingOption(editingOption ? { ...editingOption, color: preset.value } : null)}
-                      className={`h-7 w-7 rounded-md ${COLOR_CSS_MAP[preset.value]?.swatch || "bg-gray-500"} transition-all ${
+                      className={`size-9 rounded-md ${COLOR_CSS_MAP[preset.value]?.swatch || "bg-gray-500"} transition-all ${
                         editingOption.color === preset.value ? "ring-2 ring-offset-2 ring-primary ring-offset-background" : "hover:scale-110"
                       }`}
                       title={preset.name}

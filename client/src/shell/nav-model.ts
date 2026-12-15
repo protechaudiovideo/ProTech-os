@@ -4,7 +4,7 @@
 import type { ComponentType } from 'react';
 import {
   Banknote, BookOpenCheck, CalendarCheck, CheckSquare, Clock, DatabaseZap, FolderKanban, KeyRound, LayoutGrid, ListChecks, Package, Palette,
-  Plug, Receipt, Scale, Shield, Sunrise, Users, Workflow,
+  Plug, Receipt, Scale, Settings, Shield, Sunrise, Users, Workflow,
 } from 'lucide-react';
 import { MODULE_HOME } from '@/lib/module-home';
 import { navModules } from '@/lib/module-nav';
@@ -63,6 +63,7 @@ export function buildNav(user: Me, allModules: ModuleWithLevel[]): NavGroup[] {
   // The phone "My day" view for technicians and project managers (plan 5.6, LIF-090).
   if (fieldUser) top.push({ key: 'my-day', label: 'My day', href: '/my-day', icon: CalendarCheck, testId: 'nav-my-day', paths: ['/my-day'], exact: true, description: 'Today’s job, its address and what to bring' });
   if (managerUser) top.push({ key: 'automations', label: 'Automations', href: '/admin/automations', icon: Workflow, testId: 'nav-automations', paths: ['/admin/automations'], exact: true, description: 'What ProTech OS does by itself, and when' });
+  top.push({ key: 'settings', label: 'Settings', href: '/settings', icon: Settings, testId: 'nav-settings-hub', paths: ['/settings'], description: 'Your preferences and shared app settings' });
   groups.push({ key: 'top', label: null, items: top });
 
   // Origin and KGEAR show as one "Speaker & amp calculator" entry (plan 5.11).
@@ -99,7 +100,7 @@ export function buildNav(user: Me, allModules: ModuleWithLevel[]): NavGroup[] {
     groups.push({
       key: 'admin',
       label: 'Admin',
-      items: admin.map(([href, label, icon, description]) => ({
+      items: admin.filter(([href]) => href !== '/job-settings' || can(user, 'crm')).map(([href, label, icon, description]) => ({
         key: `admin-${href}`, label, href, icon, testId: `nav-admin-${label.toLowerCase().replace(/ /g, '-')}`, paths: [href], description,
       })),
     });
@@ -150,7 +151,7 @@ export const DESIGN_SYSTEM_ITEM: NavItem = {
  * OS pages (D-50): the phone bar keeps the OS tabs here (Apps is /more), and a page's own section tabs (Inbox's Waiting | Answered)
  * stay in the page. Everywhere else, an app's section tabs take over the bar.
  */
-export const OS_PATHS = ['/', '/inbox', '/more', '/my-day', '/notifications', '/account', '/design'];
+export const OS_PATHS = ['/', '/inbox', '/more', '/my-day', '/notifications', '/account', '/settings', '/design'];
 
 export function isOsPage(location: string) {
   return OS_PATHS.some((p) => (p === '/' ? location === '/' || location === '' : location === p || location.startsWith(`${p}/`)));

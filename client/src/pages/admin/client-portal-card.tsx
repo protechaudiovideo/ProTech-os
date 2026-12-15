@@ -1,6 +1,7 @@
 // Admin → Integrations → Client portal (CLP-001): the email and text switches for sending proposals and change orders
 // to clients (both off by default; OUTBOUND_ENABLED must be on too), the send-from address, reminders (off by
 // default) and the default messages. Saved changes are audited.
+import { Link } from 'wouter';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CirclePause } from 'lucide-react';
@@ -48,10 +49,10 @@ export function ClientPortalCard() {
     <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 lg:col-span-2" data-testid="card-client-portal">
       <div className="px-4 pb-2 pt-3">
         <h2 className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-5">
-          Client portal: sending proposals and change orders
+          Client portal · Proposals and change orders
           {live ? <Tag tone="good"><CheckCircle2 className="size-3" /> Email on</Tag> : <Tag data-testid="badge-client-email-held"><CirclePause className="size-3" /> Email held</Tag>}
         </h2>
-        <p className="mt-0.5 text-[13px] text-muted-foreground">“Send to client” emails (and optionally texts) a private link where the client reviews, chooses options, signs and pays. While a switch is off, sends are recorded as held and nothing leaves; “Copy link” always works.</p>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">These switches apply to private review links. “Copy link” works with sending off. <Link href="/job-settings?section=messages" className="underline">Scheduled job messages</Link> have separate controls.</p>
       </div>
       <div className="px-4 pb-3 grid gap-5 text-sm md:grid-cols-2">
         <div className="space-y-3">
@@ -60,7 +61,7 @@ export function ClientPortalCard() {
             <Switch checked={form.emailEnabled} disabled={saving} onCheckedChange={(v) => void save({ emailEnabled: v })} aria-label="Email to clients on or off" data-testid="switch-client-email" />
           </div>
           <div className="flex items-center justify-between gap-3 rounded-lg bg-surface-sunk/60 p-3">
-            <div><p className="font-medium">Texts to clients (Auto SMS)</p><p className="text-xs text-muted-foreground">{data.status.sms.held ?? 'Texts follow Auto SMS’s switch and send mode.'}</p></div>
+            <div><p className="font-medium">Texts to clients (Auto SMS)</p><p className="text-xs text-muted-foreground">{data.status.sms.held ?? 'Delivery also depends on Auto SMS, client opt-outs and the sending mode.'}</p></div>
             <Switch checked={form.smsEnabled} disabled={saving} onCheckedChange={(v) => void save({ smsEnabled: v })} aria-label="Texts to clients on or off" data-testid="switch-client-sms" />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">

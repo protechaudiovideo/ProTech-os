@@ -282,6 +282,7 @@ export interface SettingsInput {
 export type Settings = SettingsInput & {
   adminEmail: string;
   emailReady: boolean;
+  emailSwitchedOn: boolean;
   storageReady: boolean;
 };
 

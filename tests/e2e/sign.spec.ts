@@ -435,7 +435,8 @@ test('dashboard counts, the document list, remind and void, readiness, contacts 
 
   // SGN-047: readiness and the read-only notification address.
   await page.getByTestId('link-nav-settings').click();
-  await expect(page.getByTestId('ready-Email delivery')).toContainText('Ready');
+  await expect(page.getByTestId('ready-Sender address')).toContainText('Ready');
+  await expect(page.getByTestId('ready-Email delivery')).toBeVisible();
   await expect(page.getByTestId('ready-File storage')).toContainText('Ready');
   await expect(page.getByTestId('text-admin-email')).toBeDisabled();
 
