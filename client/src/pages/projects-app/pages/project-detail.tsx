@@ -1,3 +1,4 @@
+import { EditIcon } from "@/components/ds/edit-icon";
 import { LoadError } from '@/components/load-error';
 import { equipmentStatusLabel } from "@shared/projects/equipment-status";
 import { JobLink, useJobLink } from "@/components/job-link";
@@ -766,7 +767,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             ) : (
               <p className="text-sm text-muted-foreground italic">{phone ? "No scope of work yet." : "Click to add scope of work..."}</p>
             )}
-            <Pencil className="hidden md:block h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 float-right mt-1" />
+            <EditIcon className="hidden md:block text-muted-foreground opacity-0 group-hover:opacity-100 float-right mt-1" />
           </div>
         )}
     </div>
@@ -847,9 +848,10 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                     setNameText(project.name);
                     setEditingName(true);
                   }}
+                  aria-label="Edit project name"
                   data-testid="button-edit-project-name"
                 >
-                  <Pencil className="h-3.5 w-3.5" />
+                  <EditIcon />
                 </Button>
                 <StatusBadge
                   className="ml-auto mt-1.5 shrink-0"
@@ -914,7 +916,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                       <DialogDescription className="break-words">{project.name}</DialogDescription>
                       {!editingScope && (
                         <Button variant="outline" className="min-h-11! self-start" onClick={editScope}>
-                          <Pencil className="size-4" /> {project.scopeOfWork ? "Edit scope" : "Add scope"}
+                          <EditIcon /> {project.scopeOfWork ? "Edit scope" : "Add scope"}
                         </Button>
                       )}
                     </DialogHeader>
@@ -1223,7 +1225,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 return (
                   <div key={location} className="space-y-2">
                     {/* Location header */}
-                    <div className="flex items-center gap-2 px-1">
+                    <div className="flex items-center gap-2 px-1 max-md:pr-3">
                       {isEditMode && (
                         <Checkbox
                           checked={(() => {
@@ -1242,11 +1244,12 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                             });
                             setSelectedItems(newSelected);
                           }}
+                          aria-label={`Select all items in ${location}`}
                           data-testid={`checkbox-location-${location.toLowerCase().replace(/\s+/g, '-')}`}
                         />
                       )}
                       {isEditMode && renamingGroup?.field === "location" && renamingGroup.oldValue === location ? (
-                        <div className="flex items-center gap-2">
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
                           <Input
                             value={renameValue}
                             onChange={(e) => setRenameValue(e.target.value)}
@@ -1254,38 +1257,40 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                               if (e.key === "Enter") submitRename();
                               if (e.key === "Escape") setRenamingGroup(null);
                             }}
-                            className="h-8 w-48 text-base font-semibold"
+                            className="h-9 min-w-0 flex-1 font-medium md:max-w-48"
                             autoFocus
                             placeholder="Location name"
+                            aria-label="Location name"
                             data-testid="input-rename-location"
                           />
-                          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={submitRename} disabled={renameGroupMutation.isPending} data-testid="button-rename-location-confirm">
+                          <Button size="sm" variant="ghost" className="size-9 shrink-0 p-0" onClick={submitRename} disabled={renameGroupMutation.isPending} aria-label="Save location name" data-testid="button-rename-location-confirm">
                             <Check className="h-4 w-4" />
                           </Button>
-                          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => setRenamingGroup(null)} data-testid="button-rename-location-cancel">
+                          <Button size="sm" variant="ghost" className="size-9 shrink-0 p-0" onClick={() => setRenamingGroup(null)} aria-label="Cancel location name change" data-testid="button-rename-location-cancel">
                             <X className="h-4 w-4" />
                           </Button>
                         </div>
                       ) : (
                         <>
-                          <h3 className="text-base font-semibold text-foreground break-words" data-testid={`header-location-${location.toLowerCase().replace(/\s+/g, '-')}`}>
+                          <h3 className="min-w-0 text-base font-semibold text-foreground [overflow-wrap:anywhere]" data-testid={`header-location-${location.toLowerCase().replace(/\s+/g, '-')}`}>
                             {location}
                           </h3>
                           {isEditMode && (
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="h-7 w-7 p-0 opacity-60 hover:opacity-100"
+                              className="size-9 shrink-0 p-0 text-muted-foreground hover:text-foreground max-md:order-last"
                               onClick={() => startRename("location", location)}
+                              aria-label={`Rename location ${location}`}
                               data-testid={`button-rename-location-${location.toLowerCase().replace(/\s+/g, '-')}`}
                             >
-                              <Pencil className="h-3.5 w-3.5" />
+                              <EditIcon />
                             </Button>
                           )}
                         </>
                       )}
-                      <span className="text-xs tabular-nums text-muted-foreground">
-                        {locationItemCount} items
+                      <span className={`shrink-0 text-xs tabular-nums text-muted-foreground max-md:ml-auto ${renamingGroup?.field === "location" && renamingGroup.oldValue === location ? "max-md:hidden" : ""}`}>
+                        {locationItemCount} {locationItemCount === 1 ? "item" : "items"}
                       </span>
                     </div>
                     
@@ -1305,18 +1310,18 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                               {/* z-20: above the item rows but under the phone bar (z-30) and its floating buttons (D-51). */}
                               <CollapsibleTrigger asChild>
                                 <CardHeader 
-                                  className="cursor-pointer px-3 py-2.5 space-y-0 rounded-xl sticky top-0 z-20 bg-card transition-colors hover:bg-muted/40"
+                                  className={`cursor-pointer px-3 py-2.5 space-y-0 rounded-xl sticky top-0 z-20 bg-card transition-colors hover:bg-muted/40 ${isEditMode ? "max-md:py-1" : ""}`}
                                   data-testid={`header-system-${system.toLowerCase().replace(/\s+/g, '-')}`}
                                 >
                                   <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex min-w-0 flex-1 items-center gap-2">
                                       {expandedGroups.has(groupKey) ? (
                                         <ChevronDown className="h-4 w-4 text-muted-foreground" />
                                       ) : (
                                         <ChevronRight className="h-4 w-4 text-muted-foreground" />
                                       )}
                                       {isEditMode && renamingGroup?.field === "system" && renamingGroup.oldValue === system ? (
-                                        <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                                        <div className="flex min-w-0 flex-1 items-center gap-2" onClick={(e) => e.stopPropagation()}>
                                           <Input
                                             value={renameValue}
                                             onChange={(e) => setRenameValue(e.target.value)}
@@ -1324,35 +1329,37 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                               if (e.key === "Enter") submitRename();
                                               if (e.key === "Escape") setRenamingGroup(null);
                                             }}
-                                            className="h-7 w-40 text-sm font-semibold"
+                                            className="h-9 min-w-0 flex-1 font-medium md:max-w-40"
                                             autoFocus
                                             placeholder="System name"
+                                            aria-label="System name"
                                             data-testid="input-rename-system"
                                           />
-                                          <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={(e) => { e.stopPropagation(); submitRename(); }} disabled={renameGroupMutation.isPending} data-testid="button-rename-system-confirm">
-                                            <Check className="h-3.5 w-3.5" />
+                                          <Button size="sm" variant="ghost" className="size-9 shrink-0 p-0" onClick={(e) => { e.stopPropagation(); submitRename(); }} disabled={renameGroupMutation.isPending} aria-label="Save system name" data-testid="button-rename-system-confirm">
+                                            <Check className="size-4" />
                                           </Button>
-                                          <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={(e) => { e.stopPropagation(); setRenamingGroup(null); }} data-testid="button-rename-system-cancel">
-                                            <X className="h-3.5 w-3.5" />
+                                          <Button size="sm" variant="ghost" className="size-9 shrink-0 p-0" onClick={(e) => { e.stopPropagation(); setRenamingGroup(null); }} aria-label="Cancel system name change" data-testid="button-rename-system-cancel">
+                                            <X className="size-4" />
                                           </Button>
                                         </div>
                                       ) : (
                                         <>
-                                          <CardTitle className={`min-w-0 break-words text-sm font-semibold ${systemTitleColor(system)}`}>{toTitleCase(system)}</CardTitle>
+                                          <CardTitle className={`min-w-0 [overflow-wrap:anywhere] text-sm font-semibold ${systemTitleColor(system)}`}>{toTitleCase(system)}</CardTitle>
                                           {isEditMode && (
                                             <Button
                                               size="sm"
                                               variant="ghost"
-                                              className="h-6 w-6 p-0 opacity-60 hover:opacity-100"
+                                              className="size-9 shrink-0 p-0 text-muted-foreground hover:text-foreground max-md:order-last"
                                               onClick={(e) => { e.stopPropagation(); startRename("system", system); }}
+                                              aria-label={`Rename system ${system}`}
                                               data-testid={`button-rename-system-${system.toLowerCase().replace(/\s+/g, '-')}`}
                                             >
-                                              <Pencil className="h-3 w-3" />
+                                              <EditIcon />
                                             </Button>
                                           )}
                                         </>
                                       )}
-                                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                                      <span className={`shrink-0 text-xs tabular-nums text-muted-foreground max-md:ml-auto ${renamingGroup?.field === "system" && renamingGroup.oldValue === system ? "max-md:hidden" : ""}`}>
                                         {items.length} {items.length === 1 ? "item" : "items"}
                                       </span>
                                     </div>
@@ -1589,6 +1596,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               className="rounded-full"
               onClick={() => setShowDeleteDialog(true)}
               disabled={selectedItems.size === 0 || deleteItemsMutation.isPending}
+              aria-label="Delete selected items"
               data-testid="button-delete-selected"
             >
               <Trash2 className="h-4 w-4" />
@@ -1601,7 +1609,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               disabled={selectedItems.size === 0}
               data-testid="button-bulk-actions"
             >
-              <Pencil className="h-4 w-4 mr-1 shrink-0" />
+              <EditIcon />
               Bulk
             </Button>
             <Button

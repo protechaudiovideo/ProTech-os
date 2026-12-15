@@ -1,6 +1,7 @@
+import { EditIcon } from "@/components/ds/edit-icon";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Contact, Mail, Pencil, Phone } from "lucide-react";
+import { ChevronDown, ChevronRight, Contact, Mail, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -224,7 +225,7 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
           </dl>
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" variant="ghost" size="sm" className="-ml-3 gap-2 text-muted-foreground" onClick={beginEditing} data-testid="button-edit-contact-details">
-              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              <EditIcon />
               Edit contact details
             </Button>
             {saved && <p role="status" className="text-xs text-muted-foreground">Contact details saved.</p>}

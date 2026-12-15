@@ -15,7 +15,8 @@ import {
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { MapPin, ChevronDown, ChevronRight, Package as PackageIcon, Truck, CheckCircle2, AlertTriangle, HelpCircle, Timer, ExternalLink, Copy, Plus, FileText, Pencil, Check, X, Camera, Archive, CheckCheck, Trash2, RotateCcw } from "lucide-react";
+import { MapPin, ChevronDown, ChevronRight, Package as PackageIcon, Truck, CheckCircle2, AlertTriangle, HelpCircle, Timer, ExternalLink, Copy, Plus, FileText, Check, X, Camera, Archive, CheckCheck, Trash2, RotateCcw } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { CameraCapture } from "@/pages/protrack-app/components/camera-capture";
 import type { Package, PackageWithLabels, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
 import {
@@ -461,7 +462,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                   onClick={(e) => { e.stopPropagation(); setEditedName(pkg.name || ""); setIsEditingName(true); }}
                   data-testid={`button-edit-name-${pkg.id}`}
                 >
-                  <Pencil className="h-3 w-3" />
+                  <EditIcon />
                 </button>
               </div>
             )}
@@ -682,7 +683,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               <span className={chipPill}>
                 <FileText className="h-3 w-3 text-muted-foreground" />
                 <span className="max-w-32 truncate" title={pkg.poNumber}>{pkg.poNumber}</span>
-                <Pencil className="h-2.5 w-2.5 text-muted-foreground" />
+                <EditIcon className="text-muted-foreground" />
               </span>
             </button>
           ) : (

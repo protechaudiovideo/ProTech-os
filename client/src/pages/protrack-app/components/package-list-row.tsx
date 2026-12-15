@@ -8,7 +8,8 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { formatRelativeEST, formatEstimatedDelivery } from "@/pages/protrack-app/lib/date-utils";
-import { ChevronRight, Timer, Truck, CheckCircle2, AlertTriangle, HelpCircle, Archive, CheckCheck, Camera, FileText, Pencil, Check, ExternalLink, Plus, Copy, MapPin } from "lucide-react";
+import { ChevronRight, Timer, Truck, CheckCircle2, AlertTriangle, HelpCircle, Archive, CheckCheck, Camera, FileText, Check, ExternalLink, Plus, Copy, MapPin } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -295,7 +296,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   onClick={(e) => { e.stopPropagation(); setEditedName(pkg.name || ""); setIsEditingName(true); }}
                   data-testid={`button-edit-name-${pkg.id}`}
                 >
-                  <Pencil className="h-2.5 w-2.5" />
+                  <EditIcon />
                 </button>
               </>
             )}
@@ -381,7 +382,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               <Badge variant="outline" className="h-5 gap-1 whitespace-nowrap">
                 <FileText className="h-3 w-3" />
                 {pkg.poNumber}
-                <Pencil className="h-2.5 w-2.5 ml-0.5" />
+                <EditIcon className="ml-0.5" />
               </Badge>
             </button>
           ) : (

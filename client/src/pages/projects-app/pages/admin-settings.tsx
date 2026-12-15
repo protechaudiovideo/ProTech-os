@@ -1,9 +1,10 @@
+import { EditIcon } from "@/components/ds/edit-icon";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   Activity, ArrowDown, ArrowUp, BookOpen, Building2, ChevronLeft, ChevronRight, FolderTree, History,
-  ListChecks, Loader2, Lock, MapPin, Monitor, Package, Pencil, Plus, Settings2, Trash2, UserCheck, type LucideIcon,
+  ListChecks, Loader2, Lock, MapPin, Monitor, Package, Plus, Settings2, Trash2, UserCheck, type LucideIcon,
 } from "lucide-react";
 import { useIsPhone } from "@/components/ds/use-phone";
 import { Button } from "@/components/ui/button";
@@ -368,7 +369,7 @@ function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boole
                     </Button>
                   ))}
                   <Button variant="ghost" size="icon" aria-label={`Edit ${option.value}`}
-                    onClick={() => setEditingOption(option)} data-testid={`button-edit-${option.id}`}><Pencil className="size-4" /></Button>
+                    onClick={() => setEditingOption(option)} data-testid={`button-edit-${option.id}`}><EditIcon /></Button>
                   <Button variant="ghost" size="icon" aria-label={`Delete ${option.value}`} disabled={deleteMutation.isPending}
                     onClick={() => { if (window.confirm(`Delete “${option.value}” from this list?`)) deleteMutation.mutate(option.id); }}
                     data-testid={`button-delete-${option.id}`}><Trash2 className="size-4 text-destructive" /></Button>

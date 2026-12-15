@@ -3,7 +3,8 @@ import { LoadError } from '@/components/load-error';
 import { useState, useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOriginAccess } from "./lib/access";
-import { Volume2, Plus, Search, Trash2, Edit3, X, Check, ChevronDown, ChevronUp } from "lucide-react";
+import { Volume2, Plus, Search, Trash2, X, Check, ChevronDown, ChevronUp } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 
 const API = "/api/origin";
 
@@ -161,7 +162,7 @@ function AdminActions({ editing, deleting, saving, onEdit, onDelete, onConfirmDe
         <>
           {!editing ? (
             <button onClick={onEdit} className="p-2.5 rounded hover:bg-[hsl(var(--foreground)/0.08)]" title="Edit" data-testid="button-edit">
-            <Edit3 className="w-3.5 h-3.5" style={{ color: "hsl(var(--primary))" }} />
+            <EditIcon className="text-primary" />
           </button>
           ) : (
             <button onClick={onDelete} className="p-2.5 rounded hover:bg-[hsl(var(--foreground)/0.08)]" title="Delete" data-testid="button-delete">

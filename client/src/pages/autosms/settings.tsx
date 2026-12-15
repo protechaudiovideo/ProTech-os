@@ -39,9 +39,9 @@ import {
   Loader2,
   Filter,
   X,
-  Pencil,
   MessageSquare,
 } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { apiRequest, queryClient } from "./lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -1001,8 +1001,8 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
                           </div>
                           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
                             {!rule.isActive && <Badge variant="secondary" className="hidden sm:inline-flex">Inactive</Badge>}
-                            {canManage && <><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(rule)} data-testid={`button-edit-rule-${rule.id}`}>
-                              <Pencil className="w-4 h-4" />
+                            {canManage && <><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(rule)} aria-label="Edit scheduling rule" data-testid={`button-edit-rule-${rule.id}`}>
+                              <EditIcon />
                             </Button>
                             <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => deleteMutation.mutate(rule.id)} data-testid={`button-delete-rule-${rule.id}`}>
                               <Trash2 className="w-4 h-4" />

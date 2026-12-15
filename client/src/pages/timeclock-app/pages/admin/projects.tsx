@@ -17,7 +17,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Plus, Pencil, Archive, Search, FolderKanban, Clock as ClockIcon, Trash2 } from "lucide-react";
+import { Plus, Archive, Search, FolderKanban, Clock as ClockIcon, Trash2 } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { insertProjectSchema, type Project, type InsertProject, type TimeEntryWithProject } from "@shared/schema/timeclock";
 import { z } from "zod";
 import { Segment, Segmented } from "@/pages/timeclock-app/components/segmented";
@@ -321,7 +322,7 @@ export default function AdminProjects() {
                       onClick={() => handleOpenDialog(project)}
                       data-testid={`button-edit-mobile-${project.id}`}
                     >
-                      <Pencil className="h-3.5 w-3.5" />
+                      <EditIcon />
                       Edit
                     </Button>
                     {project.status === "active" && (
@@ -422,9 +423,10 @@ export default function AdminProjects() {
                         size="icon"
                         className="h-7 w-7"
                         onClick={() => handleOpenDialog(project)}
+                        aria-label={`Edit ${project.name}`}
                         data-testid={`button-edit-${project.id}`}
                       >
-                        <Pencil className="h-3.5 w-3.5" />
+                        <EditIcon />
                       </Button>
                       {project.status === "active" && (
                         <AlertDialog>

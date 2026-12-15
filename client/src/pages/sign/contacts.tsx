@@ -2,7 +2,8 @@ import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useListContacts, getListContactsQueryKey, useSaveContact, useDeleteContact, ContactInputRole, type Contact, type ContactInputRole as Role } from "@/pages/sign/lib/api";
-import { Loader2, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
+import { Loader2, Plus, Search, Trash2, Users } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -90,7 +91,7 @@ export default function Contacts() {
                 <div className="truncate text-xs text-ink-muted">{c.email}</div>
               </div>
               <Badge variant="secondary" className="hidden sm:inline-flex">{c.role}</Badge>
-              <Button size="icon" variant="ghost" className="size-8 text-ink-muted" aria-label="Edit" onClick={(e) => openForm(e.currentTarget, { id: c.id, name: c.name, email: c.email, role: c.role, company: c.company ?? "" })} data-testid={`button-edit-contact-${c.id}`}><Pencil /></Button>
+              <Button size="icon" variant="ghost" className="size-8 text-ink-muted" aria-label="Edit" onClick={(e) => openForm(e.currentTarget, { id: c.id, name: c.name, email: c.email, role: c.role, company: c.company ?? "" })} data-testid={`button-edit-contact-${c.id}`}><EditIcon /></Button>
               <Button size="icon" variant="ghost" className="size-8 text-ink-muted" aria-label="Delete" onClick={() => setToDelete(c)} data-testid={`button-delete-contact-${c.id}`}><Trash2 /></Button>
             </li>
           ))}

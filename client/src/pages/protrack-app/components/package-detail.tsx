@@ -58,7 +58,6 @@ import {
   Check,
   CheckCheck,
   Tags,
-  Pencil,
   X,
   CalendarIcon,
   FileText,
@@ -66,6 +65,7 @@ import {
   Undo2,
   Ban
 } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { Calendar } from "@/components/ui/calendar";
 import type { Package, TrackingEvent, Label, PackageStatus } from "@shared/schema/protrack";
 import { formatRelativeEST, formatEstimatedDeliveryFull, formatEventTimestamp } from "@/pages/protrack-app/lib/date-utils";
@@ -738,9 +738,10 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
                       setEditedName(savedName ?? pkg.name ?? '');
                       setIsEditingName(true);
                     }}
+                    aria-label="Edit package name"
                     data-testid="button-edit-name"
                   >
-                    <Pencil className="h-3 w-3" />
+                    <EditIcon />
                   </Button>
                 </div>
                 {/* Tracking number */}
@@ -836,9 +837,10 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
                         setEditedTracking(savedTracking ?? pkg.trackingNumber);
                         setIsEditingTracking(true);
                       }}
+                      aria-label="Edit tracking number"
                       data-testid="button-edit-tracking"
                     >
-                      <Pencil className="h-3 w-3" />
+                      <EditIcon />
                     </Button>
                   </div>
                 )}
@@ -924,7 +926,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
                         ? formatEstimatedDeliveryFull(savedEstimatedDelivery)
                         : (estimatedDelivery || "Not set")}
                     </span>
-                    <Pencil className="h-3 w-3 text-muted-foreground" />
+                    <EditIcon className="text-muted-foreground" />
                   </button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -992,9 +994,10 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
                 setIsEditingNotes(true);
               }}
               className="inline-flex items-center"
+              aria-label="Edit notes"
               data-testid="button-edit-notes"
             >
-              <Pencil className="h-3 w-3 text-muted-foreground" />
+              <EditIcon className="text-muted-foreground" />
             </button>
           )}
         </div>
@@ -1116,7 +1119,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
             data-testid="button-edit-po"
           >
             <span>{savedPO ?? pkg.poNumber ?? "Not set"}</span>
-            <Pencil className="h-3 w-3" />
+            <EditIcon />
           </button>
         )}
       </div>
@@ -1132,7 +1135,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
               value={deliveryCustomLocation}
               onChange={(e) => setDeliveryCustomLocation(e.target.value)}
               placeholder="Enter custom location"
-              className="h-8 text-sm flex-1"
+              className="min-w-0 flex-1 md:h-8"
               data-testid="input-delivery-location-custom"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleSaveDeliveryCustomLocation();
@@ -1164,7 +1167,7 @@ function PackageDetailContent({ pkg, onClose, onMutationStateChange, hideDesktop
             onValueChange={handleDeliveryLocationChange}
             disabled={updateDeliveryLocationMutation.isPending}
           >
-            <SelectTrigger className="h-8 text-sm" data-testid="select-delivery-location-detail">
+            <SelectTrigger className="md:h-8" data-testid="select-delivery-location-detail">
               <SelectValue placeholder="Select delivery location...">
                 {pkg.deliveryLocation || undefined}
               </SelectValue>

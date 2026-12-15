@@ -1,6 +1,7 @@
+import { EditIcon } from "@/components/ds/edit-icon";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Copy, Eye, EyeOff, Pencil, Wifi } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Eye, EyeOff, Wifi } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -154,7 +155,7 @@ export function ProjectWifiDetails({ project, compact }: { project: ProjectWithS
         )}
         {open && !editing && (
           <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-primary" onClick={beginEditing} data-testid="button-edit-wifi-details">
-            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+            <EditIcon />
             Edit
           </Button>
         )}

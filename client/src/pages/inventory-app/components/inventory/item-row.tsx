@@ -25,7 +25,6 @@ import {
   Minus,
   Plus,
   Trash2,
-  Pencil,
   Loader2,
   Check,
   GripVertical,
@@ -33,6 +32,7 @@ import {
   Truck,
   FolderInput,
 } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { useSetSelectMode } from "@/pages/inventory-app/lib/selection-context";
 import { useAuth } from "@/pages/inventory-app/lib/auth";
 import { queryClient, apiRequest } from "@/pages/inventory-app/lib/queryClient";
@@ -380,7 +380,7 @@ export const ItemRow = memo(function ItemRow({
                   {onLocate && <DropdownMenuItem onSelect={onLocate}><FolderInput className="mr-2 size-4" /> Show in folder</DropdownMenuItem>}
                   {onEdit && (
                     <DropdownMenuItem onClick={() => onEdit(item)} data-testid={`menu-edit-${item.id}`}>
-                      <Pencil className="w-4 h-4 mr-2" />
+                      <EditIcon className="mr-2" />
                       Edit Item
                     </DropdownMenuItem>
                   )}

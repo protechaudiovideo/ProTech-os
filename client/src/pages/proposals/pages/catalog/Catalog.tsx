@@ -1,6 +1,7 @@
 import './catalog.css';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, ChevronLeft, ChevronRight, Download, ExternalLink, FileDown, FileUp, History, PackageSearch, Pencil, Plus, Search } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Download, ExternalLink, FileDown, FileUp, History, PackageSearch, Plus, Search } from 'lucide-react';
+import { EditIcon } from '@/components/ds/edit-icon';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { LIMITS, PRICING_STATUSES, PRICING_STATUS_LABELS, type PricingStatus } from '@shared/proposals/constants';
@@ -249,7 +250,7 @@ export default function Catalog() {
                         {!p.taxable && <Badge plain>Tax exempt</Badge>}
                         {!p.imageUrl && <Badge plain>No photo</Badge>}
                       </div>
-                      <Button size="s" variant="ghost" iconOnly aria-label={`Edit ${p.name}`} icon={<Pencil aria-hidden />} onClick={() => openEdit(p)} />
+                      <Button size="s" variant="ghost" iconOnly aria-label={`Edit ${p.name}`} icon={<EditIcon />} onClick={() => openEdit(p)} />
                     </li>
                   ))}
                 </ul>

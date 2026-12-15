@@ -15,7 +15,8 @@ import { Label } from "@/components/ui/label";
 import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
 import { ManualEntryDialog } from "@/pages/timeclock-app/components/manual-entry-dialog";
 import { ProjectSelector } from "@/pages/timeclock-app/components/project-selector";
-import { Download, FileBarChart, Users, Building2, Laptop, HardHat, Wrench, Car, Clock, MapPin, ExternalLink, DollarSign, ChevronLeft, ChevronRight, ChevronDown, Calendar as CalendarIcon, Pencil, Plus, X, Trash2 } from "lucide-react";
+import { Download, FileBarChart, Users, Building2, Laptop, HardHat, Wrench, Car, Clock, MapPin, ExternalLink, DollarSign, ChevronLeft, ChevronRight, ChevronDown, Calendar as CalendarIcon, Plus, X, Trash2 } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { formatTime, formatDate, formatHours, formatDuration, calculateDuration, getWeekStart, getWeekEnd, cn } from "@/pages/timeclock-app/lib/utils";
 import { apiRequest, queryClient, timeclockFetch } from "@/pages/timeclock-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -1005,9 +1006,10 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                             size="icon"
                                             className="h-7 w-7"
                                             onClick={() => openEditDialog(entry)}
+                                            aria-label="Edit time entry"
                                             data-testid={`button-edit-entry-mobile-${entry.id}`}
                                           >
-                                            <Pencil className="h-3.5 w-3.5" />
+                                            <EditIcon />
                                           </Button>
                                         </div>
                                       </div>
@@ -1074,9 +1076,10 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                               size="icon"
                                               className="h-8 w-8"
                                               onClick={() => openEditDialog(entry)}
+                                              aria-label="Edit time entry"
                                               data-testid={`button-edit-entry-${entry.id}`}
                                             >
-                                              <Pencil className="h-4 w-4" />
+                                              <EditIcon />
                                             </Button>
                                           </TableCell>
                                         </TableRow>

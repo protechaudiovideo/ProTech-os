@@ -14,7 +14,8 @@ import { toneClasses } from "@/components/ds";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { DollarSign, Calculator, Clock, Loader2, Trash2, Plus, Receipt, CheckCircle, AlertCircle, UserPlus, ArrowUpRight, ExternalLink, ArrowRight, Pencil, ChevronDown, ChevronUp, Info, X } from "lucide-react";
+import { DollarSign, Calculator, Clock, Loader2, Trash2, Plus, Receipt, CheckCircle, AlertCircle, UserPlus, ArrowUpRight, ExternalLink, ArrowRight, ChevronDown, ChevronUp, Info, X } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { getPayrollDateKey, payrollDateRange, getAnchoredPayrollPeriod } from "@shared/timeclock/payroll-period";
 import type { User, PaycheckWithUser as SharedPaycheckWithUser, TimeEntry, WiseRecipient } from "@shared/schema/timeclock";
 
@@ -380,8 +381,8 @@ function EditPaycheckDialog({ paycheck, disabled = false }: { paycheck: Paycheck
       }
     }}>
       <DialogTrigger asChild>
-        <Button size="icon" variant="ghost" disabled={disabled} data-testid={`button-edit-paycheck-${paycheck.id}`}>
-          <Pencil className="h-4 w-4" />
+        <Button size="icon" variant="ghost" disabled={disabled} aria-label="Edit paycheck" data-testid={`button-edit-paycheck-${paycheck.id}`}>
+          <EditIcon />
         </Button>
       </DialogTrigger>
       <DialogContent>

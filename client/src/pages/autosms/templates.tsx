@@ -14,12 +14,12 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogT
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Plus,
-  Pencil,
   Trash2,
   Eye,
   MessageSquareText,
   Copy,
 } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { apiRequest, queryClient } from "./lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { SmsTemplate as Template } from "@shared/schema";
@@ -343,7 +343,7 @@ export default function Templates() {
                         </div>
                         {canEdit && <div className="flex shrink-0 flex-col gap-1 md:flex-row">
                           <Button variant="outline" size="sm" className="min-h-10" onClick={() => openEdit(template)} data-testid={`button-edit-template-${template.id}`}>
-                            <Pencil className="w-4 h-4" /> Edit
+                            <EditIcon /> Edit
                           </Button>
                           <details>
                             <summary data-testid="template-actions" className="cursor-pointer py-2 text-sm font-medium" aria-label={"Actions for " + template.name}>Actions</summary>
@@ -378,7 +378,7 @@ export default function Templates() {
                         </div>
                         {canEdit && <div className="flex shrink-0 flex-col gap-1 md:flex-row">
                           <Button variant="outline" size="sm" className="min-h-10" onClick={() => openEdit(template)}>
-                            <Pencil className="w-4 h-4" /> Edit
+                            <EditIcon /> Edit
                           </Button>
                           <details>
                             <summary data-testid="template-actions" className="cursor-pointer py-2 text-sm font-medium" aria-label={"Actions for " + template.name}>Actions</summary>

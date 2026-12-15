@@ -60,7 +60,6 @@ import {
   CheckSquare,
   Square,
   X,
-  Pencil,
   Trash2,
   Filter,
   ArrowDownAZ,
@@ -73,6 +72,7 @@ import {
   MoreHorizontal,
   Search,
 } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { BatchEditModal } from "@/pages/inventory-app/components/inventory/batch-edit-modal";
 import { CSVImportModal } from "@/pages/inventory-app/components/inventory/csv-import-modal";
 import { MoveItemsModal } from "@/pages/inventory-app/components/inventory/move-items-modal";
@@ -1648,7 +1648,7 @@ export default function LocationPage() {
                 {selectedIds.size} item{selectedIds.size !== 1 ? "s" : ""} selected
               </span>
               <Button onClick={() => setBatchEditOpen(true)} data-testid="button-batch-edit">
-                <Pencil className="w-4 h-4 mr-2" />
+                <EditIcon className="mr-2" />
                 Edit Selected
               </Button>
             </div>

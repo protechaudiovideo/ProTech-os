@@ -1,6 +1,7 @@
 // Proposals library (Ben's decisions D-01, D-02, D-03, D-17): named labor rates, payment options and
 // service plans that proposals pick from. Built with Fieldline's own components so it matches its pages.
-import { Archive, Pencil, Plus, RotateCcw } from 'lucide-react';
+import { Archive, Plus, RotateCcw } from 'lucide-react';
+import { EditIcon } from '@/components/ds/edit-icon';
 import { useState } from 'react';
 import { formatBps, formatCents } from '@shared/proposals/money';
 import { QUOTE_DEFAULTS } from '@shared/proposals/constants';
@@ -102,7 +103,7 @@ export default function ProposalLibrary() {
                         <td className="small">{summary(i)}</td>
                         <td className="r" style={{ whiteSpace: 'nowrap' }}>
                           {canEdit && !i.retiredAt && (
-                            <Button size="s" variant="ghost" icon={<Pencil aria-hidden />} onClick={() => { setError(null); setDraft({ id: i.id, kind: i.kind, name: i.name, isDefault: i.isDefault, data: structuredClone(i.data) } as Draft); }}>
+                            <Button size="s" variant="ghost" icon={<EditIcon />} onClick={() => { setError(null); setDraft({ id: i.id, kind: i.kind, name: i.name, isDefault: i.isDefault, data: structuredClone(i.data) } as Draft); }}>
                               Edit
                             </Button>
                           )}

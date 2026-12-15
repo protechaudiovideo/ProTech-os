@@ -22,7 +22,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Plus, Pencil, Search, Users, Trash2, Loader2, BellRing, BellOff, RotateCcw } from "lucide-react";
+import { Plus, Search, Users, Trash2, Loader2, BellRing, BellOff, RotateCcw } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -322,7 +323,7 @@ export default function AdminUsers() {
                   aria-label={`Edit ${workerName(user)}`}
                   data-testid={`button-edit-user-${user.id}`}
                 >
-                  <Pencil className="h-4 w-4" />
+                  <EditIcon />
                 </Button>
                 <Button
                   variant="ghost"
@@ -431,7 +432,7 @@ export default function AdminUsers() {
                 onClick={() => handleOpenDialog(user)}
                 data-testid={`button-edit-user-mobile-${user.id}`}
               >
-                <Pencil />
+                <EditIcon />
                 Edit
               </Button>
               <DropdownMenu>

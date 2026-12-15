@@ -4,7 +4,8 @@
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ChevronDown, ImagePlus, MoreHorizontal, Pencil, Plus, Search, Settings2, Star } from 'lucide-react';
+import { Archive, ChevronDown, ImagePlus, MoreHorizontal, Plus, Search, Settings2, Star } from 'lucide-react';
+import { EditIcon } from '@/components/ds/edit-icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -98,7 +99,7 @@ export default function DevicesPage() {
                           <Button size="icon" variant="ghost" className="size-10" aria-label={`Actions for ${deviceName(d)}`} data-testid={`button-device-menu-${d.id}`}><MoreHorizontal /></Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem className="min-h-10" onSelect={() => setEditing(d)} data-testid={`button-edit-${d.id}`}><Pencil /> Edit device</DropdownMenuItem>
+                          <DropdownMenuItem className="min-h-10" onSelect={() => setEditing(d)} data-testid={`button-edit-${d.id}`}><EditIcon /> Edit device</DropdownMenuItem>
                           {canManage && <>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem className="min-h-10 text-destructive" onSelect={() => setRemoving(d)}><Archive /> Remove from library</DropdownMenuItem>

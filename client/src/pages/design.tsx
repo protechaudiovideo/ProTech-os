@@ -4,8 +4,9 @@
 // Everyone signed in can open it (Apps → Design system; Admin → Design system in the sidebar).
 import { useState, type ReactNode } from 'react';
 import {
-  Camera, CheckCircle2, ClipboardList, Copy, FileText, Filter, MapPin, MoreHorizontal, Package, Pencil, PhoneCall, Plus, Receipt, Share, Trash2, Truck, TriangleAlert,
+  Camera, CheckCircle2, ClipboardList, Copy, FileText, Filter, MapPin, MoreHorizontal, Package, PhoneCall, Plus, Receipt, Share, Trash2, Truck, TriangleAlert,
 } from 'lucide-react';
+import { EditIcon } from '@/components/ds/edit-icon';
 import {
   BandStack, BottomSheet, EmptyState, Fab, Figure, IconButton, JobHeader, ListGroup, ListRow, PageHeader, Segmented, SectionBand, StageStrip,
   STATUS_TONE_MEANING, StatusBadge, Timeline, useFab, type StatusTone, type TimelineStep,
@@ -188,7 +189,7 @@ export function DesignPage() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="w-56">
                     <DropdownMenuLabel>Sonos Amp (2)</DropdownMenuLabel>
-                    <DropdownMenuItem onSelect={say('Edit')}><Pencil /> Edit<DropdownMenuShortcut>⌘E</DropdownMenuShortcut></DropdownMenuItem>
+                    <DropdownMenuItem onSelect={say('Edit')}><EditIcon /> Edit<DropdownMenuShortcut>⌘E</DropdownMenuShortcut></DropdownMenuItem>
                     <DropdownMenuItem onSelect={say('Duplicate')}><Copy /> Duplicate</DropdownMenuItem>
                     <DropdownMenuItem onSelect={say('Share')}><Share /> Share tracking link</DropdownMenuItem>
                     <DropdownMenuSeparator />
@@ -297,7 +298,7 @@ export function DesignPage() {
                 <Button size="sm"><Plus /> Add</Button>
                 <Button size="sm" variant="outline"><Filter /> Filter</Button>
                 <Button size="sm" variant="ghost"><Camera /> Photo</Button>
-                <Button size="icon" variant="ghost" aria-label="Edit"><Pencil /></Button>
+                <Button size="icon" variant="ghost" aria-label="Edit"><EditIcon /></Button>
                 <Button size="icon" variant="ghost" aria-label="Delete"><Trash2 /></Button>
               </div>
             </Specimen>
@@ -358,7 +359,7 @@ export function DesignPage() {
                   end={(
                     <span className="flex items-center">
                       <IconButton icon={Copy} aria-label="Copy tracking number" onClick={say('Copied')} testId="design-iconbutton-copy" />
-                      <IconButton icon={Pencil} aria-label="Rename" onClick={say('Rename')} />
+                      <IconButton icon={EditIcon} aria-label="Rename" onClick={say('Rename')} />
                       <IconButton icon={Trash2} tone="danger" aria-label="Delete package" onClick={() => setSheet('delete')} />
                     </span>
                   )}

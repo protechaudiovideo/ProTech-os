@@ -5,7 +5,8 @@ import { LoadError } from '@/components/load-error';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Minus, Pencil, Plus, RotateCcw } from 'lucide-react';
+import { Minus, Plus, RotateCcw } from 'lucide-react';
+import { EditIcon } from '@/components/ds/edit-icon';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -87,7 +88,7 @@ export function BusinessRulesPage() {
                   </p>
                 </div>
                 {data.canEdit && editing !== k && (
-                  <Button variant="outline" size="sm" onClick={() => setEditing(k)} data-testid={`button-edit-rule-${k}`}><Pencil /> Edit</Button>
+                  <Button variant="outline" size="sm" onClick={() => setEditing(k)} data-testid={`button-edit-rule-${k}`}><EditIcon /> Edit</Button>
                 )}
               </div>
               <div className="px-4 pb-3">

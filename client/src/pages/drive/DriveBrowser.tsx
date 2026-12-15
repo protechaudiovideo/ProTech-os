@@ -8,8 +8,9 @@ import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Briefcase, Camera, ChevronRight, Download, ExternalLink, File, FileImage, FileText, FileVideo, FileAudio, Folder, FolderInput, FolderPlus,
-  LayoutGrid, List, Lock, MoreHorizontal, Pencil, Trash2, Upload, Users, X,
+  LayoutGrid, List, Lock, MoreHorizontal, Trash2, Upload, Users, X,
 } from 'lucide-react';
+import { EditIcon } from '@/components/ds/edit-icon';
 import { previewKind, type DriveFileEntry, type DriveFolderEntry, type DriveLinkedEntry, type DriveListing } from '@shared/drive';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -402,7 +403,7 @@ function FileMenu({ f, onPreview, onRename, onMove, onTrash }: { f: DriveFileEnt
         {f.canEdit && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onRename} data-testid="menu-rename"><Pencil /> Rename</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onRename} data-testid="menu-rename"><EditIcon /> Rename</DropdownMenuItem>
             <DropdownMenuItem onSelect={onMove} data-testid="menu-move"><FolderInput /> Move</DropdownMenuItem>
             <DropdownMenuItem onSelect={onTrash} className="text-destructive focus:text-destructive" data-testid="menu-trash"><Trash2 /> Move to trash</DropdownMenuItem>
           </>
@@ -418,7 +419,7 @@ function FolderMenu({ f, canSetAdminsOnly, onRename, onMove, onTrash, onAdminsOn
       <MenuButton label={`Actions for ${f.name}`} />
       <DropdownMenuContent align="end">
         <DropdownMenuLabel className="max-w-56 truncate" title={f.name}>{f.name}</DropdownMenuLabel>
-        <DropdownMenuItem onSelect={onRename} data-testid="menu-rename"><Pencil /> Rename</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onRename} data-testid="menu-rename"><EditIcon /> Rename</DropdownMenuItem>
         <DropdownMenuItem onSelect={onMove} data-testid="menu-move"><FolderInput /> Move</DropdownMenuItem>
         {canSetAdminsOnly && <DropdownMenuSeparator />}
         {canSetAdminsOnly && <DropdownMenuItem onSelect={onAdminsOnly} data-testid="menu-admins-only"><Lock /> {f.adminsOnly ? 'Show to everyone with Files' : 'Admins only'}</DropdownMenuItem>}

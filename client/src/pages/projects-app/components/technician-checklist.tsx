@@ -1,6 +1,7 @@
+import { EditIcon } from "@/components/ds/edit-icon";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, ClipboardList, Loader2, Pencil, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronRight, ClipboardList, Loader2, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -317,7 +318,7 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
                     ) : canEdit ? (
                       <>
                         <Button variant="outline" size="sm" onClick={() => setEditing(true)} data-testid="button-edit-technician-checklist">
-                          <Pencil className="h-4 w-4 mr-1" /> Edit
+                          <EditIcon /> Edit
                         </Button>
                         <Button variant="outline" size="sm" onClick={regenerate} disabled={generateMutation.isPending} data-testid="button-regenerate-technician-checklist">
                           <RefreshCw className="h-4 w-4 mr-1" /> Regenerate

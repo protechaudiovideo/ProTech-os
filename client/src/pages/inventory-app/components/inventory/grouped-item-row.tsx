@@ -1,6 +1,7 @@
 import { useState, useEffect, memo } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Pencil, Trash2, MoreHorizontal, GripVertical } from "lucide-react";
+import { ChevronDown, ChevronRight, Trash2, MoreHorizontal, GripVertical } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -340,7 +341,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
                 onClick={handleRenameClick}
                 data-testid={`button-rename-group-${groupName.replace(/\s+/g, '-').toLowerCase()}`}
               >
-                <Pencil className="w-4 h-4 mr-2" />
+                <EditIcon className="mr-2" />
                 Rename Group
               </DropdownMenuItem>
               <DropdownMenuItem

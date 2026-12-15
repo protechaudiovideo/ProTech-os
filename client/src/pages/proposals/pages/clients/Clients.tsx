@@ -1,4 +1,5 @@
-import { Mail, MapPin, Pencil, Phone, Plus, Search, Users } from 'lucide-react';
+import { Mail, MapPin, Phone, Plus, Search, Users } from 'lucide-react';
+import { EditIcon } from '@/components/ds/edit-icon';
 import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -161,7 +162,7 @@ export default function Clients() {
                       {s.active > 0 && <span className="xs muted"> ({s.active} active)</span>}
                     </td>
                     <td className="r" data-phone="end">
-                      <Button size="s" variant="ghost" icon={<Pencil aria-hidden />} onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`}>
+                      <Button size="s" variant="ghost" icon={<EditIcon />} onClick={() => setEditing(c)} aria-label={`Edit ${c.name}`}>
                         Edit
                       </Button>
                     </td>

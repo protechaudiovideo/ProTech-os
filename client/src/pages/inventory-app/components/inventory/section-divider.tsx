@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "framer-motion";
 import { iosMotion } from "@/components/ds/motion";
-import { GripVertical, Pencil, Trash2, MoreHorizontal, Check, X } from "lucide-react";
+import { GripVertical, Trash2, MoreHorizontal, Check, X } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -260,7 +261,7 @@ export function SectionDivider({
                 onClick={() => setIsEditing(true)}
                 data-testid={`menu-item-rename-section-${section.id}`}
               >
-                <Pencil className="w-4 h-4 mr-2" />
+                <EditIcon className="mr-2" />
                 Rename
               </DropdownMenuItem>
               <DropdownMenuItem

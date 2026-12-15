@@ -1,3 +1,4 @@
+import { EditIcon } from "@/components/ds/edit-icon";
 import { LoadError } from '@/components/load-error';
 import { useState, useRef, useMemo, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -510,7 +511,7 @@ export default function Manuals() {
         </Badge>
         {!isEditMode && manuals.length > 0 && (
           <Button size="sm" variant="ghost" className="text-primary" onClick={() => setIsEditMode(true)}>
-            <Pencil /> Edit
+            <EditIcon /> Edit
           </Button>
         )}
         {manuals.length > 0 && (

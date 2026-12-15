@@ -20,7 +20,8 @@ import { LabelBadge } from "@/pages/protrack-app/components/label-badge";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { isUnauthorizedError } from "@/pages/protrack-app/lib/authUtils";
 import { useToast } from "@/hooks/use-toast";
-import { Tags, Plus, Pencil, Trash2 } from "lucide-react";
+import { Tags, Plus, Trash2 } from "lucide-react";
+import { EditIcon } from "@/components/ds/edit-icon";
 import type { Label } from "@shared/schema/protrack";
 
 const PRESET_COLORS = [
@@ -192,8 +193,8 @@ export function LabelManager() {
                   <LabelBadge label={label} />
                   <Popover>
                     <PopoverTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-6 w-6">
-                        <Pencil className="h-3 w-3" />
+                      <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={`Edit label ${label.name}`}>
+                        <EditIcon />
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-2" align="start">
@@ -203,7 +204,7 @@ export function LabelManager() {
                           size="sm" 
                           onClick={() => setEditingLabel(label)}
                         >
-                          <Pencil className="h-3 w-3 mr-1" />
+                          <EditIcon className="mr-1" />
                           Edit
                         </Button>
                         <Button 

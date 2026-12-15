@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { toneClasses } from "@/components/ds";
 import { Button } from "@/components/ui/button";
+import { fieldClass } from "@/components/ui/kit-styles";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
@@ -32,6 +33,11 @@ import { COLOR_CSS_MAP } from "@/pages/projects-app/lib/status-colors";
 import { sortStatusOptionsForDisplay } from "@/pages/projects-app/lib/dropdown-options";
 import { MobilePicker } from "@/pages/projects-app/components/mobile-picker";
 import { useIsMobile } from "@/pages/projects-app/hooks/use-mobile";
+
+// Mobile inputs stay at 16px to prevent Safari focus zoom. Read-only
+// quantities share the same line box without an editable outline.
+const itemField = "h-9 w-full min-w-0 px-2 text-base font-medium leading-5 tabular-nums";
+const itemValue = "truncate text-sm font-medium leading-5 tabular-nums";
 
 interface PackageMatch {
   itemId: string;
@@ -104,8 +110,10 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
   // cards still require the page's Edit mode.
   const desktopEditable = true;
 
-  const renderPickupLocation = (item: Item, editable: boolean = isEditMode) => {
-    if (!editable) return <span className="text-xs truncate">{item.pickupLocation1 || "-"}</span>;
+  const renderPickupLocation = (item: Item, layout: "mobile" | "desktop") => {
+    const mobile = layout === "mobile";
+    const editable = mobile ? isEditMode : desktopEditable;
+    if (!editable) return <span className={`${itemValue} pl-2`}>{item.pickupLocation1 || "—"}</span>;
     const values = Array.from(new Set([
       ...locationOptions.map(option => option.value),
       "On-Site",
@@ -119,7 +127,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
         onChange={event => updateItemMutation.mutate({
           itemId: item.id, updates: { pickupLocation1: event.target.value },
         })}
-        className="h-8 w-full min-w-0 rounded-md border bg-background px-1 text-xs"
+        className={mobile ? `${fieldClass} ${itemField} truncate` : "h-8 w-full min-w-0 rounded-md border bg-background px-1 text-xs"}
         data-testid={`select-pickup-location-${item.id}`}
       >
         <option value="">Not set</option>
@@ -347,20 +355,21 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
               data-testid={`row-item-${item.id}`}
             >
               {/* Item name header with view button */}
-              <div className="px-3 pt-2.5 pb-1.5 flex items-start justify-between gap-2">
+              <div className={`px-3 flex items-center justify-between gap-2 ${isEditMode ? "pt-2.5 pb-1.5" : "pt-1.5 pb-1"}`}>
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <div className={isEditMode ? "flex" : "hidden"}>
                     <Checkbox 
                       checked={isSelected} 
                       onCheckedChange={() => onToggleSelect?.(item.id)}
                       onClick={(e) => e.stopPropagation()}
+                      aria-label={`Select ${item.itemName || "item"}`}
                       data-testid={`checkbox-item-${item.id}`}
                     />
                   </div>
                   {isEditMode ? (
                     <Input
                       defaultValue={item.itemName || ""}
-                      className="h-8 min-w-0 text-sm font-medium"
+                      className={itemField}
                       onClick={(e) => e.stopPropagation()}
                       onBlur={(e) => {
                         const newValue = e.target.value.trim();
@@ -395,7 +404,8 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-7 w-7"
+                      className="size-9 text-muted-foreground"
+                      aria-label={`Duplicate ${item.itemName || "item"}`}
                       onClick={(e) => { e.stopPropagation(); duplicateItemMutation.mutate(item.id); }}
                       data-testid={`button-duplicate-mobile-${item.id}`}
                     >
@@ -406,7 +416,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="-mr-1 -mt-0.5 h-7 w-7 min-h-0 text-muted-foreground"
+                        className="size-9 text-muted-foreground"
                         onClick={() => onItemClick(item.id)}
                         aria-label={`View details for ${item.itemName || "item"}`}
                         data-testid={`button-view-${item.id}`}
@@ -421,12 +431,14 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
               {/* Details section */}
               <div className="px-3 pb-2.5 space-y-1.5" onClick={!isEditMode ? (e) => e.stopPropagation() : undefined}>
                 {/* Quantities row */}
-                <div className="grid grid-cols-[1fr_1fr_1.5fr] gap-2 text-xs">
-                  <div className="flex min-w-0 flex-col gap-0.5">
+                <div className="grid grid-cols-[1fr_1fr_1.85fr] gap-2 text-label">
+                  <div className="flex min-w-0 flex-col gap-1 text-center">
                     <span className="text-muted-foreground">Required</span>
-                    <span className="tabular-nums font-semibold">{item.qtyRequired || 0}</span>
+                    <span className={isEditMode ? `${itemField} flex items-center justify-center rounded-lg bg-muted` : itemValue}>
+                      {item.qtyRequired || 0}
+                    </span>
                   </div>
-                  <div className="flex min-w-0 flex-col gap-0.5">
+                  <div className="flex min-w-0 flex-col gap-1 text-center">
                     <span className="text-muted-foreground">Ordered</span>
                     {isEditMode ? (
                       <input
@@ -434,7 +446,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                         min="0"
                         defaultValue={item.qtyOrdered || 0}
                         aria-label="Ordered"
-                        className="w-full max-w-20 h-[34px] text-center tabular-nums font-semibold bg-muted border rounded-md text-base [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        className={`${fieldClass} ${itemField} text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
                         onClick={(e) => e.stopPropagation()}
                         onBlur={(e) => {
                           const newValue = parseInt(e.target.value) || 0;
@@ -450,12 +462,12 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                         data-testid={`input-qty-ordered-${item.id}`}
                       />
                     ) : (
-                      <span className="tabular-nums font-semibold">{item.qtyOrdered || 0}</span>
+                      <span className={itemValue}>{item.qtyOrdered || 0}</span>
                     )}
                   </div>
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-muted-foreground">Pickup</span>
-                    {renderPickupLocation(item, isEditMode)}
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span className="pl-2 text-muted-foreground">Pickup</span>
+                    {renderPickupLocation(item, "mobile")}
                   </div>
                 </div>
                 
@@ -716,7 +728,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
                   </div>
                 </TableCell>
                 <TableCell onClick={event => event.stopPropagation()}>
-                  {renderPickupLocation(item, desktopEditable)}
+                  {renderPickupLocation(item, "desktop")}
                 </TableCell>
                 <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu>
