@@ -119,7 +119,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         <BottomSheet open={sheet === 'floors'} onOpenChange={(o) => !o && setSheet(null)} title="Floors and rooms" testId="sheet-floors">
           <FloorsPanel className="-mx-3" onPicked={() => setSheet(null)} />
         </BottomSheet>
-        <BottomSheet open={sheet === 'add'} onOpenChange={(o) => !o && setSheet(null)} title="Add a device" description="Tap a blank spot to place a device. Tap an existing device to select it. Pinch to zoom." testId="sheet-add">
+        <BottomSheet open={sheet === 'add'} onOpenChange={(o) => !o && setSheet(null)} title="Add a device" description="Tap a blank spot to place a device. Tap an existing device to switch to Select. Pinch to zoom." testId="sheet-add">
           <div className="-mx-3"><Palette onPicked={() => setSheet(null)} /></div>
         </BottomSheet>
         <BottomSheet open={sheet === 'details'} onOpenChange={(o) => !o && setSheet(null)} title="Details" testId="sheet-details">

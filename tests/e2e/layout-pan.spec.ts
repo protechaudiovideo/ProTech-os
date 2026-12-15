@@ -44,25 +44,47 @@ async function position(element: Locator) {
   return { x: Math.round(box.x), y: Math.round(box.y) };
 }
 
-test('placement selects existing devices and adds only on open PDF space', async ({ page, hasTouch }) => {
+test('clicking a device exits placement and blank space still supports repeated placement', async ({ page, hasTouch }) => {
   const devices = page.getByTestId('plan-device');
   const tv = page.locator('[data-dev="tv"]');
   const undo = page.getByTestId('button-undo');
   const palette = page.getByTestId('palette-ceiling_speaker');
   const placing = page.getByTestId('bar-placing');
-  if (hasTouch) {
-    await page.getByTestId('button-phone-add').tap();
-    await palette.tap();
-    await expect(page.getByTestId('sheet-add')).toHaveCount(0);
-    await tv.tap();
-  } else {
-    await palette.click();
-    await tv.click();
-  }
+  const chooseSpeaker = async () => {
+    if (hasTouch) {
+      await page.getByTestId('button-phone-add').tap();
+      await palette.tap();
+      await expect(page.getByTestId('sheet-add')).toHaveCount(0);
+    } else await palette.click();
+  };
+  const selectTV = async () => {
+    if (hasTouch) {
+      await tv.tap();
+      await expect(placing).toHaveCount(0);
+      await expect(page.getByTestId('card-selection')).toContainText('TV');
+    } else {
+      await tv.click();
+      await expect(page.getByTestId('tool-select')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('text-selected-device')).toHaveText('TV');
+    }
+    await expect(page.getByTestId('selection-box')).toBeVisible();
+  };
+  await chooseSpeaker();
+  await selectTV();
   await expect(devices).toHaveCount(1);
   await expect(undo).toBeDisabled();
 
-  const pdf = (await page.getByTestId('plan-canvas').locator('image').boundingBox())!;
+  // A blank click after selecting an item must only deselect it.
+  const paper = page.getByTestId('plan-canvas').locator('image');
+  const blank = (await paper.boundingBox())!;
+  const x = blank.x + blank.width / 4, y = blank.y + blank.height / 2;
+  if (hasTouch) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await expect(page.getByTestId('selection-box')).toHaveCount(0);
+  await expect(devices).toHaveCount(1);
+
+  await chooseSpeaker();
+  const pdf = (await paper.boundingBox())!;
   for (const fraction of [0.25, 0.75]) {
     const x = pdf.x + pdf.width * fraction, y = pdf.y + pdf.height / 2;
     if (hasTouch) await page.touchscreen.tap(x, y);
@@ -71,20 +93,68 @@ test('placement selects existing devices and adds only on open PDF space', async
   await expect(page.locator('[data-dev][data-type="ceiling_speaker"]')).toHaveCount(2);
 
   // Return to the original TV after placing both speakers. Only the two placements are undoable.
-  if (hasTouch) {
-    await tv.tap();
-    await placing.getByRole('button', { name: 'Done' }).tap();
-    await expect(page.getByTestId('card-selection')).toContainText('TV');
-  } else {
-    await tv.click();
-    await expect(palette).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('text-selected-device')).toHaveText('TV');
-  }
+  await selectTV();
   await expect(devices).toHaveCount(3);
   await undo.click();
   await undo.click();
   await expect(devices).toHaveCount(1);
   await expect(tv).toBeVisible();
+  await expect(undo).toBeDisabled();
+});
+
+test('device handles resize and rotate the icon, with one undo per gesture', async ({ page, hasTouch }) => {
+  const device = page.getByTestId('plan-device');
+  const undo = page.getByTestId('button-undo');
+  const pdf = page.getByTestId('plan-canvas').locator('image');
+  const paper = await position(pdf);
+  // Measure the artwork itself. The transparent hit area stays large for small icons.
+  const artwork = () => device.locator('g[transform]').first().evaluate(el => {
+    const { a, b, e, f } = (el as SVGGElement).getScreenCTM()!;
+    return { x: e, y: f, size: Math.hypot(a, b), angle: Math.atan2(b, a) * 180 / Math.PI };
+  });
+  if (hasTouch) await device.tap();
+  else await device.click();
+  await expect(page.getByTestId('selection-box')).toBeVisible();
+  for (const corner of ['nw', 'ne', 'sw', 'se']) {
+    await expect(page.getByTestId(`handle-resize-${corner}`)).toBeVisible();
+  }
+  const initial = await artwork();
+  const nw = page.getByTestId('handle-resize-nw');
+  const anchor = await position(nw);
+  const se = (await page.getByTestId('handle-resize-se').boundingBox())!;
+  await drag(page, se.x + se.width / 2, se.y + se.height / 2, 24, 20);
+  await expect.poll(async () => (await artwork()).size).toBeGreaterThan(initial.size);
+  const larger = await artwork();
+  expect(larger.angle).toBeCloseTo(initial.angle);
+  const fixed = await position(nw);
+  expect(Math.abs(fixed.x - anchor.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(fixed.y - anchor.y)).toBeLessThanOrEqual(1);
+
+  // Turn the handle a quarter turn clockwise around the icon's current center.
+  const rotate = (await page.getByTestId('handle-rotate').boundingBox())!;
+  const x = rotate.x + rotate.width / 2, y = rotate.y + rotate.height / 2;
+  const dx = x - larger.x, dy = y - larger.y;
+  await drag(page, x, y, -dy - dx, dx - dy);
+  await expect.poll(async () => Math.abs((await artwork()).angle - 90)).toBeLessThan(4);
+  const turned = await artwork();
+  expect(turned.size).toBeCloseTo(larger.size);
+  await drag(page, turned.x, turned.y, 32, -20);
+  await expect.poll(async () => Math.abs((await artwork()).x - turned.x - 32)).toBeLessThan(1);
+  expect(Math.abs((await artwork()).y - turned.y + 20)).toBeLessThan(1);
+  expect(await position(pdf)).toEqual(paper);
+  await undo.click();
+  await expect.poll(artwork).toEqual(turned);
+  await undo.click();
+  await expect.poll(artwork).toEqual(larger);
+  await undo.click();
+  await expect.poll(artwork).toEqual(initial);
+  await device.click();
+  await nw.click();
+  await page.getByTestId('handle-rotate').click();
+  await expect(undo).toBeDisabled();
+  await page.keyboard.press('Control+Shift+z');
+  await expect.poll(artwork).toEqual(larger);
+  await undo.click();
   await expect(undo).toBeDisabled();
 });
 

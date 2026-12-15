@@ -117,7 +117,6 @@ export const ed = {
     if (!d || state.readOnly) return;
     setState((s) => ({ past: [...s.past.slice(-99), clone(d)], future: [] }));
   },
-  dropSnapshot() { setState((s) => ({ past: s.past.slice(0, -1) })); },
   undo() {
     const { past, doc, future } = state;
     if (!past.length || !doc || state.readOnly) return;

@@ -7,9 +7,10 @@ import { Check, Undo2, X } from 'lucide-react';
 import { DEVICE_MAP, baseIconPt } from '@shared/layout/devices';
 import { cableCaption, centroid, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, roomOf } from '@shared/layout/geometry';
 import type { Device, Floor, Pt } from '@shared/layout/types';
-import { ed, getState, useEditor, type Tool } from './store';
+import { ed, getState, useEditor, type Selection, type Tool } from './store';
 import { renderPage, renderWidth } from './pdf';
 import { PrimsSvg } from '../Prims';
+import { DeviceFrame, resizeDiagonal, resizeFromCorner } from './DeviceFrame';
 import { ScaleDialog } from './dialogs';
 
 type View = { tx: number; ty: number; s: number };
@@ -17,7 +18,8 @@ type View = { tx: number; ty: number; s: number };
 type Drag =
   | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number; start: Pt; drawTarget?: Element; moved?: boolean }
   | { kind: 'move'; sx: number; sy: number; ids: string[]; orig: Record<string, Pt>; moved: boolean }
-  | { kind: 'rotate'; id: string; cx: number; cy: number }
+  | { kind: 'rotate'; device: Device; start: Pt; moved: boolean }
+  | { kind: 'resize'; device: Device; start: Pt; diagonal: Pt; moved: boolean }
   | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number }
   | { kind: 'legend'; sx: number; sy: number; ox: number; oy: number }
   | { kind: 'vertex'; roomId: string; index: number }
@@ -56,6 +58,7 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
   const layers = useEditor((s) => s.layers);
   const readOnly = useEditor((s) => s.readOnly);
 
+  const [coarse] = useState(() => window.matchMedia('(any-pointer: coarse)').matches);
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const pageKey = `${floor.fileId}:${floor.pageIndex}`;
@@ -214,16 +217,25 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
   const legend = useMemo(() => legendLayout(doc, planName, floor), [doc, planName, floor]);
 
   // ------------------------------------------------------------ pointer handling
+  function selectExisting(selection: Partial<Selection>) {
+    if (!readOnly && tool.kind !== 'select') {
+      // The phone placement bar disappears. Keep the plan under the pointer.
+      if (tool.kind === 'place') touched.current = true;
+      ed.setTool({ kind: 'select' });
+    }
+    ed.setSel(selection);
+  }
+
   // Only the paper and room interiors accept new devices. SVG groups also catch
   // their icons and labels, so selecting one never creates an undo or save.
   function placeOrSelect(type: string, p: Pt, target: Element | null) {
     const device = target?.closest('[data-dev]')?.getAttribute('data-dev');
-    if (device) return ed.setSel({ devices: [device] });
+    if (device) return selectExisting({ devices: [device] });
     const cable = target?.closest('[data-cable]')?.getAttribute('data-cable');
-    if (cable) return ed.setSel({ cable });
-    if (target?.closest('[data-legend]')) return ed.setSel({ legend: true });
+    if (cable) return selectExisting({ cable });
+    if (target?.closest('[data-legend]')) return selectExisting({ legend: true });
     const room = target?.closest('[data-room-label]')?.getAttribute('data-room-label');
-    if (room) return ed.setSel({ room });
+    if (room) return selectExisting({ room });
     if (!target?.hasAttribute('data-plan-space') || p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) return;
     const id = ed.addDevice(type, p[0], p[1]);
     ed.setSel({ devices: [id] });
@@ -268,13 +280,11 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
     svg.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 2) {
-      // start pinch, cancel other gestures (and drop a move's no-op undo step)
+      // A second pointer takes over for pinch zoom.
       const [a, b] = [...pointers.current.values()];
       const r = svg.getBoundingClientRect();
       const v = viewRef.current;
       pinch.current = { d: Math.hypot(a!.x - b!.x, a!.y - b!.y), s: v.s, cx: (a!.x + b!.x) / 2 - r.left, cy: (a!.y + b!.y) / 2 - r.top, tx: v.tx, ty: v.ty };
-      const d = dragRef.current;
-      if (d?.kind === 'move' && !d.moved) ed.dropSnapshot();
       setDrag(null);
       return;
     }
@@ -299,12 +309,13 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
 
     // select tool
     const handle = target.closest('[data-handle]') as HTMLElement | null;
-    if (handle?.dataset.handle === 'rotate') {
-      const d = floorDevices.find((x) => x.id === sel.devices[0]);
-      if (d) {
-        ed.snapshot();
-        setDrag({ kind: 'rotate', id: d.id, cx: d.x, cy: d.y });
-      }
+    if (single && handle?.dataset.handle === 'resize') {
+      const diagonal = resizeDiagonal(single, deviceUnit(doc, W, single), handle.dataset.corner!);
+      setDrag({ kind: 'resize', device: single, start: p, diagonal, moved: false });
+      return;
+    }
+    if (single && handle?.dataset.handle === 'rotate') {
+      setDrag({ kind: 'rotate', device: single, start: p, moved: false });
       return;
     }
     if (handle?.dataset.handle === 'vertex') {
@@ -327,7 +338,6 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
       }
       const orig: Record<string, Pt> = {};
       for (const d of floorDevices) if (ids.includes(d.id)) orig[d.id] = [d.x, d.y];
-      ed.snapshot();
       setDrag({ kind: 'move', sx: p[0], sy: p[1], ids, orig, moved: false });
       return;
     }
@@ -383,26 +393,34 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
         const dx = p[0] - d.sx;
         const dy = p[1] - d.sy;
         if (!d.moved && Math.hypot(dx, dy) * viewRef.current.s < (e.pointerType === 'touch' ? 6 : 3)) return;
+        // Start the undo step only on an actual change. A click must preserve redo.
+        ed.updateDevices(d.ids, (dev) => {
+          const o = d.orig[dev.id];
+          if (o) { dev.x = o[0] + dx; dev.y = o[1] + dy; }
+        }, !d.moved);
         d.moved = true;
-        ed.mutate((pr) => {
-          for (const dev of pr.devices) {
-            const o = d.orig[dev.id];
-            if (o) {
-              dev.x = o[0] + dx;
-              dev.y = o[1] + dy;
-            }
-          }
-        });
         break;
       }
+      case 'resize':
       case 'rotate': {
-        let a = (Math.atan2(p[1] - d.cy, p[0] - d.cx) * 180) / Math.PI + 90;
-        if (!e.shiftKey) a = Math.round(a / 15) * 15;
-        a = ((a % 360) + 360) % 360;
-        ed.mutate((pr) => {
-          const dev = pr.devices.find((x) => x.id === d.id);
-          if (dev) dev.rot = a;
-        });
+        const { device, start } = d;
+        const dx = p[0] - start[0], dy = p[1] - start[1];
+        if (!d.moved && Math.hypot(dx, dy) * viewRef.current.s < (e.pointerType === 'touch' ? 5 : 2)) return;
+        const current = floorDevices.find((dev) => dev.id === device.id);
+        if (!current) return;
+        if (d.kind === 'resize') {
+          const next = resizeFromCorner(device, d.diagonal, dx, dy);
+          if (next.size === current.size) return;
+          ed.updateDevices([device.id], (dev) => Object.assign(dev, next), !d.moved);
+        } else {
+          const angle = ([x, y]: Pt) => Math.atan2(y - device.y, x - device.x);
+          let rot = device.rot + (angle(p) - angle(start)) * 180 / Math.PI;
+          if (!e.shiftKey) rot = Math.round(rot / 15) * 15;
+          rot = ((rot % 360) + 360) % 360;
+          if (rot === current.rot) return;
+          ed.updateDevices([device.id], (dev) => { dev.rot = rot; }, !d.moved);
+        }
+        d.moved = true;
         break;
       }
       case 'legend':
@@ -435,9 +453,8 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
     const d = dragRef.current;
     setDrag(null);
     if (!d) return;
-    if (d.kind === 'move' && !d.moved) ed.dropSnapshot(); // plain click on a device: drop the no-op undo step
-    if (d.kind === 'rotate') {
-      const dev = getState().doc?.devices.find((x) => x.id === d.id);
+    if (d.kind === 'rotate' && d.moved) {
+      const dev = getState().doc?.devices.find((x) => x.id === d.device.id);
       if (dev) ed.setLastRot(dev.type, dev.rot);
     }
     if (d.kind === 'pan' && !d.moved && e.type !== 'pointercancel') {
@@ -460,9 +477,9 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
   function tapAt(e: React.PointerEvent, p: Pt, add = false) {
     const el = document.elementFromPoint(e.clientX, e.clientY);
     const devEl = el?.closest('[data-dev]') as HTMLElement | null;
-    if (devEl) return ed.setSel({ devices: [devEl.dataset.dev!] });
+    if (devEl) return selectExisting({ devices: [devEl.dataset.dev!] });
     const cabEl = el?.closest('[data-cable]') as HTMLElement | null;
-    if (cabEl) return ed.setSel({ cable: cabEl.dataset.cable! });
+    if (cabEl) return selectExisting({ cable: cabEl.dataset.cable! });
     const room = roomOf({ x: p[0], y: p[1], floorId: floor.id } as Device, floorRooms);
     if (room && layers.rooms) ed.setSel({ room: room.id });
     else if (!add) ed.clearSel();
@@ -481,7 +498,8 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
   const hpx = (n: number) => n / s; // n screen pixels in page units
   const single = sel.devices.length === 1 ? floorDevices.find((d) => d.id === sel.devices[0]) : undefined;
   const hoverDev = hover ? floorDevices.find((d) => d.id === hover.id) : undefined;
-  const cursorClass = drag?.kind === 'pan' ? 'cursor-grabbing'
+  const cursorClass = drag?.kind === 'pan' || drag?.kind === 'rotate' ? 'cursor-grabbing'
+    : drag?.kind === 'move' ? 'cursor-move'
     : drag?.kind === 'marquee' ? 'cursor-crosshair'
     : tool.kind === 'select' || tool.kind === 'pan' ? 'cursor-grab' : 'cursor-crosshair';
   const drafting = tool.kind === 'room' || tool.kind === 'cable' || tool.kind === 'calibrate';
@@ -543,7 +561,6 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
             const def = DEVICE_MAP[d.type];
             if (!def) return null;
             const unit = deviceUnit(doc, W, d);
-            const isSel = selSet.has(d.id);
             const ext = deviceExtent(doc, W, d);
             return (
               <g key={d.id} data-dev={d.id} data-testid="plan-device" data-type={d.type} className={tool.kind === 'select' && !readOnly ? 'cursor-move' : 'cursor-pointer'}
@@ -551,7 +568,6 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
                 onPointerLeave={() => setHover((h) => (h?.id === d.id ? null : h))}>
                 {/* a bigger invisible target so a finger can hit a small icon */}
                 <circle cx={d.x} cy={d.y} r={Math.max(ext, hpx(16))} fill="transparent" />
-                {isSel && <circle cx={d.x} cy={d.y} r={ext + hpx(5)} fill="rgba(37,99,201,0.12)" stroke={BLUE} strokeWidth={hpx(1.5)} />}
                 {d.flagged && <circle cx={d.x} cy={d.y} r={ext + hpx(3)} fill="none" stroke="#f59e0b" strokeWidth={hpx(2)} strokeDasharray={`${hpx(3)} ${hpx(2)}`} />}
                 <g transform={`translate(${d.x} ${d.y}) rotate(${d.rot}) scale(${unit})`} opacity={d.status === 'done' ? 0.55 : 1}>
                   <PrimsSvg prims={iconPrims(def)} />
@@ -565,21 +581,6 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
             );
           })}
 
-          {/* rotate handle */}
-          {single && tool.kind === 'select' && !readOnly && (() => {
-            const ext = deviceExtent(doc, W, single);
-            const a = ((single.rot - 90) * Math.PI) / 180;
-            const hx = single.x + Math.cos(a) * (ext + hpx(24));
-            const hy = single.y + Math.sin(a) * (ext + hpx(24));
-            return (
-              <g>
-                {/* The connector crosses the device's center. Only the handle should intercept a drag. */}
-                <line x1={single.x} y1={single.y} x2={hx} y2={hy} stroke={BLUE} strokeWidth={hpx(1.2)} pointerEvents="none" />
-                <circle data-handle="rotate" data-testid="handle-rotate" cx={hx} cy={hy} r={hpx(9)} fill="#fff" stroke={BLUE} strokeWidth={hpx(2)} className="cursor-grab" />
-              </g>
-            );
-          })()}
-
           {/* legend / title block */}
           {layers.legend && floor.legend.visible && (
             <g data-legend="1" data-testid="plan-legend" className={tool.kind === 'select' && !readOnly ? 'cursor-move' : undefined}>
@@ -592,6 +593,12 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
               {sel.legend && <rect x={legend.box.x} y={legend.box.y} width={legend.box.w} height={legend.box.h} fill="none" stroke={BLUE} strokeWidth={hpx(2)} />}
             </g>
           )}
+
+          {/* Outside the artwork so handles never change its hit area or PDF export. */}
+          {floorDevices.filter((d) => selSet.has(d.id) && DEVICE_MAP[d.type]).map((d) => (
+            <DeviceFrame key={d.id} device={d} unit={deviceUnit(doc, W, d)} zoom={s} coarse={coarse}
+              editable={!!single && tool.kind === 'select' && !readOnly} />
+          ))}
 
           {/* drafting overlays */}
           {draft.length > 0 && (

@@ -155,7 +155,7 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
       {head}
       <div className={field}>
         <div className="mb-1 flex justify-between text-small text-ink-muted"><span>Size</span><span className="tabular-nums">{Math.round(avgSize * 100)}%</span></div>
-        <input type="range" min={0.3} max={4} step={0.05} className={range} value={avgSize} aria-label="Device size" data-testid="range-device-size"
+        <input type="range" min={0.2} max={6} step={0.05} className={range} value={avgSize} aria-label="Device size" data-testid="range-device-size"
           onPointerDown={() => ed.snapshot()} onChange={(e) => { const v = Number(e.target.value); upd((d) => { d.size = v; }, false); }} />
         <div className="mt-1 grid grid-cols-4 gap-1">
           {[0.75, 1, 1.5, 2].map((v) => (
@@ -216,7 +216,7 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
         <Button size="sm" variant="destructive" onClick={() => ed.deleteSelection()} data-testid="button-delete-device"><Trash2 /> Delete</Button>
       </div>
       <p className="mt-3 hidden text-label text-ink-muted [@media(pointer:fine)]:block">
-        Drag the background to pan · Shift-click or Shift-drag to select several · R rotate · [ ] size · arrows nudge · Ctrl+D duplicate · Delete
+        Drag the background to pan · Drag a corner to resize · Drag the rotation handle to turn · Hold Shift for free rotation · Shift-click or Shift-drag to select several · R rotate · [ ] size · arrows nudge · Ctrl+D duplicate · Delete
       </p>
     </section>
   );
@@ -304,7 +304,7 @@ export function Palette({ onPicked }: { onPicked?: () => void }) {
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
         <Input className="pl-8" placeholder="Search devices" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search devices" data-testid="input-device-search" />
       </div>
-      {!onPicked && <p className="mb-2 text-small text-ink-muted">Drag a device to a blank spot or choose one and click to place it. Click an existing device to select it.</p>}
+      {!onPicked && <p className="mb-2 text-small text-ink-muted">Click or drag to place a device on a blank spot. Click an existing device to switch to Select.</p>}
       {!floorId && <p className="mb-2 text-small text-warn">Add a plan PDF first.</p>}
       {CATEGORIES.map((cat) => {
         const items = list.filter((d) => d.category === cat);
