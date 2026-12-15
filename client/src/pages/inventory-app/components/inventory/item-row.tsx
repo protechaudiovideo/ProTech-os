@@ -62,6 +62,10 @@ const statusColors: Record<ConsumableStatus, string> = {
 
 const statusOrder: ConsumableStatus[] = ["ordered", "filled", "good", "mid", "low", "empty"];
 
+// Keep a full tap target around the smaller quantity and wire-length chips.
+const valueButtonClass = "inline-flex items-center justify-center rounded-md max-md:h-10 max-md:min-w-10 enabled:cursor-pointer";
+const valueChipClass = "inline-flex items-center justify-center h-7 px-2 rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground whitespace-nowrap max-md:h-[26px] max-md:px-1 max-md:text-[13px]";
+
 interface ItemRowProps {
   item: Item & Partial<ReservationFields> & StockCommitment;
   selectable?: boolean;
@@ -123,7 +127,7 @@ export const ItemRow = memo(function ItemRow({
 
   useEffect(() => {
     if (isHighlighted && rowRef.current) {
-      rowRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+      rowRef.current.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
     }
   }, [isHighlighted]);
 
@@ -281,7 +285,7 @@ export const ItemRow = memo(function ItemRow({
   const label = item.groupName && item.variantLabel ? item.variantLabel : item.name;
   const name = (
     <span className="block min-w-0">
-      <span className={cn("block text-sm font-medium leading-snug [overflow-wrap:anywhere]", !nameExpanded && "line-clamp-2")} data-testid={`text-name-${item.id}`}>{label}</span>
+      <span className={cn("block text-sm max-md:text-[13px] font-medium leading-snug [overflow-wrap:anywhere]", !nameExpanded && "line-clamp-2")} data-testid={`text-name-${item.id}`}>{label}</span>
       {item.groupName && item.variantLabel && <span className="block truncate text-xs text-muted-foreground">{item.name}</span>}
     </span>
   );
@@ -291,13 +295,13 @@ export const ItemRow = memo(function ItemRow({
       <div
         ref={rowRef}
         className={cn(
-          "flex items-center gap-2 px-3 py-1 min-h-[40px] rounded-lg transition-colors border border-transparent overflow-hidden",
+          "flex items-center gap-2 px-3 py-1 max-md:pl-2.5 max-md:pr-0 max-md:py-px min-h-[40px] rounded-lg transition-colors border border-transparent overflow-hidden",
           "hover:bg-muted/50",
           (item.isReserved || committed) && "flex-wrap gap-y-0",
           selectable && "cursor-pointer",
           selected && "bg-blue-500/10 border-blue-500/30",
           isDragTarget && "bg-primary/20 border-primary/50",
-          isHighlighted && "ring-2 ring-primary ring-offset-2 ring-offset-background bg-primary/10 animate-pulse"
+          isHighlighted && "ring-2 ring-primary ring-offset-2 ring-offset-background bg-primary/10"
         )}
         onClick={selectable ? handleRowClick : undefined}
         data-testid={`row-item-${item.id}`}
@@ -350,13 +354,13 @@ export const ItemRow = memo(function ItemRow({
               <Truck className="w-4 h-4 text-yellow-600 dark:text-yellow-400 flex-shrink-0" data-testid={`icon-ordered-${item.id}`} />
             )}
             {selectable ? (
-              <button type="button" aria-pressed={selected} className="min-h-10 min-w-0 flex-1 text-left">{name}</button>
+              <button type="button" aria-pressed={selected} className="min-h-10 max-md:min-h-10! min-w-0 flex-1 text-left">{name}</button>
             ) : canEdit ? (
               <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className="min-h-8 min-w-0 flex-1 rounded text-left hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary max-md:min-h-10"
+                    className="min-h-8 min-w-0 flex-1 rounded text-left hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary max-md:min-h-10!"
                     aria-label={`Actions for ${item.name}${item.variantLabel ? " · " + item.variantLabel : ""}`}
                     data-testid={`button-item-menu-${item.id}`}
                     // Radix opens on pointer-down by default. Wait for a click so a drag can scroll or select.
@@ -405,7 +409,7 @@ export const ItemRow = memo(function ItemRow({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              <button type="button" className="min-h-10 min-w-0 flex-1 text-left" aria-expanded={onLocate ? undefined : nameExpanded}
+              <button type="button" className="min-h-10 max-md:min-h-10! min-w-0 flex-1 text-left" aria-expanded={onLocate ? undefined : nameExpanded}
                 aria-label={onLocate ? 'Show ' + item.name + ' in folder' : undefined}
                 onClick={onLocate ?? (() => setNameExpanded(v => !v))}>{name}</button>
             )}
@@ -413,9 +417,9 @@ export const ItemRow = memo(function ItemRow({
         </div>
 
         {/* Trailing controls container - always flush right */}
-        <div className="ml-auto flex items-center gap-2 flex-shrink-0">
+        <div className="ml-auto flex items-center gap-2 flex-shrink-0 max-md:flex-col max-md:gap-0.5">
           {(item.category === "device" || item.category === "equipment" || (item.category === "consumable" && item.sundryTrackingMode === "quantity")) && (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 max-md:gap-0">
               {canEdit && <div className="w-7 max-md:w-10">
                 <Button
                   variant="ghost"
@@ -441,7 +445,7 @@ export const ItemRow = memo(function ItemRow({
                     if (e.key === "Enter") e.currentTarget.blur();
                   }}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-14 h-7 max-md:h-10 text-center text-sm font-semibold tabular-nums"
+                  className="w-14 h-7 max-md:h-10 max-md:px-1 text-center text-sm font-semibold tabular-nums"
                   autoFocus
                   data-testid={`input-qty-${item.id}`}
                 />
@@ -450,13 +454,12 @@ export const ItemRow = memo(function ItemRow({
                   onClick={(e) => { e.stopPropagation(); canEdit && setEditingQty(true); }}
                   disabled={!canEdit}
                   aria-label={`Quantity for ${item.name}: ${pendingQty ?? item.quantity}`}
-                  className={cn(
-                    "h-7 max-md:h-10 px-2 min-w-[2.25rem] text-center rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground transition-colors",
-                    canEdit && "hover:bg-muted cursor-pointer"
-                  )}
+                  className={valueButtonClass}
                   data-testid={`text-qty-${item.id}`}
                 >
-                  {pendingQty !== null ? pendingQty : item.quantity}
+                  <span className={cn(valueChipClass, "min-w-9 max-md:min-w-7")}>
+                    {pendingQty ?? item.quantity}
+                  </span>
                 </button>
               )}
 
@@ -504,13 +507,12 @@ export const ItemRow = memo(function ItemRow({
                   }
                 }}
                 disabled={!canEdit}
-                className={cn(
-                  "h-7 max-md:h-10 px-2 rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground transition-colors whitespace-nowrap",
-                  canEdit && "hover:bg-muted cursor-pointer"
-                )}
+                className={valueButtonClass}
                 data-testid={`text-length-${item.id}`}
               >
-                {isUpdating ? <Loader2 className="w-3 h-3 animate-spin" /> : `${Math.round(parseFloat(String(item.wireLengthFt)) || 0)} ft`}
+                <span className={valueChipClass}>
+                  {isUpdating ? <Loader2 className="w-3 h-3 animate-spin" /> : `${Math.round(parseFloat(String(item.wireLengthFt)) || 0)} ft`}
+                </span>
               </button>
             )
           )}

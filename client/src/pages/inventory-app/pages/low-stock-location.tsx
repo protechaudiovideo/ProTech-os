@@ -165,7 +165,9 @@ export default function LowStockLocationPage() {
             <Button
               variant="ghost"
               size="sm"
-              className="h-8 w-8 min-h-0 p-0"
+              className="h-8 w-8 max-md:size-11 min-h-0 p-0 touch-manipulation"
+              aria-label="Back to low stock"
+              data-no-edge-swipe=""
               onClick={() => navigate("/low-stock")}
               data-testid="button-back-low-stock"
             >

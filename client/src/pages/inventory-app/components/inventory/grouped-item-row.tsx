@@ -255,7 +255,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
     <div>
       <div
         className={cn(
-          "flex items-center gap-2 w-full px-3 min-h-[40px] rounded-lg transition-colors",
+          "flex items-center gap-2 w-full px-3 max-md:pl-1 max-md:pr-0 min-h-[40px] rounded-lg transition-colors",
           "hover:bg-muted/50",
           isDropTarget && "bg-primary/10 ring-1 ring-primary",
           isDragTarget && "bg-primary/20 border-primary/50"
@@ -308,7 +308,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
         <button
           aria-expanded={expanded}
           onClick={() => filterKey ? setCollapsedFilter(expanded ? filterKey : undefined) : setExpanded(!expanded)}
-          className="flex min-h-10 items-center gap-2 flex-1 text-left min-w-0"
+          className="flex min-h-10 items-center gap-2 max-md:gap-1 flex-1 text-left min-w-0"
           data-testid={`button-group-${groupName.replace(/\s+/g, '-').toLowerCase()}`}
         >
           {expanded ? (
@@ -365,7 +365,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
       </div>
 
       {expanded && (
-        <div className="ml-6 border-l border-border/60 pl-1">
+        <div className="ml-6 border-l border-border/60 pl-1 max-md:ml-3 max-md:pl-0">
           {safeItems.map((item) => (
             <div
               key={item.id}

@@ -1,4 +1,4 @@
-import { createContext, type CSSProperties, ReactNode, useState, useEffect, useRef } from "react";
+import { createContext, type CSSProperties, ReactNode, useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useSwipeBack } from "@/pages/inventory-app/hooks/use-swipe-back";
 import { Link, useLocation, useRoute } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -98,32 +98,35 @@ export function MainLayout({ children }: MainLayoutProps) {
     );
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
 
     const updateKeyboardInset = () => {
-      const inset = Math.max(
-        0,
-        window.innerHeight - viewport.height - viewport.offsetTop
+      // Safari can retain the last visual viewport gap after blur or navigation.
+      // Only lift the dock for an actual editing focus inside Inventory.
+      const typing = document.activeElement?.matches(
+        '.inventory-app :is(input:not([readonly]):not([type=checkbox]):not([type=radio]), textarea, [contenteditable=true])'
       );
-
-      // Small viewport differences come from browser chrome, not the keyboard.
-      setMobileKeyboardInset(inset > 120 ? inset : 0);
+      const inset = window.innerHeight - viewport.height - viewport.offsetTop;
+      setMobileKeyboardInset(typing && viewport.scale === 1 && inset > 120 ? inset : 0);
     };
 
     updateKeyboardInset();
+    document.addEventListener("focusin", updateKeyboardInset);
+    document.addEventListener("focusout", updateKeyboardInset);
     viewport.addEventListener("resize", updateKeyboardInset);
     viewport.addEventListener("scroll", updateKeyboardInset);
-    window.addEventListener("orientationchange", updateKeyboardInset);
-
+    window.addEventListener("resize", updateKeyboardInset);
     return () => {
+      document.removeEventListener("focusin", updateKeyboardInset);
+      document.removeEventListener("focusout", updateKeyboardInset);
       viewport.removeEventListener("resize", updateKeyboardInset);
       viewport.removeEventListener("scroll", updateKeyboardInset);
-      window.removeEventListener("orientationchange", updateKeyboardInset);
+      window.removeEventListener("resize", updateKeyboardInset);
     };
-  }, []);
-  
+  }, [location]);
+
   const handleOpenMoveModal = () => {
     const currentIds = selectedIdsRef.current;
     const idsToMove = Array.from(currentIds);
@@ -309,7 +312,6 @@ export function MainLayout({ children }: MainLayoutProps) {
             style={{
               // Follow the keyboard when open and the home indicator otherwise.
               bottom: 'var(--shell-accessory-bottom)',
-              transition: "bottom 160ms ease-out",
             }}
           >
             {/* Add button - left side */}

@@ -261,7 +261,7 @@ export default function SearchPage() {
         locationMap.set(item.locationId, {
           locationId: item.locationId,
           locationName: item.locationName,
-          locationSlug: item.locationSlug,
+          locationSlug: item.locationSlug || item.locationId,
           folders: [],
         });
       }
@@ -273,7 +273,7 @@ export default function SearchPage() {
         folder = {
           folderId: item.folderId,
           folderName: item.folderName,
-          folderSlug: item.folderSlug,
+          folderSlug: item.folderSlug || item.folderId,
           groupedItems: new Map(),
           ungroupedItems: [],
           availableQuantity: 0,

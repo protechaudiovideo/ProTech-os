@@ -139,11 +139,11 @@ export function ReservationsPage() {
   const held = active.filter(f => matches(f.name) || f.links.some(link => matches(link.projectName))).sort(byName);
   const waiting = jobs.filter(lines => matches(lines[0]!.projectName));
   const unused = empty.filter(f => matches(f.name)).sort(byName);
-  if (requested && !projectId) return <Link className="p-4 text-primary" href="/inventory">Back to Inventory</Link>;
+  if (requested && !projectId) return <Link data-no-edge-swipe="" className="p-4 text-primary" href="/inventory">Back to Inventory</Link>;
   return (
     <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-3 lg:px-6" data-testid="reservation-directory">
       <div>
-        <Link href={projectName ? jobPath(projectId!) : "/inventory"} className="-ml-1 inline-flex min-h-9 items-center text-sm text-primary">
+        <Link data-no-edge-swipe="" href={projectName ? jobPath(projectId!) : "/inventory"} className="-ml-1 inline-flex min-h-9 max-md:min-h-11 items-center text-sm text-primary">
           <ChevronLeft className="size-4" /> {projectName ? "Back to project" : "Inventory"}
         </Link>
         <h1 className="break-words font-heading text-xl font-semibold tracking-tight">{projectName || "Project reservations"}</h1>

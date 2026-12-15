@@ -38,7 +38,7 @@ test('a folder has one search and only shows matching groups while filtered', as
   await expect(cables).toBeVisible();
   await page.getByTestId('button-filter-tags').click();
   await page.getByTestId('badge-tag-Amp').click();
-  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await page.getByRole('button', { name: 'Done (1)', exact: true }).click();
   await expect(match).toBeVisible();
   await expect(cables).toHaveCount(0);
   await expect(page.getByText('1 of 2 items', { exact: true })).toBeVisible();

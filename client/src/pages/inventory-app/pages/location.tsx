@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom";
 import { FolderSearchSlot } from "../components/layout/main-layout";
 import { useContext, useState, useEffect, useRef, useCallback } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { useAddItem } from "@/pages/inventory-app/lib/add-item-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { ItemRow } from "@/pages/inventory-app/components/inventory/item-row";
@@ -130,55 +130,15 @@ export default function LocationPage() {
   const [deleteItemsDialogOpen, setDeleteItemsDialogOpen] = useState(false);
   const [moveItemsOpen, setMoveItemsOpen] = useState(false);
   
-  // Item highlight state from URL param
-  const [highlightItemId, setHighlightItemId] = useState<string | null>(null);
-  
-  // Function to check and process highlight param from URL
-  const processHighlightParam = () => {
-    const searchParams = new URLSearchParams(window.location.search);
-    const highlight = searchParams.get('highlight');
-    if (highlight) {
-      setHighlightItemId(highlight);
-      // Remove the param from URL after reading (keep URL clean)
-      window.history.replaceState({}, '', window.location.pathname);
-    }
-  };
-  
-  // Check on initial mount
+  // Read the destination from the route, including a same-folder jump. A page
+  // being replaced during navigation must not consume the next page's target.
+  const highlightItemId = new URLSearchParams(useSearch()).get("highlight");
   useEffect(() => {
-    processHighlightParam();
-  }, []);
-  
-  // Listen for navigation events (popstate for back/forward, custom event for wouter navigate)
-  useEffect(() => {
-    const handleNavigation = () => {
-      // Small delay to ensure URL is updated
-      setTimeout(processHighlightParam, 0);
-    };
-    
-    window.addEventListener('popstate', handleNavigation);
-    // Wouter uses pushState internally, listen for our custom trigger
-    window.addEventListener('highlightCheck', handleNavigation);
-    
-    return () => {
-      window.removeEventListener('popstate', handleNavigation);
-      window.removeEventListener('highlightCheck', handleNavigation);
-    };
-  }, []);
-  
-  // Also re-check when pathname changes (catches wouter navigation)
-  useEffect(() => {
-    processHighlightParam();
-  }, [pathname]);
-  
-  // Auto-clear highlight after showing
-  useEffect(() => {
-    if (highlightItemId) {
-      const timer = setTimeout(() => setHighlightItemId(null), 5000);
-      return () => clearTimeout(timer);
-    }
+    if (!highlightItemId) return;
+    setSelectedTags(new Set());
+    setFolderSearch("");
   }, [highlightItemId]);
-  
+
   const { registerAddAction, unregisterAddAction } = useAddAction();
   
   // Inline editing state
@@ -238,16 +198,6 @@ export default function LocationPage() {
     setEditFolderOpen(false);
     setEditingFolder(null);
   }, [folderId, locationId]);
-
-  useSwipeBack({
-    enabled: !!folderId,
-    onBack: () => {
-      const backPath = currentFolder?.parentFolderId 
-        ? `/location/${locationId}/${currentFolder.parentFolderId}` 
-        : `/location/${locationId}`;
-      navigate(backPath);
-    },
-  });
 
   const invalidatePageData = useCallback(() => {
     queryClient.invalidateQueries({
@@ -948,6 +898,27 @@ export default function LocationPage() {
   const Icon = getFolderIcon(location?.type);
   const isProjectsLocation = isReservedLocation(location?.name ?? "");
 
+  let backPath = "/inventory";
+  if (folderId) {
+    backPath = currentFolder?.parentFolderId
+      ? `/location/${locationId}/${currentFolder.parentFolderId}`
+      : isProjectsLocation ? "/reservations" : `/location/${locationId}`;
+  }
+  useSwipeBack({ enabled: !!folderId, onBack: () => navigate(backPath) });
+
+  // Start the five-second highlight only once the row can actually render.
+  const targetLoaded = !!highlightItemId && items?.some(item => item.id === highlightItemId);
+  useEffect(() => {
+    if (!targetLoaded) return;
+    const timer = window.setTimeout(() => {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("highlight") !== highlightItemId) return;
+      url.searchParams.delete("highlight");
+      window.history.replaceState(window.history.state, "", url);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [pathname, highlightItemId, targetLoaded]);
+
   useEffect(() => {
     registerAddAction({
       onAdd: () => openAddItem({
@@ -1077,24 +1048,12 @@ export default function LocationPage() {
           {/* Header */}
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-0.5 flex-1 min-w-0">
-              <Button 
-                variant="ghost" 
-                size="sm" 
-                className="-ml-3 min-h-10 max-w-full text-muted-foreground"
-                data-testid="button-back"
-                onClick={() => {
-                  if (folderId) {
-                    const backPath = currentFolder?.parentFolderId 
-                      ? `/location/${locationId}/${currentFolder.parentFolderId}` 
-                      : isProjectsLocation ? "/reservations" : `/location/${locationId}`;
-                    navigate(backPath);
-                  } else {
-                    navigate('/inventory');
-                  }
-                }}
-              >
-                <ArrowLeft className="w-4 h-4 mr-1" />
-                <span className="truncate">{showParentLink ? (isProjectsLocation ? "Reservations" : location.name) : "Back"}</span>
+              <Button asChild variant="ghost" size="sm"
+                className="-ml-3 min-h-10 max-md:h-11 max-w-full touch-manipulation text-muted-foreground">
+                <Link href={backPath} data-testid="button-back" data-no-edge-swipe="">
+                  <ArrowLeft className="w-4 h-4 mr-1" />
+                  <span className="truncate">{showParentLink ? (isProjectsLocation ? "Reservations" : location.name) : "Back"}</span>
+                </Link>
               </Button>
               <div className="flex items-center gap-2">
                 {/* Icon - clickable when unlocked */}

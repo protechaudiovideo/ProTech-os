@@ -1,6 +1,7 @@
 // Inventory module (the Replit "ProTech Inventory" app) inside ProTech OS: the app's own App.tsx, with its
 // providers and animated pages, under the /inventory base path and inside the ProTech OS shell. ProTech OS
 // sign-in and theme replace the app's login pages and theme switch (D-07).
+import { useIsPhone } from "@/components/ds/use-phone";
 import { LoadError } from '@/components/load-error';
 import { Switch, Route, Redirect, Router as WouterRouter, useLocation } from "wouter";
 import { queryClient } from "@/pages/inventory-app/lib/queryClient";
@@ -15,11 +16,11 @@ import { AddItemProvider } from "@/pages/inventory-app/lib/add-item-context";
 import { NavigationDirectionProvider, useNavigationDirection } from "@/pages/inventory-app/lib/navigation-direction";
 import { ReservationsPage } from "./components/reservations";
 import { MainLayout } from "@/pages/inventory-app/components/layout/main-layout";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import NotFound from "@/pages/inventory-app/pages/not-found";
 import "./inventory-app.css";
 import { Loader2 } from "lucide-react";
-import React, { lazy, Suspense, useMemo } from "react";
+import React, { Suspense } from "react";
 import { lazySection, usePreloadSections } from "@/lib/lazy-section";
 
 const HomePage = lazySection(() => import("@/pages/inventory-app/pages/home"));
@@ -40,33 +41,16 @@ function LoadingScreen() {
   );
 }
 
-function AnimatedPageWrapper({ children, pageKey }: { children: React.ReactNode; pageKey: string }) {
+function AnimatedPageWrapper({ children }: { children: React.ReactNode }) {
   const { direction } = useNavigationDirection();
-  const slideDistance = 80;
-  
-  const variants = useMemo(() => ({
-    initial: {
-      x: direction === "back" ? -slideDistance : slideDistance,
-      opacity: 0,
-    },
-    animate: {
-      x: 0,
-      opacity: 1,
-    },
-    exit: {
-      x: direction === "back" ? slideDistance : -slideDistance,
-      opacity: 0,
-    },
-  }), [direction]);
-
+  const phone = useIsPhone();
+  const reducedMotion = useReducedMotion();
+  // A sliding Back target can move out from under a finger mid-tap.
   return (
     <motion.div
-      key={pageKey}
-      variants={variants}
-      initial="initial"
-      animate="animate"
-      exit="exit"
-      transition={{ duration: 0.2, ease: [0.25, 0.1, 0.25, 1] }}
+      initial={reducedMotion || direction === "none" ? false : { x: phone ? 0 : direction === "back" ? -80 : 80, opacity: 0 }}
+      animate={{ x: 0, opacity: 1 }}
+      transition={{ duration: phone ? 0.12 : 0.2, ease: [0.25, 0.1, 0.25, 1] }}
       className="flex-1 flex flex-col"
     >
       {children}
@@ -105,45 +89,44 @@ function ProtectedRoutes() {
 
   return (
     <MainLayout>
-      <AnimatePresence mode="wait" initial={false}>
-        <AnimatedPageWrapper pageKey={pageKey} key={pageKey}>
-          <Suspense fallback={<LazyFallback />}>
-            <Switch>
-              <Route path="/">
-                <SearchPage />
-              </Route>
-              <Route path="/reservations" component={ReservationsPage} />
-              <Route path="/inventory">
-                <HomePage />
-              </Route>
-              <Route path="/location/:locationId/:folderId">
-                <LocationPage />
-              </Route>
-              <Route path="/location/:locationId">
-                <LocationPage />
-              </Route>
-              <Route path="/search">
-                <Redirect to="/" />
-              </Route>
-              <Route path="/logs">
-                <LogsPage />
-              </Route>
-              <Route path="/low-stock">
-                <LowStockPage />
-              </Route>
-              <Route path="/low-stock/:locationSlug">
-                <LowStockLocationPage />
-              </Route>
-              <Route path="/settings">
-                <SettingsPage />
-              </Route>
-              <Route>
-                <NotFound />
-              </Route>
-            </Switch>
-          </Suspense>
-        </AnimatedPageWrapper>
-      </AnimatePresence>
+      {/* A retained exit would render the live Switch at the new URL twice. */}
+      <AnimatedPageWrapper key={pageKey}>
+        <Suspense fallback={<LazyFallback />}>
+          <Switch>
+            <Route path="/">
+              <SearchPage />
+            </Route>
+            <Route path="/reservations" component={ReservationsPage} />
+            <Route path="/inventory">
+              <HomePage />
+            </Route>
+            <Route path="/location/:locationId/:folderId">
+              <LocationPage />
+            </Route>
+            <Route path="/location/:locationId">
+              <LocationPage />
+            </Route>
+            <Route path="/search">
+              <Redirect to="/" />
+            </Route>
+            <Route path="/logs">
+              <LogsPage />
+            </Route>
+            <Route path="/low-stock">
+              <LowStockPage />
+            </Route>
+            <Route path="/low-stock/:locationSlug">
+              <LowStockLocationPage />
+            </Route>
+            <Route path="/settings">
+              <SettingsPage />
+            </Route>
+            <Route>
+              <NotFound />
+            </Route>
+          </Switch>
+        </Suspense>
+      </AnimatedPageWrapper>
     </MainLayout>
   );
 }
