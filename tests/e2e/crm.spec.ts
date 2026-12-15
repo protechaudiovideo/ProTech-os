@@ -1,3 +1,4 @@
+import { revealCrmControl } from './crm-sections';
 // Phase 2 workflows in the browser: customers, timeline, pipeline, follow-ups, customer link, review list.
 import { expect, test, type Page } from '@playwright/test';
 import { PASSWORD } from './users';
@@ -46,12 +47,15 @@ test('a new customer gets an address and a timeline note', async ({ page }, info
   await page.getByTestId('button-new-customer').click();
   await page.getByTestId('input-customer-name').fill(name);
   await page.getByTestId('input-customer-email').fill(`lee-${info.project.name}@example.com`);
+  await revealCrmControl(page, 'input-customer-address');
   await page.getByTestId('input-customer-address').fill('9 Elm Rd');
   await page.getByTestId('button-save-customer').click();
   await expect(page.getByTestId('text-page-title')).toHaveText(name);
   await expect(page.getByText('9 Elm Rd')).toBeVisible();
+  await revealCrmControl(page, 'tab-timeline');
   await page.getByTestId('tab-timeline').click();
   await expect(page.getByText('Customer added by Val Assistant')).toBeVisible();
+  await page.getByTestId('button-compose-note').click();
   await page.getByTestId('input-note-title').fill('Asked about outdoor speakers');
   await page.getByTestId('button-add-note').click();
   await expect(page.getByTestId('list-timeline').getByText('Asked about outdoor speakers')).toBeVisible();
@@ -150,6 +154,7 @@ test('a duplicate record is folded into the kept customer from the review list',
   await page.getByTestId('input-customer-search').fill('John Day');
   await expect(page.locator('[data-testid^="row-customer-"]')).toHaveCount(1);
   await page.getByRole('link', { name: 'John Day' }).click();
+  await revealCrmControl(page, 'tab-timeline');
   await page.getByTestId('tab-timeline').click();
   await expect(page.getByText('Duplicate record C-185 folded into this customer (same person)')).toBeVisible();
 });

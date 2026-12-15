@@ -675,7 +675,9 @@ export default function Manuals() {
                     sizeLabel={formatFileSize(manual.fileSize)}
                     canChangeCategory={canChangeCategory}
                     onChangeCategory={(category) => categoryMutation.mutate({ id: manual.id, category })}
-                    onDelete={() => deleteMutation.mutate(manual.id)}
+                    onDelete={() => {
+                      if (window.confirm('Delete “' + manual.name + '” from the library and all linked items?')) deleteMutation.mutate(manual.id);
+                    }}
                     deletePending={deleteMutation.isPending}
                     onNotMoved={() => toast({ title: "File not moved yet", description: NOT_MOVED_NOTE })}
                   />
@@ -716,7 +718,11 @@ export default function Manuals() {
                     variant="ghost"
                     size="sm"
                     className={cn(editAction, "text-destructive hover:text-destructive")}
-                    onClick={() => bulkDeleteMutation.mutate(Array.from(selectedManualIds))}
+                    onClick={() => {
+                      if (window.confirm('Delete ' + selectedManualIds.size + ' selected manual(s) from the library and all linked items?')) {
+                        bulkDeleteMutation.mutate(Array.from(selectedManualIds));
+                      }
+                    }}
                     disabled={bulkDeleteMutation.isPending}
                     aria-label={`Delete (${selectedManualIds.size})`}
                     data-testid="button-bulk-delete"

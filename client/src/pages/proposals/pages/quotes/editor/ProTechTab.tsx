@@ -23,7 +23,7 @@ import '../../../components/protech/protech-os.css';
 type Crew = 'standard' | 'with_alman';
 type Terms = 'standard' | 'wholeHome';
 
-export function ProTechTab({ quote, draft, dirty, ws, opportunity, project }: { quote: Quote; draft: Draft; dirty: boolean; ws: Workspace; opportunity: Opportunity | null; project: Project | null }) {
+export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, project }: { onFix: (key: string) => void; quote: Quote; draft: Draft; dirty: boolean; ws: Workspace; opportunity: Opportunity | null; project: Project | null }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [, navigate] = useLocation();
@@ -43,6 +43,7 @@ export function ProTechTab({ quote, draft, dirty, ws, opportunity, project }: { 
     ? checkPricingRules(contentOfDraft(draft), rules.data.rules, { today: ws.today, expiresOn: draft.expiresOn })
     : rules.data?.issues ?? [];
   const blocking = issues.filter((i) => i.blocking);
+  const unapplied = draft.crew !== crew || draft.paymentTermsKey !== terms;
 
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: WORKSPACE_KEY });
@@ -107,6 +108,18 @@ export function ProTechTab({ quote, draft, dirty, ws, opportunity, project }: { 
         </div>
         {open ? (
           <>
+            {issues.length > 0 ? (
+              <ul className="os-issues" data-testid="list-rule-issues">
+                {[...blocking, ...issues.filter(i => !i.blocking)].map((i) => (
+                  <li key={i.key} className={i.blocking ? 'is-blocking' : 'is-warning'}>{i.blocking ? <AlertCircle aria-hidden /> : <AlertTriangle aria-hidden />} <span>{i.message}
+                    {i.blocking && <button type="button" className="ml-2 min-h-9 font-medium underline" onClick={() => onFix(i.key)}>
+                      {i.key === 'validity' ? 'Edit validity' : i.key === 'discount' ? 'Edit discount' : i.key === 'service_plan' ? 'Review plans' : 'Review lines'}
+                    </button>}
+                  </span></li>
+                ))}
+              </ul>
+            ) : rules.data ? <p className="small" data-testid="text-rules-ok"><CheckCircle2 size={14} aria-hidden /> This proposal follows the pricing rules.</p> : null}
+            {rules.isError && <Banner kind="warn" action={<Button onClick={() => void rules.refetch()}>Try again</Button>}>Couldn’t check the pricing rules.</Banner>}
             <div className="os-two">
               <Field label="Crew" hint={rules.data ? `Labor $${((rules.data.crews.find((c) => c.key === crew)?.rateCents ?? 0) / 100).toFixed(0)}/hr` : undefined}>
                 {(p) => (
@@ -123,9 +136,10 @@ export function ProTechTab({ quote, draft, dirty, ws, opportunity, project }: { 
                 )}
               </Field>
             </div>
+            {unapplied && <p role="status" className="small muted">These selections are not applied yet. Sharing uses saved pricing.</p>}
             {dirty && <Banner kind="warn">Save your changes first; the rules work on the saved proposal.</Banner>}
             <div className="row">
-              <Button variant="primary" icon={<Sparkles aria-hidden />} pending={busy === 'rules'} disabled={dirty} onClick={() => void applyRules()} data-testid="button-apply-rules">
+              <Button variant="primary" icon={<Sparkles aria-hidden />} pending={busy === 'rules'} disabled={dirty || !rules.data} onClick={() => void applyRules()} data-testid="button-apply-rules">
                 Apply pricing rules
               </Button>
             </div>
@@ -139,13 +153,7 @@ export function ProTechTab({ quote, draft, dirty, ws, opportunity, project }: { 
                 {changes.map((c, i) => <li key={i} className="is-ok"><CheckCircle2 aria-hidden /> {c}</li>)}
               </ul>
             )}
-            {issues.length > 0 ? (
-              <ul className="os-issues" data-testid="list-rule-issues">
-                {issues.map((i) => (
-                  <li key={i.key} className={i.blocking ? 'is-blocking' : 'is-warning'}>{i.blocking ? <AlertCircle aria-hidden /> : <AlertTriangle aria-hidden />} {i.message}</li>
-                ))}
-              </ul>
-            ) : rules.data ? <p className="small" data-testid="text-rules-ok"><CheckCircle2 size={14} aria-hidden /> This proposal follows the pricing rules.</p> : null}
+
           </>
         ) : (
           <p className="small muted">The rules apply while a proposal is Open. {quote.status === 'presented' ? 'Reopen it to change prices.' : ''}</p>
@@ -170,7 +178,8 @@ export function ProTechTab({ quote, draft, dirty, ws, opportunity, project }: { 
         ) : (
           <>
             <p className="small muted">Sharing marks the proposal Presented and shows this exact copy on the customer’s private page, where they can accept and sign. ProTech OS sends nothing: copy the link and send it yourself.</p>
-            {blocking.length > 0 && <Banner kind="warn">Fix the pricing rules marked in red before sharing.</Banner>}
+            {dirty && <Banner kind="warn">Save your changes before sharing.</Banner>}
+            {blocking.length > 0 && <Banner kind="warn">Resolve {blocking.length} pricing {blocking.length === 1 ? 'issue' : 'issues'} before sharing. <button type="button" className="underline" onClick={() => document.getElementById('os-rules-h')?.scrollIntoView({ block: 'center' })}>Review issues</button></Banner>}
             <div className="row">
               <Button variant="primary" icon={<Share2 aria-hidden />} pending={busy === 'share'} disabled={dirty || blocking.length > 0 || (quote.status !== 'open' && quote.status !== 'presented')} onClick={() => void share(false)} data-testid="button-share-client">
                 {latest ? 'Share the current version' : 'Share with the client'}

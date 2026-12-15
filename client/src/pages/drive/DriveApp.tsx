@@ -31,28 +31,38 @@ export default function DriveApp() {
   const [q, setQ] = useState('');
   const trash = location === '/files/trash';
   const at = atFromPath(location);
-  useEffect(() => { setQ(''); }, [location]);
+  const [scope, setScope] = useState<'list' | 'all'>(at === 'customers' ? 'list' : 'all');
+  const local = at === 'customers' && scope === 'list';
+  useEffect(() => {
+    setQ('');
+    setScope(at === 'customers' ? 'list' : 'all');
+  }, [at, location]);
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Files"
-        description="Company folders, and a folder for every customer and job."
         actions={
           <>
-            <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
+            {at === 'customers' && (
+              <select aria-label="Search scope" className="h-10 rounded-xl border bg-background px-2 text-sm"
+                value={scope} onChange={e => setScope(e.target.value === 'list' ? 'list' : 'all')}>
+                <option value="list">Clients</option><option value="all">All files</option>
+              </select>
+            )}
+            <div className="relative min-w-0 flex-1 sm:w-60 sm:flex-none">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files and folders" className="h-9 pl-8 text-base md:text-sm" aria-label="Search files and folders" data-testid="input-drive-search" />
+              <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={local ? "Find a client" : "Search files and folders"} className="h-9 pl-8 text-base md:text-sm" aria-label={local ? "Find a client" : "Search files and folders"} data-testid={local ? 'input-drive-filter' : 'input-drive-search'} />
             </div>
-            {!trash && <Button variant="outline" size="sm" asChild><Link href="/files/trash" data-testid="link-drive-trash"><Trash2 /> Trash</Link></Button>}
+            {!trash && <Button variant="outline" size="sm" asChild><Link href="/files/trash" data-testid="link-drive-trash"><Trash2 /> <span className="max-[380px]:sr-only">Trash</span></Link></Button>}
           </>
         }
       />
-      {q.trim().length >= 2 ? (
+      {!local && q.trim().length >= 2 ? (
         <SearchResults q={q.trim()} onNavigate={(a) => navigate(pathFor(a))} />
       ) : trash ? (
         <TrashView />
       ) : at ? (
-        <DriveBrowser at={at} onNavigate={(a) => navigate(pathFor(a))} />
+        <DriveBrowser at={at} clientFilter={local ? q : ''} onNavigate={(a) => navigate(pathFor(a))} />
       ) : (
         <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">That folder does not exist. <Link href="/files" className="text-primary hover:underline">Back to Files</Link></CardContent></Card>
       )}
@@ -82,8 +92,8 @@ function SearchResults({ q, onNavigate }: { q: string; onNavigate: (at: string) 
               <button type="button" onClick={() => open(h)} className="flex min-h-10 min-w-0 flex-1 items-center gap-2.5 text-left">
                 {h.type === 'folder' ? <Folder className="size-[18px] shrink-0 text-primary" /> : <FileIcon type={h.contentType ?? ''} className="size-[18px]" />}
                 <span className="min-w-0">
-                  <span className="block break-words text-[14px] font-medium leading-[19px] [overflow-wrap:anywhere]">{h.name}</span>
-                  <span className="block truncate text-xs text-ink-muted">{[h.where, formatSize(h.size)].filter(Boolean).join(' · ')}</span>
+                  <span title={h.name} className="line-clamp-2 text-[14px] font-medium leading-[19px] [overflow-wrap:anywhere]">{h.name}</span>
+                  <span className="block truncate text-xs text-ink-muted">{[h.where?.replace(/^Customers(?= › )/, 'Clients'), formatSize(h.size)].filter(Boolean).join(' · ')}</span>
                 </span>
               </button>
               {h.type === 'file' && <Button variant="ghost" size="sm" className="shrink-0 px-2 text-brand" onClick={() => onNavigate(h.at)} data-testid="button-hit-folder">Show folder</Button>}
@@ -121,17 +131,17 @@ function TrashView() {
         <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
           {entries.map((e) => (
             <div key={`${e.type}:${e.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2" data-testid="drive-trash-row" data-name={e.name}>
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <div className="flex min-w-0 flex-1 items-start gap-2.5 max-sm:basis-full">
                 {e.type === 'folder' ? <Folder className="size-[18px] shrink-0 text-primary" /> : <FileIcon type={e.contentType ?? ''} className="size-[18px]" />}
                 <span className="min-w-0">
                   <span className="block break-words text-[14px] font-medium leading-[19px] [overflow-wrap:anywhere]">{e.name}</span>
-                  <span className="block text-xs text-ink-muted">
-                    {[e.where, formatSize(e.size), `Trashed ${formatDate(e.deletedAt)}${e.deletedByName ? ` by ${e.deletedByName}` : ''}`, `gone after ${formatDate(e.purgeOn)}`].filter(Boolean).join(' · ')}
+                  <span className="block text-xs text-ink-muted [overflow-wrap:anywhere]">
+                    {[e.where?.replace(/^Customers(?= › )/, 'Clients'), formatSize(e.size), `Trashed ${formatDate(e.deletedAt)}${e.deletedByName ? ` by ${e.deletedByName}` : ''}`, `gone after ${formatDate(e.purgeOn)}`].filter(Boolean).join(' · ')}
                   </span>
                 </span>
               </div>
-              <div className="ml-auto flex gap-1">
-                <Button variant="outline" size="sm" onClick={() => act(() => post(`/api/drive/${e.type === 'file' ? 'files' : 'folders'}/${e.id}/restore`), `${e.name} restored`)} data-testid="button-restore"><RotateCcw /> Restore</Button>
+              <div className="ml-auto flex items-center gap-4 max-sm:mt-1 max-sm:w-full max-sm:justify-between">
+                <Button size="sm" onClick={() => act(() => post(`/api/drive/${e.type === 'file' ? 'files' : 'folders'}/${e.id}/restore`), `${e.name} restored`)} data-testid="button-restore"><RotateCcw /> Restore</Button>
                 {manage && (
                   <Button variant="ghost" size="sm" className="text-destructive" onClick={() => { if (window.confirm(`Delete ${e.name} for good?`)) void act(() => del(`/api/drive/${e.type === 'file' ? 'files' : 'folders'}/${e.id}`), `${e.name} deleted`); }} data-testid="button-delete-forever">Delete</Button>
                 )}

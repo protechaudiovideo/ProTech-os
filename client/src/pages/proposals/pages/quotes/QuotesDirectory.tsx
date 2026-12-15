@@ -163,7 +163,10 @@ function NewProposalDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const { run, pending } = useCommand();
   const open = ws.opportunities.filter((o) => o.stage !== 'won' && o.stage !== 'lost');
-  const [opportunityId, setOpportunityId] = useState(open[0]?.id ?? '');
+  const [search, setSearch] = useState('');
+  const [opportunityId, setOpportunityId] = useState(open.length === 1 ? open[0].id : '');
+  const choices = open.filter(o => [o.name, idx.clients.get(o.clientId)?.name].some(v => v?.toLowerCase().includes(search.trim().toLowerCase())));
+  const selected = choices.find(o => o.id === opportunityId);
   const [templateId, setTemplateId] = useState('');
   const [error, setError] = useState<unknown>(null);
   const create = async () => {
@@ -181,11 +184,13 @@ function NewProposalDialog({ onClose }: { onClose: () => void }) {
       open
       onOpenChange={(o) => !o && onClose()}
       title="New proposal"
+      pinnedHeader
+      focusTitle
       description="Creates a Draft. Opportunities in New lead or Discovery move to Quoting."
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" pending={pending} disabled={!opportunityId} onClick={create}>
+          <Button variant="primary" pending={pending} disabled={!selected} onClick={create}>
             Create draft
           </Button>
         </>
@@ -203,10 +208,15 @@ function NewProposalDialog({ onClose }: { onClose: () => void }) {
             Proposals belong to an open opportunity. Won and Lost opportunities cannot get new proposals.
           </Banner>
         ) : (
+          <>
+          <Field label="Search by job or client">
+            {p => <Input {...p} type="search" value={search} onChange={e => { setSearch(e.target.value); setOpportunityId(''); }} />}
+          </Field>
           <Field label="Opportunity">
             {(p) => (
               <Select {...p} value={opportunityId} onChange={(e) => setOpportunityId(e.target.value)}>
-                {open.map((o) => (
+                <option value="">{choices.length ? 'Choose an opportunity…' : 'No matches'}</option>
+                {choices.map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.name} — {idx.clients.get(o.clientId)?.name}
                   </option>
@@ -214,6 +224,7 @@ function NewProposalDialog({ onClose }: { onClose: () => void }) {
               </Select>
             )}
           </Field>
+          </>
         )}
         <Field label="Start from" hint={ws.templates.length ? undefined : 'Save a template from any proposal’s menu to reuse it here.'}>
           {(p) => (
@@ -227,6 +238,10 @@ function NewProposalDialog({ onClose }: { onClose: () => void }) {
             </Select>
           )}
         </Field>
+        <div role="status" className="[overflow-wrap:anywhere]">
+          {selected ? <><strong>{idx.clients.get(selected.clientId)?.name ?? 'Unknown client'}</strong><div>{selected.name}</div></>
+            : open.length > 0 && `${choices.length} matching opportunities`}
+        </div>
         {templateId && (
           <Banner kind="warn" title="Review copied prices">
             Template lines keep the prices saved in the template; they are not repriced from today’s catalog. Check every price before presenting.

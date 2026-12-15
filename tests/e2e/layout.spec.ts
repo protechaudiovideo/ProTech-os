@@ -1,3 +1,4 @@
+import { revealCrmControl } from './crm-sections';
 // Layout in the browser (D-49; docs/features/layout.md), desktop and phone: a project manager starts a plan for a
 // job, uploads a plan PDF (every page becomes a floor), places devices, draws a room and a cable run, sets the scale,
 // and exports the PDF; everything is still there after a reload. Technicians open plans read-only; a save that
@@ -97,6 +98,7 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
   await login(page, 'pm@e2e.test');
   // The module is in the navigation (Design tools) and on the job.
   await page.goto(`/projects/${j.id}`);
+  await revealCrmControl(page, 'link-design-layout');
   await page.getByTestId('link-design-layout').click();
   await expect(page).toHaveURL(new RegExp(`/layout/jobs/${j.id}$`));
   const planId = await newPlanFor(page, j);

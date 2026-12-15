@@ -263,7 +263,7 @@ export default function Home() {
     <>
       <RefreshProgressBar isActive={refreshing} />
       <div className="flex flex-col items-center">
-        <div className="flex w-full max-w-7xl flex-col gap-4">
+        <div className="flex w-full max-w-7xl flex-col gap-4 max-md:px-4">
           <div>
             <PageHeader
               className="mb-0"
@@ -278,7 +278,7 @@ export default function Home() {
             />
             {view && !view.sessionsSaved && (
               <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-300" data-testid="text-sessions-off">
-                Saved logins are off (DATA_ENCRYPTION_KEY is not set): every run logs in again, at most 8 times a day per site.
+                Logins are not saved. Each refresh signs in again, up to eight times per site daily.
               </p>
             )}
           </div>

@@ -1,3 +1,4 @@
+import { revealCrmControl } from './crm-sections';
 // Files (docs/features/files.md): the Files module and the Files tab on a customer's and a job's page, on desktop
 // and phone: folders, uploads with progress, list and grid, preview, rename, move into a job's folder, trash and
 // restore, search, drag and drop (desktop), and what a technician may do.
@@ -44,7 +45,7 @@ test('an admin makes a folder, uploads, previews, renames, moves a file into a j
   const { customerId, jobId } = await ids(page);
   await page.goto('/files');
   await expect(page.getByTestId('text-page-title')).toHaveText('Files');
-  await expect(row(page, 'Customers')).toBeVisible();
+  await expect(row(page, 'Clients')).toBeVisible();
 
   // New company folder.
   const folder = `Manuals ${tag}`;
@@ -77,7 +78,7 @@ test('an admin makes a folder, uploads, previews, renames, moves a file into a j
   await page.keyboard.press('Escape');
   await page.getByTestId('button-drive-list-view').click();
 
-  // Rename, then move into the Theater job's folder (Customers › Smith Residence › Theater).
+  // Rename, then move into the Theater job's folder (Clients › Smith Residence › Theater).
   await menu(page, `Sonos Arc ${tag}.pdf`, 'menu-rename');
   await page.getByTestId('input-drive-name').fill(`Arc guide ${tag}.pdf`);
   await page.getByTestId('button-drive-name-save').click();
@@ -85,7 +86,7 @@ test('an admin makes a folder, uploads, previews, renames, moves a file into a j
   await menu(page, `Arc guide ${tag}.pdf`, 'menu-move');
   const dialog = page.getByTestId('dialog-move');
   await dialog.getByRole('button', { name: 'Files' }).click();
-  await dialog.locator('[data-testid="move-folder"][data-name="Customers"]').click();
+  await dialog.locator('[data-testid="move-folder"][data-name="Clients"]').click();
   await dialog.getByTestId('input-move-filter').fill('Smith');
   await dialog.locator('[data-testid="move-folder"][data-name="Smith Residence"]').click();
   await dialog.locator('[data-testid="move-folder"][data-name="Theater"]').click();
@@ -94,6 +95,7 @@ test('an admin makes a folder, uploads, previews, renames, moves a file into a j
 
   // The job's page has a Files tab showing that folder.
   await page.goto(`/projects/${jobId}`);
+  await revealCrmControl(page, 'tab-job-files');
   await page.getByTestId('tab-job-files').click();
   await expect(page.getByTestId('drive-browser')).toHaveAttribute('data-at', `job:${jobId}`);
   await expect(row(page, `Arc guide ${tag}.pdf`)).toBeVisible();
@@ -103,7 +105,7 @@ test('an admin makes a folder, uploads, previews, renames, moves a file into a j
   await expect(row(page, `Arc guide ${tag}.pdf`)).toHaveCount(0);
   await page.goto('/files/trash');
   const trashed = page.locator(`[data-testid="drive-trash-row"][data-name="Arc guide ${tag}.pdf"]`);
-  await expect(trashed).toContainText('Customers › Smith Residence › Theater');
+  await expect(trashed).toContainText('Clients › Smith Residence › Theater');
   await trashed.getByTestId('button-restore').click();
   await expect(trashed).toHaveCount(0);
 
@@ -118,7 +120,7 @@ test('an admin makes a folder, uploads, previews, renames, moves a file into a j
   await page.goto('/files');
   await page.getByTestId('input-drive-search').fill(`arc guide ${tag}`);
   const hit = page.locator(`[data-testid="drive-search-hit"][data-name="Arc guide ${tag}.pdf"]`);
-  await expect(hit).toContainText('Customers › Smith Residence › Theater');
+  await expect(hit).toContainText('Clients › Smith Residence › Theater');
   await hit.getByTestId('button-hit-folder').click();
   await expect(page).toHaveURL(new RegExp(`/files/job/${jobId}$`));
 });
@@ -147,7 +149,7 @@ test('a technician adds files to a job from the job page but cannot change compa
   await login(page, 'tech@e2e.test');
   const { jobId } = await ids(page);
   await page.goto('/files');
-  await expect(row(page, 'Customers')).toBeVisible();
+  await expect(row(page, 'Clients')).toBeVisible();
   await expect(page.getByTestId('button-drive-upload')).toHaveCount(0);
   await expect(page.getByTestId('button-drive-new-folder')).toHaveCount(0);
 

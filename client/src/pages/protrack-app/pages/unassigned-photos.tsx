@@ -23,6 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useUpload } from "@/pages/protrack-app/hooks/use-upload";
 import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
 import { 
+  CheckSquare,
   Camera, 
   ArrowLeft, 
   Trash2,
@@ -472,8 +473,8 @@ export default function UnassignedPhotos() {
               onClick={() => setSelectionMode(true)}
               data-testid="button-start-photo-delete"
             >
-              <Trash2 className="h-4 w-4 mr-1.5" />
-              Delete
+              <CheckSquare className="h-4 w-4 mr-1.5" />
+              Select
             </Button>
           )}
         </div>
@@ -531,25 +532,23 @@ export default function UnassignedPhotos() {
         <Button
           onClick={handleGalleryClick}
           disabled={isUploading}
-          size="icon"
-          variant="ghost"
-          className="h-14 w-14 rounded-full bg-blue-400 hover:bg-blue-500 shadow-lg border-0"
+          variant="outline"
+          className="h-11 gap-2 rounded-full bg-surface px-4 shadow-lg"
           data-testid="button-gallery-upload"
         >
-          <ImagePlus className="h-6 w-6 text-white" />
+          <ImagePlus className="size-4" /> Library
         </Button>
         {/* Camera button */}
         <Button
           onClick={handleCaptureClick}
           disabled={isUploading}
-          size="icon"
-          className="h-14 w-14 rounded-full bg-primary hover:bg-primary/90 shadow-lg"
-          data-testid="button-capture-photo"
+          className="h-11 gap-2 rounded-full px-4 shadow-lg"
+          aria-label="Camera" data-testid="button-capture-photo"
         >
           {isUploading ? (
             <Loader2 className="h-6 w-6 animate-spin text-primary-foreground" />
           ) : (
-            <Camera className="h-6 w-6 text-primary-foreground" />
+            <><Camera className="size-4" /> Camera</>
           )}
         </Button>
       </div>}

@@ -14,7 +14,7 @@ function ClientQuestionnaire({ token }: { token: string }) {
   const [data, setData] = useState<ClientIntake | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Answers>({});
-  const { sectionIndex, sidebarOpen, setSidebarOpen, goto } = useSection();
+  const { sectionIndex, sidebarOpen, setSidebarOpen, goto, sectionsButton, compact, closeSections } = useSection();
   const url = `/api/public/intake/${token}`;
   const save = useCallback(async (p: Record<string, Answer | null>, opts?: { keepalive?: boolean }) => {
     await sendJson('PATCH', url, { answers: p }, opts?.keepalive);
@@ -32,19 +32,22 @@ function ClientQuestionnaire({ token }: { token: string }) {
       </div>
     );
   }
-  if (!data) return null;
+  if (!data) return <div className="p-6" role="status">Opening questionnaire…</div>;
   const sections = SECTIONS.filter((s) => data.sections.includes(s.id));
   return (
     <div className="intake intake-client" style={{ minHeight: '100svh', margin: 0 }} data-testid="page-intake-client">
-      <button className="menu-toggle" onClick={() => setSidebarOpen((v) => !v)}>Sections</button>
       <div className="app">
         <Sidebar
-          open={sidebarOpen} sections={sections} answers={answers} sectionIndex={sectionIndex} onSection={goto}
+          open={sidebarOpen} sections={sections} answers={answers} sectionIndex={sectionIndex}
+          onClose={compact ? closeSections : undefined}
+          onSection={(i) => { goto(i); if (sidebarOpen) closeSections(); }}
           footer={<button className="btn-action" onClick={() => window.print()}>Print or save as PDF</button>}
         >
           <div className="project-switcher"><label>Your project</label><div className="customer-link">{data.name}</div></div>
         </Sidebar>
-        <main className="main">
+        <main className="main" inert={sidebarOpen}>
+          <button type="button" ref={sectionsButton} className={sidebarOpen ? 'sections-trigger' : 'menu-toggle sections-trigger'}
+            aria-controls="intake-sections" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>Sections</button>
           <Header name={data.name} />
           <SectionsView
             sections={sections} sectionIndex={sectionIndex} answers={answers} onSection={goto} notesField="clientNotes" secretsDisabled={!data.secretsEnabled}

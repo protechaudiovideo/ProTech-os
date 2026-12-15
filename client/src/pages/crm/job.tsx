@@ -21,7 +21,8 @@ import { NotFoundPage, PageHeader } from '../main';
 import { TabStripNav } from '@/components/page-chrome';
 import { StatusBadge } from '@/components/ds';
 import { actionRow, FactRow, Group } from '../grouped';
-import { CrmNav, day, money, type Project } from './common';
+import { useIsPhone } from '@/components/ds/use-phone';
+import { ExtraActions, PhoneSections, canManage, useCrmLevel, CrmNav, day, money, type Project } from './common';
 import { ProjectStatus } from './customers';
 import { CloseoutTab, InvoicesTab, LaborTab } from './job-money';
 import { JobPhotosTab } from '../photos/tabs';
@@ -74,6 +75,7 @@ export function JobHubPage({ id }: { id: string }) {
   const { data: s } = useQuery<Summary>({ queryKey: [`/api/jobs/${id}/summary`] });
   const { data: life } = useLifecycle(id);
   // Photos (docs/features/photos.md): a Photos tab and a camera button in the header.
+  const phone = useIsPhone();
   const photoAccess = usePhotoAccess();
   const { data: photoCount } = useQuery<{ count: number }>({ queryKey: [`/api/photos/count?jobId=${id}`], enabled: photoAccess.see });
   // ?tab=change-orders etc. (notifications link straight to a tab).
@@ -124,6 +126,8 @@ export function JobHubPage({ id }: { id: string }) {
         {s?.source === 'protech_os' && (
           <StatusBadge tone="info" dot={false} testId="badge-job-source">Created in ProTech OS</StatusBadge>
         )}
+        {photoAccess.take && <CameraButton target={{ jobId: id, customerId: p.customerId ?? null, label: p.name }} onAdded={() => setTab('photos')} />}
+        <ExtraActions>
         {has(access, 'rackbuilder') && (
           <Button variant="outline" asChild><Link href={`/rack-builder/jobs/${id}`} data-testid="link-design-racks"><Server /> Design racks{s?.counts.racks ? ` (${s.counts.racks})` : ''}</Link></Button>
         )}
@@ -135,14 +139,15 @@ export function JobHubPage({ id }: { id: string }) {
         {(['origin', 'kgear'] as const).some((m) => ['edit', 'manage'].includes(access?.[m] ?? 'none')) && (
           <Button variant="outline" asChild><Link href={`/calculator?job=${id}`} data-testid="link-design-speakers"><Speaker /> Design speakers</Link></Button>
         )}
-        {photoAccess.take && <CameraButton target={{ jobId: id, customerId: p.customerId ?? null, label: p.name }} onAdded={() => setTab('photos')} />}
         {['edit', 'manage'].includes(access?.parkingtickets ?? 'none') && (
           <Button variant="outline" asChild><Link href={`/parking-tickets/new?jobId=${id}`} data-testid="link-job-parking-ticket"><Ticket /> Parking ticket</Link></Button>
         )}
         {life?.permissions.intake && <Button variant="outline" onClick={startIntake} data-testid="button-start-intake"><ClipboardList /> Start site intake</Button>}
+        </ExtraActions>
       </div>
       <CrmNav />
       {life && <StageBar jobId={id} view={life} />}
+      {phone ? <PhoneSections<Tab> label="Job sections" current={tab} tabs={tabs} choose={setTab} prefix="tab-job-" /> :
       <TabStripNav activeKey={tab} className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b pb-px" aria-label="Job sections">
         {tabs.filter((t) => t.show).map((t) => (
           <button
@@ -155,7 +160,7 @@ export function JobHubPage({ id }: { id: string }) {
             {t.label}{t.count != null && t.key !== 'overview' ? <span className="ml-1.5 text-xs text-muted-foreground">{t.count}</span> : null}
           </button>
         ))}
-      </TabStripNav>
+      </TabStripNav>}
       {tab === 'overview' && <Overview p={p} s={s} seesMoney={seesMoney} access={access} life={life} />}
       {tab === 'photos' && <JobPhotosTab jobId={id} jobName={p.name} customerId={p.customerId ?? null} />}
       {tab === 'readiness' && life && <ReadinessTab jobId={id} view={life} />}
@@ -264,11 +269,17 @@ function FlagNeeded({ itemId, name }: { itemId: string; name: string }) {
 
 function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['equipment'] }) {
   const { user } = useAuth();
+  const manageLinks = canManage(useCrmLevel());
   const canFlag = ['edit', 'manage'].includes(String(user?.access.projects ?? 'none'));
   const { data, isLoading, error, refetch } = useQuery<{ projects: Array<{ id: string; name: string }>; items: EquipmentLine[] }>({ queryKey: [`/api/jobs/${id}/equipment`] });
   if (error) return <LoadError label="equipment" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (!data.projects.length) return <EmptyCard text="No materials list is linked to this job yet. Open the list in Projects and link it to this job." />;
+  if (!data.projects.length) return (
+    <div className="space-y-3">
+      <EmptyCard text="No materials list is linked to this job yet." />
+      {manageLinks && <Button asChild variant="outline"><Link href={`/crm/job-links?job=${encodeURIComponent(id)}`}>Review job links</Link></Button>}
+    </div>
+  );
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">

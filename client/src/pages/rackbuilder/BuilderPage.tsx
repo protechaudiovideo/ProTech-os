@@ -14,7 +14,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, get, post, put } from '@/lib/api';
@@ -297,7 +297,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
           {server.locked && canManage && (
             <Button variant="outline" onClick={() => unlock.mutate()} disabled={unlock.isPending} data-testid="button-unlock"><Unlock /> Unlock</Button>
           )}
-          <Button onClick={() => void print('technician')} className="hidden lg:inline-flex" data-testid="button-print-desktop"><Printer /> Print</Button>
+          <Button onClick={() => void print('technician')} className="hidden lg:inline-flex" data-testid="button-print-desktop"><Printer /> Print technician copy</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="icon" aria-label="More" data-testid="button-more"><MoreHorizontal /></Button>
@@ -306,8 +306,9 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
               <DropdownMenuItem onClick={() => setDialog('history')} data-testid="menu-history"><History /> Version history</DropdownMenuItem>
               {!readOnly && <DropdownMenuItem onClick={() => setDialog('size')} data-testid="menu-rack-size"><Settings2 /> Rack name and size</DropdownMenuItem>}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => void print('technician')}><Printer /> Print (technician copy)</DropdownMenuItem>
-              {canManage && <DropdownMenuItem onClick={() => void print('office')} data-testid="menu-print-office"><Printer /> Print office copy (with prices)</DropdownMenuItem>}
+              <DropdownMenuLabel>Print rack</DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => void print('technician')}><Printer /> Technician copy · No prices</DropdownMenuItem>
+              {canManage && <DropdownMenuItem onClick={() => void print('office')} data-testid="menu-print-office"><Printer /> Office copy · With prices</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -359,7 +360,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
           <div className="flex gap-2">
             {!readOnly && <Button className="flex-1" onClick={() => setListOpen(true)} data-testid="button-add-device"><Plus /> Add device</Button>}
             {!readOnly && <Button variant="outline" className="flex-1" onClick={() => setDialog('arrange')} data-testid="button-auto-arrange"><Sparkles /> Arrange</Button>}
-            <Button variant={readOnly ? 'default' : 'outline'} className="flex-1" onClick={() => void print('technician')} data-testid="button-print"><Printer /> Print</Button>
+            <Button variant={readOnly ? 'default' : 'outline'} className="flex-1" onClick={() => void print('technician')} aria-label="Print technician copy without prices" data-testid="button-print"><Printer /> Print</Button>
           </div>
         )}
       </div>
@@ -416,7 +417,7 @@ function SelectedActions({ name, spec, uBottom, half, readOnly, onMove, onFlip, 
         <div className="flex gap-2">
           <Button variant="outline" className="flex-1" onClick={onMove} data-testid="button-move"><Move /> Move</Button>
           {half && <Button variant="outline" className="flex-1" onClick={onFlip} data-testid="button-flip"><ArrowLeftRight /> Other side</Button>}
-          <Button variant="outline" className="flex-1 text-destructive" onClick={onRemove} data-testid="button-remove"><Trash2 /> Remove</Button>
+          <Button variant="outline" className="flex-1 text-destructive" onClick={onRemove} aria-label={`Remove ${name} from rack`} data-testid="button-remove"><Trash2 /> Remove</Button>
         </div>
       )}
     </div>

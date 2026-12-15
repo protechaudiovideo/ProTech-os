@@ -55,7 +55,10 @@ export default function MissionControlSettings() {
                   <StatusBadge tone={STATUS[d.status].tone} className="px-1.5 py-px text-[11px]" testId="badge-device-status">{STATUS[d.status].label}</StatusBadge>
                 </div>
                 <div className="mt-0.5 text-xs text-ink-muted">
-                  Created {when(d.createdAt)}{d.createdBy && <> by {d.createdBy}</>} · Last used <span data-testid="text-device-last-used">{when(d.lastUsedAt)}</span>
+                  Created {when(d.createdAt)}{d.createdBy && <> by {d.createdBy}</>}
+                  <div>Last used <span data-testid="text-device-last-used">{when(d.lastUsedAt)}</span></div>
+                  {d.status === 'waiting' && <div>Pairing link expires {when(d.linkExpiresAt)}</div>}
+                  {d.status === 'active' && d.sessionExpiresAt && <div>Session expires {when(d.sessionExpiresAt)}</div>}
                 </div>
                 {d.userAgent && <div className="truncate text-[11px] text-ink-muted/80">{d.userAgent}</div>}
               </div>
@@ -115,6 +118,7 @@ function NewDeviceDialog({ onClose, onCreated }: { onClose: () => void; onCreate
             <Label htmlFor="device-name">Name</Label>
             <Input id="device-name" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} data-testid="input-device-name" />
           </div>
+          <p className="mb-4 text-sm text-ink-muted">Open the link on the display you want to pair. It signs in to Mission Control only. Revoke the screen here to end its session.</p>
           <DialogFooter><Button type="submit" disabled={!name.trim()} data-testid="button-create-device">Create link</Button></DialogFooter>
         </form>
       </DialogContent>

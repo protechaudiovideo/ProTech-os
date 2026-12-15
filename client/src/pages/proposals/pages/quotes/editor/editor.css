@@ -447,3 +447,17 @@
     scroll-padding-bottom: calc(var(--shell-accessory-bottom) + 64px);
   }
 }
+
+@media (max-width: 767px) {
+  .fl-root.fl-in-shell .qe { gap: 10px; }
+  .fl-root.fl-in-shell .qe-head { align-items: flex-start; gap: 8px; flex-wrap: nowrap; }
+  .fl-root.fl-in-shell .qe-head-actions { flex-shrink: 0; max-width: 45%; justify-content: flex-end; }
+  .fl-root.fl-in-shell .qe-title { font-size: 17px; line-height: 1.25; margin-block: 4px; }
+  .fl-root.fl-in-shell .qe-crumbs { margin-bottom: -4px; }
+  .fl-root .qe .le-toolbar, .fl-root .qe .le-selbar { gap: 6px; padding: 8px; }
+  .fl-root .qe .le-groupby { flex: 1 1 155px; min-width: 0; }
+  .fl-root .qe .le-groupby .select { min-width: 0; width: 100%; }
+  .fl-root .qe .le-toolbar .le-search { flex-basis: 100%; min-width: 0; }
+  .fl-root .qe .le-selbar .check { min-height: 36px; }
+  .fl-root .qe .le-selbar:not(:has(.le-batch)) > span { display: none; }
+}

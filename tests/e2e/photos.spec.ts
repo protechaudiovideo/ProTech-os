@@ -1,3 +1,4 @@
+import { revealCrmControl } from './crm-sections';
 // Photos in the browser (docs/features/photos.md, PHO-xxx): a technician takes photos on a job (file input with a
 // test JPEG carrying EXIF time and GPS), opens one in the full-screen viewer (swipe, info sheet, caption, tag chips),
 // marks it up with a few strokes, then crops and turns it, and saves; swipe down closes the viewer. The customer's
@@ -55,6 +56,7 @@ test('a technician takes photos on a job, captions and tags one, and marks it up
   await login(page, 'tech@e2e.test');
   const job = await theater(page);
   await page.goto(`/projects/${job.id}`);
+  await revealCrmControl(page, 'tab-job-photos');
   await page.getByTestId('tab-job-photos').click();
   await expect(page.getByTestId('tab-content-photos')).toBeVisible();
   const before = Number((await page.getByTestId('text-photo-count').textContent())!.split(' ')[0]);
@@ -206,6 +208,7 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await login(page, 'pm@e2e.test');
   const job = await theater(page);
   await page.goto(`/customers/${job.customerId}`);
+  await revealCrmControl(page, 'tab-photos');
   await page.getByTestId('tab-photos').click();
   await expect(page.getByTestId('tab-content-photos')).toBeVisible();
   await expect(page.getByTestId(`filter-job-${job.id}`)).toBeVisible();
@@ -214,6 +217,7 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await noSideScroll(page);
 
   // The customer's camera button asks which job first (or none); the photo lands on the customer with no job.
+  await revealCrmControl(page, 'button-take-photos');
   await page.getByTestId('customer-quick-actions').getByTestId('button-take-photos').click();
   const dialog = page.getByTestId('dialog-take-photos');
   await expect(dialog.getByTestId(`pick-job-${job.id}`)).toBeVisible();

@@ -114,7 +114,7 @@ export default function Reports() {
 
   return (
     <div className="flex-1 overflow-auto overflow-x-hidden">
-      <div className="p-6 max-w-7xl mx-auto space-y-6 min-w-0">
+      <div className="p-3 md:p-6 max-w-7xl mx-auto space-y-4 md:space-y-6 min-w-0">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">
@@ -148,13 +148,15 @@ export default function Reports() {
 
         {projectError ? <LoadError label="projects" error={projectError} retry={() => void retryProjects()} /> : !selectedProjectId ? (
           <Card>
-            <CardContent className="flex flex-col items-center justify-center py-16">
-              <BarChart3 className="h-16 w-16 text-muted-foreground mb-4" />
-              <h3 className="text-lg font-semibold mb-2">Select a Project</h3>
-              <p className="text-muted-foreground text-center max-w-md">
-                Choose a project from the dropdown above to view cost breakdowns 
-                and status analytics.
-              </p>
+            <CardContent className="space-y-3 py-4">
+              <h3 className="text-sm font-medium">{projectsLoading ? "Loading projects…" : projects?.length ? "Open a report" : "No projects available"}</h3>
+              <div className="flex flex-wrap gap-2">
+                {projects?.slice(0, 5).map(project => (
+                  <button key={project.id} type="button" className="min-h-11 rounded-lg bg-muted px-3 text-left text-sm hover:bg-accent [overflow-wrap:anywhere]" onClick={() => setSelectedProjectId(project.id)}>
+                    {project.name}
+                  </button>
+                ))}
+              </div>
             </CardContent>
           </Card>
         ) : itemError ? <LoadError label="project items" error={itemError} retry={() => void retryItems()} /> : itemsLoading ? (
@@ -211,15 +213,15 @@ export default function Reports() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="min-w-0">
-                  <div className="h-80 min-w-0">
+                  <div className="min-w-0" style={{ height: Math.max(108, costBySystemData.length * 40 + 48) }}>
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={costBySystemData} layout="vertical" margin={{ left: 20, right: 20 }}>
+                      <BarChart data={costBySystemData} layout="vertical" margin={{ left: 0, right: 22 }}>
                         <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} />
-                        <XAxis type="number" tickFormatter={(v) => `$${(v/1000).toFixed(0)}k`} />
+                        <XAxis type="number" minTickGap={16} tick={{ fontSize: 11 }} tickFormatter={(v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`} />
                         <YAxis 
                           type="category" 
                           dataKey="name" 
-                          width={120} 
+                          width={94}
                           tick={{ fontSize: 11 }} 
                           tickFormatter={(value) => value.length > 15 ? value.substring(0, 15) + '...' : value}
                         />
@@ -227,10 +229,18 @@ export default function Reports() {
                           formatter={(value: number) => [`$${value.toLocaleString(undefined, { minimumFractionDigits: 2 })}`, "Cost"]}
                           contentStyle={{ backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))' }}
                         />
-                        <Bar dataKey="value" fill="hsl(217, 91%, 60%)" radius={[0, 4, 4, 0]} />
+                        <Bar dataKey="value" maxBarSize={28} fill="hsl(217, 91%, 60%)" radius={[0, 4, 4, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
+                  <dl className="divide-y text-sm">
+                    {costBySystemData.map(({ name, value }) => (
+                      <div key={name} className="flex justify-between gap-3 py-1">
+                        <dt className="[overflow-wrap:anywhere]">{name}</dt>
+                        <dd className="tabular-nums">{value.toLocaleString("en-US", { style: "currency", currency: "USD" })}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 </CardContent>
               </Card>
 

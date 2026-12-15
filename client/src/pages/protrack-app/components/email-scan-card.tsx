@@ -207,7 +207,7 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
                 {status?.connected ? "Gmail Connected" : "Gmail Not Connected"}
               </p>
               <p className="text-xs text-muted-foreground">
-                {status?.email || (isAdmin ? "Connect to scan for tracking numbers" : "Contact admin to connect Gmail")}
+                {status?.email || (!isAdmin && "Contact an administrator to connect Gmail.")}
               </p>
             </div>
           </div>
@@ -228,12 +228,12 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
         {!status?.connected && isAdmin && (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Connect your own Gmail to find tracking numbers in shipping confirmations. This is separate from the shared Calendar account.
+              Shipping scans use your Gmail inbox, separate from the shared Calendar account.
             </p>
             {!status?.configured && (
               <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-md p-3 text-sm">
                 <p className="text-amber-800 dark:text-amber-200">
-                  Gmail integration requires setup. Contact the administrator to configure Google OAuth credentials.
+                  An administrator must configure Google OAuth before connecting Gmail.
                 </p>
               </div>
             )}

@@ -17,7 +17,7 @@ export function ServiceTabs() {
       bleed
       tabs={[
         { href: '/service', label: 'Tickets', icon: LifeBuoy, active: location === '/service' || location.startsWith('/service/tickets'), testId: 'tab-service-tickets' },
-        { href: '/service/sites', label: 'Sites and equipment', icon: MapPin, testId: 'tab-service-sites' },
+        { href: '/service/sites', label: 'Sites', icon: MapPin, testId: 'tab-service-sites' },
         { href: '/service/plans', label: 'Plans', icon: ShieldCheck, testId: 'tab-service-plans' },
       ]}
     />

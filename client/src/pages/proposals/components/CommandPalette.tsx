@@ -89,6 +89,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         aria-modal="true"
         aria-label="Search proposals"
         onKeyDown={(e) => {
+          if (e.target !== inputRef.current && e.key !== 'Tab') return;
           if (e.key === 'ArrowDown') {
             e.preventDefault();
             setActive((a) => Math.min(a + 1, flat.length - 1));
@@ -99,9 +100,10 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             e.preventDefault();
             const item = flat[active];
             if (item) go(item.href);
-          } else if (e.key === 'Tab') {
+          } else if (e.key === 'Tab' && (e.shiftKey === (e.target === inputRef.current))) {
             e.preventDefault();
-            inputRef.current?.focus();
+            if (e.shiftKey) e.currentTarget.querySelector<HTMLElement>("button")?.focus();
+            else inputRef.current?.focus();
           }
         }}
       >
@@ -111,14 +113,14 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search proposals, projects, clients, opportunities, products…"
+            placeholder="Search Proposals…"
             aria-label="Search"
             role="combobox"
             aria-expanded="true"
             aria-controls="palette-list"
             aria-activedescendant={flat[active] ? `pi-${active}` : undefined}
           />
-          <kbd>Esc</kbd>
+          <button type="button" className="btn btn-s" onClick={onClose}>Close</button>
         </div>
         <div className="palette-results" id="palette-list" role="listbox" aria-label="Results">
           {search.isError && <div className="small muted" style={{ padding: 12 }}>{errorMessage(search.error)}</div>}
@@ -150,7 +152,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             );
           })}
         </div>
-        <div className="palette-foot">
+        <div className="palette-foot max-md:!hidden">
           <span>
             <kbd>↑</kbd> <kbd>↓</kbd> to move
           </span>

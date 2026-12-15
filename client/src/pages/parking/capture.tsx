@@ -103,7 +103,7 @@ export function CapturePage() {
                 </Button>
               )}
             </div>
-            {!files.length && <p className="text-sm text-muted-foreground">Lay the ticket flat in good light, the whole ticket in the picture. Add the back if it has writing on it.</p>}
+            {!files.length && <p className="text-sm text-muted-foreground">Add a photo to enable Save. Lay the ticket flat in good light, the whole ticket in the picture. Add the back if it has writing on it.</p>}
         </div>
 
         <div className="space-y-3 rounded-xl bg-surface p-4 ring-1 ring-line/70">

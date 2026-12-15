@@ -30,7 +30,7 @@ export function SitesPage() {
       <ServiceTabs />
       <PageHeader title="Sites and equipment" description="Each client site’s installed equipment, from the job’s installed lines at closeout."
         actions={data?.permissions.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-site"><Plus /> New site</Button>} className="mb-4" />
-      <FilterBar><input className={`${pillInput} w-60`} placeholder="Search client or address" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-site-search" /></FilterBar>
+      <FilterBar><input className={`${pillInput} w-full sm:w-60`} placeholder="Search client or address" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-site-search" /></FilterBar>
       {error ? <LoadError label="service sites" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.sites.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-sites">No sites yet. They are added at a job’s closeout (Closeout → Add to the service register).</p></Section>
       ) : (
@@ -65,8 +65,8 @@ function NewSiteDialog({ onClose }: { onClose: () => void }) {
       <DialogContent className="max-w-lg">
         <DialogHeader><DialogTitle>New site</DialogTitle></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label>Client</Label><CustomerPicker value={customer} onChange={(c) => { setCustomer(c); if (c && !form.name) setForm({ ...form, name: c.name }); }} testId="input-site-customer" /></div>
-          <div className="grid gap-1.5"><Label htmlFor="s-name">Site name</Label><Input id="s-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+          <div className="grid gap-1.5"><Label>Client (required)</Label><CustomerPicker value={customer} onChange={(c) => { setCustomer(c); if (c && !form.name) setForm({ ...form, name: c.name }); }} testId="input-site-customer" /></div>
+          <div className="grid gap-1.5"><Label htmlFor="s-name">Site name (required)</Label><Input id="s-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
           <div className="grid gap-1.5"><Label htmlFor="s-addr">Address</Label><Input id="s-addr" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
           <div className="grid gap-1.5"><Label htmlFor="s-ovrc">OvrC link</Label><Input id="s-ovrc" placeholder="https://www.ovrc.com/…" value={form.ovrcUrl} onChange={(e) => setForm({ ...form, ovrcUrl: e.target.value })} /></div>
         </div>
@@ -112,15 +112,23 @@ export function SiteDetailPage({ id }: { id: string }) {
           <Section title="Equipment">
               {data.equipment.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">Nothing in the register yet.</p> : (
                 <div className="overflow-x-auto">
-                  <Table data-testid="table-site-equipment">
+                  <Table data-testid="table-site-equipment" className="max-sm:block max-sm:[&_tbody]:block max-sm:[&_thead]:sr-only">
                     <TableHeader><TableRow><TableHead>Item</TableHead><TableHead>Serial / MAC / IP</TableHead><TableHead>Warranty until</TableHead>{perm.works && <TableHead />}</TableRow></TableHeader>
                     <TableBody>
                       {data.equipment.map((e) => (
-                        <TableRow key={e.id} data-testid={`row-equipment-${e.id}`}>
-                          <TableCell><div className="font-medium">{e.quantity > 1 ? `${e.quantity} × ` : ''}{e.name}</div><div className="text-xs text-muted-foreground">{[e.brand, e.model, e.location].filter(Boolean).join(' · ')}</div></TableCell>
-                          <TableCell className="font-mono text-xs">{[e.serial, e.mac, e.ip].filter(Boolean).join(' · ') || '—'}</TableCell>
+                        <TableRow className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-y-2 max-sm:p-3 max-sm:[&_td]:p-0 max-sm:[&_td]:whitespace-normal max-sm:[&_td]:[overflow-wrap:anywhere]" key={e.id} data-testid={`row-equipment-${e.id}`}>
+                          <TableCell className="max-sm:col-span-2"><div className="font-medium">{e.quantity > 1 ? `${e.quantity} × ` : ''}{e.name}</div><div className="text-xs text-muted-foreground">{[e.brand, e.model, e.location].filter(Boolean).join(' · ')}</div></TableCell>
+                          <TableCell className="max-sm:col-span-2">
+                            <span className="hidden font-mono text-xs sm:inline">{[e.serial, e.mac, e.ip].filter(Boolean).join(' · ') || '—'}</span>
+                            {(e.serial || e.mac || e.ip) && <details className="text-sm sm:hidden">
+                              <summary className="cursor-pointer py-2 text-brand">Device identifiers</summary>
+                              {([['Serial', e.serial], ['MAC', e.mac], ['IP', e.ip]] as const).map(([label, value]) =>
+                                value && <div key={label}>{label} <span className="font-mono text-xs">{value}</span></div>)}
+                            </details>}
+                          </TableCell>
                           <TableCell>
-                            {perm.works ? <Input type="date" className="h-8 w-36" defaultValue={e.warrantyUntil ?? ''} aria-label={`Warranty for ${e.name}`} onBlur={(ev) => ev.target.value !== (e.warrantyUntil ?? '') && act(() => patch(`/api/service/sites/${site.id}/equipment/${e.id}`, { warrantyUntil: ev.target.value || null }), 'Saved')} />
+                            <span className="mb-1 block text-xs text-muted-foreground sm:hidden">Warranty until</span>
+                            {perm.works ? <Input type="date" className="h-10 w-40 max-w-full sm:h-8 sm:w-36" defaultValue={e.warrantyUntil ?? ''} aria-label={`Warranty for ${e.name}`} onBlur={(ev) => ev.target.value !== (e.warrantyUntil ?? '') && act(() => patch(`/api/service/sites/${site.id}/equipment/${e.id}`, { warrantyUntil: ev.target.value || null }), 'Saved')} />
                               : longDay(e.warrantyUntil)}
                           </TableCell>
                           {perm.works && <TableCell><Button size="sm" variant="ghost" onClick={() => act(() => patch(`/api/service/sites/${site.id}/equipment/${e.id}`, { removed: true }), 'Removed from the register')}>Remove</Button></TableCell>}
@@ -186,7 +194,8 @@ function AddEquipmentDialog({ siteId, onClose }: { siteId: string; onClose: () =
       <DialogContent className="max-w-lg">
         <DialogHeader><DialogTitle>Add equipment</DialogTitle></DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {field('name', 'Item', { 'data-testid': 'input-equipment-name' })}{field('location', 'Where')}{field('brand', 'Brand')}{field('model', 'Model')}
+          {field('name', 'Item (required)', { 'data-testid': 'input-equipment-name' })}{field('location', 'Where')}{field('brand', 'Brand')}{field('model', 'Model')}
+          <div className="text-xs font-medium text-ink-muted sm:col-span-2">Device identifiers and warranty (optional)</div>
           {field('serial', 'Serial', { 'data-testid': 'input-equipment-serial' })}{field('mac', 'MAC')}{field('ip', 'IP')}{field('warrantyUntil', 'Warranty until', { type: 'date' })}
         </div>
         <DialogFooter>

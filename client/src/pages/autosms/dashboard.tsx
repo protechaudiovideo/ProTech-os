@@ -1,6 +1,8 @@
 // Auto SMS Dashboard (protech-auto-sms `client/src/pages/dashboard.tsx`), unchanged except: ProTech OS access levels
 // hide what a person may not do (Add Event, Refresh and the menu's Send Now / Skip / Delete need "edit"), Refresh
 // says when Google Calendar is not connected, and Send Now says when a text was held because ProTech OS texting is off.
+import { delivery } from "./lib/delivery";
+import type { SettingsView } from "./AutoSmsApp";
 import { LoadError } from '@/components/load-error';
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -143,12 +145,12 @@ function AddEventForm({ onClose }: { onClose: () => void }) {
         <Textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Phone: PHONE_PLACEHOLDER&#10;Notes: Second floor, back entrance"
+          placeholder="Phone: (202) 555-0108&#10;Notes: Second floor, back entrance"
           rows={4}
           data-testid="input-event-description"
         />
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label>Event Date & Time</Label>
           <Input
@@ -280,6 +282,8 @@ function EventDetail({ event, onDelete }: { event: CalendarEvent; onDelete: () =
 }
 
 export default function Dashboard() {
+  const { data: savedSettings, isError: statusError } = useQuery<SettingsView>({ queryKey: ["/api/autosms/settings"] });
+  const lastStatus = savedSettings && !statusError ? delivery(savedSettings).status : "Unknown";
   const { toast } = useToast();
   const { canEdit } = useSmsAccess();
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -405,7 +409,7 @@ export default function Dashboard() {
             size="sm"
             onClick={() => refreshMutation.mutate()}
             disabled={refreshMutation.isPending}
-            data-testid="button-refresh"
+            aria-label="Refresh events" data-testid="button-refresh"
           >
             <RefreshCw className={`w-4 h-4 sm:mr-1.5 ${refreshMutation.isPending ? "animate-spin" : ""}`} />
             <span className="hidden sm:inline">{refreshMutation.isPending ? "Syncing..." : "Refresh"}</span>
@@ -414,7 +418,7 @@ export default function Dashboard() {
             <DialogTrigger asChild>
               <Button size="sm" data-testid="button-add-event">
                 <Plus className="w-4 h-4 sm:mr-1.5" />
-                <span className="hidden sm:inline">Add Event</span>
+                Add Event
               </Button>
             </DialogTrigger>
             <DialogContent className="max-w-lg">
@@ -544,7 +548,7 @@ export default function Dashboard() {
                       <StatusBadge status={event.status} />
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="size-8" data-testid={`button-menu-${event.id}`}>
+                          <Button variant="ghost" size="icon" className="size-10" aria-label={`Actions for ${event.rawTitle}`} data-testid={`button-menu-${event.id}`}>
                             <MoreVertical className="w-4 h-4" />
                           </Button>
                         </DropdownMenuTrigger>
@@ -563,7 +567,7 @@ export default function Dashboard() {
                               data-testid={`menu-send-${event.id}`}
                             >
                               <Send className="w-4 h-4 mr-2" />
-                              Send Now
+                              Send now <span className="ml-2 text-xs text-muted-foreground">Last status · {lastStatus}</span>
                             </DropdownMenuItem>
                           )}
                           {canEdit && event.status !== "sent" && event.status !== "skipped" && (
@@ -576,7 +580,7 @@ export default function Dashboard() {
                             </DropdownMenuItem>
                           )}
                           {canEdit && <DropdownMenuItem
-                            className="text-destructive"
+                            className="mt-1 border-t text-destructive"
                             onClick={() => deleteMutation.mutate(event.id)}
                             data-testid={`menu-delete-${event.id}`}
                           >

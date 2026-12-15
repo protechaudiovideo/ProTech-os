@@ -1,3 +1,4 @@
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LoadError } from '@/components/load-error';
 import { useState, useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -248,7 +249,7 @@ function SpeakersTab() {
   return (
     <div>
       <div className="flex items-center gap-2 sm:gap-3 mb-4">
-        <div className="flex-1 relative">
+        <div className="flex-1 min-w-0 relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} />
           <input
             type="text"
@@ -264,10 +265,10 @@ function SpeakersTab() {
           <button
             onClick={() => { setShowAddForm(true); setEditId(null); }}
             data-testid="button-add"
-            className="flex items-center justify-center w-8 h-8 rounded transition-colors shrink-0"
+            className="flex items-center justify-center gap-1 px-3 h-10 text-sm font-medium rounded-xl transition-colors shrink-0"
             style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))" }}
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4" /> Add speaker
           </button>
         )}
       </div>
@@ -515,23 +516,17 @@ function FormModal({ title, open, onClose, children }: {
   onClose: () => void;
   children: React.ReactNode;
 }) {
-  if (!open) return null;
   return (
-    <div data-covers-bar="" className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.6)" }} onClick={onClose}>
-      <div
-        className="w-full min-w-0 max-w-2xl max-h-[85dvh] overflow-y-auto [overflow-wrap:anywhere] rounded-lg"
-        style={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--foreground)/0.12)" }}
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 py-3" style={{ background: "hsl(var(--muted))", borderBottom: "1px solid hsl(var(--foreground)/0.06)" }}>
-          <span className="text-[hsl(var(--foreground))] text-[14px] font-medium">{title}</span>
-          <button onClick={onClose} className="text-[hsl(var(--muted-foreground))] hover:text-[hsl(var(--foreground))] transition-colors">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="p-5">{children}</div>
-      </div>
-    </div>
+    <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
+      <DialogContent aria-describedby={undefined} className="max-w-2xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
+        onCloseAutoFocus={e => {
+          e.preventDefault();
+          document.querySelector<HTMLButtonElement>('[data-testid="button-add"]')?.focus({ preventScroll: true });
+        }}>
+        <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-1 py-1">{children}</div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -610,17 +605,17 @@ function SpeakerForm({ initial, onSave, onCancel, saving }: {
         <FormField label="Frequency Response" value={frequencyResponse} onChange={setFrequencyResponse} />
         <FormField label="Notes" value={notes} onChange={setNotes} />
       </div>
-      <div className="flex items-center gap-4 mb-3">
-        <label className="flex items-center gap-2 text-[12px] cursor-pointer" style={{ color: "hsl(var(--foreground)/0.85)" }}>
-          <input type="checkbox" checked={hasLowZ} onChange={e => setHasLowZ(e.target.checked)} className="accent-[hsl(var(--primary))]" />
+      <div className="flex flex-wrap items-center gap-x-4 mb-3">
+        <label className="flex items-center gap-2 min-h-10 text-[13px] cursor-pointer" style={{ color: "hsl(var(--foreground)/0.85)" }}>
+          <input type="checkbox" checked={hasLowZ} onChange={e => setHasLowZ(e.target.checked)} className="size-4 accent-[hsl(var(--primary))]" />
           Lo-Z
         </label>
-        <label className="flex items-center gap-2 text-[12px] cursor-pointer" style={{ color: "hsl(var(--foreground)/0.85)" }}>
-          <input type="checkbox" checked={hasHiZ} onChange={e => setHasHiZ(e.target.checked)} className="accent-[hsl(var(--primary))]" />
+        <label className="flex items-center gap-2 min-h-10 text-[13px] cursor-pointer" style={{ color: "hsl(var(--foreground)/0.85)" }}>
+          <input type="checkbox" checked={hasHiZ} onChange={e => setHasHiZ(e.target.checked)} className="size-4 accent-[hsl(var(--primary))]" />
           Hi-Z
         </label>
-        <label className="flex items-center gap-2 text-[12px] cursor-pointer" style={{ color: "hsl(var(--foreground)/0.85)" }}>
-          <input type="checkbox" checked={isSubwoofer} onChange={e => setIsSubwoofer(e.target.checked)} className="accent-[hsl(var(--primary))]" />
+        <label className="flex items-center gap-2 min-h-10 text-[13px] cursor-pointer" style={{ color: "hsl(var(--foreground)/0.85)" }}>
+          <input type="checkbox" checked={isSubwoofer} onChange={e => setIsSubwoofer(e.target.checked)} className="size-4 accent-[hsl(var(--primary))]" />
           Subwoofer
         </label>
       </div>
@@ -772,7 +767,7 @@ function AmplifiersTab() {
   return (
     <div>
       <div className="flex items-center gap-2 sm:gap-3 mb-4">
-        <div className="flex-1 relative">
+        <div className="flex-1 min-w-0 relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} />
           <input
             type="text"
@@ -788,10 +783,10 @@ function AmplifiersTab() {
           <button
             onClick={() => { setShowAddForm(true); setEditId(null); }}
             data-testid="button-add"
-            className="flex items-center justify-center w-8 h-8 rounded transition-colors shrink-0"
+            className="flex items-center justify-center gap-1 px-3 h-10 text-sm font-medium rounded-xl transition-colors shrink-0"
             style={{ background: "hsl(var(--primary))", color: "hsl(var(--primary-foreground))" }}
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-4 h-4" /> Add amplifier
           </button>
         )}
       </div>
@@ -1085,9 +1080,9 @@ function AmpForm({ initial, onSave, onCancel, saving }: {
         <FormField label="Hi-Z W/ch" value={wattsPerChannelHiZ} onChange={setWattsPerChannelHiZ} type="number" />
         <FormField label="Notes" value={notes} onChange={setNotes} />
       </div>
-      <div className="flex items-center gap-4 mb-3">
-        <label className="flex items-center gap-2 text-[12px] cursor-pointer" style={{ color: "hsl(var(--foreground)/0.85)" }}>
-          <input type="checkbox" checked={dante} onChange={e => setDante(e.target.checked)} className="accent-[hsl(var(--primary))]" />
+      <div className="flex flex-wrap items-center gap-x-4 mb-3">
+        <label className="flex items-center gap-2 min-h-10 text-[13px] cursor-pointer" style={{ color: "hsl(var(--foreground)/0.85)" }}>
+          <input type="checkbox" checked={dante} onChange={e => setDante(e.target.checked)} className="size-4 accent-[hsl(var(--primary))]" />
           Dante
         </label>
       </div>

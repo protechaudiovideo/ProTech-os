@@ -55,6 +55,7 @@ import {
   FolderInput,
   FolderPlus,
   CheckSquare,
+  Square,
   X,
   Edit,
   Trash2,
@@ -101,6 +102,7 @@ export default function LocationPage() {
   // and deleting folders, and picking rows, wait for select mode, so a plain tap still opens a folder.
   const organizing = canEdit && selectMode;
   const [batchEditOpen, setBatchEditOpen] = useState(false);
+  const [tagQuery, setTagQuery] = useState("");
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
   const [sortAlphabetically, setSortAlphabeticallyState] = useState(false);
   const folderSlot = useContext(FolderSearchSlot);
@@ -1074,7 +1076,7 @@ export default function LocationPage() {
         <div className="px-4 pt-3 pb-4 lg:p-6 space-y-4 max-w-full">
           {/* Header */}
           <div className="flex items-start justify-between gap-3">
-            <div className="space-y-0.5 min-w-0">
+            <div className="space-y-0.5 flex-1 min-w-0">
               <Button 
                 variant="ghost" 
                 size="sm" 
@@ -1669,7 +1671,7 @@ export default function LocationPage() {
                 {sortAlphabetically ? "A-Z" : "Manual"}
               </Button>
               {allTags.length > 0 && (
-                <Dialog>
+                <Dialog onOpenChange={open => { if (!open) setTagQuery(""); }}>
                   <DialogTrigger asChild>
                     <Button variant={selectedTags.size ? "default" : "outline"} size="sm" className="min-h-10! gap-1.5" data-testid="button-filter-tags">
                       <Filter /> Tags{selectedTags.size > 0 && ` (${selectedTags.size})`}
@@ -1678,19 +1680,20 @@ export default function LocationPage() {
                   <DialogContent className="max-w-sm gap-3" aria-describedby={undefined}>
                     <DialogHeader><DialogTitle>Filter by tag</DialogTitle></DialogHeader>
                     <p className="text-sm text-muted-foreground">Show items with any selected tag.</p>
-                    <div className="max-h-[48dvh] divide-y overflow-y-auto overscroll-contain">
-                      {allTags.map(tag => (
+                    {allTags.length > 8 && <Input type="search" aria-label="Find a tag" placeholder="Find a tag" value={tagQuery} onChange={e => setTagQuery(e.target.value)} />}
+                    <div className="max-h-[42dvh] divide-y overflow-y-auto overscroll-contain">
+                      {allTags.filter(tag => allTags.length <= 8 || tag.toLowerCase().includes(tagQuery.trim().toLowerCase())).map(tag => (
                         <button key={tag} type="button" aria-pressed={selectedTags.has(tag)}
                           onClick={() => toggleTag(tag)} data-testid={`badge-tag-${tag}`}
                           className="flex min-h-11 w-full items-center justify-between gap-2 py-2 text-left text-sm aria-pressed:text-primary">
                           <span className="min-w-0 [overflow-wrap:anywhere]">{tag}</span>
-                          {selectedTags.has(tag) && <CheckSquare className="size-4 shrink-0" />}
+                          {selectedTags.has(tag) ? <CheckSquare className="size-4 shrink-0" /> : <Square className="size-4 shrink-0 text-muted-foreground" />}
                         </button>
                       ))}
                     </div>
                     <div className="flex items-center justify-between">
                       <Button variant="ghost" disabled={!selectedTags.size} onClick={clearTagFilters}>Clear tags</Button>
-                      <DialogClose asChild><Button>Done</Button></DialogClose>
+                      <DialogClose asChild><Button>Done{selectedTags.size > 0 && ` (${selectedTags.size})`}</Button></DialogClose>
                     </div>
                   </DialogContent>
                 </Dialog>

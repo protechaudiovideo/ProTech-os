@@ -461,7 +461,7 @@ test('FLD-033/FLD-034: preview of the saved proposal without the shell; agent in
   // FLD-034: preview and print, outside the ProTech OS shell.
   await page.goto(`/proposals/quotes/${quoteId}?tab=overview`);
   await page.getByRole('button', { name: 'More proposal actions' }).click();
-  await page.getByRole('menuitem', { name: 'Preview & print' }).click();
+  await page.getByRole('menuitem', { name: 'Preview saved quote' }).click();
   await expect(page).toHaveURL(new RegExp(`/proposals/quotes/${quoteId}/preview$`));
   await expect(page.getByText('Live preview of the saved proposal')).toBeVisible();
   await expect(page.getByText(`Handoff summary ${tag}`).first()).toBeVisible();

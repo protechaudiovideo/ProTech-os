@@ -378,7 +378,7 @@ export default function Settings({ user }: SettingsProps) {
       <div>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="text-muted-foreground text-sm mt-1">
-          Manage your account settings and integrations
+          {user.role === "admin" ? "Company rules, alerts and calendar access" : "Calendar access and reminders"}
         </p>
       </div>
 
@@ -401,7 +401,7 @@ export default function Settings({ user }: SettingsProps) {
                   value={reminderTimes?.clockInReminderTime || "09:00"}
                   onValueChange={(value) => updateReminderTimesMutation.mutate({ clockInReminderTime: value })}
                 >
-                  <SelectTrigger data-testid="select-clockin-time">
+                  <SelectTrigger aria-label="Clock-in reminder" data-testid="select-clockin-time">
                     <SelectValue placeholder="Select time" />
                   </SelectTrigger>
                   <SelectContent>
@@ -422,7 +422,7 @@ export default function Settings({ user }: SettingsProps) {
                   value={reminderTimes?.clockOutReminderTime || "17:00"}
                   onValueChange={(value) => updateReminderTimesMutation.mutate({ clockOutReminderTime: value })}
                 >
-                  <SelectTrigger data-testid="select-clockout-time">
+                  <SelectTrigger aria-label="Clock-out reminder" data-testid="select-clockout-time">
                     <SelectValue placeholder="Select time" />
                   </SelectTrigger>
                   <SelectContent>
@@ -457,11 +457,10 @@ export default function Settings({ user }: SettingsProps) {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <BellRing className="h-4 w-4" />
-              Notifications
+              Company notifications
             </CardTitle>
             <CardDescription>
-              Turn individual notifications on or off (ProTech OS notifications, in the app and on phones; these
-              replaced the Slack posts) for the whole company
+              These switches control Timeclock alerts across the company, in ProTech OS and on phones.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -481,7 +480,7 @@ export default function Settings({ user }: SettingsProps) {
                   <Switch
                     checked={notifPrefs?.[item.key] ?? true}
                     onCheckedChange={(checked) => updateNotifPrefsMutation.mutate({ [item.key]: checked })}
-                    data-testid={`switch-${item.key}`}
+                    aria-label={item.label} data-testid={`switch-${item.key}`}
                   />
                 </div>
               ))}

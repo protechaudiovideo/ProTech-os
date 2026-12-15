@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useListTemplates, getListTemplatesQueryKey, useListDocuments, getListDocumentsQueryKey,
@@ -29,6 +29,7 @@ export function SaveTemplateDialog({ open, onOpenChange, documentId, defaultName
   const target = documentId ?? docId;
   const prepared = (docs.data ?? []).filter((d) => d.fields.length > 0);
 
+  const ready = !!documentId || prepared.some(d => d.id === docId);
   const submit = () => {
     setErr(null);
     create.mutate({ data: { documentId: target, name: name.trim(), category: category.trim() } }, {
@@ -49,7 +50,14 @@ export function SaveTemplateDialog({ open, onOpenChange, documentId, defaultName
           <DialogDescription>Keeps the file, signer roles and field placement. Names and emails are filled in each time you use it.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          {!documentId && (
+          {!documentId && (docs.error ? <ErrorState error={docs.error} onRetry={() => docs.refetch()} /> :
+          docs.isPending ? <p role="status">Checking prepared documents…</p> :
+          !prepared.length ? (
+            <div className="space-y-3">
+              <p>Add at least one field to a document before saving a template.</p>
+              <Button asChild><Link href="/sign/documents/new">Prepare a document</Link></Button>
+            </div>
+          ) : (
             <div className="space-y-2">
               <Label>Prepared document</Label>
               <Select value={docId} onValueChange={(v) => { setDocId(v); const d = prepared.find((x) => x.id === v); if (d && !name) setName(d.title); }}>
@@ -57,16 +65,18 @@ export function SaveTemplateDialog({ open, onOpenChange, documentId, defaultName
                 <SelectContent>{prepared.map((d) => <SelectItem key={d.id} value={d.id}>{d.title}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-          )}
+          ))}
+          {ready && <>
           <div className="space-y-2"><Label htmlFor="tpl-name">Template name</Label><Input id="tpl-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} data-testid="input-template-name" /></div>
           <div className="space-y-2"><Label htmlFor="tpl-cat">Category</Label><Input id="tpl-cat" value={category} maxLength={100} placeholder="e.g. Installs, Crew, Subcontract" onChange={(e) => setCategory(e.target.value)} data-testid="input-template-category" /></div>
+          </>}
           {err && <p className="text-sm text-destructive">{err}</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={submit} disabled={!target || !name.trim() || create.isPending} data-testid="button-save-template">
+          {ready && <Button onClick={submit} disabled={!target || !name.trim() || create.isPending} data-testid="button-save-template">
             {create.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save template
-          </Button>
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -107,12 +117,12 @@ export default function Templates() {
   return (
     <div>
       <PageHeader title="Templates" description="Start a new document with fields already in place."
-        actions={<Button size="sm" onClick={() => setCreateOpen(true)} data-testid="button-new-template"><Plus />Template from document</Button>} />
+        actions={q.data?.length ? <Button size="sm" onClick={() => setCreateOpen(true)} data-testid="button-new-template"><Plus />Create from document</Button> : null} />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}</div>
       ) : !q.data?.length ? (
         <EmptyState icon={<LayoutTemplate className="h-5 w-5" />} title="No templates yet" description="Prepare a document once — fields, roles and order — then save it here."
-          action={<Button onClick={() => setCreateOpen(true)}>Create from a document</Button>} />
+          action={<Button data-testid="button-new-template" onClick={() => setCreateOpen(true)}>Create from document</Button>} />
       ) : (
         <div className="space-y-5">
           {Object.entries(groups).map(([cat, list]) => (

@@ -149,6 +149,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
   }, [lines, view.groupBy]);
 
   const atLimit = lines.length >= LIMITS.quoteLines;
+  const showGroups = view.groupBy !== 'none' && (allGroups.length > 1 || view.groupKey !== null);
   const filterActive = view.query.trim() !== '' || view.groupKey !== null;
   const defaultRoom = view.groupBy === 'location' && view.groupKey ? view.groupKey : locations[locations.length - 1] ?? '';
 
@@ -188,7 +189,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
   const groupSeq = (key: string) => visibleGroups.find((g) => g.key === key)?.lines.map((l) => l.id) ?? [];
 
   return (
-    <div className={`le ${view.paneOpen && view.groupBy !== 'none' ? 'le-with-pane' : ''}`}>
+    <div className={`le ${view.paneOpen && showGroups ? 'le-with-pane' : ''}`}>
       {/* --------------------------------------------------------- toolbar */}
       <div className="le-toolbar">
         <div className="le-search input-affix">
@@ -197,7 +198,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
           </span>
           <Input
             aria-label="Search lines"
-            placeholder="Search name, SKU, manufacturer, room, system…"
+            placeholder="Search equipment, room, SKU…"
             value={view.query}
             onChange={(e) => setView((v) => ({ ...v, query: e.target.value }))}
           />
@@ -213,7 +214,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
             ))}
           </Select>
         </label>
-        {view.groupBy !== 'none' && (
+        {showGroups && (
           <>
             <Button
               size="s"
@@ -343,7 +344,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
 
       <div className="le-body">
         {/* --------------------------------------------------------- group pane */}
-        {view.paneOpen && view.groupBy !== 'none' && (
+        {view.paneOpen && showGroups && (
           <nav className="le-pane" aria-label={`Filter by ${GROUP_BY_LABELS[view.groupBy].toLowerCase()}`}>
             <div className="eyebrow" style={{ padding: '4px 8px 6px' }}>
               {GROUP_BY_LABELS[view.groupBy]}
@@ -583,11 +584,12 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
             onClick={onToggleExpand}
             icon={expanded ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
           />
-          {!disabled && <Button size="s" variant="ghost" iconOnly aria-label={`Remove ${l.name}`} onClick={onRemove} icon={<Trash2 aria-hidden />} />}
+          {!disabled && <Button size="s" variant="ghost" iconOnly className="ml-2 text-danger" aria-label={`Remove ${l.name}`} onClick={onRemove} icon={<Trash2 aria-hidden />} />}
         </div>
       </div>
       {expanded && (
         <div className="le-details" id={detailsId}>
+          <strong className="mb-2 block [overflow-wrap:anywhere]">{l.name}</strong>
           <fieldset disabled={disabled} className="le-details-grid">
             <legend className="sr-only">All fields for {l.name}</legend>
             <label className="field le-span-2">

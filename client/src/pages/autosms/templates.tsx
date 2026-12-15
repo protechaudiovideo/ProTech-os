@@ -112,7 +112,7 @@ function TemplateForm({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-2">
           <Label>Template Name</Label>
           <Input
@@ -157,7 +157,7 @@ function TemplateForm({
 
       <div className="space-y-2">
         <Label>Insert Tag</Label>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex max-h-32 flex-wrap gap-1 overflow-y-auto [&_button]:min-h-9">
           {TEMPLATE_TAGS.map((t) => (
             <Button
               key={t.tag}
@@ -339,12 +339,12 @@ export default function Templates() {
                             {template.body.length} chars / {Math.ceil(template.body.length / 160)} SMS
                           </p>
                         </div>
-                        {canEdit && <div className="flex gap-1 flex-shrink-0">
-                          <Button variant="ghost" size="icon" onClick={() => openEdit(template)} data-testid={`button-edit-template-${template.id}`}>
-                            <Pencil className="w-4 h-4" />
+                        {canEdit && <div className="flex shrink-0 flex-col gap-1 md:flex-row">
+                          <Button variant="outline" size="sm" className="min-h-10" onClick={() => openEdit(template)} data-testid={`button-edit-template-${template.id}`}>
+                            <Pencil className="w-4 h-4" /> Edit
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={() => deleteMutation.mutate(template.id)} data-testid={`button-delete-template-${template.id}`}>
-                            <Trash2 className="w-4 h-4" />
+                          <Button variant="ghost" size="sm" className="min-h-10 text-destructive" onClick={() => deleteMutation.mutate(template.id)} data-testid={`button-delete-template-${template.id}`}>
+                            <Trash2 className="w-4 h-4" /> Delete
                           </Button>
                         </div>}
                       </div>
@@ -371,12 +371,12 @@ export default function Templates() {
                           </div>
                           <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{template.body}</p>
                         </div>
-                        {canEdit && <div className="flex gap-1 flex-shrink-0">
-                          <Button variant="ghost" size="icon" onClick={() => openEdit(template)}>
-                            <Pencil className="w-4 h-4" />
+                        {canEdit && <div className="flex shrink-0 flex-col gap-1 md:flex-row">
+                          <Button variant="outline" size="sm" className="min-h-10" onClick={() => openEdit(template)}>
+                            <Pencil className="w-4 h-4" /> Edit
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={() => deleteMutation.mutate(template.id)}>
-                            <Trash2 className="w-4 h-4" />
+                          <Button variant="ghost" size="sm" className="min-h-10 text-destructive" onClick={() => deleteMutation.mutate(template.id)}>
+                            <Trash2 className="w-4 h-4" /> Delete
                           </Button>
                         </div>}
                       </div>

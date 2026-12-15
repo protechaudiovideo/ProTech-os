@@ -133,7 +133,7 @@ export default function HomePage() {
             <div className="flex items-center justify-between gap-2 px-1">
               <h2 className="text-sm font-semibold">Low stock <span className="ml-1 text-ink-muted">{lowStock.length}</span></h2>
               <Link href="/low-stock" className="inline-flex min-h-11 items-center px-1 text-sm font-medium text-brand-ink">
-                See all
+                See all {lowStock.length}
               </Link>
             </div>
             <ListGroup>

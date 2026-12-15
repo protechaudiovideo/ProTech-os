@@ -1,5 +1,6 @@
 // Customers list, new-customer form and the customer page. The customer page is the hub (plan 5.11, CRM-HUB-xxx):
 // Overview, Jobs, Proposals, Documents, Messages, Service and Timeline tabs, with quick actions (customer-hub.tsx).
+import { ExtraActions } from './common';
 import { LoadError } from '@/components/load-error';
 import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { lazy, Suspense, useState } from 'react';
@@ -174,10 +175,14 @@ function CustomerDialog({ open, onOpenChange, onSaved, existing }: { open: boole
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" onOpenAutoFocus={event => {
+        if (!window.matchMedia('(max-width: 767px)').matches) return;
+        const title = (event.target as HTMLElement).querySelector<HTMLElement>('[data-client-heading]');
+        if (title) { event.preventDefault(); title.focus(); }
+      }}>
         <form onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle>{existing ? 'Edit client' : 'New client'}</DialogTitle>
+            <DialogTitle data-client-heading="" tabIndex={-1}>{existing ? 'Edit client' : 'New client'}</DialogTitle>
             <DialogDescription>{existing ? 'Changes are saved to ProTech OS only.' : 'A new client in ProTech OS.'}</DialogDescription>
           </DialogHeader>
           <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -195,18 +200,21 @@ function CustomerDialog({ open, onOpenChange, onSaved, existing }: { open: boole
             <div className="space-y-1.5"><Label htmlFor="c-phone">Phone</Label><Input id="c-phone" type="tel" value={form.phone} onChange={setPhone('phone')} /></div>
             <div className="space-y-1.5"><Label htmlFor="c-mobile">Mobile</Label><Input id="c-mobile" type="tel" value={form.mobile} onChange={setPhone('mobile')} /></div>
             {!existing && (
-              <>
+              <details className="sm:col-span-2">
+                <summary className="cursor-pointer py-2 text-sm font-medium">Add address{form.address1 && ' · ' + form.address1}</summary>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="c-addr">Address</Label><Input id="c-addr" value={form.address1} onChange={set('address1')} data-testid="input-customer-address" /></div>
                 <div className="space-y-1.5"><Label htmlFor="c-city">City</Label><Input id="c-city" value={form.city} onChange={set('city')} /></div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1.5"><Label htmlFor="c-state">State</Label><Input id="c-state" value={form.state} onChange={set('state')} /></div>
                   <div className="space-y-1.5"><Label htmlFor="c-zip">ZIP</Label><Input id="c-zip" value={form.postalCode} onChange={set('postalCode')} /></div>
                 </div>
-              </>
+                </div>
+              </details>
             )}
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="c-notes">Notes</Label><Textarea id="c-notes" value={form.notes} onChange={set('notes')} rows={3} /></div>
           </div>
-          <DialogFooter><Button type="submit" data-testid="button-save-customer">{existing ? 'Save' : 'Add client'}</Button></DialogFooter>
+          <DialogFooter className="max-md:sticky max-md:bottom-0 max-md:bg-surface max-md:py-2 max-md:pb-[max(env(safe-area-inset-bottom),0.5rem)]"><Button type="submit" data-testid="button-save-customer">{existing ? 'Save' : 'Add client'}</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -267,11 +275,17 @@ export function CustomerDetailPage({ id }: { id: string }) {
         title={c.displayName}
         description={[c.kind === 'commercial' ? 'Commercial' : 'Residential', c.number, c.isActive ? null : 'Inactive'].filter(Boolean).join(' · ')}
       />
+      {(c.phone || c.mobile || c.email) && <div className="mb-2 flex flex-wrap items-center gap-x-4 text-sm text-brand md:hidden">
+        {(c.phone || c.mobile) && <a className="flex min-h-10 items-center gap-2" href={`tel:${c.phone || c.mobile}`}><Phone className="size-4" />{formatPhone(c.phone || c.mobile)}</a>}
+        {c.email && <a className="flex min-h-10 items-center gap-2 break-all" href={`mailto:${c.email}`}><Mail className="size-4 shrink-0" />{c.email}</a>}
+      </div>}
       <div className={`${actionRow} max-md:grid max-md:grid-cols-2 max-md:[&>*]:min-h-11! max-md:[&>*]:px-1 max-md:[&>*]:whitespace-normal`} data-glass-off="" data-testid="customer-quick-actions">
         {intakeEdit && <Button variant="outline" onClick={startIntake} data-testid="button-customer-start-intake"><ClipboardList /> Start intake</Button>}
+        {canEdit(level) && <Button variant="outline" onClick={() => setEditing(true)} data-testid="button-edit-customer">Edit</Button>}
+        <ExtraActions>
         <QuickActions customerId={id} customerName={c.displayName} />
         {canEdit(level) && <Button variant="outline" onClick={() => setNewLead(true)} data-testid="button-customer-new-lead"><Plus /> Lead</Button>}
-        {canEdit(level) && <Button variant="outline" onClick={() => setEditing(true)} data-testid="button-edit-customer">Edit</Button>}
+        </ExtraActions>
       </div>
       <HiddenNotice customer={c} onRestored={refresh} />
       <HubNav tabs={hubTabs(user?.access as Record<string, string> | undefined, hub?.tabs && { ...hub.tabs, photos: photoCount?.count ?? null })} tab={tab} onTab={setTab} />
@@ -492,15 +506,16 @@ function Timeline({ customerId }: { customerId: string }) {
     getNextPageParam: (last) => (last.hasMore ? last.items.at(-1)?.occurredAt : undefined),
   });
   const items = data?.pages.flatMap((p) => p.items) ?? [];
+  const [addingNote, setAddingNote] = useState(false);
   const [note, setNote] = useState({ kind: 'note', title: '', body: '' });
   const add = useMutation({
     mutationFn: () => post(`/api/crm/customers/${customerId}/notes`, { kind: note.kind, title: note.title, body: note.body || null }),
-    onSuccess: () => { setNote({ kind: note.kind, title: '', body: '' }); qc.invalidateQueries({ queryKey: [base] }); },
+    onSuccess: () => { setAddingNote(false); setNote({ kind: note.kind, title: '', body: '' }); qc.invalidateQueries({ queryKey: [base] }); },
   });
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <div className="lg:col-span-2">
+    <div className="mx-auto max-w-4xl">
+      <div>
         <div className="mb-3 flex items-center justify-between gap-2">
           <Select value={kind} onValueChange={setKind}>
             <SelectTrigger className="w-44" aria-label="Show"><SelectValue /></SelectTrigger>
@@ -509,7 +524,31 @@ function Timeline({ customerId }: { customerId: string }) {
               {Object.entries(KIND_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
             </SelectContent>
           </Select>
+          {canEdit(level) && <Button size="sm" variant="outline" aria-expanded={addingNote} data-testid="button-compose-note" onClick={() => setAddingNote(v => !v)}>{addingNote ? 'Close' : 'Add note'}</Button>}
         </div>
+      {canEdit(level) && addingNote && (
+        <Card className="mb-3 h-fit">
+          <CardHeader className="pb-3"><CardTitle className="text-base">Add to the timeline</CardTitle></CardHeader>
+          <CardContent>
+            <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
+              <Select value={note.kind} onValueChange={(v) => setNote({ ...note, kind: v })}>
+                <SelectTrigger aria-label="Kind"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="note">Note</SelectItem>
+                  <SelectItem value="call">Call</SelectItem>
+                  <SelectItem value="email">Email</SelectItem>
+                  <SelectItem value="text">Text</SelectItem>
+                </SelectContent>
+              </Select>
+              <Input required value={note.title} onChange={(e) => setNote({ ...note, title: e.target.value })} placeholder="What happened" aria-label="Title" data-testid="input-note-title" />
+              <Textarea value={note.body} onChange={(e) => setNote({ ...note, body: e.target.value })} placeholder="Details (optional)" rows={4} aria-label="Details" />
+              {add.error && <p className="text-sm text-destructive">{errorText(add.error)}</p>}
+              <Button type="submit" className="w-full" disabled={add.isPending} data-testid="button-add-note">Add</Button>
+              <p className="text-xs text-muted-foreground">This only records it here. Nothing is sent to the client.</p>
+            </form>
+          </CardContent>
+        </Card>
+      )}
         <Card>
           <CardContent className="p-0">
             <ol className="divide-y" data-testid="list-timeline">
@@ -536,29 +575,7 @@ function Timeline({ customerId }: { customerId: string }) {
           </CardContent>
         </Card>
       </div>
-      {canEdit(level) && (
-        <Card className="h-fit">
-          <CardHeader className="pb-3"><CardTitle className="text-base">Add to the timeline</CardTitle></CardHeader>
-          <CardContent>
-            <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
-              <Select value={note.kind} onValueChange={(v) => setNote({ ...note, kind: v })}>
-                <SelectTrigger aria-label="Kind"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="note">Note</SelectItem>
-                  <SelectItem value="call">Call</SelectItem>
-                  <SelectItem value="email">Email</SelectItem>
-                  <SelectItem value="text">Text</SelectItem>
-                </SelectContent>
-              </Select>
-              <Input required value={note.title} onChange={(e) => setNote({ ...note, title: e.target.value })} placeholder="What happened" aria-label="Title" data-testid="input-note-title" />
-              <Textarea value={note.body} onChange={(e) => setNote({ ...note, body: e.target.value })} placeholder="Details (optional)" rows={4} aria-label="Details" />
-              {add.error && <p className="text-sm text-destructive">{errorText(add.error)}</p>}
-              <Button type="submit" className="w-full" disabled={add.isPending} data-testid="button-add-note">Add</Button>
-              <p className="text-xs text-muted-foreground">This only records it here. Nothing is sent to the client.</p>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+
     </div>
   );
 }

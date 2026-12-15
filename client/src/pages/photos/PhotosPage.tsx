@@ -104,8 +104,11 @@ function AllPhotos() {
             <option value="">Anyone</option>
             {facets?.people.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.count})</option>)}
           </select>
-          <label className="flex min-w-0 items-center gap-1.5 text-small text-ink-muted"><span className="shrink-0">From</span><input type="date" value={f.from} onChange={set('from')} className={field} data-testid="input-photo-from" /></label>
-          <label className="flex min-w-0 items-center gap-1.5 text-small text-ink-muted"><span className="shrink-0">To</span><input type="date" value={f.to} onChange={set('to')} className={field} data-testid="input-photo-to" /></label>
+          <fieldset className="col-span-2 grid min-w-0 grid-cols-2 gap-2">
+            <legend className="mb-1 text-xs font-medium text-ink-muted">Dates</legend>
+            <label className="flex min-w-0 flex-col gap-1 text-small text-ink-muted"><span className="shrink-0">From</span><input type="date" value={f.from} onChange={set('from')} className={field} data-testid="input-photo-from" /></label>
+            <label className="flex min-w-0 flex-col gap-1 text-small text-ink-muted"><span className="shrink-0">To</span><input type="date" value={f.to} onChange={set('to')} className={field} data-testid="input-photo-to" /></label>
+          </fieldset>
         </div>
         {(access.admin || any) && (
           <div className="flex flex-wrap items-center gap-1.5">

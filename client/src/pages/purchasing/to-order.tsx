@@ -76,11 +76,11 @@ function RequestRow({ r, vendors, canEdit, selected, onToggle }: { r: Request; v
         {r.routeNote && <div className="mt-1 text-xs text-muted-foreground">{r.routeNote}</div>}
         {r.note && <div className="mt-1 text-xs text-muted-foreground">{r.note}</div>}
       </div>
-      <div className={`flex flex-wrap items-center gap-2 ${canEdit && !flagged ? 'pl-7' : ''}`}>
+      <div className={`flex flex-wrap items-center gap-2 max-sm:w-full ${canEdit && !flagged ? 'sm:pl-7' : ''}`}>
         {!r.priceHidden && r.unitCostCents != null && <span className="text-[13px] tabular-nums text-muted-foreground" data-testid={`price-${r.id}`}>{money(r.unitCostCents)} each</span>}
         {canEdit ? (
           <select
-            className={pillSelect} value={r.vendor ?? ''} aria-label={`Vendor for ${r.itemName}`} data-testid={`select-vendor-${r.id}`}
+            className={`${pillSelect} max-sm:min-w-0 max-sm:flex-1 max-sm:min-h-10`} value={r.vendor ?? ''} aria-label={`Vendor for ${r.itemName}`} data-testid={`select-vendor-${r.id}`}
             onChange={(e) => act(() => patch(`/api/purchasing/requests/${r.id}`, { vendor: e.target.value || null }), 'Vendor changed')}
           >
             <option value="">Pick a vendor…</option>
@@ -94,7 +94,7 @@ function RequestRow({ r, vendors, canEdit, selected, onToggle }: { r: Request; v
           </>
         )}
         {canEdit && !flagged && r.source !== 'shortage' && (
-          <Button size="sm" variant="ghost" onClick={() => act(() => post(`/api/purchasing/requests/${r.id}/cancel`), 'Removed')} data-testid={`button-remove-${r.id}`}>Remove</Button>
+          <Button size="sm" variant="ghost" onClick={() => act(() => post(`/api/purchasing/requests/${r.id}/cancel`), 'Removed')} aria-label={`Remove ${r.itemName}`} data-testid={`button-remove-${r.id}`}>Remove</Button>
         )}
       </div>
     </li>
@@ -234,7 +234,7 @@ function AddRequestDialog({ onClose }: { onClose: () => void }) {
             <div className="grid gap-1.5"><Label htmlFor="req-part">Part number</Label><Input id="req-part" value={form.partNumber} onChange={set('partNumber')} /></div>
             <div className="grid gap-1.5"><Label htmlFor="req-qty">Quantity</Label><Input id="req-qty" type="number" min={1} value={form.quantity} onChange={set('quantity')} data-testid="input-request-qty" /></div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5"><Label htmlFor="req-cost">Price each ($)</Label><Input id="req-cost" type="number" min={0} step="0.01" value={form.unitCost} onChange={set('unitCost')} data-testid="input-request-cost" /></div>
             <div className="grid gap-1.5">
               <Label htmlFor="req-vendor">Vendor</Label>
@@ -248,7 +248,7 @@ function AddRequestDialog({ onClose }: { onClose: () => void }) {
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button disabled={!form.itemName.trim()} onClick={save} data-testid="button-save-request">Add</Button>
+          <Button disabled={!form.itemName.trim()} onClick={save} data-testid="button-save-request">{form.projectId ? "Add to job" : "Add to business expenses"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

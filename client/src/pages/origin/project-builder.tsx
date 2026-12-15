@@ -279,7 +279,7 @@ function SaveConfigModal({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-md" onCloseAutoFocus={restoreDesignFocus("save")}>
         <DialogHeader>
           <DialogTitle>Save design</DialogTitle>
           <DialogDescription>Saved designs are yours; pick the job they are for so they show on the job and the customer.</DialogDescription>
@@ -366,13 +366,11 @@ function LoadConfigModal({
   };
 
   return (
-    <div data-covers-bar="" className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: "rgba(0,0,0,0.7)" }}>
-      <div className="w-full min-w-0 max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto [overflow-wrap:anywhere] max-md:mx-4 rounded" style={{ ...cardStyle, border: "1px solid hsl(var(--foreground)/0.15)" }}>
-        <div className="flex items-center justify-between" style={cardHeaderStyle}>
-          <span className="text-base font-semibold">Load a saved design</span>
-          <button onClick={onClose} className="text-[hsl(var(--muted-foreground)/0.85)] hover:text-[hsl(var(--foreground))]"><X className="w-4 h-4" /></button>
-        </div>
-        <div className="p-4">
+    <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
+      <DialogContent aria-describedby={undefined} className="grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
+        onCloseAutoFocus={restoreDesignFocus("load")}>
+        <DialogHeader><DialogTitle>Load a saved design</DialogTitle></DialogHeader>
+        <div className="min-h-0 overflow-y-auto overscroll-contain p-1">
           {loading ? (
             <div className="flex items-center justify-center py-8 text-[hsl(var(--muted-foreground)/0.85)]"><Loader2 className="w-5 h-5 animate-spin" /></div>
           ) : configs.length === 0 ? (
@@ -381,7 +379,7 @@ function LoadConfigModal({
               <p className="text-[hsl(var(--muted-foreground)/0.7)] text-[12px] mt-1">Save your current setup to recall it later.</p>
             </div>
           ) : (
-            <div className="space-y-2 max-h-96 overflow-y-auto">
+            <div className="space-y-2">
               {configs.map(c => {
                 const cfg = c.config as ProjectFormValues;
                 const zoneCount = cfg.zones?.length || 0;
@@ -452,9 +450,16 @@ function LoadConfigModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
+}
+
+function restoreDesignFocus(action: "load" | "save") {
+  return (e: Event) => {
+    e.preventDefault();
+    document.querySelector<HTMLButtonElement>('[data-testid="button-' + action + '-project"]')?.focus({ preventScroll: true });
+  };
 }
 
 export default function ProjectBuilder() {

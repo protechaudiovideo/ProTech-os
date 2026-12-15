@@ -7,6 +7,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -22,7 +24,6 @@ import {
 import {
   Minus,
   Plus,
-  MoreVertical,
   Trash2,
   Edit,
   Loader2,
@@ -67,6 +68,7 @@ interface ItemRowProps {
   selected?: boolean;
   onSelectChange?: (selected: boolean) => void;
   onEdit?: (item: Item) => void;
+  onLocate?: () => void;
   onDuplicate?: (item: Item) => Promise<void>;
   onMove?: (item: Item) => void;
   draggable?: boolean;
@@ -88,6 +90,7 @@ export const ItemRow = memo(function ItemRow({
   selected, 
   onSelectChange, 
   onEdit,
+  onLocate,
   onDuplicate,
   onMove,
   draggable,
@@ -115,7 +118,7 @@ export const ItemRow = memo(function ItemRow({
   const [tempLength, setTempLength] = useState(String(Math.round(parseFloat(String(item.wireLengthFt)) || 0)));
   // Names wrap to two lines; a longer name shows in full when tapped.
   const [nameExpanded, setNameExpanded] = useState(false);
-  const textRef = useRef<HTMLParagraphElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const rowRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -275,6 +278,14 @@ export const ItemRow = memo(function ItemRow({
     }
   };
 
+  const label = item.groupName && item.variantLabel ? item.variantLabel : item.name;
+  const name = (
+    <span className="block min-w-0">
+      <span className={cn("block text-sm font-medium leading-snug [overflow-wrap:anywhere]", !nameExpanded && "line-clamp-2")} data-testid={`text-name-${item.id}`}>{label}</span>
+      {item.groupName && item.variantLabel && <span className="block truncate text-xs text-muted-foreground">{item.name}</span>}
+    </span>
+  );
+
   return (
     <>
       <div
@@ -338,31 +349,67 @@ export const ItemRow = memo(function ItemRow({
             {item.isOrdered && (
               <Truck className="w-4 h-4 text-yellow-600 dark:text-yellow-400 flex-shrink-0" data-testid={`icon-ordered-${item.id}`} />
             )}
-            <p 
-              ref={textRef}
-              className={cn(
-                "text-sm font-medium leading-snug min-w-0 break-words py-0.5",
-                !nameExpanded && "line-clamp-2"
-              )}
-              onClick={(e) => {
-                // In selectable mode, let row's onClick handle selection
-                if (selectable) {
-                  return; // Don't stop propagation, let row handle it
-                }
-                e.stopPropagation();
-                // Show the whole name if two lines cut it off
-                const el = textRef.current;
-                if (nameExpanded) setNameExpanded(false);
-                else if (el && el.scrollHeight > el.clientHeight + 1) setNameExpanded(true);
-              }}
-              data-testid={`text-name-${item.id}`}
-            >
-              {item.groupName && item.variantLabel ? item.variantLabel : item.name}
-            </p>
+            {selectable ? (
+              <button type="button" aria-pressed={selected} className="min-h-10 min-w-0 flex-1 text-left">{name}</button>
+            ) : canEdit ? (
+              <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="min-h-8 min-w-0 flex-1 rounded text-left hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary max-md:min-h-10"
+                    aria-label={`Actions for ${item.name}${item.variantLabel ? " · " + item.variantLabel : ""}`}
+                    data-testid={`button-item-menu-${item.id}`}
+                    // Radix opens on pointer-down by default. Wait for a click so a drag can scroll or select.
+                    onPointerDown={e => e.preventDefault()}
+                    onClick={e => { e.stopPropagation(); setMenuOpen(true); }}
+                  >
+                    {name}
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" data-interactive="" className="min-w-52 max-w-[min(20rem,90vw)] max-md:[&_[role=menuitem]]:min-h-11" onClick={e => e.stopPropagation()}>
+                  <DropdownMenuLabel className="whitespace-normal [overflow-wrap:anywhere]">
+                    {item.name}{item.variantLabel && ` · ${item.variantLabel}`}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {onLocate && <DropdownMenuItem onSelect={onLocate}><FolderInput className="mr-2 size-4" /> Show in folder</DropdownMenuItem>}
+                  {onEdit && (
+                    <DropdownMenuItem onClick={() => onEdit(item)} data-testid={`menu-edit-${item.id}`}>
+                      <Edit className="w-4 h-4 mr-2" />
+                      Edit Item
+                    </DropdownMenuItem>
+                  )}
+                  {onDuplicate && (
+                    <DropdownMenuItem
+                      onClick={handleDuplicate}
+                      disabled={duplicating}
+                      data-testid={`menu-duplicate-${item.id}`}
+                    >
+                      <Copy className="w-4 h-4 mr-2" />
+                      Duplicate
+                    </DropdownMenuItem>
+                  )}
+                  {onMove && (
+                    <DropdownMenuItem
+                      onClick={() => onMove(item)}
+                      data-testid={`menu-move-${item.id}`}
+                    >
+                      <FolderInput className="w-4 h-4 mr-2" />
+                      Move
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setDeleteOpen(true)} className="text-destructive" data-testid={`menu-delete-${item.id}`}>
+                    <Trash2 className="w-4 h-4 mr-2" />
+                    Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <button type="button" className="min-h-10 min-w-0 flex-1 text-left" aria-expanded={onLocate ? undefined : nameExpanded}
+                aria-label={onLocate ? 'Show ' + item.name + ' in folder' : undefined}
+                onClick={onLocate ?? (() => setNameExpanded(v => !v))}>{name}</button>
+            )}
           </div>
-          {item.groupName && item.variantLabel && (
-            <p className="text-xs text-muted-foreground truncate">{item.name}</p>
-          )}
         </div>
 
         {/* Trailing controls container - always flush right */}
@@ -402,6 +449,7 @@ export const ItemRow = memo(function ItemRow({
                 <button
                   onClick={(e) => { e.stopPropagation(); canEdit && setEditingQty(true); }}
                   disabled={!canEdit}
+                  aria-label={`Quantity for ${item.name}: ${pendingQty ?? item.quantity}`}
                   className={cn(
                     "h-7 max-md:h-10 px-2 min-w-[2.25rem] text-center rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground transition-colors",
                     canEdit && "hover:bg-muted cursor-pointer"
@@ -440,7 +488,7 @@ export const ItemRow = memo(function ItemRow({
                   onBlur={handleLengthSubmit}
                   onKeyDown={(e) => e.key === "Enter" && handleLengthSubmit()}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-20 h-7 text-center text-sm font-semibold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="w-20 h-7 max-md:h-10 text-center text-sm font-semibold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   autoFocus
                   data-testid={`input-length-${item.id}`}
                 />
@@ -457,7 +505,7 @@ export const ItemRow = memo(function ItemRow({
                 }}
                 disabled={!canEdit}
                 className={cn(
-                  "h-7 px-2 rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground transition-colors whitespace-nowrap",
+                  "h-7 max-md:h-10 px-2 rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground transition-colors whitespace-nowrap",
                   canEdit && "hover:bg-muted cursor-pointer"
                 )}
                 data-testid={`text-length-${item.id}`}
@@ -505,53 +553,7 @@ export const ItemRow = memo(function ItemRow({
             </Badge>
           )}
 
-          {canEdit && <div className="w-7 shrink-0 max-md:w-10">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button 
-                  variant="ghost" 
-                  size="sm"
-                  className="h-7 w-7 min-h-0 p-0 max-md:size-10"
-                  onClick={(e) => e.stopPropagation()}
-                  aria-label={`More actions for ${item.name}`}
-                  data-testid={`button-item-menu-${item.id}`}
-                >
-                  <MoreVertical className="w-4 h-4 text-muted-foreground" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {onEdit && (
-                  <DropdownMenuItem onClick={() => onEdit(item)} data-testid={`menu-edit-${item.id}`}>
-                    <Edit className="w-4 h-4 mr-2" />
-                    Edit Item
-                  </DropdownMenuItem>
-                )}
-                {onDuplicate && (
-                  <DropdownMenuItem 
-                    onClick={handleDuplicate} 
-                    disabled={duplicating}
-                    data-testid={`menu-duplicate-${item.id}`}
-                  >
-                    <Copy className="w-4 h-4 mr-2" />
-                    Duplicate
-                  </DropdownMenuItem>
-                )}
-                {onMove && (
-                  <DropdownMenuItem 
-                    onClick={() => onMove(item)}
-                    data-testid={`menu-move-${item.id}`}
-                  >
-                    <FolderInput className="w-4 h-4 mr-2" />
-                    Move
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={() => setDeleteOpen(true)} className="text-destructive" data-testid={`menu-delete-${item.id}`}>
-                  <Trash2 className="w-4 h-4 mr-2" />
-                  Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>}
+
         </div>
         {item.isReserved && (
           <div className="min-w-0 basis-full pb-1">

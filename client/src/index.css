@@ -657,3 +657,12 @@ html { background: hsl(var(--background)); }
 @container (height < 6px) {
   [data-alphabet-index] > span:not(:nth-child(4n+1)):not(:nth-child(26)) > .alpha-label { visibility: hidden; }
 }
+
+/* Keep the bar slot mounted for module navigation while the route loads.
+   OS shortcuts must not briefly appear as another app's controls. */
+@media (max-width: 767px) {
+  body:has([data-shell-main] [data-app-opening]) .shell-pill:not(:has([data-app-bar])) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}

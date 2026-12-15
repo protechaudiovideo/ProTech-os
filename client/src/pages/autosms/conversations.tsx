@@ -3,7 +3,7 @@ import { LoadError } from '@/components/load-error';
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   MessagesSquare,
   Phone,
@@ -23,6 +23,7 @@ interface ConversationThread {
 }
 
 export default function Conversations() {
+  const previous = useRef<HTMLButtonElement | null>(null);
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null);
 
   const { data: messages = [], isLoading, error, refetch } = useQuery<Message[]>({
@@ -53,7 +54,7 @@ export default function Conversations() {
   const selectedThread = threads.find((t) => t.phone === selectedPhone);
 
   return (
-    <div className="p-6 space-y-6 max-w-6xl mx-auto">
+    <div className="mx-auto max-w-6xl space-y-3 p-4 md:space-y-6 md:p-6">
       <div>
         <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-conversations-title">Conversations</h1>
         <p className="text-sm text-muted-foreground mt-1">SMS conversation threads per phone number</p>
@@ -75,13 +76,17 @@ export default function Conversations() {
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-1">
+          <div className={selectedThread ? "hidden lg:block" : "lg:col-span-1"}>
             <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
               {threads.map((thread) => (
-                <div
+                <button type="button" aria-pressed={selectedPhone === thread.phone}
                   key={thread.phone}
-                  className={`cursor-pointer hover-elevate pt-3 ${selectedPhone === thread.phone ? "bg-brand-soft" : ""}`}
-                  onClick={() => setSelectedPhone(thread.phone)}
+                  className={`w-full text-left cursor-pointer hover-elevate pt-3 ${selectedPhone === thread.phone ? "bg-brand-soft" : ""}`}
+                  onClick={(e) => {
+                    previous.current = e.currentTarget;
+                    setSelectedPhone(thread.phone);
+                    requestAnimationFrame(() => document.getElementById("back-to-conversations")?.focus());
+                  }}
                   data-testid={`thread-${thread.phone}`}>
                   <div className="px-4 pb-3">
                     <div className="flex items-center gap-3">
@@ -96,7 +101,7 @@ export default function Conversations() {
                           )}
                         </div>
                         <p className="text-xs text-muted-foreground truncate mt-0.5">
-                          {thread.lastMessage.body.substring(0, 60)}...
+                          {thread.lastMessage.body}
                         </p>
                         <p className="text-xs text-muted-foreground mt-0.5">
                           {formatDateEST(thread.lastMessage.createdAt, "PP")}
@@ -105,12 +110,17 @@ export default function Conversations() {
                       <Badge variant="secondary">{thread.messages.length}</Badge>
                     </div>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </div>
 
-          <div className="lg:col-span-2">
+          <div className={selectedThread ? "min-w-0 lg:col-span-2" : "hidden lg:col-span-2 lg:block"}>
+            {selectedThread && <button id="back-to-conversations" type="button" className="min-h-11 text-sm font-medium text-primary lg:hidden"
+              onClick={() => {
+                setSelectedPhone(null);
+                requestAnimationFrame(() => previous.current?.focus());
+              }}>← All conversations</button>}
             {selectedThread ? (
               <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
                 <div className="p-4 border-b">
@@ -120,7 +130,7 @@ export default function Conversations() {
                     <Badge variant="outline">{selectedThread.messages.length} messages</Badge>
                   </div>
                 </div>
-                <div className="h-[500px] overflow-y-auto">
+                <div className="min-w-0 [overflow-wrap:anywhere] lg:h-[500px] lg:overflow-y-auto">
                   <div className="p-4 space-y-3">
                     {selectedThread.messages.map((msg) => (
                       <div

@@ -180,7 +180,7 @@ export function PersonPage({ id }: { id: string }) {
         ))}
       </section>
 
-      <Segmented className="mt-4" aria-label="Show" value={view} onChange={setView} options={[{ value: 'steps', label: 'Steps' }, ...(forManager ? [{ value: 'tools' as const, label: 'Tools', testId: 'seg-person-tools' }, { value: 'more' as const, label: 'Equipment & history', testId: 'seg-person-more' }] : [])]} />
+      <Segmented className="mt-4" aria-label="Show" value={view} onChange={setView} options={[{ value: 'steps', label: 'Steps' }, ...(forManager ? [{ value: 'tools' as const, label: 'Tools', testId: 'seg-person-tools' }, { value: 'more' as const, label: 'Record', testId: 'seg-person-more' }] : [])]} />
 
       {view === 'steps' && Object.entries(ONB_PHASES).map(([ph, meta]) => {
         const steps = data.tasks.filter((t) => t.phase === ph);
@@ -213,7 +213,7 @@ export function PersonPage({ id }: { id: string }) {
 
       {view === 'more' && (
         <>
-          <Group title="Equipment" action={<Button variant="link" size="sm" onClick={() => setSheet({ kind: 'equipment' })} data-testid="button-issue-equipment">Issue item</Button>}>
+          <Group title="Equipment" action={<Button variant="outline" size="sm" className="min-h-10 px-3" onClick={() => setSheet({ kind: 'equipment' })} data-testid="button-issue-equipment">Issue item</Button>}>
             {data.equipment.length ? data.equipment.map((e) => (
               <Row key={e.id} icon={Package} tone={e.acknowledgedAt ? 'ok' : 'warn'} title={e.description} meta={`${EQUIPMENT_TYPES[e.itemType]} · ${shortDate(e.assignedOn)}${e.returnStatus !== 'issued' ? ` · ${e.returnStatus}` : ''}`}
                 end={<StatusBadge tone={e.acknowledgedAt ? 'ok' : 'warn'}>{e.acknowledgedAt ? 'Received' : 'Not confirmed'}</StatusBadge>} />
@@ -243,20 +243,20 @@ function ReadinessSheet({ person, url, canOverride, onClose }: { person: PersonD
   const blockers = level === 'supervised_field_work' ? r.supervisedBlockers : r.independentBlockers;
   const save = useMut(() => post(`/api/onboarding/people/${person.user.id}/readiness`, { level, scope, restrictions: restrictions || null, override: !eligible, overrideReason: eligible ? null : reason }), [url, '/api/onboarding/people'], 'Readiness approved');
   return (
-    <BottomSheet open onOpenChange={(o) => !o && onClose()} title="Approve readiness" description={person.user.name} testId="sheet-readiness"
+    <BottomSheet open onOpenChange={(o) => !o && onClose()} title={!eligible && canOverride ? "Override readiness requirements" : "Approve readiness"} description={person.user.name} testId="sheet-readiness"
       footer={<Button className="w-full sm:w-auto" disabled={scope.trim().length < 10 || (!eligible && (!canOverride || reason.trim().length < 15)) || save.isPending} onClick={() => save.mutate(undefined, { onSuccess: onClose })} data-testid="button-approve-readiness">{eligible ? 'Approve' : 'Approve with override'}</Button>}>
       <div className="space-y-3">
         <Segmented aria-label="Level" fill value={level} onChange={setLevel} options={[{ value: 'supervised_field_work', label: 'Supervised' }, { value: 'independent_tasks', label: 'Independent' }]} />
         {eligible ? <p className="rounded-lg bg-ok-soft px-3 py-2 text-small">Every requirement is met.</p> : (
-          <div className="rounded-lg bg-warn-soft px-3 py-2 text-small">
+          <div id="ready-blockers" className="rounded-lg bg-warn-soft px-3 py-2 text-small">
             <p className="font-semibold">Still to do ({blockers.length})</p>
             <ul className="mt-1 list-disc pl-5">{blockers.slice(0, 8).map((b) => <li key={b.label}>{b.label}</li>)}{blockers.length > 8 && <li>and {blockers.length - 8} more</li>}</ul>
           </div>
         )}
-        <Field label="What they may do (scope)" htmlFor="ready-scope"><Textarea id="ready-scope" rows={2} value={scope} onChange={(e) => setScope(e.target.value)} placeholder="Prewire and TV mounting with a lead on site" className="text-base md:text-sm" data-testid="input-readiness-scope" /></Field>
+        <Field label="What they may do (scope)" hint="At least 10 characters." htmlFor="ready-scope"><Textarea id="ready-scope" rows={2} value={scope} onChange={(e) => setScope(e.target.value)} placeholder="Prewire and TV mounting with a lead on site" className="text-base md:text-sm" data-testid="input-readiness-scope" /></Field>
         <Field label="Restrictions (optional)" htmlFor="ready-restr"><Input id="ready-restr" value={restrictions} onChange={(e) => setRestrictions(e.target.value)} placeholder="No ladder work above 8 ft" className="h-10 text-base md:text-sm" /></Field>
         {!eligible && (canOverride
-          ? <Field label="Why approve before every requirement is met?" htmlFor="ready-reason" hint="Admins only. Recorded in the audit trail."><Textarea id="ready-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} className="text-base md:text-sm" data-testid="input-override-reason" /></Field>
+          ? <Field label="Why approve before every requirement is met?" htmlFor="ready-reason" hint="At least 15 characters. Recorded in the audit trail."><Textarea aria-describedby="ready-blockers" id="ready-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} className="text-base md:text-sm" data-testid="input-override-reason" /></Field>
           : <p className="text-small text-ink-muted">Only an admin can approve before every requirement is met.</p>)}
       </div>
     </BottomSheet>

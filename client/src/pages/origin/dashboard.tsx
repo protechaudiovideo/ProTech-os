@@ -133,14 +133,8 @@ export default function Dashboard() {
             No saved projects yet
           </p>
           <p className="mb-3 text-xs text-ink-muted">
-            Create your first speaker project to get started.
+            Saved designs keep your zones, speakers and amplifier choices together.
           </p>
-          <Button asChild size="sm">
-            <Link href={originPath("project-builder")}>
-              <Plus />
-              New Project
-            </Link>
-          </Button>
         </div>
       ) : (
         /* One grouped list: the design (name, job, zones · speakers · date) opens on tap; Open, Duplicate and Delete sit

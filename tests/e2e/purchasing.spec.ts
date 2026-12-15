@@ -1,3 +1,4 @@
+import { revealCrmControl } from './crm-sections';
 // Purchasing in the browser (docs/features/purchasing.md): To order with the job gates, preparing orders, the
 // Orders board, GrokBot's claim and report (through the REST mirror of its MCP tools) with a flagged difference,
 // Ben approving an order, Mike's view (sundry prices, no equipment cost), Returns, the Vendor inbox, the payment
@@ -198,6 +199,7 @@ test('a technician has no Purchasing, but flags a job line as needed from the jo
   await expect(page.getByTestId('nav-module-purchasing')).toHaveCount(0);
   expect((await page.request.get('/api/purchasing/to-order')).status()).toBe(403);
   await page.goto(`/projects/${m.jobId}`);
+  await revealCrmControl(page, 'tab-job-equipment');
   await page.getByTestId('tab-job-equipment').click();
   await page.getByTestId(`button-flag-needed-${m.tiesId}`).click();
   await expect(page.getByText('Flagged. Mike or Ben will order it.').first()).toBeVisible();

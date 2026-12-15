@@ -113,7 +113,7 @@ export default function Calendar({ user }: CalendarProps) {
             <Link href="/settings">
               <Button size="sm" data-testid="button-go-to-settings">
                 <Settings />
-                Go to Settings
+                View calendar settings
               </Button>
             </Link>
           </CardContent>

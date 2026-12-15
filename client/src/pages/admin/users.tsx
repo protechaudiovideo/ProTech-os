@@ -66,27 +66,36 @@ export function UsersPage() {
       />
       <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
         <div>
-          <Table>
+          <Table className="max-md:table-fixed max-md:[&_td]:whitespace-normal max-md:[&_td]:px-1.5 max-md:[&_th]:px-1.5">
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
-                <TableHead>Role</TableHead>
+                <TableHead className="max-md:w-[43%]">Role</TableHead>
                 <TableHead className="hidden md:table-cell">Status</TableHead>
                 <TableHead className="hidden md:table-cell">Last sign-in</TableHead>
-                <TableHead className="w-10" />
+                <TableHead className="w-12" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {users.map((u) => (
                 <TableRow key={u.id} data-testid={`row-user-${u.email}`}>
                   <TableCell>
-                    <div className="font-medium">{u.name}</div>
-                    <div className="text-xs text-muted-foreground">{u.email}</div>
+                    <div className="hidden md:block"><div className="font-medium">{u.name}</div>
+                      <div className="text-xs text-muted-foreground">{u.email}</div>
+                    </div>
+                    <details className="text-sm [overflow-wrap:anywhere] md:hidden">
+                      <summary className="cursor-pointer py-2 font-medium">{u.name}</summary>
+                      <div className="space-y-1 pb-2 text-xs text-muted-foreground">
+                        <p>{u.email}</p>
+                        <p>{!u.isActive ? 'Deactivated' : !u.hasPassword && !u.googleLinked ? 'Invited' : 'Active'}{u.googleLinked && ' · Google'}</p>
+                        <p>Last sign-in · {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleDateString() : '—'}</p>
+                      </div>
+                    </details>
                     {Object.keys(u.overrides).length > 0 && <Tag className="mt-1">{Object.keys(u.overrides).length} custom access</Tag>}
                   </TableCell>
                   <TableCell>
                     <Select value={u.roleId} disabled={u.id === me?.id} onValueChange={(roleId) => update.mutate({ id: u.id, roleId })}>
-                      <SelectTrigger className="w-44" data-testid={`select-role-${u.email}`}><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label={`Role for ${u.name}`} className="w-full min-w-0 max-md:h-auto max-md:min-h-10 max-md:whitespace-normal max-md:px-2 max-md:[&>span]:line-clamp-none md:w-44" data-testid={`select-role-${u.email}`}><SelectValue /></SelectTrigger>
                       <SelectContent>{roles.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectContent>
                     </Select>
                   </TableCell>
@@ -98,14 +107,16 @@ export function UsersPage() {
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="More"><MoreHorizontal /></Button></DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
+                      <DropdownMenuContent align="end" className="max-w-[calc(100vw-2rem)] [&_[role=menuitem]]:min-h-10">
+                        <div className="px-2 py-1 text-xs font-semibold [overflow-wrap:anywhere]">{u.name}</div>
                         <DropdownMenuItem onSelect={() => issueLink(u)}><Link2 /> {u.hasPassword ? 'Password reset link' : 'New invite link'}</DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => setOverridesFor(u)}><SlidersHorizontal /> Custom access</DropdownMenuItem>
+                        {(u.googleLinked || u.id !== me?.id) && <div className="my-1 border-t" />}
                         {u.googleLinked && (
                           <DropdownMenuItem onSelect={() => post(`/api/admin/users/${u.id}/google-unlink`).then(refresh, fail)}>Unlink Google account</DropdownMenuItem>
                         )}
                         {u.id !== me?.id && (
-                          <DropdownMenuItem onSelect={() => update.mutate({ id: u.id, isActive: !u.isActive })}>{u.isActive ? 'Deactivate' : 'Reactivate'}</DropdownMenuItem>
+                          <DropdownMenuItem className={u.isActive ? "text-destructive" : undefined} onSelect={() => update.mutate({ id: u.id, isActive: !u.isActive })}>{u.isActive ? 'Deactivate' : 'Reactivate'}</DropdownMenuItem>
                         )}
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -187,6 +198,7 @@ function LinkDialog({ link, onClose }: { link: { name: string; url: string; purp
 
 function OverridesDialog({ user, role, onClose }: { user: AdminUser; role?: AdminRole; onClose: () => void }) {
   const { toast } = useToast();
+  const [search, setSearch] = useState('');
   const [draft, setDraft] = useState<Record<string, AccessLevel | 'role'>>(() =>
     Object.fromEntries(MODULES.map((m) => [m.key, user.overrides[m.key] ?? 'role'])),
   );
@@ -208,12 +220,15 @@ function OverridesDialog({ user, role, onClose }: { user: AdminUser; role?: Admi
         {role?.isAdmin ? (
           <p className="text-sm text-muted-foreground">Admins always have full access.</p>
         ) : (
-          <div className="space-y-2">
-            {MODULES.map((m) => (
+          <div className="min-h-0 space-y-2">
+            <Input type="search" aria-label="Filter apps" placeholder="Find an app" value={search} onChange={e => setSearch(e.target.value)} />
+            <p className="text-xs text-muted-foreground">{Object.values(draft).filter(v => v !== 'role').length} individual overrides</p>
+            <div className="max-h-[45dvh] space-y-2 overflow-y-auto overscroll-contain px-1 py-1">
+            {MODULES.filter(m => m.name.toLowerCase().includes(search.trim().toLowerCase())).map((m) => (
               <div key={m.key} className="flex items-center justify-between gap-3">
                 <span className="text-sm">{m.name}</span>
                 <Select value={draft[m.key]} onValueChange={(v) => setDraft({ ...draft, [m.key]: v as AccessLevel | 'role' })}>
-                  <SelectTrigger className="w-48" data-testid={`select-override-${m.key}`}><SelectValue /></SelectTrigger>
+                  <SelectTrigger aria-label={`${m.name} access`} className="h-auto min-h-10 w-48 max-w-[60%] whitespace-normal [&>span]:line-clamp-none" data-testid={`select-override-${m.key}`}><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="role">Same as role ({LEVEL_NAMES[role?.permissions[m.key] ?? 'none']})</SelectItem>
                     {ACCESS_LEVELS.map((l) => <SelectItem key={l} value={l}>{LEVEL_NAMES[l]}</SelectItem>)}
@@ -221,6 +236,7 @@ function OverridesDialog({ user, role, onClose }: { user: AdminUser; role?: Admi
                 </Select>
               </div>
             ))}
+            </div>
           </div>
         )}
         <DialogFooter><Button onClick={save} disabled={role?.isAdmin} data-testid="button-save-overrides">Save</Button></DialogFooter>

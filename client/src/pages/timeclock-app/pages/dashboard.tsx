@@ -192,7 +192,7 @@ export default function Dashboard({ user }: DashboardProps) {
                       data-testid="menu-item-record-day"
                     >
                       <CalendarPlus className="h-4 w-4 mr-2" />
-                      Record a Day
+                      Record a missed shift
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>

@@ -171,6 +171,7 @@ export default function AdminProjects() {
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{editingProject ? "Edit Project" : "Add New Project"}</DialogTitle>
+              {!editingProject && <p className="text-sm text-muted-foreground">A job for tracking work hours in Timeclock. Use the client name to identify it when clocking in.</p>}
             </DialogHeader>
             <Form {...form}>
               <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
@@ -299,7 +300,7 @@ export default function AdminProjects() {
                       {project.status}
                     </Badge>
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
+                  <div className="mt-2 flex flex-wrap gap-2 [&_button]:min-h-10">
                     <Button
                       variant="outline"
                       size="sm"
@@ -352,9 +353,9 @@ export default function AdminProjects() {
                       </AlertDialog>
                     )}
                     <Button
-                      variant="destructive"
+                      variant="ghost"
                       size="sm"
-                      className="gap-1.5 px-2.5"
+                      className="ml-auto gap-1.5 px-2.5 text-destructive"
                       onClick={() => openDeleteDialog(project)}
                       data-testid={`button-delete-mobile-${project.id}`}
                     >

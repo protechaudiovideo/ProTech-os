@@ -94,19 +94,21 @@ export type Previewable = { name: string; contentType: string; url: string; size
 
 // ---------- The browser ----------
 
-export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra }: {
+export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, clientFilter }: {
+  clientFilter?: string;
   at: string;
   onNavigate: (at: string) => void;
   /** Embedded in a customer's or job's page: the path starts at this place. */
   rootAt?: string;
   toolbarExtra?: ReactNode;
 }) {
-  const { data, isLoading, error } = useQuery<DriveListing>({ queryKey: [listKey(at)] });
+  const { data, isLoading, error, refetch, isFetching } = useQuery<DriveListing>({ queryKey: [listKey(at)] });
   const invalidate = useInvalidateDrive();
   const { toast } = useToast();
   const [view, setView] = useState<View>(() => stored('drive:view', 'list', ['list', 'grid'] as const));
   const [sort, setSort] = useState<SortKey>(() => stored('drive:sort', 'name', ['name', 'modified', 'size'] as const));
-  const [filter, setFilter] = useState('');
+  const [folderFilter, setFilter] = useState('');
+  const filter = at === 'customers' && clientFilter != null ? clientFilter : folderFilter;
   const [uploads, setUploads] = useState<UploadRow[]>([]);
   const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState<Previewable | null>(null);
@@ -200,22 +202,25 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra }: {
     onDrop: (e: React.DragEvent) => { e.preventDefault(); dragDepth.current = 0; setDragging(false); if (e.dataTransfer.files.length) startUploads(e.dataTransfer.files); },
   } : {};
 
-  if (error) return <Card><CardContent className="py-8 text-center text-sm text-muted-foreground" data-testid="drive-error">{errorText(error)}</CardContent></Card>;
+  if (error) return <Card><CardContent className="py-8 text-center text-sm text-muted-foreground" data-testid="drive-error">
+    <p role="alert">Couldn’t open this folder. Check your connection or ask the folder owner about access.</p>
+    <Button className="mt-3" disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Retrying…' : 'Retry'}</Button>
+  </CardContent></Card>;
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
 
-  const empty = !sortedFolders.length && !sortedFiles.length && !data.linked.length;
+  const empty = !sortedFolders.length && !sortedFiles.length && (!data.linked.length || !!filter);
 
   return (
     <div className="relative min-w-0" {...dropHandlers} data-testid="drive-browser" data-at={data.at}>
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <nav aria-label="Folder path" className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 text-small" data-testid="drive-breadcrumbs">
           {crumbs.map((c, i) => (
-            <span key={c.at} className="flex min-w-0 items-center gap-0.5">
+            <span key={c.at} className="flex min-w-0 items-center gap-0.5 max-sm:last:basis-full max-sm:last:[&>svg]:hidden">
               {i > 0 && <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />}
               {i === crumbs.length - 1 ? (
-                <span className="break-words font-semibold text-ink" aria-current="page">{c.label}</span>
+                <span className="font-semibold text-ink [overflow-wrap:anywhere]" aria-current="page">{c.at === 'customers' ? 'Clients' : c.label}</span>
               ) : (
-                <button type="button" onClick={() => onNavigate(c.at)} className="break-words rounded px-1 text-brand hover:bg-brand-soft" data-testid={`crumb-${i}`}>{c.label}</button>
+                <button type="button" onClick={() => onNavigate(c.at)} className="break-words rounded px-1 text-brand hover:bg-brand-soft" data-testid={`crumb-${i}`}>{c.at === 'customers' ? 'Clients' : c.label}</button>
               )}
             </span>
           ))}
@@ -237,10 +242,10 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra }: {
       </div>
 
       <div className="mb-2 flex items-center gap-1.5">
-        {(data.kind === 'customers' || data.folders.length + data.files.length > 12) && (
-          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={data.kind === 'customers' ? 'Find a customer…' : 'Filter this folder…'} className="h-8 min-w-0 flex-1 text-base sm:max-w-xs md:text-sm" data-testid="input-drive-filter" />
+        {(data.kind === 'customers' ? clientFilter == null : data.folders.length + data.files.length > 12 || !!filter) && (
+          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={data.kind === 'customers' ? 'Find a client…' : 'Filter this folder…'} className="h-8 min-w-0 flex-1 text-base sm:max-w-xs md:text-sm" data-testid="input-drive-filter" />
         )}
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        <div className={cn('ml-auto shrink-0 items-center gap-1.5', data.folders.length + data.files.length === 0 ? 'hidden' : 'flex')}>
           <Select value={sort} onValueChange={(v) => { setSort(v as SortKey); remember('drive:sort', v); }}>
             <SelectTrigger className="h-8 w-[132px] border-0 bg-surface-sunk text-[13px]" aria-label="Sort" data-testid="select-drive-sort"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -250,8 +255,8 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra }: {
             </SelectContent>
           </Select>
           <div className="flex gap-0.5 rounded-lg bg-surface-sunk p-0.5" role="group" aria-label="View">
-            <Button variant="ghost" size="icon" className={cn('size-7 rounded-md [&_svg]:size-3.5', view === 'list' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted')} aria-label="List view" aria-pressed={view === 'list'} onClick={() => { setView('list'); remember('drive:view', 'list'); }} data-testid="button-drive-list-view"><List /></Button>
-            <Button variant="ghost" size="icon" className={cn('size-7 rounded-md [&_svg]:size-3.5', view === 'grid' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted')} aria-label="Grid view" aria-pressed={view === 'grid'} onClick={() => { setView('grid'); remember('drive:view', 'grid'); }} data-testid="button-drive-grid-view"><LayoutGrid /></Button>
+            <Button variant="ghost" size="icon" className={cn('size-9 rounded-lg sm:size-7 [&_svg]:size-4', view === 'list' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted')} aria-label="List view" aria-pressed={view === 'list'} onClick={() => { setView('list'); remember('drive:view', 'list'); }} data-testid="button-drive-list-view"><List /></Button>
+            <Button variant="ghost" size="icon" className={cn('size-9 rounded-lg sm:size-7 [&_svg]:size-4', view === 'grid' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted')} aria-label="Grid view" aria-pressed={view === 'grid'} onClick={() => { setView('grid'); remember('drive:view', 'grid'); }} data-testid="button-drive-grid-view"><LayoutGrid /></Button>
           </div>
         </div>
       </div>
@@ -270,7 +275,7 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra }: {
             <span>Name</span><span>Last changed</span><span className="text-right">Size</span><span />
           </div>
           {sortedFolders.map((f) => (
-            <Row key={f.at} name={f.name} kind="folder" onOpen={() => onNavigate(f.at)} icon={<FolderIcon kind={f.kind} className="size-[18px]" />}
+            <Row key={f.at} name={f.kind === 'customers' ? 'Clients' : f.name} kind="folder" onOpen={() => onNavigate(f.at)} icon={<FolderIcon kind={f.kind} className="size-[18px]" />}
               badge={f.adminsOnly ? <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-ink-muted"><Lock className="size-3" /> Admins only</span> : null}
               date={formatDate(f.updatedAt)} size=""
               menu={f.canEdit && f.id ? <FolderMenu f={f} canSetAdminsOnly={data.canSetAdminsOnly} onRename={() => setRename({ type: 'folder', id: f.id!, name: f.name })} onMove={() => setMove({ type: 'folder', id: f.id!, name: f.name })} onTrash={() => trash('folder', f.id!, f.name)} onAdminsOnly={() => toggleAdminsOnly(f)} /> : null} />
@@ -284,7 +289,7 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra }: {
       ) : (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" data-testid="drive-grid">
           {sortedFolders.map((f) => (
-            <Tile key={f.at} name={f.name} kind="folder" onOpen={() => onNavigate(f.at)} visual={<FolderIcon kind={f.kind} className="size-8" />}
+            <Tile key={f.at} name={f.kind === 'customers' ? 'Clients' : f.name} kind="folder" onOpen={() => onNavigate(f.at)} visual={<FolderIcon kind={f.kind} className="size-8" />}
               menu={f.canEdit && f.id ? <FolderMenu f={f} canSetAdminsOnly={data.canSetAdminsOnly} onRename={() => setRename({ type: 'folder', id: f.id!, name: f.name })} onMove={() => setMove({ type: 'folder', id: f.id!, name: f.name })} onTrash={() => trash('folder', f.id!, f.name)} onAdminsOnly={() => toggleAdminsOnly(f)} /> : null} />
           ))}
           {sortedFiles.map((f) => (
@@ -568,17 +573,17 @@ function MoveDialog({ item, startAt, onClose, onMoved }: { item: { type: 'file' 
           {(data?.breadcrumbs ?? []).map((c, i, all) => (
             <span key={c.at} className="flex items-center gap-0.5">
               {i > 0 && <ChevronRight className="size-3.5 text-muted-foreground" />}
-              {i === all.length - 1 ? <span className="font-medium">{c.label}</span> : <button type="button" className="rounded px-1 text-muted-foreground hover:bg-accent" onClick={() => setAt(c.at)}>{c.label}</button>}
+              {i === all.length - 1 ? <span className="font-medium">{c.at === 'customers' ? 'Clients' : c.label}</span> : <button type="button" className="rounded px-1 text-muted-foreground hover:bg-accent" onClick={() => setAt(c.at)}>{c.at === 'customers' ? 'Clients' : c.label}</button>}
             </span>
           ))}
         </nav>
-        {data?.kind === 'customers' && <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find a customer…" data-testid="input-move-filter" />}
+        {data?.kind === 'customers' && <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find a client…" data-testid="input-move-filter" />}
         <div className="max-h-[45dvh] divide-y overflow-auto rounded-md border">
           {isLoading && <p className="p-3 text-sm text-muted-foreground">Loading…</p>}
           {!isLoading && !folders.length && <p className="p-3 text-sm text-muted-foreground">No folders here.</p>}
           {folders.slice(0, 300).map((f) => (
-            <button key={f.at} type="button" onClick={() => setAt(f.at)} className="flex min-h-10 w-full items-center gap-3 px-3 text-left text-sm hover:bg-accent" data-testid="move-folder" data-name={f.name}>
-              <FolderIcon kind={f.kind} className="size-4" /><span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{f.name}</span><ChevronRight className="size-4 text-muted-foreground" />
+            <button key={f.at} type="button" onClick={() => setAt(f.at)} className="flex min-h-10 w-full items-center gap-3 px-3 text-left text-sm hover:bg-accent" data-testid="move-folder" data-name={f.kind === 'customers' ? 'Clients' : f.name}>
+              <FolderIcon kind={f.kind} className="size-4" /><span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{f.kind === 'customers' ? 'Clients' : f.name}</span><ChevronRight className="size-4 text-muted-foreground" />
             </button>
           ))}
         </div>

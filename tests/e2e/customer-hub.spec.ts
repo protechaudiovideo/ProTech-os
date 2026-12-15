@@ -1,3 +1,4 @@
+import { revealCrmControl } from './crm-sections';
 // The customer page as the hub (plan 5.11, docs/features/crm.md CRM-HUB-xxx): tabs for jobs, proposals, documents,
 // messages, service and the timeline; quick actions; each tab and action only with its module's access, and
 // prices or invoice amounts only for the people who may see them.
@@ -33,8 +34,14 @@ test('an admin sees every hub tab and the quick actions (CRM-HUB-001..008)', asy
 
   await page.goto(`/customers/${customerId}`);
   await expect(page.getByTestId('text-page-title')).toHaveText('Smith Residence');
-  for (const t of ['overview', 'jobs', 'proposals', 'documents', 'messages', 'service', 'timeline']) await expect(page.getByTestId(`tab-${t}`)).toBeVisible();
-  for (const a of ['start-intake', 'new-proposal', 'new-rack', 'new-ticket']) await expect(page.getByTestId(`button-customer-${a}`)).toBeVisible();
+  for (const t of ['overview', 'jobs', 'proposals', 'documents', 'messages', 'service', 'timeline']) {
+    await revealCrmControl(page, `tab-${t}`);
+    await expect(page.getByTestId(`tab-${t}`)).toBeVisible();
+  }
+  for (const a of ['start-intake', 'new-proposal', 'new-rack', 'new-ticket']) {
+    await revealCrmControl(page, `button-customer-${a}`);
+    await expect(page.getByTestId(`button-customer-${a}`)).toBeVisible();
+  }
 
   // Jobs: the stage from the job lifecycle, the counts and (admins) price and invoices; the name opens the job hub.
   await page.getByTestId('tab-jobs').click();
@@ -45,16 +52,21 @@ test('an admin sees every hub tab and the quick actions (CRM-HUB-001..008)', asy
   await expect(card.getByTestId(`text-job-price-${jobId}`)).toHaveText('$25,499.99');
   await expect(card.getByTestId(`text-job-invoices-${jobId}`)).toBeVisible();
 
+  await revealCrmControl(page, 'tab-proposals');
   await page.getByTestId('tab-proposals').click();
   await expect(page.getByTestId('text-no-proposals').or(page.locator('[data-testid^="hub-opportunity-"]').first())).toBeVisible();
+  await revealCrmControl(page, 'tab-documents');
   await page.getByTestId('tab-documents').click();
   await expect(page.getByText('Sign documents')).toBeVisible();
   await expect(page.getByText('Site intakes')).toBeVisible();
+  await revealCrmControl(page, 'tab-messages');
   await page.getByTestId('tab-messages').click();
   await expect(page.getByTestId('text-message-phones')).toContainText('(610) 555-0101');
+  await revealCrmControl(page, 'tab-service');
   await page.getByTestId('tab-service').click();
   await expect(page.getByText(title)).toBeVisible();
   await expect(page.getByTestId('hub-service-plan')).toBeVisible();
+  await revealCrmControl(page, 'tab-timeline');
   await page.getByTestId('tab-timeline').click();
   await expect(page).toHaveURL(/\?tab=timeline$/);
 
@@ -67,6 +79,7 @@ test('an admin sees every hub tab and the quick actions (CRM-HUB-001..008)', asy
   expect(overflow).toBeLessThanOrEqual(1);
 
   // New service ticket opens the Service form with the customer picked.
+  await revealCrmControl(page, 'button-customer-new-ticket');
   await page.getByTestId('button-customer-new-ticket').click();
   await expect(page).toHaveURL(/\/service\?new=1&customerId=/);
   await expect(page.getByTestId('text-picked-customer')).toHaveText('Smith Residence');
@@ -75,6 +88,7 @@ test('an admin sees every hub tab and the quick actions (CRM-HUB-001..008)', asy
   // New rack: with one job it goes straight to that job's racks; with more (other tests add jobs for this customer)
   // it asks which job first.
   await page.goto(`/customers/${customerId}`);
+  await revealCrmControl(page, 'button-customer-new-rack');
   const newRack = page.getByTestId('button-customer-new-rack');
   const oneJob = (await newRack.evaluate((el) => el.tagName)) === 'A';
   await newRack.click();
@@ -88,12 +102,16 @@ test('a technician gets only the tabs and actions of their modules, with no pric
   const jobId = await theater(page);
   await page.goto(`/customers/${customerId}`);
   await expect(page.getByTestId('text-page-title')).toHaveText('Smith Residence');
-  for (const t of ['overview', 'jobs', 'documents', 'service', 'timeline']) await expect(page.getByTestId(`tab-${t}`)).toBeVisible();
+  for (const t of ['overview', 'jobs', 'documents', 'service', 'timeline']) {
+    await revealCrmControl(page, `tab-${t}`);
+    await expect(page.getByTestId(`tab-${t}`)).toBeVisible();
+  }
   // No Proposals and no Auto SMS for technicians (D-39 role list).
   await expect(page.getByTestId('tab-proposals')).toHaveCount(0);
   await expect(page.getByTestId('tab-messages')).toHaveCount(0);
   await expect(page.getByTestId('button-customer-new-proposal')).toHaveCount(0);
   await expect(page.getByTestId('button-customer-new-rack')).toHaveCount(0); // Rack Builder "view"
+  await revealCrmControl(page, 'button-customer-new-ticket');
   await expect(page.getByTestId('button-customer-new-ticket')).toBeVisible(); // Service "edit"
   await expect(page.getByText('$25,499.99')).toHaveCount(0);
 
@@ -111,6 +129,8 @@ test('a project manager sees job prices but never invoice amounts (D-39)', async
   await page.goto(`/customers/${customerId}?tab=jobs`);
   await expect(page.getByTestId(`text-job-price-${jobId}`)).toHaveText('$25,499.99');
   await expect(page.getByTestId(`text-job-invoices-${jobId}`)).toHaveCount(0);
+  await revealCrmControl(page, 'tab-proposals');
   await expect(page.getByTestId('tab-proposals')).toBeVisible();
+  await revealCrmControl(page, 'tab-messages');
   await expect(page.getByTestId('tab-messages')).toBeVisible();
 });

@@ -126,8 +126,8 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
             </div>
 
             {/* Keep the swipe gesture discoverable on touch screens. */}
-            <button className={cn(bar, 'absolute left-2 top-1/2 z-10 inline-flex -translate-y-1/2 bg-black/45 backdrop-blur-sm', (!chrome || photos.length < 2) && 'invisible')} onClick={() => go(-1)} disabled={index === 0} aria-label="Previous photo" data-testid="button-prev-photo"><ChevronLeft className="size-5" /></button>
-            <button className={cn(bar, 'absolute right-2 top-1/2 z-10 inline-flex -translate-y-1/2 bg-black/45 backdrop-blur-sm', (!chrome || photos.length < 2) && 'invisible')} onClick={() => go(1)} disabled={index === photos.length - 1} aria-label="Next photo" data-testid="button-next-photo"><ChevronRight className="size-5" /></button>
+            <button className={cn(bar, 'absolute left-2 top-1/2 z-10 inline-flex -translate-y-1/2 size-11 bg-black/65 backdrop-blur-sm', (!chrome || index === 0) && 'invisible')} onClick={() => go(-1)} disabled={index === 0} aria-label="Previous photo" data-testid="button-prev-photo"><ChevronLeft className="size-5" /></button>
+            <button className={cn(bar, 'absolute right-2 top-1/2 z-10 inline-flex -translate-y-1/2 size-11 bg-black/65 backdrop-blur-sm', (!chrome || index >= photos.length - 1) && 'invisible')} onClick={() => go(1)} disabled={index === photos.length - 1} aria-label="Next photo" data-testid="button-next-photo"><ChevronRight className="size-5" /></button>
 
             {/* Bottom: the caption and project in one or two lines, then the toolbar of small icons. */}
             <div
@@ -501,7 +501,7 @@ function InfoSheet({ photo, detail, loading, focusTag, onChanged, onClose, onNav
         <TagChips photo={photo} onChanged={onChanged} autoFocus={focusTag} />
         <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface-sunk/70 text-[14px]">
           {(photo.jobId || photo.customerId) && (
-            <InfoRow label="Project">
+            <InfoRow label="Photo folder">
               <Link href={projectHref} className="font-medium text-brand hover:underline" onClick={onNavigate} data-testid="link-photo-project">{photo.jobName ?? photo.customerName}</Link>
             </InfoRow>
           )}
@@ -515,7 +515,7 @@ function InfoSheet({ photo, detail, loading, focusTag, onChanged, onClose, onNav
               <Link href={`/customers/${photo.customerId}?tab=photos`} className="text-brand hover:underline" onClick={onNavigate} data-testid="link-photo-customer">{photo.customerName}</Link>
             </InfoRow>
           )}
-          <InfoRow label="Location" wrap>
+          <InfoRow label={hasPin ? "Photo location" : "Address"} wrap>
             {finding ? <span className="text-ink-muted">Finding address…</span> : mapUrl ? (
               <a href={mapUrl} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-start justify-end gap-1.5 text-brand hover:underline" data-testid="link-photo-map">
                 <MapPin className="mt-0.5 size-4 shrink-0" />

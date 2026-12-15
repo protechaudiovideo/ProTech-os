@@ -271,9 +271,10 @@ function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, 
 
       {!locked && (
         <div className="q-notes">
-          <button className="q-notes-toggle" onClick={onToggleNotes} data-testid={`notes-toggle-${q.id}`}>{notesOpen ? 'Hide note' : notes.trim() ? 'Show note' : 'Add a note'}</button>
+          <button className="q-notes-toggle" aria-expanded={notesOpen}
+            aria-label={(notesOpen ? 'Hide note' : notes.trim() ? 'Show note' : 'Add a note') + ' for ' + q.label} onClick={onToggleNotes} data-testid={`notes-toggle-${q.id}`}>{notesOpen ? 'Hide note' : notes.trim() ? 'Show note' : 'Add a note'}</button>
           {notesOpen && (
-            <textarea className="q-notes-input" placeholder="Any context, exceptions or details to remember…" value={notes} disabled={readOnly} onChange={(e) => onChange({ [notesField]: e.target.value })} data-testid={`notes-${q.id}`} />
+            <textarea aria-label={'Note for ' + q.label} className="q-notes-input" placeholder="Any context, exceptions or details to remember…" value={notes} disabled={readOnly} onChange={(e) => onChange({ [notesField]: e.target.value })} data-testid={`notes-${q.id}`} />
           )}
           {notes.trim() && <div className="q-notes-print">Notes: {notes}</div>}
           {showClientNotes && a.clientNotes?.trim() && <div className="q-hint" data-testid={`client-notes-${q.id}`}>Client's note: {a.clientNotes}</div>}
@@ -309,10 +310,25 @@ export function Modal({ onClose, children }: { onClose: () => void; children: Re
 export function useSection() {
   const [sectionIndex, setSectionIndex] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sectionsButton = useRef<HTMLButtonElement>(null);
+  const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 880px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 880px)');
+    const resize = () => {
+      setCompact(media.matches);
+      if (!media.matches) setSidebarOpen(false);
+    };
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, [setSidebarOpen]);
+  function closeSections() {
+    setSidebarOpen(false);
+    requestAnimationFrame(() => sectionsButton.current?.focus({ preventScroll: true }));
+  }
   const goto = (i: number) => {
     setSectionIndex(i);
     setSidebarOpen(false);
     scrollPageTop('smooth');
   };
-  return { sectionIndex, setSectionIndex, sidebarOpen, setSidebarOpen, goto };
+  return { sectionIndex, setSectionIndex, sidebarOpen, setSidebarOpen, goto, sectionsButton, compact, closeSections };
 }

@@ -45,7 +45,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const phone = useIsPhone();
   // These modules keep their section links in the page and the bottom edge for local actions.
-  const inlineSections = phone && /^\/(inventory|protrack|jobs)(?:\/|$)/.test(location);
+  const inlineSections = phone && /^\/(inventory|protrack|jobs|calculator)(?:\/|$)/.test(location);
   const layoutEditor = /^\/layout\/plans\/[^/]+\/?$/.test(location);
   const showBar = tabs.length > 0 && !inlineSections && !layoutEditor;
   // Reset only on phone path changes. Keep filter, modal and in-page anchor navigation intact.
@@ -233,7 +233,7 @@ function UserMenu() {
               <div className="text-xs text-muted-foreground">{user.email}</div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => navigate('/account')} data-testid="menu-account"><UserCog /> Account</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate('/account')} data-testid="menu-account"><UserCog /> My profile</DropdownMenuItem>
             <DropdownMenuItem onSelect={logout} data-testid="menu-logout"><LogOut /> Sign out</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

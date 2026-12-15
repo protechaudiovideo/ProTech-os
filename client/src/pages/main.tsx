@@ -230,7 +230,12 @@ export function AccountPage() {
   if (!user) return null;
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      <PageHeader title="Account" description={`${user.name} · ${user.email} · ${user.role}`} />
+      <PageHeader title="Account" />
+      <div className="rounded-xl border border-line bg-surface px-4 py-3 [overflow-wrap:anywhere]">
+        <p className="font-semibold">{user.name}</p>
+        <p className="text-sm text-ink-muted">{user.email}</p>
+        <p className="text-sm text-ink-muted">{user.role}</p>
+      </div>
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Change password</CardTitle>

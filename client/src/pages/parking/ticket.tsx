@@ -94,6 +94,12 @@ export function TicketPage({ id }: { id: string }) {
         className="mb-4"
       />
       <div className="space-y-5">
+        {!reading && t.status === 'needs_review' && (
+          <p className="flex flex-wrap justify-between gap-2 rounded-xl bg-surface p-3 text-sm">
+            <strong>{dollars(t.payAmountCents) || 'Amount unknown'}</strong>
+            <span>{t.dueDate ? 'Due ' + t.dueDate : 'Check the due date'}</span>
+          </p>
+        )}
         {reading && (
           <div className="flex items-center gap-2 rounded-xl bg-surface-sunk px-4 py-2.5 text-sm" data-testid="text-reading">
             <Loader2 className="size-4 animate-spin" /> Reading the ticket… this takes a few seconds.
@@ -122,7 +128,10 @@ export function TicketPage({ id }: { id: string }) {
           <div className="px-4 py-3">
             <form onSubmit={submit} className="space-y-3" data-testid="form-ticket-fields">
               <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
-                {TICKET_FIELDS.map((f) => {
+                {[...TICKET_FIELDS].sort((a, b) => {
+                  const uncertain = (key: TicketField) => t.flags[key] === 'low_confidence' || t.flags[key] === 'unreadable';
+                  return Number(uncertain(b)) - Number(uncertain(a));
+                }).map((f) => {
                   const flag = t.flags[f];
                   const o = INPUT[f] ?? {};
                   const wide = f === 'violationText' || f === 'location' || f === 'agency';

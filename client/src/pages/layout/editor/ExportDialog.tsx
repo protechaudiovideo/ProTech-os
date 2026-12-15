@@ -56,7 +56,7 @@ export default function ExportDialog({ open, onOpenChange }: { open: boolean; on
   }
 
   const toggle = (k: keyof Omit<ExportOptions, 'floorIds'>, label: string) => (
-    <label className="flex min-h-8 items-center gap-2 text-body">
+    <label className="flex min-h-11 cursor-pointer items-start gap-2.5 py-2.5 text-body [&_button]:mt-0.5">
       <Checkbox checked={opts[k]} onCheckedChange={(v) => setOpts({ ...opts, [k]: v === true })} data-testid={`check-export-${k}`} />
       {label}
     </label>
@@ -83,10 +83,10 @@ export default function ExportDialog({ open, onOpenChange }: { open: boolean; on
           <h3 className="mb-1 text-small font-semibold text-ink-muted">Floors</h3>
           <div className="max-h-40 overflow-y-auto">
             {doc.floors.map((f) => (
-              <label key={f.id} className="flex min-h-8 items-center gap-2 text-body">
+              <label key={f.id} className="flex min-h-11 cursor-pointer items-start gap-2.5 py-2.5 text-body [&_button]:mt-0.5">
                 <Checkbox checked={floorIds.includes(f.id)}
                   onCheckedChange={(v) => setOpts({ ...opts, floorIds: v === true ? [...floorIds, f.id] : floorIds.filter((x) => x !== f.id) })} />
-                <span className="min-w-0 truncate">{f.name}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{f.name}</span>
               </label>
             ))}
           </div>

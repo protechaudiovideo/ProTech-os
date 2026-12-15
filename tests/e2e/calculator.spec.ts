@@ -1,3 +1,4 @@
+import { revealCrmControl } from './crm-sections';
 // The one "Speaker & amp calculator" (plan 5.11, docs/features/origin-calculator.md and kgear-calculator.md, DES-xxx):
 // one sidebar entry and home card, the Origin | KGEAR switch, old addresses redirecting, each engine's own permission,
 // and saved designs attached to a job (picked when saving, or opened from the job).
@@ -148,6 +149,7 @@ test('a design is saved to a job and opens from the job hub (DES-003, DES-004, D
 
   // "Design speakers" on the job opens the calculator with the job chosen.
   await page.goto(`/projects/${jobId}`);
+  await revealCrmControl(page, 'link-design-speakers');
   await page.getByTestId('link-design-speakers').click();
   await expect(page).toHaveURL(new RegExp(`/calculator/(origin/project-builder|kgear)\\?job=${jobId}$`));
   await expect(page.getByTestId('text-pending-job')).toHaveText('Job: Theater · Smith Residence');

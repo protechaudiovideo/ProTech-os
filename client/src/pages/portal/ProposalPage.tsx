@@ -57,6 +57,21 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
   const [priceError, setPriceError] = useState<string | null>(null);
   const [payMessage, setPayMessage] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const [signingVisible, setSigningVisible] = useState(false);
+  useEffect(() => {
+    const target = document.getElementById('accept');
+    if (!target || !window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(([entry]) => setSigningVisible(entry.isIntersecting));
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [data?.canSign, key]);
+
+  function reviewSigning() {
+    const form = document.getElementById('accept');
+    form?.focus({ preventScroll: true });
+    form?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
+
   const acceptedPub = useRef<string | null>(null);
 
   useEffect(() => { void post(`${key}/view`).catch(() => undefined); }, [key]);
@@ -306,7 +321,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
       )}
 
       {data.canSign && (
-        <Card id="accept" className="scroll-mt-20" data-testid="card-accept">
+        <Card id="accept" tabIndex={-1} className="scroll-mt-20" data-testid="card-accept">
           <CardHeader className="pb-2"><CardTitle className="text-base">Accept and sign</CardTitle></CardHeader>
           <CardContent>
             <AcceptAndSign
@@ -330,11 +345,11 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
         </Card>
       )}
 
-      {data.canSign && (
+      {data.canSign && !signingVisible && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 backdrop-blur" data-testid="bar-accept">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
             <div><p className="text-xs text-muted-foreground">Total</p><p className="text-lg font-semibold tabular-nums">{usd(totals.totalCents)}</p></div>
-            <Button className="h-12 px-5 text-base" onClick={() => document.getElementById('accept')?.scrollIntoView({ behavior: 'smooth' })} data-testid="button-review-sign">Accept and sign</Button>
+            <Button className="h-12 px-5 text-base" onClick={reviewSigning} data-testid="button-review-sign">Review and sign</Button>
           </div>
         </div>
       )}

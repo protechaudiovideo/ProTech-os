@@ -88,8 +88,8 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-surface-sunk px-2.5 text-[13px] font-medium text-ink" aria-label="Sort projects" data-testid="button-project-sort">
-              <ArrowUpDown className="size-4 text-ink-muted" /><span className="max-sm:hidden">{SORTS.find((s) => s.value === sort)!.label}</span>
+            <button className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-surface-sunk px-2.5 text-[13px] font-medium text-ink" aria-label={`Sort projects by ${SORTS.find((s) => s.value === sort)!.label}`} data-testid="button-project-sort">
+              <ArrowUpDown className="size-4 text-ink-muted" /><span className="sm:hidden">{{ name: 'A–Z', recent: 'Recent', count: 'Count' }[sort]}</span><span className="max-sm:hidden">{SORTS.find((s) => s.value === sort)!.label}</span>
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -210,7 +210,7 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
   return (
     <div data-testid="photo-project-page" data-project={p.key}>
       <Link href="/photos" className="-ml-1 mb-1 inline-flex h-8 items-center gap-0.5 rounded-lg pr-2 text-[14px] font-medium text-brand" data-testid="link-back-projects"><ChevronLeft className="size-[18px]" /> Projects</Link>
-      <div className="mb-3 flex items-start gap-3">
+      <div className="mb-3 flex flex-wrap items-start gap-x-3 gap-y-1.5">
         <div className="min-w-0 flex-1">
           <h1 className="text-[22px] font-semibold leading-7 text-ink" data-testid="text-project-name">{p.name}</h1>
           {meta && <p className="text-[13px] leading-[18px] text-ink-muted">{meta}</p>}
@@ -220,17 +220,19 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
             </a>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-2 max-sm:w-full empty:hidden">
           {p.kind === 'job' && (
-            <Link href={`/projects/${p.id}?tab=photos`} className="inline-flex size-8 items-center justify-center rounded-full bg-surface-sunk text-ink-muted hover:text-ink" title="Open the job" aria-label="Open the job" data-testid="link-project-job"><ExternalLink className="size-4" /></Link>
+            <Link href={`/projects/${p.id}?tab=photos`} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-surface-sunk px-3 text-sm font-medium text-ink hover:text-brand" title="Open the job" aria-label="Open the job" data-testid="link-project-job"><ExternalLink className="size-4" /> Open job</Link>
           )}
           {zip && p.count > 0 && p.count <= 500 && (
-            <a href={zip} download className="inline-flex size-8 items-center justify-center rounded-full bg-surface-sunk text-ink-muted hover:text-ink" title="Download every photo (zip)" aria-label="Download every photo" data-testid="button-project-zip"><Download className="size-4" /></a>
+            <a href={zip} download className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-surface-sunk px-3 text-sm font-medium text-ink hover:text-brand" title="Download every photo (zip)" aria-label="Download every photo" data-testid="button-project-zip"><Download className="size-4" /> Download ZIP</a>
           )}
         </div>
       </div>
       {access.take && target && (
-        <div className="mb-3"><TakePhotosButtons target={target} small /></div>
+        <div className="mb-3"><TakePhotosButtons target={target} small />
+          {p.kind === 'customer' && <p className="mt-1.5 text-xs text-ink-muted">New photos go to this client’s folder without a job.</p>}
+        </div>
       )}
       {p.kind === 'job' ? <PendingUploads jobId={p.id!} /> : p.kind === 'customer' ? <PendingUploads customerId={p.id!} /> : null}
       {tags.length > 0 && (

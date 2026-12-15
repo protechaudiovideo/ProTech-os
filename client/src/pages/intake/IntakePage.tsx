@@ -1,5 +1,5 @@
 // Intake module, staff side: every intake is on the server (D-04), shared by the team.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoadError } from '@/components/load-error';
@@ -53,22 +53,7 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
   const [attempt, setAttempt] = useState(0);
   const [intake, setIntake] = useState<Intake | null>(null);
   const [answers, setAnswers] = useState<Answers>({});
-  const { sectionIndex, setSectionIndex, sidebarOpen, setSidebarOpen, goto } = section;
-  const sectionsButton = useRef<HTMLButtonElement>(null);
-  const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 880px)').matches);
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 880px)');
-    const resize = () => {
-      setCompact(media.matches);
-      if (!media.matches) setSidebarOpen(false);
-    };
-    media.addEventListener('change', resize);
-    return () => media.removeEventListener('change', resize);
-  }, [setSidebarOpen]);
-  function closeSections() {
-    setSidebarOpen(false);
-    requestAnimationFrame(() => sectionsButton.current?.focus({ preventScroll: true }));
-  }
+  const { sectionIndex, setSectionIndex, sidebarOpen, setSidebarOpen, goto, sectionsButton, compact, closeSections } = section;
   const [modal, setModal] = useState<ModalState>(null);
   const [modalInput, setModalInput] = useState('');
   const [copyMsg, setCopyMsg] = useState<string | undefined>();
@@ -217,7 +202,8 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
             <>
               <h3>New intake</h3>
               <p>Give this site a name you'll recognize later, usually the client's last name or the property address.</p>
-              <input autoFocus type="text" placeholder="e.g. Dhruv residence, Wynnewood" value={modalInput} onChange={(e) => setModalInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void confirm()} data-testid="input-intake-name" />
+              <label htmlFor="intake-site-name">Site name</label>
+              <input id="intake-site-name" autoFocus type="text" placeholder="e.g. Dhruv residence, Wynnewood" value={modalInput} onChange={(e) => setModalInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void confirm()} data-testid="input-intake-name" />
             </>
           )}
           {modal.kind === 'rename' && (

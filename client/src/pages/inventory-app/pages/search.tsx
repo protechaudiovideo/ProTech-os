@@ -108,6 +108,7 @@ const SearchItemRow = memo(function SearchItemRow({
       <ItemRow 
         item={item} 
         onEdit={onEdit}
+        onLocate={() => onNavigate(`/location/${locationSlug}/${folderSlug}?highlight=${item.id}`)}
         selectable={selectMode}
         selected={isItemSelected}
         onSelectChange={handleSelectChange}
@@ -355,22 +356,22 @@ export default function SearchPage() {
 
               <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="ghost" size="icon" className="ml-auto h-8 w-8 min-h-0 relative text-muted-foreground" data-testid="button-filters">
+                  <Button variant="ghost" size="icon" className="ml-auto h-8 w-8 min-h-0 relative text-muted-foreground" aria-label="Filters and sort" data-testid="button-filters">
                     <Filter className="w-4 h-4" />
                     {hasFilters && (
                       <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-primary rounded-full" />
                     )}
                   </Button>
                 </SheetTrigger>
-                <SheetContent side="right" className="w-80">
+                <SheetContent side="right" className="w-80 max-w-full overflow-y-auto">
                   <SheetHeader>
                     <SheetTitle>Filters & Sort</SheetTitle>
                   </SheetHeader>
-                  <div className="space-y-6 mt-6">
+                  <div className="space-y-4 mt-4">
                     <div className="space-y-2">
                       <label className="text-sm font-medium">Category</label>
                       <Select value={category} onValueChange={(v) => setCategory(v as ItemCategory | "all")}>
-                        <SelectTrigger data-testid="select-filter-category">
+                        <SelectTrigger aria-label="Category" data-testid="select-filter-category">
                           <SelectValue placeholder="All categories" />
                         </SelectTrigger>
                         <SelectContent>
@@ -386,7 +387,7 @@ export default function SearchPage() {
                     <div className="space-y-2">
                       <label className="text-sm font-medium">Location</label>
                       <Select value={location} onValueChange={setLocation}>
-                        <SelectTrigger data-testid="select-filter-location">
+                        <SelectTrigger aria-label="Location" data-testid="select-filter-location">
                           <SelectValue placeholder="All locations" />
                         </SelectTrigger>
                         <SelectContent>
@@ -405,7 +406,7 @@ export default function SearchPage() {
                     <div className="space-y-2">
                       <label className="text-sm font-medium">Sort By</label>
                       <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortBy)}>
-                        <SelectTrigger data-testid="select-sort-by">
+                        <SelectTrigger aria-label="Sort by" data-testid="select-sort-by">
                           <SelectValue placeholder="Sort by" />
                         </SelectTrigger>
                         <SelectContent>
@@ -438,6 +439,9 @@ export default function SearchPage() {
                       </Button>
                     </div>
 
+                    <Button className="w-full" onClick={() => setFiltersOpen(false)} data-testid="button-show-results">
+                      {isLoading || error ? "Done" : `Show ${results?.length ?? 0} ${results?.length === 1 ? "result" : "results"}`}
+                    </Button>
                     {hasFilters && (
                       <Button variant="ghost" className="w-full" onClick={clearFilters} data-testid="button-clear-filters">
                         Clear Filters

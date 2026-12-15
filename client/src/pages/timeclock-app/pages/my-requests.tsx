@@ -106,16 +106,14 @@ export default function MyRequests() {
             <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
-        <PageHeader className="mb-0 min-w-0" title="My Requests" description="View your pending time change requests" />
+        <PageHeader className="mb-0 min-w-0" title="My Requests" description="Time changes and recent decisions" />
       </div>
 
       {totalRequests === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-line bg-surface py-8 text-center">
-          <Clock className="mb-2 h-5 w-5 text-ink-muted/60" />
+        <div className="flex items-center justify-center gap-2 rounded-xl border border-line bg-surface py-3">
+          <Clock className="h-4 w-4 text-ink-muted" />
           <p className="text-[15px] font-medium text-ink-muted">No pending requests</p>
-          <p className="mt-0.5 text-[13px] text-ink-muted/80">
-            You don't have any pending time requests
-          </p>
+
         </div>
       ) : (
         <section>

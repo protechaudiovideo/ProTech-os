@@ -35,7 +35,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Loader2, Save, Clock, MessageSquare, Plus, ExternalLink, FileText, BookOpen, Trash2, Upload, Unlink, X, Link2 } from "lucide-react";
+import { Loader2, Save, Clock, MessageSquare, Plus, ExternalLink, FileText, BookOpen, Upload, Unlink, X, Link2 } from "lucide-react";
 import type { Item, ItemActivityLog, ItemComment, DropdownOption, ItemManualWithDetails, ProductManual } from "@shared/schema/projects";
 import { apiRequest, queryClient, projectsFetch, projectsUrl } from "@/pages/projects-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -237,20 +237,6 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
     },
     onError: () => {
       toast({ title: "Failed to unlink manual", variant: "destructive" });
-    },
-  });
-
-  const deleteManualMutation = useMutation({
-    mutationFn: async (manualId: string) => {
-      await apiRequest("DELETE", `/api/manuals/${manualId}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/items", itemId, "manuals"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/manuals"] });
-      toast({ title: "Manual deleted permanently" });
-    },
-    onError: () => {
-      toast({ title: "Failed to delete manual", variant: "destructive" });
     },
   });
 
@@ -531,10 +517,10 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                 <Form {...form}>
                   <form id={formId} onChange={() => setSaved(false)} onSubmit={form.handleSubmit(onSubmit)} className="space-y-3 pb-4 md:space-y-4 max-md:[&_label]:text-xs max-md:[&_label]:block max-md:[&_button[role=combobox]]:mb-0 max-md:[&_h4]:text-[13px] max-md:[&_button[role=combobox]]:px-2">
                     {!isCreateMode && (
-                      <div className="max-md:rounded-lg max-md:bg-muted/60 max-md:px-3 max-md:py-2 max-md:[&_p]:text-xs" data-testid="inventory-status">
+                      <div className="flex flex-wrap items-baseline gap-x-2 rounded-lg bg-muted/60 px-3 py-2 max-md:[&_p]:text-xs" data-testid="inventory-status">
                         <p className="text-sm font-medium">Inventory status</p>
                         <p className="text-sm whitespace-pre-wrap break-words text-muted-foreground">
-                          {item?.inventoryReservedNote || "No Inventory status"}
+                          {item?.inventoryReservedNote || "No update"}
                         </p>
                       </div>
                     )}
@@ -842,7 +828,12 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                     onChange={(e) => e.target.files && handleManualUpload(e.target.files)}
                     data-testid="input-upload-manual"
                   />
-                  {!readOnly && (
+                  {!readOnly && !featureSettingsLoading && !manualItemActionsEnabled && (
+                    <p className="text-sm text-muted-foreground">
+                      {manualMatchingEnabled ? "Manual uploads are off." : "Manual matching is off. Linking and unlinking are unavailable."}
+                    </p>
+                  )}
+                  {!readOnly && manualItemActionsEnabled && (
                     <div className="flex gap-2">
                       <Button
                         variant="outline"
@@ -914,7 +905,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                     <div className="space-y-2">
                       <h4 className="text-sm font-medium text-muted-foreground">Linked Manuals</h4>
                       {[...itemManuals].sort((a, b) => a.manual.name.localeCompare(b.manual.name)).map((im) => (
-                        <div key={im.id} className="flex items-center gap-3 p-3 bg-muted rounded-md" data-testid={`linked-manual-${im.id}`}>
+                        <div key={im.id} className="flex flex-wrap items-center gap-2 p-2 bg-muted rounded-md [&>div.flex-1]:min-w-24" data-testid={`linked-manual-${im.id}`}>
                           <div className={`rounded p-1.5 shrink-0 ${im.manual.fileName === "__link__" ? "bg-blue-100 dark:bg-blue-900/30" : "bg-red-100 dark:bg-red-900/30"}`}>
                             {im.manual.fileName === "__link__" ? (
                               <ExternalLink className="h-4 w-4 text-blue-600 dark:text-blue-400" />
@@ -928,7 +919,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                               target={manualsEnabled ? "_blank" : undefined}
                               rel="noopener noreferrer"
                               title={manualsEnabled ? "Open manual" : "Product manuals are disabled in Settings"}
-                              className="text-sm font-medium hover:underline truncate block"
+                              className="text-sm font-medium hover:underline block [overflow-wrap:anywhere]"
                               data-testid={`link-manual-${im.id}`}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -948,32 +939,19 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                               {im.matchScore}% match
                             </Badge>
                           )}
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-muted-foreground hover:text-foreground shrink-0"
-                            onClick={() => unlinkManualMutation.mutate(im.id)}
-                             disabled={featureSettingsLoading || !manualMatchingEnabled || unlinkManualMutation.isPending}
-                             title={manualMatchingEnabled ? "Unlink from item" : "Manual matching is disabled in Settings"}
-                            data-testid={`button-unlink-manual-${im.id}`}
-                          >
-                            <Unlink className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-destructive hover:text-destructive shrink-0"
-                            onClick={() => {
-                              if (confirm("Permanently delete this manual? It will be removed from all items.")) {
-                                deleteManualMutation.mutate(im.manual.id);
-                              }
-                            }}
-                            disabled={deleteManualMutation.isPending}
-                            title="Delete manual permanently"
-                            data-testid={`button-delete-manual-${im.manual.id}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                          {!readOnly && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="shrink-0 gap-1 px-2 max-md:min-h-11"
+                              onClick={() => unlinkManualMutation.mutate(im.id)}
+                              disabled={featureSettingsLoading || !manualMatchingEnabled || unlinkManualMutation.isPending}
+                              aria-label={`Unlink ${im.manual.name} from this item`}
+                              data-testid={`button-unlink-manual-${im.id}`}
+                            >
+                              <Unlink className="size-4" /> Unlink
+                            </Button>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -983,13 +961,11 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                     <div className="flex flex-col items-center justify-center py-6 text-center">
                       <BookOpen className="h-8 w-8 text-muted-foreground/50 mb-2" />
                       <p className="text-sm text-muted-foreground">No manuals linked</p>
-                      <p className="text-xs text-muted-foreground mt-1">Link a manual from the list below</p>
+                      {!readOnly && manualMatchingEnabled && <p className="text-xs text-muted-foreground mt-1">Link a manual from the list below</p>}
                     </div>
                   )}
 
-                  <Separator />
-
-                  <div>
+                  {!readOnly && manualMatchingEnabled && <div className="border-t pt-3">
                     <h4 className="text-sm font-medium text-muted-foreground mb-2">Available Manuals</h4>
                     {allManuals.length === 0 ? (
                       <p className="text-sm text-muted-foreground text-center py-4">
@@ -1001,21 +977,23 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                           .filter(m => !itemManuals.some(im => im.manualId === m.id))
                           .sort((a, b) => a.name.localeCompare(b.name))
                           .map((manual) => (
-                            <div
+                            <button
                               key={manual.id}
-                              className={`flex items-center gap-3 p-2 rounded-md hover:bg-muted ${manualMatchingEnabled ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}
-                              onClick={() => manualMatchingEnabled && linkManualMutation.mutate(manual.id)}
-                              title={manualMatchingEnabled ? "Link manual to this item" : "Manual matching is disabled in Settings"}
+                              type="button"
+                              className="flex min-h-11 w-full items-center gap-3 p-2 rounded-md text-left hover:bg-muted"
+                              disabled={linkManualMutation.isPending}
+                              onClick={() => linkManualMutation.mutate(manual.id)}
+                              aria-label={`Link ${manual.name} to this item`}
                               data-testid={`button-link-manual-${manual.id}`}
                             >
                               <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
                               <span className="text-sm flex-1 truncate">{manual.name}</span>
                               <Plus className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                            </div>
+                            </button>
                           ))}
                       </div>
                     )}
-                  </div>
+                  </div>}
                 </div>
               </div>
             </TabsContent>

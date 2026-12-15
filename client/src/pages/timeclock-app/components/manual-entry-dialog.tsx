@@ -20,7 +20,7 @@ import { manualEntrySchema, insertProjectSchema, type ManualEntryInput, type Pro
 import { z } from "zod";
 import { useEffect, useState } from "react";
 import { easternToday } from "@/pages/timeclock-app/hooks/use-pto";
-import { locationOptionsIn, MANUAL_ENTRY_ORDER } from "@/pages/timeclock-app/lib/location-options";
+import { locationOptionsIn, CLOCK_IN_ORDER } from "@/pages/timeclock-app/lib/location-options";
 
 const projectFormSchema = insertProjectSchema.pick({ clientName: true, address: true }).extend({
   clientName: z.string().min(1, "Client name is required"),
@@ -37,7 +37,7 @@ interface ManualEntryDialogProps {
   userRole?: string | null;
 }
 
-const locationOptions = locationOptionsIn(MANUAL_ENTRY_ORDER);
+const locationOptions = locationOptionsIn(CLOCK_IN_ORDER);
 
 export function ManualEntryDialog({ projects, onSubmit, isLoading, users, triggerButton, open: controlledOpen, onOpenChange: controlledOnOpenChange, userRole }: ManualEntryDialogProps) {
   const remoteOnly = userRole === "manager" && !users;
@@ -197,14 +197,14 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
                 <FormItem>
                   <FormLabel>Date <span className="text-destructive">*</span></FormLabel>
                   <FormControl>
-                    <Input type="date" {...field} data-testid="input-manual-date" />
+                    <Input className="min-w-0 dark:[color-scheme:dark]" type="date" {...field} data-testid="input-manual-date" />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid min-w-0 grid-cols-2 gap-3 [&>div]:min-w-0">
               <FormField
                 control={form.control}
                 name="startTime"
@@ -212,7 +212,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
                   <FormItem>
                     <FormLabel>Start Time <span className="text-destructive">*</span></FormLabel>
                     <FormControl>
-                      <Input type="time" {...field} data-testid="input-manual-start" />
+                      <Input className="min-w-0 dark:[color-scheme:dark]" type="time" {...field} data-testid="input-manual-start" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -225,7 +225,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
                   <FormItem>
                     <FormLabel>End Time <span className="text-destructive">*</span></FormLabel>
                     <FormControl>
-                      <Input type="time" {...field} data-testid="input-manual-end" />
+                      <Input className="min-w-0 dark:[color-scheme:dark]" type="time" {...field} data-testid="input-manual-end" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

@@ -350,7 +350,7 @@ export function ReturnDetailPage({ id }: { id: string }) {
         </Pad>
       </Section>
 
-      <ReturnCard r={r} canEdit={canEdit} admin={!!meta?.seesAllCosts} />
+      <ReturnCard detail r={r} canEdit={canEdit} admin={!!meta?.seesAllCosts} />
       {shipping && <ShippedDialog id={r.id} carrier={r.carrier} tracking={r.trackingNumber} onClose={() => setShipping(false)} />}
     </div>
   );

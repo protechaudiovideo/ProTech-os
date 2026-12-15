@@ -311,7 +311,7 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
                 disabled={isLoading || (!remoteOnly && !selectedType) || (requiresProject && !selectedProjectId)}
                 data-testid="button-clock-in"
               >
-                {isLoading ? "Clocking In..." : "Clock In"}
+                {isLoading ? "Clocking In…" : !remoteOnly && !selectedType ? "Choose a location to clock in" : requiresProject && !selectedProjectId ? "Choose a project to clock in" : "Clock In"}
               </Button>
 
               {gpsStatus === "success" && gpsCoords && (
@@ -331,7 +331,7 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
               {(gpsStatus === "denied" || gpsStatus === "error") && (
                 <p className="flex items-start justify-center gap-1 text-center text-[12px] leading-4 text-ink-muted">
                   <MapPin className="mt-px h-3 w-3 shrink-0 text-warn" />
-                  GPS location not available - entry will be saved without coordinates
+                  GPS unavailable · Time will be saved without coordinates.
                 </p>
               )}
               {gpsStatus === "loading" && (

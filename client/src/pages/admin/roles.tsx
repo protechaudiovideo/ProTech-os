@@ -1,4 +1,5 @@
 import { LoadError } from '@/components/load-error';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
@@ -15,12 +16,16 @@ import { PageHeader } from '../main';
 import type { AdminRole } from './users';
 import { AdminNav } from './nav';
 
-const LEVEL_NAMES: Record<AccessLevel, string> = { none: '—', view: 'View', edit: 'Edit', manage: 'Manage' };
+const LEVEL_NAMES: Record<AccessLevel, string> = { none: 'No access', view: 'View', edit: 'Edit', manage: 'Manage' };
 
 export function RolesPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data: roles = [], error, refetch } = useQuery<AdminRole[]>({ queryKey: ['/api/admin/roles'] });
+  const phone = useIsMobile();
+  const [selectedId, selectRole] = useState('');
+  const selected = roles.find((r) => r.id === selectedId) ?? roles[0];
+  const columns = phone && selected ? [selected] : roles;
   const [creating, setCreating] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['/api/admin/roles'] });
   const fail = (err: unknown) => toast({ title: 'Not saved', description: err instanceof ApiError ? err.message : 'Something went wrong.', variant: 'destructive' });
@@ -54,18 +59,27 @@ export function RolesPage() {
         description="What each role can open. View = look only, Edit = change records, Manage = module settings. Changes apply right away."
         actions={<Button onClick={() => setCreating(true)} data-testid="button-new-role"><Plus /> New role</Button>}
       />
+      {phone && selected && (
+        <div className="sticky top-0 z-10 flex items-center gap-3 bg-background py-2">
+          <Label htmlFor="role-filter">Role</Label>
+          <Select value={selected.id} onValueChange={selectRole}>
+            <SelectTrigger id="role-filter" className="min-w-0 flex-1" data-testid="role-filter"><SelectValue /></SelectTrigger>
+            <SelectContent>{roles.map((role) => <SelectItem key={role.id} value={role.id}>{role.name}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+      )}
       <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
         <div className="px-4 py-3 overflow-x-auto">
-          <Table>
+          <Table className="max-md:table-fixed max-md:[&_td]:whitespace-normal max-md:[&_th]:whitespace-normal max-md:[overflow-wrap:anywhere]">
             <TableHeader>
               <TableRow>
-                <TableHead className="min-w-40">Module</TableHead>
-                {roles.map((r) => (
-                  <TableHead key={r.id} className="min-w-32">
+                <TableHead className="md:min-w-40">Module</TableHead>
+                {columns.map((r) => (
+                  <TableHead key={r.id} className="w-[46%] md:w-auto md:min-w-32">
                     <div className="flex items-center gap-1">
                       <span>{r.name}</span>
                       {!r.isBuiltIn && (
-                        <Button variant="ghost" size="icon" className="size-6" aria-label={`Delete ${r.name}`} onClick={() => remove(r)}><Trash2 className="size-3.5" /></Button>
+                        <Button variant="ghost" size="icon" className="size-10 shrink-0 md:size-8" aria-label={`Delete ${r.name}`} onClick={() => remove(r)}><Trash2 className="size-3.5" /></Button>
                       )}
                     </div>
                     <div className="text-xs font-normal text-muted-foreground">{r.userCount} {r.userCount === 1 ? 'person' : 'people'}</div>
@@ -77,13 +91,13 @@ export function RolesPage() {
               {MODULES.map((m) => (
                 <TableRow key={m.key}>
                   <TableCell className="font-medium">{m.name}</TableCell>
-                  {roles.map((r) => (
+                  {columns.map((r) => (
                     <TableCell key={r.id}>
                       {r.isAdmin ? (
                         <span className="text-sm text-muted-foreground">Manage</span>
                       ) : (
                         <Select value={r.permissions[m.key] ?? 'none'} onValueChange={(v) => setLevel(r, m.key, v as AccessLevel)}>
-                          <SelectTrigger className="h-8 w-28" data-testid={`select-perm-${r.key}-${m.key}`}><SelectValue /></SelectTrigger>
+                          <SelectTrigger aria-label={`${r.name}, ${m.name} access`} className="h-10 w-full min-w-0 md:h-8 md:w-28" data-testid={`select-perm-${r.key}-${m.key}`}><SelectValue /></SelectTrigger>
                           <SelectContent>{ACCESS_LEVELS.map((l) => <SelectItem key={l} value={l}>{LEVEL_NAMES[l]}</SelectItem>)}</SelectContent>
                         </Select>
                       )}
@@ -122,7 +136,7 @@ function NewRoleDialog({ open, onOpenChange, roles, onCreated }: { open: boolean
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>New role</DialogTitle>
-            <DialogDescription>Start empty or copy another role, then adjust the grid.</DialogDescription>
+            <DialogDescription>Start with no access or copy the permissions of an existing role.</DialogDescription>
           </DialogHeader>
           <div className="my-4 space-y-3">
             {error && <p className="text-sm text-destructive">{error}</p>}
@@ -130,12 +144,15 @@ function NewRoleDialog({ open, onOpenChange, roles, onCreated }: { open: boolean
             <div className="space-y-1.5">
               <Label>Copy access from</Label>
               <Select value={copyFrom} onValueChange={setCopyFrom}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Copy access from"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Start with no access</SelectItem>
                   {roles.filter((r) => !r.isAdmin).map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
                 </SelectContent>
               </Select>
+              {copyFrom !== 'none' && (
+                <p className="text-xs text-muted-foreground">Copies this role’s module permissions. Individual user overrides stay with those users.</p>
+              )}
             </div>
           </div>
           <DialogFooter><Button type="submit" data-testid="button-create-role">Create role</Button></DialogFooter>

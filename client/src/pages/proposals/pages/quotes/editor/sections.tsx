@@ -98,7 +98,7 @@ export function OverviewSection({
           <Field label="Title" className="qe-span-2">
             {(p) => <CommitText {...p} value={draft.title} disabled={disabled} maxLength={180} onCommit={(v) => setDraft((d) => ({ ...d, title: v.trim() || d.title }))} />}
           </Field>
-          <Field label="Valid through" hint="Proposals must be unexpired to present or record approval.">
+          <Field id="quote-valid" label="Valid through" hint="Proposals must be unexpired to present or record approval.">
             {(p) => <Input {...p} type="date" value={draft.expiresOn} disabled={disabled} onChange={(e) => setDraft((d) => ({ ...d, expiresOn: e.target.value }))} />}
           </Field>
           <div className="field">
@@ -106,8 +106,8 @@ export function OverviewSection({
             <div className="qe-readonly">
               {client ? (
                 <>
-                  <strong>{client.name}</strong>
-                  <span className="small muted">{[client.contact, client.email, client.phone].filter(Boolean).join(' · ') || 'No contact details'}</span>
+                  <details><summary className="cursor-pointer py-1 font-semibold">{client.name}</summary>
+                  <span className="small muted">{[client.contact, client.email, client.phone].filter(Boolean).join(' · ') || 'No contact details'}</span></details>
                 </>
               ) : (
                 <span className="muted">Unknown client</span>
@@ -147,7 +147,7 @@ export function OverviewSection({
           <Field label="Labor cost rate" hint="Internal cost per hour">
             {(p) => <MoneyInput {...p} cents={draft.laborCostCents} disabled={disabled} onCommit={(v) => setDraft((d) => (v === d.laborCostCents ? d : { ...d, laborCostCents: v, laborRateName: '' }))} />}
           </Field>
-          <Field label="Discount" hint="Applied to equipment + labor before adjustments">
+          <Field id="quote-discount" label="Discount" hint="Applied to equipment + labor before adjustments">
             {(p) => <PercentInput {...p} bps={draft.discountBps} disabled={disabled} onCommit={(v) => setDraft((d) => ({ ...d, discountBps: v }))} />}
           </Field>
           <Field label="Equipment tax rate" hint="Also applies to taxable adjustments">
@@ -224,14 +224,23 @@ export function TermsSection({ draft, setDraft, disabled, totals }: { draft: Dra
   return (
     <div className="qe-terms">
       <div className="card card-pad stack">
-        <h2 className="qe-h2">Proposal text</h2>
+        <nav className="row small text-brand" aria-label="Scope sections">
+          {['Text', 'Schedule', 'Presentation'].map(label => (
+            <button key={label} type="button" className="min-h-10 px-1 underline" onClick={() => {
+              const heading = document.getElementById('terms-' + label);
+              heading?.focus({ preventScroll: true });
+              heading?.scrollIntoView({ block: 'start' });
+            }}>{label}</button>
+          ))}
+        </nav>
+        <h2 className="qe-h2 scroll-mt-24" tabIndex={-1} id="terms-Text">Proposal text</h2>
         <p className="xs muted">Plain text. Blank lines start new paragraphs; nothing is interpreted as HTML.</p>
         {TEXT_FIELDS.map((f) => (
           <Field key={f.key} label={f.label} hint={`${f.hint ? f.hint + ' ' : ''}${String(draft[f.key] ?? '').length.toLocaleString()} / ${f.max.toLocaleString()}`}>
             {(p) => (
               <Textarea
                 {...p}
-                rows={f.rows ?? 5}
+                rows={draft[f.key] ? f.rows ?? 5 : 2}
                 maxLength={f.max}
                 value={String(draft[f.key] ?? '')}
                 disabled={disabled}
@@ -247,7 +256,7 @@ export function TermsSection({ draft, setDraft, disabled, totals }: { draft: Dra
       <div className="stack-l">
         <ScheduleEditor pickFromLibrary schedule={draft.paymentSchedule} totalCents={totals?.totalCents ?? null} disabled={disabled} onChange={(paymentSchedule) => setDraft((d) => ({ ...d, paymentSchedule }))} />
         <div className="card card-pad stack">
-          <h2 className="qe-h2">Presentation</h2>
+          <h2 className="qe-h2 scroll-mt-24" tabIndex={-1} id="terms-Presentation">Presentation</h2>
           <Field label="Group equipment in the proposal by">
             {(p) => (
               <Select
@@ -312,7 +321,7 @@ export function ScheduleEditor({
     <div className="card card-pad stack">
       <div className="row-between">
         <div>
-          <h2 className="qe-h2">Payment schedule</h2>
+          <h2 className="qe-h2 scroll-mt-24" tabIndex={-1} id="terms-Schedule">Payment schedule</h2>
           <p className="xs muted">Percentages must total exactly 100%. The last milestone receives any rounding remainder so amounts always add up.</p>
         </div>
         {!disabled && pickFromLibrary && options.length > 0 && (
@@ -401,9 +410,10 @@ export function PlansSection({ plans, onChange, disabled }: { plans: SupportPlan
   const library = activeItems(useLibrary(), 'service_plan');
   return (
     <div className="stack-l">
-      <Banner kind="info" title="Support plans are separate from the one-time investment">
-        Plans appear in their own section of the proposal. They are never added to the project total, payment milestones or tax, and selecting one does not create a recurring charge. Describe only services you actually offer.
-      </Banner>
+      <details className="small muted">
+        <summary className="cursor-pointer py-2">Support plans are separate from the one-time total.</summary>
+        Plans appear separately and do not affect milestones or tax. Selecting one does not create a recurring charge.
+      </details>
       <div className="row-between">
         <div className="small muted">
           {plans.length} of {LIMITS.supportPlans} plans{monthly ? ` · selected total ${formatCents(monthly)}/month` : ''}

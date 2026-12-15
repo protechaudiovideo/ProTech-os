@@ -2,6 +2,7 @@
 // sidebar (Operations: Dashboard, Templates · Messaging: Messages, Conversations · System: Settings) becomes the
 // section tabs below, and its footer send-state indicator (SMS-058) sits at the end of the tabs. ProTech OS's
 // login, header and light/dark switch replace the app's (D-07).
+import { delivery } from "./lib/delivery";
 import type { ReactNode } from "react";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Route, Switch, Router as WouterRouter, useLocation } from "wouter";
@@ -42,15 +43,14 @@ function SendState({ settings, error }: { settings: SettingsView | undefined; er
       </span>
     );
   }
-  const mode = settings.sendMode === "auto" ? "Auto Send" : settings.sendMode === "manual_approval" ? "Manual" : "Dry Run";
-  // Dry runs and the app pause take precedence over the OS delivery switch.
-  const status = !settings.globalSendEnabled ? "Paused"
-    : settings.sendMode === "dry_run" ? "Log only"
-    : !settings.outboundEnabled ? "Held" : "Active";
+  const { mode, status, reason } = delivery(settings);
   return (
-    <div role="status" className="flex shrink-0 items-center gap-2" data-testid="send-state">
-      <span className="text-xs text-muted-foreground whitespace-nowrap" data-testid="text-send-mode">{mode}</span>
+    <div role="status" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-1 text-xs" data-testid="send-state">
       <StatusBadge tone={status === "Active" ? "ok" : status === "Held" ? "warn" : "neutral"}>{status}</StatusBadge>
+      <span className="text-muted-foreground" data-testid="text-send-mode">{mode}</span>
+      {reason && <span data-testid={!settings.outboundEnabled ? "text-outbound-off" : undefined} className="text-amber-800 dark:text-amber-300">
+        {reason}{status === "Held" && " Texts are held in Message Logs."}
+      </span>}
     </div>
   );
 }
@@ -66,12 +66,11 @@ function Layout({ children }: { children: ReactNode }) {
         className="mb-0 bg-background px-2 sm:px-4"
         label="Auto SMS sections"
         tabs={NAV.map((item) => ({ href: item.url, label: item.title, icon: item.icon, testId: `link-${item.title.toLowerCase()}`, active: item.url === "/" ? location === "/" : location.startsWith(item.url) }))}
-        end={<SendState settings={settings} error={isError} />}
+        end={settings && !isError && delivery(settings).reason ? undefined : <SendState settings={settings} error={isError} />}
       />
-      {settings && !isError && !settings.outboundEnabled && (
-        <div className="border-b bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-300" data-testid="text-outbound-off">
-          Texting is off in ProTech OS. Nothing goes to ClickSend.
-          {settings.globalSendEnabled && settings.sendMode !== "dry_run" && " Outgoing texts are held in Message Logs."}
+      {settings && !isError && delivery(settings).reason && (
+        <div className="border-b bg-amber-500/10 px-4 py-1">
+          <SendState settings={settings} error={false} />
         </div>
       )}
       <div key={settings?.defaultTimezone ?? "tz"}>{children}</div>

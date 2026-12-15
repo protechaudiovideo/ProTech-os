@@ -90,12 +90,12 @@ function DocumentView({ doc }: { doc: Document }) {
       <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2"><StatusBadge status={doc.status} />{doc.expiresAt && active && <span className="text-xs text-muted-foreground">Expires {fmtDate(doc.expiresAt)}</span>}</div>
-          <h1 className="mt-1.5 text-title text-ink" data-testid="text-document-title">{doc.title}</h1>
+          <h1 className="mt-1.5 text-title text-ink [overflow-wrap:anywhere]" data-testid="text-document-title">{doc.title}</h1>
           <p className="mt-1 text-small text-ink-muted">Sent {fmtDate(doc.sentAt)} · {doc.pageCount} pages{doc.completedAt && ` · Completed ${fmtDate(doc.completedAt)}`}</p>
         </div>
         {/* Buttons stay on one line: ProTech's title font is wider than Sign's and the title may wrap (side-by-side check). */}
         <div className="flex flex-wrap gap-1.5 md:shrink-0 md:flex-nowrap">
-          {active && <Button variant="outline" size="sm" onClick={() => run("remind")} disabled={action.isPending} data-testid="button-remind">{pending("remind") ? <Loader2 className="animate-spin" /> : <Bell />}Remind</Button>}
+          {active && <Button variant="outline" size="sm" onClick={() => run("remind")} disabled={action.isPending} data-testid="button-remind">{pending("remind") ? <Loader2 className="animate-spin" /> : <Bell />}{sorted.filter(r => !r.signedAt).length > 1 ? "Remind all" : "Remind"}</Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="outline" size="sm" data-testid="button-downloads"><Download />Download</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -105,7 +105,7 @@ function DocumentView({ doc }: { doc: Document }) {
             </DropdownMenuContent>
           </DropdownMenu>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline" size="icon" className="size-8" aria-label="More actions" data-testid="button-more"><MoreHorizontal /></Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><Button variant="outline" size="icon" className="size-10 sm:size-8" aria-label="More actions" data-testid="button-more"><MoreHorizontal /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
               <DropdownMenuItem onClick={() => run("duplicate")} data-testid="menu-duplicate"><Files className="mr-2 h-4 w-4" />Duplicate as draft</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setTplOpen(true)} data-testid="menu-template"><LayoutTemplate className="mr-2 h-4 w-4" />Save as template</DropdownMenuItem>
@@ -137,9 +137,9 @@ function DocumentView({ doc }: { doc: Document }) {
                   {r.signedAt && <div className="mt-1 font-mono text-[11px] text-muted-foreground">{fmtDate(r.signedAt, "MMM d, h:mm a")}</div>}
                 </div>
                 {active && !done && (
-                  <div className="flex gap-0.5">
-                    <Button size="sm" variant="ghost" className="px-2 text-brand" onClick={() => run("remind", r.id)} disabled={action.isPending} data-testid={`button-remind-${r.id}`}>{pending("remind", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}<span className="ml-1.5 hidden sm:inline">Remind</span></Button>
-                    <Button size="sm" variant="ghost" className="px-2 text-brand" onClick={() => run("link", r.id, r.name)} disabled={action.isPending} data-testid={`button-link-${r.id}`}>{pending("link", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}<span className="ml-1.5 hidden sm:inline">New link</span></Button>
+                  <div className="flex gap-1 max-sm:w-full max-sm:justify-end">
+                    <Button size="sm" variant="ghost" aria-label={"Remind " + r.name} className="px-2 text-brand max-sm:h-11" onClick={() => run("remind", r.id)} disabled={action.isPending} data-testid={`button-remind-${r.id}`}>{pending("remind", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}<span className="ml-1.5">Remind</span></Button>
+                    <Button size="sm" variant="ghost" aria-label={"New link for " + r.name} className="px-2 text-brand max-sm:h-11" onClick={() => run("link", r.id, r.name)} disabled={action.isPending} data-testid={`button-link-${r.id}`}>{pending("link", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}<span className="ml-1.5">New link</span></Button>
                   </div>
                 )}
               </li>

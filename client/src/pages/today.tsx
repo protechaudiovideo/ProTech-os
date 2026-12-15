@@ -66,6 +66,21 @@ function TodayCardView({ card }: { card: TodayCard }) {
       </section>
     );
   }
+  if (!card.items.length && card.empty && !card.summary && !card.action && !card.count) {
+    return (
+      <section data-testid={`card-today-${card.id}`} className={cn('flex min-w-0 items-start gap-1 border-b border-line', card.wide && 'md:col-span-2')}>
+        <details className="min-w-0 flex-1">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+            {card.title} <span className="ml-1 tabular-nums text-ink-muted" data-testid={`text-today-count-${card.id}`}>{card.count ?? 0}</span>
+          </summary>
+          <p className="pb-3 text-sm text-ink-muted" data-testid={`text-today-empty-${card.id}`}>{card.empty}</p>
+        </details>
+        {card.href && <Button asChild variant="ghost" size="sm" className="min-h-11 max-w-[52%] whitespace-normal text-brand" data-testid={`link-today-${card.id}`}>
+          <SmartLink href={card.href}>{card.linkLabel ?? 'Open'} <ChevronRight /></SmartLink>
+        </Button>}
+      </section>
+    );
+  }
   return (
     <section className={cn('flex min-w-0 flex-col', card.wide && 'md:col-span-2')} data-testid={`card-today-${card.id}`}>
       <div className="flex min-h-8 items-center justify-between gap-3 px-1 pb-1">

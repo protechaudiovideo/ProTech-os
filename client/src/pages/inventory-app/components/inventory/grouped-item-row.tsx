@@ -320,6 +320,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
           <span className="min-w-0 flex-1 font-semibold text-sm break-words">
             {groupName}
           </span>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{itemCount}</span>
         </button>
 
         {/* Menu button - CSS transition for better performance */}
@@ -381,6 +382,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
               <ItemRow 
                 item={item} 
                 onEdit={onEdit}
+                onLocate={onItemClick ? () => onItemClick(item) : undefined}
                 onDuplicate={onDuplicate}
                 onMove={onMove}
                 selectable={selectable}

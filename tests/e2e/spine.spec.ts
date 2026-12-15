@@ -1,3 +1,4 @@
+import { revealCrmControl } from './crm-sections';
 // The job spine in the browser (docs/features/platform-spine.md): the CRM job hub with its tabs and the
 // "Job: <name> · <customer>" link on a module's project page, and Admin → Business rules.
 import { expect, test, type Page } from '@playwright/test';
@@ -31,15 +32,21 @@ test('the job hub shows a linked materials list, and the list links back to its 
   await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
   await expect(page.getByTestId(`link-module-projects-${list.id}`)).toBeVisible();
   await expect(page.getByText('$25,499.99')).toBeVisible(); // admins see the price
+  await revealCrmControl(page, 'tab-job-equipment');
   await page.getByTestId('tab-job-equipment').click();
   const row = page.locator('tr', { hasText: `Sonos Amp ${info.project.name}` });
   await expect(row).toBeVisible();
   await expect(row.getByText('NextFab')).toBeVisible();
-  for (const tab of ['time', 'packages', 'documents']) await expect(page.getByTestId(`tab-job-${tab}`)).toBeVisible();
+  for (const tab of ['time', 'packages', 'documents']) {
+    await revealCrmControl(page, `tab-job-${tab}`);
+    await expect(page.getByTestId(`tab-job-${tab}`)).toBeVisible();
+  }
+  await revealCrmControl(page, 'tab-job-documents');
   await page.getByTestId('tab-job-documents').click();
   await expect(page.getByText('Sign documents')).toBeVisible();
 
   // Into the module and back: the materials list shows its job.
+  await revealCrmControl(page, 'tab-job-equipment');
   await page.getByTestId('tab-job-equipment').click();
   await page.getByTestId(`link-open-materials-${list.id}`).click();
   await expect(page.getByTestId('link-job')).toHaveText('Job: Theater · Smith Residence');
@@ -60,6 +67,7 @@ test('a technician sees the job hub without prices and cannot change job links',
   await page.goto(`/projects/${jobId}`);
   await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
   await expect(page.getByText('$25,499.99')).toHaveCount(0);
+  await revealCrmControl(page, 'tab-job-equipment');
   await expect(page.getByTestId('tab-job-equipment')).toBeVisible();
   await expect(page.getByTestId('tab-crm-job-links')).toHaveCount(0);
 });

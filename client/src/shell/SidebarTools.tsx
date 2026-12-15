@@ -19,7 +19,7 @@ export function SidebarSettings() {
     <Link
       href={href}
       aria-label={label}
-      title={label}
+      title="OS settings"
       aria-current={active ? 'page' : undefined}
       data-testid={testId}
       onClick={() => setOpenMobile(false)}
@@ -177,7 +177,9 @@ function SearchField() {
         aria-activedescendant={activeId}
         data-testid="input-search"
       />
+      {!q && <kbd aria-hidden className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 text-xs text-ink-muted md:[@media(pointer:fine)]:block">/</kbd>}
       </div>
+      <span role="status" className="sr-only">{showResults && !isFetching && debounced === q.trim() ? flat.length + ' search results' : ''}</span>
       {showResults && (
         <div
           ref={results.ref}
@@ -190,7 +192,7 @@ function SearchField() {
           {results.on && <GlassSurfaceLayer />}
           <div className={results.on ? 'min-h-0 overflow-y-auto overscroll-contain rounded-[inherit]' : 'contents'}>
           {groups.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">{isFetching || debounced !== q.trim() ? 'Searching…' : 'No matches.'}</p>
+            <p className="px-3 py-2 text-sm text-muted-foreground">{isFetching || debounced !== q.trim() ? 'Searching…' : 'No matches. Try a client, project or file name.'}</p>
           ) : (
             groups.map((g) => (
               <div key={g.type} role="group" aria-label={g.label} data-testid={`search-group-${g.type}`}>
@@ -205,7 +207,7 @@ function SearchField() {
                       role="option"
                       tabIndex={-1}
                       aria-selected={i === active}
-                      className={cn('flex min-h-11 w-full flex-col items-start justify-center px-3 py-1.5 text-left text-sm [overflow-wrap:anywhere]', i === active ? 'bg-accent text-accent-foreground' : 'hover-elevate')}
+                      className={cn('flex min-h-11 w-full flex-col items-start justify-center px-3 py-1.5 text-left text-sm [overflow-wrap:anywhere]', i === active ? 'bg-accent text-accent-foreground ring-1 ring-inset ring-brand' : 'hover-elevate')}
                       onMouseMove={() => { if (i !== active) setActive(i); }}
                       onClick={() => go(r.url)}
                       data-testid={`search-result-${g.type}-${r.id}`}

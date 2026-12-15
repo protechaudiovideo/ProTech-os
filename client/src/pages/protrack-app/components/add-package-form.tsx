@@ -119,14 +119,14 @@ export function AddPackageForm({ open, onOpenChange }: AddPackageFormProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm rounded-xl">
+      <DialogContent className="max-w-sm rounded-xl" onOpenAutoFocus={e => { if (window.matchMedia("(pointer: coarse)").matches) e.preventDefault(); }}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-heading">
             <Package className="h-4 w-4" />
             Add Package
           </DialogTitle>
           <DialogDescription>
-            Enter a tracking number to start tracking your package.
+            Tracking number and carrier are required. Other fields are optional.
           </DialogDescription>
         </DialogHeader>
 
@@ -140,7 +140,7 @@ export function AddPackageForm({ open, onOpenChange }: AddPackageFormProps) {
                   <FormLabel>Tracking Number</FormLabel>
                   <FormControl>
                     <Input 
-                      placeholder="Enter tracking number" 
+                      required placeholder="Enter tracking number"
                       {...field}
                       data-testid="input-tracking-number"
                     />

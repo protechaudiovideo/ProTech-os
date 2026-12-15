@@ -22,7 +22,7 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { post } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { dayKey, dayLabel, errText, invalidatePhotos, usePhotoAccess, usePhotoList, when } from './data';
+import { type ProjectPage, dayKey, dayLabel, errText, invalidatePhotos, usePhotoAccess, usePhotoList, when } from './data';
 import { PhotoViewer } from './viewer';
 import { addPhotos, remove, retry, retryAll, startQueue, useUploadQueue, type QueueItem } from './queue';
 
@@ -98,6 +98,8 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
   // Only act on photos still in this result, even after a background refresh.
   const chosen = useMemo(() => Array.from(new Map(photos.filter(p => selected.has(p.id)).map(p => [p.id, p])).values()), [photos, selected]);
   const ids = useMemo(() => chosen.map(p => p.id), [chosen]);
+  const firstJob = chosen[0]?.jobId;
+  const currentJobId = firstJob && chosen.every(p => p.jobId === firstJob) ? firstJob : undefined;
   const blockedMove = chosen.some(p => !p.canEdit);
   // Close any confirmation if a selected ID disappears during a refresh.
   useEffect(() => {
@@ -172,6 +174,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
   const docked = bar?.phone && !!bar.slot;
   const actions = (
     <div data-photo-actions="" role="group" aria-label="Selected photos" className={cn('flex w-full items-center gap-1', docked ? 'h-12 [&_button]:h-12 [&_button]:flex-col [&_button]:rounded-full [&_button]:text-[11px]' : 'border-t border-line pt-1')}>
+      {docked && ids.length > 0 && <span className="ml-2 min-w-6 rounded-full bg-brand-soft px-1.5 py-1 text-center text-xs font-semibold tabular-nums text-brand-ink" aria-label={ids.length + ' selected'}>{ids.length}</span>}
       {permissions?.take && <Button variant="ghost" size="sm" className={batchButton + ' text-brand'} disabled={!ids.length || gathering || blockedMove} onClick={() => setAction('move')} data-testid="button-move-photos"><FolderInput /> Move</Button>}
       <Button variant="ghost" size="sm" className={batchButton + ' text-brand'} disabled={!ids.length || gathering} onClick={() => setAction('save')} data-testid="button-save-photos"><Download /> Save</Button>
       {permissions?.delete && <Button variant="ghost" size="sm" className={batchButton + ' text-destructive'} disabled={!ids.length || gathering} onClick={() => setAction('delete')} data-testid="button-delete-photos"><Trash2 /> Delete</Button>}
@@ -200,7 +203,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
           {canSelect && photos.length > 0 && (
             <button className="min-h-9 rounded-full bg-surface-sunk px-3 text-[13px] font-semibold text-brand"
               onClick={() => selecting ? reset() : setSelecting(true)} data-testid="button-select-photos">
-              {selecting ? 'Done' : 'Select'}
+              {selecting ? 'Done' : params.noCustomer && params.noJob && permissions?.take ? 'Select to move' : 'Select'}
             </button>
           )}
         </div>
@@ -241,7 +244,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
       )}
       {action === 'save' && !!ids.length && <SavePhotos key={ids.join(',')} photos={chosen} onClose={() => setAction(null)} />}
       {action === 'move' && !!ids.length && !blockedMove && permissions?.take &&
-        <MoveDialog ids={ids} onClose={() => setAction(null)} onMoved={reset} />}
+        <MoveDialog currentJobId={currentJobId} ids={ids} onClose={() => setAction(null)} onMoved={reset} />}
       <AlertDialog open={action === 'delete' && !!ids.length && !!permissions?.delete}
         onOpenChange={next => { if (!next && !deleting) setAction(null); }}>
         <AlertDialogContent data-testid="dialog-delete-photos">
@@ -267,7 +270,7 @@ export function PhotoTimeline({ params, emptyText, showJob = false, testId = 'ph
 function PhotoTile({ p, showJob, selecting, selected, onClick, onHold }: {
   p: PhotoView; showJob: boolean; selecting: boolean; selected: boolean; onClick: () => void; onHold?: () => void;
 }) {
-  const label = showJob ? p.jobName ?? p.customerName : null;
+  const label = showJob ? p.jobName ?? p.customerName ?? (!p.jobId && !p.customerId ? 'Unassigned' : null) : null;
   const press = useRef<{ id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const skipClick = useRef(false);
   const cancel = () => {
@@ -329,7 +332,7 @@ export function GridSkeleton({ count = 12, bleed = false }: { count?: number; bl
 
 // ---------- Take photos ----------
 
-interface PickerJob { id: string; name: string; number: string | null; customerId: string | null; customerName: string | null; recent: boolean }
+interface PickerJob { id: string; address?: string; name: string; number: string | null; customerId: string | null; customerName: string | null; recent: boolean }
 interface Target { jobId: string | null; customerId: string | null; label: string }
 
 /** The camera and library inputs. iPhone: capture opens the camera straight away; the library input offers Photos. */
@@ -425,13 +428,27 @@ function TakePhotosDialog({ customer, onClose }: { customer?: { id: string; name
 }
 
 /** A searchable list of jobs (recent first), or a customer's jobs plus "no job". */
-function JobChooser({ customer, onPick, pickLabel }: { customer?: { id: string; name: string }; onPick: (j: PickerJob | null) => void; pickLabel?: string }) {
+function JobChooser({ customer, currentJobId, onPick, pickLabel }: { currentJobId?: string; customer?: { id: string; name: string }; onPick: (j: PickerJob | null) => void; pickLabel?: string }) {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => { const t = setTimeout(() => setDebounced(q.trim()), 250); return () => clearTimeout(t); }, [q]);
   const url = customer ? `/api/photos/jobs?customerId=${customer.id}` : `/api/photos/jobs${debounced ? `?q=${encodeURIComponent(debounced)}` : ''}`;
   const { data, isLoading, error } = useQuery<{ jobs: PickerJob[] }>({ queryKey: [url] });
   const jobs = (data?.jobs ?? []).filter((j) => !customer || !q || j.name.toLowerCase().includes(q.toLowerCase()));
+  // Match only exact job IDs from the photo directory already loaded on this device.
+  const cache = useQueryClient();
+  const addresses = new Map<string, string>();
+  if (!customer && jobs.length) {
+    for (const [, result] of cache.getQueriesData<{ pages: ProjectPage[] }>({
+      predicate: ({ queryKey }) => queryKey[1] === 'projects' && String(queryKey[0]).startsWith('/api/photos/projects?'),
+    })) {
+      for (const page of result?.pages ?? []) {
+        for (const project of page.projects) {
+          if (project.kind === 'job' && project.id && project.address) addresses.set(project.id, project.address);
+        }
+      }
+    }
+  }
   return (
     <div className="space-y-2">
       {!customer && <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search jobs or customers" data-testid="input-job-search" />}
@@ -444,12 +461,12 @@ function JobChooser({ customer, onPick, pickLabel }: { customer?: { id: string; 
           </button>
         )}
         {jobs.map((j) => (
-          <button key={j.id} onClick={() => onPick(j)} className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-sunk" data-testid={`pick-job-${j.id}`}>
+          <button key={j.id} disabled={j.id === currentJobId} onClick={() => onPick({ ...j, address: addresses.get(j.id) })} className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-surface-sunk" data-testid={`pick-job-${j.id}`}>
             <span className="min-w-0">
               <span className="block break-words font-medium">{j.name}</span>
-              <span className="block truncate text-xs text-muted-foreground">{[j.customerName, j.number].filter(Boolean).join(' · ')}</span>
+              <span className="block break-words text-xs text-muted-foreground">{[j.customerName, j.number, addresses.get(j.id)].filter(Boolean).join(' · ')}</span>
             </span>
-            {j.recent && <Badge variant="secondary" className="shrink-0">Recent</Badge>}
+            {j.id === currentJobId ? <Badge variant="secondary" className="shrink-0">Current folder</Badge> : j.recent && <Badge variant="secondary" className="shrink-0">Recent</Badge>}
             {pickLabel && <span className="shrink-0 text-xs text-primary">{pickLabel}</span>}
           </button>
         ))}
@@ -459,7 +476,7 @@ function JobChooser({ customer, onPick, pickLabel }: { customer?: { id: string; 
   );
 }
 
-function MoveDialog({ ids, onClose, onMoved }: { ids: string[]; onClose: () => void; onMoved: () => void }) {
+function MoveDialog({ ids, currentJobId, onClose, onMoved }: { currentJobId?: string; ids: string[]; onClose: () => void; onMoved: () => void }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [destination, setDestination] = useState<PickerJob | null>(null);
@@ -487,9 +504,9 @@ function MoveDialog({ ids, onClose, onMoved }: { ids: string[]; onClose: () => v
         {destination ? (
           <div className="rounded-xl bg-surface-sunk p-3 text-sm [overflow-wrap:anywhere]">
             <p className="font-semibold">{destination.name}</p>
-            <p className="text-ink-muted">{[destination.customerName, destination.number].filter(Boolean).join(' · ')}</p>
+            <p className="text-ink-muted">{[destination.customerName, destination.number, destination.address].filter(Boolean).join(' · ')}</p>
           </div>
-        ) : <JobChooser onPick={setDestination} />}
+        ) : <JobChooser currentJobId={currentJobId} onPick={setDestination} />}
         <DialogFooter>
           <Button variant="outline" disabled={saving} onClick={() => destination ? setDestination(null) : onClose}>{destination ? 'Back' : 'Cancel'}</Button>
           {destination && <Button disabled={saving} onClick={move} data-testid="confirm-move-photos">{saving ? 'Moving…' : 'Move here'}</Button>}

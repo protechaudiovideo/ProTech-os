@@ -50,7 +50,7 @@ export function HomePage() {
         description={data.hasPath ? `${data.paths.join(' · ')}${data.mentorName ? ` · Mentor: ${data.mentorName}` : ''}` : 'Training paths, lessons, practical sign-offs and readiness.'}
       />
 
-      {data.queue && <QueueRows q={data.queue} />}
+      {!data.hasPath && data.queue && <QueueRows q={data.queue} />}
 
       {!data.hasPath && (
         <div className="mt-4">
@@ -158,8 +158,9 @@ export function HomePage() {
         </Group>
       )}
 
+      {data.hasPath && data.queue && <QueueRows q={data.queue} />}
       <div className="mt-6 flex justify-center">
-        <Button variant="outline" size="sm" asChild><Link href="/onboarding/help/new" data-testid="link-need-hand"><LifeBuoy /> Need a hand?</Link></Button>
+        <Button variant="outline" size="sm" asChild><Link href="/onboarding/help/new" data-testid="link-need-hand"><LifeBuoy /> Ask for help</Link></Button>
       </div>
     </OnbPage>
   );

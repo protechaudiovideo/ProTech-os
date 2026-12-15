@@ -1,3 +1,4 @@
+import { useAuth } from "@/hooks/use-auth";
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useState } from "react";
 import { AdminPtoSettings } from "@/pages/timeclock-app/components/admin-pto-settings";
@@ -10,6 +11,7 @@ import { z } from "zod";
 import { queryClient, apiRequest } from "@/pages/timeclock-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -45,6 +47,7 @@ type CreateUserInput = EditUserInput;
 type EditUserInput = z.infer<typeof editUserSchema>;
 
 export default function AdminUsers() {
+  const osAdmin = useAuth().user?.isAdmin;
   const { toast } = useToast();
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -372,7 +375,7 @@ export default function AdminUsers() {
         </div>
         {!isSubcontractor(user) && (user.role === "technician" || user.role === "manager") && !inactive && (
           <>
-            <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-line">
+            <div className="flex min-h-11 items-center justify-between mt-2 border-t border-line">
               <div className="flex items-center gap-2 text-[13px]">
                 <BellRing className={cn("h-3.5 w-3.5", user.followUpReminders ? "text-primary" : "text-muted-foreground/40")} />
                 <span className="text-muted-foreground">Follow-up Reminders</span>
@@ -382,10 +385,10 @@ export default function AdminUsers() {
                 onCheckedChange={(checked) =>
                   toggleRemindersMutation.mutate({ id: user.id, enabled: checked })
                 }
-                data-testid={`switch-follow-up-reminders-mobile-${user.id}`}
+                aria-label={`Follow-up reminders for ${workerName(user)}`} data-testid={`switch-follow-up-reminders-mobile-${user.id}`}
               />
             </div>
-            <div className="flex items-center justify-between mt-1">
+            <div className="flex min-h-11 items-center justify-between border-t border-line">
               <div className="flex items-center gap-2 text-[13px]">
                 <BellOff className={cn(
                   "h-3.5 w-3.5",
@@ -400,12 +403,12 @@ export default function AdminUsers() {
                 onCheckedChange={(checked) =>
                   toggleMuteMutation.mutate({ id: user.id, muted: checked })
                 }
-                data-testid={`switch-mute-reminders-mobile-${user.id}`}
+                aria-label={`Mute reminders today for ${workerName(user)}`} data-testid={`switch-mute-reminders-mobile-${user.id}`}
               />
             </div>
           </>
         )}
-        <div className="flex justify-end gap-1.5 mt-2 pt-2 border-t border-line [&_svg]:size-3.5">
+        <div className="mt-1 flex flex-wrap justify-end gap-2 border-t border-line pt-2 [&_button]:min-h-10 [&_svg]:size-3.5">
           {!isSubcontractor(user) && <Button variant="outline" size="sm" onClick={() => setLeaveUser(user)} data-testid={`button-user-leave-mobile-${user.id}`}>Leave</Button>}
           {inactive ? (
             <Button
@@ -431,16 +434,17 @@ export default function AdminUsers() {
                 <Pencil />
                 Edit
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-8 px-0 text-destructive hover:text-destructive"
-                onClick={() => setDeactivateUser(user)}
-                aria-label={`Archive ${workerName(user)}`}
-                data-testid={`button-delete-user-mobile-${user.id}`}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" aria-label={`More actions for ${workerName(user)}`}>More</Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => setDeactivateUser(user)}
+                    data-testid={`button-delete-user-mobile-${user.id}`}>
+                    Archive {workerName(user)}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </>
           )}
         </div>
@@ -474,10 +478,12 @@ export default function AdminUsers() {
               // once their role can open Timeclock. Subcontractors are still added on this page.
               <div className="space-y-4" data-testid="panel-add-user-protech">
                 <p className="text-sm text-muted-foreground">
-                  Employees are added in ProTech OS under <a className="underline" href="/admin/users">Admin → Users</a>.
+                  Employees are added in ProTech OS under Settings → People and access → Users.
                   They appear here as soon as their ProTech OS role can open Timeclock, ready for their rate, reminders and leave.
                 </p>
                 <p className="text-sm text-muted-foreground">Use Add Subcontractor for tracking-only workers.</p>
+                {osAdmin ? <Button asChild className="w-full"><a href="/admin/users">Manage employees in Users</a></Button>
+                  : <p className="text-sm">Ask a ProTech OS administrator to add employees.</p>}
                 <Button type="button" variant="outline" className="w-full" onClick={() => setDialogOpen(false)}>Close</Button>
               </div>
             ) : (
@@ -514,7 +520,7 @@ export default function AdminUsers() {
                   )}
                 />
                 <p className="text-xs text-muted-foreground" data-testid="text-password-protech">
-                  Sign-in and passwords are managed in ProTech OS (Admin → Users).
+                  Sign-in and passwords are managed in ProTech OS (Settings → People and access → Users).
                 </p>
                 <FormField
                   control={form.control}
@@ -573,11 +579,11 @@ export default function AdminUsers() {
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">
-        <Select value={workerType} onValueChange={setWorkerType}><SelectTrigger className="w-40 sm:w-48" data-testid="select-worker-type"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All worker types</SelectItem><SelectItem value="employee">Employees</SelectItem><SelectItem value="subcontractor">Subcontractors</SelectItem></SelectContent></Select>
+        <Select value={workerType} onValueChange={setWorkerType}><SelectTrigger aria-label="Worker type" className="w-full sm:w-48" data-testid="select-worker-type"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All worker types</SelectItem><SelectItem value="employee">Employees</SelectItem><SelectItem value="subcontractor">Subcontractors</SelectItem></SelectContent></Select>
         <div className="relative min-w-[10rem] flex-1 sm:max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search users..."
+            aria-label="Search users" placeholder="Search users…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -585,11 +591,14 @@ export default function AdminUsers() {
           />
         </div>
         <div className="flex w-full gap-1.5 text-sm text-muted-foreground flex-wrap">
+          <span className="text-[13px] sm:hidden">{activeUsers.length} active · {activeUsers.filter(isSubcontractor).length} subcontractors</span>
+          <div className="hidden flex-wrap gap-1.5 sm:flex">
           <Badge variant="secondary">{technicianCount} Technicians</Badge>
           <Badge variant="secondary">{activeUsers.filter(isSubcontractor).length} Subcontractors</Badge>
           <Badge variant="secondary">{managerCount} Managers</Badge>
           <Badge variant="secondary" className="bg-green-500/15 text-green-700 dark:text-green-400">{projectManagerCount} Project Managers</Badge>
           <Badge variant="secondary" className="bg-primary/15 text-primary">{adminCount} Admins</Badge>
+          </div>
           {inactiveUsers.length > 0 && (
             <button
               onClick={() => setShowInactive(v => !v)}

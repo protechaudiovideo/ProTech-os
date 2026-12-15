@@ -60,7 +60,7 @@ export function InboxPage({ settled = false }: { settled?: boolean }) {
           title="Inbox"
           description={settled ? 'Decisions already made. They never come back.' : 'Decisions and approvals waiting for you, grouped by client.'}
           className="mb-4"
-          actions={!settled && data && !error ? <StatusBadge tone={data.open ? 'warn' : 'neutral'} testId="text-inbox-open-count">{data.open} waiting</StatusBadge> : null}
+          actions={!settled && data && data.open > 0 && !error ? <StatusBadge tone={data.open ? 'warn' : 'neutral'} testId="text-inbox-open-count">{data.open} waiting</StatusBadge> : null}
         />
         {error ? <LoadError label="the inbox" error={error} retry={() => void refetch()} /> : isLoading ? (
           <div className="space-y-3">{[0, 1].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
@@ -133,7 +133,7 @@ function InboxCard({ item, canAnswer, focused }: { item: InboxItemView; canAnswe
         {!open ? (
           <p className="text-sm" data-testid={`text-inbox-answer-${item.id}`}>
             <span className="font-medium">{item.answer}</span>
-            <span className="text-muted-foreground">{item.answeredBy ? ` · ${item.answeredBy}` : ''}{item.answeredAt ? ` · ${ago(item.answeredAt)}` : ''}</span>
+            <span className="block text-sm text-muted-foreground">{item.answeredBy ?? ''}{item.answeredAt ? ` · ${ago(item.answeredAt)}` : ''}</span>
           </p>
         ) : canAnswer ? (
           approval && item.type === 'parking_ticket' ? (
@@ -155,8 +155,11 @@ function InboxCard({ item, canAnswer, focused }: { item: InboxItemView; canAnswe
             <div className="space-y-2">
               {item.options.length > 0 && (
                 <div className="flex flex-wrap gap-2">
+                  <p role="status" className="w-full text-xs text-muted-foreground">
+                    {answer.isPending ? 'Sending ' + (answer.variables?.answer ?? 'answer') + '…' : 'Tap an option to send your answer.'}
+                  </p>
                   {item.options.map((o, i) => (
-                    <Button key={o} size="sm" variant={i === 0 ? 'default' : 'outline'} className="h-auto whitespace-normal text-left" onClick={() => answer.mutate({ answer: o })} disabled={answer.isPending} data-testid={`button-answer-${item.id}-${i}`}>
+                    <Button key={o} size="sm" variant={answer.isPending && answer.variables?.answer === o ? 'default' : 'outline'} className="h-auto min-h-10 whitespace-normal text-left" onClick={() => answer.mutate({ answer: o })} disabled={answer.isPending} data-testid={`button-answer-${item.id}-${i}`}>
                       {o}
                     </Button>
                   ))}

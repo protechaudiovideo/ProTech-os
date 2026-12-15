@@ -73,6 +73,9 @@ export function AcceptAndSign({ what, defaultName, summary, onAccept, onSigned }
         <Checkbox checked={consent} onCheckedChange={(v) => setConsent(v === true)} className="mt-0.5 size-5" data-testid="checkbox-consent" />
         <span>{CONSENT}</span>
       </label>
+      {!ready && !busy && <p className="text-sm text-muted-foreground" role="status">
+        Still needed · {[name.trim().length < 2 && 'Full name', !signature && 'Signature', !consent && 'Consent'].filter(Boolean).join(' · ')}
+      </p>}
       {error && <p className="text-sm text-destructive" role="alert" data-testid="text-sign-error">{error}</p>}
       <Button className="h-12 w-full text-base" disabled={!ready} onClick={() => void submit()} data-testid="button-sign-accept"><ShieldCheck /> {busy ? 'Signing…' : `Accept and sign the ${what}`}</Button>
       <p className="text-xs text-muted-foreground">Signed securely with ProTech Sign. We record your name, the date and time, and your internet address with your signature, and keep a signed copy for both of us.</p>

@@ -31,7 +31,7 @@ export function ContentPage() {
       <Segmented aria-label="Show" value={show} onChange={setShow} options={[{ value: 'review', label: 'Pending review' }, { value: 'all', label: 'All', testId: 'seg-content-all' }]} />
       {isLoading && <Loading />}
       {error && <Problem error={error} />}
-      {data && !rows.length && <p className="py-8 text-center text-small text-ink-muted">Everything published has been reviewed.</p>}
+      {data && !rows.length && <p className="py-8 text-center text-small text-ink-muted">{data.length ? <>Everything published has been reviewed. <button type="button" onClick={() => setShow('all')} className="min-h-10 px-2 font-medium text-brand-ink">View all items</button></> : 'No training content yet.'}</p>}
       {topics.map((t) => (
         <Group key={t} title={t}>
           {rows.filter((r) => (r.topic ?? 'Other') === t).map((c) => (

@@ -291,7 +291,7 @@ export function MainLayout({ children }: MainLayoutProps) {
 
       {/* Mobile search and actions */}
       <AnimatePresence>
-        {!isEditModalOpen && (
+        {!isEditModalOpen && location !== "/settings" && (
           <motion.nav
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -311,7 +311,7 @@ export function MainLayout({ children }: MainLayoutProps) {
               <button
                 onClick={handleAdd}
                 className="w-12 h-12 rounded-full bg-primary shadow-lg flex items-center justify-center shrink-0"
-                aria-label="Add"
+                aria-label={location === "/inventory" ? "Add location" : "Add to inventory"}
                 data-testid="button-add-new"
               >
                 <Plus className="w-5 h-5 text-primary-foreground" />

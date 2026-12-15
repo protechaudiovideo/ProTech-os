@@ -126,7 +126,7 @@ export default function InvoicesPage() {
 
   return (
     <div className="flex flex-col items-center">
-      <div className="flex w-full max-w-7xl flex-col gap-4">
+      <div className="flex w-full max-w-7xl flex-col gap-4 max-md:px-4">
         <header className="flex flex-col gap-2">
           <Link href="/" className="inline-flex w-fit items-center gap-1 text-small font-medium text-brand">
             <ArrowLeft className="h-4 w-4" />
@@ -154,6 +154,7 @@ export default function InvoicesPage() {
                   Pay invoices
                 </Button>
               )}
+              {supportsPay && !error && !canPay && <p className="max-w-40 text-right text-xs text-ink-muted">{invoices.length ? 'No saved cards on file.' : 'No open invoices to pay.'}</p>}
             </div>
           </div>
         </header>

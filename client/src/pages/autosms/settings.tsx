@@ -48,6 +48,7 @@ import { useToast } from "@/hooks/use-toast";
 import { formatPhone } from "@shared/autosms/format";
 import { displayTimezone } from "./lib/format-date";
 import type { SmsOptOut as OptOut, SmsRule as SchedulingRule, SmsTemplate as Template } from "@shared/schema";
+import { delivery } from "./lib/delivery";
 import type { SettingsView as Settings } from "./AutoSmsApp";
 import { SMS_TIMEZONES } from "@shared/autosms/format";
 import { useSmsAccess } from "./lib/access";
@@ -67,6 +68,7 @@ export default function SettingsPage() {
   });
 
   const [form, setForm] = useState<Partial<Settings>>({});
+  const [section, setSection] = useState("general");
   const [testPhone, setTestPhone] = useState("");
   const [newOptOut, setNewOptOut] = useState("");
 
@@ -157,9 +159,10 @@ export default function SettingsPage() {
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-settings-title">Settings</h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1">Configure your ProTech SMS system</p>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1">Delivery and reminders</p>
         </div>
         <Button
+          className={["optouts","rules","clicksend"].includes(section) ? "hidden" : undefined}
           onClick={() => saveMutation.mutate()}
           disabled={saveMutation.isPending || !canManage}
           size="sm"
@@ -170,8 +173,8 @@ export default function SettingsPage() {
         </Button>
       </div>
 
-      <Tabs defaultValue="general">
-        <TabsList className="w-full flex overflow-x-auto no-scrollbar">
+      <Tabs value={section} onValueChange={setSection}>
+        <TabsList aria-label="SMS settings" className="grid h-auto w-full grid-cols-3 gap-1 sm:grid-cols-6 [&_[role=tab]]:min-h-10">
           <TabsTrigger value="general" className="flex-1 min-w-0 text-xs sm:text-sm" data-testid="tab-general">General</TabsTrigger>
           <TabsTrigger value="clicksend" className="flex-1 min-w-0 text-xs sm:text-sm" data-testid="tab-clicksend">SMS</TabsTrigger>
           <TabsTrigger value="scheduling" className="flex-1 min-w-0 text-xs sm:text-sm" data-testid="tab-scheduling">Schedule</TabsTrigger>
@@ -233,30 +236,30 @@ export default function SettingsPage() {
             <div className="px-4 pb-2 pt-3">
               <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <Power className="w-4 h-4" />
-                Send Mode
+                Delivery preferences
               </h2>
             </div>
             <div className="px-4 pb-3 space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="font-medium text-sm">Global SMS Sending</p>
-                  <p className="text-xs text-muted-foreground">Master kill switch for all outbound SMS</p>
+                  <p className="font-medium text-sm">Enable Auto SMS</p>
+                  <p className="text-xs text-muted-foreground">Subject to company texting and provider availability.</p>
                 </div>
                 <Switch
-                  checked={form.globalSendEnabled || false}
+                  aria-label="Enable Auto SMS" checked={form.globalSendEnabled || false}
                   onCheckedChange={(v) => updateField("globalSendEnabled", v)}
                   data-testid="switch-global-send"
                 />
               </div>
               <Separator />
               <div className="space-y-2">
-                <Label>Send Mode</Label>
+                <Label htmlFor="sms-mode">Configured mode</Label>
                 <Select
                   value={form.sendMode || "dry_run"}
                   onValueChange={(v) => updateField("sendMode", v)}
                 >
-                  <SelectTrigger data-testid="select-send-mode">
-                    <SelectValue />
+                  <SelectTrigger id="sms-mode" data-testid="select-send-mode">
+                    <SelectValue>{form.sendMode === "auto" ? "Auto Send" : form.sendMode === "manual_approval" ? "Manual approval" : "Dry run"}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="auto">Auto Send (sends automatically)</SelectItem>
@@ -264,6 +267,12 @@ export default function SettingsPage() {
                     <SelectItem value="dry_run">Dry Run (log only, no SMS sent)</SelectItem>
                   </SelectContent>
                 </Select>
+                {settings && <p className="text-sm" role="status">
+                  Current delivery · <strong>{delivery(settings).status}</strong>
+                  {delivery(settings).status === "Held" && " — no texts will be sent."}
+                  {delivery(settings).status === "Paused" && " — automatic reminders are off."}
+                  {delivery(settings).status === "Log only" && " — messages are recorded without sending."}
+                </p>}
               </div>
             </div>
           </div>
@@ -294,19 +303,19 @@ export default function SettingsPage() {
             </div>
             <div className="px-4 pb-3 space-y-4">
               <p className="text-xs text-muted-foreground" data-testid="text-clicksend-source">
-                The ClickSend keys are ProTech OS settings in Vercel (CLICKSEND_USERNAME, CLICKSEND_API_KEY, CLICKSEND_FROM), not stored here. Texts go out only when OUTBOUND_ENABLED is true as well.
+                ProTech OS manages this connection. Contact your administrator to change provider credentials.
               </p>
               <div className="space-y-2">
                 <Label>ClickSend Username</Label>
-                <Input readOnly disabled value={settings?.clicksend.usernameSet ? "Set" : "Not set"} data-testid="input-clicksend-username" />
+                <Input readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.usernameSet ? "Set" : "Not set"} data-testid="input-clicksend-username" />
               </div>
               <div className="space-y-2">
                 <Label>ClickSend API Key</Label>
-                <Input readOnly disabled value={settings?.clicksend.apiKeySet ? "••••••••" : "Not set"} data-testid="input-clicksend-apikey" />
+                <Input readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.apiKeySet ? "••••••••" : "Not set"} data-testid="input-clicksend-apikey" />
               </div>
               <div className="space-y-2">
                 <Label>From Phone Number</Label>
-                <Input readOnly disabled value={settings?.clicksend.fromNumber || "Not set"} data-testid="input-clicksend-from" />
+                <Input readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.fromNumber || "Not set"} data-testid="input-clicksend-from" />
               </div>
               <div className="flex items-center gap-2 text-sm" data-testid="text-outbound-state">
                 {settings?.outboundEnabled ? <CheckCircle2 className="w-4 h-4 shrink-0 text-green-600" /> : <XCircle className="w-4 h-4 shrink-0 text-muted-foreground" />}
@@ -314,13 +323,13 @@ export default function SettingsPage() {
               </div>
               <div className="flex items-center gap-2 text-sm" data-testid="text-webhook-state">
                 {settings?.webhookConfigured ? <CheckCircle2 className="w-4 h-4 shrink-0 text-green-600" /> : <XCircle className="w-4 h-4 shrink-0 text-muted-foreground" />}
-                {settings?.webhookConfigured ? "Client replies (YES / NO / STOP) are received" : "Client replies are not received yet (AUTOSMS_WEBHOOK_SECRET is not set)"}
+                {settings?.webhookConfigured ? "Client replies (YES / NO / STOP) are received" : "Client replies are unavailable until the connection is configured."}
               </div>
               <Separator />
               <fieldset disabled={!canManage} className="min-w-0 space-y-2">
                 <Label>Send Test SMS</Label>
                 <p className="text-xs text-muted-foreground">
-                  A test can send a real text even in Dry Run or with automatic messages off. Company outbound limits still apply.
+                  {settings && delivery(settings).reason} Tests can send a real text even in dry run or when reminders are paused.
                 </p>
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                   <Input
@@ -355,7 +364,7 @@ export default function SettingsPage() {
             </div>
             <div className="px-4 pb-3 space-y-4">
               <p className="text-sm text-muted-foreground">
-                Messages won't be sent during quiet hours. A reminder that falls in quiet hours is sent when they end only if that is within 1 hour of its send time; otherwise it is not sent and shows as "Missed" in the message logs.
+                Local time · {form.defaultTimezone || displayTimezone()}. Reminders delayed by more than an hour are marked Missed.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
@@ -447,7 +456,8 @@ export default function SettingsPage() {
                 Phone numbers on this list will never receive automated SMS. Replies with "STOP" automatically add to this list.
               </p>
               <fieldset disabled={!canEdit} className="min-w-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <Input
+                <Label htmlFor="sms-block-number">Block number on Add</Label>
+                <Input id="sms-block-number" type="tel"
                   value={newOptOut}
                   onChange={(e) => setNewOptOut(e.target.value)}
                   placeholder="Phone number to block"

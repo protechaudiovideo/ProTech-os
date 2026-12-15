@@ -70,7 +70,7 @@ function TicketsPage() {
         actions={data?.permissions.works && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-ticket"><Plus /> New ticket</Button>}
         className="mb-4"
       />
-      {summaryError ? <LoadError label="service totals" error={summaryError} retry={() => void retrySummary()} /> : summary && (
+      {summaryError && error ? null : summaryError ? <LoadError label="service totals" error={summaryError} retry={() => void retrySummary()} /> : summary && (
         <StatLine className="max-sm:[&>dl]:grid max-sm:[&>dl]:w-full max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl]:gap-y-2 max-sm:[&>dl>div:nth-child(even)]:border-r-0 max-sm:[&_dd]:whitespace-normal" items={[
           { label: 'Open tickets', value: summary.open, testId: 'stat-open' }, { label: 'High or urgent', value: summary.urgent, testId: 'stat-urgent', tone: summary.urgent ? 'warn' : undefined },
           { label: 'Clients on a plan', value: summary.plans, testId: 'stat-plans' },
@@ -83,8 +83,8 @@ function TicketsPage() {
         </select>
         <input className={`${pillInput} max-sm:h-10 max-sm:w-full sm:w-56`} aria-label="Search tickets" placeholder="Search client, title or number" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-ticket-search" />
       </div>
-      {error ? <LoadError label="service tickets" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.tickets.length === 0 ? (
-        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">No tickets here.</p></Section>
+      {error ? <LoadError label={summaryError ? "service tickets and totals" : "service tickets"} error={error} retry={() => { void refetch(); if (summaryError) void retrySummary(); }} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.tickets.length === 0 ? (
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">{q ? 'No matching tickets.' : status === 'open' ? <>No open tickets. <button type="button" className="text-brand underline" onClick={() => setStatus('closed')}>View resolved tickets</button></> : 'No tickets here.'}</p></Section>
       ) : (
         <Section>
           <div className="hidden md:block">
@@ -201,6 +201,7 @@ function TicketPage({ id }: { id: string }) {
         <div className="space-y-5 lg:col-span-2">
           <Section>
             <div className="grid grid-cols-2 gap-x-3 gap-y-3 px-4 py-3 text-sm [&>*]:min-w-0">
+              {t.description && <p className="col-span-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-muted-foreground">{t.description}</p>}
               <div className="grid gap-1"><Label className="text-xs text-ink-muted">Status</Label>
                 <select className={nativeSelect} value={t.status} disabled={!perm.works} onChange={(e) => save({ status: e.target.value })} data-testid="select-ticket-status-detail">
                   {TICKET_STATUSES.map((s) => <option key={s} value={s}>{TICKET_STATUS_LABELS[s]}</option>)}</select></div>
@@ -217,7 +218,6 @@ function TicketPage({ id }: { id: string }) {
                   {(['covered', 'billable', 'warranty'] as const).map((c) => <option key={c} value={c}>{COVERAGE_LABELS[c]}</option>)}</select></div>
               <div className="grid gap-1"><Label className="text-xs text-ink-muted">Return / RMA link</Label>
                 <Input className="h-9" placeholder="https://…" defaultValue={t.rmaUrl ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.rmaUrl ?? '') && save({ rmaUrl: e.target.value })} /></div>
-              {t.description && <p className="col-span-2 whitespace-pre-wrap text-muted-foreground">{t.description}</p>}
               <div className="col-span-2 grid gap-1"><Label className="text-xs text-ink-muted">Resolution</Label>
                 <Textarea rows={2} defaultValue={t.resolution ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.resolution ?? '') && save({ resolution: e.target.value || null })} data-testid="input-ticket-resolution" /></div>
             </div>
@@ -247,11 +247,11 @@ function TicketPage({ id }: { id: string }) {
                     <select id="log-kind" className={nativeSelect} value={log.kind} onChange={(e) => setLog({ ...log, kind: e.target.value as WorkKind, free: e.target.value === 'remote_fix' })}>{WORK_KINDS.map((k) => <option key={k} value={k}>{WORK_KIND_LABELS[k]}</option>)}</select></div>
                   <div className="grid gap-1"><Label className="text-xs" htmlFor="log-min">Minutes</Label><Input id="log-min" className="h-9" type="number" min={1} value={log.minutes} onChange={(e) => setLog({ ...log, minutes: e.target.value })} data-testid="input-log-minutes" /></div>
                   <div className="grid gap-1"><Label className="text-xs" htmlFor="log-note">Note</Label><Input id="log-note" className="h-9" value={log.note} onChange={(e) => setLog({ ...log, note: e.target.value })} /></div>
-                  <div className="col-span-2 flex items-center justify-end gap-3 sm:col-span-1">
-                    <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={log.free} onChange={(e) => setLog({ ...log, free: e.target.checked })} data-testid="check-log-free" /> Free</label>
+                  <div className="col-span-2 flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={log.free} onChange={(e) => setLog({ ...log, free: e.target.checked })} data-testid="check-log-free" /> Free work</label>
                     <Button size="sm" disabled={!Number(log.minutes)} data-testid="button-log-work" onClick={async () => {
-                      if (await act(() => post(`/api/service/tickets/${t.id}/logs`, { kind: log.kind, minutes: Number(log.minutes), free: log.free, note: log.note || undefined, workedOn: todayYmd() }), 'Logged')) setLog({ ...log, note: '' });
-                    }}>Log</Button>
+                      if (await act(() => post(`/api/service/tickets/${t.id}/logs`, { kind: log.kind, minutes: Number(log.minutes), free: log.free, note: log.note || undefined, workedOn: todayYmd() }), 'Logged ' + log.minutes + (log.free ? ' min · Free' : ' min · Billable'))) setLog({ ...log, note: '' });
+                    }}>Log {log.minutes || 0} min · {log.free ? 'Free' : 'Billable'}</Button>
                   </div>
                 </div>
               )}

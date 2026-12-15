@@ -169,8 +169,8 @@ export function Dialog({
           const heading = (event.target as HTMLElement).querySelector<HTMLElement>('[data-dialog-heading]');
           if (heading) { event.preventDefault(); heading.focus({ preventScroll: true }); }
         }}>
-        <DialogHeader className={pinnedHeader ? 'shrink-0' : undefined}>
-          <DialogTitle data-dialog-heading="" tabIndex={-1} className="[overflow-wrap:anywhere] outline-none">{title}</DialogTitle>
+        <DialogHeader className={pinnedHeader ? 'shrink-0 max-md:max-h-[30dvh] max-md:overflow-y-auto' : undefined}>
+          <DialogTitle data-dialog-heading="" tabIndex={-1} className="[overflow-wrap:anywhere] outline-none focus-visible:underline focus-visible:underline-offset-4">{title}</DialogTitle>
           {description ? (
             <DialogDescription>{description}</DialogDescription>
           ) : (
@@ -178,7 +178,7 @@ export function Dialog({
           )}
         </DialogHeader>
         {children && <div className={cn('fl-root fl-pane-body', pinnedHeader && 'max-md:min-h-0 max-md:overflow-y-auto max-md:overscroll-contain max-md:px-1')}>{children}</div>}
-        {footer && <DialogFooter className="fl-root fl-pane-foot">{footer}</DialogFooter>}
+        {footer && <DialogFooter className={cn("fl-root fl-pane-foot", pinnedHeader && "shrink-0 max-md:flex-row max-md:flex-wrap max-md:justify-end max-md:pb-[env(safe-area-inset-bottom)]")}>{footer}</DialogFooter>}
       </DialogContent>
     </KitDialog>
   );
@@ -265,7 +265,7 @@ export function Menu({ trigger, items, align = 'end' }: { trigger: ReactNode; it
         {items.map((it, i) => (
           <Fragment key={i}>
             {it.separatorBefore && <DropdownMenuSeparator />}
-            <DropdownMenuItem disabled={it.disabled} onSelect={it.onSelect}>
+            <DropdownMenuItem className="max-md:min-h-11" disabled={it.disabled} onSelect={it.onSelect}>
               {it.icon}
               {it.label}
             </DropdownMenuItem>

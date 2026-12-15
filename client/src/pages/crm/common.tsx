@@ -84,9 +84,9 @@ export function CrmNav({ top = false }: { top?: boolean }) {
     // The jobs list (D-51: no longer called "D-Tools projects"); the sidebar's Projects module is separate.
     { href: '/projects', label: 'Projects', testId: 'tab-crm-projects' },
     { href: '/products', label: 'Products', testId: 'tab-crm-products' },
-    { href: '/crm/review', label: 'Review', testId: 'tab-crm-review', hidden: !canManage(level) },
-    { href: '/job-settings', label: 'Job settings', testId: 'tab-crm-job-settings', hidden: !user?.isAdmin && user?.access.projects !== 'manage' },
-    { href: '/crm/job-links', label: 'Job links', testId: 'tab-crm-job-links', hidden: !canManage(level) },
+    { href: '/crm/review', label: 'Review', group: 'Review & setup', testId: 'tab-crm-review', hidden: !canManage(level) },
+    { href: '/job-settings', label: 'Job settings', group: 'Review & setup', testId: 'tab-crm-job-settings', hidden: !user?.isAdmin && user?.access.projects !== 'manage' },
+    { href: '/crm/job-links', label: 'Job links', group: 'Review & setup', testId: 'tab-crm-job-links', hidden: !canManage(level) },
   ];
   return <ModuleTabs fixedPhoneTabs={3} tabs={tabs} label="Clients sections" bleed={top} />;
 }
@@ -112,4 +112,56 @@ export function useDebounced<T>(value: T, ms = 250) {
     return () => clearTimeout(t);
   }, [value, ms]);
   return v;
+}
+
+/** Preserve the regular strip on desktop. On a phone keep two common sections and
+ * expose the active secondary section by name, including when entered via URL. */
+export function PhoneSections<T extends string>({ label, tabs, current, choose, prefix }: {
+  label: string;
+  tabs: { key: T; label: string; show: boolean; count?: number | null }[];
+  current: T;
+  choose: (key: T) => void;
+  prefix: string;
+}) {
+  const visible = tabs.filter(t => t.show);
+  const rest = visible.slice(2);
+  const active = rest.find(t => t.key === current);
+  const button = (t: typeof visible[number]) => (
+    <button key={t.key} type="button" aria-current={current === t.key ? 'page' : undefined}
+      className="min-h-11 rounded-lg px-1 text-sm font-medium text-ink-muted aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand"
+      data-testid={prefix + t.key} onClick={() => choose(t.key)}>
+      {t.label}{t.count != null && <span className="ml-1 text-xs">{t.count}</span>}
+    </button>
+  );
+  return (
+    <nav aria-label={label} className="mb-3 grid grid-cols-3 gap-1 border-b pb-1">
+      {visible.slice(0, 2).map(button)}
+      {!!rest.length && (
+        <details className="group col-start-3 row-start-1 open:contents">
+          <summary data-testid="crm-more-sections" className="col-start-3 row-start-1 cursor-pointer self-stretch rounded-lg px-1 py-3 text-center text-sm font-medium aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand"
+            aria-current={active ? 'page' : undefined} aria-label={active ? 'More sections, ' + active.label : 'More sections'}>
+            {active?.label ?? 'More'}
+          </summary>
+          <div className="col-span-3 grid grid-cols-2 gap-1 rounded-lg border p-1" onClick={e => {
+            if (!(e.target as HTMLElement).closest('button')) return;
+            const panel = e.currentTarget.closest('details');
+            if (panel) { panel.open = false; panel.querySelector('summary')?.focus(); }
+          }}>
+            {rest.map(button)}
+          </div>
+        </details>
+      )}
+    </nav>
+  );
+}
+
+export function ExtraActions({ children }: { children: React.ReactNode }) {
+  const phone = useIsPhone();
+  if (!phone) return <>{children}</>;
+  return (
+    <details className="col-span-2 open:w-full [&:has(>div:empty)]:hidden">
+      <summary data-testid="crm-more-actions" className="min-h-11 cursor-pointer rounded-lg bg-surface-sunk px-3 py-3 text-center text-sm font-medium">Actions</summary>
+      <div className="mt-1 grid grid-cols-2 gap-2 [&_:is(a,button)]:min-h-11! [&_:is(a,button)]:whitespace-normal">{children}</div>
+    </details>
+  );
 }

@@ -9,6 +9,8 @@ import { ArrowDownLeft, ArrowUpRight, ExternalLink, FileText, LifeBuoy, Plus, Se
 import { formatPhone } from '@shared/phone';
 import { STAGE_LABELS, type OpportunityStage } from '@shared/proposals/constants';
 import { CHANNEL_LABELS, PRIORITY_LABELS, TICKET_STATUS_LABELS, planTier, type TicketChannel, type TicketPriority, type TicketStatus } from '@shared/service';
+import { PhoneSections } from './common';
+import { useIsPhone } from '@/components/ds/use-phone';
 import { TabStripNav } from '@/components/page-chrome';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -55,6 +57,8 @@ export function hubTabs(access: Access, counts: HubCounts['tabs'] | undefined) {
 }
 
 export function HubNav({ tabs, tab, onTab }: { tabs: ReturnType<typeof hubTabs>; tab: HubTab; onTab: (t: HubTab) => void }) {
+  const phone = useIsPhone();
+  if (phone) return <PhoneSections<HubTab> label="Customer sections" current={tab} tabs={tabs} choose={onTab} prefix="tab-" />;
   return (
     <TabStripNav activeKey={tab} className="no-scrollbar -mx-1 mb-5 flex gap-1 overflow-x-auto max-md:grid max-md:grid-cols-3 max-md:[&>button]:whitespace-normal max-md:[&>button]:px-1 max-md:[&>button]:min-h-11! border-b pb-px" aria-label="Customer sections">
       {tabs.filter((t) => t.show).map((t) => (
@@ -123,7 +127,7 @@ const Loading = () => <p className="text-sm text-muted-foreground">Loading…</p
 function CountLink({ href, label, value, testId }: { href: string; label: string; value: number | null; testId: string }) {
   if (value === null) return null;
   return (
-    <Link href={href} className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-surface-sunk px-2.5 text-[12px] hover:text-ink" data-testid={testId}>
+    <Link href={href} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-brand-soft px-3 text-sm text-brand hover:underline" data-testid={testId}>
       <span className="text-muted-foreground">{label}</span> <span className="font-semibold tabular-nums">{value}</span>
     </Link>
   );

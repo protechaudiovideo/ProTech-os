@@ -1,3 +1,4 @@
+import { revealCrmControl } from './crm-sections';
 // The job lifecycle in the browser (docs/features/lifecycle.md, LIF-xxx): the stage bar and "what's blocking" on
 // the job hub, kickoff and readiness, a change order from field capture to Ben's approval, the daily report,
 // logins, Job settings and the phone "My day" view. Runs on desktop and phone (same database, one after the
@@ -39,6 +40,7 @@ test('a project manager sees the stage bar, what is blocking, the kickoff checkl
   await expect(page.getByTestId('card-stage-bar')).toBeVisible();
   await expect(page.getByTestId('stage-lead')).toHaveAttribute('data-done', 'true');
   await expect(page.getByTestId('list-blocking')).toBeVisible();
+  await revealCrmControl(page, 'link-design-racks');
   await expect(page.getByTestId('link-design-racks')).toHaveAttribute('href', `/rack-builder/jobs/${jobId}`);
 
   // All stages, with their details.
@@ -46,6 +48,7 @@ test('a project manager sees the stage bar, what is blocking, the kickoff checkl
   await expect(page.getByTestId('list-stage-details')).toContainText('Deposit cleared');
 
   // Kickoff checklist on the Readiness tab.
+  await revealCrmControl(page, 'tab-job-readiness');
   await page.getByTestId('tab-job-readiness').click();
   await expect(page.getByTestId('card-kickoff')).toBeVisible();
   const meeting = page.getByTestId('check-kickoff-kickoff_meeting');
@@ -58,6 +61,7 @@ test('a project manager sees the stage bar, what is blocking, the kickoff checkl
   await noSideScroll(page);
 
   // Start site intake opens a new intake for the job's customer.
+  await revealCrmControl(page, 'button-start-intake');
   await page.getByTestId('button-start-intake').click();
   await expect(page).toHaveURL(/\/intake\?id=/);
 });
@@ -125,6 +129,7 @@ test('a technician files the daily report and reads a login a project manager sa
   await expect(row).toContainText(`pw-${info.project.name}-77`);
   await expect(page.getByTestId('button-add-login')).toHaveCount(0);
 
+  await revealCrmControl(page, 'tab-job-reports');
   await page.getByTestId('tab-job-reports').click();
   await page.getByTestId('button-new-report').click();
   await page.getByTestId('input-report-done').fill(`Racked the theater (${info.project.name})`);

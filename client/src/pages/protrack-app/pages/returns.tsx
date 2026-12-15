@@ -68,7 +68,7 @@ export default function ReturnsPage() {
                   </div>
                   <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
                     {p.daysSinceDropOff != null && <span>{p.daysSinceDropOff === 0 ? "Dropped off today" : `${p.daysSinceDropOff} ${p.daysSinceDropOff === 1 ? "day" : "days"} since drop-off`}</span>}
-                    <span className="font-medium" data-testid={`return-refund-status-${p.id}`}>{r ? REFUND[r.status] ?? r.status : "Not linked to a purchase return"}</span>
+                    <span className="font-semibold text-brand-ink" data-testid={`return-refund-status-${p.id}`}>{r ? REFUND[r.status] ?? r.status : "Not linked to a purchase return"}</span>
                   </div>
                 </div>
               </div>

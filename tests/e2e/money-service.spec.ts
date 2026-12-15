@@ -1,3 +1,4 @@
+import { revealCrmControl } from './crm-sections';
 // Money and the service desk in the browser (docs/features/money-service.md, MNY-xxx / SVC-xxx): the job's Invoices
 // tab with the pre-send check (it catches "Hi {Name},"), the Invoices overview with QuickBooks off, who sees money,
 // a ticket opened and worked by a technician, and the closeout (service register, service plan) by a project
@@ -54,6 +55,7 @@ test('technicians and project managers never see invoices; the server refuses th
   await login(page, 'tech@e2e.test');
   const jobId = await theaterJobId(page);
   await page.goto(`/projects/${jobId}`);
+  await revealCrmControl(page, 'tab-job-closeout');
   await expect(page.getByTestId('tab-job-closeout')).toBeVisible();
   await expect(page.getByTestId('tab-job-invoices')).toHaveCount(0);
   await expect(page.getByTestId('tab-job-labor')).toHaveCount(0);
@@ -63,10 +65,12 @@ test('technicians and project managers never see invoices; the server refuses th
 
   await login(page, 'pm@e2e.test');
   await page.goto(`/projects/${jobId}`);
+  await revealCrmControl(page, 'tab-job-labor');
   await expect(page.getByTestId('tab-job-labor')).toBeVisible();
   await expect(page.getByTestId('tab-job-invoices')).toHaveCount(0);
   expect((await page.request.get('/api/money/overview')).status()).toBe(403);
   if (!isMobile) await expect(page.getByTestId('nav-invoices')).toHaveCount(0);
+  await revealCrmControl(page, 'tab-job-labor');
   await page.getByTestId('tab-job-labor').click();
   await expect(page.getByTestId('text-labor-actual')).toHaveText('0 h');
 });

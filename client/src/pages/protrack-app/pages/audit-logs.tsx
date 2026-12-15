@@ -179,6 +179,7 @@ export default function AuditLogsPage() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [actionFilter, setActionFilter] = useState<string>("all");
   const [userFilter, setUserFilter] = useState<string>("all");
   const [startDate, setStartDate] = useState<string>("");
@@ -312,13 +313,16 @@ export default function AuditLogsPage() {
         />
 
         {/* Filters */}
-        <Card className="mb-6">
-          <CardContent className="pt-6 space-y-4">
+        <Card className="mb-4">
+          <CardContent className="space-y-3 p-3 sm:p-5">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <Filter className="h-4 w-4" />
-                Filters
-              </div>
+              <button type="button" aria-expanded={filtersOpen} aria-controls="activity-filters"
+                className="flex min-h-10 items-center gap-2 text-sm font-medium text-primary sm:hidden"
+                onClick={() => setFiltersOpen(v => !v)}>
+                <Filter className="size-4" /> {filtersOpen ? "Hide filters" : "Filters"}
+                {hasActiveFilters && <span className="text-xs">Active</span>}
+              </button>
+              <span className="hidden text-sm font-medium sm:block">Filters</span>
               {hasActiveFilters && (
                 <Button
                   variant="ghost"
@@ -333,7 +337,7 @@ export default function AuditLogsPage() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div id="activity-filters" className={`${filtersOpen ? "grid" : "hidden"} sm:grid grid-cols-2 gap-3 [&>*]:min-w-0 [&_input]:min-w-0 max-[370px]:grid-cols-1`}>
               <div className="space-y-1.5">
                 <Label className="text-xs text-muted-foreground">Activity type</Label>
                 <Select value={actionFilter} onValueChange={setActionFilter}>
@@ -392,9 +396,9 @@ export default function AuditLogsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">Search</Label>
+              <Label htmlFor="activity-search" className="text-xs text-muted-foreground">Search</Label>
               <Input
-                placeholder="Search by package name, tracking number, or details…"
+                id="activity-search" placeholder="Package, tracking number or details"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 data-testid="input-search-logs"

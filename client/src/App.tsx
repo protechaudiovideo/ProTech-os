@@ -78,7 +78,7 @@ const OnboardingApp = lazy(() => import('@/pages/onboarding/OnboardingApp'));
 // The design-system showcase (D-45): every components/ds component in its states, for Ben and the module rebuilds.
 const DesignPage = lazy(() => import('@/pages/design').then((m) => ({ default: m.DesignPage })));
 const PROPOSALS_STANDALONE = /^\/proposals\/(proposal\/[^/]+|quotes\/[^/]+\/preview)\/?$/;
-const loadingProposals = <div className="p-6 text-sm text-muted-foreground">Loading…</div>;
+const loadingProposals = <div role="status" data-app-opening="" className="p-6 text-sm text-muted-foreground">Loading…</div>;
 
 function Routes() {
   const [location] = useLocation();

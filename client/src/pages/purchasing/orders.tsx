@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import { NotFoundPage } from '../main';
 import { Chip, day, money, PurchasingTabs, StatusPill, useAct, useMeta, when, type Order } from './common';
 import { NewReturnDialog } from './more';
-import { FilterBar, Pad, rows, Section } from '../clean-kit';
+import { Pad, rows, Section } from '../clean-kit';
 
 const COLUMNS: Array<{ key: string; label: string; statuses: string[] }> = [
   { key: 'prepared', label: "Prepared · needs Ben's approval", statuses: ['prepared', 'needs_approval'] },
@@ -29,6 +29,7 @@ const COLUMNS: Array<{ key: string; label: string; statuses: string[] }> = [
 const OTHER = ['failed', 'declined', 'cancelled'];
 
 export function OrdersPage() {
+  const [, navigate] = useLocation();
   const search = useSearch();
   const params = new URLSearchParams(search);
   const flag = params.get('flag') ?? '';
@@ -48,15 +49,21 @@ export function OrdersPage() {
     <div className="mx-auto max-w-7xl">
       <PurchasingTabs />
       <PageHeader title="Orders" description="Every prepared order, from approval to GrokBot placing it to delivery. Differences from what was approved are flagged." className="mb-4" />
-      <FilterBar className="mb-4">
-        <div className="inline-flex gap-[2px] rounded-lg bg-surface-sunk p-[2px]" role="group" aria-label="Filter orders">
+      <label className="mb-4 flex min-h-11 items-center justify-between gap-3 text-sm font-medium sm:hidden">
+        Filter orders
+        <select className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm"
+          value={filters.find(f => f.active)?.href ?? filters[0].href}
+          onChange={e => navigate(e.target.value)} data-testid="select-order-filter">
+          {filters.map(f => <option key={f.href} value={f.href}>{f.label}</option>)}
+        </select>
+      </label>
+        <div className="mb-4 hidden flex-wrap sm:inline-flex gap-[2px] rounded-lg bg-surface-sunk p-[2px]" role="group" aria-label="Filter orders">
           {filters.map((f) => (
             <Link key={f.label} href={f.href} aria-current={f.active ? 'true' : undefined} className={cn('inline-flex h-7 items-center whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium no-underline', f.active ? 'bg-surface text-ink shadow-card' : 'text-ink-muted hover:text-ink')} data-testid={`filter-${f.label.toLowerCase().replace(/\s+/g, '-')}`}>
               {f.label}
             </Link>
           ))}
         </div>
-      </FilterBar>
       {error ? <LoadError label="orders" error={error} retry={() => void refetch()} /> : isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : items.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-orders">No orders here yet. Prepare them from To order.</p></Section>
       ) : (
@@ -65,7 +72,7 @@ export function OrdersPage() {
             {COLUMNS.map((c) => {
               const list = items.filter((o) => c.statuses.includes(o.status));
               return (
-                <section key={c.key} className="min-w-0" data-testid={`column-${c.key}`}>
+                <section key={c.key} className={cn("min-w-0", list.length === 0 && "hidden md:block")} data-testid={`column-${c.key}`}>
                   <h2 className="flex items-center justify-between gap-2 px-1 pb-1.5 text-[13px] font-semibold text-ink-muted">{c.label}<span className="tabular-nums font-normal">{list.length}</span></h2>
                   {list.length > 0 && <div className={`overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 ${rows}`}>{list.map((o) => <OrderCard key={o.id} o={o} />)}</div>}
                 </section>
@@ -273,16 +280,16 @@ export function OrderDetailPage({ id }: { id: string }) {
             </Section>
           )}
 
-          <Section title="History">
+          {o.events.length > 0 && <Section title="History">
               <ol className="space-y-2 px-4 py-3 text-sm" data-testid="list-order-events">
                 {o.events.map((e) => (
                   <li key={e.id}><span className="text-xs text-muted-foreground">{when(e.createdAt)} · {e.actorName ?? e.actorKind}</span><div>{e.summary}</div></li>
                 ))}
               </ol>
-          </Section>
+          </Section>}
         </div>
 
-        <div className="order-first space-y-5 lg:order-none">
+        <div className="space-y-5">
           <Section title="Order">
               <dl className="divide-y divide-line text-sm">
                 <Row k="Vendor" testId="text-order-vendor">{o.vendor}{o.vendorFallbacks.length ? <span className="block text-xs text-muted-foreground">Then: {o.vendorFallbacks.join(', ')}</span> : null}</Row>
@@ -312,7 +319,7 @@ export function OrderDetailPage({ id }: { id: string }) {
                 </div>
               )}
           </Section>
-          <Section title="Returns" action={canEdit && placed && <Button size="sm" variant="outline" onClick={() => setReturning(true)} data-testid="button-start-return">Start a return</Button>}>
+          {(o.returns.length > 0 || (canEdit && placed)) && <Section title="Returns" action={canEdit && placed && <Button size="sm" variant="outline" onClick={() => setReturning(true)} data-testid="button-start-return">Start a return</Button>}>
             <Pad>
               {o.returns.length === 0 ? <p className="text-muted-foreground">None.</p> : (
                 <ul className="space-y-1">{o.returns.map((r) => (
@@ -324,7 +331,7 @@ export function OrderDetailPage({ id }: { id: string }) {
                 ))}</ul>
               )}
             </Pad>
-          </Section>
+          </Section>}
         </div>
       </div>
       {returning && <NewReturnDialog order={o} onClose={() => setReturning(false)} />}

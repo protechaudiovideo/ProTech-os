@@ -57,7 +57,7 @@ function Invoices() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Invoices" description="Invoices issued by ProTech OS and milestone invoices across jobs: what is due, what is overdue and what has been paid." className="mb-4" />
-      <StatLine items={[
+      <StatLine className="max-md:[&>dl]:grid max-md:[&>dl]:w-full max-md:[&>dl]:grid-cols-2 max-md:[&>dl]:gap-y-3 max-md:[&>dl]:divide-x-0 max-md:[&_dd]:whitespace-normal max-md:[&_dd]:[overflow-wrap:anywhere] max-md:[&_dt]:whitespace-normal" items={[
         { label: 'Invoiced, not paid', value: usd(outstanding), testId: 'stat-outstanding' },
         { label: 'Overdue', value: `${overdue.length} (${usd(overdue.reduce((t, d) => t + d.amountCents, 0))})`, testId: 'stat-overdue', tone: overdue.length ? 'bad' : undefined },
         { label: 'Due in 30 days', value: String(data.due.length - overdue.length), testId: 'stat-due' }, { label: 'Reminders held', value: String(data.heldReminders), testId: 'stat-held' },
@@ -70,7 +70,7 @@ function Invoices() {
               {data.due.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">Nothing due in the next 30 days.</p>}
               {data.due.map((d) => (
                 <a key={d.milestoneId} href={d.url} className={rowLink} data-testid={`row-due-${d.milestoneId}`}>
-                  <div className="min-w-0"><div className="font-medium">{d.customerName ?? d.jobName} · {d.label}</div><div className="text-xs text-muted-foreground">{d.jobName} · due {shortDay(d.dueDate)}{d.approvalStatus === 'pending' ? ' · waiting for Ben' : ''}</div></div>
+                  <div className="min-w-0"><div className="font-medium">{d.customerName ?? d.jobName} · {d.label}</div><div className="text-xs text-muted-foreground">{d.jobName} · <span className="whitespace-nowrap">due {shortDay(d.dueDate)}</span>{d.approvalStatus === 'pending' ? ' · waiting for Ben' : ''}</div></div>
                   <div className="flex shrink-0 flex-col items-end gap-0.5"><span className="tabular-nums">{usd(d.amountCents)}</span><Chip tone={MILESTONE_TONE[d.status]}>{MILESTONE_STATUS_LABELS[d.status]}{d.status === 'overdue' ? ` ${d.daysOverdue} days` : ''}</Chip></div>
                 </a>
               ))}
@@ -195,7 +195,7 @@ function IssuedInvoices() {
         {data && data.invoices.length === 0 && <p className="px-4 py-2.5 text-sm text-muted-foreground">{all ? 'No invoices yet.' : 'No open invoices.'}</p>}
         {data?.invoices.map((i) => (
           <Link key={i.id} href={`/invoices/${i.id}`} className={rowLink} data-testid={`row-issued-${i.number}`}>
-            <div className="min-w-0"><div className="font-medium">{i.number} · {i.customerName ?? i.jobName ?? 'Client'}</div><div className="text-xs text-muted-foreground">{i.kindLabel} · {i.label}{i.dueDate ? ` · due ${shortDay(i.dueDate)}` : ''}</div></div>
+            <div className="min-w-0"><div className="font-medium">{i.number} · {i.customerName ?? i.jobName ?? 'Client'}</div><div className="text-xs text-muted-foreground">{i.kindLabel} · {i.label}{i.dueDate && <> · <span className="whitespace-nowrap">due {shortDay(i.dueDate)}</span></>}</div></div>
             <div className="flex shrink-0 flex-col items-end gap-0.5"><span className="tabular-nums">{usd(i.status === 'paid' ? i.amountCents : i.balanceCents)}</span><InvoiceChip inv={i} /></div>
           </Link>
         ))}

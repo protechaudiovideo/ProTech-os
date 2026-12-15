@@ -2,6 +2,7 @@
 // number, and no exact customer + name match, or several matches). Pick the job, or dismiss a record that is
 // not for a job. Customers "manage".
 import { LoadError } from '@/components/load-error';
+import { Link } from 'wouter';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
@@ -27,6 +28,8 @@ export function JobLinksPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
   const [picking, setPicking] = useState<Item | null>(null);
+  const currentId = new URLSearchParams(window.location.search).get('job');
+  const current = data?.jobs.find(j => j.id === currentId);
   const [running, setRunning] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['/api/jobs/link-review/items'] });
   const fail = (err: unknown) => toast({ title: 'Not saved', description: err instanceof ApiError ? err.message : 'Something went wrong.', variant: 'destructive' });
@@ -34,22 +37,26 @@ export function JobLinksPage() {
     try { await fn(); toast({ title }); await refresh(); } catch (err) { fail(err); }
   }
   return (
-    <div className="mx-auto max-w-6xl">
+    <><CrmNav top /><div className="mx-auto max-w-6xl">
       <PageHeader
         title="Job links"
         description="Materials lists, Timeclock projects, proposals and calculator designs that could not be matched to a job automatically."
-        actions={
+
+      />
+
+      {error ? <LoadError label="job links" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+        <div className="space-y-2">
+          {current && <Link className="block py-2 text-sm text-brand" href={`/projects/${encodeURIComponent(current.id)}?tab=equipment`}>Back to {jobLabel(current)} · Equipment</Link>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground" data-testid="text-link-review-count">{data.counts.pending} to review · {data.counts.resolved} linked · {data.counts.dismissed} dismissed</p>
+
           <Button variant="outline" disabled={running} data-testid="button-run-auto-link" onClick={async () => {
             setRunning(true);
             await act(() => post('/api/jobs/link-review/run'), 'Matched what could be matched');
             setRunning(false);
           }}><RefreshCw /> Match again</Button>
-        }
-      />
-      <CrmNav />
-      {error ? <LoadError label="job links" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
-        <div className="space-y-2">
-          <p className="text-sm text-muted-foreground" data-testid="text-link-review-count">{data.counts.pending} to review · {data.counts.resolved} linked · {data.counts.dismissed} dismissed</p>
+          </div>
+          <p className="text-xs text-muted-foreground">Match again checks records across all jobs. Confirm the job name before linking a list.</p>
           {data.items.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">Nothing to review. Every record is linked or dismissed.</CardContent></Card>}
           {data.items.map((it) => {
             const candidates = (it.details?.candidateIds ?? []).map((id) => data.jobs.find((j) => j.id === id)).filter(Boolean) as Response['jobs'];
@@ -92,6 +99,6 @@ export function JobLinksPage() {
           }}
         />
       )}
-    </div>
+    </div></>
   );
 }

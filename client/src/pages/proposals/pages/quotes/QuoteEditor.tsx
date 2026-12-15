@@ -33,6 +33,7 @@ import { OverviewSection, PlansSection, TermsSection, TotalsPanel } from './edit
 import { ReviewTab } from './editor/ReviewTab';
 import { ProTechTab } from './editor/ProTechTab';
 import { useQuoteDraft } from './editor/useQuoteDraft';
+import { useIsPhone } from '@/components/ds/use-phone';
 import { ConsultationBanner } from '../consultations/ConsultationBanner';
 
 type TabId = 'overview' | 'quoting' | 'terms' | 'plans' | 'review' | 'protech';
@@ -80,6 +81,7 @@ function Editor({ quoteId }: { quoteId: string }) {
   const navigate = useNavigate();
   const toast = useToast();
   const qc = useQueryClient();
+  const phone = useIsPhone();
   const [params, setParams] = useSearchParams();
   const tab = (TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'quoting') as TabId;
   const setTab = (t: TabId) => setParams((p) => {
@@ -138,7 +140,7 @@ function Editor({ quoteId }: { quoteId: string }) {
         <Link to="/quotes">
           <ArrowLeft size={14} aria-hidden /> Proposals
         </Link>
-        {opportunity && (
+        {opportunity && !phone && (
           <>
             <span aria-hidden>/</span>
             <Link to={`/opportunities?focus=${opportunity.id}`}>{opportunity.name}</Link>
@@ -153,7 +155,7 @@ function Editor({ quoteId }: { quoteId: string }) {
               {quote.number} · v{quote.version}
             </span>
             <QuoteStatusBadge status={quote.status} expired={expired} />
-            {opportunity && <StageBadge stage={opportunity.stage} />}
+            {!phone && opportunity && <StageBadge stage={opportunity.stage} />}
           </div>
           <h1 className="qe-title">{draft.title}</h1>
           <div className="small muted">
@@ -176,7 +178,7 @@ function Editor({ quoteId }: { quoteId: string }) {
               Save
             </Button>
           )}
-          {!locked && (
+          {!phone && !locked && (
             <Button variant="primary" icon={<Sparkles aria-hidden />} onClick={() => void createProposal()} pending={saving}>
               Create proposal
             </Button>
@@ -198,7 +200,7 @@ function Editor({ quoteId }: { quoteId: string }) {
               Create project
             </Button>
           )}
-          {(project || oppProject) && (
+          {!phone && (project || oppProject) && (
             <Link className="btn btn-primary" to={`/projects/${(project ?? oppProject)!.id}`}>
               <FolderKanban aria-hidden /> Open project
             </Link>
@@ -206,9 +208,12 @@ function Editor({ quoteId }: { quoteId: string }) {
           <Menu
             trigger={<Button iconOnly aria-label="More proposal actions" icon={<MoreHorizontal aria-hidden />} />}
             items={[
-              { label: 'Preview & print', icon: <Eye aria-hidden />, onSelect: () => navigate(`/quotes/${quote.id}/preview`) },
-              { label: 'Print / Save PDF', icon: <Printer aria-hidden />, onSelect: () => navigate(`/quotes/${quote.id}/preview?print=1`) },
-              { label: 'New version…', icon: <CopyPlus aria-hidden />, onSelect: () => setDialog('version'), disabled: opportunity?.stage === 'won' || opportunity?.stage === 'lost' },
+              { label: 'Preview saved quote', icon: <Eye aria-hidden />, onSelect: () => navigate(`/quotes/${quote.id}/preview`) },
+              { label: 'Print or save PDF', icon: <Printer aria-hidden />, onSelect: () => navigate(`/quotes/${quote.id}/preview?print=1`) },
+              ...(phone && !locked ? [{ label: 'Create proposal', icon: <Sparkles aria-hidden />, onSelect: () => void createProposal(), disabled: saving, separatorBefore: true }] : []),
+              ...(phone && opportunity ? [{ label: 'Open opportunity', onSelect: () => navigate(`/opportunities?focus=${opportunity.id}`) }] : []),
+              ...(phone && (project || oppProject) ? [{ label: 'Open project', onSelect: () => navigate(`/projects/${(project ?? oppProject)!.id}`) }] : []),
+              { label: 'New version…', separatorBefore: true, icon: <CopyPlus aria-hidden />, onSelect: () => setDialog('version'), disabled: opportunity?.stage === 'won' || opportunity?.stage === 'lost' },
               { label: 'Save as template…', icon: <FileStack aria-hidden />, onSelect: () => setDialog('template') },
               { label: 'Ask a connected agent…', icon: <Bot aria-hidden />, onSelect: () => setDialog('agent'), disabled: quote.status !== 'open' },
               ...(quote.sourceTranscriptId ? [{ label: 'Open source transcript', icon: <Mic aria-hidden />, onSelect: () => navigate(`/studio/${quote.sourceTranscriptId}`) }] : []),
@@ -303,7 +308,16 @@ function Editor({ quoteId }: { quoteId: string }) {
         )}
         {tab === 'terms' && <TermsSection draft={draft} setDraft={setDraft} disabled={locked} totals={totals} />}
         {tab === 'plans' && <PlansSection plans={draft.supportPlans} disabled={locked} onChange={(supportPlans) => setDraft((d) => ({ ...d, supportPlans }))} />}
-        {tab === 'protech' && <ProTechTab quote={quote} draft={draft} dirty={dirty} ws={ws} opportunity={opportunity} project={project ?? oppProject} />}
+        {tab === 'protech' && <ProTechTab onFix={key => {
+            const target = key === 'validity' || key === 'discount' ? 'overview' : key === 'service_plan' ? 'plans' : 'quoting';
+            setTab(target);
+            requestAnimationFrame(() => {
+              const panel = document.getElementById('panel-' + target);
+              const field = panel?.querySelector<HTMLElement>(key === 'validity' ? '#quote-valid' : key === 'discount' ? '#quote-discount' : key === 'service_plan' ? 'input[type=checkbox],button' : '[aria-label="Search lines"]') ?? panel;
+              field?.focus({ preventScroll: true });
+              field?.scrollIntoView({ block: 'center' });
+            });
+          }} quote={quote} draft={draft} dirty={dirty} ws={ws} opportunity={opportunity} project={project ?? oppProject} />}
         {tab === 'review' && (
           <ReviewTab quote={quote} draft={draft} dirty={dirty} validation={validation} ws={ws} client={client} opportunity={opportunity} onSave={doSave} saving={saving} />
         )}

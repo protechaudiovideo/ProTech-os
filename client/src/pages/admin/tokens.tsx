@@ -24,6 +24,7 @@ export function TokensPage() {
   const [creating, setCreating] = useState(false);
   const [shown, setShown] = useState<string | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['/api/admin/tokens'] });
+  const revoke = (t: TokenRow) => confirm(`Revoke ${t.name}? Bots using it stop working at once.`) && post(`/api/admin/tokens/${t.id}/revoke`).then(refresh);
   if (error && !data) return <><AdminNav /><LoadError label="bot tokens" error={error} retry={() => void refetch()} /></>;
   return (
     <>
@@ -35,7 +36,24 @@ export function TokensPage() {
         actions={<Button onClick={() => setCreating(true)} data-testid="button-new-token"><Plus /> New token</Button>}
       />
       <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
-        <div>
+        <ul className="divide-y divide-line md:hidden">
+          {(data?.tokens ?? []).map(t => (
+            <li key={t.id} className="space-y-2 p-3 text-sm [overflow-wrap:anywhere]">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-medium">{t.name}</p>
+                  <p className="text-xs text-muted-foreground">{t.tokenPrefix}… · Acts as {t.userName}</p>
+                </div>
+                {t.revokedAt ? <Tag>Revoked</Tag> : (
+                  <Button variant="outline" size="sm" className="min-h-10 shrink-0" aria-label={`Revoke ${t.name}`} onClick={() => revoke(t)}>Revoke</Button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1">{t.scopes.map(s => <Tag key={s}>{s}</Tag>)}</div>
+              <p className="text-xs text-muted-foreground">Last used · {t.lastUsedAt ? new Date(t.lastUsedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never'}</p>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden md:block">
           <Table>
             <TableHeader>
               <TableRow><TableHead>Name</TableHead><TableHead>Acts as</TableHead><TableHead>Scopes</TableHead><TableHead>Last used</TableHead><TableHead /></TableRow>
@@ -49,7 +67,7 @@ export function TokensPage() {
                   <TableCell className="text-sm text-muted-foreground">{t.lastUsedAt ? new Date(t.lastUsedAt).toLocaleString() : 'Never'}</TableCell>
                   <TableCell>
                     {t.revokedAt ? <Tag>Revoked</Tag> : (
-                      <Button variant="outline" size="sm" onClick={() => confirm(`Revoke ${t.name}? Bots using it stop working at once.`) && post(`/api/admin/tokens/${t.id}/revoke`).then(refresh)}>Revoke</Button>
+                      <Button variant="outline" size="sm" onClick={() => revoke(t)}>Revoke</Button>
                     )}
                   </TableCell>
                 </TableRow>
@@ -99,7 +117,7 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
             <div className="space-y-1.5">
               <Label>Acts as</Label>
               <Select value={userId} onValueChange={setUserId}>
-                <SelectTrigger><SelectValue placeholder="Pick a user" /></SelectTrigger>
+                <SelectTrigger aria-label="Acts as"><SelectValue placeholder="Pick a user" /></SelectTrigger>
                 <SelectContent>{users.filter((u) => u.isActive).map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
@@ -107,7 +125,7 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
               <Label>Scopes</Label>
               <div className="grid gap-1.5">
                 {scopes.map((s) => (
-                  <label key={s} className="flex items-center gap-2 text-sm">
+                  <label key={s} className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm hover:bg-muted">
                     <Checkbox checked={picked.includes(s)} onCheckedChange={(v) => setPicked(v ? [...picked, s] : picked.filter((x) => x !== s))} />
                     {label(s)}
                   </label>

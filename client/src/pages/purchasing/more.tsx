@@ -70,7 +70,7 @@ export function ReturnsPage() {
   );
 }
 
-export function ReturnCard({ r, canEdit, admin }: { r: Ret; canEdit: boolean; admin: boolean }) {
+export function ReturnCard({ r, canEdit, admin, detail = false }: { r: Ret; canEdit: boolean; admin: boolean; detail?: boolean }) {
   const act = useAct();
   const left = daysLeft(r.windowEndsOn);
   const save = (body: Record<string, unknown>, title = 'Saved') => act(() => patch(`/api/purchasing/returns/${r.id}`, body), title);
@@ -79,12 +79,16 @@ export function ReturnCard({ r, canEdit, admin }: { r: Ret; canEdit: boolean; ad
       <div className="space-y-2.5 px-4 py-3 text-sm">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="font-medium">{r.quantity} × {r.itemName}</div>
-            <div className="text-xs text-muted-foreground">{[r.vendor, r.jobName, r.reason].filter(Boolean).join(' · ')}</div>
-            <div className="flex flex-wrap gap-x-3">
-              <Link href={`/purchasing/returns/${r.id}`} className="text-xs text-primary hover:underline" data-testid={`link-return-${r.id}`}>Open the return</Link>
+            {detail ? <h2 className="font-semibold">Return tracking</h2> : (
+              <>
+                <div className="font-medium">{r.quantity} × {r.itemName}</div>
+                <div className="text-xs text-muted-foreground">{[r.vendor, r.jobName, r.reason].filter(Boolean).join(' · ')}</div>
+              </>
+            )}
+            <div className="flex flex-wrap gap-x-3 [&>a]:inline-flex [&>a]:items-center max-sm:[&>a]:min-h-10">
+              {!detail && <Link href={`/purchasing/returns/${r.id}`} className="text-xs text-primary hover:underline" data-testid={`link-return-${r.id}`}>Open the return</Link>}
               {r.orderId && <Link href={`/purchasing/orders/${r.orderId}`} className="text-xs text-primary hover:underline">Open the order</Link>}
-              {r.label && <a href={r.label.url} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline" data-testid={`link-return-label-${r.id}`}>Open the label</a>}
+              {!detail && r.label && <a href={r.label.url} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline" data-testid={`link-return-label-${r.id}`}>Open the label</a>}
             </div>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -95,22 +99,22 @@ export function ReturnCard({ r, canEdit, admin }: { r: Ret; canEdit: boolean; ad
             <Chip tone={r.status === 'refunded' || r.status === 'closed' || r.status === 'label_ready' ? 'good' : r.status === 'failed' ? 'bad' : 'muted'} testId={`return-status-${r.id}`}>{RETURN_STATUS[r.status] ?? r.status}</Chip>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 max-sm:[&_input]:min-h-10 max-sm:[&_select]:min-h-10">
           <div className="col-span-2 grid gap-1 sm:col-span-1"><Label className="text-xs text-ink-muted">Status</Label>
-            <select className={cn(nativeSelect, 'h-8 w-full min-w-0 text-[13px]')} value={r.status} disabled={!canEdit} onChange={(e) => save({ status: e.target.value })} data-testid={`select-return-status-${r.id}`}>
+            <select className={cn(nativeSelect, 'h-8 w-full min-w-0 text-[13px]')} aria-label="Return status" value={r.status} disabled={!canEdit} onChange={(e) => save({ status: e.target.value })} data-testid={`select-return-status-${r.id}`}>
               {Object.entries(RETURN_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </div>
           <div className="grid gap-1"><Label className="text-xs text-ink-muted">How</Label>
-            <select className={cn(nativeSelect, 'h-8 w-full min-w-0 text-[13px]')} value={r.method} disabled={!canEdit} onChange={(e) => save({ method: e.target.value })}>
+            <select className={cn(nativeSelect, 'h-8 w-full min-w-0 text-[13px]')} aria-label="Return method" value={r.method} disabled={!canEdit} onChange={(e) => save({ method: e.target.value })}>
               {Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </div>
           <div className="order-last col-span-2 grid gap-1 sm:order-none sm:col-span-1"><Label className="text-xs text-ink-muted">RMA number</Label>
-            <Input className="h-8 text-[13px]" defaultValue={r.rmaNumber ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.rmaNumber ?? '') && save({ rmaNumber: e.target.value || null })} />
+            <Input className="h-8 text-[13px]" aria-label="RMA number" defaultValue={r.rmaNumber ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.rmaNumber ?? '') && save({ rmaNumber: e.target.value || null })} />
           </div>
           <div className="grid gap-1"><Label className="text-xs text-ink-muted">Label</Label>
-            <Input className="h-8 text-[13px]" placeholder="Where the label is" defaultValue={r.labelNote ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.labelNote ?? '') && save({ labelNote: e.target.value || null })} />
+            <Input className="h-8 text-[13px]" placeholder="Where the label is" aria-label="Label location" defaultValue={r.labelNote ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.labelNote ?? '') && save({ labelNote: e.target.value || null })} />
           </div>
         </div>
         <div className="-mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 pt-2.5">
@@ -198,7 +202,7 @@ export function InboxPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PurchasingTabs />
-      <PageHeader title="Vendor inbox" description="Order confirmations and shipping emails forwarded from contact@. Matched ones are on their order; the rest wait here." className="mb-4" />
+      <PageHeader title="Vendor inbox" description="Review vendor emails and attach them to the correct order." className="mb-4" />
       {data && !data.enabled && (
         <p className="mb-4 rounded-xl bg-warn-soft px-4 py-2.5 text-sm" data-testid="text-inbox-off">
           The inbox address is off: it starts once the PURCHASING_INBOUND_EMAIL_SECRET setting exists and contact@ forwards vendor emails to it.
@@ -206,19 +210,18 @@ export function InboxPage() {
       )}
       <div className="mb-4 inline-flex gap-[2px] rounded-lg bg-surface-sunk p-[2px]" role="group" aria-label="Which emails">
         {(['unmatched', 'matched', 'dismissed'] as const).map((s) => (
-          <button key={s} type="button" onClick={() => setStatus(s)} aria-pressed={status === s} className={cn('h-7 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium', status === s ? 'bg-surface text-ink shadow-card' : 'text-ink-muted')} data-testid={`filter-inbox-${s}`}>
+          <button key={s} type="button" onClick={() => setStatus(s)} aria-pressed={status === s} className={cn('h-7 max-sm:min-h-10 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium', status === s ? 'bg-surface text-ink shadow-card' : 'text-ink-muted')} data-testid={`filter-inbox-${s}`}>
             {{ unmatched: 'To review', matched: 'Matched', dismissed: 'Dismissed' }[s]}
           </button>
         ))}
       </div>
-      {meta?.canEdit && <RequestReturnBox />}
       {error ? <LoadError label="vendor messages" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.items.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-emails">Nothing here.</p></Section>
       ) : (
         <Section bodyClassName={rows}>
           {data.items.map((e) => (
             <div key={e.id} data-testid={`card-email-${e.id}`}>
-              <div className="space-y-2 px-4 py-3 text-sm">
+              <div className="space-y-2 px-4 py-3 text-sm [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-medium">{e.subject ?? '(no subject)'}</div>
@@ -237,7 +240,7 @@ export function InboxPage() {
                 {e.status === 'matched' && e.matchedOrderId && <Link href={`/purchasing/orders/${e.matchedOrderId}`} className="text-xs text-primary hover:underline">Open the order</Link>}
                 {e.status === 'unmatched' && meta?.canEdit && (
                   <div className="flex flex-wrap gap-2 pt-1">
-                    <select className={cn(nativeSelect, 'min-w-0 max-w-full flex-1')} value={pick[e.id] ?? ''} onChange={(ev) => setPick({ ...pick, [e.id]: ev.target.value })} aria-label="Order" data-testid={`select-attach-${e.id}`}>
+                    <select className={cn(nativeSelect, 'min-w-0 max-w-full flex-1 max-sm:basis-full max-sm:min-h-11')} value={pick[e.id] ?? ''} onChange={(ev) => setPick({ ...pick, [e.id]: ev.target.value })} aria-label="Order" data-testid={`select-attach-${e.id}`}>
                       <option value="">Attach to an order…</option>
                       {attachable.map((o) => <option key={o.id} value={o.id}>{o.title}{o.vendorOrderNumber ? ` (${o.vendorOrderNumber})` : ''}</option>)}
                     </select>
@@ -250,6 +253,7 @@ export function InboxPage() {
           ))}
         </Section>
       )}
+      {meta?.canEdit && <details className="mt-4"><summary className="cursor-pointer py-3 text-sm font-medium text-primary">Request a return</summary><RequestReturnBox /></details>}
     </div>
   );
 }
@@ -271,7 +275,7 @@ export function PaymentRunPage() {
       <PageHeader
         title="Payment run"
         description="The vendor payment run for the 16th, proposed from Account Balances: everything due through the 15th of next month, credits first, stopping above $25,000."
-        actions={<Button size="sm" variant="outline" onClick={() => act(() => post('/api/purchasing/payment-runs/propose'), 'Proposal ready')} data-testid="button-propose-run">Propose now</Button>}
+        actions={<Button size="sm" variant={run ? "ghost" : "outline"} onClick={() => act(() => post('/api/purchasing/payment-runs/propose'), 'Proposal ready')} data-testid="button-propose-run">Propose now</Button>}
         className="mb-4"
       />
       <p className="mb-5 rounded-xl bg-surface-sunk px-4 py-2.5 text-[13px] text-ink-muted" data-testid="text-nothing-paid">ProTech OS never pays anything here. Approving records your decision; you pay in Account Balances or on the vendor's site.</p>
@@ -329,15 +333,15 @@ export function SettingsPage() {
         <div className="space-y-3">
           <Section bodyClassName={rows}>
             {([
-              ['s-tol', 'tol', 'Placed total may be over the approved total by (%)', { min: 0, max: 50, 'data-testid': 'input-setting-tolerance' }],
-              ['s-unq', 'unq', 'Necessary parts not in the scope approve themselves up to ($)', { min: 0 }],
-              ['s-named', 'named', 'Named items approve themselves, with a notice to Ben, under ($)', { min: 0 }],
-              ['s-claim', 'claim', "GrokBot's claim on an order or a return lasts (minutes)", { min: 5 }],
-              ['s-wait', 'wait', 'Tell Ben when a requested return has no label after (minutes)', { min: 5, 'data-testid': 'input-setting-return-wait' }],
+              ['s-tol', 'tol', 'Allowed overage on approved total (%)', { min: 0, max: 50, 'data-testid': 'input-setting-tolerance' }],
+              ['s-unq', 'unq', 'Auto-approve necessary unquoted parts up to ($)', { min: 0 }],
+              ['s-named', 'named', 'Auto-approve named items and notify Ben below ($)', { min: 0 }],
+              ['s-claim', 'claim', "GrokBot order or return claim (minutes)", { min: 5 }],
+              ['s-wait', 'wait', 'Notify Ben if no return label after (minutes)', { min: 5, 'data-testid': 'input-setting-return-wait' }],
             ] as const).map(([id, k, label, extra]) => (
               <div key={id} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm">
                 <Label htmlFor={id} className="font-normal leading-5">{label}</Label>
-                <Input id={id} type="number" className="h-8 w-24 shrink-0 text-right" value={f[k]} onChange={set(k)} {...extra} />
+                <Input id={id} type="number" className="h-8 w-24 shrink-0 text-right max-sm:min-h-10" value={f[k]} onChange={set(k)} {...extra} />
               </div>
             ))}
           </Section>

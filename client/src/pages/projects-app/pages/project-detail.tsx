@@ -796,7 +796,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   return (
       <div className="flex-1 overflow-auto overflow-x-hidden">
         {/* Phones: the shell keeps the last section clear of the bar and this page's accessory (index.css, D-51). */}
-        <div className="px-3 pt-2 pb-4 sm:px-6 md:pt-6 md:pb-12 max-w-7xl mx-auto space-y-2.5 md:space-y-4 min-w-0" data-testid="project-detail-content">
+        <div className="px-3 pt-2 pb-4 sm:px-6 md:pt-6 md:pb-20 max-w-7xl mx-auto space-y-2.5 md:space-y-4 min-w-0" data-testid="project-detail-content">
         {/* D-51 (Ben: "the scope of work and the contact and all that stuff ... more organized at the top"): a clean
             header (name, status, address with a map link, the linked job), then the job's summary as grouped rows
             (iOS Settings style), then the item counts and the equipment list. Nothing else moved. */}

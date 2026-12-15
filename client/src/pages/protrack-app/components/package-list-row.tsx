@@ -280,7 +280,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               </div>
             ) : (
               <>
-                <span className="font-semibold text-[15px] leading-5 tracking-[-0.01em] break-words min-w-0 sm:truncate sm:max-w-[200px] md:max-w-[350px] lg:max-w-[500px]" data-testid={`text-package-name-${pkg.id}`}>
+                <span className="font-semibold text-[15px] leading-5 tracking-[-0.01em] [overflow-wrap:anywhere] min-w-0 max-sm:line-clamp-2 sm:truncate sm:max-w-[200px] md:max-w-[350px] lg:max-w-[500px]" title={displayName} data-testid={`text-package-name-${pkg.id}`}>
                   {displayName}
                 </span>
                 <button

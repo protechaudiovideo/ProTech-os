@@ -22,7 +22,7 @@
 .intake h1, .intake h2, .intake h3, .intake p, .intake ul { margin: 0; padding: 0; }
 .intake .tnum, .intake .nav-num, .intake .nav-check, .intake .q-num, .intake .progress { font-variant-numeric: tabular-nums; }
 /* The shell header is 3.5rem tall; the section list sits under it. */
-.intake .sidebar { top: calc(3.5rem + env(safe-area-inset-top)) !important; height: calc(100svh - 3.5rem - env(safe-area-inset-top)) !important; }
+.intake-staff .sidebar { top: calc(3.5rem + env(safe-area-inset-top)) !important; height: calc(100svh - 3.5rem - env(safe-area-inset-top)) !important; }
 .intake .app {
   position: relative;
   z-index: 1;
@@ -364,11 +364,11 @@
 .intake-staff .q-notes-toggle { padding: 2px 0; }
 .intake-staff .nav-buttons { margin-top: 16px; }
 .intake-staff .empty-state { border-color: hsl(var(--line)); border-radius: 12px; background: hsl(var(--surface)); padding: 40px 20px; }
-.intake-staff .sections-trigger { display: none; }
+:is(.intake-staff, .intake-client) .sections-trigger { display: none; }
 @media (max-width: 880px) {
-  .intake-staff .main { padding: 16px 16px 80px; }
+  :is(.intake-staff, .intake-client) .main { padding: 16px 16px 80px; }
   /* Keep Sections beside the title, never on top of a question as it scrolls past. */
-  .intake-staff .menu-toggle, .intake-staff .sections-trigger {
+  :is(.intake-staff, .intake-client) .menu-toggle, :is(.intake-staff, .intake-client) .sections-trigger {
     display: inline-flex;
     align-items: center;
     position: static;
@@ -382,20 +382,22 @@
     font-weight: 600;
     box-shadow: none;
   }
-  .intake-staff .sections-trigger { float: right; margin: 0 0 4px 12px; }
-  .intake-staff .header { overflow-wrap: anywhere; }
-  .intake-staff .sections-heading {
+  :is(.intake-staff, .intake-client) .sections-trigger { float: right; margin: 0 0 4px 12px; }
+  :is(.intake-staff, .intake-client) .header { overflow-wrap: anywhere; }
+  :is(.intake-staff, .intake-client) .sections-heading {
     display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;
   }
-  .intake-staff .sections-trigger[aria-expanded="true"] { visibility: hidden; }
+  :is(.intake-staff, .intake-client) .sections-trigger[aria-expanded="true"] { visibility: hidden; }
+  .intake-client .sections-trigger { float: none; margin: 0 0 8px; }
+  .intake-client .sidebar { top: 0; height: 100dvh; }
   /* The OS sidebar occupies the left edge on compact tablets. Open from the trigger side. */
-  .intake-staff .sidebar { left: auto; right: 0; transform: translateX(100%); overscroll-behavior: contain; }
-  .intake-staff .sidebar.open { transform: translateX(0); }
-  .intake-staff .nav-section { min-height: 44px; }
-  .intake-staff .questions { padding: 0 12px; }
+  :is(.intake-staff, .intake-client) .sidebar { left: auto; right: 0; transform: translateX(100%); overscroll-behavior: contain; }
+  :is(.intake-staff, .intake-client) .sidebar.open { transform: translateX(0); }
+  :is(.intake-staff, .intake-client) .nav-section { min-height: 44px; }
+  :is(.intake-staff, .intake-client) .questions { padding: 0 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .intake-staff .sidebar { transition: none; }
+  :is(.intake-staff, .intake-client) .sidebar { transition: none; }
 }
 @media print {
   .intake-staff .questions { border: none; box-shadow: none; padding: 0; }

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BookOpen, Bot, CheckCircle2, ClipboardCheck, ExternalLink, LifeBuoy, Package, Search, Smartphone, UserRound, Wrench } from 'lucide-react';
+import { ArrowLeft, BookOpen, Bot, CheckCircle2, ChevronDown, ClipboardCheck, ExternalLink, LifeBuoy, Package, Search, Smartphone, UserRound, Wrench } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { EmptyState, Segmented, StatusBadge, type StatusTone } from '@/components/ds';
 import { Button } from '@/components/ui/button';
@@ -109,6 +109,7 @@ export function ToolsPage() {
                     <span className="block text-small text-ink-muted">{t.category}{t.blocksFirstDay ? ' · Needed on day one' : ''}</span>
                     <span className="mt-1 flex"><StatusBadge tone={ACCESS_TONE[t.state]}>{t.state === 'user_reports_access' ? 'Waiting to verify' : ACCESS_LABEL[t.state]}</StatusBadge></span>
                   </span>
+                  <ChevronDown aria-hidden className={cn('size-4 shrink-0 self-center text-ink-muted', isOpen && 'rotate-180')} />
                 </button>
                 {isOpen && (
                   <div className="space-y-3 border-t border-line px-4 py-3">
@@ -117,6 +118,8 @@ export function ToolsPage() {
                     {t.setupInstructions && <div><p className="mb-1 text-body-strong">How to set it up</p><Md className="text-[14px] leading-[20px]">{t.setupInstructions}</Md></div>}
                     {t.mfaNotes && <p className="text-small text-ink-muted">Sign-in security: {t.mfaNotes}</p>}
                     {t.troubleshooting && <p className="text-small text-ink-muted">Stuck? {t.troubleshooting}</p>}
+                    {['not_requested', 'requested', 'invitation_sent'].includes(t.state) &&
+                      <p className="text-sm text-ink-muted">Choose “I can log in” to report access for verification.</p>}
                     <div className="flex flex-wrap gap-2">
                       {link && <Button variant="outline" size="sm" asChild><a href={link} target="_blank" rel="noreferrer"><ExternalLink /> Open {t.name.split(' (')[0]}</a></Button>}
                       {(t.state === 'not_requested' || t.state === 'blocked') && <Button size="sm" variant="secondary" disabled={act.isPending} onClick={() => act.mutate({ id: t.accessId, action: 'request' })} data-testid={`button-request-${t.accessId}`}>Ask for access</Button>}
@@ -147,7 +150,7 @@ export function HelpPage() {
   const { data, isLoading, error } = useQuery<HelpRow[]>({ queryKey: [`/api/onboarding/help?scope=${scope}`] });
   return (
     <OnbPage>
-      <PageHeader title="Help" description="Ask your manager anything about your training, tools or the job." actions={<Button asChild size="sm"><Link href="/onboarding/help/new" data-testid="button-new-help"><LifeBuoy /> Need a hand?</Link></Button>} />
+      <PageHeader title="Help" description="Ask your manager anything about your training, tools or the job." actions={<Button asChild size="sm"><Link href="/onboarding/help/new" data-testid="button-new-help"><LifeBuoy /> Ask for help</Link></Button>} />
       {a.manage && <Segmented aria-label="Show" className="mb-2" value={scope} onChange={setScope} options={[{ value: 'mine', label: 'Mine' }, { value: 'queue', label: 'Everyone’s', testId: 'seg-help-queue' }]} />}
       {isLoading && <Loading />}
       {error && <Problem error={error} />}
@@ -182,15 +185,15 @@ export function NewHelpPage() {
   const risky = /(password|passcode|code|pin)\b/i.test(text);
   return (
     <OnbPage>
-      <PageHeader title="Need a hand?" description="Saved first, then your manager is told in ProTech OS." />
+      <PageHeader title="Ask for help" description="Saved first, then your manager is told in ProTech OS." />
       <div className="space-y-4 rounded-xl bg-surface p-4 shadow-card">
         <div>
           <p className="mb-1.5 text-body-strong">What’s it about?</p>
-          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Category">
+          <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Category">
             {HELP_CATEGORIES.map((c) => (
               <button key={c} type="button" role="radio" aria-checked={category === c} onClick={() => setCategory(c)}
-                className={cn('min-h-9 rounded-full px-3 text-[14px]', category === c ? 'bg-brand text-white dark:text-ink' : 'bg-surface-sunk text-ink hover:bg-surface-sunk/70')}
-                data-testid={`help-cat-${c.split(' ')[0]}`}>{c}</button>
+                className={cn('flex min-h-11 items-center justify-between gap-1 rounded-xl px-3 py-2 text-left text-sm [overflow-wrap:anywhere]', category === c ? 'bg-brand-soft text-brand-ink ring-1 ring-inset ring-brand' : 'bg-surface-sunk text-ink hover:bg-surface-sunk/70')}
+                data-testid={`help-cat-${c.split(' ')[0]}`}>{c}{category === c && <CheckCircle2 aria-hidden className="size-4 shrink-0" />}</button>
             ))}
           </div>
           {category === 'Private / accommodation' && <p className="mt-1.5 text-small text-ink-muted">Private: only your manager sees it.</p>}
@@ -200,7 +203,9 @@ export function NewHelpPage() {
           <Textarea id="help-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} className="text-base md:text-sm" data-testid="input-help-text" />
           {risky && <p className="mt-1 text-small text-warn">Don’t include passwords, codes or a client’s security details.</p>}
         </div>
-        <Segmented aria-label="How urgent" value={urgency} onChange={setUrgency} options={[{ value: 'low', label: 'Whenever' }, { value: 'normal', label: 'Today' }, { value: 'urgent', label: 'Urgent' }]} />
+        <div><p className="mb-1.5 text-body-strong">How urgent?</p>
+          <Segmented aria-label="How urgent" value={urgency} onChange={setUrgency} options={[{ value: 'low', label: 'Whenever' }, { value: 'normal', label: 'Today' }, { value: 'urgent', label: 'Urgent' }]} />
+        </div>
         <Button onClick={() => send.mutate()} disabled={text.trim().length < 5 || send.isPending} data-testid="button-send-help">Send</Button>
       </div>
     </OnbPage>

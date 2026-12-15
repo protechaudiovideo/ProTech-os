@@ -4,7 +4,8 @@
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ChevronDown, ImagePlus, Pencil, Plus, Search, Settings2, Star } from 'lucide-react';
+import { Archive, ChevronDown, ImagePlus, MoreHorizontal, Pencil, Plus, Search, Settings2, Star } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -26,6 +27,7 @@ export default function DevicesPage() {
   const { toast } = useToast();
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Device | 'new' | null>(null);
+  const [removing, setRemoving] = useState<Device | null>(null);
   const [rules, setRules] = useState(false);
   const { data: devices = [], isLoading, error, refetch } = useQuery<Device[]>({ queryKey: ['rb-devices'], queryFn: () => get<Device[]>(`${API}/devices`) });
   const term = q.trim().toLowerCase();
@@ -36,12 +38,13 @@ export default function DevicesPage() {
   });
   const archive = useMutation({
     mutationFn: (d: Device) => del(`${API}/devices/${d.id}`),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['rb-devices'] }); toast({ title: 'Removed from the list. Racks that use it keep it.' }); },
+    onError: () => toast({ title: 'Could not remove this device. Try again.', variant: 'destructive' }),
+    onSuccess: () => { setRemoving(null); void qc.invalidateQueries({ queryKey: ['rb-devices'] }); toast({ title: 'Removed from the list. Racks that use it keep it.' }); },
   });
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="Rack Builder" description="The devices you put in racks. Correct sizes matter: they drive the elevation and every check."
+      <PageHeader title="Device library" description="Rack units determine placement and fit."
         actions={<div className="flex gap-1.5">
           {canManage && <Button variant="outline" size="sm" onClick={() => setRules(true)} data-testid="button-rack-rules"><Settings2 /> Rack rules</Button>}
           {canEdit && <Button size="sm" onClick={() => setEditing('new')} data-testid="button-add-device"><Plus /> Add device</Button>}
@@ -90,10 +93,18 @@ export default function DevicesPage() {
                   {canManage && <TableCell className="hidden text-sm lg:table-cell">{d.msrp != null ? d.msrp.toLocaleString('en-US', { style: 'currency', currency: 'USD' }) : '—'}</TableCell>}
                   <TableCell>
                     {canEdit && (
-                      <div className="flex justify-end gap-1">
-                        <Button size="icon" variant="ghost" className="size-8 text-ink-muted" onClick={() => setEditing(d)} aria-label={`Edit ${deviceName(d)}`} data-testid={`button-edit-${d.id}`}><Pencil /></Button>
-                        {canManage && <Button size="icon" variant="ghost" className="size-8 text-ink-muted" onClick={() => archive.mutate(d)} aria-label={`Remove ${deviceName(d)}`}><Archive /></Button>}
-                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button size="icon" variant="ghost" className="size-10" aria-label={`Actions for ${deviceName(d)}`} data-testid={`button-device-menu-${d.id}`}><MoreHorizontal /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem className="min-h-10" onSelect={() => setEditing(d)} data-testid={`button-edit-${d.id}`}><Pencil /> Edit device</DropdownMenuItem>
+                          {canManage && <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem className="min-h-10 text-destructive" onSelect={() => setRemoving(d)}><Archive /> Remove from library</DropdownMenuItem>
+                          </>}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     )}
                   </TableCell>
                 </TableRow>
@@ -105,6 +116,24 @@ export default function DevicesPage() {
           </Table>
         </CardContent>
       </Card>
+      {canManage && removing && (
+        <Dialog open onOpenChange={(open) => { if (!open && !archive.isPending) setRemoving(null); }}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Remove from device library?</DialogTitle>
+              <DialogDescription className="[overflow-wrap:anywhere]">
+                {deviceName(removing)} will no longer be available for new placements. Existing racks keep this device.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" disabled={archive.isPending} onClick={() => setRemoving(null)}>Cancel</Button>
+              <Button variant="destructive" disabled={archive.isPending} onClick={() => archive.mutate(removing)}>
+                {archive.isPending ? 'Removing…' : 'Remove from library'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       {editing && <DeviceDialog device={editing === 'new' ? null : editing} canManage={canManage} onClose={() => setEditing(null)} />}
       {canManage && <RulesDialog open={rules} onOpenChange={setRules} />}
     </div>
@@ -186,8 +215,8 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
             {field('watts', 'Power', 'W')}
             {field('weightLb', 'Weight', 'lb')}
           </div>
-          <button type="button" onClick={() => setMore((m) => !m)} className="flex items-center gap-1 text-sm font-medium text-primary" aria-expanded={more} data-testid="button-device-more">
-            <ChevronDown className={cn('size-4 transition-transform', more && 'rotate-180')} /> More
+          <button type="button" onClick={() => setMore((m) => !m)} className="flex min-h-11 items-center gap-1 text-sm font-medium text-primary" aria-expanded={more} data-testid="button-device-more">
+            <ChevronDown className={cn('size-4 transition-transform', more && 'rotate-180')} /> Additional specifications
           </button>
           {more && (
             <div className="space-y-3 rounded-md border p-3">

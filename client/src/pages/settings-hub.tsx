@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useRoute } from 'wouter';
 import {
-  Bell, Boxes, Building2, ChevronLeft, ChevronRight, CircleDollarSign, HardDrive,
+  Bell, Boxes, Building2, Check, ChevronLeft, ChevronRight, CircleDollarSign, HardDrive,
   MessagesSquare, MonitorSmartphone, PencilRuler, Search, SlidersHorizontal, Users, X,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
@@ -27,7 +27,7 @@ export function settingsGroups(user: Me): Group[] {
     { key: 'access', name: 'People and access', icon: Users, rows: [
       ['Users', 'Invite team members and assign roles', '/admin/users', admin],
       ['Roles', 'Access to apps, files and company tools', '/admin/roles', admin, 'permissions'],
-      ['Bot tokens', 'Manage OS credentials and review activity', '/admin/tokens', admin, 'MCP GrokBot Projects'],
+      ['Bot tokens', 'Choose what bots can access and review their activity', '/admin/tokens', admin, 'MCP GrokBot Projects'],
     ] },
     { key: 'company', name: 'Company defaults', icon: Building2, rows: [
       ['Business rules', 'Shared policies, routing and timing', '/admin/business-rules', admin, 'vendors purchase orders ship to'],
@@ -47,33 +47,60 @@ export function settingsGroups(user: Me): Group[] {
       ['Purchasing', 'Order limits, price tolerance and returns', '/purchasing/settings', admin && has('purchasing'), 'approval'],
     ] },
     { key: 'communications', name: 'Communications', icon: MessagesSquare, rows: [
-      ['Job messages', 'Clients and Projects · confirmations and follow-ups', '/job-settings?section=messages', jobs && admin, 'wifi SMS reviews reminders'],
-      ['Auto SMS', 'Text schedules, approval mode and opt-outs', '/auto-sms/settings', has('autosms'), 'appointments ClickSend'],
-      ['Sign', 'Document sender, reminders, expiry and branding', '/sign/settings', has('sign'), 'signature email'],
+      ['Job messages', 'Client texts for job confirmations and follow-ups', '/job-settings?section=messages', jobs && admin, 'wifi SMS reviews reminders'],
+      ['Auto SMS', 'Appointment texts, approvals and opt-outs', '/auto-sms/settings', has('autosms'), 'appointments ClickSend'],
+      ['Sign', 'Signature emails, reminders, expiry and branding', '/sign/settings', has('sign'), 'signature email'],
       ['Client portal', 'Client channels and sign-off reminders', '/admin/integrations?section=client-portal', admin, 'proposals SMS'],
     ] },
     { key: 'finance', name: 'Finance', icon: CircleDollarSign, rows: [
       ['Accounting', 'QuickBooks connection and mappings', '/accounting', finance, 'invoices QBO'],
       ['Invoices', 'Invoice defaults and overdue reminders', '/invoices', finance],
-      ['Proposal library', 'Rates, payment schedules and service plans', '/proposals/library', has('proposals'), 'Proposals labor milestones'],
+      ['Proposal library', 'Rates, payment terms, schedules and service plans', '/proposals/library', has('proposals'), 'Proposals labor milestones payments deposits'],
     ] },
     { key: 'integrations', name: 'Integrations and devices', icon: MonitorSmartphone, rows: [
       ['Connected services', 'Phone, meetings, Slack and shared accounts', '/admin/integrations', admin, 'JustCall Fireflies Plaud'],
       ['Google Calendar', 'Shared calendar access for OS workflows', '/admin/integrations?section=google_calendar', admin, 'Projects Auto SMS Timeclock'],
       ['AI availability', 'Shared provider status for supported apps', '/admin/integrations?section=ai', admin, 'Claude Anthropic Projects Parking consultations'],
-      ['Mission Control', 'Set up and revoke shared screens', '/mission-control/settings', manages('missioncontrol'), 'TV devices display'],
+      ['Mission Control screens', 'Pair or revoke a shared display', '/mission-control/settings', manages('missioncontrol'), 'TV devices display pairing'],
     ] },
     { key: 'design', name: 'Design defaults', icon: PencilRuler, rows: [
-      ['Rack Builder', 'Open Rack rules in the device library for spacing and weight checks', '/rack-builder/devices', manages('rackbuilder'), 'vent gap heavy gear'],
+      ['Rack design', 'Rack Builder · device library, spacing and weight rules', '/rack-builder/devices', manages('rackbuilder'), 'vent gap heavy gear rackbuilder equipment'],
     ] },
     { key: 'maintenance', name: 'Maintenance', icon: HardDrive, rows: [
       ['Design system', 'Preview the components used across ProTech OS', '/design', admin, 'UI'],
-      ['Data move', 'Review legacy transfers and verification', '/admin/data-move', admin, 'migration imports'],
-      ['CompanyCam connection', 'Legacy photo transfer tools and connection status', '/admin/integrations?section=companycam', admin, 'Photos migration'],
       ['Projects audit history', 'Review changes to project records', '/jobs/admin/audit', manages('projects'), 'log'],
+      ['Data move', 'Review legacy transfers and verification', '/admin/data-move', admin, 'migration imports'],
+      ['CompanyCam connection', 'CompanyCam to Photos · transfer tools and connection status', '/admin/integrations?section=companycam', admin, 'Photos migration'],
     ] },
   ];
   return groups.map(g => ({ ...g, rows: g.rows.filter(r => r[3]) })).filter(g => g.rows.length);
+}
+
+// Group only visible destinations. Keep search results ranked by title instead.
+function sections(group: Group, filtering: boolean): [string, Row[]][] {
+  if (filtering) return [['', group.rows]];
+  const groups = new Map<string, Row[]>();
+  for (const row of group.rows) {
+    const href = row[2];
+    let heading = '';
+    switch (group.key) {
+      case 'company':
+        heading = href.startsWith('/admin/') ? 'Shared rules' : 'App defaults';
+        break;
+      case 'jobs':
+        heading = href === '/job-settings' ? 'Shared jobs' : href.startsWith('/jobs/') ? 'Projects' : 'Stock and ordering';
+        break;
+      case 'integrations':
+        heading = href.startsWith('/mission-control/') ? 'Shared devices' : 'Services';
+        break;
+      case 'maintenance':
+        heading = href === '/design' || href === '/jobs/admin/audit' ? 'Diagnostics' : 'Legacy transfers';
+    }
+    const rows = groups.get(heading) ?? [];
+    rows.push(row);
+    groups.set(heading, rows);
+  }
+  return Array.from(groups);
 }
 
 function Appearance() {
@@ -82,8 +109,8 @@ function Appearance() {
     <p className="mb-2 text-sm font-medium">Appearance <span className="text-xs font-normal text-ink-muted">· This device</span></p>
     <div className="flex gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Appearance">
       {(['light', 'dark', 'system'] as const).map((mode, i) => (
-        <button key={mode} type="button" className="min-h-9 flex-1 rounded-lg text-[13px] font-medium aria-pressed:bg-surface aria-pressed:shadow-sm"
-          aria-pressed={choice === mode} onClick={() => setChoice(mode)}>{['Light','Dark','Match device'][i]}</button>
+        <button key={mode} type="button" className="flex min-h-9 flex-1 items-center justify-center gap-1 rounded-lg text-[13px] font-medium aria-pressed:bg-surface aria-pressed:shadow-sm"
+          aria-pressed={choice === mode} onClick={() => setChoice(mode)}>{choice === mode && <Check aria-hidden className="size-3.5 shrink-0" />}{['Light','Dark','Match device'][i]}</button>
       ))}
     </div>
   </div>;
@@ -101,12 +128,15 @@ export function SettingsHub() {
   const current = groups.find(g => g.key === params?.group);
   const terms = search.toLowerCase().trim().split(/\s+/);
   const filtering = !!search.trim();
+  const rank = ([name]: Row) => terms.every(t => name.toLowerCase().includes(t)) ? 0 : 1;
   const results = filtering ? groups.map(g => ({ ...g, rows: g.rows.filter(([name, detail, href, , keys]) => {
     // Keep the former sidebar destinations findable by their old group name.
     const admin = href.startsWith('/admin/') || href === '/job-settings' || href === '/design';
     const text = [g.name, name, detail, keys, admin ? 'admin' : ''].join(' ').toLowerCase();
     return terms.every(t => text.includes(t));
-  }) })).filter(g => g.rows.length) : [current ?? groups[0]!];
+  }).sort((a, b) => rank(a) - rank(b)) }))
+    .filter(g => g.rows.length)
+    .sort((a, b) => rank(a.rows[0]!) - rank(b.rows[0]!)) : [current ?? groups[0]!];
   return <div className="mx-auto max-w-4xl space-y-4" data-testid="settings-hub">
     {current && <Link href="/settings" className="-ml-1 inline-flex min-h-9 items-center text-sm text-brand-ink md:hidden" onClick={() => setSearch('')}>
       <ChevronLeft className="size-4" /> Settings
@@ -133,15 +163,18 @@ export function SettingsHub() {
       <div className={cn('min-w-0 space-y-4', !current && !filtering && 'hidden md:block')}>
         {results.map(g => <section key={g.key}>
           <h2 className={cn('mb-2 px-1 text-sm font-semibold text-ink-muted', !filtering && 'hidden md:block')}>{g.name}</h2>
-          <div className={panel}>
-            {g.rows.map(([title, detail, href]) => href === '/settings/personal' && !filtering ? <Appearance key={href}/> :
-              <Link className={rowStyle} href={href} key={href} onClick={() => setSearch('')}>
-                <span className="min-w-0 flex-1 text-sm font-medium">{title}
-                  <span className="mt-0.5 block text-xs font-normal leading-4 text-ink-muted">{detail}</span>
-                </span>
-                <ChevronRight className="size-4 shrink-0 text-ink-muted"/>
-              </Link>)}
-          </div>
+          {sections(g, filtering).map(([heading, rows]) => <div key={heading}>
+            {heading && <h3 className="mb-1.5 mt-3 px-1 text-xs font-medium text-ink-muted">{heading}</h3>}
+            <div className={panel}>
+              {rows.map(([title, detail, href]) => href === '/settings/personal' && !filtering ? <Appearance key={href}/> :
+                <Link className={rowStyle} href={href} key={href} onClick={() => setSearch('')}>
+                  <span className="min-w-0 flex-1 text-sm font-medium">{title}
+                    <span className="mt-0.5 block text-xs font-normal leading-4 text-ink-muted">{detail}</span>
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-ink-muted"/>
+                </Link>)}
+            </div>
+          </div>)}
         </section>)}
         {!results.length && <p role="status" className="py-6 text-center text-sm text-ink-muted">No matching settings. Try an app name or a shorter search.</p>}
       </div>

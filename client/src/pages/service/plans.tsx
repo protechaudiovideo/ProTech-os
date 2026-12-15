@@ -70,7 +70,10 @@ export function PlansPage() {
                     <span className="basis-full sm:hidden" />
                     {perm?.approve && p.renewalApproval !== 'approved' && <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/service/plans/${p.id}/renewal`, { decision: 'approve' }), 'Renewal approved')} data-testid={`button-approve-renewal-${p.id}`}>Approve renewal</Button>}
                     {perm?.approve && p.renewalApproval !== 'declined' && <Button size="sm" variant="ghost" onClick={() => act(() => post(`/api/service/plans/${p.id}/renewal`, { decision: 'decline' }), 'It will end at renewal')}>Not renewing</Button>}
-                    {perm?.runs && <Button size="sm" variant="ghost" onClick={() => window.confirm('End this plan now?') && act(() => post(`/api/service/plans/${p.id}/cancel`), 'Plan ended')}>End now</Button>}
+                    {perm?.runs && <details className="ml-auto text-sm">
+                      <summary className="cursor-pointer px-2 py-2 text-muted-foreground">More</summary>
+                      <Button size="sm" variant="ghost" className="text-destructive" onClick={() => window.confirm('End the plan for ' + p.customerName + ' immediately?') && act(() => post(`/api/service/plans/${p.id}/cancel`), 'Plan ended')}>End now</Button>
+                    </details>}
                   </> : <Chip>Ended</Chip>}
                 </div>
             </div>
@@ -88,6 +91,8 @@ function EnrollDialog({ tiers, onClose }: { tiers: PlansView['tiers']; onClose: 
   const [tier, setTier] = useState('priority');
   const [period, setPeriod] = useState('annual');
   const [start, setStart] = useState(todayYmd());
+  const selected = tiers.find(t => t.key === tier);
+  const price = period === 'annual' ? selected?.annualCents : selected?.monthlyCents;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md">
@@ -101,6 +106,9 @@ function EnrollDialog({ tiers, onClose }: { tiers: PlansView['tiers']; onClose: 
             <div className="grid gap-1.5"><Label htmlFor="pl-start">Starts</Label><Input id="pl-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></div>
           </div>
         </div>
+        <p role="status" className="rounded-xl bg-surface-sunk p-3 text-sm">
+          {selected?.name} · {price != null && usd(price)} {period === 'annual' ? 'yearly' : 'monthly'}{start && ' · Starts ' + longDay(start)}
+        </p>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!customer} data-testid="button-save-new-plan" onClick={async () => { if (await act(() => post('/api/service/plans', { customerId: customer!.id, tier, billingPeriod: period, startDate: start }), 'Enrolled')) onClose(); }}>Enroll</Button>

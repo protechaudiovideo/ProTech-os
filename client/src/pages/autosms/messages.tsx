@@ -104,7 +104,7 @@ export default function Messages() {
             <SelectItem value="sent">Sent</SelectItem>
             <SelectItem value="delivered">Delivered</SelectItem>
             <SelectItem value="failed">Failed</SelectItem>
-            <SelectItem value="dry_run">Dry Run</SelectItem>
+            <SelectItem className="mt-1 border-t" value="dry_run">Dry Run</SelectItem>
             <SelectItem value="held">Held</SelectItem>
             <SelectItem value="missed">Missed</SelectItem>
           </SelectContent>
@@ -146,12 +146,12 @@ export default function Messages() {
                         <Badge variant={msg.direction === "outbound" ? "outline" : "secondary"}>
                           {msg.direction}
                         </Badge>
-                        <span className={`flex items-center gap-1 text-xs ${statusColor[msg.status]}`}>
+                        <span className={`flex items-center gap-1 text-[13px] font-medium ${statusColor[msg.status]}`}>
                           <StatusIcon className="w-3 h-3" />
                           {msg.status.replace(/_/g, " ")}
                         </span>
                       </div>
-                      <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{msg.body}</p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{msg.body}</p>
                       <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground flex-wrap">
                         <span>{formatDateEST(msg.createdAt, "PPp")}</span>
                         {msg.providerMessageId && (

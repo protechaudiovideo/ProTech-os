@@ -6,7 +6,7 @@ import { lazy, Suspense } from "react";
 import { lazySection, usePreloadSections } from "@/lib/lazy-section";
 import { Switch, Route, Redirect, Router as WouterRouter } from "wouter";
 import { BarChart3, Calendar as CalendarIcon, ClipboardCheck, ClipboardList, Clock, FileBarChart, FileText, FolderKanban, Receipt, Settings as Settings2, Users } from "lucide-react";
-import { ModuleTabs } from "@/components/page-chrome";
+import { ModuleTabs, type TabLinkComponent } from "@/components/page-chrome";
 import { getQueryFn, queryClient } from "@/pages/timeclock-app/lib/queryClient";
 import { LoadError } from "@/components/load-error";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -46,22 +46,38 @@ function PageLoader() {
   );
 }
 
+// Claim the existing bar even before the worker profile arrives. No links or
+// role-specific destinations are available during the access check.
+const LoadingSlot: TabLinkComponent = ({ className }) => (
+  <span aria-hidden="true" className={className}>
+    <Skeleton className="h-4 w-12 rounded-full" />
+  </span>
+);
+
 function AppContent() {
   usePreloadSections(SECTIONS);
-  const { data: currentUser, isLoading, error, refetch } = useQuery<User | null>({
+  const { data: currentUser, isPending, fetchStatus, error, refetch } = useQuery<User | null>({
     queryKey: ["/api/auth/me"],
     queryFn: getQueryFn<User | null>({ on401: "returnNull" }),
     retry: false,
   });
 
-  if (isLoading) {
+  if (isPending) {
     return (
-      <div className="flex min-h-[60dvh] w-full items-center justify-center">
+      <>
+      <ModuleTabs
+        label="Timeclock sections"
+        className="mb-0 bg-background px-2 sm:px-4"
+        linkComponent={LoadingSlot}
+        tabs={[0, 1, 2, 3].map(i => ({ href: `#loading-${i}`, label: 'Loading', active: false }))}
+      />
+      <div role="status" className="flex min-h-[60dvh] w-full items-center justify-center">
         <div className="space-y-4 text-center">
           <Skeleton className="h-12 w-12 rounded-full mx-auto" />
-          <Skeleton className="h-4 w-32" />
+          <span className="block text-sm text-muted-foreground">{fetchStatus === 'paused' ? 'You’re offline. Timeclock will open when you reconnect.' : 'Opening Timeclock…'}</span>
         </div>
       </div>
+      </>
     );
   }
 
@@ -151,8 +167,8 @@ function TimeclockTabs({ user }: { user: User }) {
       moreAriaLabel="Timeclock menu"
       moreTestId="button-user-menu"
       more={[
-        { href: "/admin/projects", label: "Projects", icon: FolderKanban, testId: "menu-item-admin-projects", hidden: !isAdmin, group: "Admin" },
-        { href: "/admin/users", label: "Users", icon: Users, testId: "menu-item-admin-users", hidden: !isAdmin, group: "Admin" },
+        { href: "/admin/projects", label: "Timeclock projects", icon: FolderKanban, testId: "menu-item-admin-projects", hidden: !isAdmin, group: "Admin" },
+        { href: "/admin/users", label: "Timeclock users", icon: Users, testId: "menu-item-admin-users", hidden: !isAdmin, group: "Admin" },
         { href: "/admin/paychecks", label: "Paychecks", icon: Receipt, testId: "menu-item-admin-paychecks", hidden: !isAdmin, group: "Admin" },
         { href: "/admin/requests", label: "Requests", icon: ClipboardList, testId: "menu-item-admin-requests", hidden: !isAdmin, group: "Admin" },
         { href: "/admin/reports", label: "Reports", icon: FileBarChart, testId: "menu-item-project-manager-reports", hidden: isAdmin || !canViewReports || reportsTab },

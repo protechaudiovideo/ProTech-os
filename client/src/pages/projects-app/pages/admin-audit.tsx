@@ -122,6 +122,20 @@ export default function AdminAudit() {
               </div>
             ) : (
               <div className="border rounded-lg overflow-hidden">
+                <ul className="divide-y lg:hidden">
+                  {logs.map((log) => (
+                    <li key={log.id} className="space-y-1 p-3 text-sm [overflow-wrap:anywhere]">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        {getActionDisplay(log.action)}
+                        <time className="text-xs text-muted-foreground" dateTime={log.createdAt}>{formatDate(log.createdAt)}</time>
+                      </div>
+                      <p><span className="text-muted-foreground">By </span>{log.actorName}</p>
+                      <p><span className="text-muted-foreground">User </span>{log.targetUserName}</p>
+                      {log.details && <details><summary className="cursor-pointer py-2 font-medium text-primary">Details</summary>{log.details}</details>}
+                    </li>
+                  ))}
+                </ul>
+                <div className="hidden lg:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -148,7 +162,7 @@ export default function AdminAudit() {
                             {log.targetUserName}
                           </span>
                         </TableCell>
-                        <TableCell className="hidden md:table-cell text-sm text-muted-foreground max-w-xs truncate">
+                        <TableCell className="hidden md:table-cell text-sm text-muted-foreground max-w-xs whitespace-normal [overflow-wrap:anywhere]">
                           {log.details || "-"}
                         </TableCell>
                         <TableCell className="hidden lg:table-cell text-sm text-muted-foreground whitespace-nowrap">
@@ -158,6 +172,7 @@ export default function AdminAudit() {
                     ))}
                   </TableBody>
                 </Table>
+                </div>
               </div>
             )}
           </CardContent>

@@ -77,7 +77,7 @@ export function PortalHome({ token }: { token: string }) {
       {due > 0 && (
         <Card className="border-primary/40 bg-primary/5" data-testid="card-balance-due">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
-            <div><p className="text-sm text-muted-foreground">Balance due</p><p className="text-2xl font-semibold tabular-nums">{usd(due)}</p></div>
+            <button className="text-left" onClick={() => document.getElementById("portal-invoices")?.focus()}><span className="block text-sm text-brand">Balance due · View invoices</span><span className="text-2xl font-semibold tabular-nums">{usd(due)}</span></button>
             <Wallet className="size-8 text-primary" />
           </CardContent>
         </Card>
@@ -106,7 +106,7 @@ export function PortalHome({ token }: { token: string }) {
         </Card>
       )}
 
-      <Card data-testid="card-portal-invoices">
+      <Card id="portal-invoices" tabIndex={-1} className="scroll-mt-20" data-testid="card-portal-invoices">
         <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Receipt className="size-4" /> Invoices</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm">
           {!data.invoices.length && <p className="text-muted-foreground">No invoices yet.</p>}

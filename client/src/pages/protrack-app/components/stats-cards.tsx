@@ -12,7 +12,7 @@ interface StatsCardsProps {
 
 /**
  * The counts above the list, as one slim row of small tappable chips (D-47: same filters, compact look). Each chip
- * filters the list to its status; the selected one is tinted. On a narrow phone the row scrolls sideways in one line.
+ * filters the list to its status; the selected one is tinted. On phones put the counts above their labels so all five are visible.
  */
 export function StatsCards({
   totalPackages,
@@ -33,7 +33,7 @@ export function StatsCards({
   ];
 
   return (
-    <div className="no-scrollbar -mx-4 flex items-center gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="Package counts">
+    <div className="grid grid-cols-5 gap-1 sm:flex sm:flex-wrap sm:items-center" role="group" aria-label="Package counts">
       {stats.map((stat) => {
         const isActive = activeFilter === stat.filterValue;
         const isClickable = !!onFilterChange;
@@ -41,7 +41,7 @@ export function StatsCards({
         return (
           <div
             key={stat.key}
-            className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[13px] transition-colors ${
+            className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-center text-xs leading-tight [overflow-wrap:anywhere] transition-colors focus-visible:outline-2 focus-visible:outline-primary sm:min-h-8 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-2.5 sm:text-[13px] ${
               isActive
                 ? "bg-brand-soft text-brand-ink"
                 : "bg-surface-sunk text-ink-muted"
@@ -62,8 +62,8 @@ export function StatsCards({
             }}
             data-testid={`stat-card-${stat.filterValue}`}
           >
-            {stat.filterValue !== "all" && <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${stat.dot}`} />}
-            <span className={`font-semibold tabular-nums ${isActive ? "text-brand-ink" : "text-ink"}`} data-testid={`stat-${stat.key}`}>
+            {stat.filterValue !== "all" && <span aria-hidden className={`hidden size-1.5 shrink-0 rounded-full sm:inline-block ${stat.dot}`} />}
+            <span className={`text-sm font-semibold tabular-nums sm:text-[13px] ${isActive ? "text-brand-ink" : "text-ink"}`} data-testid={`stat-${stat.key}`}>
               {stat.value}
             </span>
             <span>{stat.label}</span>

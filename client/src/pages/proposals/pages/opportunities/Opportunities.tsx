@@ -390,6 +390,8 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
+      pinnedHeader
+      focusTitle
       title="New opportunity"
       description="Starts as a New lead. Creating a proposal moves it to Quoting."
       footer={
@@ -435,6 +437,9 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
                 </Select>
               )}
             </Field>
+            <span role="status" className="small muted">
+              {form.clientId ? sortedClients.find(c => c.id === form.clientId)?.name : `${matches.length} matching clients`}
+            </span>
           </>
         )}
         <Field label="Opportunity name" hint="e.g. Lakeview residence — whole-home audio and network">
@@ -502,22 +507,12 @@ function OpportunityDialog({ opportunity: o, onClose }: { opportunity: Opportuni
       open
       wide
       onOpenChange={(open) => !open && onClose()}
+      pinnedHeader
       focusTitle
       title={o.name}
       description={<span className="row" style={{ gap: 8 }}><StageBadge stage={o.stage} /> {ws.clients.find((c) => c.id === o.clientId)?.name}</span>}
       footer={
         <>
-          {!closed && (
-            <Button variant="ghost" onClick={() => setStage('lost')} disabled={pending}>
-              Mark lost
-            </Button>
-          )}
-          {o.stage === 'lost' && (
-            <Button onClick={() => setStage('discovery')} disabled={pending}>
-              Reopen
-            </Button>
-          )}
-          <span className="grow" />
           <Button onClick={onClose}>Close</Button>
           <Button variant="primary" pending={pending} disabled={!dirty || !form.name.trim()} onClick={save}>
             Save changes
@@ -549,6 +544,18 @@ function OpportunityDialog({ opportunity: o, onClose }: { opportunity: Opportuni
             <Field label="Target decision date">{(p) => <Input {...p} type="date" value={form.targetDate} onChange={(e) => setForm({ ...form, targetDate: e.target.value })} />}</Field>
           </div>
           <Field label="Notes">{(p) => <Textarea {...p} rows={4} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />}</Field>
+          {o.stage !== 'won' && <div className="border-t pt-2">
+          {!closed && (
+            <Button variant="danger" onClick={() => setStage('lost')} disabled={pending}>
+              Mark lost
+            </Button>
+          )}
+          {o.stage === 'lost' && (
+            <Button onClick={() => setStage('discovery')} disabled={pending}>
+              Reopen
+            </Button>
+          )}
+          </div>}
           {o.stage !== 'won' && (
             <Field label="Stage" hint="Won is recorded by converting an Accepted proposal into a project.">
               {(p) => (

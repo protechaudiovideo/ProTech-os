@@ -66,13 +66,13 @@ function ListPage() {
         className="mb-4"
       />
       {data?.totals && <Totals totals={data.totals} />}
-      {a.manage && <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ticket, plate, vehicle or person" className="mb-2 h-9 sm:max-w-64" aria-label="Search tickets" data-testid="input-parking-search" />}
+      {a.manage && <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ticket, plate, vehicle or person" className="mb-2 h-10 sm:max-w-64" aria-label="Search tickets" data-testid="input-parking-search" />}
       <FilterBar className="mb-4">
-        <div className="inline-flex gap-[2px] rounded-lg bg-surface-sunk p-[2px]" role="group" aria-label="Show">
+        <div className="inline-flex max-w-full gap-[2px] overflow-x-auto rounded-lg bg-surface-sunk p-[2px]" role="group" aria-label="Show">
           {FILTERS.map((f) => (
             <button
               key={f.key} type="button" onClick={() => setStatus(f.key)} aria-pressed={status === f.key}
-              className={cn('h-7 shrink-0 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium', status === f.key ? 'bg-surface text-ink shadow-card' : 'text-ink-muted hover:text-ink')}
+              className={cn('h-10 sm:h-8 shrink-0 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium', status === f.key ? 'bg-surface text-ink shadow-card' : 'text-ink-muted hover:text-ink')}
               data-testid={`filter-parking-${f.key}`}
             >{f.label}</button>
           ))}
@@ -148,6 +148,7 @@ function SettingsPage() {
       <div className="grid grid-cols-1 gap-5">
         <Section title="Pay automatically">
           <Pad>
+            <p className="mb-2 text-sm font-medium">{on ? 'Current limit · ' + dollars(data.autoPayLimitCents) : 'Every ticket requires approval.'}</p>
             <label className="flex min-h-10 items-center justify-between gap-3">
               <span>Pay automatically up to a limit <span className="block text-xs text-muted-foreground">Off: every ticket waits for Ben’s yes in the inbox. Tickets Claude was unsure of, that a person changed, or not from the PPA always wait for Ben.</span></span>
               <Toggle
