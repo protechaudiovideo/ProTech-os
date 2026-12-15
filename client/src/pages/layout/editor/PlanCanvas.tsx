@@ -1,6 +1,6 @@
 // The plan itself (ported from the standalone app): the floor's PDF page as an image with rooms, cable runs, device
-// icons and the legend drawn on top as SVG in page points. Pan (H, Space, middle/right drag, one finger on empty plan
-// on touch screens), wheel and pinch zoom, Fit; place, move, rotate, box-select, draw rooms, cables and the scale.
+// icons and the legend drawn on top as SVG in page points. Drag the background to pan, Shift-drag to box-select.
+// H, Space and middle/right drag also pan. Wheel and pinch zoom, Fit, place, move, rotate and draw.
 // Read-only (view access): pan, zoom and tap a device to see its details.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Undo2, X } from 'lucide-react';
@@ -18,7 +18,7 @@ type Drag =
   | { kind: 'pan'; sx: number; sy: number; tx: number; ty: number; draw?: boolean; moved?: boolean; px?: number; py?: number }
   | { kind: 'move'; sx: number; sy: number; ids: string[]; orig: Record<string, Pt>; moved: boolean }
   | { kind: 'rotate'; id: string; cx: number; cy: number }
-  | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number; add: boolean }
+  | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number }
   | { kind: 'legend'; sx: number; sy: number; ox: number; oy: number }
   | { kind: 'vertex'; roomId: string; index: number }
   | null;
@@ -325,12 +325,12 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
       ed.setSel({ cable: cabEl.dataset.cable! });
       return;
     }
-    // Empty plan (or a room's fill). Touch: one finger pans (a tap selects the room); mouse: box-select.
-    if (touch && !e.shiftKey) {
+    // Empty plan or room fill. A stationary click still selects a room or clears selection.
+    if (e.shiftKey) {
+      setDrag({ kind: 'marquee', x0: p[0], y0: p[1], x1: p[0], y1: p[1] });
+    } else {
       setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, tx: viewRef.current.tx, ty: viewRef.current.ty, px: p[0], py: p[1] });
-      return;
     }
-    setDrag({ kind: 'marquee', x0: p[0], y0: p[1], x1: p[0], y1: p[1], add: e.shiftKey });
   }
 
   function onPointerMove(e: React.PointerEvent) {
@@ -427,15 +427,15 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
       if (d.draw) drawAt(getState().tool, [d.px, d.py], e);
       else tapAt(e, [d.px, d.py]);
     }
-    if (d.kind === 'marquee') {
+    if (d.kind === 'marquee' && e.type !== 'pointercancel') {
       const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1);
       const y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
       if ((x1 - x0) * viewRef.current.s < 4 && (y1 - y0) * viewRef.current.s < 4) {
-        tapAt(e, [d.x0, d.y0], d.add);
+        tapAt(e, [d.x0, d.y0], true);
         return;
       }
       const hit = floorDevices.filter((dv) => dv.x >= x0 && dv.x <= x1 && dv.y >= y0 && dv.y <= y1).map((dv) => dv.id);
-      ed.setSel({ devices: d.add ? [...new Set([...sel.devices, ...hit])] : hit });
+      ed.setSel({ devices: [...new Set([...sel.devices, ...hit])] });
     }
   }
 
@@ -466,7 +466,9 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
   const hpx = (n: number) => n / s; // n screen pixels in page units
   const single = sel.devices.length === 1 ? floorDevices.find((d) => d.id === sel.devices[0]) : undefined;
   const hoverDev = hover ? floorDevices.find((d) => d.id === hover.id) : undefined;
-  const cursorClass = tool.kind === 'pan' || drag?.kind === 'pan' ? 'cursor-grab' : tool.kind === 'select' ? 'cursor-default' : 'cursor-crosshair';
+  const cursorClass = drag?.kind === 'pan' ? 'cursor-grabbing'
+    : drag?.kind === 'marquee' ? 'cursor-crosshair'
+    : tool.kind === 'select' || tool.kind === 'pan' ? 'cursor-grab' : 'cursor-crosshair';
   const drafting = tool.kind === 'room' || tool.kind === 'cable' || tool.kind === 'calibrate';
   const unitPt = baseIconPt(W, 1);
 
@@ -477,7 +479,7 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={() => setHover(null)}>
         <g transform={`translate(${view.tx} ${view.ty}) scale(${s})`}>
           <rect x={0} y={0} width={W} height={H} fill="#fff" stroke="#94a3b8" strokeWidth={hpx(1)} />
-          {img && <image href={img} x={0} y={0} width={W} height={H} preserveAspectRatio="none" />}
+          {img && <image href={img} x={0} y={0} width={W} height={H} preserveAspectRatio="none" pointerEvents="none" />}
 
           {/* rooms */}
           {layers.rooms && floorRooms.map((r) => {
@@ -507,7 +509,7 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
             const caption = layers.labels ? cableCaption(c, floor) : '';
             const mid = caption ? polylineMidpoint(c.points) : null;
             return (
-              <g key={c.id} data-cable={c.id} data-testid="plan-cable">
+              <g key={c.id} data-cable={c.id} data-testid="plan-cable" className={tool.kind === 'select' ? 'cursor-pointer' : undefined}>
                 <polyline points={c.points.map((q) => q.join(',')).join(' ')} fill="none" stroke="transparent" strokeWidth={hpx(14)} />
                 <polyline points={c.points.map((q) => q.join(',')).join(' ')} fill="none" stroke={c.color} strokeWidth={hpx(sel.cable === c.id ? 3.5 : 2)}
                   strokeDasharray={`${hpx(8)} ${hpx(4)}`} strokeLinejoin="round" />
@@ -556,7 +558,8 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
             const hy = single.y + Math.sin(a) * (ext + hpx(24));
             return (
               <g>
-                <line x1={single.x} y1={single.y} x2={hx} y2={hy} stroke={BLUE} strokeWidth={hpx(1.2)} />
+                {/* The connector crosses the device's center. Only the handle should intercept a drag. */}
+                <line x1={single.x} y1={single.y} x2={hx} y2={hy} stroke={BLUE} strokeWidth={hpx(1.2)} pointerEvents="none" />
                 <circle data-handle="rotate" data-testid="handle-rotate" cx={hx} cy={hy} r={hpx(9)} fill="#fff" stroke={BLUE} strokeWidth={hpx(2)} className="cursor-grab" />
               </g>
             );

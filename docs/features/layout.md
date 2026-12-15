@@ -38,7 +38,7 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 | LAY-13 | Rotate with a handle (15° snaps, Shift = free), R / Shift+R, ±90° buttons, or typed degrees; new devices reuse the last rotation of that type | TVs and soundbars sit against walls at any angle | `tests/e2e/layout.spec.ts` (rotate button, phone card) | Built in ProTech OS |
 | LAY-14 | Resize one device or many (slider, 75/100/150/200 % buttons, [ and ]) | Ben asked for mass resize (the competitor tool lacked it) | `tests/e2e/layout.spec.ts` desktop (box-select 3 → 150 %) | Built in ProTech OS |
 | LAY-15 | Project-wide icon size slider | One setting for tablet view vs large-format print | Editor (Plan details slider); not yet in a spec | Built in ProTech OS |
-| LAY-16 | Multi-select: box-drag, Shift-click, Ctrl+A, "Select all of this type on floor", click a type under a room | Bulk edits | `tests/e2e/layout.spec.ts` desktop (box-select) | Built in ProTech OS |
+| LAY-16 | Shift-drag a box or Shift-click to add devices to the selection, Ctrl+A, "Select all of this type on floor", click a type under a room | Bulk edits | `tests/e2e/layout.spec.ts` desktop (box-select) | Built in ProTech OS |
 | LAY-17 | Duplicate (Ctrl+D), delete, change device type for a selection | | Editor (Ctrl+D, Duplicate, Delete, type picker); not yet in a spec | Built in ProTech OS |
 | LAY-18 | Label and note per device; hover card shows type, label, room, note, installed state | Techs need to know what an icon is | `tests/e2e/layout.spec.ts` (label; technician sees the note) | Built in ProTech OS |
 | LAY-19 | "Installed" checkbox per device (installed icons fade) | Techs mark progress | Editor (Installed switch); not yet in a spec | Built in ProTech OS |
@@ -64,7 +64,7 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 | LAY-41 | Export keeps each page's original size and the original drawing as vector; icons are vector | Large-format printing | `tests/server/layout.test.ts` export test (page sizes); `tests/e2e/layout.spec.ts` (2592×1728) | Built in ProTech OS |
 | LAY-42 | Undo / redo (100 steps), keyboard shortcuts | | Editor (undo/redo buttons and keys); not yet in a spec | Built in ProTech OS |
 | LAY-43 | Autosave about 1 s after each change, save status shown, warning on leaving with unsaved changes | | `tests/server/layout.test.ts` "saves with the version it started from"; `tests/e2e/layout.spec.ts` (reload; conflict bar) | Built in ProTech OS |
-| LAY-44 | Pan (H, Space, middle/right drag), wheel and pinch zoom, Fit | Tablet use | `tests/e2e/layout.spec.ts` (Fit, touch pan); not yet asserted | Built in ProTech OS |
+| LAY-44 | Drag the background or a room interior to pan in Select mode. H, Space and middle/right drag also pan. Wheel and pinch zoom, Fit | Mouse and touch | `tests/e2e/layout-pan.spec.ts` | Built in ProTech OS |
 
 ## Roadmap (plan section 4a)
 

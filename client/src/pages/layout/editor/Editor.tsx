@@ -147,7 +147,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         <SaveBadge state={saveState} readOnly={readOnly} />
         <div className="mx-1 h-5 w-px shrink-0 bg-line" />
         <nav className="flex shrink-0 items-center gap-0.5" aria-label="Tools">
-          {toolBtn({ kind: 'select' }, 'Select', MousePointer2, 'V', readOnly ? 'Look at a device (V)' : 'Select, move, box-select (V)')}
+          {toolBtn({ kind: 'select' }, 'Select', MousePointer2, 'V', readOnly ? 'Look at a device (V)' : 'Select (V) · Drag the background to pan · Shift-drag to select multiple devices')}
           {toolBtn({ kind: 'pan' }, 'Pan', Hand, 'H', 'Pan the plan (H, or hold Space)')}
           {!readOnly && toolBtn({ kind: 'room' }, 'Room', SquareDashed, '', 'Draw a room outline')}
           {!readOnly && toolBtn({ kind: 'cable' }, 'Cable', Spline, '', 'Draw a cable run')}

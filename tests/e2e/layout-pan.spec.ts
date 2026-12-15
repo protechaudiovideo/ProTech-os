@@ -1,0 +1,84 @@
+// A real PDF in the editor, with all plan reads and saves kept local to the test.
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { PDFDocument } from 'pdf-lib';
+import { emptyDoc } from '../../shared/layout/types';
+
+test.use({ serviceWorkers: 'block' });
+
+test.beforeEach(async ({ page, baseURL }) => {
+  const pdf = await PDFDocument.create();
+  pdf.addPage([800, 600]).drawRectangle({ x: 80, y: 80, width: 640, height: 440, borderWidth: 2 });
+  const body = Buffer.from(await pdf.save());
+  const user = { id: 'designer', name: 'Designer', role: 'admin', isAdmin: true, access: { layout: 'edit' } };
+  const doc = emptyDoc();
+  doc.floors.push({ id: 'floor', name: 'Main', fileId: 'pdf', pageIndex: 0, widthPt: 800, heightPt: 600,
+    rotation: 0, legend: { x: 0, y: 0, scale: 1, visible: false } });
+  doc.devices.push({ id: 'tv', floorId: 'floor', type: 'tv', x: 400, y: 300, rot: 0, size: 1 });
+  const files = [{ id: 'pdf', name: 'Main.pdf', size: body.length, pageCount: 1, status: 'ready' }];
+
+  await page.route('**/*', route => {
+    const { origin, pathname } = new URL(route.request().url());
+    if (origin !== new URL(baseURL!).origin) return route.abort();
+    if (!pathname.startsWith('/api/')) return route.continue();
+    if (pathname === '/api/auth/state') return route.fulfill({ json: { user } });
+    if (pathname === '/api/layout/plans/p/files/pdf/content') return route.fulfill({ contentType: 'application/pdf', body });
+    if (pathname === '/api/layout/plans/p') {
+      if (route.request().method() === 'PUT') return route.fulfill({ json: { version: 2 } });
+      return route.fulfill({ json: { id: 'p', name: 'Plan', version: 1, doc, files, job: null } });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/layout/plans/p');
+  await expect(page.getByTestId('plan-canvas').locator('image')).toBeVisible();
+});
+
+async function drag(page: Page, x: number, y: number, dx: number, dy: number) {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 5 });
+  await page.mouse.up();
+}
+
+async function position(element: Locator) {
+  const box = (await element.boundingBox())!;
+  return { x: Math.round(box.x), y: Math.round(box.y) };
+}
+
+test('dragging the PDF pans the plan and devices together without editing or clearing selection', async ({ page }) => {
+  const pdf = page.getByTestId('plan-canvas').locator('image');
+  const device = page.getByTestId('plan-device');
+  const handle = page.getByTestId('handle-rotate');
+  await device.click();
+  await expect(handle).toBeVisible();
+  const start = await position(pdf);
+  const tv = await position(device);
+  await drag(page, start.x + 40, start.y + 40, 48, 24);
+  await expect.poll(() => position(pdf)).toEqual({ x: start.x + 48, y: start.y + 24 });
+  expect(await position(device)).toEqual({ x: tv.x + 48, y: tv.y + 24 });
+  await expect(handle).toBeVisible();
+  await expect(page.getByTestId('button-undo')).toBeDisabled();
+
+  // A tiny movement still counts as a click on the background.
+  await drag(page, start.x + 80, start.y + 60, 1, 1);
+  await expect(handle).toHaveCount(0);
+  await page.getByTestId('button-fit').click();
+  await expect.poll(() => position(pdf)).toEqual(start);
+});
+
+test('Shift-drag selects and dragging a device still moves only that device', async ({ page }) => {
+  const pdf = page.getByTestId('plan-canvas').locator('image');
+  const device = page.getByTestId('plan-device');
+  const start = await position(pdf);
+  const tv = (await device.boundingBox())!;
+  const x = tv.x + tv.width / 2, y = tv.y + tv.height / 2;
+  await page.keyboard.down('Shift');
+  await drag(page, x - 50, y - 50, 100, 100);
+  await page.keyboard.up('Shift');
+  await expect(page.getByTestId('handle-rotate')).toBeVisible();
+  await expect(page.getByTestId('button-undo')).toBeDisabled();
+  const before = await position(device);
+  await drag(page, x, y, 32, -20);
+  await expect.poll(() => position(device)).toEqual({ x: before.x + 32, y: before.y - 20 });
+  expect(await position(pdf)).toEqual(start);
+  await expect(page.getByTestId('button-undo')).toBeEnabled();
+});

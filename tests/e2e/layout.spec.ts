@@ -159,9 +159,11 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
     const a = await at(page, 0.3, 0.35);
     const b = await at(page, 0.7, 0.75);
     await page.mouse.move(a.x, a.y);
+    await page.keyboard.down('Shift');
     await page.mouse.down();
     await page.mouse.move(b.x, b.y, { steps: 5 });
     await page.mouse.up();
+    await page.keyboard.up('Shift');
     await expect(page.getByTestId('text-selected-device')).toHaveText('3 devices selected');
     await page.getByTestId('button-size-150').click();
 

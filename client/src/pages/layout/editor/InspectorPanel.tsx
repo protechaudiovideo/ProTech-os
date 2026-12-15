@@ -216,7 +216,7 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
         <Button size="sm" variant="destructive" onClick={() => ed.deleteSelection()} data-testid="button-delete-device"><Trash2 /> Delete</Button>
       </div>
       <p className="mt-3 hidden text-label text-ink-muted [@media(pointer:fine)]:block">
-        Keys: R rotate · [ ] size · arrows nudge · Ctrl+D duplicate · Delete · Shift-click or drag a box to select several
+        Drag the background to pan · Shift-click or Shift-drag to select several · R rotate · [ ] size · arrows nudge · Ctrl+D duplicate · Delete
       </p>
     </section>
   );
