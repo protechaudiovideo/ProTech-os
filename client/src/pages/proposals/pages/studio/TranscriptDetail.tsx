@@ -355,7 +355,7 @@ function AgentHandoff({ t }: { t: Detail }) {
       </div>
       <div className="card-body stack">
         <p className="xs muted">Paste this into Claude Code, Codex or another agent connected to the ProTech OS MCP server. It prepares a draft only; you review everything here.</p>
-        <pre className="agent-task">{text}</pre>
+        <details><summary style={{cursor:"pointer",paddingBlock:10}}>Review task text</summary><pre className="agent-task">{text}</pre></details>
         {t.segments.length === 0 && <EmptyState title="No passages" />}
       </div>
     </section>

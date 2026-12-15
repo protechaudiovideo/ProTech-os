@@ -47,6 +47,7 @@ const CHART_COLORS = [
 ];
 
 export default function Reports() {
+  const [projectSearch, setProjectSearch] = useState("");
   const [selectedProjectId, setSelectedProjectId] = useState<string>("");
 
   const { data: projects, isLoading: projectsLoading, error: projectError, refetch: retryProjects } = useQuery<Project[]>({
@@ -150,12 +151,16 @@ export default function Reports() {
           <Card>
             <CardContent className="space-y-3 py-4">
               <h3 className="text-sm font-medium">{projectsLoading ? "Loading projects…" : projects?.length ? "Open a report" : "No projects available"}</h3>
+              {!!projects?.length && <input type="search" aria-label="Search project reports" placeholder="Search projects"
+                className="h-10 w-full rounded-xl border bg-background px-3 text-base md:text-sm" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} />}
               <div className="flex flex-wrap gap-2">
-                {projects?.slice(0, 5).map(project => (
+                {projects?.filter(project => project.name.toLowerCase().includes(projectSearch.trim().toLowerCase())).slice(0, projectSearch.trim() ? undefined : 5).map(project => (
                   <button key={project.id} type="button" className="min-h-11 rounded-lg bg-muted px-3 text-left text-sm hover:bg-accent [overflow-wrap:anywhere]" onClick={() => setSelectedProjectId(project.id)}>
                     {project.name}
                   </button>
                 ))}
+                {projectSearch.trim() && !projects?.some(p => p.name.toLowerCase().includes(projectSearch.trim().toLowerCase())) &&
+                  <p role="status" className="text-sm text-muted-foreground">No matching projects.</p>}
               </div>
             </CardContent>
           </Card>

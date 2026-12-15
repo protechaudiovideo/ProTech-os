@@ -202,9 +202,14 @@ export function MainLayout({ children }: MainLayoutProps) {
         label="Inventory sections"
         moreLabel="More"
         tabs={sections.slice(0, visibleCount)}
+        end={desktop && user?.role === "admin" && (
+          <button type="button" className="flex min-h-10 items-center gap-1.5 whitespace-nowrap text-sm font-medium text-primary" onClick={() => exportCSV()} data-testid="action-export-inventory">
+            <Download className="size-4" /> Export CSV
+          </button>
+        )}
         more={[...sections.slice(visibleCount), {
           href: "/settings", active: false, label: "Export inventory CSV", icon: Download,
-          hidden: user?.role !== "admin", testId: "action-export-inventory", onSelect: exportCSV,
+          hidden: desktop || user?.role !== "admin", testId: "action-export-inventory", onSelect: exportCSV,
         }]}
       />
 
@@ -264,7 +269,8 @@ export function MainLayout({ children }: MainLayoutProps) {
           <button
             onClick={handleAdd}
             className="w-14 h-14 rounded-full bg-primary shadow-lg flex items-center justify-center"
-            aria-label="Add"
+            aria-label={addActionHandler?.label || "Add location"}
+            title={addActionHandler?.label || "Add location"}
             data-testid="button-add-new-desktop"
           >
             <Plus className="w-6 h-6 text-primary-foreground" />
@@ -311,7 +317,7 @@ export function MainLayout({ children }: MainLayoutProps) {
               <button
                 onClick={handleAdd}
                 className="w-12 h-12 rounded-full bg-primary shadow-lg flex items-center justify-center shrink-0"
-                aria-label={location === "/inventory" ? "Add location" : "Add to inventory"}
+                aria-label={addActionHandler?.label || "Add location"}
                 data-testid="button-add-new"
               >
                 <Plus className="w-5 h-5 text-primary-foreground" />

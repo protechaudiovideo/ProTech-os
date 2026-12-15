@@ -84,7 +84,7 @@ export default function Clients() {
           <Search size={15} className="affix" aria-hidden />
           <Input aria-label="Search clients" placeholder="Search name, contact, email or phone" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <div className="row">
+        <div className="row [&_label]:min-h-11">
           <Checkbox label="With active projects" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} />
           <Select sizeVariant="s" aria-label="Sort clients" value={sort} onChange={(e) => setSort(e.target.value as Sort)} style={{ width: 'auto' }}>
             <option value="name">Sort: Name</option>
@@ -229,8 +229,8 @@ export function ClientDialog({ client, onClose, onSaved }: { client: Client | nu
             <IssueList error={error} />
           </Banner>
         )}
-        <Field label="Name or company" error={fieldError('name')}>
-          {(p) => <Input {...p} value={form.name} maxLength={180} onChange={set('name')} autoFocus />}
+        <Field label="Name or company" hint="Required" error={fieldError('name')}>
+          {(p) => <Input {...p} value={form.name} required maxLength={180} onChange={set('name')} autoFocus />}
         </Field>
         <Field label="Contact person" error={fieldError('contact')}>
           {(p) => <Input {...p} value={form.contact} maxLength={180} onChange={set('contact')} />}
@@ -243,11 +243,13 @@ export function ClientDialog({ client, onClose, onSaved }: { client: Client | nu
             {(p) => <Input {...p} type="tel" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: formatPhoneInput(e.target.value) }))} />}
           </Field>
         </div>
+        <details open={!!(form.street || form.city || form.state || form.zip || fieldError('address'))}>
+          <summary style={{cursor:"pointer",paddingBlock:12}}>Address (optional)</summary>
         <Field label="Street address" error={fieldError('address')}>
           {(p) => <Input {...p} value={form.street} maxLength={300} onChange={set('street')} autoComplete="street-address" data-testid="input-client-street" />}
         </Field>
-        <div className="grid-3">
-          <Field label="City">
+        <div className="grid-2" style={{gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",marginTop:12}}>
+          <Field label="City" className="col-span-2">
             {(p) => <Input {...p} value={form.city} maxLength={100} onChange={set('city')} autoComplete="address-level2" data-testid="input-client-city" />}
           </Field>
           <Field label="State">
@@ -257,6 +259,7 @@ export function ClientDialog({ client, onClose, onSaved }: { client: Client | nu
             {(p) => <Input {...p} value={form.zip} maxLength={10} inputMode="numeric" onChange={set('zip')} autoComplete="postal-code" data-testid="input-client-zip" />}
           </Field>
         </div>
+        </details>
       </div>
     </Dialog>
   );

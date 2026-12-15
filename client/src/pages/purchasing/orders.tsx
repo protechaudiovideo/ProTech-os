@@ -1,3 +1,4 @@
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 // Orders (PUR-040..PUR-066): the status board (prepared → approved → claimed by GrokBot → placed → shipped /
 // partial → received, with differences and moved install dates flagged), and one order's detail: lines, proof,
 // vendor emails, tracking, the list of differences, returns and history. Ben approves or declines here until the
@@ -229,23 +230,6 @@ export function OrderDetailPage({ id }: { id: string }) {
               {o.totalHidden && <p className="border-t border-line px-4 py-2.5 text-xs text-muted-foreground">Equipment prices and totals are visible to Ben.</p>}
           </Section>
 
-          {placed && (
-            <Section title="Proof from GrokBot" testId="card-proof">
-              <div className="text-sm">
-                <dl className="divide-y divide-line">
-                  <Row k="Vendor order number" testId="text-vendor-order-number">{o.vendorOrderNumber ?? '—'}</Row>
-                  <Row k="Ship method">{o.shipMethod ?? '—'}</Row>
-                  <Row k="Placed">{o.placedByName ?? '—'} · {when(o.placedAt)}</Row>
-                </dl>
-                <div className="space-y-2 border-t border-line px-4 py-2.5 empty:hidden">
-                {o.confirmationUrl && <a className="inline-flex items-center gap-1 text-primary hover:underline" href={o.confirmationUrl} target="_blank" rel="noreferrer noopener">Vendor confirmation <ExternalLink className="size-3" /></a>}
-                {o.confirmationFileId && <a className="ml-4 inline-flex items-center gap-1 text-primary hover:underline" href={`/api/files/${o.confirmationFileId}`} target="_blank" rel="noreferrer"><FileText className="size-3" />Attachment</a>}
-                {o.confirmationText && <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunk p-3 text-xs" data-testid="text-confirmation">{o.confirmationText}</pre>}
-                </div>
-              </div>
-            </Section>
-          )}
-
           <Section title="Tracking" testId="card-tracking">
             <Pad>
               {o.shipments.length === 0 && <p className="text-muted-foreground">No tracking yet.{meta && meta.tracking !== 'on' ? ` ${meta.tracking}` : ''}</p>}
@@ -265,6 +249,25 @@ export function OrderDetailPage({ id }: { id: string }) {
               )}
             </Pad>
           </Section>
+
+          {placed && (
+            <Section title="Proof from GrokBot" testId="card-proof">
+              <div className="text-sm">
+                <dl className="divide-y divide-line">
+                  <Row k="Vendor order number" testId="text-vendor-order-number">{o.vendorOrderNumber ?? '—'}</Row>
+                  <Row k="Ship method">{o.shipMethod ?? '—'}</Row>
+                  <Row k="Placed">{o.placedByName ?? '—'} · {when(o.placedAt)}</Row>
+                </dl>
+                <div className="space-y-2 border-t border-line px-4 py-2.5 empty:hidden">
+                {o.confirmationUrl && <a className="inline-flex items-center gap-1 text-primary hover:underline" href={o.confirmationUrl} target="_blank" rel="noreferrer noopener">Vendor confirmation <ExternalLink className="size-3" /></a>}
+                {o.confirmationFileId && <a className="ml-4 inline-flex items-center gap-1 text-primary hover:underline" href={`/api/files/${o.confirmationFileId}`} target="_blank" rel="noreferrer"><FileText className="size-3" />Attachment</a>}
+                {o.confirmationText && <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-sunk p-3 text-xs" data-testid="text-confirmation">{o.confirmationText}</pre>}
+                </div>
+              </div>
+            </Section>
+          )}
+
+
 
           {o.emails.length > 0 && (
             <Section title="Vendor emails" testId="card-emails" bodyClassName={rows}>
@@ -315,7 +318,15 @@ export function OrderDetailPage({ id }: { id: string }) {
                       Ship to {o.shipToKind === 'site' ? meta.shipTo.primary : 'the client'}
                     </Button>
                   )}
-                  <Button size="sm" variant="ghost" data-testid="button-cancel-order" onClick={async () => { const ok = await act(() => post(`/api/purchasing/orders/${o.id}/cancel`, {}), 'Cancelled: the items are back on To order'); if (ok) navigate('/purchasing/orders'); }}>Cancel order</Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild><Button size="sm" variant="outline">Order actions</Button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem className="min-h-10 text-destructive" data-testid="button-cancel-order" onSelect={async () => {
+                        if (!window.confirm("Cancel this order and put its items back on To order?")) return;
+                        const ok = await act(() => post(`/api/purchasing/orders/${o.id}/cancel`, {}), 'Cancelled: the items are back on To order'); if (ok) navigate('/purchasing/orders');
+                      }}>Cancel order</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               )}
           </Section>

@@ -45,6 +45,7 @@ test("new paycheck shows calculation, honors manual/zero, omits blank override",
     await page.getByTestId("select-paycheck-user").click();
     await page.getByRole("option", { name: "OT Worker", exact: true }).click();
     await expect(page.getByTestId("text-calculated-overtime")).toContainText("13.30");
+    if (!(await page.getByTestId("input-create-overtime-override").isVisible())) await page.getByTestId("overtime-options").click();
     await page.getByTestId("input-create-overtime-override").fill(override);
     await expect(page.getByTestId("text-effective-overtime")).toContainText(override === "" ? "13.30" : Number(override).toFixed(2));
     await expect(page.getByTestId("text-total-pay")).toContainText(override === "2" ? "1,660.00" : override === "0" ? "1,600.00" : "1,999.00");

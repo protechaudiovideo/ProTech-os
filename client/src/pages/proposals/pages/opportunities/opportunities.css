@@ -282,3 +282,8 @@
   .fl-root .board-col:not(.board-col-off) .board-cards { animation: opp-reveal .16s ease-out; }
 }
 @keyframes opp-reveal { from { opacity: .55; } }
+
+@media (min-width: 768px) and (max-width: 1200px) {
+  .fl-root .board { grid-auto-columns: minmax(165px,1fr); gap: 8px; }
+  .fl-root .board-col { min-width: 0; }
+}

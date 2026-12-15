@@ -168,7 +168,7 @@ function SearchField() {
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
         placeholder="Search ProTech OS"
-        className={cn('h-11 rounded-full! pl-8 text-base md:h-9 md:text-sm', pill.on && 'border-transparent bg-transparent shadow-none')}
+        className={cn('peer h-11 rounded-full! pl-8 pr-8 text-base [&::-webkit-search-cancel-button]:hidden md:h-9 md:text-sm', pill.on && 'border-transparent bg-transparent shadow-none')}
         aria-label="Search ProTech OS"
         aria-keyshortcuts="/"
         role="combobox"
@@ -177,7 +177,9 @@ function SearchField() {
         aria-activedescendant={activeId}
         data-testid="input-search"
       />
-      {!q && <kbd aria-hidden className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 text-xs text-ink-muted md:[@media(pointer:fine)]:block">/</kbd>}
+      {q && <button type="button" aria-label="Clear search" className="absolute right-0 top-1/2 z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-lg"
+        onClick={() => { setQ(''); setActive(0); focusSearch(); }}>×</button>}
+      {!q && <kbd aria-hidden className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 text-xs text-ink-muted md:[@media(pointer:fine)]:block peer-focus:invisible">/</kbd>}
       </div>
       <span role="status" className="sr-only">{showResults && !isFetching && debounced === q.trim() ? flat.length + ' search results' : ''}</span>
       {showResults && (

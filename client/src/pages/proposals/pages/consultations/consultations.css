@@ -39,3 +39,11 @@
 .fl-root .cns-seg-meta { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .fl-root .cns-speaker { font-weight: 700; font-size: var(--fl-text-xs, 12px); }
 @media (max-width: 860px) { .fl-root .cns-segments { max-height: none; } }
+
+.fl-root .consultation-mode {
+  display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.fl-root .consultation-mode > button { min-height: 44px; justify-content: center; }
+@media (max-width: 20rem) {
+  .fl-root .consultation-mode { grid-template-columns: 1fr; }
+}

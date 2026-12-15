@@ -119,19 +119,20 @@ export function AddPackageForm({ open, onOpenChange }: AddPackageFormProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm rounded-xl" onOpenAutoFocus={e => { if (window.matchMedia("(pointer: coarse)").matches) e.preventDefault(); }}>
+      <DialogContent className="max-w-sm rounded-xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden" onOpenAutoFocus={e => { if (window.matchMedia("(pointer: coarse)").matches) e.preventDefault(); }}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-heading">
             <Package className="h-4 w-4" />
             Add Package
           </DialogTitle>
           <DialogDescription>
-            Tracking number and carrier are required. Other fields are optional.
+            All fields except Label are required.
           </DialogDescription>
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="min-h-0 flex flex-col gap-2">
+            <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-1">
             <FormField
               control={form.control}
               name="trackingNumber"
@@ -220,7 +221,7 @@ export function AddPackageForm({ open, onOpenChange }: AddPackageFormProps) {
               name="labelId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Label</FormLabel>
+                  <FormLabel>Label (optional)</FormLabel>
                   <Select onValueChange={field.onChange} defaultValue={field.value}>
                     <FormControl>
                       <SelectTrigger data-testid="select-label">
@@ -250,7 +251,8 @@ export function AddPackageForm({ open, onOpenChange }: AddPackageFormProps) {
               )}
             />
 
-            <div className="flex gap-3 pt-2">
+            </div>
+            <div className="flex shrink-0 gap-3 border-t pt-3">
               <Button 
                 type="button" 
                 variant="outline" 

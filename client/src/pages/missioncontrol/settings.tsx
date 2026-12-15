@@ -63,7 +63,10 @@ export default function MissionControlSettings() {
                 {d.userAgent && <div className="truncate text-[11px] text-ink-muted/80">{d.userAgent}</div>}
               </div>
               {(d.status === 'active' || d.status === 'waiting') && (
-                <Button variant="destructive" size="sm" className="shrink-0" onClick={() => setRevoking(d)} data-testid="button-revoke-device">Revoke</Button>
+                <details className="shrink-0">
+                  <summary className="cursor-pointer rounded-lg bg-muted px-3 py-3 text-sm font-medium" aria-label={'Screen actions for ' + d.name} data-testid="screen-actions">Actions</summary>
+                  <Button variant="outline" size="sm" className="mt-2 min-h-10 text-destructive" onClick={() => setRevoking(d)} data-testid="button-revoke-device">Revoke</Button>
+                </details>
               )}
             </li>
           ))}
@@ -118,7 +121,7 @@ function NewDeviceDialog({ onClose, onCreated }: { onClose: () => void; onCreate
             <Label htmlFor="device-name">Name</Label>
             <Input id="device-name" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} data-testid="input-device-name" />
           </div>
-          <p className="mb-4 text-sm text-ink-muted">Open the link on the display you want to pair. It signs in to Mission Control only. Revoke the screen here to end its session.</p>
+          <p className="mb-4 text-sm text-ink-muted">Open the link on the display you want to pair. It signs in to Mission Control only. The session lasts up to 400 days and can be revoked here.</p>
           <DialogFooter><Button type="submit" disabled={!name.trim()} data-testid="button-create-device">Create link</Button></DialogFooter>
         </form>
       </DialogContent>

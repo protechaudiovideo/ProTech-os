@@ -283,6 +283,7 @@ export default function AdminRequests() {
                             <div className="flex items-center gap-1.5">
                               <Clock className="h-3.5 w-3.5 text-muted-foreground" />
                               <span className="font-medium">
+                                {request.requestedClockOutTime ? 'Requested shift · ' : 'Requested start · '}
                                 {request.requestedClockOutTime
                                   ? `${formatDateTime(request.requestedClockInTime)} — ${formatDateTime(request.requestedClockOutTime)}`
                                   : formatDateTime(request.requestedClockInTime)}
@@ -396,8 +397,9 @@ export default function AdminRequests() {
                             </span>
                           </div>
                           {request.originalClockOutTime && (
-                            <div className="flex items-center gap-1.5 text-muted-foreground">
+                            <div className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
                               <span>Original: {formatDateTime(request.originalClockOutTime)}</span>
+                              {request.requestedClockOutTime && <span className="font-medium text-foreground">Change · {Math.round((new Date(request.requestedClockOutTime).getTime() - new Date(request.originalClockOutTime).getTime()) / 60000).toLocaleString(undefined, { signDisplay: 'exceptZero' })} min</span>}
                             </div>
                           )}
                         </div>

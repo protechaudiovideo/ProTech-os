@@ -31,6 +31,34 @@ export default function Studio() {
           </Button>
         }
       />
+      {studio.isLoading ? (
+        <Loading rows={4} />
+      ) : studio.isError ? (
+        <div className="card">
+          <ErrorState error={studio.error} onRetry={() => studio.refetch()} />
+        </div>
+      ) : (
+        <section className="card" aria-labelledby="lib-h">
+          <div className="card-head">
+            <h2 id="lib-h">Transcript library</h2>
+            <span className="xs muted">
+              {studio.data!.total} saved{studio.data!.total > studio.data!.listed ? ` · showing latest ${studio.data!.listed}` : ''} · limit {studio.data!.limit.toLocaleString()}
+            </span>
+          </div>
+          {studio.data!.sessions.length === 0 ? (
+            <EmptyState icon={<Mic size={22} />} title="No transcripts yet" action={<Button variant="primary" onClick={() => setImporting(true)}>Import transcript</Button>}>
+              Import a call to see its numbered passages, analyze it, and create a draft proposal linked to the source.
+            </EmptyState>
+          ) : (
+            <ul className="tx-list">
+              {studio.data!.sessions.map((t) => (
+                <TranscriptRow key={t.id} t={t} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      <details><summary style={{cursor:"pointer",paddingBlock:12}}>How transcript drafts work</summary>
       <section className="studio-paths" aria-label="Ways to work">
         <div className="card card-pad stack">
           <div className="row" style={{ gap: 8 }}>
@@ -59,33 +87,7 @@ export default function Studio() {
         </div>
       </section>
 
-      {studio.isLoading ? (
-        <Loading rows={4} />
-      ) : studio.isError ? (
-        <div className="card">
-          <ErrorState error={studio.error} onRetry={() => studio.refetch()} />
-        </div>
-      ) : (
-        <section className="card" aria-labelledby="lib-h">
-          <div className="card-head">
-            <h2 id="lib-h">Transcript library</h2>
-            <span className="xs muted">
-              {studio.data!.total} saved{studio.data!.total > studio.data!.listed ? ` · showing latest ${studio.data!.listed}` : ''} · limit {studio.data!.limit.toLocaleString()}
-            </span>
-          </div>
-          {studio.data!.sessions.length === 0 ? (
-            <EmptyState icon={<Mic size={22} />} title="No transcripts yet" action={<Button variant="primary" onClick={() => setImporting(true)}>Import transcript</Button>}>
-              Import a call to see its numbered passages, analyze it, and create a draft proposal linked to the source.
-            </EmptyState>
-          ) : (
-            <ul className="tx-list">
-              {studio.data!.sessions.map((t) => (
-                <TranscriptRow key={t.id} t={t} />
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
+      </details>
       {importing && <ImportDialog onClose={() => setImporting(false)} minChars={studio.data?.limits.minChars ?? LIMITS.transcriptMinChars} maxChars={studio.data?.limits.maxChars ?? LIMITS.transcriptMaxChars} />}
     </div>
   );
@@ -205,6 +207,7 @@ function ImportDialog({ onClose, minChars, maxChars }: { onClose: () => void; mi
             <Field label="Title">{(p) => <Input {...p} value={form.title} maxLength={180} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Walkthrough call — Nov 18" />}</Field>
           </div>
         )}
+        <details><summary style={{cursor:"pointer",paddingBlock:10}}>Source details · {form.sourceKind}</summary>
         <div className="grid-3">
           <Field label="Source">
             {(p) => (
@@ -220,6 +223,7 @@ function ImportDialog({ onClose, minChars, maxChars }: { onClose: () => void; mi
           </Field>
           <Field label="Source name">{(p) => <Input {...p} value={form.sourceName} maxLength={180} onChange={(e) => setForm({ ...form, sourceName: e.target.value })} />}</Field>
         </div>
+        </details>
         <div className="row">
           <input ref={fileRef} type="file" className="sr-only" accept=".txt,.md,.srt,.vtt,text/plain,text/markdown,text/vtt" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
           <Button size="s" icon={<FileUp aria-hidden />} onClick={() => fileRef.current?.click()}>
@@ -233,7 +237,7 @@ function ImportDialog({ onClose, minChars, maxChars }: { onClose: () => void; mi
           error={tooShort ? `At least ${minChars} characters are needed.` : tooLong ? `At most ${maxChars.toLocaleString()} characters.` : null}
           hint={`${chars.toLocaleString()} / ${maxChars.toLocaleString()} characters`}
         >
-          {(p) => <Textarea {...p} rows={12} value={form.transcript} onChange={(e) => setForm({ ...form, transcript: e.target.value })} placeholder="Paste the finished transcript here…" spellCheck={false} />}
+          {(p) => <Textarea {...p} rows={7} value={form.transcript} onChange={(e) => setForm({ ...form, transcript: e.target.value })} placeholder="Paste the finished transcript here…" spellCheck={false} />}
         </Field>
       </div>
     </Dialog>

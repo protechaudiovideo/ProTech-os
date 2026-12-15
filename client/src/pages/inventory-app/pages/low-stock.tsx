@@ -22,7 +22,7 @@ import { cn } from "@/pages/inventory-app/lib/utils";
 import type { Item, Location, Folder } from "@shared/schema/inventory";
 import { isProjectsLocation } from "@shared/inventory/reserved-items";
 import type { InventoryStats } from "./home";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { getFolderIcon } from "@/pages/inventory-app/components/inventory/add-folder-modal";
 import { useIsMobile } from "@/pages/inventory-app/hooks/use-mobile";
 import { useToast } from "@/hooks/use-toast";
@@ -46,6 +46,7 @@ const statusSeverity: Record<string, { color: string; priority: number; progress
 };
 
 export default function LowStockPage() {
+  const [showCritical, setShowCritical] = useState(false);
   const isMobile = useIsMobile();
   const { toast } = useToast();
   
@@ -101,10 +102,9 @@ export default function LowStockPage() {
     return groups;
   }, [lowStockItems, allFolders, locations]);
 
-  const emptyCount = lowStockItems.filter(i => 
-    i.consumableStatus === "empty" || 
-    ((i.category === "device" || i.category === "equipment") && i.quantity === 0)
-  ).length;
+  const critical = (item: Pick<Item, "consumableStatus" | "category" | "quantity">) => item.consumableStatus === "empty" ||
+    ((item.category === "device" || item.category === "equipment") && item.quantity === 0);
+  const emptyCount = lowStockItems.filter(critical).length;
 
   const lowCount = lowStockItems.filter(i => i.consumableStatus === "low").length;
 
@@ -218,14 +218,31 @@ export default function LowStockPage() {
               ...(wireLowCount > 0 ? [{ key: "wire", label: "Wire", count: wireLowCount, icon: Cable, tone: "text-brand-ink" }] : []),
               { key: "total", label: "Total", count: lowStockItems.length, icon: TrendingDown, tone: "text-muted-foreground" },
             ].map(({ key, label, count, icon: StatIcon, tone }) => (
-              <div key={key} className="px-2 py-2 sm:px-3 lg:px-4 lg:py-3" data-testid={`card-summary-${key}`}>
+              <div key={key} className="relative px-2 py-2 sm:px-3 lg:px-4 lg:py-3" data-testid={`card-summary-${key}`}>
                 <p className="text-lg font-semibold tabular-nums leading-tight lg:text-2xl">{count}</p>
                 <p className="flex items-center gap-1 text-xs text-muted-foreground">
                   <StatIcon className={cn("hidden size-3.5 min-[375px]:block", tone)} />
                   {label}
+                  {key === "critical" && emptyCount > 0 && (
+                    <button type="button" className="absolute inset-0 rounded-xl text-right pr-1 text-danger hover:bg-danger/5"
+                      aria-label="Critical stock by location" aria-expanded={showCritical} aria-controls="critical-locations"
+                      onClick={() => setShowCritical(v => !v)}><span aria-hidden>{showCritical ? '−' : '+'}</span></button>
+                  )}
                 </p>
               </div>
             ))}
+          </div>
+
+          <div id="critical-locations" hidden={!showCritical || !emptyCount} className="divide-y rounded-xl border bg-card">
+            {Object.entries(groupedByLocation).map(([id, group]) => {
+              const items = group.items.filter(critical);
+              const first = items[0];
+              if (!first) return null;
+              const preview = <><span className="block font-medium">{first.locationName} · {items.length}</span>
+                <span className="block text-muted-foreground">{items.slice(0, 3).map(i => i.name).join(", ")}{items.length > 3 && "…"}</span></>;
+              return first.locationSlug ? <Link key={id} href={`/low-stock/${encodeURIComponent(first.locationSlug)}`} className="block p-3 text-sm [overflow-wrap:anywhere]">{preview}</Link>
+                : <div key={id} className="p-3 text-sm">{preview}</div>;
+            })}
           </div>
 
           {isMobile ? (

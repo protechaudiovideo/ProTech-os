@@ -461,3 +461,10 @@
   .fl-root .qe .le-selbar .check { min-height: 36px; }
   .fl-root .qe .le-selbar:not(:has(.le-batch)) > span { display: none; }
 }
+
+.fl-root .qe-ms > details { flex: 1 1 auto; min-width: 0; }
+.fl-root .qe-ms .qe-ms-actions { flex-direction: row; justify-content: flex-end; gap: 6px; }
+.fl-root .qe-sum { position: sticky; bottom: 0; padding: 8px 4px; background: hsl(var(--card)); }
+@media (max-width: 767px) {
+  .fl-root .qe-ms .qe-ms-actions button:last-child { margin-left: auto; }
+}

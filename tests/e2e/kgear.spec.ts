@@ -116,10 +116,12 @@ test('save, save as, load, new and delete projects', async ({ page }, info) => {
 
   // Save As asks for a name and always makes a new project.
   page.once('dialog', (d) => d.accept(`${name} copy`));
+  await page.getByTestId('button-design-options').click();
   await page.getByTestId('button-save-as').click();
   await expect(page.getByTestId('input-project-name')).toHaveValue(`${name} copy`);
 
   // New Project resets the page.
+  await page.getByTestId('button-design-options').click();
   await page.getByTestId('button-new-project').click();
   await expect(page.getByTestId('input-project-name')).toHaveValue('Untitled Project');
   await expect(page.getByTestId('card-zone-0').getByTestId('input-zone-name')).toHaveValue('Zone 1');

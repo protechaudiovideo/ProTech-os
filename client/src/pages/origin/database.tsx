@@ -137,7 +137,8 @@ function LoadingState() {
   );
 }
 
-function AdminActions({ deleting, saving, onEdit, onDelete, onConfirmDelete, onCancelDelete }: {
+function AdminActions({ editing, deleting, saving, onEdit, onDelete, onConfirmDelete, onCancelDelete }: {
+  editing: boolean;
   deleting: boolean;
   saving: boolean;
   onEdit: () => void;
@@ -149,7 +150,7 @@ function AdminActions({ deleting, saving, onEdit, onDelete, onConfirmDelete, onC
     <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
       {deleting ? (
         <>
-          <button onClick={onConfirmDelete} disabled={saving} className="p-1 rounded hover:bg-[hsl(var(--foreground)/0.08)]" title="Confirm delete" data-testid="button-confirm-delete">
+          <button onClick={onConfirmDelete} disabled={saving} className="p-2.5 rounded hover:bg-[hsl(var(--foreground)/0.08)]" title="Confirm delete" data-testid="button-confirm-delete">
             <Check className="w-3.5 h-3.5" style={{ color: "hsl(var(--o-red))" }} />
           </button>
           <button onClick={onCancelDelete} className="p-1 rounded hover:bg-[hsl(var(--foreground)/0.08)]" title="Cancel">
@@ -158,12 +159,15 @@ function AdminActions({ deleting, saving, onEdit, onDelete, onConfirmDelete, onC
         </>
       ) : (
         <>
-          <button onClick={onEdit} className="p-1 rounded hover:bg-[hsl(var(--foreground)/0.08)]" title="Edit" data-testid="button-edit">
+          {!editing ? (
+            <button onClick={onEdit} className="p-2.5 rounded hover:bg-[hsl(var(--foreground)/0.08)]" title="Edit" data-testid="button-edit">
             <Edit3 className="w-3.5 h-3.5" style={{ color: "hsl(var(--primary))" }} />
           </button>
-          <button onClick={onDelete} className="p-1 rounded hover:bg-[hsl(var(--foreground)/0.08)]" title="Delete" data-testid="button-delete">
+          ) : (
+            <button onClick={onDelete} className="p-2.5 rounded hover:bg-[hsl(var(--foreground)/0.08)]" title="Delete" data-testid="button-delete">
             <Trash2 className="w-3.5 h-3.5" style={{ color: "hsl(var(--muted-foreground))" }} />
           </button>
+          )}
         </>
       )}
     </div>
@@ -320,7 +324,9 @@ function SpeakersTab() {
           </tbody>
         </table>
         {filtered.length === 0 && (
-          <div className="text-center py-8 text-[13px]" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>No speakers found</div>
+          <div className="text-center py-8 text-[13px]" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>
+            {search.trim() ? 'No matching speakers.' : 'No speakers in the catalog yet.'}
+          </div>
         )}
       </div>
 
@@ -344,7 +350,9 @@ function SpeakersTab() {
           />
         ))}
         {filtered.length === 0 && (
-          <div className="text-center py-8 text-[13px]" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>No speakers found</div>
+          <div className="text-center py-8 text-[13px]" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>
+            {search.trim() ? 'No matching speakers.' : 'No speakers in the catalog yet.'}
+          </div>
         )}
       </div>
     </div>
@@ -385,7 +393,7 @@ function SpeakerCard({
 }) {
   return (
     <div className="rounded-lg" style={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--foreground)/0.08)" }} data-testid="card-item">
-      <div className="px-3 py-2.5 cursor-pointer" onClick={onToggleExpand}>
+      <div className="px-3 py-2.5 cursor-pointer" onClick={isAdmin && !editing ? onEdit : onToggleExpand}>
         <div className="flex items-center justify-between mb-1.5">
           <div className="flex items-center gap-2 min-w-0">
             {expanded ? <ChevronUp className="w-3.5 h-3.5 shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} /> : <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} />}
@@ -394,7 +402,7 @@ function SpeakerCard({
           <div className="flex items-center gap-1.5 shrink-0 ml-2">
             {s.category && <span className="text-[10px] px-1.5 py-0.5 rounded" style={{ background: "hsl(var(--foreground)/0.05)", color: "hsl(var(--muted-foreground))" }}>{s.category}</span>}
             {isAdmin && (
-              <AdminActions deleting={deleting} saving={saving} onEdit={onEdit} onDelete={onDelete} onConfirmDelete={onConfirmDelete} onCancelDelete={onCancelDelete} />
+              <AdminActions editing={editing} deleting={deleting} saving={saving} onEdit={onEdit} onDelete={onDelete} onConfirmDelete={onConfirmDelete} onCancelDelete={onCancelDelete} />
             )}
           </div>
         </div>
@@ -465,7 +473,7 @@ function SpeakerRow({
         data-testid="row-item"
         className="transition-colors hover:bg-[hsl(var(--foreground)/0.02)] cursor-pointer"
         style={{ borderBottom: expanded ? "none" : "1px solid hsl(var(--foreground)/0.05)" }}
-        onClick={onToggleExpand}
+        onClick={isAdmin && !editing ? onEdit : onToggleExpand}
       >
         <Td>
           <div className="flex items-center gap-2">
@@ -482,7 +490,7 @@ function SpeakerRow({
         <Td><BoolBadge value={s.isSubwoofer} /></Td>
         {isAdmin && (
           <Td>
-            <AdminActions deleting={deleting} saving={saving} onEdit={onEdit} onDelete={onDelete} onConfirmDelete={onConfirmDelete} onCancelDelete={onCancelDelete} />
+            <AdminActions editing={editing} deleting={deleting} saving={saving} onEdit={onEdit} onDelete={onDelete} onConfirmDelete={onConfirmDelete} onCancelDelete={onCancelDelete} />
           </Td>
         )}
       </tr>
@@ -838,7 +846,9 @@ function AmplifiersTab() {
           </tbody>
         </table>
         {filtered.length === 0 && (
-          <div className="text-center py-8 text-[13px]" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>No amplifiers found</div>
+          <div className="text-center py-8 text-[13px]" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>
+            {search.trim() ? 'No matching amplifiers.' : 'No amplifiers in the catalog yet.'}
+          </div>
         )}
       </div>
 
@@ -862,7 +872,9 @@ function AmplifiersTab() {
           />
         ))}
         {filtered.length === 0 && (
-          <div className="text-center py-8 text-[13px]" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>No amplifiers found</div>
+          <div className="text-center py-8 text-[13px]" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>
+            {search.trim() ? 'No matching amplifiers.' : 'No amplifiers in the catalog yet.'}
+          </div>
         )}
       </div>
     </div>
@@ -889,7 +901,7 @@ function AmpCard({
 }) {
   return (
     <div className="rounded-lg" style={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--foreground)/0.08)" }} data-testid="card-item">
-      <div className="px-3 py-2.5 cursor-pointer" onClick={onToggleExpand}>
+      <div className="px-3 py-2.5 cursor-pointer" onClick={isAdmin && !editing ? onEdit : onToggleExpand}>
         <div className="flex items-center justify-between mb-1.5">
           <div className="flex items-center gap-2 min-w-0">
             {expanded ? <ChevronUp className="w-3.5 h-3.5 shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} /> : <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} />}
@@ -898,7 +910,7 @@ function AmpCard({
           <div className="flex items-center gap-1.5 shrink-0 ml-2">
             {a.price != null && <span className="text-[11px] font-medium" style={{ color: "hsl(var(--o-green))" }}>${a.price.toLocaleString()}</span>}
             {isAdmin && (
-              <AdminActions deleting={deleting} saving={saving} onEdit={onEdit} onDelete={onDelete} onConfirmDelete={onConfirmDelete} onCancelDelete={onCancelDelete} />
+              <AdminActions editing={editing} deleting={deleting} saving={saving} onEdit={onEdit} onDelete={onDelete} onConfirmDelete={onConfirmDelete} onCancelDelete={onCancelDelete} />
             )}
           </div>
         </div>
@@ -971,7 +983,7 @@ function AmpRow({
         data-testid="row-item"
         className="transition-colors hover:bg-[hsl(var(--foreground)/0.02)] cursor-pointer"
         style={{ borderBottom: expanded ? "none" : "1px solid hsl(var(--foreground)/0.05)" }}
-        onClick={onToggleExpand}
+        onClick={isAdmin && !editing ? onEdit : onToggleExpand}
       >
         <Td>
           <div className="flex items-center gap-2">
@@ -988,7 +1000,7 @@ function AmpRow({
         <Td>{a.wattsPerChannel4Ohm != null ? `${a.wattsPerChannel4Ohm}W` : "—"}</Td>
         {isAdmin && (
           <Td>
-            <AdminActions deleting={deleting} saving={saving} onEdit={onEdit} onDelete={onDelete} onConfirmDelete={onConfirmDelete} onCancelDelete={onCancelDelete} />
+            <AdminActions editing={editing} deleting={deleting} saving={saving} onEdit={onEdit} onDelete={onDelete} onConfirmDelete={onConfirmDelete} onCancelDelete={onCancelDelete} />
           </Td>
         )}
       </tr>

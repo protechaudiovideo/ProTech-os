@@ -32,7 +32,7 @@ export function ProjectsPage() {
   if (query) params.set('q', query);
   if (stage) params.set('stage', stage);
   const { data, isLoading, error, refetch } = useQuery<Paged<ProjectRow> & { stageCounts?: Array<{ stage: string | null; n: number }> }>({ queryKey: [`/api/crm/projects?${params}`] });
-  // Stage chips in stage order (Deposit Paid … Completed), then any other stage words on imported jobs.
+  // Stage choices in stage order (Deposit Paid … Completed), then any other stage words on imported jobs.
   const counts = new Map((data?.stageCounts ?? []).map((c) => [(c.stage ?? '').trim(), c.n]));
   const countFor = (st: string) => [...counts].filter(([k]) => k.toLowerCase() === st.toLowerCase()).reduce((t, [, n]) => t + n, 0);
   const others = [...counts.keys()].filter((k) => k && !PROJECT_STAGES.some((st) => st.toLowerCase() === k.toLowerCase()));
@@ -52,14 +52,13 @@ export function ProjectsPage() {
         </div>
         <div className={filterBar}>
           <FilterSwitch label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }]} />
-          <div className="flex shrink-0 gap-1.5 md:flex-wrap" role="group" aria-label="Project stage" data-testid="group-project-stage">
-          <button type="button" aria-pressed={stage === ''} className={cn('min-h-8 shrink-0 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', stage === '' ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted hover:text-ink')} onClick={() => { setStage(''); setPage(1); }} data-testid="chip-stage-all">All {data && `(${allCount})`}</button>
-          {chips.map((st) => (
-            <button key={st} type="button" aria-pressed={stage.toLowerCase() === st.toLowerCase()} className={cn('min-h-8 shrink-0 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', stage.toLowerCase() === st.toLowerCase() ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted hover:text-ink')} onClick={() => { setStage(st); setPage(1); }} data-testid={`chip-stage-${st.toLowerCase().replace(/\s+/g, '-')}`}>
-              {st} ({countFor(st)})
-            </button>
-          ))}
-          </div>
+          <label className="flex min-w-0 items-center gap-2 text-sm" data-testid="group-project-stage">Stage
+            <select value={stage} onChange={(event) => { setStage(event.target.value); setPage(1); }}
+              className="min-h-10 min-w-0 max-w-48 rounded-lg border bg-surface px-2">
+              <option value="">All ({allCount})</option>
+              {chips.map(st => <option key={st} value={st}>{st} ({countFor(st)})</option>)}
+            </select>
+          </label>
         </div>
       </div>
       <Card>
@@ -81,7 +80,7 @@ export function ProjectsPage() {
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><ProjectStatus status={p.status} />{p.stage && <span className="lg:hidden" data-testid={`text-project-stage-${p.id}`}>{p.stage}</span>}{p.projectManager && <span>{p.projectManager}</span>}</div>
                   </TableCell>
                   <TableCell className="hidden text-sm md:table-cell" data-phone="sub">{p.customerName ?? '—'}</TableCell>
-                  <TableCell className="hidden text-sm lg:table-cell" data-phone="end2">{p.stage ?? '—'}</TableCell>
+                  <TableCell className="max-lg:!hidden text-sm lg:table-cell">{p.stage ?? '—'}</TableCell>
                   <TableCell className="text-right text-sm" data-phone="end">{money(p.priceCents)}</TableCell>
                 </TableRow>
               ))}
@@ -160,20 +159,23 @@ export function ProductsPage() {
             </TableHeader>
             <TableBody>
               {items.map((p) => (
-                <TableRow key={p.id} data-testid={`row-product-${p.id}`}>
+                <TableRow key={p.id} className={showCost ? "cursor-pointer" : undefined} onClick={(e) => { if (showCost && !(e.target as HTMLElement).closest("button,details")) setDetails(p); }} data-testid={`row-product-${p.id}`}>
                   <TableCell>
                     <div className="flex items-center gap-3">
-                      {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" className="size-10 shrink-0 rounded border bg-white object-contain" /> : <div className="size-10 shrink-0 rounded border bg-muted" />}
+                      {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" className="size-10 shrink-0 rounded border bg-white object-contain" /> : null}
                       <div className="min-w-0">
                         <div className="font-medium">{p.brand && p.model ? `${p.brand} ${p.model}` : p.name}</div>
                         <div className="truncate text-xs text-muted-foreground">{[p.partNumber, p.shortDescription].filter(Boolean).join(' · ')}{p.isDiscontinued ? ' · Discontinued' : ''}</div>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           {rackSummary(p) && <span data-testid={`text-rack-${p.id}`}>Rack: {rackSummary(p)}</span>}
                           {showCost && (
-                            <button className="text-primary hover:underline touch:px-2" onClick={() => setDetails(p)} data-testid={`button-edit-product-${p.id}`}>Edit</button>
+                            <button className="min-h-10 text-primary hover:underline touch:px-2" onClick={() => setDetails(p)} data-testid={`button-edit-product-${p.id}`}>Edit</button>
                           )}
                           {showCost && (
-                            <button className="text-primary hover:underline" onClick={() => setEditing(p)} data-testid={`button-edit-rack-${p.id}`}>{rackSummary(p) ? 'Edit rack size' : 'Add rack size'}</button>
+                            <details>
+                              <summary className="cursor-pointer py-3 font-medium text-brand" aria-label={'Rack actions for ' + p.name}>Rack actions</summary>
+                            <button className="min-h-10 text-primary hover:underline" onClick={() => setEditing(p)} data-testid={`button-edit-rack-${p.id}`}>{rackSummary(p) ? 'Edit rack size' : 'Add rack size'}</button>
+                            </details>
                           )}
                           {!p.isActive && <span>Switched off</span>}
                         </div>
@@ -235,7 +237,7 @@ function RackFieldsDialog({ product, onClose, onSaved }: { product: Product; onC
         <div className="grid grid-cols-2 gap-3">
           {RACK_INPUTS.map((f) => (
             <label key={f.key} className="space-y-1 text-sm">
-              <span className="text-xs text-muted-foreground">{f.label}</span>
+              <span className="text-xs text-muted-foreground">{f.label}{f.key === 'name' && ' (required)'}</span>
               <Input type="number" min={0} step={f.int ? '1' : (f.step ?? '1')} value={values[f.key]} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} data-testid={`input-rack-${f.key}`} />
             </label>
           ))}
@@ -305,12 +307,14 @@ function ProductDialog({ product, onClose, onSaved }: { product: Product | null;
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <h3 className="text-sm font-medium sm:col-span-2">Product details</h3>
           {TEXT_FIELDS.map((f) => (
             <label key={f.key} className={f.key === 'name' ? 'space-y-1 text-sm sm:col-span-2' : 'space-y-1 text-sm'}>
               <span className="text-xs text-muted-foreground">{f.label}</span>
-              <Input value={text[f.key]} onChange={(e) => setText({ ...text, [f.key]: e.target.value })} data-testid={`input-product-${f.key}`} />
+              <Input required={f.key === "name"} value={text[f.key]} onChange={(e) => setText({ ...text, [f.key]: e.target.value })} data-testid={`input-product-${f.key}`} />
             </label>
           ))}
+          <h3 className="text-sm font-medium sm:col-span-2">Pricing and labor</h3>
           {MONEY_FIELDS.map((f) => (
             <label key={f.key} className="space-y-1 text-sm">
               <span className="text-xs text-muted-foreground">{f.label}</span>
@@ -331,7 +335,7 @@ function ProductDialog({ product, onClose, onSaved }: { product: Product | null;
           </label>
         </div>
         {error && <p className="text-sm text-destructive" data-testid="text-product-error">{error}</p>}
-        <DialogFooter>
+        <DialogFooter className="sticky bottom-0 bg-surface py-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button onClick={save} disabled={saving || !text.name.trim()} data-testid="button-save-product">Save</Button>
         </DialogFooter>

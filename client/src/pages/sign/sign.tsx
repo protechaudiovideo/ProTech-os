@@ -45,6 +45,7 @@ export default function SignPage() {
   const [consent, setConsent] = useState(false);
   const methods = useRef<Record<string, "drawn" | "typed">>({});
   const [code, setCode] = useState("");
+  const [zoom, setZoom] = useState(100);
   const [sigField, setSigField] = useState<DocumentField | null>(null);
   const [declineOpen, setDeclineOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -74,7 +75,9 @@ export default function SignPage() {
   const jumpToNext = () => {
     const f = missing[0];
     if (!f) return;
-    document.querySelector(`[data-sign-field="${f.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const target = document.querySelector<HTMLElement>('[data-sign-field="' + CSS.escape(f.id) + '"]');
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? "instant" : "smooth", block: "center", inline: "center" });
   };
 
   const submit = () => {
@@ -107,13 +110,20 @@ export default function SignPage() {
 
   return (
     <Frame business={s.businessName}>
-      <div className="mx-auto max-w-5xl px-5 pb-72 pt-8">
+      <div className="mx-auto max-w-5xl px-5 pb-[max(22rem,52dvh)] pt-8">
         <div className="mb-8">
           <div className="text-sm font-medium text-primary">For {s.recipient.name}</div>
           <h1 className="mt-1 font-heading text-2xl font-semibold tracking-tight md:text-3xl" data-testid="text-signing-title">{s.title}</h1>
           {s.message && <p className="mt-4 max-w-2xl whitespace-pre-line rounded-lg border-l-2 border-primary bg-card px-4 py-3 text-[15px] text-muted-foreground">{s.message}</p>}
           <p className="mt-4 text-sm text-muted-foreground">Review the document and complete the highlighted fields. Nothing is submitted until you choose <strong className="text-foreground">Finish Signing</strong>.</p>
         </div>
+        <div className="mb-2 flex items-center justify-end gap-2" role="group" aria-label="Document zoom">
+          <Button size="sm" variant="outline" className="size-11" aria-label="Zoom out" disabled={zoom <= 100} onClick={() => setZoom(zoom - 50)}>−</Button>
+          <button type="button" className="min-h-11 min-w-16 text-sm" aria-label="Fit to width" onClick={() => setZoom(100)}>{zoom}%</button>
+          <Button size="sm" variant="outline" className="size-11" aria-label="Zoom in" disabled={zoom >= 250} onClick={() => setZoom(zoom + 50)}>+</Button>
+        </div>
+        <div className="overflow-x-auto">
+          <div style={{width: zoom + '%'}}>
         <PdfPages url={s.pdfUrl} overlay={(page) => s.fields.filter((f) => f.page === page).map((f) => {
           const v = values[f.id] ?? "";
           const filled = f.type === "checkbox" ? v === "true" : !!v;
@@ -129,14 +139,21 @@ export default function SignPage() {
           );
           return <input key={f.id} data-sign-field={f.id} className={cn(box, "px-1 text-primary outline-none focus:ring-2 focus:ring-primary")} style={style} value={v} readOnly={f.type==="date"||f.type==="name"} placeholder={(f.label || FIELD_LABELS[f.type]) + (f.required ? " *" : "")} onChange={(e) => set(f.id, e.target.value)} data-testid={`sign-field-${f.id}`} />;
         })} />
+          </div>
+        </div>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 z-30 max-h-[55dvh] overflow-y-auto border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto max-w-5xl space-y-3 px-5 py-4">
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span className="font-medium" data-testid="text-progress">{required.length - missing.length} of {required.length} required fields complete</span>
-            {missing.length > 0 && <button onClick={jumpToNext} className="text-primary underline-offset-2 hover:underline" data-testid="button-next-field">Go to next field</button>}
+            <span className="font-medium" aria-live="polite" data-testid="text-progress">{required.length - missing.length} of {required.length} required fields complete</span>
+            {missing.length > 0 && <button onClick={jumpToNext} className="min-h-11 text-primary underline-offset-2 hover:underline" data-testid="button-next-field">Go to next field</button>}
           </div>
+          {missing[0] && (missing[0].type === "signature" || missing[0].type === "initials") && (
+            <Button className="h-11 w-full" variant="outline" onClick={() => setSigField(missing[0]!)}>
+              <PenLine /> Add {missing[0].type} · Page {missing[0].page}
+            </Button>
+          )}
           {s.requiresCode && (
             <div className="flex flex-wrap items-center gap-2">
               <Input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" placeholder="6-digit code" className="w-36 font-mono tracking-widest" data-testid="input-code" />

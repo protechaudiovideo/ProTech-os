@@ -18,7 +18,7 @@ export default function QuotePreview() {
       document={doc}
       label={
         <span className="row" style={{ gap: 6 }}>
-          <Lock size={14} aria-hidden /> Live preview of the saved proposal — private owner view
+          <Lock size={14} aria-hidden /> Private preview · Saved proposal
         </span>
       }
     >
@@ -38,7 +38,7 @@ export default function QuotePreview() {
         <>
           <div className="docframe-notes no-print">
             <Banner kind="info">
-              This is how the saved proposal reads today. It is not a fixed snapshot and nothing has been sent to the client. Unsaved edits in the editor are not shown.
+              Unsaved edits are excluded. This preview hasn’t been sent or saved as a snapshot.
             </Banner>
           </div>
           <ProposalDocument document={doc} />

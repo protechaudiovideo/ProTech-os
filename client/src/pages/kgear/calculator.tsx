@@ -1,3 +1,4 @@
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuContent } from "@/components/ui/dropdown-menu";
 // KGEAR Calculator: the app's one page, the Project Builder (web/pages/calculator.tsx), inside the ProTech OS
 // shell. Same layout and behaviour. Changed: the app's header, sign-in and Settings page are replaced by the
 // ProTech OS shell and login (D-07); saving needs KGEAR "edit" (people with "view" calculate only); the CSV
@@ -464,16 +465,20 @@ function ProjectBuilderTab({
               <Button variant="outline" size="sm" onClick={handleSave} className="shrink-0" data-testid="button-save">
                 {saveStatus || "Save"}
               </Button>
-              <Button variant="outline" size="sm" onClick={handleSaveAs} className="shrink-0" data-testid="button-save-as">
-                Save As
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" aria-label="Design options" data-testid="button-design-options">•••</Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={handleSaveAs} data-testid="button-save-as">Save as a copy</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={handleNewProject} data-testid="button-new-project">New project</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
             {/* SPN-005 / DES-003: the job a saved design belongs to; for a new design, the job it will be saved to. */}
             {currentProjectId ? <JobLink module="kgear" recordId={currentProjectId} /> : <PendingJobField value={pendingJob} onChange={setPendingJob} />}
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={handleNewProject} className="text-xs" data-testid="button-new-project">
-                New Project
-              </Button>
+
               <Button
                 variant="outline"
                 size="sm"

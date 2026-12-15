@@ -69,6 +69,8 @@ export default function SettingsPage() {
             <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">Readiness</h2>
             <div className="divide-y divide-line rounded-xl border border-line bg-surface px-3.5 shadow-card">
               <Ready ok={q.data!.emailReady} label="Sender address" hint={q.data!.emailReady ? "Sender saved. It must also be verified with Resend." : "Enter a verified sender email below."} />
+              {!q.data!.emailReady && canEdit && <button type="button" className="min-h-11 text-sm text-brand" onClick={() => document.getElementById("senderEmail")?.focus()}>Set sender email</button>}
+              <p className="py-2 text-xs font-medium text-ink-muted">System checks · contact your administrator for setup</p>
               <Ready ok={q.data!.emailReady && q.data!.emailSwitchedOn} label="Email delivery" hint={!q.data!.emailSwitchedOn ? "Sending is disabled on the server. Invitations and reminders cannot go out." : q.data!.emailReady ? "Sending is enabled for invitations and reminders." : "Sending is enabled but a sender address is required."} />
               <Ready ok={q.data!.storageReady} label="File storage" hint={q.data!.storageReady ? "Uploads and signed copies are stored privately." : "Storage isn't available, so uploads will fail."} />
               <Ready ok={health.data?.ok === true} label="API" hint={health.isLoading ? "Checking…" : health.error ? errorMessage(health.error) : `Status: ${health.data?.ok ? "ok" : "unknown"}`} />

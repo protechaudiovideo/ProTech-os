@@ -107,6 +107,7 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
       }
     >
       <div className="stack">
+        {!(data?.total === 0 && !q && !dq && !category && !chosen.size) && (
         <div className="picker-controls">
           <div className="field grow">
             <label htmlFor={`${listId}-q`} className="sr-only">
@@ -145,13 +146,14 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
           </Field>
         </div>
 
+        )}
         {query.isError ? (
           <ErrorState error={query.error} onRetry={() => query.refetch()} title="The catalog could not be searched" />
         ) : !data ? (
           <div className="skeleton" style={{ height: 240 }} aria-busy="true" />
         ) : data.products.length === 0 ? (
           <Banner kind="info" title={dq || category ? 'No matching products' : 'Your catalog is empty'}>
-            {dq || category ? 'Try a different search or category.' : 'Add products or import a price sheet in the Catalog first.'}
+            {dq || category ? 'Try a different search or category.' : <>Add products before choosing equipment. <a href="/proposals/catalog" target="_blank" rel="noopener noreferrer">Open catalog in a new tab</a></>}
           </Banner>
         ) : (
           <ul className="picker-list" aria-label="Catalog results">

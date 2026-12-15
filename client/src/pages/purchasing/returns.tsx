@@ -46,7 +46,7 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 /** The "Request a return" box on Returns. */
-export function RequestReturnBox() {
+export function RequestReturnBox({ onManual }: { onManual?: () => void } = {}) {
   const [query, setQuery] = useState('');
   const q = useDebounced(query.trim(), 250);
   const [picked, setPicked] = useState<Hit | 'free' | null>(null);
@@ -54,7 +54,9 @@ export function RequestReturnBox() {
   return (
     <Section className="mb-5" testId="card-request-return" title={<span className="flex items-center gap-1.5"><Undo2 className="size-3.5" /> Request a return</span>}>
       <div className="space-y-2.5 px-4 py-3">
-        <p className="text-[13px] text-muted-foreground">Type the item. GrokBot gets the return label from the vendor and it shows up here to print, usually in a few minutes.</p>
+        <p className="text-[13px] text-muted-foreground">Find the item to request a vendor label.
+          {onManual && !picked && <button type="button" className="ml-1 min-h-10 font-medium text-primary underline" onClick={onManual} data-testid="button-new-return">Record a return manually</button>}
+        </p>
         {!picked ? (
           <>
             <div className="relative">

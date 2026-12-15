@@ -311,6 +311,9 @@ export default function AdminProjects() {
                       <ClockIcon className="h-3.5 w-3.5" />
                       Hours
                     </Button>
+                    <details className="min-w-0 open:basis-full">
+                      <summary className="cursor-pointer rounded-lg bg-muted px-3 py-2 text-sm" data-testid={'project-actions-' + project.id}>Actions</summary>
+                      <div className="mt-2 flex flex-wrap gap-2 border-t pt-2">
                     <Button
                       variant="outline"
                       size="sm"
@@ -362,6 +365,8 @@ export default function AdminProjects() {
                       <Trash2 className="h-3.5 w-3.5" />
                       Delete project
                     </Button>
+                      </div>
+                    </details>
                   </div>
                 </div>
               </div>
@@ -486,7 +491,7 @@ export default function AdminProjects() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete project permanently?</AlertDialogTitle>
             <AlertDialogDescription className="break-words [overflow-wrap:anywhere]">
-              This permanently deletes "{deletingProject?.clientName || deletingProject?.name}" and
+              This permanently deletes the Timeclock record "{deletingProject?.clientName || deletingProject?.name}" and
               cannot be undone. Projects linked to time entries or requests cannot be deleted.
               Archive the project instead to preserve its history.
             </AlertDialogDescription>

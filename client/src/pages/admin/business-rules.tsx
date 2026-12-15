@@ -75,7 +75,7 @@ export function BusinessRulesPage() {
         <div className="space-y-4">
           {BUSINESS_RULE_KEYS.filter((k) => data.rules[k] !== undefined).sort(order).map((k) => (
             <section key={k} className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-rule-${k}`}>
-              <div className="flex items-start justify-between gap-3 px-4 pb-2 pt-3">
+              <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-3 max-sm:[&>div]:min-w-0 max-sm:[&>button]:shrink-0">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-[15px] font-semibold leading-5">{BUSINESS_RULE_TITLES[k].title}</h2>
@@ -113,7 +113,7 @@ function RuleView({ value, depth = 0 }: { value: Json; depth?: number }) {
   return (
     <dl className={depth === 0 ? 'grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2' : 'grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2'}>
       {Object.entries(value).filter(([, v]) => v !== '' && v !== null).map(([k, v]) => (
-        <div key={k} className={typeof v === 'object' ? 'sm:col-span-2' : 'min-w-0 max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-3 max-sm:[&>dd]:max-w-[60%] max-sm:[&>dd]:text-right max-sm:[overflow-wrap:anywhere]'}>
+        <div key={k} className={typeof v === 'object' || (typeof v === 'string' && v.length > 48) ? 'sm:col-span-2 [overflow-wrap:anywhere]' : 'min-w-0 max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-3 max-sm:[&>dd]:max-w-[60%] max-sm:[&>dd]:text-right max-sm:[overflow-wrap:anywhere]'}>
           <dt className="text-xs text-muted-foreground">{label(k)}</dt>
           <dd className="mt-0.5 break-words" data-testid={`rule-value-${k}`}>
             {typeof v === 'number' && k.endsWith('Cents') ? dollars(v) : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : k === 'percent' ? `${v}%` : <RuleView value={v} depth={depth + 1} />}
@@ -229,7 +229,7 @@ function Field({ name, value, onChange, root }: { name: string; value: Json; onC
     return (
       <div className={!root && name.startsWith('milestones-') ? 'grid grid-cols-[minmax(0,1fr)_5rem] gap-2' : 'grid gap-3 sm:grid-cols-2'}>
         {entries.map(([k, v]) => (
-          <div key={k} className={k === 'due' ? 'col-span-full min-w-0' : typeof v === 'object' && v !== null ? 'sm:col-span-2' : 'min-w-0'}>
+          <div key={k} className={/notes?/i.test(k) ? 'col-span-full min-w-0 rounded-lg bg-muted p-2' : k === 'due' ? 'col-span-full min-w-0' : typeof v === 'object' && v !== null ? 'sm:col-span-2' : 'min-w-0'}>
             {typeof v === 'object' && v !== null && !Array.isArray(v) && <div className="mb-1 text-xs font-medium text-muted-foreground">{label(k)}</div>}
             <Field name={k} value={v} onChange={(nv) => onChange({ ...value, [k]: nv })} />
           </div>

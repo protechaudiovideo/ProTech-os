@@ -257,12 +257,15 @@ function SidebarTrigger({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button>) {
-  const { toggleSidebar } = useSidebar();
+  const { toggleSidebar, isMobile, openMobile, open } = useSidebar();
+  const expanded = isMobile ? openMobile : open;
 
   return (
     <Button
       data-sidebar="trigger"
       data-slot="sidebar-trigger"
+      aria-expanded={expanded}
+      aria-label={isMobile ? (expanded ? 'Close apps' : 'Open apps') : (expanded ? 'Collapse sidebar' : 'Expand sidebar')}
       variant="ghost"
       size="icon"
       className={cn('h-7 w-7', className)}

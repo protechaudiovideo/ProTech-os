@@ -741,12 +741,10 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                       </div>
                     </div>
 
-                    <Separator />
+                    <div className="space-y-3 border-t-2 pt-3">
+                      <h4 className="text-sm font-semibold">Status & Location</h4>
 
-                    <div className="space-y-4">
-                      <h4 className="text-sm font-medium text-muted-foreground">Status & Location</h4>
-
-                      <div className="grid grid-cols-1 items-end gap-2 min-[392px]:grid-cols-2 md:gap-4">
+                      <div className="grid grid-cols-1 items-end gap-2 min-[420px]:grid-cols-2 md:gap-4">
                         <FormField
                           control={form.control}
                           name="pickupLocation1"
@@ -800,7 +798,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                 </Form>
               </div>
               {!readOnly && (
-                <div className="shrink-0 border-t px-4 py-3 md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                <div className="relative shrink-0 border-t px-4 py-3 shadow-[0_-5px_14px_rgba(0,0,0,0.06)] md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
                   <Button
                     type="submit"
                     form={formId}
@@ -987,7 +985,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                               data-testid={`button-link-manual-${manual.id}`}
                             >
                               <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
-                              <span className="text-sm flex-1 truncate">{manual.name}</span>
+                              <span className="min-w-0 text-sm flex-1 [overflow-wrap:anywhere]">{manual.name}</span>
                               <Plus className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                             </button>
                           ))}

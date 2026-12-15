@@ -81,11 +81,13 @@ function RuleCard({ rule, view }: { rule: AutomationRuleView; view: AutomationsV
         </div>
       </div>
       <div className="space-y-2.5 px-4 pb-3 text-sm">
+        <details><summary className="cursor-pointer py-2 font-medium">Trigger and action</summary>
         <div className="grid gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-start">
           <p><span className="font-medium">When </span>{lower(rule.when)}</p>
           <ArrowRight className="hidden size-4 text-muted-foreground sm:mt-0.5 sm:block" aria-hidden />
           <p><span className="font-medium">Then </span>{lower(rule.then)}</p>
         </div>
+        </details>
         {rule.timing && <Timing rule={rule} canEdit={view.canEdit} />}
         {held && (
           <p className="flex gap-2 text-amber-700 dark:text-amber-400" data-testid={`text-held-${rule.key}`}>
@@ -93,7 +95,7 @@ function RuleCard({ rule, view }: { rule: AutomationRuleView; view: AutomationsV
             <span>{!view.outboundEnabled ? 'Sending is off (OUTBOUND_ENABLED), so pushes are recorded and held, not sent.' : 'The GrokBot webhook is not set up, so pushes are held.'}</span>
           </p>
         )}
-        <Activity rule={rule} />
+        <details><summary className="cursor-pointer py-2 font-medium">Recent activity ({rule.activity.length})</summary><Activity rule={rule} /></details>
       </div>
     </section>
   );

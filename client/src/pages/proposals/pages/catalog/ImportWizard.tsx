@@ -227,7 +227,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
             <FileSpreadsheet size={28} aria-hidden />
             <div>
               <strong>Choose a price sheet</strong>
-              <div className="small muted">.csv, .tsv or .xlsx (first worksheet only)</div>
+              <div className="small muted">.csv, .tsv or .xlsx · 10 MB maximum · First worksheet only. Review and confirm before importing.</div>
             </div>
             <input ref={fileRef} type="file" className="sr-only" id="pricesheet-file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
             <Button variant="primary" icon={<Upload aria-hidden />} pending={parsePending} onClick={() => fileRef.current?.click()}>
@@ -235,6 +235,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
             </Button>
           </div>
           {parseError && <Banner kind="danger" title="The file could not be read">{parseError}</Banner>}
+          <details><summary style={{cursor:"pointer",paddingBlock:10}}>Column mapping and product matching</summary>
           <Banner kind="info" title="How importing works">
             <ul className="wizard-notes">
               <li>Prices are US dollars. “$1,234.50” and “1234.5” both work; negative or invalid amounts are flagged.</li>
@@ -244,6 +245,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
               <li>Nothing is imported until you review the preview and confirm.</li>
             </ul>
           </Banner>
+          </details>
         </div>
       )}
 

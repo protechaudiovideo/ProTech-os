@@ -15,7 +15,7 @@ export default function DeviceLinkPage() {
   useEffect(() => {
     if (window.location.hash) window.history.replaceState(null, '', window.location.pathname);
     if (!token) {
-      setState({ kind: 'error', message: 'This link is incomplete. Ask an admin for a new one.' });
+      setState({ kind: 'error', message: 'This link is incomplete.' });
       return;
     }
     mcFetch<{ name: string }>('POST', '/api/public/missioncontrol/device-link/check', { token })
@@ -39,16 +39,18 @@ export default function DeviceLinkPage() {
         <BrandLogo className="mx-auto mb-2 h-12" />
         <h1 className="text-2xl font-semibold" data-testid="text-device-title">Mission Control screen</h1>
         {state.kind === 'checking' && <p className="text-sm text-muted-foreground">Checking the link…</p>}
-        {state.kind === 'error' && <p className="text-sm text-destructive" data-testid="text-device-error">{state.message}</p>}
+        {state.kind === 'error' && <div role="alert"><p className="text-xl font-semibold text-destructive" data-testid="text-device-error">{state.message}</p><p className="mt-4 text-lg">Ask an admin for a new screen link in Settings → Mission Control screens.</p></div>}
         {(state.kind === 'ready' || state.kind === 'working') && (
           <>
             <p className="text-sm text-muted-foreground" data-testid="text-device-intro">
               {state.kind === 'ready' ? <>Sign this screen in as <span className="font-medium text-foreground">{state.name}</span>.</> : 'Signing in…'}{' '}
-              It will show Mission Control only and stay signed in until an admin revokes it. Anyone signed in to ProTech OS in this browser is signed out.
+              This display will show Mission Control only until the session expires or an admin revokes access.
             </p>
-            <Button className="w-full" size="lg" disabled={state.kind === 'working'} onClick={() => void confirmScreen()} data-testid="button-use-screen">
+            <p className="rounded-xl bg-warn-soft p-3 text-base font-medium">Pairing signs out anyone using ProTech OS in this browser.</p>
+            <Button className="w-full whitespace-normal h-auto py-3" size="lg" disabled={state.kind === 'working'} onClick={() => void confirmScreen()} data-testid="button-use-screen">
               Use this screen for Mission Control
             </Button>
+            {state.kind === 'ready' && <Button variant="outline" className="w-full" asChild><a href="/">Cancel</a></Button>}
           </>
         )}
       </div>

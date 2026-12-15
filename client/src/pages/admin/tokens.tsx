@@ -45,7 +45,8 @@ export function TokensPage() {
                   <p className="text-xs text-muted-foreground">{t.tokenPrefix}… · Acts as {t.userName}</p>
                 </div>
                 {t.revokedAt ? <Tag>Revoked</Tag> : (
-                  <Button variant="outline" size="sm" className="min-h-10 shrink-0" aria-label={`Revoke ${t.name}`} onClick={() => revoke(t)}>Revoke</Button>
+                  <details className="shrink-0"><summary className="cursor-pointer rounded-lg bg-muted px-2 py-3" aria-label={'Actions for ' + t.name}>Actions</summary>
+                  <Button variant="outline" size="sm" className="mt-1 min-h-10 text-destructive"  aria-label={`Revoke ${t.name}`} onClick={() => revoke(t)}>Revoke</Button></details>
                 )}
               </div>
               <div className="flex flex-wrap gap-1">{t.scopes.map(s => <Tag key={s}>{s}</Tag>)}</div>
@@ -124,11 +125,16 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
             <div className="space-y-1.5">
               <Label>Scopes</Label>
               <div className="grid gap-1.5">
-                {scopes.map((s) => (
+                {Array.from(new Set(scopes.map(s => s.split(':')[0]!))).map(key => (
+                  <fieldset key={key} className="rounded-xl border p-2">
+                  <legend className="px-2 text-sm font-semibold">{key === 'core' ? 'ProTech OS basics' : getModule(key)?.name ?? key}</legend>
+                  {scopes.filter(s => s.split(':')[0] === key).map((s) => (
                   <label key={s} className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm hover:bg-muted">
                     <Checkbox checked={picked.includes(s)} onCheckedChange={(v) => setPicked(v ? [...picked, s] : picked.filter((x) => x !== s))} />
-                    {label(s)}
+                    <span className="sr-only">{label(s)}</span><span aria-hidden>{s.endsWith(':read') ? 'Read only' : 'Read and change'}</span>
                   </label>
+                  ))}
+                  </fieldset>
                 ))}
               </div>
             </div>

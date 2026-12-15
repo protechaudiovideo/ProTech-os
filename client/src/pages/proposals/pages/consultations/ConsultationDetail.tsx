@@ -206,12 +206,12 @@ function DraftCard({ c, onRedraft, busy }: { c: Detail; onRedraft: () => void; b
         <h2 id="cns-d" className="cns-h"><Sparkles size={16} aria-hidden /> Draft</h2>
         {c.transcript !== null || c.segments.length ? (
           <Button size="s" icon={<RefreshCw aria-hidden />} pending={busy === 'redraft'} disabled={busy !== null || c.status === 'drafting' || c.status === 'transcribing'} onClick={onRedraft} data-testid="button-redraft">
-            {d || c.quote ? 'Draft again' : 'Draft'}
+            {d || c.quote ? 'Draft again' : 'Create draft'}
           </Button>
         ) : null}
       </div>
       {!d ? (
-        <p className="small muted">{c.quote ? 'A new draft is on its way.' : 'No draft yet.'}</p>
+        <p className="small muted">{c.statusReason || (c.quote ? 'A new draft is on its way.' : c.transcript || c.segments.length ? 'Use the transcript to create a draft.' : 'A transcript is needed before drafting.')}</p>
       ) : (
         <>
           {d.summary && <p className="small">{d.summary}</p>}

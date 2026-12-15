@@ -94,8 +94,11 @@ test('a technician photographs a ticket, corrects what Claude was unsure of, and
 
   // The list shows where each ticket stands; Ben sees the totals.
   await page.goto('/parking-tickets');
+  await page.locator('summary').filter({ hasText: /^Reports$/ }).click();
   await expect(page.getByTestId('parking-totals')).toBeVisible();
-  await page.getByTestId('filter-parking-ready_to_pay').click();
+  const status = page.getByLabel('Ticket status', { exact: true });
+  if (await status.isVisible()) await status.selectOption('ready_to_pay');
+  else await page.getByTestId('filter-parking-ready_to_pay').click();
   const row = page.getByTestId(`row-ticket-${id}`);
   await expect(row).toContainText('Ready to pay');
   await expect(row).toContainText('$51.00');

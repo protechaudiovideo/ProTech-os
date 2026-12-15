@@ -52,7 +52,7 @@ export function ClientPortalCard() {
           Client portal · Proposals and change orders
           {live ? <Tag tone="good"><CheckCircle2 className="size-3" /> Email on</Tag> : <Tag data-testid="badge-client-email-held"><CirclePause className="size-3" /> Email held</Tag>}
         </h2>
-        <p className="mt-0.5 text-[13px] text-muted-foreground">These switches apply to private review links. “Copy link” works with sending off. <Link href="/job-settings?section=messages" className="underline">Scheduled job messages</Link> have separate controls.</p>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">These switches apply to private review links. “Copy link” works with sending off. <Link href="/job-settings?section=messages" className="inline-block py-1 font-semibold text-brand underline">Manage scheduled job messages</Link></p>
       </div>
       <div className="px-4 pb-3 grid gap-5 text-sm md:grid-cols-2">
         <div className="space-y-3">
@@ -65,11 +65,12 @@ export function ClientPortalCard() {
             <Switch checked={form.smsEnabled} disabled={saving} onCheckedChange={(v) => void save({ smsEnabled: v })} aria-label="Texts to clients on or off" data-testid="switch-client-sms" />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
+            <h3 className="col-span-full text-sm font-semibold">Sender identity</h3>
             <div className="space-y-1"><Label htmlFor="cp-from">Send from (verified address)</Label><Input id="cp-from" type="email" value={form.fromEmail} onChange={(e) => set('fromEmail', e.target.value)} placeholder="ben@protechaudiovideo.com" data-testid="input-client-from" /></div>
             <div className="space-y-1"><Label htmlFor="cp-name">From name</Label><Input id="cp-name" value={form.fromName} onChange={(e) => set('fromName', e.target.value)} /></div>
             <div className="space-y-1"><Label htmlFor="cp-reply">Replies go to (optional)</Label><Input id="cp-reply" type="email" value={form.replyTo} onChange={(e) => set('replyTo', e.target.value)} /></div>
             <div className="space-y-1">
-              <Label htmlFor="cp-remind">Remind after (days, empty = off)</Label>
+              <Label htmlFor="cp-remind">Reminder timing (days, empty = off)</Label>
               <Input id="cp-remind" inputMode="numeric" value={form.remindAfterDays ?? ''} onChange={(e) => set('remindAfterDays', e.target.value.trim() ? Math.max(1, Math.min(60, Number(e.target.value) || 1)) : null)} data-testid="input-client-remind" />
               <p className="text-xs text-muted-foreground">Up to {form.remindMax} reminders while not accepted.</p>
             </div>

@@ -198,6 +198,9 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
     generateMutation.mutate(true);
   };
 
+  const tasks = draft.flatMap(section => section.tasks);
+  const completed = tasks.filter(task => task.completed).length;
+
   return (
     <div>
       {/* D-51: a row in the job's grouped summary; the checklist opens under it. */}
@@ -209,7 +212,11 @@ export function TechnicianChecklist({ projectId, scopeOfWork }: {
         data-testid="button-toggle-technician-checklist"
       >
         <ClipboardList className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 flex-1 text-[13px] font-medium md:text-[15px] md:leading-[22px]">Technician Checklist</span>
+        <span className="min-w-0 flex-1 text-[13px] font-medium md:text-[15px] md:leading-[22px]">Technician Checklist
+          <span aria-live="polite" className="ml-1.5 inline-block text-xs font-normal tabular-nums text-muted-foreground">
+            {tasks.length > 0 && <>{completed}/{tasks.length} done</>}
+          </span>
+        </span>
         {data?.checklist?.status === "draft" && <Badge variant="outline" className="text-[10px]">Draft</Badge>}
         {data?.stale && <Badge variant="secondary" className="text-[10px]">Scope changed</Badge>}
         {open ? <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}

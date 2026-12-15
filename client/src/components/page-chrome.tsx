@@ -218,6 +218,7 @@ export function ModuleTabs({
             <DropdownMenuTrigger
               className={tabClass(!!activeExtra)}
               aria-label={moreAriaLabel ?? moreLabel ?? 'More sections'}
+              title={moreAriaLabel ?? moreLabel ?? 'More sections'}
               data-testid={moreTestId}
             >
               {moreLabel ? (

@@ -21,23 +21,23 @@ type ContentRow = { id: string; key: string; kind: string; topic: string | null;
 
 export function ContentPage() {
   const { data, isLoading, error } = useQuery<ContentRow[]>({ queryKey: ['/api/onboarding/content'] });
-  const [show, setShow] = useState<'review' | 'all'>('review');
-  const rows = (data ?? []).filter((c) => show === 'all' || (c.published && !c.ownerApproved));
+  const [show, setShow] = useState<'review' | 'all' | 'retired'>('review');
+  const rows = (data ?? []).filter((c) => show === 'all' || (show === 'retired' ? !c.published : c.published && !c.ownerApproved));
   const topics = [...new Set(rows.map((r) => r.topic ?? 'Other'))];
   const pending = (data ?? []).filter((c) => c.published && !c.ownerApproved).length;
   return (
     <OnbPage>
       <PageHeader title="Content" description="The starter curriculum is proposed. Read each item as a technician sees it and mark it reviewed, or edit its text." stats={data ? [{ value: pending, label: 'Pending review', tone: pending ? 'warn' : 'ok' }, { value: data.length, label: 'Items' }] : undefined} />
-      <Segmented aria-label="Show" value={show} onChange={setShow} options={[{ value: 'review', label: 'Pending review' }, { value: 'all', label: 'All', testId: 'seg-content-all' }]} />
+      <Segmented aria-label="Show" value={show} onChange={setShow} options={[{ value: 'review', label: 'Pending review' }, { value: 'all', label: 'All', testId: 'seg-content-all' }, { value: 'retired', label: 'Retired' }]} />
       {isLoading && <Loading />}
       {error && <Problem error={error} />}
-      {data && !rows.length && <p className="py-8 text-center text-small text-ink-muted">{data.length ? <>Everything published has been reviewed. <button type="button" onClick={() => setShow('all')} className="min-h-10 px-2 font-medium text-brand-ink">View all items</button></> : 'No training content yet.'}</p>}
+      {data && !rows.length && <p className="py-8 text-center text-small text-ink-muted">{data.length ? <>{show === 'retired' ? 'Nothing retired.' : 'Everything published has been reviewed.'} <button type="button" onClick={() => setShow('all')} className="min-h-10 px-2 font-medium text-brand-ink">View all items</button></> : 'No training content yet.'}</p>}
       {topics.map((t) => (
         <Group key={t} title={t}>
           {rows.filter((r) => (r.topic ?? 'Other') === t).map((c) => (
             <Row key={c.id} icon={c.kind === 'lesson' ? BookOpen : ClipboardCheck} tone={!c.published ? 'neutral' : c.ownerApproved ? 'ok' : 'warn'} title={c.title}
               meta={`${c.kind}${c.version ? ` · version ${c.version}` : ''}`}
-              end={<StatusBadge tone={!c.published ? 'neutral' : c.ownerApproved ? 'ok' : 'warn'}>{!c.published ? 'Retired' : c.ownerApproved ? 'Reviewed' : 'Proposed'}</StatusBadge>}
+              badge={<StatusBadge tone={!c.published ? 'neutral' : c.ownerApproved ? 'ok' : 'warn'}>{!c.published ? 'Retired' : c.ownerApproved ? 'Reviewed' : 'Proposed'}</StatusBadge>}
               href={`/onboarding/content/${c.id}`} testId={`row-content-${c.key}`} />
           ))}
         </Group>
@@ -76,6 +76,7 @@ export function ContentItemPage({ id }: { id: string }) {
         </>} />
       {v.summary && <p className="mb-2 text-body">{v.summary}</p>}
       {v.whyItMatters && <p className="mb-4 text-small text-ink-muted"><span className="font-semibold text-ink">Why it matters: </span>{v.whyItMatters}</p>}
+      <h2 className="mb-2 text-sm font-semibold text-ink-muted">Training preview · read only</h2>
       <Blocks blocks={v.blocks} readOnly />
       {data.questions.length > 0 && (
         <Group title={`Questions and answer key (${data.questions.length})`}>
@@ -92,7 +93,13 @@ export function ContentItemPage({ id }: { id: string }) {
       {v.rubric.length > 0 && <Group title="Rubric">{v.rubric.map((r) => <Row key={r.id} title={r.text} meta={r.critical ? 'Critical' : undefined} />)}</Group>}
       {v.steps.length > 0 && <Group title={`Practice day steps (${v.steps.length})`}>{v.steps.map((s) => <Row key={s.id} title={s.title} />)}</Group>}
       <Group title="Versions">{data.history.map((h) => <Row key={h.id} title={`Version ${h.version} · ${h.status}`} meta={[h.publishedAt ? shortDate(h.publishedAt) : null, h.changeNote].filter(Boolean).join(' · ')} />)}</Group>
-      {v.status === 'published' && <div className="mt-6"><Button variant="destructive" size="sm" onClick={() => retire.mutate()} disabled={retire.isPending}>Retire this item</Button><p className="mt-1 text-small text-ink-muted">It leaves the Library; steps already assigned keep it.</p></div>}
+      {v.status === 'published' && (
+        <details className="mt-5 rounded-xl border p-3">
+          <summary className="cursor-pointer py-1 text-sm font-semibold">Other actions</summary>
+          <p className="my-3 text-small text-ink-muted">Retiring removes this item from the library. Assigned steps keep their copy.</p>
+          <Button variant="outline" className="text-destructive" onClick={() => retire.mutate()} disabled={retire.isPending}>Retire this item</Button>
+        </details>
+      )}
       {editing && <EditSheet preview={data} url={url} onClose={() => setEditing(false)} onDone={done} />}
     </OnbPage>
   );
@@ -115,7 +122,7 @@ function EditSheet({ preview, url, onClose, onDone }: { preview: Preview; url: s
   const setMd = (i: number, md: string) => setBlocks((bs) => bs.map((b, j) => (j === i && (b.type === 'text' || b.type === 'callout') ? { ...b, md } : b)));
   const setList = (i: number, text: string) => setBlocks((bs) => bs.map((b, j) => (j === i && b.type === 'checklist' ? { ...b, items: text.split('\n').filter((l) => l.trim()).map((l, k) => ({ id: b.items[k]?.id ?? `${preview.item.key}-${k + 1}`, text: l.trim() })) } : b)));
   return (
-    <BottomSheet open onOpenChange={(o) => !o && onClose()} title="Edit text" description="Publishes a new version. Questions and rubric stay as they are." testId="sheet-edit-content"
+    <BottomSheet open onOpenChange={(o) => !o && onClose()} title={<span className="flex items-center justify-between">Edit text<button type="button" onClick={onClose} className="min-h-10 px-2 text-sm text-brand md:hidden">Close</button></span>} description="Publishing creates a new version. Questions and rubric stay as they are."  testId="sheet-edit-content"
       footer={<Button className="w-full sm:w-auto" disabled={note.trim().length < 3 || save.isPending} onClick={() => save.mutate()} data-testid="button-publish-revision">Publish</Button>}>
       <div className="space-y-3">
         <div><label htmlFor="ed-title" className="mb-1 block text-small font-medium">Title</label><Input id="ed-title" value={title} onChange={(e) => setTitle(e.target.value)} className="h-10 text-base md:text-sm" /></div>
@@ -126,8 +133,8 @@ function EditSheet({ preview, url, onClose, onDone }: { preview: Preview; url: s
           <div key={i}><label htmlFor={`ed-b${i}`} className="mb-1 block text-small font-medium">Checklist (one per line)</label><Textarea id={`ed-b${i}`} rows={4} value={b.items.map((x) => x.text).join('\n')} onChange={(e) => setList(i, e.target.value)} className="text-base md:text-sm" /></div>
         ) : null)}
         <div><label htmlFor="ed-note" className="mb-1 block text-small font-medium">What changed</label><Input id="ed-note" value={note} onChange={(e) => setNote(e.target.value)} className="h-10 text-base md:text-sm" data-testid="input-change-note" /></div>
-        <label className="flex items-start gap-3 text-body"><Checkbox checked={reassign} onCheckedChange={(x) => setReassign(!!x)} className="mt-0.5" /><span>Give everyone who has this step the new version (their earlier completion is kept on record)</span></label>
-        <label className="flex items-start gap-3 text-body"><Checkbox checked={confirmSensitive} onCheckedChange={(x) => setConfirm(!!x)} className="mt-0.5" /><span>If it mentions costs, pay or bank terms: I confirm it was written for technicians</span></label>
+        <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl bg-surface-sunk p-3 text-body"><Checkbox checked={reassign} onCheckedChange={(x) => setReassign(!!x)} className="mt-0.5" /><span>Give everyone who has this step the new version (their earlier completion is kept on record)</span></label>
+        <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl bg-surface-sunk p-3 text-body"><Checkbox checked={confirmSensitive} onCheckedChange={(x) => setConfirm(!!x)} className="mt-0.5" /><span>If it mentions costs, pay or bank terms: I confirm it was written for technicians</span></label>
       </div>
     </BottomSheet>
   );
@@ -147,7 +154,8 @@ export function PoliciesPage() {
         <Group>
           {data.map((p) => (
             <Row key={p.id} icon={Shield} tone={p.placeholder ? 'warn' : 'ok'} title={p.title}
-              meta={[p.appliesTo === 'all' ? 'Everyone' : p.appliesTo === 'contractor' ? 'Contractors' : 'Employees', p.placeholder ? 'Text needed' : `Version ${p.version} · ${p.publishedByName ?? ''} ${p.publishedAt ? shortDate(p.publishedAt) : ''}`].join(' · ')}
+              meta={<>{p.appliesTo === 'all' ? 'Everyone' : p.appliesTo === 'contractor' ? 'Contractors' : 'Employees'}{p.version != null && ' · Version ' + p.version}
+                {p.publishedAt && <span className="block">Updated {shortDate(p.publishedAt)}{p.publishedByName && ' by ' + p.publishedByName}</span>}</>}
               end={<StatusBadge tone={p.placeholder ? 'warn' : 'ok'}>{p.placeholder ? 'Text needed' : 'Published'}</StatusBadge>} onClick={() => setOpen(p)} testId={`row-policy-${p.key}`} />
           ))}
         </Group>
@@ -158,6 +166,7 @@ export function PoliciesPage() {
 }
 
 function PolicySheet({ p, onClose }: { p: PolicyRow; onClose: () => void }) {
+  const [view, setView] = useState<'edit' | 'preview'>('edit');
   const [body, setBody] = useState(p.body ?? '');
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -167,10 +176,12 @@ function PolicySheet({ p, onClose }: { p: PolicyRow; onClose: () => void }) {
     onError: (e) => toast({ title: 'Not published', description: errorText(e), variant: 'destructive' }),
   });
   return (
-    <BottomSheet open onOpenChange={(o) => !o && onClose()} title={p.title} description="Paste the approved text. Earlier acknowledgments stay on their version." testId="sheet-policy"
+    <BottomSheet open onOpenChange={(o) => !o && onClose()} title={p.title} description={'New version ' + ((p.version ?? 0) + 1) + ' · Earlier acknowledgments stay on their version.'} testId="sheet-policy"
       footer={<Button className="w-full sm:w-auto" disabled={body.trim().length < 40 || save.isPending} onClick={() => save.mutate()} data-testid="button-publish-policy">Publish</Button>}>
-      <Textarea rows={12} value={body} onChange={(e) => setBody(e.target.value)} aria-label="Policy text" className="text-base md:text-sm" data-testid="input-policy-body" />
-      {body && <details className="mt-3"><summary className="cursor-pointer text-small text-brand">Preview</summary><div className="mt-2"><Md>{body}</Md></div></details>}
+      <Segmented aria-label="Policy view" value={view} onChange={setView} fill options={[{ value: 'edit', label: 'Edit' }, { value: 'preview', label: 'Preview' }]} />
+      {view === 'edit' ? <Textarea rows={12} value={body} onChange={(e) => setBody(e.target.value)} aria-label="Policy text" className="mt-3 text-base md:text-sm" data-testid="input-policy-body" />
+        : <div className="mt-3">{body ? <Md>{body}</Md> : 'No text yet.'}</div>}
+      {body.trim().length < 40 && <p className="mt-2 text-small text-ink-muted">Enter at least 40 characters to publish.</p>}
     </BottomSheet>
   );
 }
@@ -188,7 +199,7 @@ export function AuditPage() {
         <Group>
           {data.length ? data.map((a) => (
             <Row key={a.id} icon={a.entityType === 'readiness_decision' ? Shield : a.action.startsWith('content') ? FileText : ScrollText} tone="neutral"
-              title={`${a.action.replace(/[._]/g, ' ')}${a.subject ? `: ${a.subject}` : ''}`} meta={`${a.actorName} · ${when(a.createdAt)}${a.reason ? ` · ${a.reason}` : ''}`} />
+              title={`${a.action.replace(/[._-]/g, ' ').replace(/^./, c => c.toUpperCase())}${a.subject ? `: ${a.subject}` : ''}`} meta={`${when(a.createdAt)} · ${a.actorName}${a.reason ? ` · ${a.reason}` : ''}`} />
           )) : <li className="px-4 py-3 text-small text-ink-muted">Nothing yet.</li>}
         </Group>
       )}

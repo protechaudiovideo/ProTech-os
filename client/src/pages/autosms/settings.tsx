@@ -164,7 +164,7 @@ export default function SettingsPage() {
         <Button
           className={["optouts","rules","clicksend"].includes(section) ? "hidden" : undefined}
           onClick={() => saveMutation.mutate()}
-          disabled={saveMutation.isPending || !canManage}
+          disabled={saveMutation.isPending || !canManage || JSON.stringify(form) === JSON.stringify(settings)}
           size="sm"
           data-testid="button-save-settings"
         >
@@ -298,33 +298,44 @@ export default function SettingsPage() {
             <div className="px-4 pb-2 pt-3">
               <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
                 <Phone className="w-4 h-4" />
-                ClickSend API Credentials
+                ClickSend connection
               </h2>
             </div>
             <div className="px-4 pb-3 space-y-4">
-              <p className="text-xs text-muted-foreground" data-testid="text-clicksend-source">
-                ProTech OS manages this connection. Contact your administrator to change provider credentials.
-              </p>
-              <div className="space-y-2">
-                <Label>ClickSend Username</Label>
-                <Input readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.usernameSet ? "Set" : "Not set"} data-testid="input-clicksend-username" />
+              <div className="divide-y divide-line rounded-xl border border-line" aria-label="Connection checks" role="group">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                  <span>Provider credentials</span>
+                  <span className="font-medium">{settings.clicksend.usernameSet && settings.clicksend.apiKeySet ? 'Configured' : 'Setup required'}</span>
+                </div>
+                <div className="flex items-center gap-2 p-3 text-sm" data-testid="text-outbound-state">
+                  {settings?.outboundEnabled ? <CheckCircle2 className="w-4 h-4 shrink-0 text-green-600" /> : <XCircle className="w-4 h-4 shrink-0 text-muted-foreground" />}
+                  {settings?.outboundEnabled ? "Texting is on in ProTech OS" : "Texting is off in ProTech OS: texts are saved as held"}
+                </div>
+                <div className="flex items-center gap-2 p-3 text-sm" data-testid="text-webhook-state">
+                  {settings?.webhookConfigured ? <CheckCircle2 className="w-4 h-4 shrink-0 text-green-600" /> : <XCircle className="w-4 h-4 shrink-0 text-muted-foreground" />}
+                  {settings?.webhookConfigured ? "Client replies (YES / NO / STOP) are received" : "Client replies are unavailable until the connection is configured."}
+                </div>
               </div>
-              <div className="space-y-2">
-                <Label>ClickSend API Key</Label>
-                <Input readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.apiKeySet ? "••••••••" : "Not set"} data-testid="input-clicksend-apikey" />
-              </div>
-              <div className="space-y-2">
-                <Label>From Phone Number</Label>
-                <Input readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.fromNumber || "Not set"} data-testid="input-clicksend-from" />
-              </div>
-              <div className="flex items-center gap-2 text-sm" data-testid="text-outbound-state">
-                {settings?.outboundEnabled ? <CheckCircle2 className="w-4 h-4 shrink-0 text-green-600" /> : <XCircle className="w-4 h-4 shrink-0 text-muted-foreground" />}
-                {settings?.outboundEnabled ? "Texting is on in ProTech OS" : "Texting is off in ProTech OS: texts are saved as held"}
-              </div>
-              <div className="flex items-center gap-2 text-sm" data-testid="text-webhook-state">
-                {settings?.webhookConfigured ? <CheckCircle2 className="w-4 h-4 shrink-0 text-green-600" /> : <XCircle className="w-4 h-4 shrink-0 text-muted-foreground" />}
-                {settings?.webhookConfigured ? "Client replies (YES / NO / STOP) are received" : "Client replies are unavailable until the connection is configured."}
-              </div>
+              <details className="rounded-xl bg-surface-sunk px-3">
+                <summary data-testid="provider-details" className="min-h-11 cursor-pointer py-3 text-sm font-medium">Provider details</summary>
+                <div className="space-y-3 pb-3">
+                  <p className="text-xs text-muted-foreground" data-testid="text-clicksend-source">
+                    ProTech OS manages this connection. Contact your administrator to change provider credentials.
+                  </p>
+                  <div className="space-y-2">
+                    <Label htmlFor="sms-username">ClickSend Username</Label>
+                    <Input id="sms-username" readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.usernameSet ? "Set" : "Not set"} data-testid="input-clicksend-username" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="sms-apikey">ClickSend API Key</Label>
+                    <Input id="sms-apikey" readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.apiKeySet ? "••••••••" : "Not set"} data-testid="input-clicksend-apikey" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="sms-from">From Phone Number</Label>
+                    <Input id="sms-from" readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.fromNumber || "Not set"} data-testid="input-clicksend-from" />
+                  </div>
+                </div>
+              </details>
               <Separator />
               <fieldset disabled={!canManage} className="min-w-0 space-y-2">
                 <Label>Send Test SMS</Label>
@@ -364,7 +375,8 @@ export default function SettingsPage() {
             </div>
             <div className="px-4 pb-3 space-y-4">
               <p className="text-sm text-muted-foreground">
-                Local time · {form.defaultTimezone || displayTimezone()}. Reminders delayed by more than an hour are marked Missed.
+                Delivery window · {String(form.quietHoursEnd ?? 8).padStart(2, '0')}:00 to {String(form.quietHoursStart ?? 21).padStart(2, '0')}:00 ({form.defaultTimezone || displayTimezone()})
+                <span className="mt-1 block text-xs">Reminders delayed by more than an hour are marked Missed.</span>
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
@@ -591,6 +603,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
                   <a href={calStatus?.managedIn ?? "/admin/integrations"} className="underline" data-testid="link-calendar-admin">Admin → Integrations</a>
                   {calStatus?.account ? ` (${calStatus.account})` : ""}.
                 </p>
+                {!calStatus?.connected && <p className="text-sm">You can set the sync window before connecting. Selecting calendars requires a connection.</p>}
                 {!calStatus?.connected && calStatus?.message && (
                   <p className="text-xs text-muted-foreground" data-testid="text-calendar-message">{calStatus.message}</p>
                 )}
@@ -931,12 +944,12 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
           <p className="text-xs text-muted-foreground">Configure when SMS messages are sent relative to events</p>
         </div>
         {canManage && <Dialog open={isOpen} onOpenChange={setIsOpen}>
-          <DialogTrigger asChild>
+          {rules.length > 0 && <DialogTrigger asChild>
             <Button variant="outline" onClick={openNew} data-testid="button-new-rule">
               <Plus className="w-4 h-4 mr-2" />
               Add Rule
             </Button>
-          </DialogTrigger>
+          </DialogTrigger>}
           <DialogContent>
             <DialogHeader>
               <DialogTitle>{editingRule ? "Edit Rule" : "New Rule"}</DialogTitle>
@@ -958,6 +971,7 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
             <Clock className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" />
             <p className="text-muted-foreground font-medium">No scheduling rules yet</p>
             <p className="text-xs text-muted-foreground mt-1">Create rules to automatically send SMS at specific times before events</p>
+            {canManage && <Button className="mt-3" onClick={openNew} data-testid="button-new-rule">Add Rule</Button>}
           </div>
         </div>
       ) : (

@@ -1,6 +1,7 @@
 // Service plans (SVC-040..046): Essentials+, Priority, Proactive and Signature; annual billing 10% off (the default).
 // Enroll a client, cancel, and (admins) approve or decline a renewal. Stripe billing is prepared only: nothing is
 // charged from ProTech OS. Prices show only for people who see prices (the server leaves them out otherwise).
+import { renewalDate } from '@shared/service';
 import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link } from 'wouter';
@@ -108,6 +109,7 @@ function EnrollDialog({ tiers, onClose }: { tiers: PlansView['tiers']; onClose: 
         </div>
         <p role="status" className="rounded-xl bg-surface-sunk p-3 text-sm">
           {selected?.name} · {price != null && usd(price)} {period === 'annual' ? 'yearly' : 'monthly'}{start && ' · Starts ' + longDay(start)}
+          {start && <span className="mt-1 block">First renewal · {longDay(renewalDate(start, period === 'annual' ? 'annual' : 'monthly'))}</span>}
         </p>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>

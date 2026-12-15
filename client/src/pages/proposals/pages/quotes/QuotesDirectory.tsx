@@ -67,9 +67,6 @@ export default function QuotesDirectory() {
             <Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setCreating(true)}>
               New proposal
             </Button>
-            <Button icon={<UserRound aria-hidden />} onClick={() => setForCustomer(true)} data-testid="button-new-for-customer">
-              For a customer…
-            </Button>
           </div>
         }
       />
@@ -105,7 +102,7 @@ export default function QuotesDirectory() {
       </div>
       {ws.quotes.length === 0 ? (
         <div className="card">
-          <EmptyState icon={<FileText size={22} />} title="No proposals yet" action={<Button variant="primary" onClick={() => setCreating(true)}>New proposal</Button>}>
+          <EmptyState icon={<FileText size={22} />} title="No proposals yet">
             Draft from an open opportunity, start from a saved template, or import a call transcript in Proposal Studio.
           </EmptyState>
         </div>
@@ -151,13 +148,13 @@ export default function QuotesDirectory() {
           </table>
         </div>
       )}
-      {creating && <NewProposalDialog onClose={() => setCreating(false)} />}
+      {creating && <NewProposalDialog onClose={() => setCreating(false)} onCustomer={() => { setCreating(false); setForCustomer(true); }} />}
       {forCustomer && <CustomerProposalDialog onClose={() => setForCustomer(false)} />}
     </div>
   );
 }
 
-function NewProposalDialog({ onClose }: { onClose: () => void }) {
+function NewProposalDialog({ onClose, onCustomer }: { onClose: () => void; onCustomer: () => void }) {
   const ws = useWs();
   const idx = indexWorkspace(ws);
   const navigate = useNavigate();
@@ -203,6 +200,8 @@ function NewProposalDialog({ onClose }: { onClose: () => void }) {
             <IssueList error={error} />
           </Banner>
         )}
+        <Button icon={<UserRound aria-hidden />} onClick={onCustomer} data-testid="button-new-for-customer">Start from a client</Button>
+        <p className="small muted">Or use an existing opportunity</p>
         {open.length === 0 ? (
           <Banner kind="warn" action={<Link className="btn btn-s" to="/opportunities?new=1" onClick={onClose}>New opportunity</Link>}>
             Proposals belong to an open opportunity. Won and Lost opportunities cannot get new proposals.

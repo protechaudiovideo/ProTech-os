@@ -119,7 +119,7 @@ export function CompanyCamMovePage() {
         <PageHeader
           title="CompanyCam photo move"
           description="Copies every CompanyCam photo onto the right customer and job in ProTech OS, so CompanyCam can be cancelled. CompanyCam is only read, nothing is deleted, and running it again only copies what is missing."
-          actions={(
+          actions={(data?.connection.connected || running) && (
             <>
               {running ? (
                 <Button variant="outline" size="sm" onClick={() => stop.mutate()} disabled={stop.isPending} data-testid="button-companycam-stop"><Square /> Stop</Button>
@@ -134,7 +134,7 @@ export function CompanyCamMovePage() {
         {data && (
           <div className="space-y-4">
             <ConnectionCard data={data} concurrency={concurrency} setConcurrency={setConcurrency} comments={comments} setComments={setComments} />
-            <ProgressCard data={data} onVerify={() => start.mutate('verify')} verifyBlocked={blocked} />
+            {(data.connection.connected || running || data.projects.total > 0) && <ProgressCard data={data} onVerify={() => start.mutate('verify')} verifyBlocked={blocked} />}
             {data.lastDryRun?.report && <DryRunCard run={data.lastDryRun} />}
             <ReviewCard count={data.projects.needsReview} onChanged={refresh} />
             <ProjectsCard total={data.projects.total} onChanged={refresh} />

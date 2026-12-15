@@ -76,6 +76,15 @@ export default function Settings() {
         </Banner>
       )}
 
+      <nav aria-label="Proposal settings" className="row">
+        {([['co-h','Company'],['access-h','Access'],['export-h','Export']] as const).map(([id,name]) =>
+          <Button key={id} size="s" variant="ghost" onClick={() => {
+            const heading = document.getElementById(id);
+            heading?.setAttribute('tabindex','-1');
+            heading?.focus();
+            heading?.scrollIntoView({block: 'center'});
+          }}>{name}</Button>)}
+      </nav>
       <section className="card" aria-labelledby="co-h">
         <div className="card-head">
           <h2 id="co-h">Company</h2>
@@ -191,7 +200,7 @@ export default function Settings() {
           <h2 id="theme-h">Appearance</h2>
         </div>
         <div className="card-body">
-          <p className="small muted">Proposals follows the ProTech OS theme: use the light/dark menu in the top bar.</p>
+          <p className="small muted">Proposals follows <a href="/settings/personal">your ProTech OS appearance preferences</a>.</p>
         </div>
       </section>
 
@@ -205,8 +214,9 @@ export default function Settings() {
             with record counts and the workspace revision ({ws.revision}).
           </p>
           <Banner kind="info">
-            Not included: transcripts, proposal snapshots/audit events, payment records, QuickBooks connections, API tokens and secrets. This is not a full disaster-recovery backup, and importing it back is not supported yet.
+            This export cannot be imported back to restore the workspace.
           </Banner>
+          <details><summary style={{cursor:"pointer",paddingBlock:8}}>Excluded from this export</summary>Transcripts, proposal snapshots and audit events, payment records, QuickBooks connections, API tokens and secrets.</details>
           <div>
             <Button
               icon={<Download aria-hidden />}

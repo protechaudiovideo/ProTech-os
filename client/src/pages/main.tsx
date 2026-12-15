@@ -43,8 +43,8 @@ function AllApps() {
   const { data: allModules = [], isLoading, error, refetch } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
   const modules = navModules(allModules); // Origin and KGEAR: one "Speaker & amp calculator" card
   return (
-    <section className="mt-6" aria-labelledby="all-apps">
-      <h2 id="all-apps" className="mb-1.5 px-1 text-small font-semibold text-ink-muted">All apps</h2>
+    <details open className="mt-6">
+      <summary id="all-apps" className="min-h-11 cursor-pointer px-1 py-3 text-small font-semibold text-ink-muted">All apps {modules.length > 0 && <span className="ml-1">{modules.length}</span>}</summary>
       {error ? <LoadError label="apps" error={error} retry={() => void refetch()} /> : isLoading ? null : modules.length === 0 ? (
         <p className="rounded-xl border border-line bg-surface px-4 py-3 text-center text-small text-ink-muted">You don’t have access to any modules yet. Ask an admin.</p>
       ) : (
@@ -65,7 +65,7 @@ function AllApps() {
           {modules.length % 2 === 1 && <span aria-hidden className="bg-surface sm:hidden" />}
         </div>
       )}
-    </section>
+    </details>
   );
 }
 
@@ -170,8 +170,8 @@ function PreferencesCard() {
 }
 
 const PUSH_TEXT: Record<PushStatus, string> = {
-  unsupported: 'This browser cannot receive push notifications.',
-  'not-configured': 'Phone notifications are not switched on for ProTech OS yet.',
+  unsupported: 'This browser cannot receive push notifications. Open ProTech OS in a browser with push support or read notifications here.',
+  'not-configured': 'Ask an administrator to set up phone notifications. You can still read notifications here.',
   'needs-install': 'On iPhone: tap Share, then “Add to Home Screen”, open ProTech OS from there, and come back here.',
   blocked: 'Notifications are blocked for this site. Allow them in your browser or phone settings.',
   off: 'Get ProTech OS notifications on this device.',
@@ -193,7 +193,8 @@ function PushCard() {
     }
   }
   async function test() {
-    await post('/api/notifications/test');
+    try { await post('/api/notifications/test'); }
+    catch { toast({ title: 'Test could not be sent', variant: 'destructive' }); return; }
     await qc.invalidateQueries({ queryKey: ['/api/notifications'] });
     toast({ title: 'Test sent' });
   }
@@ -204,7 +205,7 @@ function PushCard() {
       <div className="flex items-center gap-1">
         {status === 'off' && <Button size="sm" onClick={() => run(enablePush)} data-testid="button-push-on"><BellRing /> Turn on</Button>}
         {status === 'on' && <Button size="sm" variant="outline" onClick={() => run(disablePush)}>Turn off</Button>}
-        <Button size="sm" variant="ghost" className="text-brand" onClick={test} data-testid="button-push-test">Send me a test</Button>
+        {status === 'on' && <Button size="sm" variant="ghost" className="text-brand" onClick={test} data-testid="button-push-test">Send me a test</Button>}
       </div>
     </div>
   );
@@ -237,23 +238,23 @@ export function AccountPage() {
         <p className="text-sm text-ink-muted">{user.role}</p>
       </div>
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Change password</CardTitle>
-          <CardDescription>Use your current ProTech OS password here. If you only sign in with Google, manage your password in Google.</CardDescription>
-        </CardHeader>
-        <CardContent>
+        <details>
+          <summary className="cursor-pointer p-4 font-medium">Change ProTech OS password</summary>
+          <CardContent>
           <form onSubmit={submit} className="space-y-4">
             {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
             {(['current', 'next', 'confirm'] as const).map((k) => (
               <div key={k} className="space-y-1.5">
-                <Label htmlFor={`pw-${k}`}>{k === 'current' ? 'Current password' : k === 'next' ? 'New password (10 characters or more)' : 'New password again'}</Label>
+                <Label htmlFor={`pw-${k}`}>{k === 'current' ? 'Current password' : k === 'next' ? 'New password (10 characters or more)' : 'Confirm password'}</Label>
                 <Input id={`pw-${k}`} type="password" required value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} autoComplete={k === 'current' ? 'current-password' : 'new-password'} />
               </div>
             ))}
             <Button type="submit">Change password</Button>
           </form>
-        </CardContent>
+          </CardContent>
+        </details>
       </Card>
+      <p className="text-sm text-ink-muted">If you sign in only with Google, manage your password in Google.</p>
     </div>
   );
 }
@@ -263,7 +264,10 @@ export function NotFoundPage() {
     <div className="mx-auto max-w-md py-16 text-center">
       <h1 className="text-2xl font-semibold" data-testid="text-not-found">Page not found</h1>
       <p className="mt-2 text-sm text-muted-foreground">It may have moved, or you may not have access to it.</p>
-      <Button asChild className="mt-6"><Link href="/">Go home</Link></Button>
+      <div className="mt-6 flex justify-center gap-2">
+        {document.referrer.startsWith(location.origin + '/') && window.history.length > 1 && <Button variant="outline" onClick={() => window.history.back()}>Back</Button>}
+        <Button asChild><Link href="/">Go home</Link></Button>
+      </div>
     </div>
   );
 }

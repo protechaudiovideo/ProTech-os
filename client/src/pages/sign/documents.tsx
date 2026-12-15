@@ -32,7 +32,7 @@ export default function Documents() {
 
   return (
     <div>
-      <PageHeader title="Documents" description="Search by title, signer name or email."
+      <PageHeader title="Documents" description="Find a document or signer."
         actions={<Button size="sm" asChild><Link href="/sign/documents/new" data-testid="link-new-document"><FilePlus2 />New document</Link></Button>} />
       {/* Search on its own line on phones, the two pickers side by side under it; one row from tablet up. */}
       <div className="mb-4 grid grid-cols-2 gap-2 sm:flex">
@@ -77,9 +77,10 @@ export default function Documents() {
                 <Link href={`/sign/documents/${d.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 px-3.5 py-2.5 hover:bg-surface-sunk/60 md:grid-cols-[1fr_200px_140px_120px] md:items-center md:gap-4 md:px-4" data-testid={`row-document-${d.id}`}>
                   <div className="min-w-0">
                     <div className="break-words text-[14px] font-medium leading-[19px] text-ink">{d.title}</div>
-                    <div className="text-xs text-ink-muted">{d.pageCount} {d.pageCount === 1 ? "page" : "pages"} · {d.fields.length} fields<span className="md:hidden"> · {fmtDate(d.updatedAt)}</span></div>
+                    <div className="text-xs text-ink-muted max-md:hidden">{d.pageCount} {d.pageCount === 1 ? "page" : "pages"} · {d.fields.length} {d.fields.length === 1 ? "field" : "fields"}<span className="md:hidden"> · {fmtDate(d.updatedAt)}</span></div>
                   </div>
-                  <div className="col-span-2 row-start-2 truncate text-xs text-ink-muted md:col-span-1 md:row-start-auto md:text-sm">{d.recipients.map((r) => r.name).join(", ") || "—"}</div>
+                  <div className="col-span-2 row-start-2 truncate text-sm text-ink-muted md:col-span-1 md:row-start-auto md:text-sm">{d.recipients.map((r) => r.name).join(", ") || "—"}</div>
+                  <div className="col-span-2 row-start-3 text-xs text-ink-muted md:hidden">{fmtDate(d.updatedAt)} · {d.pageCount} {d.pageCount === 1 ? "page" : "pages"} · {d.fields.length} {d.fields.length === 1 ? "field" : "fields"}</div>
                   <div className="col-start-2 row-start-1 md:col-start-auto md:row-start-auto"><StatusBadge status={d.status} /></div>
                   <div className="hidden text-sm text-ink-muted md:block md:text-right">{fmtDate(d.updatedAt)}</div>
                 </Link>

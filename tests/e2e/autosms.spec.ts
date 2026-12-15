@@ -149,6 +149,7 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   await page.getByTestId('button-save-template').click();
   await toast(page, 'Template updated');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByText(`Meeting Note ${suffix} 2`, { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded")][1]').getByTestId('template-actions').click();
   await page.getByText(`Meeting Note ${suffix} 2`, { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded")][1]').locator('[data-testid^="button-delete-template-"]').click();
   await toast(page, 'Template deleted');
   await expect(page.getByText(`Meeting Note ${suffix} 2`, { exact: true })).toHaveCount(0);
@@ -159,6 +160,7 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   await expect(page.getByTestId('text-settings-title')).toHaveText('Settings');
   await expect(page.getByTestId('text-notifications')).toContainText('ProTech OS notification');
   await page.getByTestId('tab-clicksend').click();
+  await page.getByTestId('provider-details').click();
   await expect(page.getByTestId('input-clicksend-apikey')).toHaveValue('Not set');
   await expect(page.getByTestId('text-outbound-state')).toContainText('Texting is off in ProTech OS');
   await page.getByTestId('tab-scheduling').click();

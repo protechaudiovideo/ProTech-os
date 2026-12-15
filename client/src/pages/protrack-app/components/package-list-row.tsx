@@ -280,9 +280,15 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               </div>
             ) : (
               <>
-                <span className="font-semibold text-[15px] leading-5 tracking-[-0.01em] [overflow-wrap:anywhere] min-w-0 max-sm:line-clamp-2 sm:truncate sm:max-w-[200px] md:max-w-[350px] lg:max-w-[500px]" title={displayName} data-testid={`text-package-name-${pkg.id}`}>
-                  {displayName}
-                </span>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button type="button" className="min-w-0 text-left text-[15px] font-semibold leading-5 tracking-[-0.01em] hover:underline sm:max-w-[200px] md:max-w-[350px] lg:max-w-[500px]"
+                      onClick={e => e.stopPropagation()} aria-label={'Show full package name: ' + displayName} title={displayName}>
+                      <span className="line-clamp-2 [overflow-wrap:anywhere]" data-testid={`text-package-name-${pkg.id}`}>{displayName}</span>
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" onClick={e => e.stopPropagation()} className="max-w-[85vw] text-sm [overflow-wrap:anywhere]">{displayName}</PopoverContent>
+                </Popover>
                 <button
                   className="-my-1.5 flex h-8 w-8 flex-shrink-0 items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
                   aria-label="Rename"

@@ -219,6 +219,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   const [periodStart, setPeriodStart] = useState(() => getPeriodStart(new Date()));
   const [selectedUser, setSelectedUser] = useState<string>("all");
   const [workerType, setWorkerType] = useState("all");
+  const [showEmpty, setShowEmpty] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [editEntry, setEditEntry] = useState<TimeEntryWithProject | null>(null);
   const [editClockInDate, setEditClockInDate] = useState("");
@@ -715,6 +716,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                   variant="outline" 
                   size="sm"
                   className="w-full min-w-0 justify-center gap-1.5 px-2 tabular-nums [&_svg]:size-3.5"
+                  aria-label={'From ' + formatDate(periodStart) + ' through ' + formatDate(periodEndFriday)}
                   data-testid="button-date-picker"
                 >
                   <CalendarIcon />
@@ -727,6 +729,9 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                 <Calendar
                   mode="single"
                   selected={periodStart}
+                  defaultMonth={periodStart}
+                  modifiers={{ period: { from: periodStart, to: periodEndFriday } }}
+                  modifiersClassNames={{ period: 'bg-brand-soft text-brand-ink' }}
                   onSelect={handleDateSelect}
                   initialFocus
                 />
@@ -832,8 +837,9 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
         <Skeleton className="h-24" />
       ) : (
         // D-48 clean-up: one slim panel of numbers (four to a row on phones) instead of eight boxed tiles.
+        <>
         <div className="grid grid-cols-2 lg:grid-cols-8 overflow-hidden rounded-xl border border-line bg-surface" data-testid="report-summary">
-          {stats.map((stat, index) => {
+          {stats.filter((stat, i) => showEmpty || i < 2 || stat.value !== formatHours(0)).map((stat, index) => {
             const Icon = stat.icon;
             return (
               <div
@@ -861,6 +867,11 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
             );
           })}
         </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm">
+          <span className="text-ink-muted">{[selectedUser === 'all' ? 'All workers' : users.filter(u => u.id === selectedUser).map(workerLabel).join(' '), workerType !== 'all' && workerType, selectedLocationType !== 'all' && selectedLocationType, selectedProject !== 'all' && 'Project filtered'].filter(Boolean).join(' · ')}</span>
+          {stats.slice(2).some(stat => stat.value === formatHours(0)) && <button className="min-h-10 text-brand" aria-expanded={showEmpty} onClick={() => setShowEmpty(v => !v)}>{showEmpty ? 'Hide empty categories' : 'Show all categories'}</button>}
+        </div>
+        </>
       )}
 
       <div className="grid min-w-0 grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6">

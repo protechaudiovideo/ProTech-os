@@ -78,7 +78,7 @@ function Accounting() {
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Accounting"
-        description="QuickBooks Online: invoices, payments, Stripe fees and refunds go to QuickBooks; payments and voids entered in QuickBooks come back here."
+        description={data.connected ? "Sync invoices, payments, fees and refunds with QuickBooks Online." : "Connect QuickBooks Online before setting up mappings and automatic sync."}
         actions={change && data.connected ? <Button size="sm" variant="outline" onClick={() => act(() => post<{ detail: string }>('/api/accounting/run'), (r) => r.detail)} data-testid="button-sync-now"><RefreshCw /> Sync now</Button> : null}
       />
       {data.tokenProblem && (
@@ -86,6 +86,7 @@ function Accounting() {
           <AlertTriangle className="mt-0.5 size-4 shrink-0" /> <span>QuickBooks needs to be connected again. {data.tokenProblem} Nothing is lost: everything waits here until then.</span>
         </div>
       )}
+      {!data.connected && <div className="mb-4"><Connection data={data} /></div>}
       <StatLine items={[
         { label: 'Waiting to send', value: data.counts.waiting, testId: 'stat-waiting' }, { label: 'Needs your pick', value: data.counts.review, testId: 'stat-review' },
         { label: 'Sent', value: data.counts.sent, testId: 'stat-sent' }, { label: 'Failed', value: data.counts.failed, testId: 'stat-failed', tone: data.counts.failed > 0 ? 'bad' : undefined },
@@ -96,7 +97,7 @@ function Accounting() {
           <SyncLog change={change} />
         </div>
         <div className="min-w-0 space-y-5">
-          <Connection data={data} />
+          {data.connected && <Connection data={data} />}
           <Sending data={data} />
           <MappingCard data={data} />
           {change && <BackfillCard />}

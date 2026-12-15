@@ -100,11 +100,13 @@ export default function Messages() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
+            <div className="px-2 pt-2 text-xs text-ink-muted">Delivery</div>
             <SelectItem value="queued">Queued</SelectItem>
             <SelectItem value="sent">Sent</SelectItem>
             <SelectItem value="delivered">Delivered</SelectItem>
             <SelectItem value="failed">Failed</SelectItem>
-            <SelectItem className="mt-1 border-t" value="dry_run">Dry Run</SelectItem>
+            <div className="mt-1 border-t px-2 pt-2 text-xs text-ink-muted">Held or simulated</div>
+            <SelectItem value="dry_run">Dry Run</SelectItem>
             <SelectItem value="held">Held</SelectItem>
             <SelectItem value="missed">Missed</SelectItem>
           </SelectContent>

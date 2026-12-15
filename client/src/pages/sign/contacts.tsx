@@ -54,7 +54,7 @@ export default function Contacts() {
   return (
     <div>
       <PageHeader title="Contacts" description="Clients, employees and subcontractors — pick them when adding recipients."
-        actions={<Button size="sm" onClick={() => { setErr(null); setForm(blank); }} data-testid="button-add-contact"><Plus />Add contact</Button>} />
+        actions={q.data?.length ? <Button size="sm" onClick={() => { setErr(null); setForm(blank); }} data-testid="button-add-contact"><Plus />Add contact</Button> : undefined} />
       {(q.data?.length ?? 0) > 0 && (
         <div className="relative mb-4 max-w-md">
           <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -65,7 +65,7 @@ export default function Contacts() {
         <div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16" />)}</div>
       ) : !q.data?.length ? (
         <EmptyState icon={<Users className="h-5 w-5" />} title="No contacts saved" description="Save the people you work with so sending takes seconds."
-          action={<Button onClick={() => setForm(blank)}>Add your first contact</Button>} />
+          action={<Button onClick={() => { setErr(null); setForm(blank); }} data-testid="button-add-contact">Add contact</Button>} />
       ) : (
         <AlphabetIndex names={rows.map(c => c.name)}>
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
@@ -95,10 +95,10 @@ export default function Contacts() {
             <div className="space-y-4">
               <div className="space-y-2"><Label htmlFor="c-name">Full name</Label><Input id="c-name" value={form.name} maxLength={150} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="input-contact-name" /></div>
               <div className="space-y-2"><Label htmlFor="c-email">Email</Label><Input id="c-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} data-testid="input-contact-email" /></div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid sm:grid-cols-2 gap-3">
                 <div className="space-y-2"><Label>Role</Label>
                   <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v as Role })}>
-                    <SelectTrigger data-testid="select-contact-role"><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label="Role" data-testid="select-contact-role"><SelectValue /></SelectTrigger>
                     <SelectContent>{Object.values(ContactInputRole).map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
@@ -107,7 +107,7 @@ export default function Contacts() {
               {err && <p className="text-sm text-destructive">{err}</p>}
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="sticky bottom-0 bg-surface py-2">
             <Button variant="outline" onClick={() => setForm(null)}>Cancel</Button>
             <Button onClick={submit} disabled={!form?.name.trim() || !emailOk || save.isPending} data-testid="button-save-contact">{save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button>
           </DialogFooter>

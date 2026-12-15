@@ -95,13 +95,16 @@ function PullList({ jobs }: { jobs: Line[][] }) {
       <details data-alpha-index={i} key={job.projectId} className="group" open={jobs.length === 1}>
         <summary className={disclosure}>
           <span className="min-w-0 flex-1 break-words font-medium">{job.projectName}</span>
-          <span className="shrink-0 text-xs text-muted-foreground">{count(lines.length, "line")}</span>
+          <span className="shrink-0 text-right text-xs text-muted-foreground">
+            <span className="block font-medium text-foreground">{count(lines.reduce((n, l) => n + l.quantity, 0), "unit")}</span>
+            {count(lines.length, "line")}
+          </span>
           <ChevronDown className={arrow} />
         </summary>
         <ul className="mx-3 divide-y divide-border/50 border-y border-border/60">
           {lines.map(line => <li className="flex justify-between gap-2 py-2 text-sm" key={line.projectItemId}>
             <span className="min-w-0 break-words">{line.itemName || "Unnamed item"}</span>
-            <span className="tabular-nums">{line.quantity}</span>
+            <span className="shrink-0 tabular-nums">{count(line.quantity, "unit")}</span>
           </li>)}
         </ul>
         <Link href={jobPath(job.projectId)} className={row + " text-primary"}>Open project <ArrowUpRight className="size-4" /></Link>
@@ -153,7 +156,7 @@ export function ReservationsPage() {
               aria-pressed={key === "pull" ? showPull : !showPull}
               onClick={() => setTab(key)}
               className="min-h-10 flex-1 rounded-lg text-sm font-medium text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm">
-              {key === "pull" ? "To pull" : "Reserved"} <span className="ml-1 tabular-nums">{key === "pull" ? pullUnits : reservedUnits}</span>
+              {key === "pull" ? "To pull" : "Reserved"} <span className="ml-1 tabular-nums">{count(key === "pull" ? pullUnits : reservedUnits, "unit")}</span>
             </button>)}
           </div>}
           {!projectId && active.length + jobs.length + empty.length > 5 && <div className="relative">

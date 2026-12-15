@@ -1,3 +1,4 @@
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 // To order (PUR-020..PUR-027): what each job still needs, grouped by job and sorted by when it must be ordered
 // (order timing from the business rules). Mike or Ben checks the lines, picks vendors where routing could not,
 // and prepares the orders. Jobs not accepted or without a cleared deposit are blocked for their own equipment
@@ -67,7 +68,10 @@ function RequestRow({ r, vendors, canEdit, selected, onToggle }: { r: Request; v
     <li className="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-4 py-2.5 text-sm" data-testid={`row-request-${r.id}`}>
       {canEdit && !flagged && <Checkbox className="mt-0.5" checked={selected} onCheckedChange={(v) => onToggle(v === true)} aria-label={`Order ${r.itemName}`} data-testid={`check-request-${r.id}`} />}
       <div className="min-w-0 flex-1 basis-56">
-        <div className="font-medium">{r.quantity} × {r.itemName}</div>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+          <div className="min-w-0 font-medium [overflow-wrap:anywhere]">{r.quantity} × {r.itemName}</div>
+          {!r.priceHidden && r.unitCostCents != null && <span className="text-[13px] tabular-nums text-muted-foreground" data-testid={`price-${r.id}`}>{money(r.unitCostCents)} each</span>}
+        </div>
         <div className="text-xs text-muted-foreground">
           {[r.brand, r.partNumber].filter(Boolean).join(' · ')}{r.brand || r.partNumber ? ' · ' : ''}{SOURCE_LABELS[r.source] ?? r.source}
           {r.requestedByName && r.source !== 'shortage' ? ` by ${r.requestedByName}` : ''}
@@ -77,7 +81,6 @@ function RequestRow({ r, vendors, canEdit, selected, onToggle }: { r: Request; v
         {r.note && <div className="mt-1 text-xs text-muted-foreground">{r.note}</div>}
       </div>
       <div className={`flex flex-wrap items-center gap-2 max-sm:w-full ${canEdit && !flagged ? 'sm:pl-7' : ''}`}>
-        {!r.priceHidden && r.unitCostCents != null && <span className="text-[13px] tabular-nums text-muted-foreground" data-testid={`price-${r.id}`}>{money(r.unitCostCents)} each</span>}
         {canEdit ? (
           <select
             className={`${pillSelect} max-sm:min-w-0 max-sm:flex-1 max-sm:min-h-10`} value={r.vendor ?? ''} aria-label={`Vendor for ${r.itemName}`} data-testid={`select-vendor-${r.id}`}
@@ -94,7 +97,14 @@ function RequestRow({ r, vendors, canEdit, selected, onToggle }: { r: Request; v
           </>
         )}
         {canEdit && !flagged && r.source !== 'shortage' && (
-          <Button size="sm" variant="ghost" onClick={() => act(() => post(`/api/purchasing/requests/${r.id}/cancel`), 'Removed')} aria-label={`Remove ${r.itemName}`} data-testid={`button-remove-${r.id}`}>Remove</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" className="max-sm:min-h-10" aria-label={'Actions for ' + r.itemName}>Actions</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem className="min-h-10 text-destructive" onSelect={() => void act(() => post(`/api/purchasing/requests/${r.id}/cancel`), 'Removed')} data-testid={`button-remove-${r.id}`}>Remove from list</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
     </li>
@@ -234,11 +244,11 @@ function AddRequestDialog({ onClose }: { onClose: () => void }) {
             <div className="grid gap-1.5"><Label htmlFor="req-part">Part number</Label><Input id="req-part" value={form.partNumber} onChange={set('partNumber')} /></div>
             <div className="grid gap-1.5"><Label htmlFor="req-qty">Quantity</Label><Input id="req-qty" type="number" min={1} value={form.quantity} onChange={set('quantity')} data-testid="input-request-qty" /></div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3">
             <div className="grid gap-1.5"><Label htmlFor="req-cost">Price each ($)</Label><Input id="req-cost" type="number" min={0} step="0.01" value={form.unitCost} onChange={set('unitCost')} data-testid="input-request-cost" /></div>
             <div className="grid gap-1.5">
               <Label htmlFor="req-vendor">Vendor</Label>
-              <select id="req-vendor" className={nativeSelect} value={form.vendor} onChange={set('vendor')} data-testid="select-request-vendor">
+              <select id="req-vendor" className={nativeSelect + " w-full min-w-0"} value={form.vendor} onChange={set('vendor')} data-testid="select-request-vendor">
                 <option value="">By the routing rules</option>
                 {meta?.vendors.map((v) => <option key={v} value={v}>{v}</option>)}
               </select>
@@ -246,6 +256,9 @@ function AddRequestDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div className="grid gap-1.5"><Label htmlFor="req-note">Note</Label><Textarea id="req-note" rows={2} value={form.note} onChange={set('note')} /></div>
         </div>
+        <p role="status" className="rounded-xl bg-surface-sunk px-3 py-2 text-sm [overflow-wrap:anywhere]">
+          Destination · {form.projectId ? jobs?.find(j => j.projectId === form.projectId)?.jobName ?? "Selected job" : "Business Expenses"}
+        </p>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!form.itemName.trim()} onClick={save} data-testid="button-save-request">{form.projectId ? "Add to job" : "Add to business expenses"}</Button>

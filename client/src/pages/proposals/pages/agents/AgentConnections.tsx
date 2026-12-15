@@ -123,6 +123,7 @@ export default function AgentConnections() {
   const info = useQuery({ queryKey: ['agent-info'], queryFn: ({ signal }) => apiFetch<AgentInfo>('/api/agent', { signal }) });
   const me = useQuery({ queryKey: ['protech-me'], queryFn: async () => (await (await fetch('/api/auth/state')).json()) as { user?: { isAdmin?: boolean } | null } });
   const isAdmin = !!me.data?.user?.isAdmin;
+  const [clientKind, setClientKind] = useState('Claude Code');
   const [checkToken, setCheckToken] = useState('');
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<CheckStep[] | null>(null);
@@ -144,17 +145,19 @@ export default function AgentConnections() {
           </h2>
         </div>
         <div className="card-body stack">
-          <div className="grid-2">
+          <div className="stack">
             <div className="stack" style={{ gap: 6 }}>
               <span className="field-label">MCP server URL</span>
               <CopyBlock text={mcpUrl} label="MCP URL" />
               <span className="xs muted">The one ProTech OS MCP endpoint (Streamable HTTP). Proposals tools are named proposals_*.</span>
             </div>
+            <details><summary className="field-label" style={{cursor:"pointer",paddingBlock:10}}>REST endpoint</summary>
             <div className="stack" style={{ gap: 6 }}>
               <span className="field-label">REST equivalent</span>
               <CopyBlock text={`${origin}/api/agent/tools`} label="REST URL" />
               <span className="xs muted">GET for the tool list; POST /api/agent/tools/&lt;name&gt; with the arguments to call one.</span>
             </div>
+            </details>
           </div>
           <Banner kind="info">
             A URL alone grants nothing: every tool call needs a ProTech OS bot token. For Proposals the token needs the proposals:read scope (read tools) or proposals:write (draft tools), and its user needs Proposals access. The tools never reach sign-in, settings, payments or accounting.
@@ -190,12 +193,14 @@ export default function AgentConnections() {
         </div>
         <div className="card-body stack">
           <p className="small">Store the token in an environment variable (never paste it into a chat or commit it), then add the server:</p>
-          <div className="field-label">Claude Code</div>
-          <CopyBlock text={claudeCmd} label="Claude Code command" />
-          <div className="field-label">OpenAI Codex CLI</div>
-          <CopyBlock text={codexToml} label="Codex configuration" />
-          <div className="field-label">REST (any HTTP client)</div>
-          <CopyBlock text={curlEx} label="REST example" />
+          <label className="field-label">Client
+            <select className="input" value={clientKind} onChange={e => setClientKind(e.target.value)}>
+              <option>Claude Code</option>
+              <option>Codex CLI</option>
+              <option>REST</option>
+            </select>
+          </label>
+          <CopyBlock text={clientKind === 'Claude Code' ? claudeCmd : clientKind === 'Codex CLI' ? codexToml : curlEx} label={clientKind + ' example'} />
           <Banner kind="warn" title="ChatGPT connectors and other OAuth-only clients">
             ChatGPT custom connectors cannot send a static token; they require an OAuth 2.1 authorization server, which this release does not include. Use Claude Code, Codex or another client that supports custom headers. No client is marked tested until you run a real round trip.
           </Banner>

@@ -81,8 +81,8 @@ export default function CustomerProposal({ token, publicationId, onBack }: { tok
                 <p className="flex items-center gap-2 font-medium" data-testid="text-accepted"><CheckCircle2 className="size-4 text-primary" /> Accepted{data.signedBy ? ` and signed by ${data.signedBy}` : ''}{data.acceptedAt ? ` on ${new Date(data.acceptedAt).toLocaleDateString()}` : ''}. Thank you!</p>
               ) : data.canSign ? (
                 <div className="space-y-2">
-                  <p>Read the proposal below. When you are ready, accept it by signing. Signing opens a secure page where you sign on the last page.</p>
-                  <Button onClick={() => void sign()} disabled={busy} data-testid="button-accept-sign"><PenLine /> {data.state === 'signing' ? 'Continue signing' : 'Accept and sign'}</Button>
+                  <p>Review the proposal below. Signing opens a secure page.</p>
+                  <Button onClick={() => void sign()} disabled={busy} data-testid="button-accept-sign"><PenLine /> {data.state === 'signing' ? 'Continue signing' : 'Review and sign'}</Button>
                 </div>
               ) : (
                 <p className="text-muted-foreground" data-testid="text-cannot-sign">{data.reason}</p>

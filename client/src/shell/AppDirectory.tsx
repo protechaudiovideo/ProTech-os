@@ -47,10 +47,12 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
   const { data: inbox } = useQuery<{ open: number }>({ queryKey: ['/api/inbox/count'], refetchInterval: 60_000, enabled: inboxUser });
   if (!user) return null;
   const groups = buildNav(user, allModules);
-  const descriptions = new Map(allModules.map((m) => [m.key, m.description]));
-  // Origin and KGEAR are one calculator entry; its description names the engines (module-nav.ts).
-  const calculator = allModules.filter((m) => m.key === 'origin' || m.key === 'kgear').map((m) => m.name.replace(' Calculator', '')).join(' or ');
-  if (calculator) descriptions.set('calculator', `Speakers and amplifier matching: ${calculator}`);
+  const hints: Record<string, string> = {
+    calculator: 'Match speakers and amplifiers', protrack: 'Packages and returns',
+    intake: 'Site questionnaires', missioncontrol: 'Shared displays',
+    sign: 'Send and track signatures', inbox: 'Decisions and requests',
+    rackbuilder: 'Plan equipment placement', timeclock: 'Hours and time off',
+  };
   const id = (testId: string) => directoryTestId(variant, testId);
   const prefix = variant === 'page' ? 'more' : 'panel';
   const panel = variant === 'panel';
@@ -66,7 +68,7 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
   return (
     <div className={className} data-testid={`${prefix}-app-directory`}>
       {groups.map((g) => (
-        <ListGroup key={g.key} title={g.label ?? undefined} className={g.label ? undefined : 'mt-2'} testId={`${prefix}-group-${g.key.toLowerCase().replace(/[^a-z]+/g, '-')}`}>
+        <ListGroup key={g.key} title={g.items.length > 1 ? g.label ?? undefined : undefined} className={g.label ? undefined : 'mt-2'} testId={`${prefix}-group-${g.key.toLowerCase().replace(/[^a-z]+/g, '-')}`}>
           {/* The panel has Settings beside the account. The bookmarked Apps page keeps its row. */}
           {g.items.filter((item) => item.href !== DESIGN_SYSTEM_ITEM.href && (!panel || item.key !== SETTINGS_ITEM.key)).map((item) => (
             <ListRow
@@ -75,7 +77,7 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
               lead={lead(iconOf(item))}
               className={row}
               title={item.label}
-              meta={item.description ?? descriptions.get(item.key)}
+              meta={hints[item.key]}
               selected={selected(item)}
               onClick={onPick}
               end={item.count === 'inbox' && (inbox?.open ?? 0) > 0 ? <StatusBadge tone="warn" testId={`${prefix}-inbox-count`}>{inbox!.open} open</StatusBadge> : undefined}
@@ -87,7 +89,7 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
       <ListGroup title="You" testId={`${prefix}-group-you`}>
         <ListRow href="/notifications" lead={lead(Bell, 'neutral')} className={row} title="Notifications" meta="What ProTech OS told you, and how it reaches you" selected={panel && location === '/notifications'} onClick={onPick} testId={id('nav-notifications')} />
         {/* The panel has its own account row at the bottom (AppsPanel), always in reach. */}
-        {!panel && <ListRow href="/account" lead={lead(UserCog, 'neutral')} className={row} title="Account" meta={user.email} testId={id('nav-account')} />}
+        {!panel && <ListRow href="/account" lead={lead(UserCog, 'neutral')} className={row} title="My profile" meta={user.email} testId={id('nav-account')} />}
         <ListRow href={DESIGN_SYSTEM_ITEM.href} lead={lead(iconOf(DESIGN_SYSTEM_ITEM), 'neutral')} className={row} title="Design system" meta={DESIGN_SYSTEM_ITEM.description} selected={selected(DESIGN_SYSTEM_ITEM)} onClick={onPick} testId={id(DESIGN_SYSTEM_ITEM.testId)} />
         {!panel && <ListRow onClick={signOut} lead={lead(LogOut, 'danger')} className={row} title="Sign out" chevron={false} testId={id('nav-sign-out')} />}
       </ListGroup>

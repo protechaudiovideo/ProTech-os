@@ -134,6 +134,7 @@ export function CapturePage() {
             <p>{state.error}</p>
           </div>
         )}
+        <p className="text-xs text-muted-foreground">Ben reviews tickets that need approval. Saving a photo does not approve a payment.</p>
         <Button className="h-11 w-full" disabled={!files.length || state.busy} onClick={send} data-testid="button-save-ticket">
           {state.busy ? <><Loader2 className="animate-spin" /> {state.step}</> : state.error ? <><RotateCcw /> Try again</> : 'Save and read the ticket'}
         </Button>

@@ -22,11 +22,11 @@ export function AdminNav() {
         { href: '/settings', label: 'Settings', icon: Settings, testId: 'tab-admin-settings' },
         { href: '/admin/users', label: 'Users', icon: Users, testId: 'tab-admin-users' },
         { href: '/admin/roles', label: 'Roles', icon: Shield, testId: 'tab-admin-roles' },
-        { href: '/admin/tokens', label: 'Bot tokens', icon: KeyRound, testId: 'tab-admin-tokens' },
-        { href: '/job-settings', label: 'Job settings', icon: ListChecks, testId: 'tab-admin-jobs', hidden: (user?.access.crm ?? 'none') === 'none' },
-        { href: '/admin/business-rules', label: 'Business rules', icon: Scale, testId: 'tab-admin-business-rules' },
-        { href: '/admin/automations', label: 'Automations', icon: Workflow, testId: 'tab-admin-automations' },
-        { href: '/admin/integrations', label: 'Integrations', icon: Plug, testId: 'tab-admin-integrations' },
+        { href: '/admin/tokens', label: 'Bot tokens', group: 'People and access', icon: KeyRound, testId: 'tab-admin-tokens' },
+        { href: '/job-settings', label: 'Job settings', group: 'Jobs and materials', icon: ListChecks, testId: 'tab-admin-jobs', hidden: (user?.access.crm ?? 'none') === 'none' },
+        { href: '/admin/business-rules', label: 'Business rules', group: 'Company defaults', icon: Scale, testId: 'tab-admin-business-rules' },
+        { href: '/admin/automations', label: 'Automations', group: 'Company defaults', icon: Workflow, testId: 'tab-admin-automations' },
+        { href: '/admin/integrations', label: 'Integrations', group: 'Integrations and devices', icon: Plug, testId: 'tab-admin-integrations' },
       ]}
       more={[
         { href: '/admin/data-move', label: 'Data move', group: 'Maintenance', icon: DatabaseZap, testId: 'tab-admin-data-move' },

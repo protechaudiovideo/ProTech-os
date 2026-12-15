@@ -49,6 +49,8 @@ test("adds a tracking-only subcontractor without credentials or an employee role
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("No sign-in");
   await expect(dialog.getByTestId("input-password")).toHaveCount(0);
+  await expect(dialog.getByRole("group", { name: "Optional details" }).getByLabel("End date")).toBeVisible();
+  await expect(dialog.locator("input").nth(1)).toHaveAttribute("data-testid", "input-subcontractor-rate");
   await page.getByTestId("input-subcontractor-name").fill("Casey Install");
   await page.getByTestId("input-subcontractor-rate").fill("0");
   await page.getByTestId("button-save-subcontractor").click();

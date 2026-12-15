@@ -21,6 +21,13 @@ interface AdminUser {
   id: string; name: string; email: string; roleId: string; roleName: string; isActive: boolean; hasPassword: boolean; googleLinked: boolean;
   lastLoginAt: string | null; overrides: Record<string, AccessLevel>;
 }
+export function RoleSummary({ role }: { role?: AdminRole }) {
+  if (!role) return null;
+  const levels = Object.values(role.permissions);
+  return <p className="mt-1 text-xs text-muted-foreground" role="status">{role.name} · {role.isAdmin ? 'Full administrator access' :
+    (['manage', 'edit', 'view'] as const).map(level => levels.filter(v => v === level).length + ' ' + level).join(' · ')}</p>;
+}
+
 export interface AdminRole { id: string; key: string; name: string; isAdmin: boolean; isBuiltIn: boolean; userCount: number; permissions: Record<string, AccessLevel> }
 
 const LEVEL_NAMES: Record<AccessLevel, string> = { none: 'No access', view: 'View', edit: 'Edit', manage: 'Manage' };
@@ -113,10 +120,10 @@ export function UsersPage() {
                         <DropdownMenuItem onSelect={() => setOverridesFor(u)}><SlidersHorizontal /> Custom access</DropdownMenuItem>
                         {(u.googleLinked || u.id !== me?.id) && <div className="my-1 border-t" />}
                         {u.googleLinked && (
-                          <DropdownMenuItem onSelect={() => post(`/api/admin/users/${u.id}/google-unlink`).then(refresh, fail)}>Unlink Google account</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => { if (confirm("Unlink Google sign-in for " + u.name + "?")) void post(`/api/admin/users/${u.id}/google-unlink`).then(refresh, fail); }}>Unlink Google account</DropdownMenuItem>
                         )}
                         {u.id !== me?.id && (
-                          <DropdownMenuItem className={u.isActive ? "text-destructive" : undefined} onSelect={() => update.mutate({ id: u.id, isActive: !u.isActive })}>{u.isActive ? 'Deactivate' : 'Reactivate'}</DropdownMenuItem>
+                          <DropdownMenuItem className={u.isActive ? "text-destructive" : undefined} onSelect={() => { if (confirm((u.isActive ? "Deactivate " : "Reactivate ") + u.name + "?")) update.mutate({ id: u.id, isActive: !u.isActive }); }}>{u.isActive ? 'Deactivate' : 'Reactivate'}</DropdownMenuItem>
                         )}
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -169,6 +176,7 @@ function InviteDialog({ open, onOpenChange, roles, onInvited }: { open: boolean;
                 <SelectTrigger data-testid="select-invite-role"><SelectValue placeholder="Pick a role" /></SelectTrigger>
                 <SelectContent>{roles.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectContent>
               </Select>
+              <RoleSummary role={roles.find(r => r.id === form.roleId)} />
             </div>
           </div>
           <DialogFooter><Button type="submit" disabled={!form.roleId} data-testid="button-send-invite">Create invite link</Button></DialogFooter>

@@ -99,6 +99,8 @@ test('job → new 24U rack → Add all → Auto-arrange → Lock → Print, in a
   await expect(page.getByTestId('badge-locked')).toContainText('Locked for install · Pat Manager');
   const popup = page.waitForEvent('popup');
   await tap(phone() ? 'button-print' : 'button-print-desktop');
+  // Project managers have edit, so printing uses the unpriced copy directly.
+  await expect(page.getByTestId('menu-print-office')).toHaveCount(0);
   await (await popup).close();
   expect(taps).toBeLessThanOrEqual(10);
 

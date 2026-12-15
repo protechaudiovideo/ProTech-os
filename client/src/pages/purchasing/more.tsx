@@ -55,11 +55,10 @@ export function ReturnsPage() {
         description="Every return and RMA: the return window, how it goes back, the label, and whether the refund arrived."
         actions={<div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-[13px] text-muted-foreground"><Switch checked={all} onCheckedChange={setAll} data-testid="switch-all-returns" />Show finished</label>
-          {meta?.canEdit && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-return"><Plus /> New return</Button>}
         </div>}
         className="mb-4"
       />
-      {meta?.canEdit && <RequestReturnBox />}
+      {meta?.canEdit && <RequestReturnBox onManual={() => setAdding(true)} />}
       {error ? <LoadError label="returns" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.items.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-returns">No open returns.</p></Section>
       ) : (
@@ -99,24 +98,35 @@ export function ReturnCard({ r, canEdit, admin, detail = false }: { r: Ret; canE
             <Chip tone={r.status === 'refunded' || r.status === 'closed' || r.status === 'label_ready' ? 'good' : r.status === 'failed' ? 'bad' : 'muted'} testId={`return-status-${r.id}`}>{RETURN_STATUS[r.status] ?? r.status}</Chip>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 max-sm:[&_input]:min-h-10 max-sm:[&_select]:min-h-10">
-          <div className="col-span-2 grid gap-1 sm:col-span-1"><Label className="text-xs text-ink-muted">Status</Label>
-            <select className={cn(nativeSelect, 'h-8 w-full min-w-0 text-[13px]')} aria-label="Return status" value={r.status} disabled={!canEdit} onChange={(e) => save({ status: e.target.value })} data-testid={`select-return-status-${r.id}`}>
-              {Object.entries(RETURN_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </div>
-          <div className="grid gap-1"><Label className="text-xs text-ink-muted">How</Label>
-            <select className={cn(nativeSelect, 'h-8 w-full min-w-0 text-[13px]')} aria-label="Return method" value={r.method} disabled={!canEdit} onChange={(e) => save({ method: e.target.value })}>
-              {Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </div>
-          <div className="order-last col-span-2 grid gap-1 sm:order-none sm:col-span-1"><Label className="text-xs text-ink-muted">RMA number</Label>
-            <Input className="h-8 text-[13px]" aria-label="RMA number" defaultValue={r.rmaNumber ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.rmaNumber ?? '') && save({ rmaNumber: e.target.value || null })} />
-          </div>
-          <div className="grid gap-1"><Label className="text-xs text-ink-muted">Label</Label>
-            <Input className="h-8 text-[13px]" placeholder="Where the label is" aria-label="Label location" defaultValue={r.labelNote ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.labelNote ?? '') && save({ labelNote: e.target.value || null })} />
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">
+            {[METHODS[r.method] ?? r.method, r.rmaNumber && 'RMA ' + r.rmaNumber, r.labelNote].filter(Boolean).join(' · ')}
+          </p>
         </div>
+        {canEdit && (
+          <details>
+            <summary className="cursor-pointer py-2 font-medium text-primary">Edit details</summary>
+            <p className="mb-2 text-xs text-muted-foreground">Changes save as you go.</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 max-sm:[&_input]:min-h-10 max-sm:[&_select]:min-h-10">
+              <div className="col-span-2 grid gap-1 sm:col-span-1"><Label className="text-xs text-ink-muted">Status</Label>
+                <select className={cn(nativeSelect, 'h-8 w-full min-w-0 text-[13px]')} aria-label="Return status" value={r.status} disabled={!canEdit} onChange={(e) => save({ status: e.target.value })} data-testid={`select-return-status-${r.id}`}>
+                  {Object.entries(RETURN_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </div>
+              <div className="grid gap-1"><Label className="text-xs text-ink-muted">How</Label>
+                <select className={cn(nativeSelect, 'h-8 w-full min-w-0 text-[13px]')} aria-label="Return method" value={r.method} disabled={!canEdit} onChange={(e) => save({ method: e.target.value })}>
+                  {Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </div>
+              <div className="order-last col-span-2 grid gap-1 sm:order-none sm:col-span-1"><Label className="text-xs text-ink-muted">RMA number</Label>
+                <Input className="h-8 text-[13px]" aria-label="RMA number" defaultValue={r.rmaNumber ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.rmaNumber ?? '') && save({ rmaNumber: e.target.value || null })} />
+              </div>
+              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Label</Label>
+                <Input className="h-8 text-[13px]" placeholder="Where the label is" aria-label="Label location" defaultValue={r.labelNote ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.labelNote ?? '') && save({ labelNote: e.target.value || null })} />
+              </div>
+            </div>
+          </details>
+        )}
         <div className="-mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 pt-2.5">
           <label className="flex items-center gap-2">
             <Switch checked={!!r.refundCheckedAt} disabled={!canEdit} onCheckedChange={(v) => save({ refundChecked: v }, v ? 'Refund checked' : 'Refund not checked')} data-testid={`switch-refund-${r.id}`} />
@@ -340,8 +350,11 @@ export function SettingsPage() {
               ['s-wait', 'wait', 'Notify Ben if no return label after (minutes)', { min: 5, 'data-testid': 'input-setting-return-wait' }],
             ] as const).map(([id, k, label, extra]) => (
               <div key={id} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm">
-                <Label htmlFor={id} className="font-normal leading-5">{label}</Label>
-                <Input id={id} type="number" className="h-8 w-24 shrink-0 text-right max-sm:min-h-10" value={f[k]} onChange={set(k)} {...extra} />
+                <Label htmlFor={id} className="font-normal leading-5">{label.replace(/ \(.*\)$/, "")}</Label>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Input id={id} type="number" aria-label={label} className="h-8 w-20 text-right max-sm:min-h-10" value={f[k]} onChange={set(k)} {...extra} />
+                  <span className="w-7 text-xs text-muted-foreground">{id === 's-tol' ? '%' : id === 's-claim' || id === 's-wait' ? 'min' : '$'}</span>
+                </div>
               </div>
             ))}
           </Section>

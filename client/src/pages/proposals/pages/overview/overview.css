@@ -121,3 +121,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+@media (max-width: 767px) {
+  .fl-root .action-card.is-empty { padding-block: 8px; min-height: 0; order: 1; }
+  .fl-root .action-card.is-empty .eyebrow { display: none; }
+}

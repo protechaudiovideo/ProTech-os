@@ -77,6 +77,7 @@ function TemplateForm({
   const { toast } = useToast();
   const [name, setName] = useState(template?.name || "");
   const [eventType, setEventType] = useState(template?.eventType || "consultation");
+  const [tagQuery, setTagQuery] = useState("");
   const [body, setBody] = useState(template?.body || "");
   const [isActive, setIsActive] = useState(template?.isActive ?? true);
   const [isReplyTemplate, setIsReplyTemplate] = useState(template?.isReplyTemplate || false);
@@ -156,9 +157,10 @@ function TemplateForm({
       </div>
 
       <div className="space-y-2">
-        <Label>Insert Tag</Label>
+        <Label htmlFor="sms-tags">Insert a tag</Label>
+        <Input type="search" id="sms-tags" value={tagQuery} onChange={e => setTagQuery(e.target.value)} placeholder="Search tags" />
         <div className="flex max-h-32 flex-wrap gap-1 overflow-y-auto [&_button]:min-h-9">
-          {TEMPLATE_TAGS.map((t) => (
+          {TEMPLATE_TAGS.filter(t => (t.tag + " " + t.desc).toLowerCase().includes(tagQuery.trim().toLowerCase())).map((t) => (
             <Button
               key={t.tag}
               variant="outline"
@@ -330,7 +332,7 @@ export default function Templates() {
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="font-medium text-sm" data-testid={`text-template-name-${template.id}`}>{template.name}</h3>
+                            <h3 className="font-medium text-sm" data-testid={`text-template-name-${template.id}`}>{canEdit ? <button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => openEdit(template)}>{template.name}</button> : template.name}</h3>
                             <Badge variant="outline" className="capitalize">{template.eventType}</Badge>
                             {!template.isActive && <Badge variant="secondary">Inactive</Badge>}
                           </div>
@@ -343,9 +345,12 @@ export default function Templates() {
                           <Button variant="outline" size="sm" className="min-h-10" onClick={() => openEdit(template)} data-testid={`button-edit-template-${template.id}`}>
                             <Pencil className="w-4 h-4" /> Edit
                           </Button>
+                          <details>
+                            <summary data-testid="template-actions" className="cursor-pointer py-2 text-sm font-medium" aria-label={"Actions for " + template.name}>Actions</summary>
                           <Button variant="ghost" size="sm" className="min-h-10 text-destructive" onClick={() => deleteMutation.mutate(template.id)} data-testid={`button-delete-template-${template.id}`}>
                             <Trash2 className="w-4 h-4" /> Delete
                           </Button>
+                          </details>
                         </div>}
                       </div>
                     </div>
@@ -365,7 +370,7 @@ export default function Templates() {
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="font-medium text-sm">{template.name}</h3>
+                            <h3 className="font-medium text-sm">{canEdit ? <button type="button" className="text-left underline-offset-2 hover:underline" onClick={() => openEdit(template)}>{template.name}</button> : template.name}</h3>
                             <Badge variant="outline" className="capitalize">Reply: {template.replyType}</Badge>
                             {!template.isActive && <Badge variant="secondary">Inactive</Badge>}
                           </div>
@@ -375,9 +380,12 @@ export default function Templates() {
                           <Button variant="outline" size="sm" className="min-h-10" onClick={() => openEdit(template)}>
                             <Pencil className="w-4 h-4" /> Edit
                           </Button>
+                          <details>
+                            <summary data-testid="template-actions" className="cursor-pointer py-2 text-sm font-medium" aria-label={"Actions for " + template.name}>Actions</summary>
                           <Button variant="ghost" size="sm" className="min-h-10 text-destructive" onClick={() => deleteMutation.mutate(template.id)}>
                             <Trash2 className="w-4 h-4" /> Delete
                           </Button>
+                          </details>
                         </div>}
                       </div>
                     </div>

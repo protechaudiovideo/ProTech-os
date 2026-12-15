@@ -33,7 +33,7 @@ export function MyDayPage() {
     <div className="mx-auto max-w-3xl">
       <PageHeader
         title="My day"
-        description={data ? longDate(data.date) : 'Today’s job'}
+        description={'Projects · ' + (data ? longDate(data.date) : 'Today’s job')}
         actions={['edit', 'manage'].includes(user?.access.parkingtickets ?? 'none')
           ? <Button variant="outline" asChild><Link href="/parking-tickets/new" data-testid="link-myday-parking-ticket"><Ticket /> Parking ticket</Link></Button>
           : undefined}
@@ -47,7 +47,7 @@ export function MyDayPage() {
           {data.upcoming.length > 0 && (
             <Group title="Coming up">
               {data.upcoming.map((u) => (
-                <Link key={u.id} href={`/projects/${u.id}`} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 text-[15px] hover:bg-surface-sunk/60">
+                <Link key={u.id} href={`/projects/${u.id}`} className="flex min-h-11 flex-col gap-0.5 px-4 py-2.5 text-[15px] sm:flex-row sm:items-center sm:justify-between sm:gap-3 hover:bg-surface-sunk/60">
                   <span className="min-w-0 break-words">{u.customerName ? `${u.customerName} · ` : ''}{u.name}</span>
                   <span className="shrink-0 text-small text-ink-muted">{longDate(u.installStart)}</span>
                 </Link>

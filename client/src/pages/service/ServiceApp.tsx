@@ -71,11 +71,18 @@ function TicketsPage() {
         className="mb-4"
       />
       {summaryError && error ? null : summaryError ? <LoadError label="service totals" error={summaryError} retry={() => void retrySummary()} /> : summary && (
+        <div>
         <StatLine className="max-sm:[&>dl]:grid max-sm:[&>dl]:w-full max-sm:[&>dl]:grid-cols-2 max-sm:[&>dl]:gap-y-2 max-sm:[&>dl>div:nth-child(even)]:border-r-0 max-sm:[&_dd]:whitespace-normal" items={[
           { label: 'Open tickets', value: summary.open, testId: 'stat-open' }, { label: 'High or urgent', value: summary.urgent, testId: 'stat-urgent', tone: summary.urgent ? 'warn' : undefined },
+        ]} />
+        <details className="mb-3">
+          <summary className="min-h-10 cursor-pointer py-2 text-sm text-brand">Service reports</summary>
+          <StatLine items={[
           { label: 'Clients on a plan', value: summary.plans, testId: 'stat-plans' },
           { label: 'Free work, 30 days', value: `${hours(summary.freeWork.minutes)} · ${summary.freeWork.tickets} ticket${summary.freeWork.tickets === 1 ? '' : 's'}`, testId: 'stat-free-work' },
-        ]} />
+          ]} />
+        </details>
+        </div>
       )}
       <div className="mb-3 flex flex-col gap-1.5 sm:flex-row">
         <select className={`${pillSelect} max-sm:h-10`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which tickets" data-testid="select-ticket-status">
@@ -136,7 +143,7 @@ function NewTicketDialog({ onClose, initialCustomer = null }: { onClose: () => v
         <DialogHeader><DialogTitle>New ticket</DialogTitle><DialogDescription>What the client asked for. Covered or billable follows their plan.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
           <div className="grid gap-1.5"><Label>Client</Label><CustomerPicker value={customer} onChange={setCustomer} /></div>
-          <div className="grid gap-1.5"><Label htmlFor="t-title">What is wrong</Label><Input id="t-title" value={form.title} onChange={set('title')} placeholder="e.g. Kitchen Sonos keeps dropping" data-testid="input-ticket-title" /></div>
+          <div className="grid gap-1.5"><Label htmlFor="t-title">What is wrong</Label><Input autoFocus={!!initialCustomer} id="t-title" value={form.title} onChange={set('title')} placeholder="e.g. Kitchen Sonos keeps dropping" data-testid="input-ticket-title" /></div>
           <div className="grid gap-1.5"><Label htmlFor="t-desc">Details</Label><Textarea id="t-desc" rows={3} value={form.description} onChange={set('description')} /></div>
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5"><Label htmlFor="t-channel">How it came in</Label>
@@ -213,11 +220,6 @@ function TicketPage({ id }: { id: string }) {
                   <option value="">Nobody yet</option>{(people ?? (t.assignedUserId ? [{ id: t.assignedUserId, name: t.assignedName ?? '' }] : [])).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
               <div className="grid gap-1"><Label className="text-xs text-ink-muted">Service day (Fridays)</Label>
                 <Input type="date" className="h-9 w-full min-w-0" defaultValue={t.scheduledFor ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.scheduledFor ?? '') && save({ scheduledFor: e.target.value || null, ...(e.target.value && t.status === 'new' ? { status: 'scheduled' } : {}) })} data-testid="input-ticket-day" /></div>
-              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Covered or billable</Label>
-                <select className={nativeSelect} value={t.coverage} disabled={!perm.runs || ['pending_approval', 'approved', 'invoiced'].includes(t.billingStatus)} onChange={(e) => save({ coverage: e.target.value })} data-testid="select-ticket-coverage">
-                  {(['covered', 'billable', 'warranty'] as const).map((c) => <option key={c} value={c}>{COVERAGE_LABELS[c]}</option>)}</select></div>
-              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Return / RMA link</Label>
-                <Input className="h-9" placeholder="https://…" defaultValue={t.rmaUrl ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.rmaUrl ?? '') && save({ rmaUrl: e.target.value })} /></div>
               <div className="col-span-2 grid gap-1"><Label className="text-xs text-ink-muted">Resolution</Label>
                 <Textarea rows={2} defaultValue={t.resolution ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.resolution ?? '') && save({ resolution: e.target.value || null })} data-testid="input-ticket-resolution" /></div>
             </div>
@@ -234,7 +236,7 @@ function TicketPage({ id }: { id: string }) {
                 {t.logs.map((l) => (
                   <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
                     <div><span className="font-medium">{WORK_KIND_LABELS[l.kind]}</span> · {l.userName} · {shortDay(l.workedOn)}{l.note ? <div className="text-xs text-muted-foreground">{l.note}</div> : null}</div>
-                    <div className="flex items-center gap-1.5">{l.free && <Chip tone="good">Free</Chip>}<span className="tabular-nums">{hours(l.minutes)}</span></div>
+                    <div className="flex items-center gap-1.5">{l.free ? <Chip tone="good">Free</Chip> : <Chip>Billable</Chip>}<span className="tabular-nums">{hours(l.minutes)}</span></div>
                   </div>
                 ))}
                 {t.timeclock.entries.map((e, i) => (
@@ -248,13 +250,30 @@ function TicketPage({ id }: { id: string }) {
                   <div className="grid gap-1"><Label className="text-xs" htmlFor="log-min">Minutes</Label><Input id="log-min" className="h-9" type="number" min={1} value={log.minutes} onChange={(e) => setLog({ ...log, minutes: e.target.value })} data-testid="input-log-minutes" /></div>
                   <div className="grid gap-1"><Label className="text-xs" htmlFor="log-note">Note</Label><Input id="log-note" className="h-9" value={log.note} onChange={(e) => setLog({ ...log, note: e.target.value })} /></div>
                   <div className="col-span-2 flex flex-wrap items-center justify-between gap-2">
-                    <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={log.free} onChange={(e) => setLog({ ...log, free: e.target.checked })} data-testid="check-log-free" /> Free work</label>
+                    <div role="group" aria-label="Work billing" className="flex rounded-xl bg-surface p-1">
+                      {[true, false].map(free => (
+                        <button type="button" key={String(free)} data-testid={free ? 'check-log-free' : 'check-log-billable'}
+                          aria-pressed={log.free === free} onClick={() => setLog({ ...log, free })}
+                          className="min-h-10 rounded-lg px-3 text-sm aria-pressed:bg-brand-soft aria-pressed:text-brand-ink">
+                          {free ? 'Free' : 'Billable'}
+                        </button>
+                      ))}
+                    </div>
                     <Button size="sm" disabled={!Number(log.minutes)} data-testid="button-log-work" onClick={async () => {
                       if (await act(() => post(`/api/service/tickets/${t.id}/logs`, { kind: log.kind, minutes: Number(log.minutes), free: log.free, note: log.note || undefined, workedOn: todayYmd() }), 'Logged ' + log.minutes + (log.free ? ' min · Free' : ' min · Billable'))) setLog({ ...log, note: '' });
                     }}>Log {log.minutes || 0} min · {log.free ? 'Free' : 'Billable'}</Button>
                   </div>
                 </div>
               )}
+            </div>
+          </Section>
+          <Section title="Coverage and returns">
+            <div className="grid gap-3 px-4 py-3 text-sm">
+              <div className="grid min-w-0 gap-1"><Label className="text-xs text-ink-muted">Covered or billable</Label>
+                <select className={nativeSelect} value={t.coverage} disabled={!perm.runs || ['pending_approval', 'approved', 'invoiced'].includes(t.billingStatus)} onChange={(e) => save({ coverage: e.target.value })} data-testid="select-ticket-coverage">
+                  {(['covered', 'billable', 'warranty'] as const).map((c) => <option key={c} value={c}>{COVERAGE_LABELS[c]}</option>)}</select></div>
+              <div className="grid min-w-0 gap-1"><Label className="text-xs text-ink-muted">Return / RMA link</Label>
+                <Input className="h-10 min-w-0 w-full" aria-label="Return / RMA link" placeholder="https://…" defaultValue={t.rmaUrl ?? ''} disabled={!perm.works} onBlur={(e) => e.target.value !== (t.rmaUrl ?? '') && save({ rmaUrl: e.target.value })} /></div>
             </div>
           </Section>
         </div>

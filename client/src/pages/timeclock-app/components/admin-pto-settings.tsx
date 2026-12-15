@@ -87,10 +87,10 @@ export function AdminPtoSettings({ userId }: { userId?: string }) {
                           <div key={type} className="space-y-1">
                             <div className="flex items-center justify-between gap-2">
                               <h5 className="text-[13px] font-medium text-muted-foreground">{leaveLabel(type)}</h5>
-                              <Button variant="ghost" size="sm" className="h-7 min-h-7 px-2 text-xs text-brand" aria-label={`Set ${leaveLabel(type)} allowance for ${workerName(employee)}`}
+                              <Button variant="ghost" size="sm" className="min-h-10 px-2 text-xs text-brand" aria-label={`Set ${leaveLabel(type)} allowance for ${workerName(employee)}`}
                                 data-testid={`button-${type}-allowance-${employee.id}`} onClick={() => {
                                   allowance.reset(); setEditing({ balance, leaveType: type }); setHours(String(balance.allowedMinutes / 60));
-                                }}>Set allowance</Button>
+                                }}>Set {leaveLabel(type)} allowance</Button>
                             </div>
                             <PtoBalanceSummary balance={balance} />
                           </div>

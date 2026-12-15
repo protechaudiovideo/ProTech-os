@@ -91,7 +91,7 @@ function DocumentView({ doc }: { doc: Document }) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2"><StatusBadge status={doc.status} />{doc.expiresAt && active && <span className="text-xs text-muted-foreground">Expires {fmtDate(doc.expiresAt)}</span>}</div>
           <h1 className="mt-1.5 text-title text-ink [overflow-wrap:anywhere]" data-testid="text-document-title">{doc.title}</h1>
-          <p className="mt-1 text-small text-ink-muted">Sent {fmtDate(doc.sentAt)} · {doc.pageCount} pages{doc.completedAt && ` · Completed ${fmtDate(doc.completedAt)}`}</p>
+          <p className="mt-1 text-small text-ink-muted">Sent {fmtDate(doc.sentAt)} · {doc.pageCount} {doc.pageCount === 1 ? "page" : "pages"}{doc.completedAt && ` · Completed ${fmtDate(doc.completedAt)}`}</p>
         </div>
         {/* Buttons stay on one line: ProTech's title font is wider than Sign's and the title may wrap (side-by-side check). */}
         <div className="flex flex-wrap gap-1.5 md:shrink-0 md:flex-nowrap">
@@ -99,13 +99,13 @@ function DocumentView({ doc }: { doc: Document }) {
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="outline" size="sm" data-testid="button-downloads"><Download />Download</Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem asChild><a href={doc.pdfUrl} target="_blank" rel="noreferrer" data-testid="link-download-pdf">{doc.status === "Completed" ? "Signed PDF" : "Current PDF"}</a></DropdownMenuItem>
+              <DropdownMenuItem asChild><a href={doc.pdfUrl} target="_blank" rel="noreferrer" data-testid="link-download-pdf">{doc.status === "Completed" ? "Signed PDF" : "Current PDF · signing incomplete"}</a></DropdownMenuItem>
               <DropdownMenuItem asChild><a href={doc.originalUrl ?? `/api/sign/documents/${doc.id}/pdf?version=original`} target="_blank" rel="noreferrer" data-testid="link-download-original">Original file</a></DropdownMenuItem>
               {doc.certificateUrl && <DropdownMenuItem asChild><a href={doc.certificateUrl} target="_blank" rel="noreferrer" data-testid="link-download-certificate">Completion certificate</a></DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline" size="icon" className="size-10 sm:size-8" aria-label="More actions" data-testid="button-more"><MoreHorizontal /></Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="max-sm:min-h-10" aria-label="More actions" data-testid="button-more"><MoreHorizontal /><span className="hidden sm:inline">More</span></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
               <DropdownMenuItem onClick={() => run("duplicate")} data-testid="menu-duplicate"><Files className="mr-2 h-4 w-4" />Duplicate as draft</DropdownMenuItem>
               <DropdownMenuItem onClick={() => setTplOpen(true)} data-testid="menu-template"><LayoutTemplate className="mr-2 h-4 w-4" />Save as template</DropdownMenuItem>
@@ -200,7 +200,7 @@ function DocumentView({ doc }: { doc: Document }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{confirm === "void" ? "Void this document?" : "Delete this document?"}</AlertDialogTitle>
-            <AlertDialogDescription>{confirm === "void" ? "All signing links stop working immediately and signers will be told it was cancelled. This can't be undone." : "The document, its files and its audit history will be permanently removed."}</AlertDialogDescription>
+            <AlertDialogDescription><strong className="block [overflow-wrap:anywhere]">{doc.title}</strong>{confirm === "void" ? "All signing links stop working immediately and signers will be told it was cancelled. This can't be undone." : "The document, its files and its audit history will be permanently removed."}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

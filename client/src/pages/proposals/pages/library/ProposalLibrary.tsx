@@ -82,7 +82,7 @@ export default function ProposalLibrary() {
               </div>
               {canEdit && (
                 <Button size="s" variant="primary" icon={<Plus aria-hidden />} onClick={() => { setError(null); setDraft(NEW[s.kind]()); }}>
-                  Add
+                  {s.kind === 'labor_rate' ? 'Add rate' : s.kind === 'payment_option' ? 'Add payment option' : 'Add plan'}
                 </Button>
               )}
             </div>

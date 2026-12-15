@@ -41,7 +41,7 @@ export function LibraryPage() {
       {topics.map((t) => (
         <Group key={t} title={t}>
           {data!.filter((i) => (i.topic ?? 'Other') === t).map((i) => (
-            <Row key={i.itemId} icon={i.kind === 'lesson' ? BookOpen : ClipboardCheck} tone="info" title={i.title} meta={[i.summary, `${i.minutes} min`].filter(Boolean).join(' · ')} href={`/onboarding/library/${i.itemId}`} testId={`row-library-${i.itemId}`} />
+            <Row key={i.itemId} icon={i.kind === 'lesson' ? BookOpen : ClipboardCheck} tone="info" title={i.title} meta={[`${i.minutes} min`, i.summary].filter(Boolean).join(' · ')} href={`/onboarding/library/${i.itemId}`} testId={`row-library-${i.itemId}`} />
           ))}
         </Group>
       ))}
@@ -57,6 +57,7 @@ export function LibraryItemPage({ id }: { id: string }) {
     <OnbPage>
       <Link href="/onboarding/library" className="mb-2 inline-flex min-h-9 items-center gap-1 text-small text-brand"><ArrowLeft className="size-4" /> Library</Link>
       <PageHeader title={data.title} description={[data.topic, `${data.estimatedMinutes} min`, data.ownerApproved ? null : 'Proposed, pending owner review'].filter(Boolean).join(' · ')} />
+      <p className="mb-3 text-sm text-ink-muted">Library reference · Use <Link href="/onboarding" className="text-brand underline">My training</Link> to complete assigned steps.</p>
       {data.summary && <p className="mb-2 text-body">{data.summary}</p>}
       {data.whyItMatters && <p className="mb-4 text-small text-ink-muted"><span className="font-semibold text-ink">Why it matters: </span>{data.whyItMatters}</p>}
       <Blocks blocks={data.blocks} readOnly />
@@ -151,6 +152,7 @@ export function HelpPage() {
   return (
     <OnbPage>
       <PageHeader title="Help" description="Ask your manager anything about your training, tools or the job." actions={<Button asChild size="sm"><Link href="/onboarding/help/new" data-testid="button-new-help"><LifeBuoy /> Ask for help</Link></Button>} />
+      {data && <p className="mb-2 text-sm text-ink-muted" role="status">{data.filter(h => h.status !== 'resolved').length} open requests</p>}
       {a.manage && <Segmented aria-label="Show" className="mb-2" value={scope} onChange={setScope} options={[{ value: 'mine', label: 'Mine' }, { value: 'queue', label: 'Everyone’s', testId: 'seg-help-queue' }]} />}
       {isLoading && <Loading />}
       {error && <Problem error={error} />}
@@ -247,14 +249,15 @@ export function HelpDetailPage({ id }: { id: string }) {
         </div>
       )}
       {data.canManage && data.status !== 'resolved' && (
-        <div className="mt-5 space-y-2 rounded-xl bg-surface p-4 shadow-card">
-          <label htmlFor="resolution" className="block text-body-strong">Resolve it</label>
+        <details className="mt-5 space-y-2 rounded-xl bg-surface p-4 shadow-card">
+          <summary className="cursor-pointer py-1 font-medium">Manager actions</summary>
+          <label htmlFor="resolution" className="block text-body-strong">Resolution</label>
           <Input id="resolution" value={resolution} onChange={(e) => setResolution(e.target.value)} placeholder="How it was sorted out" className="h-10 text-base md:text-sm" data-testid="input-help-resolution" />
           <div className="flex flex-wrap gap-2">
             {data.status === 'open' && <Button variant="outline" size="sm" onClick={() => status.mutate('in_progress')} data-testid="button-help-take">I’m on it</Button>}
             <Button size="sm" onClick={() => status.mutate('resolved')} disabled={!resolution.trim() || status.isPending} data-testid="button-help-resolve">Resolve</Button>
           </div>
-        </div>
+        </details>
       )}
     </OnbPage>
   );
@@ -277,8 +280,8 @@ export function EquipmentPage() {
       {data && data.length > 0 && (
         <Group>
           {data.map((e) => (
-            <Row key={e.id} icon={Package} tone={e.acknowledgedAt ? 'ok' : 'warn'} title={e.description}
-              meta={[EQUIPMENT_TYPES[e.itemType], e.reference, `From ${e.assignedByName} ${shortDate(e.assignedOn)}`, e.returnStatus !== 'issued' ? e.returnStatus : null].filter(Boolean).join(' · ')}
+            <Row key={e.id} icon={Package} tone={e.acknowledgedAt ? 'ok' : 'warn'} title={<>{e.description}{e.reference && <span className="ml-2 text-sm text-ink-muted">{e.reference}</span>}</>}
+              meta={<>{EQUIPMENT_TYPES[e.itemType]}{e.returnStatus !== 'issued' && ' · ' + e.returnStatus}<span className="block">{shortDate(e.assignedOn)} · From {e.assignedByName}</span></>}
               end={e.acknowledgedAt ? <StatusBadge tone="ok">Received</StatusBadge> : <Button size="sm" onClick={() => confirm.mutate(e.id)} disabled={confirm.isPending} data-testid={`button-equip-ack-${e.id}`}>I have it</Button>} />
           ))}
         </Group>
@@ -303,7 +306,7 @@ export function TeamPage() {
               title={<>{t.name}{t.nickname ? ` (“${t.nickname}”)` : ''}</>} meta={t.title}
               end={t.kind === 'ai_assistant' ? <StatusBadge tone="info" dot={false}>AI, not a person</StatusBadge> : undefined}>
               {t.bio && <span className="mt-1 block text-small text-ink">{t.bio}</span>}
-              {t.howToReach && <span className="mt-0.5 block text-small text-ink-muted">Reach: {t.howToReach}</span>}
+              {t.howToReach && <span className="mt-0.5 block text-small text-ink-muted"><strong>Contact</strong> {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t.howToReach) ? <a className="text-brand underline" href={'mailto:' + t.howToReach}>{t.howToReach}</a> : t.howToReach}</span>}
             </Row>
           ))}
         </Group>

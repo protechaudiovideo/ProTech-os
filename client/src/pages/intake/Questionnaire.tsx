@@ -108,6 +108,10 @@ export function Sidebar({ open, children, sections, answers, sectionIndex, onSec
     total += c.total;
   }
   const pct = total ? Math.round((answered / total) * 100) : 0;
+  const next = sections.map((_, i) => (sectionIndex + i + 1) % sections.length).find(index => {
+    const progress = sectionCompletion(sections[index], answers);
+    return index !== sectionIndex && progress.answered < progress.total;
+  });
   return (
     <aside id="intake-sections" aria-label="Intake sections" inert={!!onClose && !open}
       className={'sidebar' + (open ? ' open' : '')} data-testid="intake-sidebar"
@@ -123,6 +127,7 @@ export function Sidebar({ open, children, sections, answers, sectionIndex, onSec
         <span>{pct}</span>% answered
         <div className="progress-bar"><div className="progress-bar-fill" style={{ width: pct + '%' }} /></div>
       </div>
+      {next != null && <button type="button" className="btn-action" onClick={() => onSection(next)}>Next incomplete section →</button>}
       <ul className="nav">
         {sections.map((sec, i) => {
           const c = sectionCompletion(sec, answers);

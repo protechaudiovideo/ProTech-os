@@ -204,6 +204,7 @@ test('Database page: browse, search, add, edit and delete (ORG-049, ORG-050, ORG
   await page.locator('[data-testid="input-series"]:visible').fill('Lab');
   await page.locator('[data-testid="button-submit"]:visible').click();
   await expect(items.first()).toContainText('Lab');
+  await items.first().getByTestId('button-edit').click();
   await items.first().getByTestId('button-delete').click();
   await items.first().getByTestId('button-confirm-delete').click();
   await expect(items).toHaveCount(0);

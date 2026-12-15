@@ -68,7 +68,11 @@ function NewSiteDialog({ onClose }: { onClose: () => void }) {
           <div className="grid gap-1.5"><Label>Client (required)</Label><CustomerPicker value={customer} onChange={(c) => { setCustomer(c); if (c && !form.name) setForm({ ...form, name: c.name }); }} testId="input-site-customer" /></div>
           <div className="grid gap-1.5"><Label htmlFor="s-name">Site name (required)</Label><Input id="s-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
           <div className="grid gap-1.5"><Label htmlFor="s-addr">Address</Label><Input id="s-addr" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
-          <div className="grid gap-1.5"><Label htmlFor="s-ovrc">OvrC link</Label><Input id="s-ovrc" placeholder="https://www.ovrc.com/…" value={form.ovrcUrl} onChange={(e) => setForm({ ...form, ovrcUrl: e.target.value })} /></div>
+          <details>
+            <summary className="min-h-10 cursor-pointer py-2 text-sm text-brand">Additional details</summary>
+            <div className="grid gap-1.5"><Label htmlFor="s-ovrc">OvrC link</Label><Input id="s-ovrc" placeholder="https://www.ovrc.com/…" value={form.ovrcUrl} onChange={(e) => setForm({ ...form, ovrcUrl: e.target.value })} /></div>
+          </details>
+          {(!customer || !form.name.trim()) && <p role="status" className="text-sm text-muted-foreground">Select a client and enter a site name to add this site.</p>}
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -191,12 +195,16 @@ function AddEquipmentDialog({ siteId, onClose }: { siteId: string; onClose: () =
   );
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
         <DialogHeader><DialogTitle>Add equipment</DialogTitle></DialogHeader>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid min-h-0 grid-cols-1 gap-3 overflow-y-auto overscroll-contain p-1 sm:grid-cols-2">
           {field('name', 'Item (required)', { 'data-testid': 'input-equipment-name' })}{field('location', 'Where')}{field('brand', 'Brand')}{field('model', 'Model')}
-          <div className="text-xs font-medium text-ink-muted sm:col-span-2">Device identifiers and warranty (optional)</div>
-          {field('serial', 'Serial', { 'data-testid': 'input-equipment-serial' })}{field('mac', 'MAC')}{field('ip', 'IP')}{field('warrantyUntil', 'Warranty until', { type: 'date' })}
+          <details className="sm:col-span-2">
+            <summary className="min-h-10 cursor-pointer py-2 text-sm text-brand">Device identifiers and warranty (optional)</summary>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {field('serial', 'Serial', { 'data-testid': 'input-equipment-serial' })}{field('mac', 'MAC')}{field('ip', 'IP')}{field('warrantyUntil', 'Warranty until', { type: 'date' })}
+            </div>
+          </details>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>

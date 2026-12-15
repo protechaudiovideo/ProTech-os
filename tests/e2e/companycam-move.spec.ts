@@ -88,7 +88,7 @@ test('Data move → CompanyCam: dry run, matching, the review list and progress'
   // Not connected: the runs cannot start.
   await page.goto('/admin/data-move/companycam');
   await expect(page.getByTestId('text-companycam-move-connection')).toContainText('not connected');
-  await expect(page.getByTestId('button-companycam-dry-run')).toBeDisabled();
+  await expect(page.getByTestId('button-companycam-dry-run')).toHaveCount(0);
 
   const card = await connect(page);
   await card.getByTestId('link-companycam-move').click();

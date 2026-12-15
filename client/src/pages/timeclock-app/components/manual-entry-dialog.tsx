@@ -158,12 +158,13 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
           )}
         </DialogTrigger>
       )}
-      <DialogContent className="tc-datetime-fields min-w-0 grid-cols-[minmax(0,1fr)] max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
+      <DialogContent className="tc-datetime-fields min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] max-w-md max-h-[90dvh] overflow-hidden p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle>Add Manual Time Entry</DialogTitle>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="min-w-0 w-full space-y-4 [&_*]:min-w-0 [&_input]:max-w-full [&_input[type=date]]:appearance-none [&_input[type=time]]:appearance-none [&_input::-webkit-date-and-time-value]:text-left">
+          <form onSubmit={form.handleSubmit(handleSubmit)} className="flex min-h-0 min-w-0 w-full flex-col [&_*]:min-w-0 [&_input]:max-w-full [&_input[type=date]]:appearance-none [&_input[type=time]]:appearance-none [&_input::-webkit-date-and-time-value]:text-left">
+            <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain scroll-py-4 px-1 py-1 [&_input]:focus-visible:ring-2 [&_input]:focus-visible:ring-brand [&_input::-webkit-calendar-picker-indicator]:opacity-100">
             {users && (
               <FormField
                 control={form.control}
@@ -197,7 +198,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
                 <FormItem>
                   <FormLabel>Date <span className="text-destructive">*</span></FormLabel>
                   <FormControl>
-                    <Input className="min-w-0 dark:[color-scheme:dark]" type="date" {...field} data-testid="input-manual-date" />
+                    <Input className="min-w-0 min-h-11 bg-surface-sunk text-ink dark:[color-scheme:dark]" type="date" {...field} data-testid="input-manual-date" />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -212,7 +213,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
                   <FormItem>
                     <FormLabel>Start Time <span className="text-destructive">*</span></FormLabel>
                     <FormControl>
-                      <Input className="min-w-0 dark:[color-scheme:dark]" type="time" {...field} data-testid="input-manual-start" />
+                      <Input className="min-w-0 min-h-11 bg-surface-sunk text-ink dark:[color-scheme:dark]" type="time" {...field} data-testid="input-manual-start" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -225,7 +226,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
                   <FormItem>
                     <FormLabel>End Time <span className="text-destructive">*</span></FormLabel>
                     <FormControl>
-                      <Input className="min-w-0 dark:[color-scheme:dark]" type="time" {...field} data-testid="input-manual-end" />
+                      <Input className="min-w-0 min-h-11 bg-surface-sunk text-ink dark:[color-scheme:dark]" type="time" {...field} data-testid="input-manual-end" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -239,7 +240,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Location Type <span className="text-destructive">*</span></FormLabel>
-                  <LocationChoices label="Location type" className="mt-1.5">
+                  <LocationChoices label="Location type" className="mt-1.5 [&_button]:min-h-11">
                     {locationOptions.filter(option => !remoteOnly || option.type === "remote").map((option) => (
                       <LocationChoice
                         key={option.type}
@@ -350,7 +351,8 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
               )}
             />
 
-            <div className="flex gap-3 pt-2">
+            </div>
+            <div className="flex shrink-0 gap-3 pt-3 [&_button]:min-h-11">
               <Button 
                 type="button" 
                 variant="outline" 

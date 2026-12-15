@@ -239,14 +239,16 @@ export function ProductForm({
           <Checkbox label="Taxable (uncheck for tax-exempt)" checked={form.taxable} onChange={(e) => set('taxable', e.target.checked)} />
         </fieldset>
 
+        <Field label="Customer description" hint="Shown on proposals.">
+          {(p) => <Textarea {...p} rows={3} value={form.description} onChange={text('description')} maxLength={3000} />}
+        </Field>
+
+        <details>
+          <summary style={{cursor:"pointer",paddingBlock:10}}>Supplier, photo and source · {[form.supplier, form.supplierSku, form.imageUrl, form.sourceUrl].filter(Boolean).length} of 4 added</summary>
         <div className="grid-2">
           <Field label="Supplier / distributor">{(p) => <Input {...p} value={form.supplier} onChange={text('supplier')} maxLength={180} />}</Field>
           <Field label="Supplier SKU">{(p) => <Input {...p} className="mono" value={form.supplierSku} onChange={text('supplierSku')} maxLength={80} />}</Field>
         </div>
-
-        <Field label="Customer description" hint="Shown on proposals.">
-          {(p) => <Textarea {...p} rows={3} value={form.description} onChange={text('description')} maxLength={3000} />}
-        </Field>
 
         <div className="grid-2">
           <ImageUpload label="Device photo" value={form.imageUrl} onChange={(v) => set('imageUrl', v)} alt={form.name || 'Product photo'} />
@@ -254,6 +256,7 @@ export function ProductForm({
             {(p) => <Input {...p} type="url" value={form.sourceUrl} onChange={text('sourceUrl')} placeholder="https://" />}
           </Field>
         </div>
+        </details>
         <button type="submit" hidden />
       </form>
     </Dialog>

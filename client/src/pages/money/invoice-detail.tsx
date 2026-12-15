@@ -65,15 +65,18 @@ function InvoiceDetail({ id }: { id: string }) {
           {open && data.permissions.office && (
             <div className="flex flex-wrap gap-2">
               {i.sendState !== 'sent' && i.sendState !== 'awaiting_approval' && (
-                <Button size="sm" onClick={() => act(() => post(`/api/money/invoices/${i.id}/send`), data.permissions.admin ? 'Sent (or held: see the note)' : 'Sent to Ben for approval')} data-testid="button-send-invoice">
+                <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/money/invoices/${i.id}/send`), data.permissions.admin ? 'Sent (or held: see the note)' : 'Sent to Ben for approval')} data-testid="button-send-invoice">
                   <Send /> {data.permissions.admin ? 'Email it now' : 'Ask Ben to send it'}
                 </Button>
               )}
               {!i.sentAt && <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/money/invoices/${i.id}/mark-sent`), 'Marked as sent')} data-testid="button-mark-sent">I sent the link myself</Button>}
-              <Button size="sm" variant="outline" onClick={() => setPaying(true)} data-testid="button-record-payment"><Wallet /> Record a payment</Button>
+              <Button size="sm" onClick={() => setPaying(true)} data-testid="button-record-payment"><Wallet /> Record a payment</Button>
               {data.permissions.admin && i.paidCents === 0 && i.pendingCents === 0 && (
+                <details>
+                  <summary className="cursor-pointer px-2 py-2 text-sm">Invoice actions</summary>
                 <Button size="sm" variant="ghost" className="text-destructive" data-testid="button-void-invoice"
-                  onClick={() => { const reason = window.prompt('Why void this invoice?'); if (reason && reason.trim().length >= 3) void act(() => post(`/api/money/invoices/${i.id}/void`, { reason: reason.trim() }), 'Invoice voided'); }}>Void</Button>
+                  onClick={() => { const reason = window.prompt('Void this invoice? Enter a reason of at least 3 characters to confirm.'); if (reason && reason.trim().length >= 3) void act(() => post(`/api/money/invoices/${i.id}/void`, { reason: reason.trim() }), 'Invoice voided'); }}>Void</Button>
+                </details>
               )}
             </div>
           )}

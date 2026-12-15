@@ -7,7 +7,6 @@ import { compareDateOnly, formatDateOnly, formatInstant } from '@shared/proposal
 import { formatBps, formatCents } from '@shared/proposals/money';
 import type { ChangeOrder, Project } from '@shared/proposals/schemas';
 import { MilestonePayPanel } from '../../components/payments/MilestonePayPanel';
-import { ProjectStatusBadge } from '../../components/StatusBadges';
 import { Badge, Banner, Button, EmptyState, Field, Input, IssueList, Money, PageHeader, ProductThumb, Select, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { projectProgress } from '../../lib/metrics';
@@ -42,7 +41,7 @@ export default function ProjectDetail() {
         title={project.name}
         sub={
           <span className="row" style={{ gap: 8 }}>
-            <ProjectStatusBadge status={project.status} /> {client?.name}
+            {client?.name}
             {client?.contact ? ` · ${client.contact}` : ''}
           </span>
         }
@@ -51,21 +50,13 @@ export default function ProjectDetail() {
       {/* SPN-005: the job (CRM project) this proposal project belongs to. */}
       <JobLink module="proposals" recordId={project.id} />
       <ProjectHandoff projectId={project.id} />
-      <section className="grid-4" aria-label="Contract summary">
+      <section className="grid-2" aria-label="Contract summary">
         <div className="card stat">
           <span className="stat-label">Current contract</span>
           <span className="stat-value">{formatCents(project.contractCents)}</span>
           <span className="stat-sub">{project.appliedChangeOrderIds.length} change order{project.appliedChangeOrderIds.length === 1 ? '' : 's'} applied</span>
-        </div>
-        <div className="card stat">
-          <span className="stat-label">Original contract</span>
-          <span className="stat-value">{formatCents(project.baseContractCents)}</span>
-          <span className="stat-sub">Basis for milestone payments</span>
-        </div>
-        <div className="card stat">
-          <span className="stat-label">Approved changes</span>
-          <span className="stat-value">{delta === 0 ? '—' : `${delta > 0 ? '+' : '−'}${formatCents(Math.abs(delta))}`}</span>
-          <span className="stat-sub">Separate balance; not added to milestones</span>
+          <span className="stat-sub">Original · {formatCents(project.baseContractCents)} (milestones)</span>
+          <span className="stat-sub">Approved changes · {formatCents(delta)} (separate balance)</span>
         </div>
         <div className="card stat">
           <span className="stat-label">Tasks</span>

@@ -754,7 +754,7 @@ export default function Home() {
                     {isLoading || listError ? "—" : statusFilter === "processed" ? processedCount : statusFilter === "canceled" ? canceledCount : statusFilter === "exception" ? filteredPackages.length : deployedCount}
                   </span>
                 </h2>
-                <div className="flex items-center gap-1 sm:hidden [&_button]:h-8 [&_button]:w-8 [&_svg]:size-3.5">
+                <div className="flex items-center gap-1 sm:hidden [&_button]:h-10 [&_button]:w-10 [&_svg]:size-4">
                   <div className="flex items-center gap-1.5">
                     {lastSyncIndicator}
                     <Button
@@ -771,15 +771,15 @@ export default function Home() {
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button 
-                        variant={carrierFilter !== "all" ? "default" : "outline"} 
+                        variant={carrierFilter !== "all" || labelFilter || statusFilter === "exception" || statusFilter === "canceled" ? "default" : "outline"}
                         size="icon"
-                        aria-label="Filter packages by status or carrier"
+                        aria-label="Filter packages by status, carrier or label"
                         data-testid="button-carrier-filter"
                       >
                         <Filter className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
+                  <DropdownMenuContent align="end" className="max-h-[60dvh] overflow-y-auto overscroll-contain [&_[role=menuitem]]:min-h-11">
                     {/* Phones don't have the desktop status tabs. Keep the two missing states reachable. */}
                     {(["exception", "canceled"] as const).map(status => (
                       <DropdownMenuItem key={status} className="flex min-h-10 justify-between gap-2"
@@ -807,21 +807,8 @@ export default function Home() {
                         {carrierFilter === option.value && <Check className="h-4 w-4" />}
                       </DropdownMenuItem>
                     ))}
-                  </DropdownMenuContent>
-                  </DropdownMenu>
-                  {labels.length > 0 && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant={labelFilter ? "default" : "outline"}
-                          size="icon"
-                          data-testid="button-label-filter"
-                          title="Filter by label"
-                        >
-                          <Tags className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
+                    {labels.length > 0 && <>
+                      <DropdownMenuSeparator />
                         <DropdownMenuItem
                           onClick={() => setLabelFilter(null)}
                           className="flex items-center justify-between gap-2"
@@ -847,9 +834,9 @@ export default function Home() {
                             {labelFilter === label.id && <Check className="h-4 w-4" />}
                           </DropdownMenuItem>
                         ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
+                    </>}
+                  </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
                 {/* Desktop filters (phones use the icon buttons above). A wrapper hides them: the touch-size rules set
                     display on buttons themselves. */}

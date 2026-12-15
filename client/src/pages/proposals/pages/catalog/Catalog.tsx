@@ -171,6 +171,7 @@ export default function Catalog() {
       <div className="cat-panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'products' && (
           <div className="stack-l">
+            {(ws.catalogCount > 0 || !!q || !!category || !!pricing) && (
             <div className="cat-filters">
               <div className="cat-search">
                 <Search size={16} aria-hidden />
@@ -194,6 +195,7 @@ export default function Catalog() {
               </Select>
             </div>
 
+            )}
             {query.isLoading ? (
               <Loading rows={6} label="Loading catalog" />
             ) : query.isError ? (
@@ -209,12 +211,6 @@ export default function Catalog() {
                   icon={<PackageSearch size={22} />}
                   action={
                     <div className="row">
-                      <Button variant="primary" icon={<Plus aria-hidden />} onClick={openNew}>
-                        Add product
-                      </Button>
-                      <Button icon={<FileUp aria-hidden />} onClick={() => setImportOpen(true)}>
-                        Import price sheet
-                      </Button>
                       <Button icon={<BookOpen aria-hidden />} onClick={() => setTab('library')}>
                         Browse library
                       </Button>
@@ -288,7 +284,7 @@ export default function Catalog() {
         )}
 
         {tab === 'library' && <LibraryPanel />}
-        {tab === 'history' && <ImportHistory onImport={() => setImportOpen(true)} />}
+        {tab === 'history' && <ImportHistory />}
       </div>
 
       <ProductForm open={formOpen} onOpenChange={setFormOpen} product={editing} categories={categories} />
@@ -326,7 +322,10 @@ function LibraryPanel() {
   return (
     <div className="stack-l">
       <Banner kind="info" title="Curated manufacturer records">
+        Check manufacturer details and pricing before adding products.
+        <details><summary style={{cursor:"pointer",paddingBlock:6}}>Sources and limitations</summary>
         Names, model numbers, descriptions and photos come from each manufacturer’s official product page (linked on every card, checked {entries[0]?.verifiedAt ?? 'recently'}). Library items arrive without prices and are marked <strong>Needs price</strong> until you enter an approved selling price. ProTech OS does not sync distributor pricing.
+        </details>
       </Banner>
       <div className="row-between">
         <span className="small muted">
@@ -350,32 +349,32 @@ function LibraryPanel() {
               <div className="lib-body">
                 <div className="eyebrow">{e.manufacturer} · {e.category}</div>
                 <h3>{e.name}</h3>
+                <div className="lib-foot">
+                  {e.inCatalog ? (
+                    <Badge tone="success">In catalog</Badge>
+                  ) : (
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(ev) =>
+                          setSelected((s) => {
+                            const n = new Set(s);
+                            if (ev.target.checked) n.add(e.id);
+                            else n.delete(e.id);
+                            return n;
+                          })
+                        }
+                      />
+                      <span>Select<span className="sr-only"> {e.name}</span></span>
+                    </label>
+                  )}
+                </div>
                 <div className="mono xs muted">{e.sku}</div>
                 <p className="small muted">{e.description}</p>
                 <a className="xs" href={e.sourceUrl} target="_blank" rel="noopener noreferrer">
                   Official product page <ExternalLink size={12} aria-hidden />
                 </a>
-              </div>
-              <div className="lib-foot">
-                {e.inCatalog ? (
-                  <Badge tone="success">In catalog</Badge>
-                ) : (
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={(ev) =>
-                        setSelected((s) => {
-                          const n = new Set(s);
-                          if (ev.target.checked) n.add(e.id);
-                          else n.delete(e.id);
-                          return n;
-                        })
-                      }
-                    />
-                    <span>Select {e.name}</span>
-                  </label>
-                )}
               </div>
             </li>
           );
@@ -385,16 +384,14 @@ function LibraryPanel() {
   );
 }
 
-function ImportHistory({ onImport }: { onImport: () => void }) {
+function ImportHistory() {
   const hist = useQuery({ queryKey: ['catalog', 'imports'], queryFn: ({ signal }) => apiFetch<{ imports: ImportRun[] }>('/api/catalog/imports', { signal }) });
   if (hist.isLoading) return <Loading rows={3} label="Loading import history" />;
   if (hist.isError) return <ErrorState error={hist.error} onRetry={() => hist.refetch()} />;
   const runs = hist.data?.imports ?? [];
   if (!runs.length) {
     return (
-      <EmptyState title="No price sheets imported yet" icon={<History size={22} />} action={<Button icon={<FileUp aria-hidden />} onClick={onImport}>Import price sheet</Button>}>
-        Each import is recorded here with its added and updated counts.
-      </EmptyState>
+      <p className="card card-pad small muted">No imports yet. Completed price sheets show how many products were added and updated.</p>
     );
   }
   return (

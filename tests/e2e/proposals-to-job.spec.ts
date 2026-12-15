@@ -39,6 +39,7 @@ test('a ProTech OS proposal: customer → pricing rules → client page → sign
   let quoteId = '';
   await test.step('start a proposal for the existing CRM customer', async () => {
     await page.goto('/proposals/quotes');
+    await page.getByRole('button', { name: 'New proposal', exact: true }).click();
     await page.getByTestId('button-new-for-customer').click();
     await page.getByTestId('input-customer-search').fill(customerName);
     await page.getByRole('option', { name: new RegExp(customerName) }).click();

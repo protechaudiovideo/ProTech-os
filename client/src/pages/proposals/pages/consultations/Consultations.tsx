@@ -57,7 +57,7 @@ export default function Consultations() {
                     <Link className="rowlink" to={`/consultations/${c.id}`}>{c.title}</Link>
                     <div className="xs muted">{[when(c.recordedAt ?? c.createdAt), minutes(c.durationSeconds), c.sourceLabel].filter(Boolean).join(' · ')}</div>
                   </td>
-                  <td data-label="Customer">{c.customer?.name ?? <span className="muted">Not picked yet</span>}</td>
+                  <td data-label="Customer">{c.customer?.name ?? <Link to={`/consultations/${c.id}`}>Choose client</Link>}</td>
                   <td data-label="Status">
                     <Badge tone={STATUS_TONE[c.status]}>{c.statusLabel}</Badge>
                     {c.statusReason && c.status !== 'draft_ready' && <div className="xs muted cns-reason">{c.statusReason}</div>}
@@ -131,14 +131,14 @@ function AddConsultationDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="stack">
         {!!error && <Banner kind="danger">{errorMessage(error)}</Banner>}
-        <Segmented<Mode>
+        <Segmented<Mode> className="consultation-mode"
           label="How to add it"
           value={mode}
           onChange={setMode}
           options={[
-            { id: 'paste', label: <><FileAudio size={14} aria-hidden /> Paste transcript</> },
-            { id: 'upload', label: <><Upload size={14} aria-hidden /> Upload recording</> },
-            { id: 'link', label: <><Link2 size={14} aria-hidden /> Recording link</> },
+            { id: 'paste', label: <span aria-label="Paste transcript">Paste</span> },
+            { id: 'upload', label: <span aria-label="Upload recording">Upload</span> },
+            { id: 'link', label: <span aria-label="Recording link">Link</span> },
           ]}
         />
         <Field label="Title" hint="For example “Consultation - Jane Smith”. A customer named here is suggested.">

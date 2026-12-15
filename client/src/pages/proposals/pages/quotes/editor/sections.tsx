@@ -356,6 +356,8 @@ export function ScheduleEditor({
       <ol className="qe-list qe-schedule">
         {schedule.map((m, i) => (
           <li key={`${m.id}-${i}`} className="qe-ms">
+            <details className="w-full min-w-0" open={totalCents !== null || i === 0}>
+              <summary className="cursor-pointer py-2 text-sm [overflow-wrap:anywhere]">{m.label || 'Milestone'} · {formatBps(m.basisPoints)} · {m.due || 'Due event not set'}</summary>
             <div className="qe-ms-main">
               <Field label="Milestone">
                 {(p) => <CommitText {...p} small value={m.label} disabled={disabled} maxLength={180} onCommit={(v) => set(i, { label: v.trim() || m.label })} />}
@@ -370,9 +372,11 @@ export function ScheduleEditor({
                   ? <Textarea {...p} rows={2} value={m.due} disabled={disabled} maxLength={300} placeholder="e.g. Due before rough-in" onChange={(event) => set(i, { due: event.target.value })} />
                   : <CommitText {...p} small value={m.due} disabled={disabled} maxLength={300} placeholder="e.g. Due before rough-in" onCommit={(v) => set(i, { due: v })} />}
               </Field>
+              <details><summary style={{cursor:"pointer",paddingBlock:8}}>Advanced</summary>
               <Field label="Milestone ID" hint="Stable identity used for payment requests.">
                 {(p) => <CommitText {...p} small value={m.id} disabled={disabled} maxLength={80} onCommit={(v) => set(i, { id: v.trim() || m.id })} />}
               </Field>
+              </details>
             </div>
             {!disabled && (
               <div className="qe-ms-actions">
@@ -381,6 +385,7 @@ export function ScheduleEditor({
                 <Button size="s" variant="ghost" iconOnly aria-label={`Remove ${m.label}`} disabled={schedule.length <= 1} icon={<Trash2 aria-hidden />} onClick={() => onChange(schedule.filter((_, j) => j !== i))} />
               </div>
             )}
+            </details>
           </li>
         ))}
       </ol>

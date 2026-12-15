@@ -344,6 +344,7 @@ test('a TV gets a device link: Mission Control only, listed with last use, revok
   await page.reload();
   await expect(row.getByTestId('badge-device-status')).toHaveText('Signed in');
   await expect(row.getByTestId('text-device-last-used')).not.toHaveText('Never');
+  await row.getByTestId('screen-actions').click();
   await row.getByTestId('button-revoke-device').click();
   await page.getByTestId('button-confirm-revoke').click();
   await expect(row.getByTestId('badge-device-status')).toHaveText('Revoked');

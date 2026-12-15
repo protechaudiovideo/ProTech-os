@@ -34,7 +34,7 @@ export default function JobPage({ coreProjectId }: { coreProjectId: string }) {
           : <p className="py-6 text-center text-small text-ink-muted">No racks on this job yet.</p>}
       </div>
       <h2 className="px-1 text-small font-semibold text-ink-muted">Rack equipment on this job</h2>
-      <p className="mb-1.5 px-1 text-xs text-ink-muted">Equipment lines from the job that match a device in Rack Builder. Use “Add all” in the rack to place them.</p>
+      <p className="mb-1.5 px-1 text-xs text-ink-muted">Equipment lines from the job that match a device in Rack Builder. {canEdit && racks.length > 0 && (racks.length === 1 ? <Link href={`/racks/${racks[0]!.id}`} className="text-brand underline">Open rack to place devices</Link> : 'Choose a rack above to place devices.')}</p>
       <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
         {equipment.lines.length ? (
           <ul className="divide-y divide-line" data-testid="list-job-equipment">

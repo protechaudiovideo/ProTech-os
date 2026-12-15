@@ -140,6 +140,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [isCreatingItem, setIsCreatingItem] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -1099,14 +1100,14 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 <span className="md:hidden">Add</span>
               </Button>
             )}
-            <DropdownMenu>
+            <DropdownMenu onOpenChange={setProjectMenuOpen}>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="h-8 w-8 min-h-0 text-muted-foreground" aria-label="More actions" data-testid="button-project-menu">
                   <MoreHorizontal className="h-4 w-4" />
                   <span className="md:hidden">More</span>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+              <DropdownMenuContent align="end" className="max-md:[&_[role=menuitem]]:min-h-11">
                 {project.status !== "Complete" ? (
                   <DropdownMenuItem onClick={markComplete} data-testid="menu-mark-complete">
                     <Check className="h-4 w-4 mr-2" />
@@ -1126,7 +1127,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                   data-testid="menu-export-csv"
                 >
                   <FileDown className="h-4 w-4 mr-2" />
-                  Export to CSV
+                  {exportsEnabled ? "Export to CSV" : "Export · Off in Settings"}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => syncCalendarMutation.mutate()}
@@ -1135,7 +1136,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                   data-testid="menu-sync-calendar"
                 >
                   <CalendarSearch className="h-4 w-4 mr-2" />
-                  {syncCalendarMutation.isPending ? "Checking Calendar..." : "Get Client Info from Calendar"}
+                  {syncCalendarMutation.isPending ? "Checking Calendar..." : calendarSyncEnabled ? "Get Client Info from Calendar" : "Calendar sync · Off in Settings"}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem 
@@ -1638,7 +1639,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           view, one floating row above the safe area (--shell-accessory-bottom); marked
           data-floating-bar so the page's end scrolls clear of it and overlays cover it. Hidden while editing, viewing
           or creating an item. On desktop only the pencil floats. */}
-      {!isEditMode && !selectedItemId && !isCreatingItem && createPortal(
+      {!projectMenuOpen && !isEditMode && !selectedItemId && !isCreatingItem && createPortal(
         <div
           className={`fixed bottom-[var(--shell-accessory-bottom)] right-4 z-[9998] flex items-center gap-2 md:bottom-6 md:right-6 ${itemView === "system" ? "" : "md:hidden"} left-4 md:left-auto`}
           style={{ paddingLeft: 'env(safe-area-inset-left)', paddingRight: 'env(safe-area-inset-right)' }}

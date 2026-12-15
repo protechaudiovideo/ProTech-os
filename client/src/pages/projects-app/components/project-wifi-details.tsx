@@ -161,7 +161,7 @@ export function ProjectWifiDetails({ project, compact }: { project: ProjectWithS
       </div>
       {open && <div className="space-y-2 px-4 pb-3">
         <div className="flex min-h-9 items-center justify-between gap-3">
-          <Label htmlFor={`wifi-change-${project.id}`} className="text-sm font-normal">Client wants network change</Label>
+          <Label htmlFor={`wifi-change-${project.id}`} className="text-sm font-normal">Client wants network change{!editing && <span className="mt-0.5 block text-xs text-muted-foreground">Saves immediately</span>}</Label>
           <Switch
             id={`wifi-change-${project.id}`}
             checked={editing ? draft.wifiChangeRequested : project.wifiChangeRequested === true}

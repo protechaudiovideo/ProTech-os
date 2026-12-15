@@ -59,15 +59,17 @@ function ListPage() {
         description={a.manage ? 'Every ticket: read by Claude, approved by Ben, paid by Penny on the PPA site.' : 'Your tickets and where each one stands.'}
         actions={
           <>
-            {a.manage && <Button size="sm" variant="outline" asChild><a href="/api/parking-tickets/export.csv" download data-testid="link-parking-csv"><Download /> CSV</a></Button>}
             {a.capture && <Button size="sm" asChild><Link href="/parking-tickets/new" data-testid="button-new-ticket"><Camera /> Parking ticket</Link></Button>}
           </>
         }
         className="mb-4"
       />
-      {data?.totals && <Totals totals={data.totals} />}
       {a.manage && <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ticket, plate, vehicle or person" className="mb-2 h-10 sm:max-w-64" aria-label="Search tickets" data-testid="input-parking-search" />}
-      <FilterBar className="mb-4">
+      <div className="mb-3 flex flex-wrap items-start gap-2">
+        <select aria-label="Ticket status" className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-sm md:hidden" value={status} onChange={e => setStatus(e.target.value)}>
+          {FILTERS.map(f => <option key={f.key} value={f.key}>{f.label}{status === f.key && data ? ' (' + data.tickets.length + ')' : ''}</option>)}
+        </select>
+        <FilterBar className="hidden min-w-0 flex-1 md:flex">
         <div className="inline-flex max-w-full gap-[2px] overflow-x-auto rounded-lg bg-surface-sunk p-[2px]" role="group" aria-label="Show">
           {FILTERS.map((f) => (
             <button
@@ -77,7 +79,15 @@ function ListPage() {
             >{f.label}</button>
           ))}
         </div>
-      </FilterBar>
+        </FilterBar>
+        {(a.manage || data?.totals) && <details className="group open:w-full">
+          <summary className="min-h-10 cursor-pointer rounded-xl bg-surface-sunk px-3 py-2.5 text-sm font-medium">Reports</summary>
+          <div className="mt-2 space-y-3">
+            {a.manage && <Button size="sm" variant="outline" asChild><a href="/api/parking-tickets/export.csv" download data-testid="link-parking-csv"><Download /> CSV</a></Button>}
+            {data?.totals && <Totals totals={data.totals} />}
+          </div>
+        </details>}
+      </div>
       {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>}
       {error && <p className="py-8 text-center text-sm text-destructive">{errorText(error)}</p>}
       {data && !data.tickets.length && (
@@ -166,7 +176,10 @@ function SettingsPage() {
             )}
             {!data.canEditLimit && <p className="text-xs text-muted-foreground">Only Ben (an admin) changes this.</p>}
             <p className="text-xs text-muted-foreground">Telling Penny right away: Admin → Automations → “Parking ticket ready: tell Penny” (off until Ben switches it on; sending also needs OUTBOUND_ENABLED). Penny can always see approved tickets with her tools.</p>
-            <p className="text-xs text-muted-foreground" data-testid="text-claude-ready">{data.claudeReady ? 'Claude reads ticket photos.' : 'No Claude key is set: tickets are saved as “needs reading” and typed in by hand. Add the key on Admin → Integrations.'}</p>
+            <details className="mt-2">
+              <summary className="cursor-pointer py-2 text-sm text-brand">Ticket reading setup</summary>
+              <p className="text-xs text-muted-foreground" data-testid="text-claude-ready">{data.claudeReady ? 'Claude reads ticket photos.' : 'No Claude key is set: tickets are saved as “needs reading” and typed in by hand. Add the key on Settings → Integrations.'}</p>
+            </details>
           </Pad>
         </Section>
         <Section title="Vehicles">

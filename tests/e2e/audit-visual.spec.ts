@@ -32,8 +32,12 @@ test('client questionnaire title clears the sections control', async ({page}) =>
   const trigger = page.locator('.sections-trigger');
   if (page.viewportSize()!.width <= 880) {
     await expect(trigger).toBeVisible();
-    const box = (await trigger.boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual((await header.boundingBox())!.y);
+    // Compare both edges in one layout pass, after fonts and responsive styles settle.
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect.poll(() => trigger.evaluate(el => {
+      const title = el.parentElement!.querySelector('.header')!;
+      return title.getBoundingClientRect().top - el.getBoundingClientRect().bottom;
+    })).toBeGreaterThanOrEqual(0);
     await trigger.click();
     await expect.poll(async () => (await page.locator(".intake-client .sidebar").boundingBox())?.y).toBe(0);
     await page.getByRole('button', {name: 'Close sections'}).click();
@@ -130,4 +134,104 @@ test('Timeclock loading never offers other apps or unauthorized destinations', a
     }
     await expect(page.getByTestId('text-timeclock-no-access')).toHaveCount(0);
   } finally { resolve(); }
+});
+
+test('calculator keeps Save accessible and secondary choices dismissible', async ({page}) => {
+  await page.route("**/api/kgear/application-types", r => r.fulfill({json: {types:{},order:[]}}));
+  await page.goto('/calculator/kgear');
+  await expect(page.getByTestId('button-save')).toBeVisible();
+  const more = page.getByTestId('button-design-options');
+  await more.click();
+  await expect(page.getByTestId('button-save-as')).toBeVisible();
+  await expect(page.getByTestId('button-new-project')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+});
+
+test('client filter survives visiting a folder and returning', async ({page}) => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  await page.route('**/api/drive/list?*', r => {
+    const at = new URL(r.request().url()).searchParams.get('at');
+    return r.fulfill({json: {at, kind: at === 'customers' ? 'customers' : 'customer',
+      breadcrumbs: [{at:'customers', label:'Customers'}, ...at === 'customers' ? [] : [{at, label:'Alpha'}]],
+      folders: at === 'customers' ? [{at:'customer:' + id, name:'Alpha',kind:'customer'}] : [], files:[], linked:[]}});
+  });
+  await page.goto('/files/customers');
+  await page.getByTestId('input-drive-filter').fill('Al');
+  await page.getByText('Alpha',{exact:true}).click();
+  await expect(page.getByTestId('drive-empty')).toBeVisible();
+  await page.getByTestId('crumb-0').click();
+  await expect(page.getByTestId('input-drive-filter')).toHaveValue('Al');
+  await expect(page.getByText('Alpha',{exact:true})).toBeVisible();
+});
+
+test('Files exposes document origin and scoped access without creating a folder', async ({page}) => {
+  await page.route('**/api/drive/list?*', r => r.fulfill({json: {
+    at:'root', kind:'root', canUpload:true, canSetAdminsOnly:true, adminsOnly:false, breadcrumbs:[{at:'root',label:'Files'}],
+    folders:[], files:[], linked:[{id:'1',name:'Work order',source:'Sign',contentType:'application/pdf',url:'/sample.pdf',size:512}],
+  }}));
+  await page.goto('/files');
+  await page.getByRole('button',{name:/Linked documents/}).click();
+  await expect(page.getByTestId('drive-linked')).toBeFocused();
+  await page.getByTestId('button-drive-new-folder').click();
+  const toggle = page.getByTestId('checkbox-admins-only');
+  await expect(toggle).toHaveAttribute('aria-checked','false');
+  await page.getByText(/Anyone with access/).click();
+  await expect(toggle).toHaveAttribute('aria-checked','true');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('input-drive-name')).toBeHidden();
+});
+
+test('service plan preview handles month ends and annual pricing without enrollment', async ({page}) => {
+  await page.route('**/api/service/plans?*', r => r.fulfill({json: {
+    plans:[], permissions:{runs:true}, stripe:{label:'Not connected'},
+    tiers:[{key:'priority', name:'Priority',monthlyCents:10000,annualCents:108000}],
+  }}));
+  await page.goto('/service/plans');
+  await page.getByTestId('button-new-plan').click();
+  await page.locator('#pl-start').fill('2028-01-31');
+  await expect(page.getByRole('dialog')).toContainText('Jan 31, 2029');
+  await page.locator('#pl-period').selectOption('monthly');
+  await expect(page.getByRole('dialog')).toContainText('Feb 29, 2028');
+  await expect(page.getByTestId('button-save-new-plan')).toBeDisabled();
+});
+
+test('parking filters and reports remain available on small screens', async ({page}) => {
+  await page.route('**/api/parking-tickets?*', r => r.fulfill({json: {tickets:[],totals:{byPerson:[],byMonth:[],byVehicle:[]}}}));
+  await page.goto('/parking-tickets');
+  if (page.viewportSize()!.width < 768) {
+    await page.getByLabel('Ticket status',{exact:true}).selectOption('needs_review');
+    await expect(page.getByTestId('filter-parking-ready_to_pay')).toBeHidden();
+  } else await page.getByTestId('filter-parking-ready_to_pay').click();
+  await expect(page.getByTestId('parking-totals')).toBeHidden();
+  await page.locator('summary').filter({hasText:/^Reports$/}).click();
+  await expect(page.getByTestId('parking-totals')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('password confirmation describes a mismatch before submission', async ({page}) => {
+  await page.route('**/api/auth/link/*', r => r.fulfill({json:{purpose:'reset',email:'qa@example.invalid',name:'Sample'}}));
+  await page.goto('/account/' + 'a'.repeat(43));
+  await page.getByTestId('input-new-password').fill('sample entry');
+  const confirm = page.getByLabel('Confirm password');
+  await confirm.fill('different entry');
+  await expect(confirm).toHaveAttribute('aria-invalid','true');
+  await expect(confirm).toHaveAccessibleDescription('The two passwords do not match.');
+  await confirm.fill('sample entry');
+  await expect(confirm).toHaveAttribute('aria-invalid','false');
+});
+
+test('app directory stays accessible from the header and keyboard', async ({page}) => {
+  await page.goto('/more');
+  const toggle = page.getByTestId('button-sidebar-toggle');
+  if (page.viewportSize()!.width < 768) {
+    await expect(toggle).toHaveAttribute('aria-expanded','false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded','true');
+  }
+  const box = page.getByTestId('input-search').filter({visible:true}).first();
+  await box.fill('missing');
+  await page.getByRole('button',{name:'Clear search'}).click();
+  await expect(box).toHaveValue('');
+  await expect(box).toBeFocused();
 });

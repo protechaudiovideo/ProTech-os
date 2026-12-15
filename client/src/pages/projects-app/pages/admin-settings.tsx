@@ -109,8 +109,9 @@ export default function AdminSettings() {
                 </Link>
               ))}
             </nav>
+            <h2 className="mt-4 text-sm font-medium">Account and administration</h2>
             <div className="divide-y rounded-xl border bg-card text-sm">
-              <Link className="flex items-center gap-3 px-3 py-3" href="~/account"><UserCheck className="size-4" />My account</Link>
+              <Link className="flex items-center gap-3 px-3 py-3" href="~/account"><UserCheck className="size-4" />My account <span className="ml-auto text-xs text-muted-foreground">ProTech OS</span></Link>
               {osAdmin && <Link className="flex items-center gap-3 px-3 py-3" href="~/admin/tokens"><Lock className="size-4" />OS bot tokens</Link>}
               {canManage && <Link className="flex items-center gap-3 px-3 py-3" href="/admin/audit"><History className="size-4" />Projects audit history</Link>}
             </div>
@@ -172,11 +173,13 @@ function ProjectFeatures({ section, canManage, osAdmin }: {
           const state = !requested ? "Off" : blocked || !data.features[id] ? "Saved on · Paused" : unverified ? "Saved on" : "On";
           const pending = mutation.isPending && mutation.variables?.id === id;
           return (
-            <div key={id} className="flex items-start gap-3 p-3">
+            <div key={id}>
+              {id === "manuals" && <h3 className="px-3 pt-3 text-sm font-semibold">Manual library</h3>}
+              {id === "reports" && <h3 className="px-3 pt-3 text-sm font-semibold">Reports and exports</h3>}
+              <div className={dependency ? "flex items-start gap-3 py-3 pl-7 pr-3" : "flex items-start gap-3 p-3"}>
               <div className="min-w-0 flex-1 space-y-1">
                 <Label htmlFor={`feature-toggle-${id}`} className="text-sm font-medium">{label}</Label>
                 <p className="text-xs leading-4 text-muted-foreground">{description}</p>
-                {blocked && <p className="text-xs font-medium text-amber-800 dark:text-amber-300">Requires {blocked}.</p>}
                 {usesClaude && <p className="text-xs text-muted-foreground">{!claude ? "Claude configuration unverified." : claude.source ? "Claude key configured." : "Claude key missing."}</p>}
                 {id === "calendar_sync" && <p className="text-xs text-muted-foreground" data-testid="text-calendar-sync-managed">
                   {calendars ? `${calendars.length} calendar${calendars.length === 1 ? "" : "s"} selected.` : "Calendar connection unverified."}
@@ -190,7 +193,10 @@ function ProjectFeatures({ section, canManage, osAdmin }: {
                   aria-describedby={`feature-state-${id}`} data-testid={`switch-feature-${id}`}
                   onCheckedChange={enabled => mutation.mutate({ id, enabled })}
                   disabled={mutation.isPending || !!parentOff} />}
-                <span id={`feature-state-${id}`} aria-live="polite">{pending ? "Saving…" : state}</span>
+                <span id={`feature-state-${id}`} aria-live="polite">{pending ? "Saving…" : state}
+                  {blocked && <span className="block text-amber-800 dark:text-amber-300">Requires {blocked}.</span>}
+                </span>
+              </div>
               </div>
             </div>
           );
@@ -323,7 +329,7 @@ function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boole
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold">{activeCategory?.label}</h3>
+          <h3 className="text-sm font-semibold">{activeCategory?.label} {!isLoading && !isError && <span className="text-muted-foreground">· {filteredOptions.length}</span>}</h3>
           <p className="text-xs text-muted-foreground">{activeCategory?.description}</p>
         </div>
         {canAdd && <Button size="sm" onClick={() => setAddDialogOpen(true)} data-testid="button-add-option">

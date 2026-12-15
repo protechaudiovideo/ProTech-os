@@ -81,7 +81,7 @@ export function SignatureDialog({ open, onOpenChange, kind, defaultName, onApply
               {empty && <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">Sign here</div>}
             </div>
             <div className="mt-2 flex justify-end">
-              <Button variant="ghost" size="sm" onClick={() => { padRef.current?.clear(); setEmpty(true); }} data-testid="button-clear-signature">Clear</Button>
+              <Button variant="ghost" size="sm" className="min-h-11 px-4" onClick={() => { padRef.current?.clear(); setEmpty(true); }} data-testid="button-clear-signature">Clear</Button>
             </div>
           </TabsContent>
           <TabsContent value="type" className="mt-4 space-y-3">

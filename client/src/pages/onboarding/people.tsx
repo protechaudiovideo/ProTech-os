@@ -67,7 +67,8 @@ export function PeoplePage() {
         <Group title="In training" testId="group-in-training">
           {onPath.map((p) => (
             <Row key={p.userId} icon={Users} tone={p.progress ? READINESS_TONE[p.progress.readiness] : 'neutral'} title={p.name}
-              meta={[p.paths.join(', '), p.progress ? `${p.progress.requiredDone} of ${p.progress.requiredTotal} done` : null, p.progress?.overdue ? `${p.progress.overdue} overdue` : null, p.mentorName ? `Mentor ${p.mentorName}` : null].filter(Boolean).join(' · ')}
+              meta={<>{[p.paths.join(', '), p.progress?.overdue ? p.progress.overdue + ' overdue' : null].filter(Boolean).join(' · ')}
+                {p.mentorName && <span className="block">Mentor · {p.mentorName}</span>}</>}
               end={p.progress && <StatusBadge tone={READINESS_TONE[p.progress.readiness]}>{p.progress.readiness === 'not_ready' ? `${p.progress.percent}%` : shortReadiness(p.progress.readiness)}</StatusBadge>}
               href={`/onboarding/people/${p.userId}`} testId={`row-person-${p.userId}`} />
           ))}
@@ -160,7 +161,7 @@ export function PersonPage({ id }: { id: string }) {
       <PageHeader
         title={data.user.name}
         description={[data.paths.map((p) => p.name).join(', ') || 'No path', data.profile?.employmentType === 'contractor' ? 'Contractor' : null, data.profile?.startDate ? `Started ${shortDate(data.profile.startDate)}` : null, data.profile?.mentorName ? `Mentor ${data.profile.mentorName}` : null, data.profile?.managerName ? `Manager ${data.profile.managerName}` : null].filter(Boolean).join(' · ')}
-        stats={[{ value: `${s.percent}%`, label: 'Required done' }, { value: s.overdue, label: 'Overdue', tone: s.overdue ? 'danger' : undefined }, { value: s.pendingVerification, label: 'To sign off', tone: s.pendingVerification ? 'warn' : undefined }]}
+        stats={[{ value: s.overdue, label: 'Overdue', tone: s.overdue ? 'danger' : undefined }, { value: s.pendingVerification, label: 'To sign off', tone: s.pendingVerification ? 'warn' : undefined }]}
       />
 
       <section className="rounded-xl bg-surface p-4 shadow-card" data-testid="card-readiness">
@@ -168,7 +169,8 @@ export function PersonPage({ id }: { id: string }) {
           <StatusBadge tone={READINESS_TONE[r.current]} testId="badge-person-readiness">{READINESS_LABEL[r.current]}</StatusBadge>
           {forManager && r.current !== 'independent_tasks' && <Button size="sm" variant={r.supervisedEligible || r.independentEligible ? 'default' : 'secondary'} onClick={() => setSheet({ kind: 'readiness' })} data-testid="button-open-readiness"><ShieldCheck /> Approve readiness</Button>}
         </div>
-        <div className="mt-3"><Progress value={s.percent} label="Required steps done" /></div>
+        <div className="mt-3"><p className="mb-1 text-small">{s.requiredDone} of {s.requiredTotal} done · {s.requiredTotal - s.requiredDone} remaining</p><Progress value={s.percent} label="Required steps done" /></div>
+        <details key={view} open={view === 'steps'} className="mt-2"><summary className="min-h-10 cursor-pointer py-2 text-sm font-medium">Readiness details</summary>
         <p className="mt-2 text-small text-ink-muted">
           {r.supervisedEligible ? 'Ready to approve for supervised field work.' : `${r.supervisedBlockers.length} ${r.supervisedBlockers.length === 1 ? 'step' : 'steps'} before supervised field work.`}
           {r.supervisedEligible && !r.independentEligible ? ` ${r.independentBlockers.length} before independent work.` : ''}
@@ -178,9 +180,10 @@ export function PersonPage({ id }: { id: string }) {
             <span className="font-semibold">{READINESS_LABEL[d.level as OnbReadiness]}</span>: {d.scope}{d.restrictions ? ` · Not: ${d.restrictions}` : ''} · {d.decidedByName}, {shortDate(d.decidedAt)}{d.isOverride ? ` · Override: ${d.overrideReason}` : ''}
           </p>
         ))}
+        </details>
       </section>
 
-      <Segmented className="mt-4" aria-label="Show" value={view} onChange={setView} options={[{ value: 'steps', label: 'Steps' }, ...(forManager ? [{ value: 'tools' as const, label: 'Tools', testId: 'seg-person-tools' }, { value: 'more' as const, label: 'Record', testId: 'seg-person-more' }] : [])]} />
+      <Segmented className="mt-4" aria-label="Show" value={view} onChange={setView} options={[{ value: 'steps', label: 'Steps' }, ...(forManager ? [{ value: 'tools' as const, label: 'Tools', testId: 'seg-person-tools' }, { value: 'more' as const, label: 'Records', testId: 'seg-person-more' }] : [])]} />
 
       {view === 'steps' && Object.entries(ONB_PHASES).map(([ph, meta]) => {
         const steps = data.tasks.filter((t) => t.phase === ph);
@@ -384,8 +387,8 @@ export function PracticalPage({ id }: { id: string }) {
           <Group title="Rubric" testId="group-rubric">
             {items.map((r) => (
               <li key={r.id} className="px-4 py-2.5">
-                <p className="flex items-start gap-2 text-body">{r.critical && <ShieldAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-label="Critical" />}<span>{r.text}</span></p>
-                <Segmented className="mt-1.5" aria-label={r.text} value={rubric[r.id] ?? ('' as 'met')} onChange={(v) => setRubric((x) => ({ ...x, [r.id]: v }))}
+                <p className="flex items-start gap-2 text-body">{r.critical && <ShieldAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-label="Critical" />}<span>{r.text}{r.critical && <strong className="ml-1 text-sm text-danger">Required</strong>}</span></p>
+                <Segmented className="mt-1.5 [&_button[aria-pressed=true]]:text-brand-ink [&_button[aria-pressed=true]]:ring-1 [&_button[aria-pressed=true]]:ring-brand" aria-label={r.text} value={rubric[r.id] ?? ('' as 'met')} onChange={(v) => setRubric((x) => ({ ...x, [r.id]: v }))}
                   options={[{ value: 'met', label: 'Met', testId: `rubric-${r.id}-met` }, { value: 'not_met', label: 'Not yet', testId: `rubric-${r.id}-not_met` }, ...(r.critical ? [] : [{ value: 'na' as const, label: 'N/A' }])]} />
               </li>
             ))}
@@ -393,7 +396,7 @@ export function PracticalPage({ id }: { id: string }) {
           <div className="mt-4 space-y-3 rounded-xl bg-surface p-4 shadow-card">
             <Segmented aria-label="How" fill value={method} onChange={setMethod} options={[{ value: 'observed', label: 'I watched them' }, { value: 'self_attestation', label: 'They told me' }]} />
             {method === 'self_attestation' && <p className="text-small text-ink-muted">Kept as evidence only: it doesn’t sign the practical off.</p>}
-            <Field label="Date" htmlFor="pr-date"><Input id="pr-date" type="date" value={assessedOn} onChange={(e) => setOn(e.target.value)} className="h-10 text-base md:text-sm" /></Field>
+            <Field label="Date" htmlFor="pr-date"><Input id="pr-date" type="date" style={{ colorScheme: "light dark" }} value={assessedOn} onChange={(e) => setOn(e.target.value)} className="h-10 text-base md:text-sm" /></Field>
             <Field label="Feedback" htmlFor="pr-comments"><Textarea id="pr-comments" rows={3} value={comments} onChange={(e) => setComments(e.target.value)} className="text-base md:text-sm" data-testid="input-practical-comments" /></Field>
             <div className="flex flex-wrap gap-2">
               <Button disabled={!rated || !criticalOk || save.isPending} onClick={() => save.mutate('pass', { onSuccess: () => go(`/onboarding/people/${data.task.userId}`) })} data-testid="button-practical-pass">Pass</Button>
@@ -422,10 +425,21 @@ export function ReviewsPage() {
   const empty = data && !data.practicals.length && !data.paperwork.length && !data.checkins.length && !data.access.length;
   return (
     <OnbPage>
-      <PageHeader title="Reviews" description="What’s waiting on you: practicals to sign off, paperwork, tool access and check-ins." />
+      <PageHeader title="Reviews" description={data ? (data.practicals.length + data.paperwork.length + data.checkins.length + data.access.length) + ' waiting · Practicals, paperwork, tool access and check-ins' : 'Checking outstanding reviews…'} />
       {isLoading && <Loading />}
       {error && <Problem error={error} />}
       {empty && <EmptyState icon={ClipboardCheck} title="Nothing to review" description="When someone sends a practical or says they can log in, it shows here." />}
+      {data && !empty && (
+        <details className="mb-3 rounded-xl border border-line px-3 text-sm">
+          <summary className="min-h-11 cursor-pointer py-3 font-medium">What needs review?</summary>
+          <dl className="space-y-2 pb-3 text-ink-muted [&_dt]:font-medium [&_dt]:text-ink">
+            {data.practicals.length > 0 && <div><dt>Practicals · {data.practicals.length}</dt><dd>Score the observed task against its required criteria.</dd></div>}
+            {data.access.length > 0 && <div><dt>Tool access · {data.access.length}</dt><dd>Review requests and verify access after the person reports a successful sign-in.</dd></div>}
+            {data.paperwork.length > 0 && <div><dt>Paperwork · {data.paperwork.length}</dt><dd>Check the person’s record before confirming the step.</dd></div>}
+            {data.checkins.length > 0 && <div><dt>Check-ins · {data.checkins.length}</dt><dd>Open the training record to see the check-in and its due date.</dd></div>}
+          </dl>
+        </details>
+      )}
       {data && data.practicals.length > 0 && <Group title="Practicals to sign off" testId="group-review-practicals">{data.practicals.map((q) => <Row key={q.id} icon={ClipboardCheck} tone="warn" title={q.title} meta={`${q.person} · sent ${when(q.updatedAt)}`} href={`/onboarding/practicals/${q.id}`} testId={`review-practical-${q.id}`} />)}</Group>}
       {data && data.access.length > 0 && <Group title="Tool access">{data.access.map((x) => <Row key={x.accessId} icon={Wrench} tone="warn" title={`${x.app}`} meta={`${x.person} · ${x.state === 'requested' ? 'asked for access' : 'says they can log in'}`} href={`/onboarding/people/${x.userId}`} testId={`review-access-${x.accessId}`} />)}</Group>}
       {data && data.paperwork.length > 0 && <Group title="Paperwork to confirm">{data.paperwork.map((q) => <Row key={q.id} icon={FileCheck} tone="warn" title={q.title} meta={q.person} href={`/onboarding/people/${q.userId}`} />)}</Group>}

@@ -170,10 +170,12 @@ function QueueRows({ q }: { q: NonNullable<OnbMeView['queue']> }) {
   const any = q.reviews + q.help + q.unassigned > 0;
   if (!any) return null;
   return (
-    <Group title="Waiting on you" testId="group-queue" className="mb-2">
+    <details className="my-4 rounded-xl border px-3"><summary className="cursor-pointer py-3 text-body-strong">Team · {q.reviews + q.unassigned + q.help} waiting on you</summary>
+    <Group testId="group-queue" className="mb-2">
       {q.unassigned > 0 && <Row icon={UserPlus} tone="info" title={`${q.unassigned} ${q.unassigned === 1 ? 'person needs' : 'people need'} a path`} href="/onboarding/people" testId="row-queue-unassigned" />}
       {q.reviews > 0 && <Row icon={ClipboardCheck} tone="warn" title={`${q.reviews} to review or sign off`} href="/onboarding/reviews" testId="row-queue-reviews" />}
       {q.help > 0 && <Row icon={LifeBuoy} tone="warn" title={`${q.help} open help ${q.help === 1 ? 'request' : 'requests'}`} href="/onboarding/help?scope=queue" testId="row-queue-help" />}
     </Group>
+    </details>
   );
 }

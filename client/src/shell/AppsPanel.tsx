@@ -296,7 +296,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
             type="button"
             onClick={signOut}
             aria-label="Sign out"
-            className={cn('flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand')}
+            className={cn('ml-2 flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand')}
             data-testid="panel-sign-out"
           >
             <LogOut className="size-5" aria-hidden />

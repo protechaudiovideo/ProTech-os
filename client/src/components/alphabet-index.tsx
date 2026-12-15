@@ -109,12 +109,13 @@ export function AlphabetIndex({ names, offsets, start = 0, total = names.length,
   };
 
   return (
-    <div className="min-w-0 pr-4" ref={list} data-indexed-list="">
+    <div className="min-w-0 pr-6" ref={list} data-indexed-list="">
       {children}
+      <span className="sr-only" role="status" aria-atomic="true">{selected && "Jumped to " + selected}</span>
       <div ref={rail} role="slider" tabIndex={0} aria-label="Jump to letter" aria-orientation="vertical"
         aria-valuemin={1} aria-valuemax={letters.length} aria-valuenow={current + 1} aria-valuetext={letters[current]}
         data-no-edge-swipe="" data-alphabet-index=""
-        className="fixed z-[15] my-auto flex w-7 touch-none select-none flex-col rounded-full text-ink/60 dark:text-white/60 outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        className="fixed z-[15] my-auto flex w-9 pr-0 pl-1 touch-none select-none flex-col rounded-full text-ink/60 dark:text-white/60 outline-none focus-visible:ring-2 focus-visible:ring-brand"
         style={{ height: letters.length * 16, WebkitTouchCallout: 'none' }}
         onPointerDown={event => {
           if (!event.isPrimary || event.button !== 0) return;

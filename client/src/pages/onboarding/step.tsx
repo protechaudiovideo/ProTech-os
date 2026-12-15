@@ -176,6 +176,9 @@ function Lesson({ data, url }: { data: StepData; url: string }) {
   });
   return (
     <>
+      {!!required.length && !v.done && <p className="my-2 text-small text-ink-muted" role="status">
+        {required.filter(id => checked.has(id)).length} of {required.length} complete · {allTicked ? 'Review your work before marking the lesson done.' : 'Check each item as you finish it.'}
+      </p>}
       <Blocks blocks={blocks} checked={checked} onToggle={v.done || !v.actionable ? undefined : toggle} readOnly={v.done} />
       {!v.done && v.actionable && (
         <div className="mt-5 flex items-center gap-3">

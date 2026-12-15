@@ -87,10 +87,10 @@ export default function Projects() {
                   <tr key={p.id} data-alpha-index={i}>
                     <td>
                       <Link className="rowlink" to={`/projects/${p.id}`}>
-                        {p.number}
+                        {p.name}
                       </Link>
                       <div className="xs muted truncate" style={{ maxWidth: 260 }}>
-                        {p.name}
+                        {p.number}
                       </div>
                     </td>
                     <td className="small">{idx.clients.get(p.clientId)?.name}</td>
@@ -118,7 +118,7 @@ export default function Projects() {
                           {nt.dueDate ? <Badge plain tone={overdue ? 'danger' : 'neutral'}>{formatDateOnly(nt.dueDate)}</Badge> : <span className="xs muted">(no date)</span>}
                         </span>
                       ) : (
-                        <span className="muted">—</span>
+                        <span className="muted">No next task</span>
                       )}
                     </td>
                   </tr>

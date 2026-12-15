@@ -231,21 +231,26 @@ function AddRecipientDialog({ technicians: employees, onCreated }: { technicians
 
           {accountType === "saved" && (
             <div className="space-y-2">
-              <Label>Wise account name</Label>
-              <Input placeholder="Search saved recipients by name" value={recipientSearch} onChange={e => setRecipientSearch(e.target.value)} />
-              {savedRecipients.isLoading ? <p className="text-sm">Loading Wise recipients…</p> : savedRecipients.isError ? (
-                <div className="text-sm text-destructive">Could not load Wise recipients. <Button variant="ghost" onClick={() => savedRecipients.refetch()}>Retry</Button></div>
+              {savedRecipients.isLoading ? <p role="status">Loading Wise recipients…</p> : savedRecipients.isError || !savedRecipients.data?.length ? (
+                <div className="text-sm">{savedRecipients.isError ? 'Could not load Wise recipients.' : 'No saved recipients. Add the recipient in Wise first.'}
+                  <Button type="button" variant="outline" className="ml-2" disabled={savedRecipients.isFetching} onClick={() => void savedRecipients.refetch()}>Refresh</Button>
+                </div>
               ) : (
-                <Select value={savedRecipientId} onValueChange={setSavedRecipientId}>
-                  <SelectTrigger><SelectValue placeholder="Select a Wise recipient" /></SelectTrigger>
-                  <SelectContent>
-                    {(savedRecipients.data || []).filter(r => r.name?.toLowerCase().includes(recipientSearch.toLowerCase())).map(r => (
-                      <SelectItem key={r.id} value={String(r.id)}>{r.name} — {r.currency} · #{r.id}</SelectItem>
+                <fieldset>
+                  <Label htmlFor="wise-search">Find a saved Wise recipient</Label>
+                  <Input id="wise-search" type="search" placeholder="Search by name or ID" value={recipientSearch}
+                    onChange={e => { setRecipientSearch(e.target.value); setSavedRecipientId(""); }} />
+                  <div className="mt-2 max-h-40 overflow-y-auto overscroll-contain">
+                    {savedRecipients.data.filter(r => ((r.name ?? '') + ' ' + r.id).toLowerCase().includes(recipientSearch.toLowerCase())).map(r => (
+                      <label key={r.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-sm has-[:checked]:bg-brand-soft">
+                        <input type="radio" name="wise-recipient" checked={savedRecipientId === String(r.id)} onChange={() => setSavedRecipientId(String(r.id))} />
+                        <span className="[overflow-wrap:anywhere]">{r.name} · {r.currency} · #{r.id}</span>
+                      </label>
                     ))}
-                  </SelectContent>
-                </Select>
+                    <p className="hidden py-2 text-sm only:block">No matches.</p>
+                  </div>
+                </fieldset>
               )}
-              {savedRecipients.data?.length === 0 && <p className="text-sm">No saved recipients found. Add the recipient in Wise first, then refresh.</p>}
               <p className="text-xs text-muted-foreground">No email needed. Select an existing recipient from your connected Wise profile, not just a typed name. Saving replaces this employee’s linked recipient; it does not send money.</p>
             </div>
           )}
@@ -1424,13 +1429,14 @@ export default function AdminPaychecks() {
             </div>
           )}
 
-          <div className="space-y-2">
+          <details className="space-y-2">
+            <summary className="cursor-pointer py-2 text-sm font-medium" data-testid="overtime-options">Manual overtime · {manualOvertimeHours !== '' ? manualOvertimeHours + ' hrs entered' : calcData ? formatMinutesToDecimal(calculatedOvertimeMinutes) + ' hrs calculated' : 'Use calculated hours'}</summary>
             <Label htmlFor="manual-overtime">Manual overtime override (hours, optional)</Label>
             <Input id="manual-overtime" type="number" min="0" step="0.01" value={manualOvertimeHours}
               onChange={e => setManualOvertimeHours(e.target.value)} placeholder="Use calculated overtime"
               data-testid="input-create-overtime-override" />
             <p className="text-xs text-muted-foreground">Leave blank to use Sunday–Saturday overtime after 40 billable worked hours. An entered value, including 0, wins over calculated OT; regular hours stay unchanged.</p>
-          </div>
+          </details>
           <div className="flex justify-end pt-2">
             <Button
               onClick={() => createMutation.mutate()}

@@ -110,6 +110,7 @@ export function DesignPage() {
   useFab({ label: 'Add sample package', icon: Plus, onClick: () => toast({ title: 'The + button does the page’s main “new” action.' }), testId: 'button-fab-design' });
 
   const say = (what: string) => () => toast({ title: what });
+  const [longLabels, setLongLabels] = useState(false);
   const tabs = user ? phoneTabs(user) : [];
 
   return (
@@ -476,9 +477,14 @@ export function DesignPage() {
 
         <Section id="navigation" title="Phone navigation" note="Your role determines which tabs appear below. Swipe in from the left edge or tap the menu button to switch apps. The + button above the bar starts the main action for this page.">
           <div className="grid grid-cols-1 gap-6">
-            <div className="mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-line bg-canvas">
+            <label className="mx-auto flex min-h-10 max-w-sm items-center gap-2 text-sm">
+              <input type="checkbox" checked={longLabels} onChange={e => setLongLabels(e.target.checked)} /> Preview long labels
+            </label>
+            <div className="relative isolate mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-line bg-canvas [transform:translateZ(0)]">
+              <div className="h-8 border-b border-dashed border-line text-center text-xs leading-8 text-ink-muted">Safe area</div>
               <div className="flex justify-end p-4"><Fab label="Add package" onClick={say('Add package')} testId="design-fab" /></div>
-              <TabBarView tabs={tabs} current="today" counts={{ inbox: 3 }} fixed={false} />
+              <TabBarView tabs={longLabels ? tabs.map(t => ({ ...t, label: t.label + ' overview' })) : tabs} current="today" counts={{ inbox: 3 }} fixed={false} />
+              <div aria-hidden className="mt-2 h-6 border-t border-dashed border-line" />
             </div>
           </div>
         </Section>

@@ -39,6 +39,7 @@ function CommsSettings({ initial, canEdit }: { initial: CommSettings; canEdit: b
   const qc = useQueryClient();
   const { toast } = useToast();
   const [v, setV] = useState(initial);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   useEffect(() => setV(initial), [initial]);
   const save = async () => {
     try {
@@ -64,18 +65,20 @@ function CommsSettings({ initial, canEdit }: { initial: CommSettings; canEdit: b
         </div>
         {COMM_KINDS.map((k) => {
           const s = v.kinds[k.key];
+          const visible = expanded[k.key] ?? s.enabled;
           const set = (patch: Partial<typeof s>) => setV({ ...v, kinds: { ...v.kinds, [k.key]: { ...s, ...patch } } });
           return (
             <div key={k.key} className="space-y-2 rounded-lg bg-surface-sunk/60 p-3" data-testid={`comm-setting-${k.key}`}>
               <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="font-medium">{k.label}</div>
-                  <div className="text-xs text-muted-foreground">{k.channel === 'sms' ? 'Text' : 'Email'} · {k.when}</div>
-                </div>
-                <Switch checked={s.enabled} disabled={!canEdit} onCheckedChange={(c) => set({ enabled: c })} aria-label={`${k.label} on`} data-testid={`switch-comm-${k.key}`} />
+                <button type="button" className="min-h-10 flex-1 text-left" aria-expanded={visible}
+                  onClick={() => setExpanded(prev => ({ ...prev, [k.key]: !visible }))}>
+                  <span className="font-medium">{k.label} {visible ? '⌃' : '⌄'}</span>
+                  <span className="block text-xs text-muted-foreground">{k.channel === 'sms' ? 'Text' : 'Email'} · {k.when}</span>
+                </button>
+                <Switch checked={s.enabled} disabled={!canEdit} onCheckedChange={(c) => { set({ enabled: c }); setExpanded(prev => ({ ...prev, [k.key]: c })); }} aria-label={`${k.label} on`} data-testid={`switch-comm-${k.key}`} />
               </div>
-              {k.channel === 'email' && <Input value={s.subject} disabled={!canEdit} onChange={(e) => set({ subject: e.target.value })} aria-label={`${k.label} subject`} />}
-              <Textarea rows={k.channel === 'email' ? 5 : 3} value={s.body} disabled={!canEdit} onChange={(e) => set({ body: e.target.value })} aria-label={`${k.label} text`} />
+              {visible && k.channel === 'email' && <Input value={s.subject} disabled={!canEdit} onChange={(e) => set({ subject: e.target.value })} aria-label={`${k.label} subject`} />}
+              {visible && <Textarea rows={k.channel === 'email' ? 5 : 3} value={s.body} disabled={!canEdit} onChange={(e) => set({ body: e.target.value })} aria-label={`${k.label} text`} />}
             </div>
           );
         })}

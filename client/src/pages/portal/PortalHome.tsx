@@ -65,6 +65,8 @@ export function PortalHome({ token }: { token: string }) {
       setPaying(null);
     }
   };
+  const proposal = data.proposals.find(p => p.state === 'open' || p.state === 'signing');
+  const change = data.changeOrders.find(c => c.state === 'open' || c.state === 'signing');
   const due = data.invoices.reduce((s, i) => s + i.balanceCents, 0);
   return (
     <div className="space-y-5">
@@ -79,6 +81,8 @@ export function PortalHome({ token }: { token: string }) {
           <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
             <button className="text-left" onClick={() => document.getElementById("portal-invoices")?.focus()}><span className="block text-sm text-brand">Balance due · View invoices</span><span className="text-2xl font-semibold tabular-nums">{usd(due)}</span></button>
             <Wallet className="size-8 text-primary" />
+            {proposal ? <Link className="w-full text-sm text-brand" href={'/portal/' + token + '/proposals/' + proposal.id}>Review proposal · {proposal.title}</Link>
+              : change && <Link className="w-full text-sm text-brand" href={'/portal/' + token + '/change-orders/' + change.id}>Review change · {change.title}</Link>}
           </CardContent>
         </Card>
       )}

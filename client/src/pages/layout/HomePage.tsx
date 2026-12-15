@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { DraftingCompass, Plus, Search } from 'lucide-react';
-import { EmptyState, ListGroup, useFab } from '@/components/ds';
+import { Button } from '@/components/ui/button';
+import { EmptyState, ListGroup } from '@/components/ds';
 import { Input } from '@/components/ui/input';
 import { LoadError } from '@/components/load-error';
 import { PageHeader } from '@/components/page-chrome';
@@ -29,12 +30,12 @@ export default function HomePage() {
   const { data, isLoading, error, refetch } = useQuery<LayoutHome>({
     queryKey: ['layout-home', query], queryFn: () => get<LayoutHome>(`${API}/home${query ? `?q=${encodeURIComponent(query)}` : ''}`),
   });
-  useFab(canEdit ? { label: 'New plan', icon: Plus, onClick: () => setPicking(true), testId: 'button-fab-new-plan' } : null);
   const empty = !error && !isLoading && data && !data.jobs.length;
 
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Layout" description="Floor-plan design plans for each job: device icons, rooms, cable runs and PDF export."
+        actions={canEdit ? <Button size="sm" onClick={() => setPicking(true)} className="md:hidden" data-testid="button-fab-new-plan"><Plus /> New plan</Button> : undefined}
         primaryAction={canEdit ? { label: 'New plan', icon: Plus, onClick: () => setPicking(true), testId: 'button-new-plan' } : undefined} />
       <LayoutNav />
       <div className="relative">

@@ -16,7 +16,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -109,6 +109,7 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, clientFilte
   const [sort, setSort] = useState<SortKey>(() => stored('drive:sort', 'name', ['name', 'modified', 'size'] as const));
   const [folderFilter, setFilter] = useState('');
   const filter = at === 'customers' && clientFilter != null ? clientFilter : folderFilter;
+  const linked = useRef<HTMLElement>(null);
   const [uploads, setUploads] = useState<UploadRow[]>([]);
   const [dragging, setDragging] = useState(false);
   const [preview, setPreview] = useState<Previewable | null>(null);
@@ -213,9 +214,9 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, clientFilte
   return (
     <div className="relative min-w-0" {...dropHandlers} data-testid="drive-browser" data-at={data.at}>
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        <nav aria-label="Folder path" className="flex min-w-0 flex-1 flex-wrap items-center gap-0.5 text-small" data-testid="drive-breadcrumbs">
+        <nav aria-label="Folder path" className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-0.5 text-small max-sm:basis-full", at === 'root' && !rootAt && 'sr-only')} data-testid="drive-breadcrumbs">
           {crumbs.map((c, i) => (
-            <span key={c.at} className="flex min-w-0 items-center gap-0.5 max-sm:last:basis-full max-sm:last:[&>svg]:hidden">
+            <span key={c.at} className="flex min-w-0 items-center gap-0.5 max-sm:[&:has([aria-current])]:basis-full max-sm:[&:has([aria-current])>svg]:hidden">
               {i > 0 && <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />}
               {i === crumbs.length - 1 ? (
                 <span className="font-semibold text-ink [overflow-wrap:anywhere]" aria-current="page">{c.at === 'customers' ? 'Clients' : c.label}</span>
@@ -261,6 +262,12 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, clientFilte
         </div>
       </div>
 
+      {!!data.linked.length && !filter && (
+        <button type="button" className="mb-2 min-h-10 max-w-full text-left text-sm text-brand [overflow-wrap:anywhere]"
+          onClick={() => linked.current?.focus()}>
+          Linked documents ({data.linked.length}) · {[...new Set(data.linked.map(d => d.source))].join(', ')} ↓
+        </button>
+      )}
       <UploadPanel uploads={uploads} onClear={() => setUploads((u) => u.filter((r) => r.status === 'uploading' || r.status === 'waiting'))} />
 
       {empty ? (
@@ -294,14 +301,14 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, clientFilte
           ))}
           {sortedFiles.map((f) => (
             <Tile key={f.id} name={f.name} kind="file" onOpen={() => openFile(f)} meta={formatSize(f.size)}
-              visual={previewKind(f.contentType) === 'image' && f.size < 15 * 1024 * 1024 ? <img src={f.url} alt="" loading="lazy" className="h-full w-full object-cover" /> : <FileIcon type={f.contentType} className="size-8" />}
+              visual={previewKind(f.contentType) === 'image' && f.size < 15 * 1024 * 1024 ? <img src={f.url} alt="" loading="lazy" className="h-full w-full object-cover" /> : <FileIcon type={f.contentType} className="size-6" />}
               menu={<FileMenu f={f} onPreview={previewKind(f.contentType) ? () => openFile(f) : undefined} onRename={() => setRename({ type: 'file', id: f.id, name: f.name })} onMove={() => setMove({ type: 'file', id: f.id, name: f.name })} onTrash={() => trash('file', f.id, f.name)} />} />
           ))}
         </div>
       )}
 
       {data.linked.length > 0 && !filter && (
-        <section className="mt-5" aria-label="From other modules" data-testid="drive-linked">
+        <section ref={linked} tabIndex={-1} className="mt-5 scroll-mt-24" aria-label="From other modules" data-testid="drive-linked">
           <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">From other modules <span className="font-normal">· read-only</span></h2>
           <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
             {data.linked.map((d) => (
@@ -323,7 +330,7 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, clientFilte
       <PreviewDialog file={preview} onClose={() => setPreview(null)} />
       <NameDialog
         open={newFolder} title="New folder" label="Folder name" initial="" submitLabel="Create" testId="dialog-new-folder"
-        adminsOnlyOption={data.canSetAdminsOnly}
+        inheritedPrivate={data.adminsOnly} adminsOnlyOption={data.canSetAdminsOnly}
         onClose={() => setNewFolder(false)}
         onSubmit={async (name, adminsOnly) => { await post('/api/drive/folders', { at: data.at, name, adminsOnly }); await invalidate(); }}
       />
@@ -366,7 +373,7 @@ function Tile({ name, kind, onOpen, visual, meta, menu }: { name: string; kind: 
   return (
     <div className="group relative min-w-0 overflow-hidden rounded-xl border border-line bg-surface shadow-card" data-testid="drive-tile" data-kind={kind} data-name={name}>
       <button type="button" onClick={onOpen} className="block w-full text-left">
-        <span className="flex aspect-[4/3] items-center justify-center overflow-hidden bg-surface-sunk">{visual}</span>
+        <span className="flex h-16 items-center justify-center overflow-hidden bg-surface-sunk has-[img]:aspect-[4/3] has-[img]:h-auto">{visual}</span>
         <span className="block px-2 pb-1.5 pt-1 pr-8">
           <span className="block break-words text-[13px] font-medium leading-[18px] [overflow-wrap:anywhere]">{name}</span>
           {meta && <span className="block text-xs text-ink-muted">{meta}</span>}
@@ -410,8 +417,10 @@ function FolderMenu({ f, canSetAdminsOnly, onRename, onMove, onTrash, onAdminsOn
     <DropdownMenu>
       <MenuButton label={`Actions for ${f.name}`} />
       <DropdownMenuContent align="end">
+        <DropdownMenuLabel className="max-w-56 truncate" title={f.name}>{f.name}</DropdownMenuLabel>
         <DropdownMenuItem onSelect={onRename} data-testid="menu-rename"><Pencil /> Rename</DropdownMenuItem>
         <DropdownMenuItem onSelect={onMove} data-testid="menu-move"><FolderInput /> Move</DropdownMenuItem>
+        {canSetAdminsOnly && <DropdownMenuSeparator />}
         {canSetAdminsOnly && <DropdownMenuItem onSelect={onAdminsOnly} data-testid="menu-admins-only"><Lock /> {f.adminsOnly ? 'Show to everyone with Files' : 'Admins only'}</DropdownMenuItem>}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onTrash} className="text-destructive focus:text-destructive" data-testid="menu-trash"><Trash2 /> Move to trash</DropdownMenuItem>
@@ -468,6 +477,8 @@ function UploadPanel({ uploads, onClear }: { uploads: UploadRow[]; onClear: () =
 
 export function PreviewDialog({ file, onClose }: { file: Previewable | null; onClose: () => void }) {
   const kind = file ? previewKind(file.contentType) : null;
+  const [zoom, setZoom] = useState(100);
+  useEffect(() => { setZoom(100); }, [file?.url]);
   return (
     <Dialog open={!!file} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-w-5xl" data-testid="dialog-preview">
@@ -475,10 +486,17 @@ export function PreviewDialog({ file, onClose }: { file: Previewable | null; onC
           <DialogTitle className="truncate pr-8">{file?.name}</DialogTitle>
           <DialogDescription>{[file?.source ? `From ${file.source}` : null, formatSize(file?.size ?? null)].filter(Boolean).join(' · ') || 'Preview'}</DialogDescription>
         </DialogHeader>
+        {kind === 'pdf' && (
+          <div className="flex items-center justify-center gap-2" aria-label="PDF zoom" role="group">
+            <Button size="sm" variant="outline" aria-label="Zoom out" disabled={zoom <= 100} onClick={() => setZoom(v => v - 25)}>−</Button>
+            <Button size="sm" variant="ghost" onClick={() => setZoom(100)}>Fit width · {zoom}%</Button>
+            <Button size="sm" variant="outline" aria-label="Zoom in" disabled={zoom >= 250} onClick={() => setZoom(v => v + 25)}>+</Button>
+          </div>
+        )}
         {file && (
-          <div className="max-h-[70dvh] overflow-auto rounded-md bg-muted/40">
+          <div className="min-w-0 max-h-[65dvh] overflow-auto rounded-md bg-muted/40">
             {kind === 'image' && <img src={file.url} alt={file.name} className="mx-auto max-h-[70dvh] object-contain" data-testid="preview-image" />}
-            {kind === 'pdf' && <div className="p-3" data-testid="preview-pdf"><Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Loading…</p>}><PdfPages url={file.url} withCredentials={false} /></Suspense></div>}
+            {kind === 'pdf' && <div className="p-3" style={{ width: zoom + "%" }} data-testid="preview-pdf"><Suspense fallback={<p className="p-6 text-sm text-muted-foreground">Loading…</p>}><PdfPages url={file.url} withCredentials={false} /></Suspense></div>}
             {kind === 'video' && <video src={file.url} controls playsInline className="mx-auto max-h-[70dvh] w-full" data-testid="preview-video" />}
             {kind === 'audio' && <div className="p-6"><audio src={file.url} controls className="w-full" data-testid="preview-audio" /></div>}
           </div>
@@ -492,9 +510,9 @@ export function PreviewDialog({ file, onClose }: { file: Previewable | null; onC
   );
 }
 
-function NameDialog({ open, title, label, initial, submitLabel, onClose, onSubmit, adminsOnlyOption, testId }: {
+function NameDialog({ open, title, label, initial, submitLabel, onClose, onSubmit, adminsOnlyOption, inheritedPrivate, testId }: {
   open: boolean; title: string; label: string; initial: string; submitLabel: string; testId: string;
-  onClose: () => void; onSubmit: (name: string, adminsOnly: boolean) => Promise<void>; adminsOnlyOption?: boolean;
+  onClose: () => void; onSubmit: (name: string, adminsOnly: boolean) => Promise<void>; adminsOnlyOption?: boolean; inheritedPrivate?: boolean;
 }) {
   const [name, setName] = useState(initial);
   const [adminsOnly, setAdminsOnly] = useState(false);
@@ -524,9 +542,9 @@ function NameDialog({ open, title, label, initial, submitLabel, onClose, onSubmi
             <Input id={`${testId}-name`} value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={200} data-testid="input-drive-name" />
           </div>
           {adminsOnlyOption && (
-            <label className="flex items-start gap-2 text-sm">
-              <Checkbox checked={adminsOnly} onCheckedChange={(v) => setAdminsOnly(v === true)} className="mt-0.5" data-testid="checkbox-admins-only" />
-              <span>Admins only <span className="block text-xs text-muted-foreground">Only admins see this folder and what is in it (for example HR).</span></span>
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-muted/50 p-3 text-sm">
+              <Checkbox id="folder-admin-only" checked={adminsOnly} onCheckedChange={(v) => setAdminsOnly(v === true)} className="mt-0.5" data-testid="checkbox-admins-only" />
+              <span>Admins only <span className="block text-xs text-muted-foreground">{inheritedPrivate ? 'The parent folder is restricted to admins.' : adminsOnly ? 'Only admins can see this folder and its contents.' : 'Anyone with access to this folder’s parent can see it.'}</span></span>
             </label>
           )}
           {err && <p className="text-sm text-destructive">{err}</p>}

@@ -13,7 +13,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, del, post, put } from '@/lib/api';
 import { ACCESS_LEVELS, MODULES, type AccessLevel } from '@shared/modules';
 import { PageHeader } from '../main';
-import type { AdminRole } from './users';
+import { RoleSummary, type AdminRole } from './users';
 import { AdminNav } from './nav';
 
 const LEVEL_NAMES: Record<AccessLevel, string> = { none: 'No access', view: 'View', edit: 'Edit', manage: 'Manage' };
@@ -150,6 +150,7 @@ function NewRoleDialog({ open, onOpenChange, roles, onCreated }: { open: boolean
                   {roles.filter((r) => !r.isAdmin).map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
                 </SelectContent>
               </Select>
+              <RoleSummary role={roles.find(r => r.id === copyFrom)} />
               {copyFrom !== 'none' && (
                 <p className="text-xs text-muted-foreground">Copies this role’s module permissions. Individual user overrides stay with those users.</p>
               )}

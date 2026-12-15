@@ -14,7 +14,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, get, post, put } from '@/lib/api';
@@ -48,7 +48,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [listOpen, setListOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
-  const [dialog, setDialog] = useState<null | 'history' | 'size' | 'arrange'>(null);
+  const [dialog, setDialog] = useState<null | 'history' | 'size' | 'arrange' | 'print'>(null);
   const version = useRef(0);
   const loaded = useRef(false);
   const pending = useRef<RackDoc | null>(null);
@@ -156,6 +156,8 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
     const url = `${API}/racks/${rackId}/print.pdf${copy === 'office' ? '?copy=office' : ''}`;
     if (w) w.location.href = url; else window.location.href = url;
   };
+
+  const choosePrint = () => canManage ? setDialog('print') : void print('technician');
 
   if (rackQ.isLoading || !doc || !server || !totals) {
     return <p className="p-6 text-sm text-muted-foreground">{rackQ.error ? (rackQ.error as Error).message : 'Loading…'}</p>;
@@ -297,7 +299,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
           {server.locked && canManage && (
             <Button variant="outline" onClick={() => unlock.mutate()} disabled={unlock.isPending} data-testid="button-unlock"><Unlock /> Unlock</Button>
           )}
-          <Button onClick={() => void print('technician')} className="hidden lg:inline-flex" data-testid="button-print-desktop"><Printer /> Print technician copy</Button>
+          <Button onClick={choosePrint} className="hidden lg:inline-flex" data-testid="button-print-desktop"><Printer /> Print</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="icon" aria-label="More" data-testid="button-more"><MoreHorizontal /></Button>
@@ -306,9 +308,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
               <DropdownMenuItem onClick={() => setDialog('history')} data-testid="menu-history"><History /> Version history</DropdownMenuItem>
               {!readOnly && <DropdownMenuItem onClick={() => setDialog('size')} data-testid="menu-rack-size"><Settings2 /> Rack name and size</DropdownMenuItem>}
               <DropdownMenuSeparator />
-              <DropdownMenuLabel>Print rack</DropdownMenuLabel>
-              <DropdownMenuItem onClick={() => void print('technician')}><Printer /> Technician copy · No prices</DropdownMenuItem>
-              {canManage && <DropdownMenuItem onClick={() => void print('office')} data-testid="menu-print-office"><Printer /> Office copy · With prices</DropdownMenuItem>}
+              <DropdownMenuItem onClick={choosePrint}><Printer /> Print rack</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -360,7 +360,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
           <div className="flex gap-2">
             {!readOnly && <Button className="flex-1" onClick={() => setListOpen(true)} data-testid="button-add-device"><Plus /> Add device</Button>}
             {!readOnly && <Button variant="outline" className="flex-1" onClick={() => setDialog('arrange')} data-testid="button-auto-arrange"><Sparkles /> Arrange</Button>}
-            <Button variant={readOnly ? 'default' : 'outline'} className="flex-1" onClick={() => void print('technician')} aria-label="Print technician copy without prices" data-testid="button-print"><Printer /> Print</Button>
+            <Button variant={readOnly ? 'default' : 'outline'} className="flex-1" onClick={choosePrint} aria-label={canManage ? "Print rack" : "Print technician copy without prices"} data-testid="button-print"><Printer /> Print</Button>
           </div>
         )}
       </div>
@@ -375,6 +375,22 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
         </SheetContent>
       </Sheet>
 
+      {canManage && dialog === 'print' && (
+        <Dialog open onOpenChange={open => { if (!open) setDialog(null); }}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Print rack</DialogTitle>
+              <DialogDescription>Choose which PDF to open.</DialogDescription>
+            </DialogHeader>
+            <Button className="min-h-11" data-testid="menu-print-technician" onClick={() => { setDialog(null); void print('technician'); }}>
+              Technician copy · No prices
+            </Button>
+            <Button variant="outline" className="min-h-11" data-testid="menu-print-office" onClick={() => { setDialog(null); void print('office'); }}>
+              Office copy · With prices
+            </Button>
+          </DialogContent>
+        </Dialog>
+      )}
       <ArrangeDialog open={dialog === 'arrange'} onOpenChange={(o) => setDialog(o ? 'arrange' : null)} blank={blankPanel} onArrange={arrange} ventGapU={settings.ventGapU} />
       <SizeDialog open={dialog === 'size'} onOpenChange={(o) => setDialog(o ? 'size' : null)} doc={doc} onSave={(rack) => { change({ ...doc, rack }); setDialog(null); }} />
       <HistoryDialog open={dialog === 'history'} onOpenChange={(o) => setDialog(o ? 'history' : null)} rackId={rackId} canRestore={!readOnly}

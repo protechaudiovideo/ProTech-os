@@ -330,7 +330,7 @@ function OppTable({ opportunities, onOpen }: { opportunities: Opportunity[]; onO
         </thead>
         <tbody>
           {opportunities.map((o) => {
-            const quotes = ws.quotes.filter((q) => q.opportunityId === o.id);
+            const quotes = ws.quotes.filter((q) => q.opportunityId === o.id).sort((a,b) => b.version - a.version);
             const project = idx.projectByOpportunity.get(o.id);
             return (
               <tr key={o.id}>
@@ -339,13 +339,13 @@ function OppTable({ opportunities, onOpen }: { opportunities: Opportunity[]; onO
                     <span className="opp-name">{o.name}</span>
                   </button>
                 </td>
-                <td className="opp-client">{idx.clients.get(o.clientId)?.name}</td>
+                <td className="opp-client">{idx.clients.get(o.clientId)?.name}{o.targetDate && <span className="md:hidden"> · {formatDateOnly(o.targetDate)}</span>}</td>
                 <td data-phone="end">
                   <StageBadge stage={o.stage} />
                 </td>
-                <td className="num" data-phone="meta"><span className="md:hidden">Decision · </span>{formatDateOnly(o.targetDate) || <span className="muted">—</span>}</td>
-                <td className="small" data-phone="end2"><span className="md:hidden">Proposals · </span>
-                  {quotes.length ? `${quotes.length} version${quotes.length === 1 ? '' : 's'}` : <span className="muted">None</span>}
+                <td className="num" data-phone="hide">{formatDateOnly(o.targetDate) || <span className="muted">—</span>}</td>
+                <td className="small" data-phone="end2">
+                  {quotes.length ? <Link to={'/quotes/' + quotes[0]!.id}>{quotes.length === 1 ? 'Proposal' : quotes.length + ' versions'}</Link> : <span className="muted max-md:hidden">None</span>}
                   {project && (
                     <>
                       {' · '}
@@ -371,10 +371,22 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
     if (open) setError(null);
   }, [open]);
   const [search, setSearch] = useState('');
-  useEffect(() => { if (!open) setSearch(''); }, [open]);
+  const [choosing, setChoosing] = useState(false);
+  const [highlight, setHighlight] = useState(0);
+  useEffect(() => { if (!open) { setSearch(''); setChoosing(false); setHighlight(0); } }, [open]);
   const sortedClients = useMemo(() => [...ws.clients].sort((a, b) => a.name.localeCompare(b.name)), [ws.clients]);
   const needle = search.trim().toLowerCase();
-  const matches = sortedClients.filter(c => [c.name, c.email, c.contact, c.phone].some(value => value.toLowerCase().includes(needle)));
+  const matches = sortedClients.filter(c => [c.name, c.email, c.contact, c.phone].some(value => value?.toLowerCase().includes(needle)));
+  const selectedClient = sortedClients.find(c => c.id === form.clientId);
+  const choose = (id: string) => {
+    setForm(f => ({ ...f, clientId: id }));
+    setSearch('');
+    setHighlight(0);
+    setChoosing(false);
+  };
+  useEffect(() => {
+    if (choosing) document.getElementById('opp-client-' + highlight)?.scrollIntoView({block: 'nearest'});
+  }, [choosing, highlight]);
   const submit = async () => {
     setError(null);
     try {
@@ -416,27 +428,46 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
           </Banner>
         ) : (
           <>
-            {sortedClients.length > 8 && (
-              <Field label="Find a client">
-                {(p) => <Input {...p} type="search" placeholder="Name, contact, email or phone" value={search}
+            <div className="stack" style={{gap: 4}} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setChoosing(false); }}>
+              <Field label="Client">
+                {(p) => <Input {...p} role="combobox" autoComplete="off" aria-autocomplete="list"
+                  aria-expanded={choosing} aria-controls={choosing ? 'opp-clients' : undefined}
+                  aria-activedescendant={choosing && matches[highlight] ? 'opp-client-' + highlight : undefined}
+                  placeholder="Name, contact, email or phone"
+                  value={selectedClient?.name ?? search}
+                  onFocus={e => { e.currentTarget.select(); setChoosing(true); }}
+                  onClick={() => setChoosing(true)}
                   onChange={e => {
                     setSearch(e.target.value);
                     setForm({ ...form, clientId: '' });
+                    setHighlight(0);
+                    setChoosing(true);
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === 'Escape' && choosing) {
+                      e.preventDefault(); e.stopPropagation(); setChoosing(false);
+                    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setChoosing(true);
+                      setHighlight(i => Math.max(0, Math.min(matches.length - 1, choosing ? i + (e.key === 'ArrowDown' ? 1 : -1) : 0)));
+                    } else if (e.key === 'Enter' && choosing && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      const match = matches[highlight];
+                      if (match) choose(match.id);
+                    } else if (e.key === 'Tab') setChoosing(false);
                   }} />}
               </Field>
-            )}
-            <Field label="Client">
-              {(p) => (
-                <Select {...p} value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })}>
-                  <option value="">{matches.length ? 'Choose a client…' : 'No matching clients'}</option>
-                  {matches.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
+              {choosing && <div id="opp-clients" aria-label="Matching clients" role="listbox" style={{maxHeight:'min(28dvh,240px)', overflowY:'auto'}}>
+                {matches.map((c,i) => (
+                  <button key={c.id} type="button" role="option" aria-selected={c.id === form.clientId}
+                    id={'opp-client-' + i} tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={() => choose(c.id)}
+                    style={{width:'100%', padding:'8px 12px', minHeight:44, textAlign:'left', borderRadius:8, background:i === highlight ? 'var(--fl-primary-soft)' : undefined}}>
+                    <span>{c.name}</span>
+                    <span className="xs muted block">{c.email || c.phone || c.contact}</span>
+                  </button>
+                ))}
+              </div>}
+            </div>
             <span role="status" className="small muted">
               {form.clientId ? sortedClients.find(c => c.id === form.clientId)?.name : `${matches.length} matching clients`}
             </span>

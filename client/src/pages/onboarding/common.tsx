@@ -32,9 +32,9 @@ export function OnboardingTabs() {
     { href: '/onboarding/help', label: 'Help', icon: LifeBuoy, testId: 'tab-onb-help' },
   ];
   const more: ModuleTab[] = [
-    { href: '/onboarding/tools', label: 'My tools', icon: Wrench, hidden: !a.manage, testId: 'tab-onb-tools-more' },
-    { href: '/onboarding/equipment', label: 'My equipment', icon: Package, testId: 'tab-onb-equipment' },
-    { href: '/onboarding/team', label: 'Team', icon: HardHat, testId: 'tab-onb-team' },
+    { href: '/onboarding/tools', label: 'My tools', icon: Wrench, hidden: !a.manage, group: 'My training', testId: 'tab-onb-tools-more' },
+    { href: '/onboarding/equipment', label: 'My equipment', icon: Package, group: 'My training', testId: 'tab-onb-equipment' },
+    { href: '/onboarding/team', label: 'Team', icon: HardHat, group: 'My training', testId: 'tab-onb-team' },
     { href: '/onboarding/content', label: 'Content', icon: ListChecks, hidden: !a.manage, group: 'Manage', testId: 'tab-onb-content' },
     { href: '/onboarding/policies', label: 'Policies', icon: Shield, hidden: !a.manage, group: 'Manage', testId: 'tab-onb-policies' },
     { href: '/onboarding/audit', label: 'Audit trail', icon: ScrollText, hidden: !a.manage, group: 'Manage', testId: 'tab-onb-audit' },

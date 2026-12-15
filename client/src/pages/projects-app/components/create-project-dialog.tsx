@@ -26,7 +26,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
-import { Loader2, FileText, Sparkles } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 const createProjectSchema = z.object({
   name: z.string().min(1, "Project name is required").max(255),
@@ -89,7 +89,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="sm:max-w-[500px] max-md:grid-rows-[auto_minmax(0,1fr)] max-md:overflow-hidden">
         <DialogHeader>
           <DialogTitle>Create New Project</DialogTitle>
           <DialogDescription>
@@ -98,37 +98,36 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
         </DialogHeader>
 
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="min-h-0 flex flex-col gap-3">
+            <div className="min-h-0 space-y-4 p-1 max-md:overflow-y-auto max-md:overscroll-contain">
             <div className="space-y-3">
               <Label>Project Type</Label>
               <RadioGroup
                 value={createType}
                 onValueChange={(v) => setCreateType(v as "blank" | "template")}
-                className="grid grid-cols-2 gap-3"
+                className="grid grid-cols-1 gap-1.5 sm:grid-cols-2"
               >
                 <Label
                   htmlFor="blank"
-                  className={`flex flex-col items-center justify-center gap-2 rounded-md border-2 p-4 cursor-pointer transition-colors ${
+                  className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 cursor-pointer transition-colors has-[:focus-visible]:ring-2 ${
                     createType === "blank" ? "border-primary bg-primary/5" : "border-border"
                   }`}
                 >
-                  <RadioGroupItem value="blank" id="blank" className="sr-only" />
-                  <Sparkles className="h-6 w-6" />
+                  <RadioGroupItem value="blank" id="blank" className="shrink-0" />
                   <span className="text-sm font-medium">Blank Project</span>
-                  <span className="text-xs text-muted-foreground text-center">
+                  <span className="sr-only">
                     Start fresh with no items
                   </span>
                 </Label>
                 <Label
                   htmlFor="template"
-                  className={`flex flex-col items-center justify-center gap-2 rounded-md border-2 p-4 cursor-pointer transition-colors ${
+                  className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 cursor-pointer transition-colors has-[:focus-visible]:ring-2 ${
                     createType === "template" ? "border-primary bg-primary/5" : "border-border"
                   }`}
                 >
-                  <RadioGroupItem value="template" id="template" className="sr-only" />
-                  <FileText className="h-6 w-6" />
+                  <RadioGroupItem value="template" id="template" className="shrink-0" />
                   <span className="text-sm font-medium">From Template</span>
-                  <span className="text-xs text-muted-foreground text-center">
+                  <span className="sr-only">
                     Use master checklist template
                   </span>
                 </Label>
@@ -227,7 +226,8 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
               )}
             />
 
-            <DialogFooter>
+            </div>
+            <DialogFooter className="max-md:flex-row max-md:justify-end max-md:gap-2">
               <Button 
                 type="button" 
                 variant="outline" 

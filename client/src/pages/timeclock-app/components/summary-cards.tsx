@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Clock, Building2, Laptop, HardHat, Wrench, Car, Users } from "lucide-react";
 import { formatHours } from "@/pages/timeclock-app/lib/utils";
 import type { TimeEntryWithProject } from "@shared/schema/timeclock";
@@ -86,7 +87,9 @@ export function SummaryCards({ entries, driveTimeAllowance = 45 }: SummaryCardsP
   ];
 
   // D-48 clean-up: one slim panel, the week's work hours on one line, then each kind of time in a tight grid.
+  const [all, setAll] = useState(false);
   const [total, ...kinds] = stats;
+  const recorded = kinds.filter(k => k.value !== formatHours(0));
   const TotalIcon = total.icon;
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-surface">
@@ -101,7 +104,7 @@ export function SummaryCards({ entries, driveTimeAllowance = 45 }: SummaryCardsP
         <div className="shrink-0 text-[24px] font-semibold leading-7 tracking-[-0.02em] tabular-nums text-ink">{total.value}</div>
       </div>
       <div className="grid grid-cols-3 border-t border-line">
-        {kinds.map((stat, index) => {
+        {(all ? kinds : recorded).map((stat, index) => {
           const Icon = stat.icon;
           return (
             <div
@@ -119,6 +122,9 @@ export function SummaryCards({ entries, driveTimeAllowance = 45 }: SummaryCardsP
           );
         })}
       </div>
+      {recorded.length < kinds.length && <button className="min-h-10 w-full border-t text-sm font-medium text-brand" aria-expanded={all} onClick={() => setAll(v => !v)}>
+        {all ? 'Hide empty categories' : 'Show all time categories'}
+      </button>}
     </div>
   );
 }

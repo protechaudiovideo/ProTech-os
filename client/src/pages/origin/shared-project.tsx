@@ -24,6 +24,8 @@ interface SharedData {
       name: string;
       speakerGroups: Array<{
         speakerId: string;
+        speakerName?: string;
+        model?: string;
         quantity: number;
         impedanceMode: string;
         tapWattage?: number | null;
@@ -118,7 +120,7 @@ export default function SharedProject({ token }: { token: string }) {
               <div className="text-[13px] font-semibold text-[hsl(var(--foreground))] mb-2">{zone.name}</div>
               {zone.speakerGroups.map((g, gi) => (
                 <div key={gi} className="text-[12px] text-[hsl(var(--foreground)/0.8)]">
-                  {g.quantity}x Speaker ({g.impedanceMode === "hiZ" ? "Hi-Z" : "Lo-Z"})
+                  {g.quantity} × {g.model || g.speakerName || "Speaker"} ({g.impedanceMode === "hiZ" ? "Hi-Z" : "Lo-Z"})
                   {g.impedanceMode === "hiZ" && g.tapWattage && <span className="text-[hsl(var(--muted-foreground))]"> @ {g.tapWattage}W</span>}
                 </div>
               ))}
@@ -134,6 +136,7 @@ export default function SharedProject({ token }: { token: string }) {
         </div>
       )}
 
+      {!calculating && !result && <p role="status" className="p-3 text-sm text-muted-foreground">No amplifier calculation is available for this design.</p>}
       {result && (
         <div className="space-y-2.5 animate-fade-in" data-testid="panel-shared-rack">
           <div style={cardStyle}>

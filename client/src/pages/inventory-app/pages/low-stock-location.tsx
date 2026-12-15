@@ -2,6 +2,7 @@ import { LoadError } from '@/components/load-error';
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useParams, useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ds";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,6 +12,7 @@ import {
   ChevronLeft,
   TrendingDown,
   FolderOpen,
+  MoreHorizontal,
   X,
 } from "lucide-react";
 import { cn } from "@/pages/inventory-app/lib/utils";
@@ -245,7 +247,7 @@ export default function LowStockLocationPage() {
                             <div className="flex items-center gap-1 flex-shrink-0">
                               {item.category === "consumable" && item.consumableStatus && (
                                 <StatusBadge tone={item.consumableStatus === "empty" ? "danger" : "warn"} className="capitalize">
-                                  {item.consumableStatus}
+                                  {item.consumableStatus}{item.sundryTrackingMode === "quantity" && item.quantity != null && ` · Qty: ${item.quantity}`}
                                 </StatusBadge>
                               )}
                               {(item.category === "device" || item.category === "equipment") && (
@@ -267,20 +269,17 @@ export default function LowStockLocationPage() {
                           </p>
                         </Link>
 
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 w-7 min-h-0 p-0 flex-shrink-0 text-muted-foreground hover:text-foreground"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            dismissMutation.mutate(item.id);
-                          }}
-                          disabled={dismissMutation.isPending}
-                          data-testid={`button-dismiss-${item.id}`}
-                        >
-                          <X className="w-4 h-4" />
-                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label={`Options for ${item.name}`}><MoreHorizontal /></Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem className="min-h-11" onSelect={() => dismissMutation.mutate(item.id)}
+                              disabled={dismissMutation.isPending} data-testid={`button-dismiss-${item.id}`}>
+                              <X /> Dismiss alert
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     </div>
                   </div>

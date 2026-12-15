@@ -20,8 +20,10 @@ export default function Dashboard() {
     <div>
       <PageHeader title="Overview" description="What's out for signature, what came back, and what still needs preparing."
         actions={<>
-          <Button variant="outline" size="sm" asChild><a href="/api/sign/export" download data-testid="link-export"><Download />Download records</a></Button>
           <Button size="sm" asChild><Link href="/sign/documents/new" data-testid="link-new-document"><FilePlus2 />New document</Link></Button>
+          <details><summary className="cursor-pointer px-2 py-2 text-sm">More</summary>
+          <Button variant="outline" size="sm" asChild><a href="/api/sign/export" download data-testid="link-export"><Download />Download records</a></Button>
+          </details>
         </>} />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : (
         <>

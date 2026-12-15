@@ -870,7 +870,7 @@ export default function ProjectBuilder() {
             <div
               data-testid="panel-rack-empty"
               className="flex flex-col items-center justify-center rounded-lg border border-dashed text-muted-foreground"
-              style={{ minHeight: 400 }}
+              style={{ minHeight: "clamp(6rem, 14vh, 12rem)", padding: "1rem" }}
             >
               <p className="text-sm font-medium">Rack preview</p>
               <p className="mt-1 text-sm text-muted-foreground/80">Add zones and speakers, then generate.</p>
@@ -1318,7 +1318,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
               </>
             )}
 
-            <div className="flex gap-2 items-end w-full sm:contents">
+            <div className="flex flex-wrap gap-2 items-end w-full sm:contents">
               <QuasarField label="Qty" className="w-14 sm:w-[60px] shrink-0">
                 <input
                   type="number"
@@ -1333,7 +1333,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
               {watchMode === "hiZ" && spk?.hasHiZ ? (
                 <QuasarSelect
                   label="Tap"
-                  className="flex-1 sm:flex-none sm:w-[110px] min-w-0"
+                  className="min-w-[92px] flex-1 sm:w-[110px] sm:min-w-0 sm:flex-none"
                   value={`${watch(`zones.${zIndex}.speakerGroups.${gIndex}.tapWattage`) || ""}|${watch(`zones.${zIndex}.speakerGroups.${gIndex}.tapVoltage`) || ""}`}
                   options={spk.hiZTaps.map((t: any) => ({
                     value: `${t.wattage}|${t.voltage}`,
@@ -1346,7 +1346,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                   }}
                 />
               ) : (
-                <QuasarField label="Watts" className="flex-1 sm:flex-none sm:w-[110px] min-w-0">
+                <QuasarField label="Watts" className="min-w-[92px] flex-1 sm:w-[110px] sm:min-w-0 sm:flex-none">
                   <div className="flex items-center gap-1 max-sm:w-full max-sm:min-w-0">
                     <input
                       type="number"

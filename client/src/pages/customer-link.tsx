@@ -98,11 +98,16 @@ export function CustomerLinkPage({ token }: { token: string }) {
 }
 
 function DocList({ title, icon, docs, empty }: { title: string; icon: React.ReactNode; docs: Doc[]; empty: string }) {
+  if (!docs.length) return (
+    <details className="rounded-xl border bg-card px-4">
+      <summary className="cursor-pointer py-3 font-medium">{title} <span className="ml-1 text-muted-foreground">0</span></summary>
+      <p className="pb-3 text-sm text-muted-foreground">{empty}</p>
+    </details>
+  );
   return (
     <Card>
-      <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base">{icon} {title}</CardTitle></CardHeader>
+      <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base">{icon} {title} <span className="text-sm text-muted-foreground">{docs.length}</span></CardTitle></CardHeader>
       <CardContent className="space-y-2 text-sm">
-        {docs.length === 0 && <p className="text-muted-foreground">{empty}</p>}
         {docs.map((d, i) => (
           <div key={i} className="flex flex-wrap justify-between gap-2"><span>{d.title}</span><span className="text-muted-foreground">{new Date(d.occurredAt).toLocaleDateString()}</span></div>
         ))}

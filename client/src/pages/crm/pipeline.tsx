@@ -85,7 +85,7 @@ export function PipelinePage() {
       <div className={cn(filterBar, 'mb-3')}>
         <FilterSwitch label="Owner" value={owner} onChange={setOwner} options={[{ value: 'all', label: "Everyone's leads" }, { value: 'me', label: 'My leads' }]} />
         <FilterSwitch label="Status" value={status} onChange={setStatus} options={[{ value: 'open', label: 'Open' }, { value: 'won', label: 'Won' }, { value: 'lost', label: 'Lost' }]} />
-        <label className="flex min-h-8 shrink-0 items-center gap-2 whitespace-nowrap pl-1 text-[13px] text-ink-muted md:ml-auto">
+        <label className="flex min-h-10 shrink-0 items-center gap-2 whitespace-nowrap pl-1 text-[13px] text-ink-muted md:ml-auto">
           <Switch checked={allStages} onCheckedChange={toggleAll} data-testid="switch-all-stages" />
           All stages
         </label>
@@ -100,7 +100,7 @@ export function PipelinePage() {
             <button
               key={col.id} type="button" role="tab" aria-selected={on}
               onClick={() => setPick(col.keys[0]!)}
-              className={cn('flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', on ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted')}
+              className={cn('flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', on ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted')}
               data-testid={`button-stage-pick-${col.id}`}
             >
               {col.label}<span className="tabular-nums opacity-80">{n}</span>
@@ -162,10 +162,10 @@ export function PipelinePage() {
                             ) : <span className="flex-1 text-xs text-muted-foreground">Last stage</span>}
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="size-8" aria-label={`Move ${l.title} to another stage`} data-testid={`button-stage-menu-${l.id}`}><MoreHorizontal /></Button>
+                                <Button variant="ghost" size="icon" className="size-10" aria-label={`Move ${l.title} to another stage`} data-testid={`button-stage-menu-${l.id}`}><MoreHorizontal /></Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
-                                <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Move to stage</DropdownMenuLabel>
+                                <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Move {l.title} to stage</DropdownMenuLabel>
                                 <DropdownMenuRadioGroup value={l.stage} onValueChange={(stage) => stage !== l.stage && move.mutate({ id: l.id, stage })}>
                                   {stages.map((t) => <DropdownMenuRadioItem key={t.key} value={t.key} data-testid={`menu-stage-${t.key}`}>{t.label}</DropdownMenuRadioItem>)}
                                 </DropdownMenuRadioGroup>
@@ -291,11 +291,18 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
                 <SelectContent>{people.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
+            <details className="sm:col-span-2">
+              <summary className="cursor-pointer py-3 text-sm font-medium">Source, value, notes and follow-up
+                <span className="text-ink-muted">{[f.source, f.value, f.notes, f.followUpOn].some(Boolean) && ' · Details added'}</span>
+              </summary>
+              <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5"><Label htmlFor="l-source">Came from</Label><Input id="l-source" value={f.source} onChange={set('source')} placeholder="Referral, website, phone…" /></div>
             <div className="space-y-1.5"><Label htmlFor="l-value">Estimated value ($)</Label><Input id="l-value" inputMode="decimal" value={f.value} onChange={set('value')} /></div>
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="l-notes">Notes</Label><Textarea id="l-notes" value={f.notes} onChange={set('notes')} rows={2} /></div>
             <div className="space-y-1.5"><Label htmlFor="l-fu">Follow up on</Label><Input id="l-fu" type="date" value={f.followUpOn} onChange={set('followUpOn')} data-testid="input-lead-follow-up" /></div>
             <div className="space-y-1.5"><Label htmlFor="l-fun">Follow-up note</Label><Input id="l-fun" value={f.followUpNote} onChange={set('followUpNote')} disabled={!f.followUpOn} /></div>
+              </div>
+            </details>
           </div>
           <DialogFooter><Button type="submit" data-testid="button-save-lead">Add lead</Button></DialogFooter>
         </form>
@@ -452,8 +459,8 @@ export function FollowUpsPage() {
                 {g.items.map((f) => (
                   <div key={f.id} className="flex items-start gap-3 px-4 py-2.5" data-testid={`row-follow-up-${f.id}`}>
                     {canEdit(level) && (
-                      <Button variant="outline" size="icon" className="size-8 shrink-0 rounded-full" aria-label={f.doneAt ? 'Mark not done' : 'Mark done'} onClick={() => done.mutate(f)} data-testid={`button-done-${f.id}`}>
-                        {f.doneAt ? <Check /> : null}
+                      <Button variant="outline" size="icon" className="size-11 shrink-0 rounded-xl" aria-pressed={!!f.doneAt} aria-label={(f.doneAt ? 'Reopen ' : 'Mark done · ') + (f.note || f.leadTitle)} onClick={() => done.mutate(f)} data-testid={`button-done-${f.id}`}>
+                        <Check className={f.doneAt ? "text-brand" : "text-ink-muted"} />
                       </Button>
                     )}
                     <div className="min-w-0 flex-1 text-sm">

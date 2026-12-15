@@ -69,6 +69,7 @@ test('a lead moves through the pipeline and its follow-up is done', async ({ pag
   await page.getByTestId('button-lead-new-customer').click();
   await page.getByTestId('input-lead-customer-name').fill(`Park Residence ${info.project.name}`);
   await page.getByTestId('input-lead-title').fill(title);
+  await revealCrmControl(page, 'input-lead-follow-up');
   await page.getByTestId('input-lead-follow-up').fill(today());
   await page.getByTestId('button-save-lead').click();
   const card = page.locator('[data-testid^="card-lead-"]', { hasText: title });

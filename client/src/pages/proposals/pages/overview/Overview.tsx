@@ -175,15 +175,13 @@ export default function Overview() {
           </div>
         </section>
 
-        <section className="card" aria-labelledby="tasks-h">
+        <section className="card" aria-labelledby="tasks-h" style={{order: tasks.length ? 0 : 1}}>
           <div className="card-head">
             <h2 id="tasks-h">Upcoming tasks</h2>
             <span className="small muted">{tasks.length} open</span>
           </div>
           {tasks.length === 0 ? (
-            <EmptyState icon={<CheckCircle2 size={22} />} title="No open tasks">
-              Tasks appear here once an accepted proposal becomes a project.
-            </EmptyState>
+            <p className="card-body small muted">No open tasks.</p>
           ) : (
             <ul className="task-list">
               {tasks.slice(0, 7).map(({ task, project, overdue }) => (
@@ -216,7 +214,7 @@ export default function Overview() {
             </Link>
           </div>
           {recent.length === 0 ? (
-            <EmptyState icon={<FileText size={22} />} title="No proposals yet" />
+            <p className="card-body small muted">No proposals yet.</p>
           ) : (
             <div className="table-wrap">
               <table className="table" data-phone-cards>

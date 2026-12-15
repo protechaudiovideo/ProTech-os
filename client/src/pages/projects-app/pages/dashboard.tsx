@@ -351,7 +351,7 @@ function ProjectCard({ project, index, href, exportsEnabled }: { project: Projec
                       data-testid={`menu-export-${project.id}`}
                     >
                       <FileDown className="h-4 w-4 mr-2" />
-                      Export
+                      {exportsEnabled ? "Export" : "Export · Off in Settings"}
                     </DropdownMenuItem>
                     <DropdownMenuItem 
                       onClick={handleDuplicate} 
@@ -383,7 +383,7 @@ function ProjectCard({ project, index, href, exportsEnabled }: { project: Projec
                     )}
                     <DropdownMenuItem 
                       onClick={handleDeleteClick} 
-                      className="text-destructive focus:text-destructive"
+                      className="mt-1 border-t pt-2 text-destructive focus:text-destructive"
                       data-testid={`menu-delete-${project.id}`}
                     >
                       <Trash2 className="h-4 w-4 mr-2" />
@@ -395,11 +395,11 @@ function ProjectCard({ project, index, href, exportsEnabled }: { project: Projec
             </div>
           </CardHeader>
           <CardContent className="px-3 pb-2.5 pt-1 sm:px-4 sm:pb-3">
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
               <span>Items <span className="font-medium tabular-nums text-foreground">{project.totalItems}</span></span>
-              <span className="ml-auto flex items-center gap-1.5">
-                Complete <span className="font-medium tabular-nums text-foreground">{project.percentComplete}%</span>
-                <span className="h-1 w-10 overflow-hidden rounded-full bg-muted" aria-hidden>
+              <span className="ml-auto contents">
+                <span className="ml-auto">Complete <span className="font-medium tabular-nums text-foreground">{project.percentComplete}%</span></span>
+                <span className="h-1 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
                   <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, project.percentComplete ?? 0))}%` }} />
                 </span>
               </span>

@@ -95,7 +95,7 @@ export default function DocumentNew() {
       </div>
       <div className="mt-5 space-y-1.5">
         <Label htmlFor="title">Document title</Label>
-        <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="e.g. Home theater install agreement — Ridgeway" className="h-9 bg-surface text-base md:text-sm" data-testid="input-title" />
+        <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="e.g. Theater installation" className="h-9 bg-surface text-base md:text-sm" data-testid="input-title" />
       </div>
       {error && <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2.5 text-small text-destructive" data-testid="text-error">{error}</p>}
       <div className="mt-5 flex gap-2">

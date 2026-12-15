@@ -78,7 +78,7 @@ function ReviewSection() {
       </div>
       <Card>
         <CardContent className="divide-y p-0">
-          {items.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-reviews">Nothing here.</p>}
+          {items.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-reviews">{status === 'pending' ? 'No matches to review.' : status === 'resolved' ? 'No resolved matches.' : 'No dismissed matches.'}</p>}
           {items.map((r) => {
             const isImport = r.source.startsWith('import:');
             const ids = [...(r.details?.customerIds ?? []), ...(r.details?.candidateIds ?? [])];

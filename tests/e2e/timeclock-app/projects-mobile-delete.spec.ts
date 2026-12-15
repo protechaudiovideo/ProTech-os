@@ -86,6 +86,7 @@ test("delete confirmation explains history protection and can be cancelled", asy
   await page.setViewportSize({ width: 393, height: 844 });
   await page.goto(projectsUrl());
 
+  await page.getByTestId(`project-actions-${longProject.id}`).click();
   await page.getByTestId(`button-delete-mobile-${longProject.id}`).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("Projects linked to time entries or requests cannot be deleted");
@@ -100,6 +101,7 @@ test("successful delete closes confirmation and removes project", async ({ page 
   await page.setViewportSize({ width: 430, height: 844 });
   await page.goto(projectsUrl());
 
+  await page.getByTestId(`project-actions-${archivedProject.id}`).click();
   await page.getByTestId(`button-delete-mobile-${archivedProject.id}`).click();
   await page.getByTestId("button-confirm-delete-project").click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
@@ -116,6 +118,7 @@ test("409 delete error remains visible in the controlled confirmation", async ({
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto(projectsUrl());
 
+  await page.getByTestId(`project-actions-${longProject.id}`).click();
   await page.getByTestId(`button-delete-mobile-${longProject.id}`).click();
   await page.getByTestId("button-confirm-delete-project").click();
   await expect(page.getByRole("alertdialog")).toBeVisible();

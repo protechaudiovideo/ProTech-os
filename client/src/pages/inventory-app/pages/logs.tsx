@@ -179,10 +179,10 @@ export default function LogsPage() {
     <>
       <div className="flex-1 md:overflow-y-auto md:pb-20 lg:pb-6">
         <div className="p-4 lg:p-6 space-y-4">
-          <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
               <h1 className="font-heading text-2xl font-semibold tracking-tight">Audit Logs</h1>
-              <p className="text-sm text-muted-foreground mt-1">
+              <p className="hidden md:block text-sm text-muted-foreground mt-1">
                 Track all inventory changes and user actions
               </p>
             </div>
@@ -193,7 +193,12 @@ export default function LogsPage() {
             </Button>
           </div>
 
-          <div className="flex flex-wrap gap-3">
+          <details className="rounded-xl border bg-card px-3">
+            <summary className="cursor-pointer py-3 text-sm font-medium">
+              Filters · {[dateFrom && format(dateFrom, "'From' MMM d"), dateTo && format(dateTo, "'to' MMM d"),
+                selectedUser !== "all" && users?.find(u => u.id === selectedUser)?.name].filter(Boolean).join(" · ") || "All activity"}
+            </summary>
+            <div className="flex flex-wrap gap-3 pb-3 max-sm:[&>button]:w-full">
             <Popover>
               <PopoverTrigger asChild>
                 <Button variant="outline" className="w-[180px] justify-start" data-testid="button-date-from">
@@ -257,7 +262,8 @@ export default function LogsPage() {
                 Clear filters
               </Button>
             )}
-          </div>
+            </div>
+          </details>
 
           {error && <LoadError label="inventory activity" error={error} retry={() => void refetch()} />}
           {isLoading && (

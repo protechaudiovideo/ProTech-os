@@ -80,6 +80,9 @@ export function DataMovePage() {
         </section>
       )}
       <div className="space-y-4">
+        {data?.apps.some(a => !a.configured) && <p className="rounded-lg bg-warn-soft p-3 text-sm">
+          Connections needed · {data.apps.filter(a => !a.configured).map(a => a.label).join(', ')}
+        </p>}
         {data?.apps.map((a) => <AppCard key={a.key} app={a} blocked={!!data.blocked} what={what} />)}
       </div>
       <DataMoveFiles />
@@ -112,13 +115,14 @@ function AppCard({ app, blocked, what }: { app: App; blocked: boolean; what: str
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-[15px] font-semibold leading-5">{app.label}</h2>
-            <p className="mt-0.5 text-[13px] text-muted-foreground">
+            <details className="mt-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+              <summary className="cursor-pointer py-1">{app.configured ? 'Source configured' : 'Connection required'}</summary>
               {app.configured ? (
                 <span className="inline-flex items-center gap-1.5" data-testid={`text-configured-${app.key}`}><CheckCircle2 className="size-3.5 text-primary" /> <code className="text-xs">{app.envVar}</code> is set.</span>
               ) : (
                 <span className="inline-flex items-center gap-1.5" data-testid={`text-configured-${app.key}`}><CircleAlert className="size-3.5" /> Not set up: <code className="text-xs">{app.envVar}</code> needs adding in Vercel.</span>
               )}
-            </p>
+            </details>
           </div>
           <div className="flex flex-wrap gap-2">
             {run?.status === 'failed' && (

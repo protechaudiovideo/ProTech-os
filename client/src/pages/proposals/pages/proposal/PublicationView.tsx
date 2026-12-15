@@ -51,10 +51,7 @@ export default function PublicationView() {
       label={
         p ? (
           <span className="row" style={{ gap: 6 }}>
-            <Lock size={14} aria-hidden /> Fixed snapshot of {p.quoteNumber} v{p.quoteVersion} · captured {formatInstant(p.createdAt)} ·{' '}
-            <span className="mono" title={p.fingerprint}>
-              {shortFingerprint(p.fingerprint)}
-            </span>
+            <Lock size={14} aria-hidden /> Fixed snapshot of {p.quoteNumber} v{p.quoteVersion} · captured {formatInstant(p.createdAt)}
           </span>
         ) : (
           'Fixed proposal snapshot'
@@ -62,6 +59,9 @@ export default function PublicationView() {
       }
       actions={
         p && (
+          <details style={{minWidth:0}}>
+            <summary className="cursor-pointer py-2 text-sm">Audit details</summary>
+            <span className="mono block xs" title={p.fingerprint}>{shortFingerprint(p.fingerprint)}</span>
           <Button
             size="s"
             icon={<Download aria-hidden />}
@@ -79,6 +79,7 @@ export default function PublicationView() {
           >
             Audit receipt (JSON)
           </Button>
+          </details>
         )
       }
     >

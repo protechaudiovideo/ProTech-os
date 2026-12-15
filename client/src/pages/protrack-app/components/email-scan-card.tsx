@@ -228,15 +228,9 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
         {!status?.connected && isAdmin && (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Shipping scans use your Gmail inbox, separate from the shared Calendar account.
+              {status?.configured ? "Connect your Gmail inbox for shipping scans. Calendar uses a separate account."
+                : "Ask your ProTech OS administrator to configure Google OAuth for the shipping mailbox."}
             </p>
-            {!status?.configured && (
-              <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-md p-3 text-sm">
-                <p className="text-amber-800 dark:text-amber-200">
-                  An administrator must configure Google OAuth before connecting Gmail.
-                </p>
-              </div>
-            )}
             <Button 
               onClick={() => connectGmailMutation.mutate()}
               disabled={connectGmailMutation.isPending || !status?.configured}

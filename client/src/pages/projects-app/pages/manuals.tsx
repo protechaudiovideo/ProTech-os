@@ -14,7 +14,6 @@ import { apiRequest, queryClient, projectsFetch, projectsUrl } from "@/pages/pro
 import { Upload, Trash2, FileText, Search, BookOpen, X, Loader2, Sparkles, CheckCircle2, XCircle, Pencil, Check, Link2, Download, MoreHorizontal, ExternalLink, FileArchive } from "lucide-react";
 import type { ProductManual } from "@shared/schema/projects";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
-import { FeatureUnavailable } from "@/pages/projects-app/components/feature-gate";
 import { useAuth } from "@/pages/projects-app/hooks/use-auth";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
@@ -384,6 +383,9 @@ export default function Manuals() {
         </p>
       </div>
 
+      {!featureSettingsLoading && !manualUploadsEnabled && !bulkUploadMutation.isPending ? (
+        <p role="status" className="rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">Manual uploads are off. You can still browse the library.</p>
+      ) : (
       <Card>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
@@ -392,12 +394,6 @@ export default function Manuals() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          {!featureSettingsLoading && !manualUploadsEnabled && (
-            <FeatureUnavailable
-              featureLabel="Manual uploads"
-              description="Manual uploads are disabled. Existing manuals remain available to view and edit."
-            />
-          )}
           <div className="flex flex-col sm:flex-row gap-3">
             <input
               ref={fileInputRef}
@@ -495,9 +491,10 @@ export default function Manuals() {
           )}
         </CardContent>
       </Card>
+      )}
 
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 max-sm:basis-full">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             aria-label="Search manuals"
@@ -511,6 +508,11 @@ export default function Manuals() {
         <Badge variant="secondary" data-testid="text-manual-count">
           {error ? "Unavailable" : isLoading ? "Loading…" : `${manuals.length} manual${manuals.length !== 1 ? "s" : ""}`}
         </Badge>
+        {!isEditMode && manuals.length > 0 && (
+          <Button size="sm" variant="ghost" className="text-primary" onClick={() => setIsEditMode(true)}>
+            <Pencil /> Edit
+          </Button>
+        )}
         {manuals.length > 0 && (
           <Button
             variant="outline"

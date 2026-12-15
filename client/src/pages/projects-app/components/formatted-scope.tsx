@@ -34,7 +34,7 @@ export function FormattedScope({ value }: { value: string }) {
         }
         if (block.kind === "heading") {
           return (
-            <h3 key={index} className="mb-1 mt-4 text-sm font-bold text-foreground first:mt-0" data-testid="scope-heading">
+            <h3 key={index} className="mb-1.5 mt-5 text-sm font-bold text-foreground first:mt-0" data-testid="scope-heading">
               {block.text}
             </h3>
           );

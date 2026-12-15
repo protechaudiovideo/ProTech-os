@@ -182,13 +182,13 @@ export function ReviewTab({
           <p className="xs muted">{pubs.data?.delivery.explanation ?? 'Snapshots are private owner records. Nothing is emailed or shared by ProTech OS.'}</p>
         </div>
 
-        <div className="card">
-          <div className="card-head">
-            <h2 className="qe-h2">Fixed snapshots</h2>
+        <details className="card" open={publications.length > 0 || pubs.isError}>
+          <summary className="card-head cursor-pointer">
+            <span className="qe-h2">Fixed snapshots</span>
             <span className="xs muted">
               {publications.length} / {pubs.data?.limit ?? 50}
             </span>
-          </div>
+          </summary>
           {pubs.isLoading ? (
             <div className="card-body">
               <Loading rows={2} />
@@ -230,7 +230,7 @@ export function ReviewTab({
               })}
             </ul>
           )}
-        </div>
+        </details>
       </div>
 
       <div className="qe-preview-wrap">

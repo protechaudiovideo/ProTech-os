@@ -127,33 +127,40 @@ export function TicketPage({ id }: { id: string }) {
         <Section title="What the ticket says">
           <div className="px-4 py-3">
             <form onSubmit={submit} className="space-y-3" data-testid="form-ticket-fields">
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
-                {[...TICKET_FIELDS].sort((a, b) => {
-                  const uncertain = (key: TicketField) => t.flags[key] === 'low_confidence' || t.flags[key] === 'unreadable';
-                  return Number(uncertain(b)) - Number(uncertain(a));
-                }).map((f) => {
-                  const flag = t.flags[f];
-                  const o = INPUT[f] ?? {};
-                  const wide = f === 'violationText' || f === 'location' || f === 'agency';
-                  return (
-                    <label key={f} className={cn('block min-w-0 text-sm', wide && 'col-span-2')}>
-                      <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-muted">
-                        {TICKET_FIELD_LABELS[f]}
-                        {flag === 'low_confidence' && <span className="rounded bg-amber-500/15 px-1.5 text-xs text-amber-800 dark:text-amber-300" data-testid={`flag-${f}`}>Check this</span>}
-                        {flag === 'unreadable' && <span className="rounded bg-amber-500/15 px-1.5 text-xs text-amber-800 dark:text-amber-300" data-testid={`flag-${f}`}>Could not read</span>}
-                        {flag === 'edited' && <span className="rounded bg-muted px-1.5 text-xs text-muted-foreground" data-testid={`flag-${f}`}>Typed in</span>}
-                      </span>
-                      <Input
-                        value={d[f]} type={o.type ?? 'text'} inputMode={o.inputMode} placeholder={o.placeholder} maxLength={o.max}
-                        disabled={!t.can.edit || save.isPending}
-                        onChange={(e) => setDraft({ ...d, [f]: o.upper ? e.target.value.toUpperCase() : e.target.value })}
-                        className={cn('mt-1 h-9', (flag === 'low_confidence' || flag === 'unreadable') && 'border-amber-500', MONEY_FIELDS.includes(f) && 'font-mono')}
-                        data-testid={`input-ticket-${f}`}
-                      />
-                    </label>
-                  );
-                })}
-              </div>
+              {(['check', 'details'] as const).map(group => {
+                const fields = TICKET_FIELDS.filter(f => {
+                  const uncertain = t.flags[f] === 'low_confidence' || t.flags[f] === 'unreadable';
+                  return group === 'check' ? uncertain : !uncertain;
+                });
+                if (!fields.length) return null;
+                return <fieldset key={group} className="min-w-0">
+                  <legend className="mb-2 text-sm font-medium">{group === 'check' ? 'Check against the photo' : 'Ticket details'}</legend>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+                    {fields.map(f => {
+                      const flag = t.flags[f];
+                      const o = INPUT[f] ?? {};
+                      const wide = f === 'violationText' || f === 'location' || f === 'agency';
+                      return (
+                        <label key={f} className={cn('block min-w-0 text-sm', wide && 'col-span-2')}>
+                          <span className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-muted">
+                            {TICKET_FIELD_LABELS[f]}
+                            {flag === 'low_confidence' && <span className="rounded bg-amber-500/15 px-1.5 text-xs text-amber-800 dark:text-amber-300" data-testid={`flag-${f}`}>Check this</span>}
+                            {flag === 'unreadable' && <span className="rounded bg-amber-500/15 px-1.5 text-xs text-amber-800 dark:text-amber-300" data-testid={`flag-${f}`}>Could not read</span>}
+                            {flag === 'edited' && <span className="rounded bg-muted px-1.5 text-xs text-muted-foreground" data-testid={`flag-${f}`}>Typed in</span>}
+                          </span>
+                          <Input
+                            value={d[f]} type={o.type ?? 'text'} inputMode={o.inputMode} placeholder={o.placeholder} maxLength={o.max}
+                            disabled={!t.can.edit || save.isPending}
+                            onChange={(e) => setDraft({ ...d, [f]: o.upper ? e.target.value.toUpperCase() : e.target.value })}
+                            className={cn('mt-1 h-9', (flag === 'low_confidence' || flag === 'unreadable') && 'border-amber-500', MONEY_FIELDS.includes(f) && 'font-mono')}
+                            data-testid={`input-ticket-${f}`}
+                          />
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>;
+              })}
               <p className="text-sm">To pay: <span className="font-mono font-medium" data-testid="text-pay-amount">{dollars(t.payAmountCents) || '—'}</span></p>
               {t.can.edit && (
                 <div className="flex flex-wrap gap-2">

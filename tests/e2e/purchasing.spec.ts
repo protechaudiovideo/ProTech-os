@@ -175,6 +175,7 @@ test('returns, the vendor inbox and the payment run proposal', async ({ page }, 
   await page.getByTestId('button-save-return').click();
   const ret = page.locator('[data-testid^="card-return-"]', { hasText: `Extra router ${tag}` });
   await expect(ret).toBeVisible();
+  await ret.getByText('Edit details', { exact: true }).click();
   await ret.locator('[data-testid^="select-return-status-"]').selectOption('sent');
   await expect(ret.locator('[data-testid^="return-status-"]')).toHaveText('Sent back');
   await noSideScroll(page);

@@ -60,7 +60,9 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
     await page.getByRole('button', { name: 'Add client' }).last().click();
     await expect(page.getByText('Client added')).toBeVisible();
     await page.goto('/proposals/opportunities?new=1');
-    await page.getByLabel('Client', { exact: true }).selectOption({ label: `E2E TEST Client ${run}` });
+    const clientSearch = page.getByRole('combobox', {name: 'Client', exact: true});
+    await clientSearch.fill(`E2E TEST Client ${run}`);
+    await page.getByRole('option', { name: new RegExp('E2E TEST Client ' + run) }).click();
     await page.getByLabel('Opportunity name').fill(`E2E TEST opportunity ${run}`);
     await expect(page.getByLabel(/Budget/)).toHaveCount(0);
     await page.getByRole('button', { name: 'Create opportunity' }).click();
@@ -101,6 +103,7 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
     const dlg = page.getByRole('dialog');
     await dlg.getByLabel('Opportunity').selectOption(ids.opportunity!);
     await dlg.getByLabel('Title').fill('E2E TEST call');
+    await dlg.locator('summary').filter({ hasText: 'Source details' }).click();
     await dlg.getByLabel('Source', { exact: true }).selectOption('plaud-export');
     await dlg.getByLabel('Recording / source ID').fill(`E2E-plaud-${run}`);
     await dlg
@@ -463,7 +466,7 @@ test('FLD-033/FLD-034: preview of the saved proposal without the shell; agent in
   await page.getByRole('button', { name: 'More proposal actions' }).click();
   await page.getByRole('menuitem', { name: 'Preview saved quote' }).click();
   await expect(page).toHaveURL(new RegExp(`/proposals/quotes/${quoteId}/preview$`));
-  await expect(page.getByText('Live preview of the saved proposal')).toBeVisible();
+  await expect(page.getByText('Private preview · Saved proposal')).toBeVisible();
   await expect(page.getByText(`Handoff summary ${tag}`).first()).toBeVisible();
   await expect(page.getByText(`Handoff client ${tag}`).first()).toBeVisible();
   await expect(page.locator('[data-shell-header]')).toHaveCount(0);

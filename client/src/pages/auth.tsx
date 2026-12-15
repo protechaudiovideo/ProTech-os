@@ -110,9 +110,9 @@ export function LoginPage() {
           </>
         )}
         <Field id="email" label="Email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Field id="password" label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Field id="password" aria-describedby="password-help" label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <p id="password-help" className="text-sm text-muted-foreground">Forgot your password? Ask a ProTech OS administrator for a reset link.</p>
         <Button type="submit" className="w-full" disabled={busy} data-testid="button-sign-in">{busy ? 'Signing in…' : 'Sign in'}</Button>
-        <p className="text-center text-xs text-muted-foreground">Forgot your password? Ask an admin for a reset link.</p>
       </form>
     </AuthFrame>
   );
@@ -121,6 +121,7 @@ export function LoginPage() {
 export function SetupPage() {
   const qc = useQueryClient();
   const [, navigate] = useLocation();
+  const [invalid, setInvalid] = useState<Record<string, string>>({});
   const [form, setForm] = useState({ token: '', name: '', email: '', password: '' });
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
   const { error, busy, onSubmit } = useSubmit(async () => {
@@ -132,10 +133,26 @@ export function SetupPage() {
     <AuthFrame title="Set up ProTech OS" description="Create the first admin account. You need the setup code from the server settings.">
       <form onSubmit={onSubmit} className="space-y-4">
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-        <Field id="token" label="Setup code" required value={form.token} onChange={set('token')} autoComplete="off" />
-        <Field id="name" label="Your name" required value={form.name} onChange={set('name')} autoComplete="name" />
-        <Field id="email" label="Email" type="email" required value={form.email} onChange={set('email')} autoComplete="username" />
-        <Field id="password" label="Password (10 characters or more)" type="password" required minLength={10} value={form.password} onChange={set('password')} autoComplete="new-password" />
+        <Field id="token" label="Setup code" required value={form.token} onChange={set('token')} autoComplete="off"
+          aria-invalid={!!invalid.token} aria-describedby={invalid.token ? 'token-error' : undefined}
+          onInvalid={e => setInvalid(v => ({ ...v, token: (e.target as HTMLInputElement).validationMessage }))}
+          onInput={() => setInvalid(v => ({ ...v, token: '' }))} />
+        {invalid.token && <p id="token-error" role="alert" className="text-sm text-destructive">{invalid.token}</p>}
+        <Field id="name" label="Your name" required value={form.name} onChange={set('name')} autoComplete="name"
+          aria-invalid={!!invalid.name} aria-describedby={invalid.name ? 'name-error' : undefined}
+          onInvalid={e => setInvalid(v => ({ ...v, name: (e.target as HTMLInputElement).validationMessage }))}
+          onInput={() => setInvalid(v => ({ ...v, name: '' }))} />
+        {invalid.name && <p id="name-error" role="alert" className="text-sm text-destructive">{invalid.name}</p>}
+        <Field id="email" label="Email" type="email" required value={form.email} onChange={set('email')} autoComplete="username"
+          aria-invalid={!!invalid.email} aria-describedby={invalid.email ? 'email-error' : undefined}
+          onInvalid={e => setInvalid(v => ({ ...v, email: (e.target as HTMLInputElement).validationMessage }))}
+          onInput={() => setInvalid(v => ({ ...v, email: '' }))} />
+        {invalid.email && <p id="email-error" role="alert" className="text-sm text-destructive">{invalid.email}</p>}
+        <Field id="password" label="Password (10 characters or more)" type="password" required minLength={10} value={form.password} onChange={set('password')} autoComplete="new-password"
+          aria-invalid={!!invalid.password} aria-describedby={invalid.password ? 'password-error' : undefined}
+          onInvalid={e => setInvalid(v => ({ ...v, password: (e.target as HTMLInputElement).validationMessage }))}
+          onInput={() => setInvalid(v => ({ ...v, password: '' }))} />
+        {invalid.password && <p id="password-error" role="alert" className="text-sm text-destructive">{invalid.password}</p>}
         <Button type="submit" className="w-full" disabled={busy} data-testid="button-setup">{busy ? 'Creating…' : 'Create admin account'}</Button>
       </form>
     </AuthFrame>
@@ -169,7 +186,9 @@ export function AccountLinkPage({ token }: { token: string }) {
       <form onSubmit={onSubmit} className="space-y-4">
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
         <Field id="new-password" label="Password (10 characters or more)" type="password" required minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-        <Field id="confirm-password" label="Type it again" type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+        <Field id="confirm-password" label="Confirm password" aria-invalid={!!confirm && confirm !== password}
+          aria-describedby={confirm && confirm !== password ? 'confirm-error' : undefined} type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+        {confirm && confirm !== password && <p role="status" className="text-sm text-destructive" id="confirm-error">The two passwords do not match.</p>}
         <Button type="submit" className="w-full" disabled={busy} data-testid="button-set-password">{busy ? 'Saving…' : 'Save password'}</Button>
         {invite && state?.googleEnabled && (
           <>
