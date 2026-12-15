@@ -403,14 +403,17 @@
     align-items: center;
     gap: 10px;
     position: fixed;
-    left: 0;
-    right: 0;
+    left: 12px;
+    right: 12px;
     bottom: var(--shell-accessory-bottom);
     min-height: 52px;
     z-index: 45; /* under the shared kit's dialogs and menus (z-50) */
-    padding: 7px 16px;
-    background: var(--fl-surface);
-    border-top: 1px solid var(--fl-line);
+    padding: 7px 12px;
+    background: hsl(var(--card) / .88);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--fl-line);
+    border-radius: 24px;
     box-shadow: var(--fl-shadow-2);
   }
   .fl-root .qe-mobilebar strong {
@@ -438,15 +441,8 @@
   .fl-root .qe-ms-actions button:last-child { margin-left: auto; }
 }
 @media (max-width: 600px) {
-  /* End the scrollable area above the save strip, including when editing the very last field. */
-  [data-slot="sidebar-inset"]:has(.qe-mobilebar) {
-    height: 100dvh;
-    padding-bottom: calc(var(--shell-accessory-bottom) + 52px);
-  }
-  :root[data-tab-bar] [data-slot="sidebar-inset"] [data-shell-main]:has(.qe-mobilebar) {
-    min-height: 0;
-    overflow-y: auto;
-    padding-bottom: 1rem;
-    scroll-padding-block: 1rem;
+  /* The document scrolls behind both bars. Leave focused fields above the save controls. */
+  :root:has(.qe-mobilebar) {
+    scroll-padding-bottom: calc(var(--shell-accessory-bottom) + 64px);
   }
 }

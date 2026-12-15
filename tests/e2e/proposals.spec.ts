@@ -147,8 +147,10 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
       await expect(strip).toBeVisible();
       const footer = (await strip.boundingBox())!;
       expect(footer.y + footer.height).toBeLessThanOrEqual((await page.locator('[data-shell-bar]').boundingBox())!.y);
-      const area = (await page.locator('[data-shell-main]').boundingBox())!;
-      expect(area.y + area.height).toBeLessThanOrEqual(footer.y);
+      await expect(page.locator('[data-shell-main]')).toHaveCSS('overflow-y', 'visible');
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const totals = (await page.locator('.qe-aside').boundingBox())!;
+      expect(totals.y + totals.height).toBeLessThanOrEqual(footer.y);
       expect((await page.locator('.le-hit').first().boundingBox())!.width).toBeGreaterThanOrEqual(36);
     }
     await qty.fill('3');

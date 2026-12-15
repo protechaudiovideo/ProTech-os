@@ -1033,7 +1033,7 @@ export default function LocationPage() {
 
   return (
     <>
-      <div className="flex-1 overflow-y-auto overflow-x-hidden pb-20 lg:pb-6">
+      <div className="flex-1 md:overflow-y-auto md:overflow-x-hidden md:pb-20 lg:pb-6">
         <div className="px-4 pt-3 pb-4 lg:p-6 space-y-4 max-w-full">
           {/* Header */}
           <div className="flex items-start justify-between gap-3">

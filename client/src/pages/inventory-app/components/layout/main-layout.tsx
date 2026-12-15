@@ -1,4 +1,4 @@
-import { ReactNode, useState, useEffect, useRef } from "react";
+import { type CSSProperties, ReactNode, useState, useEffect, useRef } from "react";
 import { useSwipeBack } from "@/pages/inventory-app/hooks/use-swipe-back";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
@@ -11,7 +11,8 @@ import { useEditModal, useEditModalReporter } from "@/pages/inventory-app/lib/ed
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useInventoryExport } from "@/pages/inventory-app/hooks/use-inventory-export";
-import { ModuleTabs } from "@/components/page-chrome";
+import { useIsPhone } from "@/components/ds/use-phone";
+import { ModuleTabs, type ModuleTab } from "@/components/page-chrome";
 import type { Location, Item } from "@shared/schema/inventory";
 import {
   Download,
@@ -38,16 +39,9 @@ interface MainLayoutProps {
   children: ReactNode;
 }
 
-const sidebarNavItems = [
-  { href: "/inventory", icon: Package, label: "Inventory" },
-  { href: "/", icon: Search, label: "Search" },
-  { href: "/low-stock", icon: TrendingDown, label: "Low Stock" },
-  { href: "/logs", icon: FileText, label: "Logs" },
-  { href: "/settings", icon: Settings, label: "Settings" },
-];
-
 export function MainLayout({ children }: MainLayoutProps) {
   const { user } = useAuth();
+  const phone = useIsPhone();
   const exportCSV = useInventoryExport();
   const { selectMode, setSelectMode, selectedIds, clearSelection, selectedCount } = useSelection();
   const { handler: addActionHandler } = useAddAction();
@@ -175,35 +169,38 @@ export function MainLayout({ children }: MainLayoutProps) {
     if (!hasSelection && selectMode) setSelectMode(false);
   }, [hasSelection, selectMode, setSelectMode]);
 
+  const sections: ModuleTab[] = [
+    { href: "/inventory", label: "Inventory", icon: Package, testId: "nav-inventory", active: location === "/inventory" || location.startsWith("/location") },
+    { href: "/", label: "Search", icon: Search, testId: "nav-search", active: location === "/" },
+    { href: "/low-stock", label: "Low stock", icon: TrendingDown, testId: "nav-low stock" },
+    { href: "/logs", label: "Logs", icon: FileText, testId: "nav-logs" },
+    { href: "/settings", label: "Settings", icon: Settings, testId: "nav-settings" },
+  ];
+  const visibleCount = phone ? 3 : sections.length;
+
   return (
-    <div className="min-h-dvh bg-background flex flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-top)-var(--shell-accessory-bottom)-64px)] max-md:min-h-0">
-      {/* ProTech OS (plan 5.11): the app's second sidebar and phone header became the shared module tabs; the
-          locations are on the Inventory page. */}
+    <div
+      className="flex flex-col bg-background md:min-h-dvh"
+      // Keep the final row clear when the on-screen keyboard lifts the search field.
+      style={mobileKeyboardInset ? { "--shell-accessory-bottom": (mobileKeyboardInset + 12) + "px" } as CSSProperties : undefined}
+    >
       <ModuleTabs
-        fixedPhoneTabs={3}
-        className="mb-0 bg-background px-2 sm:px-4"
+        className="inventory-sections mb-0 bg-background px-2 sm:px-4"
         label="Inventory sections"
         moreLabel="More"
-        more={[{
+        tabs={sections.slice(0, visibleCount)}
+        more={[...sections.slice(visibleCount), {
           href: "/settings", active: false, label: "Export inventory CSV", icon: Download,
           hidden: user?.role !== "admin", testId: "action-export-inventory", onSelect: exportCSV,
         }]}
-        tabs={[
-          { href: "/inventory", label: "Inventory", icon: Package, testId: "nav-inventory", active: location === "/inventory" || location.startsWith("/location") },
-          { href: "/", label: "Search", icon: Search, testId: "nav-search", active: location === "/" },
-          { href: "/low-stock", label: "Low stock", icon: TrendingDown, testId: "nav-low stock" },
-          { href: "/logs", label: "Logs", icon: FileText, testId: "nav-logs" },
-          { href: "/settings", label: "Settings", icon: Settings, testId: "nav-settings" },
-        ]}
       />
 
-      {/* Main Content */}
-      {/* Room below the content for the floating search / edit buttons, so they never cover the last rows. */}
-      <main ref={scrollArea} className="flex-1 flex flex-col min-h-0 overflow-x-hidden max-md:overflow-y-auto max-md:pb-3 pb-28 lg:pb-24">
+      {/* On phones the document scrolls under search. Only the final row needs clearance. */}
+      <main ref={scrollArea} className="inventory-content flex flex-1 flex-col min-h-0 overflow-x-clip md:overflow-x-hidden md:pb-28 lg:pb-24">
         {children}
       </main>
 
-      {/* Desktop Floating Nav Bar - mirrors mobile bottom nav */}
+      {/* Desktop actions */}
       <div className="hidden lg:flex fixed bottom-6 right-6 z-40 items-center gap-3">
         <AnimatePresence mode="wait" initial={false}>
           {selectMode && (
@@ -277,7 +274,7 @@ export function MainLayout({ children }: MainLayoutProps) {
         )}
       </div>
 
-      {/* Mobile Floating Bottom Nav */}
+      {/* Mobile search and actions */}
       <AnimatePresence>
         {!isEditModalOpen && (
           <motion.nav
@@ -286,10 +283,11 @@ export function MainLayout({ children }: MainLayoutProps) {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             data-floating-bar
+            aria-label="Inventory actions"
             className="lg:hidden fixed left-4 right-4 z-[60] flex items-center justify-center gap-3"
             style={{
-              // The phone bar's accessory: just above it (--shell-accessory-bottom, D-50).
-              bottom: mobileKeyboardInset > 0 ? mobileKeyboardInset + 12 : 'var(--shell-accessory-bottom)',
+              // Follow the keyboard when open and the home indicator otherwise.
+              bottom: 'var(--shell-accessory-bottom)',
               transition: "bottom 160ms ease-out",
             }}
           >
@@ -340,7 +338,7 @@ export function MainLayout({ children }: MainLayoutProps) {
                       onClick={handleOpenMoveModal}
                       disabled={selectedCount === 0}
                       className={cn(
-                        "flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-full transition-colors text-sm",
+                        "flex-1 flex items-center justify-center whitespace-nowrap px-1 py-2 rounded-full transition-colors text-sm max-[375px]:text-xs",
                         selectedCount === 0 
                           ? "text-muted-foreground/50 cursor-not-allowed" 
                           : "bg-black/10 dark:bg-white/10 border border-black/10 dark:border-white/10 text-foreground hover:bg-black/15 dark:hover:bg-white/15"
@@ -353,7 +351,7 @@ export function MainLayout({ children }: MainLayoutProps) {
                       onClick={handleOpenDeleteDialog}
                       disabled={selectedCount === 0}
                       className={cn(
-                        "flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-full transition-colors text-sm",
+                        "flex-1 flex items-center justify-center whitespace-nowrap px-1 py-2 rounded-full transition-colors text-sm max-[375px]:text-xs",
                         selectedCount === 0 
                           ? "text-muted-foreground/50 cursor-not-allowed" 
                           : "bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 hover:bg-red-500/20"

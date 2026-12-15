@@ -183,7 +183,6 @@ test('inside an app the bar holds its sections: six places at most, the rest beh
   // Fixed destinations stay put on secondary pages too.
   const visibleLabels = bar.locator('[data-app-bar] [data-bar-label]');
   for (const [path, order, secondary] of [
-    ['/inventory', ['Inventory', 'Search', 'Low stock', 'More'], 'nav-logs'],
     ['/customers', ['Customers', 'Pipeline', 'Follow-ups', 'More'], 'tab-crm-products'],
     ['/jobs', ['Projects', 'Reports', 'Manuals', 'More'], 'nav-settings'],
   ] as const) {
@@ -287,6 +286,51 @@ test('Settings hides unavailable groups and never opens an operational screen du
   expect(requests).toEqual([]);
 });
 
+test('Inventory scrolls under one search toolbar with its sections at the top', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone navigation');
+  await login(page, 'admin@e2e.test');
+  const items = Array.from({ length: 48 }, (_, i) => ({
+    id: 'part-' + i, name: 'Cable ' + String(i).padStart(2, '0'), category: 'equipment', quantity: 4,
+    locationId: 'store', locationName: 'Warehouse', locationSlug: 'warehouse',
+    folderId: 'parts', folderName: 'Parts', folderSlug: 'parts', updatedAt: '2026-12-14T12:00:00Z',
+  }));
+  await page.route('**/api/inventory/items/search*', route => route.fulfill({ json: items }));
+  await page.goto('/inventory');
+  const sections = page.getByRole('navigation', { name: 'Inventory sections' });
+  const actions = page.getByRole('navigation', { name: 'Inventory actions' });
+  await expect(sections.getByTestId('nav-search')).toHaveAttribute('aria-current', 'page');
+  await expect(actions.getByTestId('input-mobile-search')).toBeVisible();
+  await expect(actions.getByTestId('button-add-new')).toBeVisible();
+  await expect(actions.getByTestId('button-select-mode')).toBeVisible();
+  await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
+  const last = page.getByTestId('row-item-part-47');
+  await expect(last).toBeAttached();
+  for (const width of [320, 393, 412]) {
+    await page.setViewportSize({ width, height: 924 });
+    expect(await sections.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(400);
+    expect(await page.locator('[data-testid^="row-item-"]').evaluateAll(rows => rows.some(row => {
+      const box = row.getBoundingClientRect();
+      return box.top < innerHeight && box.bottom >= innerHeight - 2;
+    }))).toBe(true);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect(await last.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan((await actions.boundingBox())!.y);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await sections.getByTestId('nav-low stock').click();
+  await expect(page).toHaveURL(/\/inventory\/low-stock$/);
+  await sections.getByTestId('tab-more').click();
+  await page.getByTestId('nav-logs').click();
+  await expect(page).toHaveURL(/\/inventory\/logs$/);
+  await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
+  await actions.getByTestId('input-mobile-search').click();
+  await expect(sections.getByTestId('nav-search')).toHaveAttribute('aria-current', 'page');
+  await page.getByTestId('button-sidebar-toggle').click();
+  await page.getByTestId('apps-panel').getByTestId('nav-home').click();
+  await expect(page.getByTestId('tabbar-today')).toBeVisible();
+});
+
 test('Today and Projects give four tabs the same width, including on narrow phones', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone navigation');
   await login(page, 'admin@e2e.test');
@@ -351,7 +395,7 @@ test('the bar sits in exactly the same place on every page, OS and app (Ben, Dec
   test.skip(!isMobile, 'phone navigation');
   await page.setViewportSize({ width: 393, height: 852 });
   await login(page, 'admin@e2e.test');
-  const pages = ['/', '/inbox', '/more', '/projects', '/jobs', '/jobs/reports', '/jobs/manuals', '/jobs/settings', '/inventory', '/protrack', '/timeclock', '/proposals/overview', '/customers', '/purchasing', '/service', '/photos', '/sign', '/admin/users', '/layout', '/onboarding'];
+  const pages = ['/', '/inbox', '/more', '/projects', '/jobs', '/jobs/reports', '/jobs/manuals', '/jobs/settings', '/protrack', '/timeclock', '/proposals/overview', '/customers', '/purchasing', '/service', '/photos', '/sign', '/admin/users', '/layout', '/onboarding'];
   const boxes: Record<string, { top: number; height: number; bottom: number; pillTop: number; pillBottom: number }> = {};
   for (const path of pages) {
     await page.goto(path);
@@ -436,8 +480,6 @@ test('the bar changes only between apps: an app\'s sections keep its width and p
   const within: Array<[string, string, string]> = [
     ['/protrack', 'tab-returns', '/protrack/returns'],
     ['/protrack', 'tab-photos', '/protrack/photos'],
-    ['/inventory', 'nav-low stock', '/inventory/low-stock'],
-    ['/inventory', 'nav-search', '/inventory/?'],
     ['/timeclock', 'nav-timesheets', '/timeclock/timesheet'],
     ['/projects', 'tab-crm-pipeline', '/pipeline'],
   ];
@@ -627,7 +669,7 @@ test('bar labels are never cut short, even in a wider font that arrives after th
   });
   await login(page, 'admin@e2e.test');
   const bar = page.getByTestId('bottom-tab-bar');
-  for (const path of ['/jobs', '/purchasing', '/protrack', '/inventory', '/customers', '/proposals/overview']) {
+  for (const path of ['/jobs', '/purchasing', '/protrack', '/customers', '/proposals/overview']) {
     await page.goto(path);
     await expect(bar.locator('[data-app-bar]')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);

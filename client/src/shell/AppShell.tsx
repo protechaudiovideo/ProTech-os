@@ -48,6 +48,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [store] = useState(() => new AppBarStore());
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const phone = useIsPhone();
+  // Inventory keeps section links in the page and uses the bottom edge for search.
+  const inventorySearch = phone && (location === '/inventory' || location.startsWith('/inventory/'));
+  const showBar = tabs.length > 0 && !inventorySearch;
   // Reset only on phone path changes. Keep filter, modal and in-page anchor navigation intact.
   useLayoutEffect(() => {
     if (!phone || window.location.hash) return;
@@ -57,9 +60,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const osPage = isOsPage(location);
   const app = osPage ? null : currentModule(groups, location);
   const appKey = app?.label;
-  const bar = useMemo(() => ({ store, slot: tabs.length > 0 ? slot : null, phone, osPage, app: appKey }), [store, slot, tabs.length, phone, osPage, appKey]);
+  const bar = useMemo(() => ({ store, slot: showBar ? slot : null, phone, osPage, app: appKey }), [store, slot, showBar, phone, osPage, appKey]);
   // An OS page ends a hold on the bar at once (app-bar.tsx); another app's page lets that app take it over.
-  useLayoutEffect(() => { store.locate(osPage ? null : appKey); }, [store, osPage, appKey]);
+  useLayoutEffect(() => { store.locate(osPage || !showBar ? null : appKey); }, [store, osPage, showBar, appKey]);
 
   return (
     <AppBarProvider value={bar}>
@@ -117,7 +120,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <main data-shell-main className="flex-1 p-4 sm:p-6">{children}</main>
         </SidebarInset>
         {/* Phones: the bottom tab bar and the page's + button (both md:hidden). */}
-        {tabs.length > 0 && <BottomTabBar tabs={tabs} location={location} inboxUser={inboxUser} store={store} slotRef={setSlot} />}
+        {showBar && <BottomTabBar tabs={tabs} location={location} inboxUser={inboxUser} store={store} slotRef={setSlot} />}
         <FabOutlet />
       </SidebarProvider>
     </FabProvider>

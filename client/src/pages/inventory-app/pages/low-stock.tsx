@@ -196,7 +196,7 @@ export default function LowStockPage() {
 
   return (
     <>
-      <div className="flex-1 overflow-y-auto pb-20 lg:pb-6">
+      <div className="flex-1 md:overflow-y-auto md:pb-20 lg:pb-6">
         <div className="px-4 pt-3 pb-4 lg:p-6 space-y-4 lg:space-y-6">
           <div className="flex items-start justify-between gap-4 flex-wrap">
             <div>

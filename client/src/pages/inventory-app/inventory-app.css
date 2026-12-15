@@ -29,3 +29,24 @@
   border: 0.5px solid rgba(255, 255, 255, 0.12) !important;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35) !important;
 }
+
+@media (max-width: 767px) {
+  .inventory-app {
+    --shell-accessory-bottom: calc(var(--tab-bar-gap) + 4px);
+  }
+  .inventory-content {
+    padding-bottom: calc(var(--shell-accessory-bottom) + 64px);
+  }
+  :root:has(.inventory-content) {
+    scroll-padding-bottom: calc(var(--tab-bar-gap) + 68px);
+  }
+  /* Keep all four destinations in view, including More on narrow phones. */
+  .inventory-sections .tab-strip > :is(a, button) {
+    flex: 1 0 auto;
+    justify-content: center;
+    height: 44px;
+    padding-inline: 4px;
+    gap: 3px;
+  }
+  .inventory-sections .tab-strip > a svg { display: none; }
+}

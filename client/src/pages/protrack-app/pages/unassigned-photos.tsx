@@ -523,7 +523,7 @@ export default function UnassignedPhotos() {
       </main>
 
       {/* Floating action buttons */}
-      {!selectionMode && <div data-floating-action="" className="fixed bottom-[calc(1.5rem+var(--shell-bottom-inset))] right-6 z-[9999] flex gap-3">
+      {!selectionMode && <div data-floating-action="" data-floating-bar="" className="fixed bottom-[calc(1.5rem+var(--shell-bottom-inset))] right-6 z-[9999] flex gap-3">
         {/* Gallery upload button */}
         <Button
           onClick={handleGalleryClick}
