@@ -74,7 +74,7 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 | LAY-51 | D-Tools proposal import: line items become devices to place, by floor and room | Roadmap |
 | LAY-52 | D-Tools catalog search to add items; new items sent back as a change order or import file | Roadmap |
 | LAY-53 | Prices on hover and per-room totals for Admin only | Roadmap |
-| LAY-54 | Auto-placement from `docs/layout-placement-rules.md`, flagged for review; theater bundles (5.1 / 7.2 / 9.1) | Roadmap |
+| LAY-54 | Residential Auto-generate preview from room outlines, PDF labels and marked areas. Adds flagged speaker groups, APs and confirmed exterior corners in one undo step. See `docs/layout-placement-rules.md`. Theater bundles remain on the roadmap. | Pilot |
 | LAY-55 | Tech mode: photos and notes pinned to a spot on the plan | Roadmap |
 | LAY-56 | Photo-to-PDF cleanup of photos of paper plans | Roadmap |
 | LAY-57 | Customer link shows the client version | Roadmap |

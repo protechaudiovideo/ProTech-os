@@ -1,0 +1,72 @@
+import { degrees, PDFDocument, StandardFonts, type PDFPage } from 'pdf-lib';
+import { expect, it, vi } from 'vitest';
+import { openPdf } from '@/pages/layout/editor/pdf';
+import { readPlanLabels } from '@/pages/layout/editor/planLabels';
+
+// Real PDF.js text extraction, no worker URL or network dependency.
+vi.mock('@/pages/layout/editor/pdf', () => ({ openPdf: vi.fn() }));
+
+async function labels(draw: (sheet: PDFPage) => void, rotation: 0 | 90 = 0) {
+  const source = await PDFDocument.create();
+  source.addPage().drawText('BEDROOM');
+  const sheet = source.addPage([800, 600]);
+  sheet.setFont(await source.embedFont(StandardFonts.Courier));
+  sheet.setRotation(degrees(rotation));
+  draw(sheet);
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = getDocument({ data: await source.save(), verbosity: 0 });
+  try {
+    const pdf = await task.promise;
+    vi.mocked(openPdf).mockResolvedValueOnce(pdf);
+    const viewport = (await pdf.getPage(2)).getViewport({ scale: 1 });
+    return await readPlanLabels('p', {
+      fileId: 'file', pageIndex: 1, id: 'f', name: 'Floor', rotation,
+      widthPt: viewport.width, heightPt: viewport.height, legend: { x: 0, y: 0, scale: 1, visible: false },
+    });
+  } finally {
+    await task.destroy();
+  }
+}
+
+it('joins fragments and centers the label in the cropped, rotated editor viewport', async () => {
+  const found = await labels(sheet => {
+    sheet.setCropBox(50, 20, 680, 560);
+    sheet.drawText('ROOM', { x: 142, y: 200, size: 10 });
+    sheet.drawText('LIVING', { x: 100, y: 200, size: 10 });
+  }, 90);
+  expect(found).toEqual([{ name: 'Living Room', x: 183.5, y: 83 }]);
+});
+
+it('joins stacked stamps, keeps numbered rooms distinct and rejects schedules, dimensions and notes', async () => {
+  const found = await labels(sheet => {
+    sheet.drawText('PRIMARY\nBEDROOM', { x: 200, y: 450, size: 10, lineHeight: 13 });
+    sheet.drawText('BEDROOM #2', { x: 240, y: 350, size: 10 });
+    sheet.drawText('BEDROOM #3', { x: 330, y: 350, size: 10 });
+    sheet.drawText('Kitchen\nDining Room\nFoyer', { x: 630, y: 300, size: 10, lineHeight: 14 });
+    sheet.drawText('SEE OFFICE PLAN', { x: 170, y: 140, size: 9 });
+    sheet.drawText('12\' x 14\'', { x: 200, y: 120, size: 9 });
+  });
+  expect(found.map(l => l.name).sort()).toEqual(['Bedroom 2', 'Bedroom 3', 'Primary Bedroom']);
+});
+
+it('rotates the text center with the baseline and ignores overprinted duplicate labels', async () => {
+  const found = await labels(sheet => {
+    for (const x of [300, 300.1]) sheet.drawText('OFFICE', { x, y: 100, size: 10, rotate: degrees(90) });
+  });
+  expect(found).toHaveLength(1);
+  expect(found[0].name).toBe('Office');
+  expect(Math.abs(found[0].x - 296.5)).toBeLessThan(0.2);
+  expect(found[0].y).toBeCloseTo(482);
+});
+
+it('does not borrow labels from another page when the current sheet has no text', async () => {
+  expect(await labels(() => {})).toEqual([]);
+});
+
+it('ignores the smaller duplicate name along a dimension line', async () => {
+  const found = await labels(sheet => {
+    sheet.drawText('KITCHEN', { x: 40, y: 130, size: 7 });
+    sheet.drawText('KITCHEN', { x: 280, y: 200, size: 10 });
+  });
+  expect(found).toEqual([{ name: 'Kitchen', x: 301, y: 396.5 }]);
+});

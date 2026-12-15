@@ -3,13 +3,25 @@
 Learned from 22 past ProTech design plans in Google Drive (2014–2026), plus the Chris George plan.
 Mark anything wrong. These become the auto-placement engine's defaults, and every auto-placed icon is flagged for review.
 
-Coverage: 21 of 23 plans were read in full. Two were too large for the Drive connector (over 10 MB) and still need a smaller export:
+Original review covered 21 of 23 plans. The pilot review below subsequently opened both of the large files that were missing here.
 - 117 Queen St: only the legend text could be read
 - Iqbal-Denninger: not read
 
 The rules below apply to **residential** jobs. Commercial jobs get their own rule set (see the end).
 
 ---
+
+## Residential pilot in Layout
+
+Open **Add devices → Auto-generate** (on phones, **Add → Auto-generate**). Only the active sheet is read, in the browser. The editor uses the PDF text layer and probes long straight lines near room labels. Named room outlines take priority. For a scan, pick **Mark an area**, select equipment and tap two opposite corners. Use separate areas for different parts of a home. Only mark a rectangle for cameras if all four edges are exterior. Skip irregular footprints or place cameras manually. Check directions, obstructions and sightlines on site.
+
+The preview offers pairs along the long axis, four speakers in great rooms and open kitchen/dining spaces, and access points near circulation spaces or garages. Other room patterns below describe the reference drawings and may require manual design. Areas and selections remain local until the designer adds devices. Accepted items are flagged, editable and included in PDF exports. Undo removes that batch together.
+
+### What the sample supports
+
+A local replay over 33 sheets in 13 residential design sets found recognizable room text on 15 sheets and suggested groups on 12 without drawn rooms. These are coverage counts, not a measure of placement accuracy. The sample includes coverage maps, elevations, drawings with rasterized lettering, and several floors on one sheet. Some architects repeat names along dimension lines. Ignore smaller duplicate labels and review every selected group. Check the scope before adding equipment. A secondary bedroom with a TV may have no speakers, and a home may have network and cameras only.
+
+Use a clean architectural background. Existing Layout devices are checked for conflicts, but symbols printed into an imported PDF are part of the artwork. Review existing equipment, lighting, beams, walls and the actual mounting surface before approving. No automatic proposal reconciliation, OCR, radio simulation or camera coverage analysis is performed.
 
 ## In-ceiling speakers
 **Pairs are the unit.** Seen in about 60 rooms.

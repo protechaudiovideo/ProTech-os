@@ -1,7 +1,7 @@
 // The editor's right panel (ported from the standalone RightPanel): what is selected (devices, a room, a cable run,
 // the legend) or the plan's details, and the device palette (LAY-11 to LAY-20, LAY-31, LAY-33, LAY-35, LAY-15).
 import { useMemo, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Copy, RotateCcw, RotateCw, Ruler, Search, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, RotateCcw, RotateCw, Ruler, Search, Sparkles, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -24,11 +24,11 @@ const field = 'mb-3';
 const fieldLabel = 'mb-1 block text-small text-ink-muted';
 const range = 'h-6 w-full accent-[hsl(var(--brand))]';
 
-export default function InspectorPanel({ className, palette = true }: { className?: string; palette?: boolean }) {
+export default function InspectorPanel({ className, palette = true, onGenerate }: { onGenerate?: () => void; className?: string; palette?: boolean }) {
   return (
     <div className={cn('flex flex-col', className)} data-testid="inspector-panel">
       <Inspector />
-      {palette && <Palette />}
+      {palette && <Palette onGenerate={onGenerate} />}
     </div>
   );
 }
@@ -289,7 +289,7 @@ function PlanSettings() {
   );
 }
 
-export function Palette({ onPicked }: { onPicked?: () => void }) {
+export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onPicked?: () => void }) {
   const tool = useEditor((s) => s.tool);
   const floorId = useEditor((s) => s.floorId);
   const readOnly = useEditor((s) => s.readOnly);
@@ -300,6 +300,9 @@ export function Palette({ onPicked }: { onPicked?: () => void }) {
   return (
     <section className="px-3 pb-4 pt-3" data-testid="device-palette">
       {!onPicked && <h3 className={cn(sectionTitle, 'mb-2')}>Add devices</h3>}
+      {floorId && onGenerate && <Button variant="secondary" className="mb-2 w-full" data-testid="button-auto-generate" onClick={onGenerate}>
+        <Sparkles className="size-4" /> Auto-generate
+      </Button>}
       <div className="relative mb-2">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
         <Input className="pl-8" placeholder="Search devices" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search devices" data-testid="input-device-search" />

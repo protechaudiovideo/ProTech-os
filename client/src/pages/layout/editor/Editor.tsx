@@ -22,6 +22,7 @@ import { ed, getState, useEditor, type Layers, type SaveState, type Tool } from 
 import PlanCanvas, { fitPlan, zoomPlan } from './PlanCanvas';
 import FloorsPanel, { useUploader } from './FloorsPanel';
 import InspectorPanel, { Inspector, Palette } from './InspectorPanel';
+import AutoGenerate from './AutoGenerate';
 import ExportDialog from './ExportDialog';
 
 const LAYERS: [keyof Layers, string][] = [
@@ -54,6 +55,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
   const phone = useIsPhone() || landscapePhone;
   const wide = useMedia('(min-width: 1280px)'); // both panels docked
   const mid = useMedia('(min-width: 1024px)'); // the right panel docked
+  const [generate, setGenerate] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [leftOpen, setLeftOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
@@ -63,6 +65,8 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
 
   if (!doc) return null;
   const floor = doc.floors.find((f) => f.id === floorId) || null;
+  const openGenerator = () => { setSheet(null); setGenerate(true); };
+  const generator = generate && floor && !readOnly && <AutoGenerate floor={floor} close={() => setGenerate(false)} />;
   const set = (t: Tool) => ed.setTool(t);
   const leftDocked = wide && !phone;
   const rightDocked = mid && !phone;
@@ -120,11 +124,12 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
           <FloorsPanel className="-mx-3" onPicked={() => setSheet(null)} />
         </BottomSheet>
         <BottomSheet open={sheet === 'add'} onOpenChange={(o) => !o && setSheet(null)} title="Add a device" description="Tap a blank spot to place a device. Tap an existing device to switch to Select. Pinch to zoom." testId="sheet-add">
-          <div className="-mx-3"><Palette onPicked={() => setSheet(null)} /></div>
+          <div className="-mx-3"><Palette onGenerate={openGenerator} onPicked={() => setSheet(null)} /></div>
         </BottomSheet>
         <BottomSheet open={sheet === 'details'} onOpenChange={(o) => !o && setSheet(null)} title="Details" testId="sheet-details">
           <div className="-mx-3 -mt-3"><Inspector /></div>
         </BottomSheet>
+        {generator}
         {exportOpen && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />}
       </div>
     );
@@ -194,10 +199,11 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         {(rightDocked || rightOpen) && (
           <aside className={cn('w-72 shrink-0 overflow-y-auto overscroll-contain border-l border-line bg-surface',
             !rightDocked && 'absolute inset-y-0 right-0 z-20 w-80 shadow-sheet')}>
-            <InspectorPanel />
+            <InspectorPanel onGenerate={openGenerator} />
           </aside>
         )}
       </div>
+      {generator}
       {exportOpen && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} />}
     </div>
   );
