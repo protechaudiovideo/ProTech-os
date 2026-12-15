@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import {
   Package,
-  ChevronLeft,
+  ArrowLeft,
   TrendingDown,
   FolderOpen,
   MoreHorizontal,
@@ -171,7 +171,7 @@ export default function LowStockLocationPage() {
               onClick={() => navigate("/low-stock")}
               data-testid="button-back-low-stock"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4" />
             </Button>
             <div className="flex items-center gap-2 flex-1 min-w-0">
               <LocationIcon 

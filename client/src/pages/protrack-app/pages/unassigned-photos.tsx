@@ -23,6 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useUpload } from "@/pages/protrack-app/hooks/use-upload";
 import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
 import { 
+  Check,
   CheckSquare,
   Camera, 
   ArrowLeft, 
@@ -30,8 +31,7 @@ import {
   Link as LinkIcon,
   Image,
   Loader2,
-  MoreVertical,
-  X,
+  MoreHorizontal,
   ImagePlus,
 } from "lucide-react";
 import {
@@ -320,7 +320,7 @@ export default function UnassignedPhotos() {
 
     return (
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-        {galleryPhotos.map((photo) => {
+        {galleryPhotos.map((photo, index) => {
           const unassignedPhoto = photo.unassignedPhoto;
           const linkedPackage = photo.linkedPackage;
           const isSelected = selectedPhotoKeys.has(photo.key);
@@ -357,7 +357,7 @@ export default function UnassignedPhotos() {
                           : "bg-black/50 border-white text-transparent"
                       }`}
                     >
-                      <span className="text-sm font-bold">✓</span>
+                      <Check className="size-4" aria-hidden />
                     </span>
                   </button>
                 )}
@@ -369,9 +369,10 @@ export default function UnassignedPhotos() {
                           size="icon"
                           variant="secondary"
                           className="h-8 w-8 rounded-full bg-black/50 text-white border-0"
+                          aria-label={`Actions for photo ${index + 1}`}
                           data-testid={`button-photo-menu-${unassignedPhoto.id}`}
                         >
-                          <MoreVertical className="h-4 w-4" />
+                          <MoreHorizontal className="h-4 w-4" aria-hidden />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
@@ -425,11 +426,11 @@ export default function UnassignedPhotos() {
       <header className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Link href="/">
-              <Button variant="ghost" size="icon" data-testid="button-back">
-                <ArrowLeft className="h-5 w-5" />
-              </Button>
-            </Link>
+            <Button asChild variant="ghost" size="icon">
+              <Link href="/" aria-label="Back to packages" data-testid="button-back">
+                <ArrowLeft className="size-4" aria-hidden />
+              </Link>
+            </Button>
             <h1 className={`text-lg font-semibold ${selectionMode ? "hidden sm:block" : ""}`}>
               Received Packages
             </h1>
@@ -676,15 +677,7 @@ export default function UnassignedPhotos() {
         <DialogContent className="max-w-[90vw] max-h-[90dvh] p-0 overflow-hidden bg-black/95 border-0">
           {enlargedPhoto && (
             <div className="relative w-full h-full flex items-center justify-center">
-              <Button
-                size="icon"
-                variant="ghost"
-                className="absolute top-4 right-4 z-10 text-white hover:bg-white/20"
-                onClick={() => setEnlargedPhoto(null)}
-                data-testid="button-close-enlarged"
-              >
-                <X className="h-6 w-6" />
-              </Button>
+              <DialogTitle className="sr-only">Package photo</DialogTitle>
               <img
                 src={getPhotoUrl(enlargedPhoto.photoUrl)}
                 alt="Enlarged photo"

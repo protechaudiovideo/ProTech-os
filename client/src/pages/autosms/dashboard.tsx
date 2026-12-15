@@ -26,7 +26,7 @@ import {
   User,
   Plus,
   Search,
-  MoreVertical,
+  MoreHorizontal,
   Trash2,
   Eye,
   MessageSquare,
@@ -549,7 +549,7 @@ export default function Dashboard() {
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="icon" className="size-10" aria-label={`Actions for ${event.rawTitle}`} data-testid={`button-menu-${event.id}`}>
-                            <MoreVertical className="w-4 h-4" />
+                            <MoreHorizontal className="w-4 h-4" aria-hidden />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">

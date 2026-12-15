@@ -210,7 +210,7 @@ test('the received-photos page: upload without a package, then link it to one (T
   await expect(page.getByTestId('img-enlarged-photo')).toBeVisible();
   await expect(page.getByTestId('img-enlarged-photo')).toHaveJSProperty('complete', true);
   expect(await page.getByTestId('img-enlarged-photo').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
-  await page.getByTestId('button-close-enlarged').click();
+  await page.getByRole('dialog', { name: 'Package photo' }).getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByTestId(`button-photo-menu-${newest.id}`).click();
   await page.getByTestId(`menu-assign-${newest.id}`).click();
   await page.getByTestId('select-package').click();

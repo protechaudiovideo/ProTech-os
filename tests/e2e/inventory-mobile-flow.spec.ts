@@ -146,9 +146,13 @@ test('Inventory search stays at the screen edge through short and scrolling page
     innerHeight - el.closest('.glass')!.getBoundingClientRect().bottom);
   await expect.poll(() => fieldGap(search)).toBe(8);
   const resting = (await search.boundingBox())!.y;
+  const sections = page.getByRole('navigation', { name: 'Inventory sections' });
+  await expect(sections.getByRole('link')).toHaveText(['Inventory', 'Low stock']);
+  await expect(id('nav-inventory')).toHaveText('Locations');
   for (const tab of ['nav-inventory', 'nav-low stock', 'nav-search']) {
     await id(tab).tap();
-    await expect(id(tab)).toHaveAttribute('aria-current', 'page');
+    if (tab === 'nav-inventory') await expect(id('card-location-wh')).toBeVisible();
+    await expect(id(tab === 'nav-inventory' ? 'nav-search' : tab)).toHaveAttribute('aria-current', 'page');
     await expect.poll(() => fieldGap(search)).toBe(8);
     const bounds = (await search.boundingBox())!;
     expect(bounds.y).toBe(resting);

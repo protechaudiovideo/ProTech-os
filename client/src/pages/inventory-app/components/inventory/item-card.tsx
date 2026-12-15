@@ -28,9 +28,8 @@ import {
   Package,
   Minus,
   Plus,
-  MoreVertical,
+  MoreHorizontal,
   Trash2,
-  Edit,
   Loader2,
   Camera,
   ImageIcon,
@@ -344,8 +343,8 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
             {canEdit && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="flex-shrink-0" data-testid={`button-item-menu-${item.id}`}>
-                    <MoreVertical className="w-4 h-4" />
+                  <Button variant="ghost" size="icon" className="flex-shrink-0" aria-label={`Actions for ${item.name}`} data-testid={`button-item-menu-${item.id}`}>
+                    <MoreHorizontal className="w-4 h-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">

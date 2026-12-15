@@ -68,10 +68,6 @@
   color: var(--fl-ink-3);
   font-variant-numeric: tabular-nums;
 }
-.fl-root.fl-in-shell .seg svg {
-  width: 13px;
-  height: 13px;
-}
 
 /* ---------- Tabs ---------- */
 .fl-root.fl-in-shell .tab {

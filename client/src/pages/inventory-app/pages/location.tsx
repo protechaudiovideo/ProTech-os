@@ -1,5 +1,7 @@
 import { ToggleAllGroups, useGroupDisclosure } from "@/pages/inventory-app/components/inventory/group-disclosure";
 import { createPortal } from "react-dom";
+import { useIsPhone } from "@/components/ds/use-phone";
+import { InventoryPath } from "../components/inventory/inventory-path";
 import { FolderSearchSlot } from "../components/layout/main-layout";
 import { useContext, useState, useEffect, useRef, useCallback } from "react";
 import { Link, useLocation, useSearch } from "wouter";
@@ -58,7 +60,7 @@ import {
   CheckSquare,
   Square,
   X,
-  Edit,
+  Pencil,
   Trash2,
   Filter,
   ArrowDownAZ,
@@ -87,6 +89,7 @@ import { isProjectsLocation as isReservedLocation, type ItemWithReservation } fr
 
 export default function LocationPage() {
   const [pathname, navigate] = useLocation();
+  const phone = useIsPhone();
   const { user } = useAuth();
   const canEdit = user?.role !== "viewer";
   const { draggedItem, setDraggedItem, isDragging } = useDragDrop();
@@ -1052,20 +1055,51 @@ export default function LocationPage() {
   // Get the item IDs for move modal - either from selection or single item
   const moveItemIds = singleMoveItemId ? [singleMoveItemId] : Array.from(selectedIds);
 
+  // The API includes both the location and current folder in its breadcrumb list.
+  // Keep the current name even when an older response omits the breadcrumbs.
+  const locationPath = `/location/${location?.slug || locationId}`;
+  const parts: { name: string; href?: string }[] = [];
+  if (folderId && location) {
+    parts.push(isProjectsLocation
+      ? { name: "Reservations", href: "/reservations" }
+      : { name: location.name, href: locationPath });
+    for (const crumb of breadcrumbs ?? []) {
+      if (crumb.id !== resolvedFolderId) {
+        parts.push({ name: crumb.name, href: `${locationPath}/${crumb.slug || crumb.id}` });
+      }
+    }
+  }
+  parts.push({ name: (folderId ? currentFolder : location)?.name ?? "Loading…" });
+
+  const backLink = (
+    <Button asChild variant="ghost" size="sm"
+      className={cn("-ml-3 touch-manipulation text-muted-foreground", phone ? "h-10 w-11 shrink-0 p-0" : "min-h-10 max-w-full")}>
+      <Link href={backPath} aria-label={phone ? "Back" : undefined} data-testid="button-back" data-no-edge-swipe="">
+        <ArrowLeft className={phone ? "size-4" : "size-4 mr-1"} />
+        {!phone && <span className="truncate">{showParentLink ? (isProjectsLocation ? "Reservations" : location.name) : "Back"}</span>}
+      </Link>
+    </Button>
+  );
+  const addFolder = canEdit && location && !folderId && (
+    <Button size="sm" variant={phone ? "ghost" : "default"} aria-label="Add Folder"
+      className="max-md:h-10 max-md:w-11 max-md:shrink-0 max-md:p-0 max-md:text-primary"
+      onClick={() => setAddFolderOpen(true)} data-testid="button-add-folder">
+      <FolderPlus className="size-4 md:mr-1.5" />
+      {!phone && "Add Folder"}
+    </Button>
+  );
+  // On phones the title lives in the path. Organize mode exposes a separate rename action.
+  const NameControl = phone ? "button" : "h1";
+
   return (
     <>
-      <div className="flex-1 md:overflow-y-auto md:overflow-x-hidden md:pb-20 lg:pb-6">
-        <div className="px-4 pt-3 pb-4 lg:p-6 space-y-4 max-w-full">
-          {/* Header */}
-          <div className="flex items-start justify-between gap-3">
+      <div className="flex-1 max-md:px-4 md:overflow-y-auto md:overflow-x-hidden md:pb-20 lg:pb-6">
+        {phone && <InventoryPath parts={parts} leading={backLink} trailing={addFolder}
+          currentTestId={folderId ? "text-folder-name" : "text-location-name"} />}
+        <div className="md:px-4 pt-3 pb-4 lg:p-6 space-y-4 max-w-full">
+          {(!phone || organizing) && <div className="flex items-start justify-between gap-3">
             <div className="space-y-0.5 flex-1 min-w-0">
-              <Button asChild variant="ghost" size="sm"
-                className="-ml-3 min-h-10 max-md:h-11 max-w-full touch-manipulation text-muted-foreground">
-                <Link href={backPath} data-testid="button-back" data-no-edge-swipe="">
-                  <ArrowLeft className="w-4 h-4 mr-1" />
-                  <span className="truncate">{showParentLink ? (isProjectsLocation ? "Reservations" : location.name) : "Back"}</span>
-                </Link>
-              </Button>
+              {!phone && backLink}
               <div className="flex items-center gap-2">
                 {/* Icon - clickable when unlocked */}
                 {folderId ? (
@@ -1074,11 +1108,12 @@ export default function LocationPage() {
                     <PopoverTrigger asChild>
                       <button
                         className={cn(
-                          "w-7 h-7 -ml-1 rounded-md flex items-center justify-center flex-shrink-0 transition-all",
+                          "w-7 h-7 max-md:size-10 -ml-1 rounded-md flex items-center justify-center flex-shrink-0 transition-all",
                           organizing && "cursor-pointer hover:ring-2 hover:ring-primary/50"
                         )}
                         onClick={() => organizing && setFolderIconPickerOpen(true)}
                         disabled={!organizing}
+                        aria-label="Change folder icon"
                         data-testid="button-folder-icon"
                       >
                         {(() => {
@@ -1158,11 +1193,12 @@ export default function LocationPage() {
                     <PopoverTrigger asChild>
                       <button
                         className={cn(
-                          "w-7 h-7 -ml-1 rounded-md flex items-center justify-center flex-shrink-0 transition-all",
+                          "w-7 h-7 max-md:size-10 -ml-1 rounded-md flex items-center justify-center flex-shrink-0 transition-all",
                           organizing && "cursor-pointer hover:ring-2 hover:ring-primary/50"
                         )}
                         onClick={() => organizing && setLocationIconPickerOpen(true)}
                         disabled={!organizing}
+                        aria-label="Change location icon"
                         data-testid="button-location-icon"
                       >
                         <Icon className="w-4 h-4 text-primary" style={location?.iconColor ? { color: location.iconColor } : undefined} />
@@ -1265,9 +1301,9 @@ export default function LocationPage() {
                         data-testid="input-inline-folder-name"
                       />
                     ) : (
-                      <h1 
+                      <NameControl
                         className={cn(
-                          "text-xl font-semibold truncate",
+                          "font-semibold truncate", phone ? "text-sm text-primary h-10" : "text-xl",
                           organizing && "cursor-pointer hover:bg-muted/50 rounded px-2 py-1 -ml-2 transition-colors"
                         )}
                         onClick={() => {
@@ -1277,10 +1313,10 @@ export default function LocationPage() {
                             setTimeout(() => folderNameInputRef.current?.select(), 0);
                           }
                         }}
-                        data-testid="text-folder-name"
+                        data-testid={phone ? "button-rename-folder" : "text-folder-name"}
                       >
-                        {currentFolder?.name}
-                      </h1>
+                        {phone ? "Rename folder" : currentFolder?.name}
+                      </NameControl>
                     )
                   ) : (
                     // Location name - inline editable
@@ -1310,9 +1346,9 @@ export default function LocationPage() {
                         data-testid="input-inline-location-name"
                       />
                     ) : (
-                      <h1 
+                      <NameControl
                         className={cn(
-                          "text-xl font-semibold truncate",
+                          "font-semibold truncate", phone ? "text-sm text-primary h-10" : "text-xl",
                           organizing && "cursor-pointer hover:bg-muted/50 rounded px-2 py-1 -ml-2 transition-colors"
                         )}
                         onClick={() => {
@@ -1322,30 +1358,21 @@ export default function LocationPage() {
                             setTimeout(() => locationNameInputRef.current?.select(), 0);
                           }
                         }}
-                        data-testid="text-location-name"
+                        data-testid={phone ? "button-rename-location" : "text-location-name"}
                       >
-                        {location?.name}
-                      </h1>
+                        {phone ? "Rename location" : location?.name}
+                      </NameControl>
                     )
                   )}
                 </div>
               </div>
             </div>
-
-
-            <div className="flex items-center gap-2 flex-shrink-0">
-              {canEdit && location && !folderId && (
-                <Button size="sm" onClick={() => setAddFolderOpen(true)} data-testid="button-add-folder">
-                  <FolderPlus className="w-4 h-4 mr-1.5" />
-                  Add Folder
-                </Button>
-              )}
-            </div>
-          </div>
+            {!phone && <div className="flex items-center gap-2 flex-shrink-0">{addFolder}</div>}
+          </div>}
 
           {isProjectsLocation && resolvedFolderId && <ReservationFolderHeading folderId={resolvedFolderId} />}
           {/* Breadcrumbs */}
-          {folderId && !showParentLink && !isProjectsLocation && breadcrumbs && breadcrumbs.length > 0 && (
+          {!phone && folderId && !showParentLink && !isProjectsLocation && breadcrumbs && breadcrumbs.length > 0 && (
             <Breadcrumb>
               <BreadcrumbList className="text-xs sm:text-sm items-center">
                 <BreadcrumbItem>
@@ -1621,7 +1648,7 @@ export default function LocationPage() {
                 {selectedIds.size} item{selectedIds.size !== 1 ? "s" : ""} selected
               </span>
               <Button onClick={() => setBatchEditOpen(true)} data-testid="button-batch-edit">
-                <Edit className="w-4 h-4 mr-2" />
+                <Pencil className="w-4 h-4 mr-2" />
                 Edit Selected
               </Button>
             </div>

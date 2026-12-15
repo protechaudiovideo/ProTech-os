@@ -266,6 +266,7 @@
 }
 
 /* ---------- Icons: 16px in rows and controls (lucide's 1.75 stroke comes from styles/kit-base.css) ---------- */
+.fl-root:is(.fl-in-shell, .fl-pane-body) .input-affix svg,
 .fl-root .tab svg,
 .fl-root .seg svg {
   width: 16px;

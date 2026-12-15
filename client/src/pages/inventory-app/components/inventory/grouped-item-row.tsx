@@ -1,6 +1,6 @@
 import { useState, useEffect, memo } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Pencil, Trash2, MoreVertical, GripVertical } from "lucide-react";
+import { ChevronDown, ChevronRight, Pencil, Trash2, MoreHorizontal, GripVertical } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -332,7 +332,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
                 aria-label={`More actions for ${groupName}`}
                   data-testid={`button-group-menu-${groupName.replace(/\s+/g, '-').toLowerCase()}`}
               >
-                <MoreVertical className="w-4 h-4 text-muted-foreground" />
+                <MoreHorizontal className="w-4 h-4 text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -359,18 +359,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
       {(expanded || opened) && (
         <div hidden={!expanded} className="ml-6 border-l border-border/60 pl-1 max-md:ml-3 max-md:pl-0">
           {safeItems.map((item) => (
-            <div
-              key={item.id}
-              onClick={(e) => {
-                // Don't navigate if clicking on interactive elements
-                const target = e.target as HTMLElement;
-                const isInteractiveElement = target.closest('button') || target.closest('input') || target.closest('[data-interactive]');
-                if (!selectable && !isInteractiveElement && onItemClick) {
-                  onItemClick(item);
-                }
-              }}
-              className={!selectable && onItemClick ? "cursor-pointer" : undefined}
-            >
+            <div key={item.id}>
               <ItemRow 
                 item={item} 
                 onEdit={onEdit}

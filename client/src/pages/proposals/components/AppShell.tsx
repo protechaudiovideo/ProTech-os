@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AudioLines, BookOpen, Calculator, CreditCard, FileText, FolderKanban, LayoutDashboard, Library, Mic, Plug, Plus, Search, Settings, Target, Users } from 'lucide-react';
+import { AudioLines, BookOpen, Calculator, CreditCard, FilePlus2, FileText, FolderKanban, LayoutDashboard, Library, Mic, Plug, Plus, Search, Settings, Target, UserPlus, Users } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useIsPhone } from '@/components/ds/use-phone';
@@ -170,8 +170,8 @@ export function AppShell() {
               }
               items={[
                 { label: 'Opportunity', icon: <Target aria-hidden />, onSelect: () => navigate('/opportunities?new=1') },
-                { label: 'Proposal', icon: <FileText aria-hidden />, onSelect: () => navigate('/quotes?new=1') },
-                { label: 'Client', icon: <Users aria-hidden />, onSelect: () => navigate('/clients?new=1') },
+                { label: 'Proposal', icon: <FilePlus2 aria-hidden />, onSelect: () => navigate('/quotes?new=1') },
+                { label: 'Client', icon: <UserPlus aria-hidden />, onSelect: () => navigate('/clients?new=1') },
               ]}
             />
           </div>

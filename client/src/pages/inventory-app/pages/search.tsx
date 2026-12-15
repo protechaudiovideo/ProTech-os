@@ -1,3 +1,6 @@
+import { getFolderIcon } from "../components/inventory/add-folder-modal";
+import { InventoryPath } from "../components/inventory/inventory-path";
+import { useIsPhone } from "@/components/ds/use-phone";
 import { ToggleAllGroups, useGroupDisclosure } from "@/pages/inventory-app/components/inventory/group-disclosure";
 import { LoadError } from '@/components/load-error';
 import { useState, useEffect, useMemo, useCallback, memo } from "react";
@@ -90,31 +93,19 @@ const SearchItemRow = memo(function SearchItemRow({
   onToggleSelection: (id: string) => void;
   onNavigate: (path: string) => void;
 }) {
-  const handleClick = useCallback((e: React.MouseEvent) => {
-    if (!selectMode) {
-      const target = e.target as HTMLElement;
-      const isInteractiveElement = target.closest('button') || target.closest('input') || target.closest('[data-interactive]');
-      if (!isInteractiveElement) {
-        onNavigate(`/location/${locationSlug}/${folderSlug}?highlight=${item.id}`);
-      }
-    }
-  }, [selectMode, locationSlug, folderSlug, item.id, onNavigate]);
-  
   const handleSelectChange = useCallback(() => {
     onToggleSelection(item.id);
   }, [onToggleSelection, item.id]);
 
   return (
-    <div onClick={handleClick} className="cursor-pointer">
-      <ItemRow 
-        item={item} 
-        onEdit={onEdit}
-        onLocate={() => onNavigate(`/location/${locationSlug}/${folderSlug}?highlight=${item.id}`)}
-        selectable={selectMode}
-        selected={isItemSelected}
-        onSelectChange={handleSelectChange}
-      />
-    </div>
+    <ItemRow
+      item={item}
+      onEdit={onEdit}
+      onLocate={() => onNavigate(`/location/${locationSlug}/${folderSlug}?highlight=${item.id}`)}
+      selectable={selectMode}
+      selected={isItemSelected}
+      onSelectChange={handleSelectChange}
+    />
   );
 });
 
@@ -177,6 +168,7 @@ const SearchGroupedRow = memo(function SearchGroupedRow({
 });
 
 export default function SearchPage() {
+  const phone = useIsPhone();
   const { selectMode, selectedIds, toggleSelection, clearSelection, isSelected } = useSelection();
   const { registerAddAction, unregisterAddAction } = useAddAction();
   const [, navigate] = useLocation();
@@ -319,6 +311,13 @@ export default function SearchPage() {
     result.folders.flatMap(folder => Array.from(folder.groupedItems.keys(), name => searchGroupKey(folder.folderId, name)))
   ), [groupedResults]);
 
+  const locationIcons = new Map(locations.map(loc => [loc.id, loc]));
+  const locationIcon = (id: string) => {
+    const loc = locationIcons.get(id);
+    const Icon = loc ? getFolderIcon(loc.type) : MapPin;
+    return <Icon aria-hidden className="mr-1 size-4 shrink-0 text-primary" style={{ color: loc?.iconColor ?? undefined }} />;
+  };
+
   const clearFilters = () => {
     setCategory("all");
     setLocation("all");
@@ -344,7 +343,12 @@ export default function SearchPage() {
           {/* Search Header */}
           <div className="space-y-3">
             <div className="flex items-center gap-3">
-              <h1 className="font-heading text-xl font-semibold tracking-tight shrink-0">Search Inventory</h1>
+              <h1 className="font-heading text-xl font-semibold tracking-tight shrink-0">{phone ? "Inventory" : "Search Inventory"}</h1>
+              {phone && (
+                <Link href="/inventory" data-testid="nav-inventory" className="ml-auto inline-flex min-h-10 items-center gap-1.5 text-[13px] font-medium text-primary">
+                  <Folder aria-hidden className="size-4" /> Locations
+                </Link>
+              )}
 
               <div className="relative hidden flex-1 items-center lg:flex">
                 <Search className="absolute left-3 w-4 h-4 text-muted-foreground pointer-events-none" />
@@ -370,7 +374,7 @@ export default function SearchPage() {
 
               <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="ghost" size="icon" className="ml-auto h-8 w-8 min-h-0 relative text-muted-foreground" aria-label="Filters and sort" data-testid="button-filters">
+                  <Button variant="ghost" size="icon" className="ml-auto max-md:ml-0 h-8 w-8 max-md:size-10 min-h-0 relative text-muted-foreground" aria-label="Filters and sort" data-testid="button-filters">
                     <Filter className="w-4 h-4" />
                     {hasFilters && (
                       <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-primary rounded-full" />
@@ -515,36 +519,53 @@ export default function SearchPage() {
                 <div 
                   key={locationGroup.locationId} 
                   className="space-y-1"
-                  style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 200px' }}
+                  style={phone ? undefined : { contentVisibility: 'auto', containIntrinsicSize: 'auto 200px' }}
                 >
                   {/* Location Header */}
-                  <Link href={`/location/${locationGroup.locationSlug}`}>
+                  {!phone && <Link href={`/location/${locationGroup.locationSlug}`}>
                     <div className="flex items-center gap-1.5 py-1.5 text-base font-semibold cursor-pointer hover:bg-muted/50 rounded-lg px-3">
-                      <MapPin className="w-4 h-4 text-primary" />
+                      {locationIcon(locationGroup.locationId)}
                       <span>{locationGroup.locationName}</span>
                       <ChevronRight className="w-4 h-4 ml-auto text-muted-foreground/70" />
                     </div>
-                  </Link>
-                  
+                  </Link>}
+
                   {/* Folders within location */}
                   <div className="space-y-3">
                     {locationGroup.folders.map((folderGroup) => (
                       <div key={folderGroup.folderId} className="space-y-0.5">
-                        {/* Folder Header */}
-                        {/* A 32px tap target (UI-030) that still sits like a 24px label: the extra padding is
-                            taken back by negative margins, so the list keeps its spacing. */}
-                        <Link href={`/location/${locationGroup.locationSlug}/${folderGroup.folderSlug}`} className="block">
-                          <div className="-my-1 flex min-h-8 items-center gap-1.5 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground cursor-pointer hover:text-foreground rounded-md px-3">
-                            <Folder className="w-3.5 h-3.5" />
-                            <span className="min-w-0 break-words">{folderGroup.folderName}</span>
-                            <span className="ml-auto shrink-0 normal-case tracking-normal tabular-nums">
-                              {folderGroup.reservedQuantity > 0
-                                ? `${folderGroup.availableQuantity} available, ${folderGroup.reservedQuantity} reserved`
-                                : folderGroup.groupedItems.size + folderGroup.ungroupedItems.length}
-                            </span>
-                          </div>
-                        </Link>
-                        
+                        {phone ? (
+                          <>
+                            <InventoryPath
+                              leading={locationIcon(locationGroup.locationId)}
+                              parts={[
+                                { name: locationGroup.locationName, href: `/location/${locationGroup.locationSlug}` },
+                                { name: folderGroup.folderName, href: `/location/${locationGroup.locationSlug}/${folderGroup.folderSlug}` },
+                              ]}
+                              trailing={<span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                                {folderGroup.groupedItems.size + folderGroup.ungroupedItems.length}
+                              </span>}
+                            />
+                            {folderGroup.reservedQuantity > 0 && (
+                              <p className="px-2 py-1 text-xs tabular-nums text-muted-foreground">
+                                {folderGroup.availableQuantity} available, {folderGroup.reservedQuantity} reserved
+                              </p>
+                            )}
+                          </>
+                        ) : (
+                          <Link href={`/location/${locationGroup.locationSlug}/${folderGroup.folderSlug}`} className="block">
+                            <div className="-my-1 flex min-h-8 items-center gap-1.5 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground cursor-pointer hover:text-foreground rounded-md px-3">
+                              <Folder className="w-3.5 h-3.5" />
+                              <span className="min-w-0 break-words">{folderGroup.folderName}</span>
+                              <span className="ml-auto shrink-0 normal-case tracking-normal tabular-nums">
+                                {folderGroup.reservedQuantity > 0
+                                  ? `${folderGroup.availableQuantity} available, ${folderGroup.reservedQuantity} reserved`
+                                  : folderGroup.groupedItems.size + folderGroup.ungroupedItems.length}
+                              </span>
+                            </div>
+                          </Link>
+                        )}
+
                         {/* Items within folder - using memoized wrapper components */}
                         <div className="rounded-xl bg-card divide-y divide-border/60 px-1 py-0.5">
                           {/* Render groups first */}

@@ -2,7 +2,7 @@ import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "wouter";
-import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, FolderKanban, Search } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ArrowLeft, ChevronRight, FolderKanban, Search } from "lucide-react";
 import type { ReservationOverview } from "@shared/inventory/reservation-overview";
 import { isProjectsLocation, type ItemWithReservation } from "@shared/inventory/reserved-items";
 import type { Location } from "@shared/schema/inventory";
@@ -144,7 +144,7 @@ export function ReservationsPage() {
     <div className="mx-auto w-full max-w-3xl space-y-3 px-4 py-3 lg:px-6" data-testid="reservation-directory">
       <div>
         <Link data-no-edge-swipe="" href={projectName ? jobPath(projectId!) : "/inventory"} className="-ml-1 inline-flex min-h-9 max-md:min-h-11 items-center text-sm text-primary">
-          <ChevronLeft className="size-4" /> {projectName ? "Back to project" : "Inventory"}
+          <ArrowLeft className="size-4" /> {projectName ? "Back to project" : "Inventory"}
         </Link>
         <h1 className="break-words font-heading text-xl font-semibold tracking-tight">{projectName || "Project reservations"}</h1>
       </div>

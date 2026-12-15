@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { GripVertical, Pencil, Trash2, MoreVertical, Check, X } from "lucide-react";
+import { GripVertical, Pencil, Trash2, MoreHorizontal, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -232,7 +232,7 @@ export function SectionDivider({
           className="overflow-hidden flex-shrink-0"
           initial={false}
           animate={{ 
-            width: (canEdit && !isEditing) ? 28 : 0,
+            width: (canEdit && !isEditing) ? "auto" : 0,
             opacity: (canEdit && !isEditing) ? 1 : 0
           }}
           transition={{ type: "spring", stiffness: 300, damping: 28 }}
@@ -242,10 +242,12 @@ export function SectionDivider({
               <Button
                 size="sm"
                 variant="ghost"
-                className="h-7 w-7 min-h-0 p-0"
+                className="h-7 w-7 min-h-0 p-0 max-md:size-10"
+                disabled={!canEdit || isEditing}
+                aria-label={`More actions for ${section.name}`}
                 data-testid={`button-section-menu-${section.id}`}
               >
-                <MoreVertical className="w-4 h-4 text-muted-foreground" />
+                <MoreHorizontal className="w-4 h-4 text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

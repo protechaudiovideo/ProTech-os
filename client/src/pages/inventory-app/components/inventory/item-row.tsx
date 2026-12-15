@@ -25,7 +25,7 @@ import {
   Minus,
   Plus,
   Trash2,
-  Edit,
+  Pencil,
   Loader2,
   Check,
   GripVertical,
@@ -380,7 +380,7 @@ export const ItemRow = memo(function ItemRow({
                   {onLocate && <DropdownMenuItem onSelect={onLocate}><FolderInput className="mr-2 size-4" /> Show in folder</DropdownMenuItem>}
                   {onEdit && (
                     <DropdownMenuItem onClick={() => onEdit(item)} data-testid={`menu-edit-${item.id}`}>
-                      <Edit className="w-4 h-4 mr-2" />
+                      <Pencil className="w-4 h-4 mr-2" />
                       Edit Item
                     </DropdownMenuItem>
                   )}

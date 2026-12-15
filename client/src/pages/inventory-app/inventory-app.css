@@ -46,7 +46,7 @@
   :root:has(.inventory-content) {
     scroll-padding-bottom: calc(var(--tab-bar-gap) + 64px);
   }
-  /* Keep all four destinations in view, including More on narrow phones. */
+  /* Keep the primary destinations in view, including More on narrow phones. */
   .inventory-sections .tab-strip > :is(a, button) {
     flex: 1 0 auto;
     justify-content: center;

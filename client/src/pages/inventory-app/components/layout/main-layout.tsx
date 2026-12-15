@@ -17,7 +17,7 @@ import { ModuleTabs, type ModuleTab } from "@/components/page-chrome";
 import type { Location, Item } from "@shared/schema/inventory";
 import {
   Download,
-  Package,
+  Boxes,
   Search,
   FileText,
   Settings,
@@ -199,9 +199,10 @@ export function MainLayout({ children }: MainLayoutProps) {
     if (!hasSelection && selectMode) setSelectMode(false);
   }, [hasSelection, selectMode, setSelectMode]);
 
+  const browsing = location === "/inventory" || location === "/reservations" || location.startsWith("/location");
   const sections: ModuleTab[] = [
-    { href: "/inventory", label: "Inventory", icon: Package, testId: "nav-inventory", active: location === "/inventory" || location === "/reservations" || location.startsWith("/location") },
-    { href: "/", label: "Search", icon: Search, testId: "nav-search", active: location === "/" },
+    { href: "/inventory", label: "Inventory", icon: Boxes, testId: "nav-inventory", active: browsing, hidden: phone },
+    { href: "/", label: phone ? "Inventory" : "Search", icon: Search, testId: "nav-search", active: location === "/" || (phone && browsing) },
     { href: "/low-stock", label: "Low stock", icon: TrendingDown, testId: "nav-low stock" },
     { href: "/logs", label: "Logs", icon: FileText, testId: "nav-logs" },
     { href: "/settings", label: "Settings", icon: Settings, testId: "nav-settings" },
