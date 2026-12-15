@@ -7,6 +7,8 @@ export function PrimsSvg({ prims }: { prims: Prim[] }) {
     <>
       {prims.map((p, i) => {
         switch (p.k) {
+          case 'path':
+            return <path key={i} d={p.d} transform={`translate(${p.x} ${p.y}) scale(${p.scale})`} fill={p.fill} stroke={p.stroke ?? 'none'} strokeWidth={p.sw} strokeLinejoin="round" />;
           case 'circle':
             return <circle key={i} cx={p.cx} cy={p.cy} r={p.r} stroke={p.stroke ?? 'none'} fill={p.fill ?? 'none'} strokeWidth={p.sw} />;
           case 'rect':

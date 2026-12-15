@@ -32,7 +32,7 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 
 | ID | Feature | Why it exists | Test | Status |
 |---|---|---|---|---|
-| LAY-10 | Built-in ProTech icon set (~30 types) in Ben's 2026 style: S circle, in-wall S, SW, TV, SB, AP, TS, DB, camera, R, sensors, locks, shades, lighting | Ben re-imported his icons into Illustrator on every job | `tests/server/layout.test.ts` "the icon set"; Icon key screen | Built in ProTech OS |
+| LAY-10 | 30 ProTech symbols using the nine labeled Illustrator marks and matching companion artwork. The palette, plans, icon key and both PDF exports use the same vector lettering and shapes. | Ben re-imported his icons into Illustrator on every job | `tests/server/layout-icons.test.ts` and `tests/server/layout.test.ts` | Built in ProTech OS |
 | LAY-11 | Click, tap or drop on open plan space to place devices repeatedly. Clicking an existing device switches to Select and shows its handles. | Fast placement of many speakers | `tests/e2e/layout-pan.spec.ts` and `tests/e2e/layout.spec.ts` | Built in ProTech OS |
 | LAY-12 | Move by dragging; nudge with arrow keys (Shift = ×10) | | Editor (drag, arrow keys); not yet in a spec | Built in ProTech OS |
 | LAY-13 | Drag the rotation handle above the selection box (15° steps, hold Shift for free rotation) or use R / Shift+R, ±90° buttons or typed degrees. New devices reuse the last rotation of that type | TVs and soundbars sit against walls at any angle | `tests/e2e/layout-pan.spec.ts` (handle) and `tests/e2e/layout.spec.ts` (rotate button, phone card) | Built in ProTech OS |

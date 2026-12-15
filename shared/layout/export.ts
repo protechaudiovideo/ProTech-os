@@ -6,7 +6,7 @@ import {
   pushGraphicsState, rgb, setDashPattern, setFillingColor, setLineJoin, setLineWidth, setStrokingColor, stroke, type PDFFont, type PDFPage,
 } from 'pdf-lib';
 import { DEVICE_MAP, baseIconPt } from './devices';
-import { cableCaption, centroid, deviceUnit, iconPrims, legendLayout, polylineMidpoint, type Prim } from './geometry';
+import { cableCaption, centroid, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, type Prim } from './geometry';
 import type { PlanDoc } from './types';
 
 export interface ExportOptions {
@@ -55,6 +55,12 @@ function drawPrims(page: PDFPage, font: PDFFont, prims: Prim[], m: M) {
     const fillC = 'fill' in p ? hex(p.fill) : null;
     const sw = 'sw' in p ? (p.sw ?? 0.05) : 0.05;
     switch (p.k) {
+      case 'path':
+        // drawSvgPath flips y internally. Cancel that flip in our y-down space.
+        page.pushOperators(pushGraphicsState(), concatTransformationMatrix(1, 0, 0, -1, p.x, p.y), setLineJoin(LineJoinStyle.Round));
+        page.drawSvgPath(p.d, { x: 0, y: 0, scale: p.scale, color: fillC!, borderColor: strokeC ?? undefined, borderWidth: strokeC ? sw : 0 });
+        page.pushOperators(popGraphicsState());
+        break;
       case 'circle':
         page.drawEllipse({ x: p.cx, y: p.cy, xScale: p.r, yScale: p.r, color: fillC ?? undefined, borderColor: strokeC ?? undefined, borderWidth: strokeC ? sw : 0 });
         break;
@@ -168,7 +174,7 @@ export async function exportPlanPdf(
       const local: M = [Math.cos(a) * u, Math.sin(a) * u, -Math.sin(a) * u, Math.cos(a) * u, d.x, d.y];
       drawPrims(page, font, iconPrims(def), mul(flip, local));
       if (opts.labels && d.label) {
-        drawPrims(page, font, [{ k: 'text', x: d.x, y: d.y + u * 0.95, text: d.label, size: u * 0.4, color: '#334155', anchor: 'middle' }], flip);
+        drawPrims(page, font, [{ k: 'text', x: d.x, y: d.y + deviceExtent(doc, W, d) + u * 0.35, text: d.label, size: u * 0.4, color: '#334155', anchor: 'middle' }], flip);
       }
     }
     if (opts.legend && floor.legend.visible) {

@@ -2,71 +2,70 @@
 // rooms (point in polygon, smallest room wins), the legend and title block, plus the scale helpers that finish
 // LAY-06 (feet parsing, cable lengths).
 import type { Device, Floor, PlanDoc, Pt, Room } from './types';
-import { DEVICE_MAP, DEVICES, baseIconPt, shapeSize, type DeviceDef } from './devices';
+import { DEVICE_MAP, DEVICES, baseIconPt, shapeSize, ICON_STROKE, TEMPLATE_UNIT, type DeviceDef } from './devices';
+import { markLetters } from './markLetters';
 
 // ---------------------------------------------------------------- primitives
 // Icons and the legend are described as primitives so the screen (SVG) and the exported PDF draw exactly the
 // same thing. Coordinates: y grows downward.
 
 export type Prim =
+  | { k: 'path'; d: string; x: number; y: number; scale: number; fill: string; stroke?: string; sw?: number }
   | { k: 'circle'; cx: number; cy: number; r: number; stroke?: string; fill?: string; sw?: number }
   | { k: 'rect'; x: number; y: number; w: number; h: number; stroke?: string; fill?: string; sw?: number }
   | { k: 'poly'; pts: Pt[]; stroke?: string; fill?: string; sw?: number; open?: boolean }
   | { k: 'text'; x: number; y: number; text: string; size: number; color: string; anchor: 'start' | 'middle'; bold?: boolean };
 
-/** Primitives for one icon, in units (1 unit = base icon size), centred at 0,0. */
+/** Marks measured from the ProTech Illustrator template. One definition for SVG and PDF. */
 export function iconPrims(def: DeviceDef): Prim[] {
-  const c = def.color;
-  const fill = def.fill ?? '#ffffff';
-  const sw = 0.075;
-  const [w, h] = shapeSize(def.shape, def.code);
+  const { color: stroke, fill = '#ffffff', code } = def;
+  const sw = ICON_STROKE;
+  const [width, height] = shapeSize(def.shape, code);
+  const w = width - sw, h = height - sw;
   const out: Prim[] = [];
-  const textSize = def.code.length >= 3 ? 0.36 : def.code.length === 2 ? 0.46 : 0.56;
+  let em = 14.8708 / TEMPLATE_UNIT;
+  let labelY = 0;
   switch (def.shape) {
     case 'circle':
-      out.push({ k: 'circle', cx: 0, cy: 0, r: 0.5, stroke: c, fill, sw });
+      out.push({ k: 'circle', cx: 0, cy: 0, r: w / 2, stroke, fill, sw });
       break;
     case 'box':
+    case 'portrait':
     case 'wide':
-      out.push({ k: 'rect', x: -w / 2, y: -h / 2, w, h, stroke: c, fill, sw });
+    case 'soundbar':
+      out.push({ k: 'rect', x: -w / 2, y: -h / 2, w, h, stroke, fill, sw });
+      if (def.shape === 'portrait' && code.length > 1) em = 0.47;
       break;
     case 'bar':
-      out.push({ k: 'rect', x: -w / 2, y: -h / 2, w, h, stroke: c, fill: c, sw });
+      return [{ k: 'rect', x: -width / 2, y: -height / 2, w: width, h: height, fill: stroke }];
+    case 'hex':
+      out.push({ k: 'poly', pts: [[-w / 4, -h / 2], [w / 4, -h / 2], [w / 2, 0], [w / 4, h / 2], [-w / 4, h / 2], [-w / 2, 0]], stroke, fill, sw });
       break;
-    case 'hex': {
-      const pts: Pt[] = [];
-      for (let i = 0; i < 6; i++) {
-        const a = (Math.PI / 3) * i;
-        pts.push([Math.cos(a) * (w / 2), Math.sin(a) * (h / 2)]);
-      }
-      out.push({ k: 'poly', pts, stroke: c, fill, sw });
-      break;
-    }
     case 'diamond':
-      out.push({ k: 'poly', pts: [[0, -h / 2], [w / 2, 0], [0, h / 2], [-w / 2, 0]], stroke: c, fill, sw });
+      out.push({ k: 'poly', pts: [[0, -h / 2], [w / 2, 0], [0, h / 2], [-w / 2, 0]], stroke, fill, sw });
       break;
-    case 'tri':
-      out.push({ k: 'poly', pts: [[0, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], stroke: c, fill, sw });
+    case 'half':
+      // Continuous curve in place of the faceted speaker grille.
+      out.push({ k: 'path', d: `M0 ${h} C0 ${-h / 3} ${w} ${-h / 3} ${w} ${h} Z`, x: -w / 2, y: -h / 2, scale: 1, fill, stroke, sw });
+      labelY = 0.09;
+      em = 0.48;
       break;
-    case 'half': {
-      const pts: Pt[] = [];
-      for (let i = 0; i <= 16; i++) {
-        const a = Math.PI + (Math.PI * i) / 16;
-        pts.push([Math.cos(a) * (w / 2), h / 2 + Math.sin(a) * h]);
-      }
-      out.push({ k: 'poly', pts, stroke: c, fill, sw });
-      break;
+    case 'camera': {
+      // The template embeds a 256px bitmap. Rebuild its mounting plate, dome,
+      // status lights and lens in vectors, omitting the transparent margins.
+      const scale = width / 256;
+      const part = (d: string, color: string): Prim => ({ k: 'path', d, x: -width / 2, y: -height / 2, scale, fill: color });
+      return [
+        part('M5 0 L251 0 C254 0 256 2 256 5 L256 50 L0 50 L0 5 C0 2 2 0 5 0 Z M22 64 L234 64 L234 96 C234 155 187 202 128 202 C69 202 22 155 22 96 Z', stroke),
+        part('M177 25 L186 25 C195 25 195 39 186 39 L177 39 C168 39 168 25 177 25 Z M207 25 L216 25 C225 25 225 39 216 39 L207 39 C198 39 198 25 207 25 Z', fill),
+        ...[46, 32, 15].map((r, i): Prim => ({ k: 'circle', cx: 0, cy: 24.5 * scale, r: r * scale, fill: i === 1 ? stroke : fill })),
+      ];
     }
-    case 'camera':
-      out.push({ k: 'rect', x: -0.62, y: -0.22, w: 0.22, h: 0.44, stroke: c, fill: c, sw });
-      out.push({ k: 'circle', cx: 0.08, cy: 0, r: 0.46, stroke: c, fill: c, sw });
-      out.push({ k: 'circle', cx: 0.08, cy: 0, r: 0.24, stroke: '#ffffff', fill: '#ffffff', sw: 0.02 });
-      out.push({ k: 'circle', cx: 0.08, cy: 0, r: 0.11, stroke: c, fill: c, sw: 0.02 });
-      break;
   }
-  if (def.code && def.shape !== 'bar') {
-    const ty = def.shape === 'tri' ? 0.18 : def.shape === 'half' ? 0.18 : 0;
-    out.push({ k: 'text', x: 0, y: ty, text: def.code, size: textSize, color: c, anchor: 'middle' });
+  // The same cap height and spacing for single letters and abbreviations.
+  for (const [i, letter] of [...code].entries()) {
+    out.push({ k: 'path', d: markLetters[letter]!, fill: stroke, scale: em / 1000,
+      x: (i - code.length / 2) * 0.6 * em, y: labelY + 0.328 * em });
   }
   return out;
 }
@@ -226,7 +225,10 @@ export function legendLayout(
   rows.forEach((r, i) => {
     const ry = y + head + i * rowH;
     prims.push({ k: 'poly', pts: [[x, ry], [x + w, ry]], stroke: ink, sw: 0.03 * u, open: true });
-    icons.push({ def: r.def, cx: x + 0.9 * u, cy: ry + rowH / 2, unit: 0.62 * u });
+    // Leave clearance from the dividers for tall sensors and long screen bars.
+    const [iw, ih] = shapeSize(r.def.shape, r.def.code);
+    const unit = Math.min(0.76, 1.56 / iw, 0.88 / ih) * u;
+    icons.push({ def: r.def, cx: x + 0.9 * u, cy: ry + rowH / 2, unit });
     prims.push({ k: 'text', x: x + 1.85 * u, y: ry + rowH / 2, text: `(${r.count}) ${r.def.name.toUpperCase()}`, size: 0.36 * u, color: ink, anchor: 'start' });
   });
   if (!rows.length) {
