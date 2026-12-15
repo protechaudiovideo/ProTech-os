@@ -597,8 +597,9 @@ test('the bookmarked Apps page and side panel show the same directory', async ({
   const panelRows = await panel.getByTestId('panel-app-directory').locator('a[data-testid], button[data-testid]')
     .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.replace(/^nav-/, '')));
   expect(panelRows[0]).toBe('home');
-  // Account and Sign out are the panel's bottom row instead of list rows.
-  expect(panelRows).toEqual(pageRows.filter((r) => r !== 'account' && r !== 'sign-out'));
+  // Account, Settings and Sign out are in the panel footer.
+  expect(panelRows).toEqual(pageRows.filter((r) => !['account', 'settings-hub', 'sign-out'].includes(r)));
+  await expect(panel.getByRole('link', { name: 'Settings', exact: true })).toHaveCount(1);
   await expect(panel.getByTestId('panel-account')).toBeVisible();
   await expect(panel.getByTestId('panel-sign-out')).toBeVisible();
   // A row opens its app and the panel closes.

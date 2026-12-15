@@ -20,6 +20,7 @@ import { LogOut, X } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 import { AppDirectory, useSignOut } from './AppDirectory';
+import { SidebarSearch, SidebarSettings } from './SidebarTools';
 
 /** How close to the left edge a swipe has to start, in px. */
 export const EDGE_SWIPE_ZONE = 24;
@@ -160,7 +161,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     let track: Track | null = null;
     const start = (e: TouchEvent) => {
       track = null;
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1 || (e.target as Element | null)?.closest?.('input')) return;
       const t = e.touches[0];
       const now = performance.now();
       track = { x: t.clientX, y: t.clientY, t: now, lastX: t.clientX, lastT: now, v: 0, phase: 'pending' };
@@ -226,7 +227,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     };
   }, [open, onOpenChange]);
 
-  if ((!mounted && !dragging) || !user) return null;
+  if ((!open && !mounted && !dragging) || !user) return null;
   const amount = drag ?? (shown ? 1 : 0);
   const still = dragging || reducedMotion();
   const ease = `${SLIDE_MS}ms cubic-bezier(.32,.72,0,1)`;
@@ -266,13 +267,13 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
         data-state={open ? 'open' : 'closed'}
         data-testid="apps-panel"
       >
-        <div className="flex h-12 shrink-0 items-center justify-between gap-2 pl-4 pr-1.5">
-          <h2 className="text-[17px] font-semibold leading-6">Apps</h2>
+        <div data-sidebar-search-area className="flex shrink-0 items-center gap-1 py-2 pl-3 pr-1.5">
+          <SidebarSearch />
           <button
             type="button"
             onClick={() => onOpenChange(false)}
             aria-label="Close"
-            className="flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand"
             data-testid="apps-panel-close"
           >
             <X className="size-5" aria-hidden />
@@ -290,6 +291,7 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
               <span className="truncate text-small text-ink-muted">{user.role}</span>
             </span>
           </Link>
+          <SidebarSettings />
           <button
             type="button"
             onClick={signOut}

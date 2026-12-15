@@ -163,7 +163,8 @@ test('the on-the-go screens fit a phone: no sideways scroll, nothing off the edg
 
   await test.step('search', async () => {
     await page.goto('/customers');
-    await page.getByTestId('input-search').fill('Hadley-Whitmore');
+    await page.getByTestId('button-sidebar-toggle').click();
+    await page.getByTestId('apps-panel').getByTestId('input-search').fill('Hadley-Whitmore');
     await expect(page.getByTestId('search-results')).toBeVisible();
     const r = await measure(page);
     expect.soft(r.sideScroll).toBeLessThanOrEqual(1);

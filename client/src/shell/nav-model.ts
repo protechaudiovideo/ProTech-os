@@ -35,6 +35,9 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+// The same Settings destination powers the sidebar gear, route highlighting and /more.
+export const SETTINGS_ITEM = { key: 'settings', label: 'Settings', href: '/settings', icon: Settings, testId: 'nav-settings-hub', paths: ['/settings', '/admin', '/job-settings'] } satisfies NavItem;
+
 export const GROUP_ORDER = ['Customers', 'Sales', 'Delivery', 'Operations', 'Design tools', 'Finance'] as const;
 
 const DESIGN_SYSTEM_DESCRIPTION = 'The components every screen is built from';
@@ -59,7 +62,7 @@ export function buildNav(user: Me, allModules: ModuleWithLevel[]): NavGroup[] {
   if (inboxUser) top.push({ key: 'inbox', label: 'Inbox', href: '/inbox', icon: CheckSquare, testId: 'nav-inbox', paths: ['/inbox'], count: 'inbox', description: 'Decisions and approvals waiting for you' });
   // The phone "My day" view for technicians and project managers (plan 5.6, LIF-090).
   if (fieldUser) top.push({ key: 'my-day', label: 'My day', href: '/my-day', icon: CalendarCheck, testId: 'nav-my-day', paths: ['/my-day'], exact: true, description: 'Today’s job, its address and what to bring' });
-  top.push({ key: 'settings', label: 'Settings', href: '/settings', icon: Settings, testId: 'nav-settings-hub', paths: ['/settings', '/admin', '/job-settings'], description: user.isAdmin ? 'Preferences and admin tools' : 'Preferences and app settings' });
+  top.push({ ...SETTINGS_ITEM, description: user.isAdmin ? 'Preferences and admin tools' : 'Preferences and app settings' });
   groups.push({ key: 'top', label: null, items: top });
 
   // Origin and KGEAR show as one "Speaker & amp calculator" entry (plan 5.11).

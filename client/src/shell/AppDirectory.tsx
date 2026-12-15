@@ -13,7 +13,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { post } from '@/lib/api';
 import type { ModuleWithLevel } from '@/lib/types';
 import { ModuleIcon } from './ModuleIcon';
-import { DESIGN_SYSTEM_ITEM, buildNav, isNavActive, type NavItem } from './nav-model';
+import { DESIGN_SYSTEM_ITEM, SETTINGS_ITEM, buildNav, isNavActive, type NavItem } from './nav-model';
 
 export type AppDirectoryVariant = 'page' | 'panel';
 
@@ -67,8 +67,8 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
     <div className={className} data-testid={`${prefix}-app-directory`}>
       {groups.map((g) => (
         <ListGroup key={g.key} title={g.label ?? undefined} className={g.label ? undefined : 'mt-2'} testId={`${prefix}-group-${g.key.toLowerCase().replace(/[^a-z]+/g, '-')}`}>
-          {/* The design system is in "You" below for everyone. */}
-          {g.items.filter((item) => item.href !== DESIGN_SYSTEM_ITEM.href).map((item) => (
+          {/* The panel has Settings beside the account. The bookmarked Apps page keeps its row. */}
+          {g.items.filter((item) => item.href !== DESIGN_SYSTEM_ITEM.href && (!panel || item.key !== SETTINGS_ITEM.key)).map((item) => (
             <ListRow
               key={item.key}
               href={item.href}
