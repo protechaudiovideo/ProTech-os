@@ -37,7 +37,7 @@ export function settingsGroups(user: Me): Group[] {
       ['Parking tickets', 'Vehicles and approval policy', '/parking-tickets/settings', manages('parkingtickets')],
     ] },
     { key: 'jobs', name: 'Jobs and materials', icon: Boxes, rows: [
-      ['Job settings', 'Shared by Customers and Projects · van checklist and messages', '/job-settings', jobs, 'CRM sundries'],
+      ['Job settings', 'Shared by Clients and Projects · van checklist and messages', '/job-settings', jobs, 'CRM sundries'],
       ['Project defaults', 'Calendar lookup, scope and technician checklists', '/jobs/settings?section=jobs', has('projects'), 'Projects AI'],
       ['Materials and tracking', 'Projects · Inventory deductions and ProTrack sync', '/jobs/settings?section=materials', has('projects'), 'stock package tracking reservations'],
       ['Documents and manuals', 'Projects · uploads, matching and reports', '/jobs/settings?section=documents', has('projects'), 'PDF export'],
@@ -47,7 +47,7 @@ export function settingsGroups(user: Me): Group[] {
       ['Purchasing', 'Order limits, price tolerance and returns', '/purchasing/settings', admin && has('purchasing'), 'approval'],
     ] },
     { key: 'communications', name: 'Communications', icon: MessagesSquare, rows: [
-      ['Job messages', 'Customers and Projects · confirmations and follow-ups', '/job-settings?section=messages', jobs && admin, 'wifi SMS reviews reminders'],
+      ['Job messages', 'Clients and Projects · confirmations and follow-ups', '/job-settings?section=messages', jobs && admin, 'wifi SMS reviews reminders'],
       ['Auto SMS', 'Text schedules, approval mode and opt-outs', '/auto-sms/settings', has('autosms'), 'appointments ClickSend'],
       ['Sign', 'Document sender, reminders, expiry and branding', '/sign/settings', has('sign'), 'signature email'],
       ['Client portal', 'Client channels and sign-off reminders', '/admin/integrations?section=client-portal', admin, 'proposals SMS'],

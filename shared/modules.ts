@@ -30,7 +30,7 @@ export interface ModuleDef {
 }
 
 export const MODULES: readonly ModuleDef[] = [
-  { key: 'crm', name: 'Customers', description: 'Customers, properties, contacts, pipeline and timeline', icon: 'Users', phase: 2, source: null, group: 'Customers' },
+  { key: 'crm', name: 'Clients', description: 'Clients, properties, contacts, pipeline and timeline', icon: 'Users', phase: 2, source: null, group: 'Customers' },
   { key: 'proposals', name: 'Proposals', description: 'Proposals, catalog, approvals and payments', icon: 'FileText', phase: 3, source: 'fieldline', group: 'Sales' },
   { key: 'sign', name: 'Sign', description: 'E-signatures by link', icon: 'PenLine', phase: 3, source: 'protech-sign', group: 'Sales' },
   { key: 'intake', name: 'Intake', description: 'Client and site intake form', icon: 'ClipboardList', phase: 3, source: 'protech-intake-form', group: 'Sales' },

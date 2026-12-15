@@ -22,7 +22,7 @@ export function JobSettingsPage() {
   return (
     <div className="mx-auto max-w-4xl">
       <Link href="/settings/jobs" className="mb-1 inline-flex min-h-10 items-center text-sm font-medium text-primary">← Jobs and materials</Link>
-      <PageHeader title="Job settings" description="Shared by Customers and Projects. Changes apply across jobs." />
+      <PageHeader title="Job settings" description="Shared by Clients and Projects. Changes apply across jobs." />
       {!data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-6">
           {checklistFirst && <SundriesSettings initial={data.sundries} />}

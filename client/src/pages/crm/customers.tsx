@@ -41,15 +41,13 @@ export function CustomersPage() {
   const level = useCrmLevel();
   const [, navigate] = useLocation();
   const [q, setQ] = useState('');
-  const [kind, setKind] = useState<'all' | 'residential' | 'commercial'>('all');
   const [active, setActive] = useState<'active' | 'inactive' | 'all'>('active');
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
   const query = useDebounced(q.trim());
   const params = new URLSearchParams({ active, page: String(page), alphabet: '1' });
   if (query) params.set('q', query);
-  if (kind !== 'all') params.set('kind', kind);
-  const filterKey = `${active}:${kind}:${query}`;
+  const filterKey = `${active}:${query}`;
   const { data, isLoading, isPlaceholderData } = useQuery<Paged<CustomerRow> & { offsets?: Record<string, number> }>({
     queryKey: [`/api/crm/customers?${params}`],
     meta: { filterKey },
@@ -64,17 +62,16 @@ export function CustomersPage() {
     <CrmNav top />
     <div className="mx-auto max-w-6xl">
       <PageHeader
-        title="Customers"
+        title="Clients"
         description="Everyone ProTech works for, with their addresses, contacts, projects and history."
-        actions={canEdit(level) ? <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-customer"><Plus /> New customer</Button> : null}
+        actions={canEdit(level) ? <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-customer"><Plus /> New client</Button> : null}
       />
       <div className="mb-4 space-y-2">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Name, email, phone, address or number" className="pl-8" aria-label="Search customers" data-testid="input-customer-search" />
+          <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Name, email, phone, address or number" className="pl-8" aria-label="Search clients" data-testid="input-customer-search" />
         </div>
         <div className={`${filterBar} max-md:flex-col max-md:items-stretch max-md:[&>div>button]:flex-1 max-md:[&>div>button]:min-h-10 max-md:[&>div>button]:px-1`}>
-          <FilterSwitch label="Type" value={kind} onChange={(v) => { setKind(v); setPage(1); }} options={[{ value: 'all', label: 'All types' }, { value: 'residential', label: 'Residential' }, { value: 'commercial', label: 'Commercial' }]} />
           <FilterSwitch label="Status" value={active} onChange={(v) => { setActive(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }]} />
         </div>
       </div>
@@ -90,7 +87,7 @@ export function CustomersPage() {
           <Table>
             <TableHeader className="max-sm:hidden">
               <TableRow>
-                <TableHead>Customer</TableHead>
+                <TableHead>Client</TableHead>
                 <TableHead className="hidden md:table-cell">Contact</TableHead>
                 <TableHead className="hidden sm:table-cell">City</TableHead>
                 <TableHead className="hidden lg:table-cell">Open leads</TableHead>
@@ -119,7 +116,7 @@ export function CustomersPage() {
                 </TableRow>
               ))}
               {!isLoading && items.length === 0 && (
-                <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">{query ? 'No customers match.' : 'No customers yet.'}</TableCell></TableRow>
+                <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">{query ? 'No clients match.' : 'No clients yet.'}</TableCell></TableRow>
               )}
             </TableBody>
           </Table>
@@ -178,8 +175,8 @@ function CustomerDialog({ open, onOpenChange, onSaved, existing }: { open: boole
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
         <form onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle>{existing ? 'Edit customer' : 'New customer'}</DialogTitle>
-            <DialogDescription>{existing ? 'Changes are saved to ProTech OS only.' : 'A new customer in ProTech OS.'}</DialogDescription>
+            <DialogTitle>{existing ? 'Edit client' : 'New client'}</DialogTitle>
+            <DialogDescription>{existing ? 'Changes are saved to ProTech OS only.' : 'A new client in ProTech OS.'}</DialogDescription>
           </DialogHeader>
           <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {error && <p className="text-sm text-destructive sm:col-span-2">{error}</p>}
@@ -207,7 +204,7 @@ function CustomerDialog({ open, onOpenChange, onSaved, existing }: { open: boole
             )}
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="c-notes">Notes</Label><Textarea id="c-notes" value={form.notes} onChange={set('notes')} rows={3} /></div>
           </div>
-          <DialogFooter><Button type="submit" data-testid="button-save-customer">{existing ? 'Save' : 'Add customer'}</Button></DialogFooter>
+          <DialogFooter><Button type="submit" data-testid="button-save-customer">{existing ? 'Save' : 'Add client'}</Button></DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -412,7 +409,7 @@ function PropertyDialog({ open, onOpenChange, customerId, onSaved }: { open: boo
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <form onSubmit={submit}>
-          <DialogHeader><DialogTitle>Add an address</DialogTitle><DialogDescription>A home, office or job site for this customer.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>Add an address</DialogTitle><DialogDescription>A home, office or job site for this client.</DialogDescription></DialogHeader>
           <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {error && <p className="text-sm text-destructive sm:col-span-2">{error}</p>}
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="p-label">Label</Label><Input id="p-label" value={form.label} onChange={set('label')} placeholder="e.g. Shore house" /></div>
@@ -452,7 +449,7 @@ function ContactDialog({ open, onOpenChange, customerId, onSaved }: { open: bool
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <form onSubmit={submit}>
-          <DialogHeader><DialogTitle>Add a contact</DialogTitle><DialogDescription>Someone else at this customer: a spouse, office manager or builder.</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle>Add a contact</DialogTitle><DialogDescription>Add a spouse, office manager or builder for this client.</DialogDescription></DialogHeader>
           <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {error && <p className="text-sm text-destructive sm:col-span-2">{error}</p>}
             <div className="space-y-1.5"><Label htmlFor="ct-name">Name</Label><Input id="ct-name" required value={form.name} onChange={set('name')} data-testid="input-contact-name" /></div>
@@ -472,7 +469,7 @@ function ContactDialog({ open, onOpenChange, customerId, onSaved }: { open: bool
 const IMPORT_SOURCES: Record<string, string> = { 'notion-kb': 'the Notion Clients Knowledge Base', notion: 'Notion' };
 
 const KIND_LABELS: Record<string, string> = {
-  note: 'Note', text: 'Text', email: 'Email', call: 'Call', document: 'Document', proposal: 'Proposal', project: 'Project', lead: 'Pipeline', signature: 'Signature', link: 'Customer link',
+  note: 'Note', text: 'Text', email: 'Email', call: 'Call', document: 'Document', proposal: 'Proposal', project: 'Project', lead: 'Pipeline', signature: 'Signature', link: 'Client link',
 };
 
 function Timeline({ customerId }: { customerId: string }) {
@@ -553,7 +550,7 @@ function Timeline({ customerId }: { customerId: string }) {
               <Textarea value={note.body} onChange={(e) => setNote({ ...note, body: e.target.value })} placeholder="Details (optional)" rows={4} aria-label="Details" />
               {add.error && <p className="text-sm text-destructive">{errorText(add.error)}</p>}
               <Button type="submit" className="w-full" disabled={add.isPending} data-testid="button-add-note">Add</Button>
-              <p className="text-xs text-muted-foreground">This only records it here. Nothing is sent to the customer.</p>
+              <p className="text-xs text-muted-foreground">This only records it here. Nothing is sent to the client.</p>
             </form>
           </CardContent>
         </Card>
@@ -573,9 +570,9 @@ function CustomerLinkCard({ customerId }: { customerId: string }) {
   const fail = (err: unknown) => toast({ title: 'Not saved', description: errorText(err), variant: 'destructive' });
   return (
     <Card>
-      <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Link2 className="size-4" /> Customer link</CardTitle></CardHeader>
+      <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Link2 className="size-4" /> Client link</CardTitle></CardHeader>
       <CardContent className="space-y-3 text-sm">
-        <p className="text-muted-foreground">One private link where the customer sees their proposals and signed documents.</p>
+        <p className="text-muted-foreground">One private link where the client sees their proposals and signed documents.</p>
         <p data-testid="text-link-status">{data?.active ? `Active since ${day(data.createdAt)}.` : 'No active link.'}</p>
         {url && (
           <div className="space-y-1.5">
@@ -583,7 +580,7 @@ function CustomerLinkCard({ customerId }: { customerId: string }) {
               <Input readOnly value={url} onFocus={(e) => e.target.select()} data-testid="input-customer-link" />
               <Button variant="outline" size="icon" aria-label="Copy" onClick={() => navigator.clipboard.writeText(url).then(() => toast({ title: 'Copied' }))}><Copy /></Button>
             </div>
-            <p className="text-xs text-muted-foreground">Copy it now. It is shown only once. Nothing is sent to the customer.</p>
+            <p className="text-xs text-muted-foreground">Copy it now. It is shown only once. Nothing is sent to the client.</p>
           </div>
         )}
         {canManage(level) && (
@@ -610,7 +607,7 @@ function HiddenNotice({ customer: c, onRestored }: { customer: Customer; onResto
     <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed px-4 py-3 text-sm" data-testid="notice-hidden-customer">
       <span>
         {c.mergedIntoId ? (
-          <>This is a duplicate record, folded into <Link href={`/customers/${c.mergedIntoId}`} className="font-medium underline">{kept?.customer.displayName ?? 'the kept customer'}</Link>. It is hidden from lists and search.</>
+          <>This is a duplicate record, folded into <Link href={`/customers/${c.mergedIntoId}`} className="font-medium underline">{kept?.customer.displayName ?? 'the retained client'}</Link>. It is hidden from lists and search.</>
         ) : (
           <>Removed from ProTech OS on {day(c.removedAt)}. It is hidden from lists and search.</>
         )}

@@ -156,7 +156,7 @@ test('Apps lists every module the person can open, grouped like the sidebar', as
     const bar = page.getByTestId('bottom-tab-bar');
     await expect(bar.getByTestId('tab-crm-customers')).toHaveAttribute('aria-current', 'page');
     await expect(bar.getByTestId('tabbar-home')).toHaveCount(0);
-    await expect(page.getByTestId('text-app-title')).toHaveText('Customers');
+    await expect(page.getByTestId('text-app-title')).toHaveText('Clients');
   }
 });
 
@@ -183,7 +183,7 @@ test('inside an app the bar holds its sections: six places at most, the rest beh
   // Fixed destinations stay put on secondary pages too.
   const visibleLabels = bar.locator('[data-app-bar] [data-bar-label]');
   for (const [path, order, secondary] of [
-    ['/customers', ['Customers', 'Pipeline', 'Follow-ups', 'More'], 'tab-crm-products'],
+    ['/customers', ['Clients', 'Pipeline', 'Follow-ups', 'More'], 'tab-crm-products'],
     ['/jobs', ['Projects', 'Reports', 'Manuals', 'More'], 'nav-settings'],
   ] as const) {
     await page.goto(path);

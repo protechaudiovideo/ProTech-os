@@ -78,7 +78,7 @@ export function CrmNav({ top = false }: { top?: boolean }) {
   const { user } = useAuth();
   const phone = useIsPhone();
   const tabs: ModuleTab[] = [
-    { href: '/customers', label: 'Customers', icon: phone ? Users : undefined, testId: 'tab-crm-customers' },
+    { href: '/customers', label: 'Clients', icon: phone ? Users : undefined, testId: 'tab-crm-customers' },
     { href: '/pipeline', label: 'Pipeline', icon: phone ? Columns3 : undefined, testId: 'tab-crm-pipeline' },
     { href: '/follow-ups', label: 'Follow-ups', icon: phone ? CalendarCheck : undefined, testId: 'tab-crm-follow-ups' },
     // The jobs list (D-51: no longer called "D-Tools projects"); the sidebar's Projects module is separate.
@@ -88,7 +88,7 @@ export function CrmNav({ top = false }: { top?: boolean }) {
     { href: '/job-settings', label: 'Job settings', testId: 'tab-crm-job-settings', hidden: !user?.isAdmin && user?.access.projects !== 'manage' },
     { href: '/crm/job-links', label: 'Job links', testId: 'tab-crm-job-links', hidden: !canManage(level) },
   ];
-  return <ModuleTabs fixedPhoneTabs={3} tabs={tabs} label="Customers sections" bleed={top} />;
+  return <ModuleTabs fixedPhoneTabs={3} tabs={tabs} label="Clients sections" bleed={top} />;
 }
 
 export function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {

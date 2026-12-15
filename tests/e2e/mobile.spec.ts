@@ -121,7 +121,7 @@ test('the on-the-go screens fit a phone: no sideways scroll, nothing off the edg
   await check(page, '/', title(page, 'Today'));
   await check(page, '/inbox', title(page));
   await check(page, '/notifications', title(page));
-  await check(page, '/customers', title(page, 'Customers'));
+  await check(page, '/customers', title(page, 'Clients'));
   await check(page, `/customers/${customerId}`, title(page, customerName));
   await check(page, `/projects/${job.id}`, title(page, 'Theater'));
   await check(page, '/pipeline', async () => {

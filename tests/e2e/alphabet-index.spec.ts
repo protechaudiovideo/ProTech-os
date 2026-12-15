@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('Photos jumps across batches and the Customers rail reaches another page', async ({ page }) => {
+test('Photos jumps across batches and the Clients rail reaches another page', async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 });
   const user = { id: 'tester', name: 'Reviewer', email: 'viewer@example.test', access: { photos: 'view', crm: 'view' } };
   const projects = Array.from({ length: 234 }, (_, i) => ({
@@ -19,6 +19,7 @@ test('Photos jumps across batches and the Customers rail reaches another page', 
       } });
     }
     if (pathname === '/api/crm/customers') {
+      expect(searchParams.has('kind')).toBe(false);
       const page = Number(searchParams.get('page'));
       const start = (page - 1) * 50;
       const items = projects.slice(start, start + 50).map(p => ({
@@ -44,6 +45,9 @@ test('Photos jumps across batches and the Customers rail reaches another page', 
   await page.mouse.up();
   await expect(page.getByTestId('project-job-224')).toBeInViewport();
   await page.goto('/customers');
+  await expect(page.getByRole('heading', { name: 'Clients', exact: true })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Status' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Type', exact: true })).toHaveCount(0);
   await rail.getByText('Z', { exact: true }).click();
   await expect(page.getByTestId('row-customer-job-225')).toBeInViewport();
   await rail.press('Home');

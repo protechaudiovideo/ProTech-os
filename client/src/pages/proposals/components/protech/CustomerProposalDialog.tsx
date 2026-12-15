@@ -41,8 +41,8 @@ export function CustomerProposalDialog({ onClose }: { onClose: () => void }) {
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title="New proposal for a customer"
-      description="Uses the customer from Customers (no duplicate is made) and applies ProTech’s pricing rules."
+      title="New proposal for a client"
+      description="Uses the existing record in Clients and applies ProTech’s pricing rules."
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
@@ -54,7 +54,7 @@ export function CustomerProposalDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="stack">
         {!!error && <Banner kind="danger">{errorMessage(error)}</Banner>}
-        <Field label="Customer">
+        <Field label="Client">
           {(p) => (
             <div className="input-affix">
               <Search size={15} className="affix" aria-hidden />
@@ -62,7 +62,7 @@ export function CustomerProposalDialog({ onClose }: { onClose: () => void }) {
             </div>
           )}
         </Field>
-        <ul className="os-hits" role="listbox" aria-label="Customers">
+        <ul className="os-hits" role="listbox" aria-label="Clients">
           {(hits.data?.customers ?? []).map((c) => (
             <li key={c.id}>
               <button
@@ -78,7 +78,7 @@ export function CustomerProposalDialog({ onClose }: { onClose: () => void }) {
               </button>
             </li>
           ))}
-          {hits.data && hits.data.customers.length === 0 && <li className="small muted">No customers match. Add the customer in Customers first.</li>}
+          {hits.data && hits.data.customers.length === 0 && <li className="small muted">No matching clients. Add the client in Clients first.</li>}
         </ul>
         <Field label="Project name">{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} data-testid="input-proposal-name" />}</Field>
         <div className="os-two">

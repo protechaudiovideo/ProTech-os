@@ -121,7 +121,7 @@ export default function AdminSettings() {
             {!phone && <h2 className="text-lg font-semibold">{active.label}</h2>}
             {active.id === "jobs" && jobAccess && (
               <Link href="~/job-settings" className="flex items-center justify-between gap-2 rounded-xl border bg-card p-3 text-sm font-medium">
-                <span>Shared job settings<span className="block text-xs font-normal text-muted-foreground">Client messages and van checklist · Customers and Projects</span></span>
+                <span>Shared job settings<span className="block text-xs font-normal text-muted-foreground">Client messages and van checklist · Clients and Projects</span></span>
                 <ChevronRight className="size-4 shrink-0" />
               </Link>
             )}

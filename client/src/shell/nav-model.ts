@@ -80,7 +80,7 @@ export function buildNav(user: Me, allModules: ModuleWithLevel[]): NavGroup[] {
         { key: 'accounting', label: 'Accounting', href: '/accounting', icon: BookOpenCheck, testId: 'nav-accounting', paths: ['/accounting'], exact: true, description: 'The business’s books' },
       );
     }
-    if (items.length) groups.push({ key: group, label: group, items });
+    if (items.length) groups.push({ key: group, label: group === 'Customers' ? 'Clients' : group, items });
   }
 
   return groups;

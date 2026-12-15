@@ -29,7 +29,7 @@ const rows = async (db: Db, q: ReturnType<typeof sql>) => (await db.execute(q)).
 
 const SOURCES: Source[] = [
   {
-    type: 'customer', label: 'Customers', module: 'crm',
+    type: 'customer', label: 'Clients', module: 'crm',
     run: async (db, like) => (await rows(db, sql`select id, display_name, email, phone from core.customers
       where merged_into_id is null and removed_at is null
         and (display_name ilike ${like} or email ilike ${like} or phone ilike ${like} or mobile ilike ${like} or company_name ilike ${like})
