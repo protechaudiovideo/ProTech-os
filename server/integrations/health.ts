@@ -135,7 +135,8 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
     error: validKey ? null : 'Invalid encryption key length.',
   });
   add('google', 'Google sign-in', 'Staff access', {
-    ready: google && origin, link: '/admin/users', last: login.last, need: 'Check the Google client and HTTPS app address.',
+    // Preview sign-in derives its callback from the current request when APP_URL is unset.
+    ready: google && (origin || (config.VERCEL_ENV === 'preview' && !config.APP_URL)), link: '/admin/users', last: login.last, need: 'Check the Google client and HTTPS app address.',
     detail: 'Google sign-in is configured. History covers Google-only accounts.',
   });
   add('invites', 'Resend invitations', 'Staff access', {

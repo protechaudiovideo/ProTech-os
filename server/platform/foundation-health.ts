@@ -40,7 +40,7 @@ const checks: Check[] = [
       join core.user_permission_overrides o on o.user_id = u.id where u.is_active and r.key = 'project_manager'`,
   },
   {
-    id: 'files', name: 'Files needing review', href: '/files', review: 'nonempty',
+    id: 'files', name: 'Upload issues', href: '/files', review: 'nonempty',
     detail: 'Files app uploads unfinished after 24 hours, empty storage keys or invalid sizes. This checks metadata only. Verify private objects and launch exceptions separately.',
     count: sql`select count(*) from core.drive_items where deleted_at is null and
       ((status = 'uploading' and updated_at < now() - interval '24 hours') or btrim(storage_key) = '' or size < 0)`,

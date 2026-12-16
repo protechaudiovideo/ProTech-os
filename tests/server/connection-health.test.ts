@@ -85,6 +85,16 @@ describe('Integration Health local diagnostics', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('allows the preview sign-in callback fallback without claiming invitation email is ready', async () => {
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('APP_URL', undefined);
+    resetEnvCache();
+    const rows = await getConnectionHealth(db);
+    expect(rows.find(r=>r.id==='google')?.status).toBe('configured');
+    expect(rows.find(r=>r.id==='invites')?.status).toBe('missing');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('validates both push keys locally without sending a notification', async () => {
     const pair = createECDH('prime256v1');
     vi.stubEnv('VAPID_PUBLIC_KEY', pair.generateKeys().toString('base64url'));

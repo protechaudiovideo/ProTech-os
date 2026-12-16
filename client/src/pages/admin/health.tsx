@@ -82,8 +82,10 @@ function Check({url,label}:{url:string,label:string}) {
   </>;
 }
 
-function StorageReview() {
-  const scan = useMutation({mutationFn:()=>post<{total:number,missing:number,groups:{name:string,count:number}[]}>(base+'/storage/review')});
+function useStorageReview() {
+  return useMutation({mutationFn:()=>post<{total:number,missing:number,groups:{name:string,count:number}[]}>(base+'/storage/review')});
+}
+function StorageReview({scan}:{scan:ReturnType<typeof useStorageReview>}) {
   return <div className="space-y-2">
     <p>Compare database references across apps with the private store’s file list. No file contents are downloaded or changed.</p>
     <button className={action} disabled={scan.isPending} onClick={()=>scan.mutate()}>{scan.isPending?'Comparing files…':'Compare file list'}</button>
@@ -106,6 +108,8 @@ export function IntegrationHealthPage() {
     onSuccess:async()=>{await query.refetch();},
   });
   const data=query.data;
+  const scan=useStorageReview();
+  const fileAlert=!!scan.data?.missing || scan.isError;
   const results:ReactNode[]=[];
   const match=(...fields:string[])=>fields.join(' ').toLowerCase().includes(search.trim().toLowerCase());
   const control = (next:Change, reason:string|null) => <>
@@ -151,12 +155,18 @@ export function IntegrationHealthPage() {
       {control({group:'delivery',id:d.id,title:d.name,enabled:!d.enabled},d.blockedReason)}
     </Row>);
   }
+  if (tab==='foundation' && match('Private file comparison storage files launch') && (!attention||fileAlert)) {
+    results.push(<Row key="file-comparison" name="Private file comparison"
+      tag={scan.isPending?'Checking…':scan.isError?'Retry':scan.data?scan.data.missing.toLocaleString()+' unmatched':'Compare'}
+      tone={fileAlert?'warn':scan.data?'ok':undefined} subtitle="Across all apps · On demand">
+      <StorageReview scan={scan}/>
+    </Row>);
+  }
   if (tab==='foundation') for(const f of data?.foundation ?? []) {
     if (!match(f.name,f.detail) || (attention&&!f.attention)) continue;
     results.push(<Row key={'f'+f.id} name={f.name} subtitle={f.attention?'Review needed':f.job?'Queue':'Access & data'}
       tag={f.value?.toLocaleString()??'Unavailable'} tone={f.attention?'warn':undefined}>
       <p>{f.detail}</p>
-      {f.id==='files' && <StorageReview/>}
       {f.href && <Link className={action} href={f.href}>Open {f.href.startsWith('/admin/')?'settings':'app'}</Link>}
     </Row>);
   }
@@ -182,7 +192,7 @@ export function IntegrationHealthPage() {
       {query.isError && <p role="alert" className="text-sm text-destructive">Refresh failed. Check your access and try again.</p>}
       {data && <>
         <div className="grid grid-cols-3 divide-x divide-line rounded-2xl border border-line bg-surface py-3 text-center text-xs text-ink-muted">
-          {[['Services',data.connections?.length],['Schedules on',data.jobs?.filter(j=>j.active).length],['To review',data.foundation?.filter(f=>f.attention).length]].map(([name,value])=>
+          {[['Services',data.connections?.length],['Schedules on',data.jobs?.filter(j=>j.active).length],['To review',data.foundation?data.foundation.filter(f=>f.attention).length+Number(fileAlert):undefined]].map(([name,value])=>
             <div key={name}><span className="mb-1 block text-xl font-semibold tabular-nums text-foreground">{value??'—'}</span>{name}</div>)}
         </div>
         <div className="flex gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Health views">
