@@ -46,6 +46,7 @@ export default function Manuals() {
   const { user } = useAuth();
   // Admins and managers change a manual's category from its row menu (the same rights as renaming).
   const canChangeCategory = manualUploadsEnabled && (user?.role === "admin" || user?.role === "manager");
+  const [reuse, setReuse] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number; fileName: string } | null>(null);
   const [selectedManualIds, setSelectedManualIds] = useState<Set<string>>(new Set());
@@ -75,7 +76,7 @@ export default function Manuals() {
   const bulkUploadMutation = useMutation({
     mutationFn: async (files: File[]) => {
       if (!manualUploadsEnabled) throw new Error("Manual uploads are disabled in Settings.");
-      const results: { success: number; failed: number; errors: string[]; uploadedIds: string[] } = { success: 0, failed: 0, errors: [], uploadedIds: [] };
+      const results: { reused: number; success: number; failed: number; errors: string[]; uploadedIds: string[] } = { reused: 0, success: 0, failed: 0, errors: [], uploadedIds: [] };
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
@@ -84,6 +85,16 @@ export default function Manuals() {
         setUploadProgress({ current: i + 1, total: files.length, fileName: file.name });
 
         try {
+          if (reuse && manualMatchingEnabled && manualCoverage(file.name) &&
+              manuals.some(m => m.fileStatus === 'stored' && m.fileSize === file.size)) {
+            const bytes = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+            const digest = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
+            const compared = await apiRequest('POST', '/api/manuals/reuse-pdf', { fileName: file.name, size: file.size, digest });
+            if ((await compared.json()).reused) {
+              results.reused++;
+              continue;
+            }
+          }
           // ProTech OS: PDFs over 4 MB go straight to file storage (a request through the server stops at about 4.5 MB).
           let uploaded: { id: string } | null = file.size > MANUAL_DIRECT_UPLOAD_OVER ? await uploadManualDirect(file, name) : null;
           if (!uploaded) {
@@ -118,11 +129,12 @@ export default function Manuals() {
       setUploadProgress(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
 
+      setReuse(false);
       if (results.failed === 0) {
-        toast({ title: `${results.success} manual${results.success !== 1 ? "s" : ""} uploaded successfully` });
+        toast({ title: `${results.success} manual${results.success !== 1 ? "s" : ""} uploaded successfully · ${results.reused} reused` });
       } else {
         toast({
-          title: `${results.success} uploaded, ${results.failed} failed`,
+          title: `${results.success} uploaded, ${results.reused} reused, ${results.failed} failed`,
           description: results.errors.join("; "),
           variant: "destructive",
         });
@@ -442,6 +454,11 @@ export default function Manuals() {
           {canChangeCategory && !isLoading && !error && <GuideLinks manuals={manuals} refresh={() => void refetch()} allowLinks={manualMatchingEnabled} />}
           {selectedFiles.length > 0 && !bulkUploadMutation.isPending && (
             <div className="space-y-1.5">
+              {canChangeCategory && manualMatchingEnabled && selectedFiles.some(f => manualCoverage(f.name)) &&
+                <label className="flex items-center gap-2 py-2 text-sm">
+                  <Checkbox checked={reuse} onCheckedChange={v => setReuse(v === true)} />
+                  Reuse identical PDFs and prefix their filenames with the new model codes. Keep titles and project links.
+                </label>}
               <p className="text-xs text-muted-foreground">
                 {selectedFiles.length} file{selectedFiles.length !== 1 ? "s" : ""} selected — names will be taken from file names
               </p>

@@ -2000,6 +2000,16 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/manuals/reuse-pdf", isAuthenticated, requireRole(["Admin", "Manager"]), requireFeature("manuals"), requireFeature("manual_uploads"), requireFeature("manual_matching"), async (req, res) => {
+    try {
+      const { reuseManual } = await import('./reuse-manual');
+      const result = await reuseManual(req.body, downloadFromObjectStorage);
+      res.status(result.status).json(result);
+    } catch {
+      res.status(500).json({ message: 'Could not compare the stored PDF. Please retry.' });
+    }
+  });
+
   app.post("/api/manuals/link-catalog", isAuthenticated, requireRole(["Admin", "Manager"]), requireFeature("manuals"), requireFeature("manual_matching"), async (_req, res) => {
     try {
       const { getDb } = await import('../db');
