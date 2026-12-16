@@ -11,6 +11,7 @@
 import { and, eq, gt, sql } from "drizzle-orm";
 import { notifications } from "@shared/schema";
 import type { Package } from "@shared/schema/protrack";
+import { deliveryMessage, deliveryTransition, fields, formatCarrierName, type DeliveryNotification } from './delivery-message';
 import { notify } from "../platform/notifications";
 import { storage } from "./storage";
 import { db } from "./db";
@@ -51,30 +52,11 @@ async function isDuplicate(key: string): Promise<boolean> {
   return !!hit;
 }
 
-function formatCarrierName(carrier: string): string {
-  return carrier.charAt(0).toUpperCase() + carrier.slice(1).toLowerCase();
-}
-
-/** The Slack message's fields as lines ("P.O.: …", "Tracking #: …"). */
-function fields(rows: Array<[string, string | number | undefined | null]>): string {
-  return rows.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}: ${v}`).join('\n');
-}
-
 async function send(kind: NotificationType | 'picked_up', title: string, body: string, data: Record<string, unknown>, dedupe?: string) {
   const userIds = await protrackRecipientIds();
   if (!userIds.length) return false;
   await notify(db, { userIds, module: "protrack", kind, title, body, url: PROTRACK_URL, data: { ...data, ...(dedupe ? { dedupe } : {}) } });
   return true;
-}
-
-interface DeliveryNotification {
-  packageName: string;
-  trackingNumber: string;
-  carrier: string;
-  status: 'out_for_delivery' | 'delivered';
-  deliveryTime?: string;
-  poNumber?: string;
-  packageId?: string;
 }
 
 interface PickupNotification {
@@ -94,17 +76,10 @@ export async function sendSlackNotification(notification: DeliveryNotification):
   const dedupKey = `${notification.trackingNumber}-${notification.status}`;
   if (await isDuplicate(dedupKey)) return false;
 
-  const statusEmoji = notification.status === 'delivered' ? '✅' : '🚚';
-  const statusText = notification.status === 'delivered' ? 'Delivered' : 'Out for Delivery';
-  const named = notification.packageName && notification.packageName !== 'Unnamed Package';
-  const packageDisplayName = named ? notification.packageName : notification.trackingNumber;
-  return send(notificationType, `${statusEmoji} ${statusText} - ${packageDisplayName}`, fields([
-    ['P.O.', notification.poNumber],
-    ['Tracking #', notification.trackingNumber],
-    ['Carrier', formatCarrierName(notification.carrier)],
-    ['Name', named ? notification.packageName : undefined],
-    ['Time', notification.deliveryTime],
-  ]), { packageId: notification.packageId, trackingNumber: notification.trackingNumber, status: notification.status }, dedupKey);
+  const { title, body } = deliveryMessage(notification);
+  return send(notificationType, title, body, {
+    packageId: notification.packageId, trackingNumber: notification.trackingNumber, status: notification.status,
+  }, dedupKey);
 }
 
 /** TRK-038: a package newly marked picked up (archived), with how many photos it has. */
@@ -194,20 +169,6 @@ export async function sendPickedUpStatusNotification(notification: {
  * created (TRK-103); ProTech OS's phone push covers it. Never throws (callers fire and forget).
  */
 export async function sendPackageStatusNotification(_userId: string, pkg: Package, oldStatus?: string): Promise<void> {
-  if (oldStatus !== undefined && oldStatus === pkg.status) return;
-  // A return going back to a vendor is not a delivery for receiving (Ben, Dec 13): no delivery message.
-  if (pkg.isReturn) return;
-  if (pkg.status === 'out_for_delivery' || pkg.status === 'delivered') {
-    await sendSlackNotification({
-      packageName: pkg.name || `${pkg.carrier.charAt(0).toUpperCase() + pkg.carrier.slice(1).toLowerCase()} Package`,
-      trackingNumber: pkg.trackingNumber,
-      carrier: pkg.carrier,
-      status: pkg.status,
-      deliveryTime: pkg.status === 'delivered' && pkg.actualDelivery
-        ? new Date(pkg.actualDelivery).toLocaleString('en-US', { timeZone: 'America/New_York' })
-        : undefined,
-      poNumber: pkg.poNumber || undefined,
-      packageId: pkg.id,
-    }).catch(() => console.error('[protrack] delivery notification failed'));
-  }
+  const delivery = deliveryTransition(pkg, oldStatus);
+  if (delivery) await sendSlackNotification(delivery).catch(() => console.error('[protrack] delivery notification failed'));
 }
