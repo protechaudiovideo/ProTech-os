@@ -52,6 +52,10 @@ it('matches independently computed groups after copying the two fictional source
     });
   }
 
+  expect(local.items.map(i=>i.fingerprint)).toEqual(legacy.items.map(i=>i.fingerprint));
+  expect(local.items.length).toBe(6);
+  for(const item of local.items) expect(item.fingerprint).toMatch(/^[a-f0-9]{120}$/);
+
   // Keep the row counts and original timestamps. A count-only comparison would miss all three.
   await db.execute(sql`
     update inventory.items set quantity = quantity + 1 where id = '25000000-0000-4000-8000-000000000001';
@@ -59,6 +63,9 @@ it('matches independently computed groups after copying the two fictional source
     update projects.items set qty_required = 13 where id = 'c0000000-0000-4000-8000-000000000005'
   `);
   const edited = await inventoryParity(db, 'os');
+  const moved = edited.items.filter((item,i)=>local.items[i].fingerprint!==item.fingerprint);
+  expect(moved).toHaveLength(1);
+  expect(local.items.find(i=>i.fingerprint.slice(0,24)===moved[0].fingerprint.slice(0,24))?.fingerprint.slice(0,48)).toBe(moved[0].fingerprint.slice(0,48));
   for (const key of ['quantities', 'folders', 'promises']) {
     const before = local.groups.find(g => g.key === key)!;
     const after = edited.groups.find(g => g.key === key)!;

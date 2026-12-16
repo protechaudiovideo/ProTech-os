@@ -49,10 +49,27 @@ export function InventoryReview({demo}: {demo:boolean}) {
     retry: false,
   });
   const [reference, setReference] = useState('');
-  const input = reference.trim().split(/\s+/);
+  const [base, details, extra] = reference.trim().split('|');
+  const input = base.trim().split(/\s+/);
   const rows = check.data?.groups ?? [];
-  const valid = rows.length > 0 && input.length === rows.length &&
+  const parts = details?.split(' ').filter(Boolean) ?? [];
+  const prior = new Map(parts.map(v=>[v.slice(0,24),v]));
+  const valid = extra===undefined && (details===undefined || (parts.length===prior.size &&
+    parts.every(p=>/^[a-f0-9]{120}$/.test(p)))) && rows.length > 0 && input.length === rows.length &&
     rows.every(g => input.some(s => s.startsWith(g.key + '=') && /^[a-f0-9]{64}$/.test(s.slice(g.key.length + 1))));
+  const changes: string[] = [];
+  if(valid && details!==undefined) {
+    for (const item of check.data?.items ?? []) {
+      const key = item.fingerprint.slice(0,24);
+      const prev = prior.get(key);
+      prior.delete(key);
+      const fields = prev ? ['identity','quantity or status','location or reservation','reorder'].filter((_,i)=>{
+        const start = 24*(i+1);
+        return prev.slice(start,start+24)!==item.fingerprint.slice(start,start+24);
+      }) : ['only in OS'];
+      if(fields.length) changes.push(item.label+' · '+fields.join(', '));
+    }
+  }
   const mismatch = rows.filter(g => !input.includes(g.key + '=' + g.digest));
   return <div className="space-y-2">
     <p>{demo ? 'Read Replit Inventory and active project demand. Paste the comparison code into the same panel on Live.'
@@ -65,14 +82,21 @@ export function InventoryReview({demo}: {demo:boolean}) {
     {check.data && <>
       <p>Checked {new Date(check.data.checkedAt).toLocaleString()} · {rows.find(r=>r.key==='items')?.rows} items</p>
       <textarea aria-label="Stock comparison code" className="block w-full rounded-lg border bg-background p-2 text-xs"
-        readOnly={demo} rows={3} maxLength={2400} placeholder="Paste the code from Demo"
-        value={demo ? rows.map(g=>g.key+'='+g.digest).join(' ') : reference}
+        readOnly={demo} rows={3} maxLength={3100000} placeholder="Paste the code from Demo"
+        value={demo ? rows.map(g=>g.key+'='+g.digest).join(' ') + '|' + check.data.items.map(it=>it.fingerprint).join(' ') : reference}
         onFocus={e=>{if(demo) e.currentTarget.select()}} onChange={e=>setReference(e.target.value)} />
       {!demo && reference.trim() && <div role="status">
         {!valid ? 'Paste the complete comparison code.' : mismatch.length
           ? 'Review differences in ' + mismatch.map(g=>g.label.toLowerCase()).join(', ') + '.'
           : 'All checked stock and reservation fields match.'}
       </div>}
+      {!demo && valid && mismatch.length>0 && details!==undefined && <details>
+        <summary className="cursor-pointer py-2">Item differences · {changes.length + prior.size}</summary>
+        {prior.size>0 && <p>{prior.size} only in Replit</p>}
+        <ul className="max-h-64 space-y-1 overflow-auto break-words">
+          {changes.map((change,i)=><li key={i}>{change}</li>)}
+        </ul>
+      </details>}
       <details>
         <summary className="cursor-pointer py-2">Checked fields</summary>
         {rows.map(g => <p key={g.key}>{g.label} · {g.rows} {g.rows===1?'row':'rows'}</p>)}

@@ -1,5 +1,5 @@
-// Compare only aggregate digests. Neither raw rows nor individual row hashes leave
-// their database. Inputs to raw SQL are fixed here, never taken from requests.
+// Codes contain only fingerprints. Display labels are confined to their own
+// environment. Inputs to raw SQL are fixed here, never taken from requests.
 import { sql } from 'drizzle-orm';
 import type { Db } from '../db';
 import { withSource } from './freshness';
@@ -45,8 +45,22 @@ async function collect(read:Read, area:'inventory'|'projects', legacy:boolean) {
   return groups;
 }
 
+type ItemCheck = { label: string; fingerprint: string };
+
+// A short identifier and four independent checks pinpoint which item changed.
+// Full aggregate hashes above remain authoritative even if a prefix collides.
+function detailsQuery(legacy:boolean) {
+  const fields = ['id', ...inventory.filter(row => row[2]==='items').map(row => row[3])];
+  const segments = fields.map(cols =>
+    `left(encode(sha256(convert_to(jsonb_build_array(${cols})::text, 'UTF8')), 'hex'), 24)`);
+  const schema = legacy ? 'public' : 'inventory';
+  return `select ${legacy ? "''" : "left(name, 130)"} as label, concat(${segments.join(',')}) as fingerprint
+    from ${schema}.items order by id limit 25001`;
+}
+
 export async function inventoryParity(db:Db, source:'legacy'|'os') {
   const groups:Group[] = [];
+  let items:ItemCheck[] = [];
   if (source==='legacy') {
     // Replit stores these in two separate databases. Neither gets the other's data.
     for(const area of ['inventory','projects'] as const) {
@@ -54,16 +68,20 @@ export async function inventoryParity(db:Db, source:'legacy'|'os') {
       if(!url) throw Error('Missing stock comparison source');
       groups.push(...await withSource(url, s=>s.read(async query=>{
         await query('set local statement_timeout = 5000');
+        if(area==='inventory') items = await query<ItemCheck>(detailsQuery(true));
         return collect(q=>query<Group>(q),area,true);
       })));
     }
   } else {
     await db.transaction(async tx=>{
       await tx.execute(sql`set local statement_timeout = 5000`);
+      items = (await tx.execute<ItemCheck>(sql.raw(detailsQuery(false)))).rows;
       for(const area of ['inventory','projects'] as const) {
         groups.push(...await collect(async q=>(await tx.execute<Group>(sql.raw(q))).rows,area,false));
       }
     },{accessMode:'read only',isolationLevel:'repeatable read'});
   }
-  return {source,checkedAt:new Date().toISOString(),groups};
+  if(items.length !== groups.find(g=>g.key==='items')?.rows ||
+    new Set(items.map(it=>it.fingerprint.slice(0,24))).size!==items.length) throw Error('Incomplete item comparison');
+  return {source,checkedAt:new Date().toISOString(),groups,items};
 }
