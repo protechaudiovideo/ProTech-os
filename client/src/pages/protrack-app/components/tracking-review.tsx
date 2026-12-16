@@ -55,8 +55,8 @@ function ReviewRow({ item }: { item: ReviewItem }) {
           </div>
           {item.reason === "portal" && item.source === "UniFi" ? (
             <p className="text-xs text-muted-foreground">
-              Check Order History in the{" "}
-              <a href="https://store.ui.com/us/en/account" target="_blank" rel="noopener noreferrer"
+              Check this order in the{" "}
+              <a href={`/api/protrack/email/review/${encodeURIComponent(item.id)}/store`} target="_blank" rel="noopener noreferrer"
                 className="inline-flex min-h-8 items-center gap-1 font-medium text-brand underline underline-offset-2">
                 UniFi Store <ExternalLink className="size-3" aria-hidden="true" />
               </a>

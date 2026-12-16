@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { packageParity } from '../datamove/package-parity';
-import { lookupCarrier, detectCarrierFromTrackingNumber } from '../protrack/tracking';
+import { verifyCarrierAccess, lookupCarrier, detectCarrierFromTrackingNumber } from '../protrack/tracking';
 import { inventoryParity } from '../datamove/inventory-parity';
 import { sourceFreshness } from '../datamove/freshness';
 import { reviewStorage } from './storage-review';
@@ -35,7 +35,7 @@ export function healthRoutes(db: Db) {
         and created_at > now() - interval '60 days'
       order by from_email desc nulls last, created_at desc limit 20`);
     const candidate = candidates.rows.find(r => detectCarrierFromTrackingNumber(r.number)===carrier);
-    if (!candidate) return res.json({ok:false,detail:'No recent matching inbound parcel to check.'});
+    if (!candidate) return res.json(await verifyCarrierAccess(carrier));
     const outcome = await lookupCarrier(candidate.number,carrier);
     const detail = outcome.failure ? 'Carrier check failed ('+outcome.failure.replaceAll('_',' ')+').'
       : 'Carrier confirmed a recent parcel. No records changed.';

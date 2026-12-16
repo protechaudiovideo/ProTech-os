@@ -31,6 +31,7 @@ async function setup() {
   return {user,pkg,mock};
 }
 it('tests an existing matching package without sending, editing, or disclosing its number',async()=>{
+  vi.stubEnv('USPS_CLIENT_ID','');
   const admin=await loggedIn(email);
   await createUser({role:'technician',email:'tech@example.com'});
   const tech=await loggedIn('tech@example.com');
@@ -44,6 +45,12 @@ it('tests an existing matching package without sending, editing, or disclosing i
   expect(res.text).not.toContain(number);
   expect(await storage.getPackage(pkg.id)).toEqual(pkg);
   expect(mock).toHaveBeenCalledTimes(2);
+  vi.stubEnv('USPS_CLIENT_ID','id');
+  vi.stubEnv('USPS_CLIENT_SECRET','secret');
+  mock.mockResolvedValueOnce(Response.json({access_token:'access-token-private',expires_in:3600}));
+  const postal=await admin.post(path+'usps').send({}).expect(200);
+  expect(postal.body.detail).toContain('No recent parcel');
+  expect(postal.text).not.toContain('access-token-private');
 });
 it('paces carrier retries, keeps the last success and flags failures on active shipments only',async()=>{
   const {user,pkg,mock}=await setup();

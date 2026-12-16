@@ -154,6 +154,17 @@ async function accessToken(carrier: DirectCarrier): Promise<string> {
   return token.access_token;
 }
 
+// Used only by the explicit admin check when there is no inbound parcel to verify.
+export async function verifyCarrierAccess(carrier: DirectCarrier) {
+  try {
+    await accessToken(carrier);
+    return {ok:true,detail:'Sign-in succeeded. No recent parcel available to verify tracking access.'};
+  } catch (error) {
+    const reason = error instanceof LookupError ? error.failure.replaceAll('_',' ') : 'unavailable';
+    return {ok:false,detail:'Carrier sign-in failed (' + reason + ').'};
+  }
+}
+
 function query(carrier: DirectCarrier, number: string, token: string) {
   const headers = { Authorization: 'Bearer ' + token, Accept: json, 'Content-Type': json };
   switch (carrier) {

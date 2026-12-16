@@ -1,3 +1,4 @@
+import { storeOrderPage } from './store-order';
 // ProTrack's own routes (the app's server/routes.ts), run on Express 4 inside ProTech OS (see ./index.ts).
 // Kept as the app wrote them, with these ProTech OS changes:
 //  - Sign-in is ProTech OS's (D-07): req.user is the signed-in person's ProTrack row (protech-auth.ts); the app's
@@ -26,6 +27,7 @@ import { storage } from "./storage";
 import { db } from "./db";
 import { setupAuth, isAuthenticated } from "./auth";
 import {
+  extractTextFromPart, getGmailClientForUser,
   getGmailConnectionStatus,
   getGmailAuthUrl,
   exchangeCodeForTokens,
@@ -1482,6 +1484,22 @@ export async function registerRoutes(
     try {
       res.json({ items:await reviewMail(req.user), alerts:await trackingAlerts(db) });
     } catch { res.status(500).json({message:'Could not read shipping mail reviews.'}); }
+  });
+  // Never save store session cookies, customer IDs or signed vendor URLs.
+  app.get('/api/email/review/:id/store', isAuthenticated, isAdmin, mailboxOwner, async (req:any,res) => {
+    res.setHeader('Referrer-Policy','no-referrer');
+    const fallback = 'https://store.ui.com/us/en/account';
+    try {
+      const item = (await reviewMail(req.user)).find(r => r.id === req.params.id && r.source === 'UniFi' && r.reason === 'portal');
+      if (!item || typeof item.messageId !== 'string') return res.sendStatus(404);
+      const client = await getGmailClientForUser(req.user,AbortSignal.timeout(12_000));
+      const {data} = await client.gmail.users.messages.get({id:item.messageId,format:'full'});
+      const headers = data.payload?.headers ?? [];
+      const from = headers.filter((h:any)=>h.name?.toLowerCase()==='from');
+      const auth = headers.find((h:any)=>h.name?.toLowerCase()==='authentication-results')?.value ?? '';
+      const target = from.length===1 && storeOrderPage(from[0].value,auth,extractTextFromPart(data.payload));
+      return res.redirect(302,target || fallback);
+    } catch { return res.redirect(302,fallback); }
   });
   app.post('/api/email/review/:id', isAuthenticated, isAdmin, mailboxOwner, async (req:any,res) => {
     const body=z.union([
