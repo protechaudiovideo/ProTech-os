@@ -1,0 +1,259 @@
+// Finance → Payments (docs/features/payments.md PAY-030..PAY-038, PAY-050..PAY-056): every payment (Stripe card and
+// bank, checks, cash, wires) with filters, totals (received, Stripe's fees, refunds, net), CSV export, one payment's
+// details with refunds (admins), and the payment settings (Stripe mode and live switch, automatic sending, client
+// emails, card fee, change orders, invoice terms). Admins and Account Balances users only (D-39).
+import { LoadError } from '@/components/load-error';
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useLocation, useSearch } from 'wouter';
+import { AlertTriangle, Download, ExternalLink } from 'lucide-react';
+import { PageHeader } from '@/components/page-chrome';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { del, post, put } from '@/lib/api';
+import { MAX_CARD_FEE_PERCENT, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, PAYMENT_STATUS_LABELS, PAYMENT_STATUSES, type PaymentSettings } from '@shared/payments';
+import { NotFoundPage } from '../main';
+import { PaymentChip, type PaymentRow } from './billing';
+import { Chip, longDay, shortDay, useAct, useSeesFinances, usd } from './common';
+import { FilterBar, pill, pillControl, rowLink, rows, Section, StatLine } from '../clean-kit';
+
+interface List { rows: PaymentRow[]; totals: { count: number; grossCents: number; feeCents: number; refundedCents: number; netCents: number; pendingCents: number }; permissions: { admin: boolean; office: boolean } }
+interface StripeState { mode: 'off' | 'test' | 'live'; ready: boolean; fake: boolean; liveKeys: boolean; livePayments: boolean; outboundEnabled: boolean; webhookConfigured: boolean; issues: string[]; label: string }
+interface SettingsView { settings: PaymentSettings; stripe: StripeState; webhookUrl: string; permissions: { admin: boolean } }
+
+export function PaymentsPage() {
+  if (!useSeesFinances()) return <NotFoundPage />;
+  return <Payments />;
+}
+
+function Payments() {
+  const search = useSearch();
+  const [, navigate] = useLocation();
+  const [f, setF] = useState({ from: '', to: '', status: '', method: '', q: '' });
+  const qs = useMemo(() => new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString(), [f]);
+  const { data, isLoading, error, refetch } = useQuery<List>({ queryKey: [`/api/money/payments${qs ? `?${qs}` : ''}`] });
+  const open = new URLSearchParams(search).get('payment');
+  const setOpen = (id: string | null) => navigate(id ? `/payments?payment=${id}` : '/payments');
+  return (
+    <div className="mx-auto max-w-6xl">
+      <PageHeader title="Payments" description="Every payment: online by card or bank, and checks, cash and wires recorded by hand." className="mb-4"
+        actions={<Button size="sm" variant="outline" asChild><a href={`/api/money/payments.csv${qs ? `?${qs}` : ''}`} data-testid="button-export-csv"><Download /> Export CSV</a></Button>} />
+      {error ? <LoadError label="payments" error={error} retry={() => void refetch()} /> : data && <StatLine items={[
+        { label: 'Received', value: usd(data.totals.grossCents), testId: 'stat-gross' }, { label: 'Stripe fees', value: usd(data.totals.feeCents), testId: 'stat-fees' },
+        { label: 'Refunded', value: usd(data.totals.refundedCents), testId: 'stat-refunded' }, { label: 'Net', value: usd(data.totals.netCents), testId: 'stat-net' },
+        { label: 'Bank payments clearing', value: usd(data.totals.pendingCents), testId: 'stat-pending' },
+      ]} />}
+      <div data-testid="payment-filters">
+        <div className="mb-2"><Label htmlFor="pf-q" className="sr-only">Customer, job or invoice</Label>
+          <Input id="pf-q" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} placeholder="Customer, job or invoice" title="Customer, job or invoice" className="h-9 sm:max-w-xs" data-testid="input-payment-search" /></div>
+        <FilterBar>
+          <label htmlFor="pf-from" className={pill}><span className="text-ink-muted">From</span><input id="pf-from" type="date" className={pillControl} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
+          <label htmlFor="pf-to" className={pill}><span className="text-ink-muted">To</span><input id="pf-to" type="date" className={pillControl} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
+          <label htmlFor="pf-status" className={pill}><span className="text-ink-muted">Status</span>
+            <select id="pf-status" className={pillControl} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} data-testid="select-payment-status">
+              <option value="">All</option>{PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{PAYMENT_STATUS_LABELS[s]}</option>)}<option value="voided">Undone</option>
+            </select>
+          </label>
+          <label htmlFor="pf-method" className={pill}><span className="text-ink-muted">Method</span>
+            <select id="pf-method" className={pillControl} value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} data-testid="select-payment-method-filter">
+              <option value="">All</option>{PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
+            </select>
+          </label>
+        </FilterBar>
+      </div>
+      <Section className="mb-6">
+          {isLoading && <p className="px-4 py-3 text-sm text-muted-foreground">Loading…</p>}
+          {data && data.rows.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground" data-testid="text-no-payments">No payments match.</p>}
+          {data && data.rows.length > 0 && (
+            <>
+              <div className="hidden sm:block">
+                <Table data-testid="table-payments">
+                  <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Customer</TableHead><TableHead>Method</TableHead><TableHead>Invoice</TableHead><TableHead className="text-right">Amount</TableHead><TableHead className="text-right">Fee</TableHead><TableHead className="text-right">Net</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+                  <TableBody>
+                    {data.rows.map((p) => (
+                      <TableRow key={p.id} className="cursor-pointer" onClick={() => setOpen(p.id)} data-testid={`row-payment-${p.id}`}>
+                        <TableCell className="whitespace-nowrap">{shortDay(p.receivedAt)}</TableCell>
+                        <TableCell><div className="font-medium">{p.customerName ?? '—'}</div><div className="text-xs text-muted-foreground">{p.jobName ?? ''}</div></TableCell>
+                        <TableCell><div>{p.methodLabel}</div><div className="text-xs text-muted-foreground">{p.methodDetail}</div></TableCell>
+                        <TableCell>{p.invoiceNumber ?? '—'}</TableCell>
+                        <TableCell className="text-right tabular-nums">{usd(p.amountCents)}{p.refundedCents > 0 && <div className="text-xs text-muted-foreground">−{usd(p.refundedCents)} refunded</div>}</TableCell>
+                        <TableCell className="text-right tabular-nums text-muted-foreground">{p.feeCents == null ? '—' : usd(p.feeCents)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{usd(p.netCents)}</TableCell>
+                        <TableCell><PaymentChip p={p} />{p.provider === 'stripe' && !p.livemode && <span className="ml-1 text-xs text-muted-foreground">test</span>}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <div className={`${rows} sm:hidden`} data-testid="list-payments-phone">
+                {data.rows.map((p) => (
+                  <button key={p.id} type="button" className={`${rowLink} py-2.5`} onClick={() => setOpen(p.id)} data-testid={`card-payment-${p.id}`}>
+                    <span className="min-w-0"><span className="block font-medium">{p.customerName ?? '—'}</span><span className="block text-xs text-muted-foreground">{shortDay(p.receivedAt)} · {p.methodDetail ?? p.methodLabel}{p.invoiceNumber ? ` · ${p.invoiceNumber}` : ''}</span></span>
+                    <span className="flex shrink-0 flex-col items-end gap-0.5"><span className="tabular-nums">{usd(p.amountCents)}</span><PaymentChip p={p} /></span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+      </Section>
+      <PaymentSettingsCard />
+      {open && <PaymentDialog id={open} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+interface Detail { payment: PaymentRow; refunds: Array<{ id: string; amountCents: number; reason: string | null; status: string; createdAt: string }>; permissions: { admin: boolean } }
+
+function PaymentDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const act = useAct();
+  const { data, error, refetch } = useQuery<Detail>({ queryKey: [`/api/money/payments/${id}`] });
+  const [refund, setRefund] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [sure, setSure] = useState(false);
+  const p = data?.payment;
+  const left = p ? p.amountCents - p.refundedCents : 0;
+  useEffect(() => { if (p && !amount) setAmount((left / 100).toFixed(2)); }, [p, left, amount]);
+  const cents = Math.round(Number(amount) * 100);
+  const refundable = !!p && ['succeeded', 'partially_refunded'].includes(p.status) && !p.voided;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90svh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{p ? `${usd(p.amountCents)} · ${p.customerName ?? 'Payment'}` : 'Payment'}</DialogTitle>
+          <DialogDescription>{p ? `${longDay(p.receivedAt)} · ${p.methodDetail ?? p.methodLabel}` : error ? 'Payment details unavailable.' : 'Loading…'}</DialogDescription>
+        </DialogHeader>
+        {error && <LoadError label="this payment" error={error} retry={() => void refetch()} />}
+        {p && (
+          <div className="space-y-3 text-sm" data-testid="payment-detail">
+            <div className="flex flex-wrap gap-2"><PaymentChip p={p} />{p.provider === 'stripe' ? <Chip>{p.livemode ? 'Stripe' : 'Stripe test'}</Chip> : <Chip>Recorded by hand</Chip>}</div>
+            {p.failureReason && <p className="text-destructive">{p.failureReason}</p>}
+            {p.providerStatus === 'processing' && <p className="text-muted-foreground">A bank payment: it clears in a few business days. The invoice counts it as paid once it does.</p>}
+            {p.providerStatus === 'verification_required' && <p className="text-muted-foreground">Waiting for the client to confirm Stripe’s small test deposits in their bank account.</p>}
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
+              <dt className="text-muted-foreground">Amount</dt><dd className="text-right">{usd(p.amountCents)}</dd>
+              {p.surchargeCents > 0 && <><dt className="text-muted-foreground">Card fee charged</dt><dd className="text-right">{usd(p.surchargeCents)}</dd></>}
+              <dt className="text-muted-foreground">Toward the invoice</dt><dd className="text-right">{usd(p.appliedCents)}</dd>
+              <dt className="text-muted-foreground">Stripe fee</dt><dd className="text-right">{p.feeCents == null ? 'Not known yet' : usd(p.feeCents)}</dd>
+              <dt className="text-muted-foreground">Refunded</dt><dd className="text-right">{usd(p.refundedCents)}</dd>
+              <dt className="font-medium">Net</dt><dd className="text-right font-medium">{usd(p.netCents)}</dd>
+            </dl>
+            <div className="space-y-1">
+              {p.invoiceId && <Link href={`/invoices/${p.invoiceId}`} className="flex min-h-10 items-center gap-1 text-primary hover:underline" data-testid="link-payment-invoice">Invoice {p.invoiceNumber} <ExternalLink className="size-3" /></Link>}
+              {p.jobId && <Link href={`/projects/${p.jobId}?tab=invoices`} className="flex min-h-10 items-center gap-1 text-primary hover:underline">Job: {p.jobName}</Link>}
+              {p.customerId && <Link href={`/customers/${p.customerId}`} className="flex min-h-10 items-center gap-1 text-primary hover:underline">Customer: {p.customerName}</Link>}
+              {p.receiptState === 'held' && <p className="text-xs text-muted-foreground">Receipt email held: {p.receiptDetail}</p>}
+              {p.receiptState === 'sent' && <p className="text-xs text-muted-foreground">Receipt emailed.</p>}
+            </div>
+            {data.refunds.length > 0 && (
+              <div className="space-y-1"><div className="text-xs font-medium uppercase text-muted-foreground">Refunds</div>
+                {data.refunds.map((r) => <div key={r.id} className="flex justify-between gap-2"><span>{shortDay(r.createdAt)}{r.reason ? ` · ${r.reason}` : ''}</span><span className="tabular-nums">{usd(r.amountCents)}{r.status !== 'succeeded' ? ` (${r.status})` : ''}</span></div>)}
+              </div>
+            )}
+            {data.permissions.admin && refundable && !refund && <Button variant="outline" onClick={() => setRefund(true)} data-testid="button-refund">Refund…</Button>}
+            {data.permissions.admin && refund && (
+              <div className="space-y-2 rounded-md border border-destructive/40 p-3" data-testid="refund-form">
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="grid gap-1.5"><Label htmlFor="rf-amount">Refund ($)</Label><Input id="rf-amount" type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="input-refund-amount" /></div>
+                  <div className="grid gap-1.5"><Label htmlFor="rf-why">Reason</Label><Input id="rf-why" value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+                </div>
+                <p className="text-xs text-muted-foreground">Up to {usd(left)}. {p.provider === 'stripe' ? 'Stripe returns it to the client’s card or bank; this cannot be undone.' : 'This only records that you returned the money.'}</p>
+                <label className="flex min-h-10 items-center gap-2"><Checkbox checked={sure} onCheckedChange={(v) => setSure(v === true)} data-testid="checkbox-refund-confirm" /> Yes, refund {Number.isFinite(cents) ? usd(cents) : ''}</label>
+                <div className="flex gap-2">
+                  <Button variant="destructive" disabled={!sure || !(cents > 0 && cents <= left)} data-testid="button-confirm-refund"
+                    onClick={async () => { if (await act(() => post(`/api/money/payments/${p.id}/refund`, { amountCents: cents, reason: reason.trim() || undefined, confirm: true }), 'Refunded')) { setRefund(false); setSure(false); setAmount(''); } }}>Refund</Button>
+                  <Button variant="ghost" onClick={() => setRefund(false)}>Cancel</Button>
+                </div>
+              </div>
+            )}
+            {data.permissions.admin && p.provider === 'manual' && !p.voided && (
+              <Button variant="ghost" className="text-destructive" data-testid="button-undo-payment"
+                onClick={() => { if (window.confirm('Undo this payment? The invoice will show it as unpaid again.')) void act(() => del(`/api/money/payments/${p.id}`), 'Payment undone'); }}>Undo this payment</Button>
+            )}
+          </div>
+        )}
+        <DialogFooter><Button variant="ghost" onClick={onClose}>Close</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PaymentSettingsCard() {
+  const act = useAct();
+  const { data, error, refetch } = useQuery<SettingsView>({ queryKey: ['/api/money/payments/settings'] });
+  const [draft, setDraft] = useState<PaymentSettings | null>(null);
+  const [live, setLive] = useState<null | 'on' | 'off'>(null);
+  const [typed, setTyped] = useState('');
+  useEffect(() => { if (data && !draft) setDraft(data.settings); }, [data, draft]);
+  if (error) return <LoadError label="payment settings" error={error} retry={() => void refetch()} />;
+  if (!data || !draft) return null;
+  const admin = data.permissions.admin;
+  const s = data.stripe;
+  const toggle = 'flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm';
+  return (
+    // Not card-payment-…: that prefix names the payment rows in the phone list.
+    <Section title="Payment settings" testId="section-payment-settings" plain>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="space-y-4">
+          <div className="overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+            <div className="space-y-2 px-4 py-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium">Stripe</span>
+                <Chip tone={s.ready ? (s.mode === 'live' ? 'good' : 'info') : 'muted'} testId="text-stripe-mode">{s.mode === 'live' ? (s.ready ? 'Live' : 'Live keys, not taking payments') : s.mode === 'test' ? 'Test mode' : 'Off'}</Chip>
+              </div>
+              <p className="text-muted-foreground" data-testid="text-stripe-label">{s.label}</p>
+              {s.issues.map((i) => <p key={i} className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />{i}</p>)}
+              <p className="break-all text-xs text-muted-foreground">Webhook address for Stripe: <span className="font-mono">{data.webhookUrl}</span> (events: payment_intent.succeeded, .processing, .payment_failed, charge.refunded, charge.dispute.created, checkout.session.completed).</p>
+            </div>
+          </div>
+          <div className={`overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 ${rows}`}>
+            <label className={toggle}>
+              <span><span className="font-medium">Live payments</span><span className="block text-xs text-muted-foreground">Real cards and bank accounts are charged. Needs live Stripe keys and sending switched on.</span></span>
+              <Switch checked={draft.livePayments} disabled={!admin} onCheckedChange={(v) => { setLive(v ? 'on' : 'off'); setTyped(''); }} data-testid="switch-live-payments" />
+            </label>
+            <label className={toggle}><span>Send invoices automatically (otherwise each waits for your approval)</span><Switch checked={draft.autoSendInvoices} disabled={!admin} onCheckedChange={(v) => setDraft({ ...draft, autoSendInvoices: v })} data-testid="switch-auto-send" /></label>
+            <label className={toggle}><span>Email invoices with their pay link to clients</span><Switch checked={draft.emailInvoices} disabled={!admin} onCheckedChange={(v) => setDraft({ ...draft, emailInvoices: v })} data-testid="switch-email-invoices" /></label>
+            <label className={toggle}><span>Email receipts to clients</span><Switch checked={draft.emailReceipts} disabled={!admin} onCheckedChange={(v) => setDraft({ ...draft, emailReceipts: v })} data-testid="switch-email-receipts" /></label>
+          </div>
+          <p className="px-1 text-xs text-muted-foreground">Client emails also need sending switched on for ProTech OS{s.outboundEnabled ? ' (it is on)' : ' (it is off, so they are held)'} and a send-from address (Invoices → Overdue reminders).</p>
+        </div>
+        <div className="space-y-4">
+          <div className={`overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 ${rows}`}>
+            <label className={toggle}><span>Add a card processing fee</span><Switch checked={draft.cardFeeEnabled} disabled={!admin} onCheckedChange={(v) => setDraft({ ...draft, cardFeeEnabled: v })} data-testid="switch-card-fee" /></label>
+            <div className={toggle}><Label htmlFor="ps-fee" className="font-normal">Card fee (%)</Label><Input id="ps-fee" type="number" min={0} max={MAX_CARD_FEE_PERCENT} step="0.1" className="h-8 w-24 text-right" disabled={!admin || !draft.cardFeeEnabled} value={draft.cardFeePercent} onChange={(e) => setDraft({ ...draft, cardFeePercent: Number(e.target.value) })} data-testid="input-card-fee" /></div>
+            <div className={toggle}><Label htmlFor="ps-co" className="font-normal">Change orders invoiced on acceptance (%)</Label><Input id="ps-co" type="number" min={1} max={100} className="h-8 w-24 shrink-0 text-right" disabled={!admin} value={draft.changeOrderPercent} onChange={(e) => setDraft({ ...draft, changeOrderPercent: Number(e.target.value) })} data-testid="input-co-percent" /></div>
+            <div className="grid gap-1.5 px-4 py-3 text-sm"><Label htmlFor="ps-terms" className="font-normal">Terms on every invoice</Label><Textarea id="ps-terms" rows={3} disabled={!admin} value={draft.terms} onChange={(e) => setDraft({ ...draft, terms: e.target.value })} /></div>
+          </div>
+          <p className="px-1 text-xs text-muted-foreground">Card fee: shown to the client before they pay, only on cards; bank payments never have a fee. Surcharges have legal limits: card networks cap them at {MAX_CARD_FEE_PERCENT}%, some states do not allow them, debit and prepaid cards cannot be surcharged, and the card networks expect notice before you start. Check before switching it on.</p>
+          {admin && <Button size="sm" onClick={() => { const { livePayments: _l, ...rest } = draft; void act(() => put('/api/money/payments/settings', rest), 'Payment settings saved'); }} data-testid="button-save-payment-settings">Save</Button>}
+        </div>
+      </div>
+      {live && (
+        <Dialog open onOpenChange={(o) => !o && setLive(null)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>{live === 'on' ? 'Switch live payments on?' : 'Switch live payments off?'}</DialogTitle>
+              <DialogDescription>{live === 'on' ? 'Clients will pay with real cards and bank accounts, and real money moves through Stripe. Type LIVE to confirm.' : 'Clients will not be able to pay online with the live keys until you switch it back on.'}</DialogDescription>
+            </DialogHeader>
+            {live === 'on' && <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="LIVE" autoFocus data-testid="input-live-confirm" />}
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setLive(null)}>Cancel</Button>
+              <Button variant={live === 'on' ? 'destructive' : 'default'} disabled={live === 'on' && typed !== 'LIVE'} data-testid="button-confirm-live"
+                onClick={async () => {
+                  const out = await act(() => post<{ settings: PaymentSettings }>('/api/money/payments/settings/live', { enabled: live === 'on', confirm: typed || undefined }), live === 'on' ? 'Live payments on' : 'Live payments off');
+                  if (out) setDraft({ ...draft, livePayments: out.settings.livePayments });
+                  setLive(null);
+                }}>{live === 'on' ? 'Switch live on' : 'Switch off'}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </Section>
+  );
+}

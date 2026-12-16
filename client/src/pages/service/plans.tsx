@@ -1,0 +1,121 @@
+// Service plans (SVC-040..046): Essentials+, Priority, Proactive and Signature; annual billing 10% off (the default).
+// Enroll a client, cancel, and (admins) approve or decline a renewal. Stripe billing is prepared only: nothing is
+// charged from ProTech OS. Prices show only for people who see prices (the server leaves them out otherwise).
+import { renewalDate } from '@shared/service';
+import { LoadError } from '@/components/load-error';
+import { useState } from 'react';
+import { Link } from 'wouter';
+import { useQuery } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
+import { PageHeader } from '@/components/page-chrome';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { post } from '@/lib/api';
+import { planTier } from '@shared/service';
+import { Chip, longDay, nativeSelect, todayYmd, useAct, usd } from '../money/common';
+import { CustomerPicker, ServiceTabs, type ServicePermissions } from './common';
+import { FilterBar, pillSelect, row, rows, Section } from '../clean-kit';
+
+interface Plan {
+  id: string; customerId: string; customerName: string; siteName: string | null; tier: string; billingPeriod: string; startDate: string; renewalDate: string; status: string;
+  renewalApproval: string; billingSetup: string; jobId: string | null; priceCents?: number;
+}
+interface PlansView { tiers: Array<{ key: string; name: string; monthlyCents?: number; annualCents?: number }>; plans: Plan[]; stripe: { label: string }; permissions: ServicePermissions }
+
+const RENEWAL: Record<string, { label: string; tone: 'muted' | 'warn' | 'good' | 'bad' }> = {
+  none: { label: 'Renews automatically', tone: 'muted' }, pending: { label: 'Renewal waiting for Ben', tone: 'warn' }, approved: { label: 'Renewal approved', tone: 'good' }, declined: { label: 'Ends at renewal', tone: 'bad' },
+};
+
+export function PlansPage() {
+  const act = useAct();
+  const [status, setStatus] = useState('active');
+  const [adding, setAdding] = useState(false);
+  const { data, isLoading, error, refetch } = useQuery<PlansView>({ queryKey: [`/api/service/plans?status=${status}`] });
+  const perm = data?.permissions;
+  return (
+    <div className="mx-auto max-w-6xl">
+      <ServiceTabs />
+      <PageHeader title="Service plans" description="Who is on a plan, when it renews, and the renewals waiting for Ben."
+        actions={perm?.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-plan"><Plus /> Enroll a client</Button>} className="mb-4" />
+      {data && (
+        <Section className="mb-5" bodyClassName={rows} bodyTestId="list-plan-tiers">
+          {data.tiers.map((t) => (
+            <div key={t.key} className={row}>
+              <span className="min-w-0"><span className="block font-medium">{t.name}</span>
+                {t.monthlyCents != null && <span className="block text-xs text-muted-foreground">{usd(t.monthlyCents)}/month · {usd(t.annualCents)}/year</span>}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{data.plans.filter((p) => p.tier === t.key && p.status === 'active').length} active</span>
+            </div>
+          ))}
+        </Section>
+      )}
+      <FilterBar>
+        <select className={pillSelect} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which plans"><option value="active">Active</option><option value="cancelled">Ended</option><option value="all">All</option></select>
+        {data && <span className="text-xs text-muted-foreground" data-testid="text-stripe-status">Stripe: {data.stripe.label}</span>}
+      </FilterBar>
+      {error ? <LoadError label="service plans" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.plans.length === 0 ? (
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-plans">No plans here.</p></Section>
+      ) : (
+        <Section bodyClassName={rows}>
+          {data.plans.map((p) => (
+            <div key={p.id} className="space-y-1.5 px-4 py-2.5 text-sm" data-testid={`card-plan-${p.id}`}>
+                <div className="min-w-0">
+                  <Link href={`/customers/${p.customerId}`} className="font-medium hover:underline touch:inline-flex touch:items-center">{p.customerName}</Link>
+                  <div className="text-xs text-muted-foreground">{planTier(p.tier)?.name ?? p.tier} · {p.billingPeriod === 'annual' ? 'yearly' : 'monthly'}{p.priceCents != null ? ` · ${usd(p.priceCents)}` : ''} · since {longDay(p.startDate)}{p.siteName ? ` · ${p.siteName}` : ''}</div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {p.status === 'active' ? <>
+                    <Chip tone={RENEWAL[p.renewalApproval]?.tone ?? 'muted'} testId={`renewal-${p.id}`}>{RENEWAL[p.renewalApproval]?.label ?? p.renewalApproval}</Chip>
+                    <span className="text-xs text-muted-foreground">Renews {longDay(p.renewalDate)}</span>
+                    <span className="basis-full sm:hidden" />
+                    {perm?.approve && p.renewalApproval !== 'approved' && <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/service/plans/${p.id}/renewal`, { decision: 'approve' }), 'Renewal approved')} data-testid={`button-approve-renewal-${p.id}`}>Approve renewal</Button>}
+                    {perm?.approve && p.renewalApproval !== 'declined' && <Button size="sm" variant="ghost" onClick={() => act(() => post(`/api/service/plans/${p.id}/renewal`, { decision: 'decline' }), 'It will end at renewal')}>Not renewing</Button>}
+                    {perm?.runs && <details className="ml-auto text-sm">
+                      <summary className="cursor-pointer px-2 py-2 text-muted-foreground">More</summary>
+                      <Button size="sm" variant="ghost" className="text-destructive" onClick={() => window.confirm('End the plan for ' + p.customerName + ' immediately?') && act(() => post(`/api/service/plans/${p.id}/cancel`), 'Plan ended')}>End now</Button>
+                    </details>}
+                  </> : <Chip>Ended</Chip>}
+                </div>
+            </div>
+          ))}
+        </Section>
+      )}
+      {adding && <EnrollDialog tiers={data?.tiers ?? []} onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
+
+function EnrollDialog({ tiers, onClose }: { tiers: PlansView['tiers']; onClose: () => void }) {
+  const act = useAct();
+  const [customer, setCustomer] = useState<{ id: string; name: string } | null>(null);
+  const [tier, setTier] = useState('priority');
+  const [period, setPeriod] = useState('annual');
+  const [start, setStart] = useState(todayYmd());
+  const selected = tiers.find(t => t.key === tier);
+  const price = period === 'annual' ? selected?.annualCents : selected?.monthlyCents;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Enroll a client</DialogTitle><DialogDescription>Nothing is charged from ProTech OS; this records the plan and its renewal date.</DialogDescription></DialogHeader>
+        <div className="grid gap-3">
+          <div className="grid gap-1.5"><Label>Client</Label><CustomerPicker value={customer} onChange={setCustomer} testId="input-plan-customer" /></div>
+          <div className="grid gap-1.5"><Label htmlFor="pl-tier">Plan</Label>
+            <select id="pl-tier" className={nativeSelect} value={tier} onChange={(e) => setTier(e.target.value)} data-testid="select-new-plan-tier">{tiers.map((t) => <option key={t.key} value={t.key}>{t.name}{t.monthlyCents != null ? ` (${usd(t.monthlyCents)}/month)` : ''}</option>)}</select></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5"><Label htmlFor="pl-period">Billing</Label><select id="pl-period" className={nativeSelect} value={period} onChange={(e) => setPeriod(e.target.value)}><option value="annual">Yearly (10% off)</option><option value="monthly">Monthly</option></select></div>
+            <div className="grid gap-1.5"><Label htmlFor="pl-start">Starts</Label><Input id="pl-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></div>
+          </div>
+        </div>
+        <p role="status" className="rounded-xl bg-surface-sunk p-3 text-sm">
+          {selected?.name} · {price != null && usd(price)} {period === 'annual' ? 'yearly' : 'monthly'}{start && ' · Starts ' + longDay(start)}
+          {start && <span className="mt-1 block">First renewal · {longDay(renewalDate(start, period === 'annual' ? 'annual' : 'monthly'))}</span>}
+        </p>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button disabled={!customer} data-testid="button-save-new-plan" onClick={async () => { if (await act(() => post('/api/service/plans', { customerId: customer!.id, tier, billingPeriod: period, startDate: start }), 'Enrolled')) onClose(); }}>Enroll</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

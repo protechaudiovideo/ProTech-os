@@ -1,0 +1,9 @@
+{
+  "note": "Made-up example in the style of a Home Depot Pro Xtra order confirmation, forwarded from contact@.",
+  "email": {
+    "from": "ProTech Contact <contact@protechaudiovideo.com>",
+    "subject": "Fwd: Thanks for your order! Order #W123456789",
+    "text": "---------- Forwarded message ---------\nFrom: The Home Depot <HomeDepot@order.homedepot.com>\nThank you for your order.\nOrder Number: W123456789\nPO/Job Name: Business Expenses\nItems: 3 x 1-Gang Low Voltage Bracket\nOrder Total: $17.94\nPick up at store: Philadelphia\n"
+  },
+  "expect": { "vendor": "Home Depot", "kind": "confirmation", "orderNumbers": ["W123456789"], "totalCents": 1794 }
+}

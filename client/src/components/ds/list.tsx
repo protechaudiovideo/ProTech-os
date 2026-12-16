@@ -1,0 +1,112 @@
+// ListGroup and ListRow (docs/design-system/component-ListRow.md): the one row used for every list on a phone
+// (packages, jobs, customers, items, invoices, time entries). Lead icon tinted by status, title over one meta line,
+// one badge or amount at the end, and a chevron. The whole row is the tap target (44px minimum) and opens the detail
+// screen; edits happen there, not inline. Rows sit in a ListGroup (surface, hairlines, 12px corners) with an optional
+// small title above it ("Arriving today", "Delivered"). A ListRow renders an <li>, so it always goes in a ListGroup.
+import type { ComponentType, ReactNode } from 'react';
+import { Link } from 'wouter';
+import { ChevronRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { type StatusTone, toneClasses } from './status-badge';
+
+export interface ListGroupProps {
+  /** Small title above the group ("Arriving today"). */
+  title?: ReactNode;
+  /** Something at the right of the title, e.g. a ghost "View all" link. */
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  testId?: string;
+}
+
+export function ListGroup({ title, action, children, className, testId }: ListGroupProps) {
+  return (
+    <section className={cn('min-w-0', className)} data-testid={testId}>
+      {(title || action) && (
+        <div className="flex items-end justify-between gap-3 px-1 pb-2 pt-4 md:px-0">
+          {title && <h2 className="text-small font-semibold text-ink-muted">{title}</h2>}
+          {action}
+        </div>
+      )}
+      {/* Content stays solid (D-46): nothing in a list of rows is drawn as glass, so a long list carries no glass layers. */}
+      <ul data-glass-off="" className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+        {children}
+      </ul>
+    </section>
+  );
+}
+
+export interface ListRowProps {
+  /** The thing's own name ("Sonos Amp (2)"), never an ID. One line, ends in "…". */
+  title: ReactNode;
+  /** One muted line: IDs, carriers, dates, separated by " · ". */
+  meta?: ReactNode;
+  /** Tighter title and subtitle for compact navigation. Keeps the 44px minimum target. */
+  compact?: boolean;
+  /** Lead icon, tinted by `tone`. */
+  icon?: ComponentType<{ className?: string }>;
+  tone?: StatusTone;
+  /** A custom lead (an avatar, a photo) instead of the icon. */
+  lead?: ReactNode;
+  /** One badge (StatusBadge) or an amount (Figure). */
+  end?: ReactNode;
+  /** Opens this address (in the app, or an outside https link in a new tab). */
+  href?: string;
+  onClick?: () => void;
+  /** Shown when the row opens something; on by default for links and buttons. */
+  chevron?: boolean;
+  /** The row is the current one (selection): brand-soft ground. */
+  selected?: boolean;
+  disabled?: boolean;
+  className?: string;
+  testId?: string;
+}
+
+export function ListRow({ title, meta, compact, icon: Icon, tone = 'neutral', lead, end, href, onClick, chevron, selected, disabled, className, testId }: ListRowProps) {
+  const interactive = !!(href || onClick) && !disabled;
+  const showChevron = chevron ?? interactive;
+  const body = (
+    <>
+      {lead ?? (Icon && (
+        <span aria-hidden className={cn('flex size-9 shrink-0 items-center justify-center rounded-xl', toneClasses[tone])} data-tone={tone}>
+          <Icon className="size-[18px]" />
+        </span>
+      ))}
+      <span className="block min-w-0 flex-1">
+        <span className={cn('block truncate text-[15px] font-semibold text-ink', compact ? 'leading-[18px]' : 'leading-[22px]')}>{title}</span>
+        {/* Only the drawer's secondary line opts out of the phone's 12px minimum. */}
+        {meta && <span className={cn('block truncate text-ink-muted', compact ? 'text-[9px]! font-medium leading-3' : 'text-small')}>{meta}</span>}
+      </span>
+      {(end || showChevron) && (
+        <span className="flex shrink-0 items-center gap-1 text-ink-muted">
+          {end}
+          {showChevron && <ChevronRight aria-hidden className="size-4 opacity-70" />}
+        </span>
+      )}
+    </>
+  );
+  const cls = cn(
+    'flex min-h-11 w-full min-w-0 items-center gap-3 px-4 text-left text-inherit no-underline',
+    compact ? 'min-h-11! py-1.5' : 'py-3',
+    interactive && 'cursor-pointer hover:bg-surface-sunk/60 active:bg-surface-sunk focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+    selected && 'bg-brand-soft',
+    disabled && 'opacity-50',
+    className,
+  );
+  let row: ReactNode;
+  if (href && !disabled) {
+    row = /^https?:\/\//i.test(href)
+      ? <a href={href} target="_blank" rel="noreferrer" className={cls} data-testid={testId} onClick={onClick}>{body}</a>
+      : <Link href={href} className={cls} data-testid={testId} onClick={onClick} aria-current={selected ? 'page' : undefined}>{body}</Link>;
+  } else if (onClick) {
+    row = <button type="button" className={cls} data-testid={testId} onClick={onClick} disabled={disabled} aria-pressed={selected || undefined}>{body}</button>;
+  } else {
+    row = <div className={cls} data-testid={testId}>{body}</div>;
+  }
+  return <li className="block">{row}</li>;
+}
+
+/** Money, quantities and tracking numbers: the `figure` style (mono, tabular). */
+export function Figure({ children, className, muted }: { children: ReactNode; className?: string; muted?: boolean }) {
+  return <span className={cn('font-mono text-[15px] font-medium leading-[22px] tabular-nums', muted ? 'text-ink-muted' : 'text-ink', className)}>{children}</span>;
+}

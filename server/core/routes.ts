@@ -1,0 +1,22 @@
+import { Router } from 'express';
+import { MODULES } from '@shared/modules';
+import { federatedSearch } from './search';
+import type { Db } from '../db';
+import { currentPrincipal } from '../access/middleware';
+
+export function coreRoutes(db: Db) {
+  const r = Router();
+
+  /** The modules this person can open; the shell builds its sidebar from this. */
+  r.get('/modules', (req, res) => {
+    const p = currentPrincipal(req);
+    res.json(MODULES.map((m) => ({ ...m, level: p.access[m.key] ?? 'none' })).filter((m) => m.level !== 'none'));
+  });
+
+  /** Federated search (TOD-040): grouped results from every module the person may view, filtered on the server. */
+  r.get('/search', async (req, res) => {
+    res.json(await federatedSearch(db, currentPrincipal(req), String(req.query.q ?? '')));
+  });
+
+  return r;
+}

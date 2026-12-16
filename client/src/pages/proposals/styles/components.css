@@ -1,0 +1,528 @@
+/* ---------- Buttons: the shared Button (components/ui/index.tsx); links drawn as buttons: kit.css ---------- */
+.fl-root .spin {
+  animation: fl-spin 0.9s linear infinite;
+}
+@keyframes fl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Form controls ---------- */
+.fl-root .field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.fl-root .field > label,
+.fl-root .field-label {
+  font-size: var(--fl-text-s);
+  font-weight: 650;
+  color: var(--fl-ink-2);
+}
+.fl-root .field-hint {
+  font-size: var(--fl-text-xs);
+  color: var(--fl-ink-3);
+}
+.fl-root .field-error {
+  font-size: var(--fl-text-xs);
+  color: var(--fl-danger);
+  font-weight: 600;
+}
+.fl-root .input,
+.fl-root .select,
+.fl-root .textarea {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 1px solid var(--fl-line-strong);
+  border-radius: var(--fl-radius-s);
+  background: var(--fl-surface);
+  color: var(--fl-ink);
+  transition: border-color var(--fl-dur) var(--fl-ease), box-shadow var(--fl-dur) var(--fl-ease);
+}
+.fl-root .input::placeholder,
+.fl-root .textarea::placeholder {
+  color: var(--fl-ink-4);
+}
+.fl-root .input:hover,
+.fl-root .select:hover,
+.fl-root .textarea:hover {
+  border-color: var(--fl-ink-4);
+}
+.fl-root .input:focus,
+.fl-root .select:focus,
+.fl-root .textarea:focus {
+  outline: none;
+  border-color: var(--fl-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fl-primary) 22%, transparent);
+}
+.fl-root .input[aria-invalid='true'],
+.fl-root .textarea[aria-invalid='true'],
+.fl-root .select[aria-invalid='true'] {
+  border-color: var(--fl-danger);
+}
+.fl-root .input:disabled,
+.fl-root .textarea:disabled,
+.fl-root .select:disabled {
+  background: var(--fl-surface-sunk);
+  color: var(--fl-ink-3);
+  cursor: not-allowed;
+}
+.fl-root .input-s {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: var(--fl-text-s);
+}
+.fl-root .textarea {
+  min-height: 110px;
+  resize: vertical;
+  line-height: 1.55;
+}
+.fl-root .input-affix {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.fl-root .input-affix > .affix {
+  position: absolute;
+  left: 10px;
+  color: var(--fl-ink-3);
+  pointer-events: none;
+  font-size: var(--fl-text-s);
+}
+.fl-root .input-affix > .input {
+  padding-left: 24px;
+}
+.fl-root .input-affix > svg.affix + .input,
+.fl-root .input-affix > .affix:has(svg) + .input {
+  padding-left: 34px;
+}
+.fl-root .input-affix > svg.affix {
+  left: 11px;
+}
+.fl-root .input-affix > .affix-r {
+  left: auto;
+  right: 10px;
+}
+.fl-root .input-affix > .input.has-r {
+  padding-left: 11px;
+  padding-right: 26px;
+}
+.fl-root .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: var(--fl-text-s);
+  min-height: 28px;
+}
+.fl-root .check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--fl-primary);
+  margin: 0;
+}
+
+/* ---------- Surfaces ---------- */
+.fl-root .card {
+  background: var(--fl-surface);
+  border: 1px solid var(--fl-line);
+  border-radius: var(--fl-radius-m);
+  box-shadow: var(--fl-shadow-1);
+}
+.fl-root .card-pad {
+  padding: var(--fl-space-5);
+}
+.fl-root .card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fl-space-3);
+  padding: var(--fl-space-4) var(--fl-space-5);
+  border-bottom: 1px solid var(--fl-line);
+  flex-wrap: wrap;
+}
+.fl-root .card-head h2,
+.fl-root .card-head h3 {
+  font-size: var(--fl-text-m);
+}
+.fl-root .card-body {
+  padding: var(--fl-space-5);
+}
+.fl-root .card-foot {
+  padding: var(--fl-space-3) var(--fl-space-5);
+  border-top: 1px solid var(--fl-line);
+  background: var(--fl-surface-2);
+  border-radius: 0 0 var(--fl-radius-m) var(--fl-radius-m);
+}
+.fl-root .eyebrow {
+  font-size: var(--fl-text-xs);
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fl-ink-3);
+}
+.fl-root .divider {
+  height: 1px;
+  background: var(--fl-line);
+  border: 0;
+  margin: var(--fl-space-4) 0;
+}
+
+/* ---------- Badges: StatusBadge (components/ui/index.tsx) ---------- */
+
+/* ---------- Banners ---------- */
+.fl-root .banner {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border-radius: var(--fl-radius-m);
+  border: 1px solid var(--fl-line);
+  background: var(--fl-surface-2);
+  font-size: var(--fl-text-s);
+}
+.fl-root .banner svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+.fl-root .banner-info {
+  background: var(--fl-info-soft);
+  border-color: transparent;
+  color: var(--fl-info-ink);
+}
+.fl-root .banner-warn {
+  background: var(--fl-signal-soft);
+  border-color: transparent;
+  color: var(--fl-signal-ink);
+}
+.fl-root .banner-danger {
+  background: var(--fl-danger-soft);
+  border-color: transparent;
+  color: var(--fl-danger-ink);
+}
+.fl-root .banner-success {
+  background: var(--fl-success-soft);
+  border-color: transparent;
+  color: var(--fl-success-ink);
+}
+.fl-root .banner-test {
+  background: var(--fl-test-soft);
+  border-color: transparent;
+  color: var(--fl-test-ink);
+}
+.fl-root .banner .banner-title {
+  font-weight: 750;
+}
+
+/* ---------- Tables ---------- */
+.fl-root .table-wrap {
+  position: relative;
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.fl-root .table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fl-text-s);
+}
+.fl-root .table th {
+  text-align: left;
+  font-size: var(--fl-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fl-ink-3);
+  font-weight: 700;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--fl-line);
+  background: var(--fl-surface-2);
+  white-space: nowrap;
+}
+.fl-root .table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--fl-line);
+  vertical-align: middle;
+}
+.fl-root .table tr:last-child td {
+  border-bottom: 0;
+}
+.fl-root .table tbody tr:hover td {
+  background: var(--fl-surface-2);
+}
+.fl-root .table .r {
+  text-align: right;
+}
+.fl-root .table a.rowlink {
+  color: var(--fl-ink);
+  font-weight: 650;
+  text-decoration: none;
+}
+.fl-root .table a.rowlink:hover {
+  color: var(--fl-primary);
+  text-decoration: underline;
+}
+
+/* ---------- Tabs ---------- */
+.fl-root .tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--fl-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.fl-root .tabs::-webkit-scrollbar {
+  display: none;
+}
+.fl-root .tab {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 10px 14px;
+  font-weight: 650;
+  font-size: var(--fl-text-s);
+  color: var(--fl-ink-3);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fl-root .tab:hover {
+  color: var(--fl-ink);
+}
+.fl-root .tab[aria-selected='true'] {
+  color: var(--fl-ink);
+  border-bottom-color: var(--fl-primary);
+}
+.fl-root .seg {
+  display: inline-flex;
+  background: var(--fl-surface-sunk);
+  border: 1px solid var(--fl-line);
+  border-radius: var(--fl-radius-s);
+  padding: 2px;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.fl-root .seg button {
+  border: 0;
+  background: none;
+  padding: 5px 10px;
+  border-radius: 4px;
+  font-size: var(--fl-text-xs);
+  font-weight: 700;
+  color: var(--fl-ink-3);
+  cursor: pointer;
+}
+.fl-root .seg button[aria-pressed='true'] {
+  background: var(--fl-surface);
+  color: var(--fl-ink);
+  box-shadow: var(--fl-shadow-1);
+}
+
+/* ---------- Dialog: the shared pane (components/ui/index.tsx). The overlay is the search palette's. ---------- */
+.fl-root .dialog-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgb(15 18 21 / 0.45);
+  backdrop-filter: blur(2px);
+  z-index: 200;
+}
+.fl-root .dialog-overlay,
+.fl-root .palette {
+  animation: fl-fade-in var(--pt-centered-enter) var(--fl-ease);
+}
+@keyframes fl-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Menu: the shared DropdownMenu (components/ui/index.tsx) ---------- */
+
+/* ---------- Toasts ---------- */
+.fl-root .toasts {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + var(--shell-bottom-inset, 0px));
+  z-index: 400;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(380px, calc(100vw - 32px));
+}
+.fl-root .toast {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: var(--fl-ink);
+  color: var(--fl-paper);
+  padding: 12px 14px;
+  border-radius: var(--fl-radius-m);
+  box-shadow: var(--fl-shadow-3);
+  font-size: var(--fl-text-s);
+  animation: fl-toast-in var(--pt-results-enter) var(--fl-ease);
+}
+.fl-root .toast.error {
+  background: var(--fl-danger);
+  color: #fff;
+}
+.fl-root .toast .toast-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+.fl-root .toast button {
+  background: transparent;
+  border: 1px solid currentColor;
+  color: inherit;
+  border-radius: var(--fl-radius-s);
+  padding: 2px 8px;
+  font-size: var(--fl-text-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+@keyframes fl-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ---------- States ---------- */
+.fl-root .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: var(--fl-space-7) var(--fl-space-5);
+  color: var(--fl-ink-3);
+}
+.fl-root .empty .empty-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--fl-surface-sunk);
+  color: var(--fl-ink-3);
+}
+.fl-root .empty h3 {
+  color: var(--fl-ink);
+  font-size: var(--fl-text-m);
+}
+.fl-root .skeleton {
+  background: linear-gradient(90deg, var(--fl-surface-sunk), var(--fl-paper-2), var(--fl-surface-sunk));
+  background-size: 200% 100%;
+  animation: fl-shimmer 1.2s linear infinite;
+  border-radius: var(--fl-radius-s);
+}
+@keyframes fl-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* ---------- Stat tiles ---------- */
+.fl-root .stat {
+  padding: var(--fl-space-4) var(--fl-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.fl-root .stat-label {
+  font-size: var(--fl-text-xs);
+  font-weight: 700;
+  color: var(--fl-ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.fl-root .stat-value {
+  font-size: var(--fl-text-xl);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.fl-root .stat-sub {
+  font-size: var(--fl-text-xs);
+  color: var(--fl-ink-3);
+}
+
+/* ---------- Page header ---------- */
+.fl-root .page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--fl-space-4);
+  flex-wrap: wrap;
+  margin-bottom: var(--fl-space-5);
+}
+.fl-root .page-head h1 {
+  font-size: var(--fl-text-2xl);
+}
+.fl-root .page-head .page-sub {
+  color: var(--fl-ink-3);
+  margin-top: 4px;
+  font-size: var(--fl-text-s);
+}
+
+/* ---------- Thumbnails ---------- */
+.fl-root .thumb {
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: var(--fl-surface-sunk);
+  border: 1px solid var(--fl-line);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex: none;
+  color: var(--fl-ink-4);
+}
+.fl-root .thumb img {
+  padding: 3px;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #fff;
+}
+.fl-root .thumb-l {
+  width: 72px;
+  height: 72px;
+}
+
+/* ---------- Kbd ---------- */
+.fl-root kbd {
+  font-family: var(--fl-font-mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--fl-line-strong);
+  background: var(--fl-surface-2);
+  color: var(--fl-ink-3);
+}
+
+/* ---------- Progress ---------- */
+.fl-root .progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--fl-surface-sunk);
+  overflow: hidden;
+}
+.fl-root .progress > span {
+  display: block;
+  height: 100%;
+  background: var(--fl-primary);
+  border-radius: inherit;
+}

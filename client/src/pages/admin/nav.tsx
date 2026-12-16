@@ -1,0 +1,37 @@
+// Admin's section tabs (plan 5.11): the same module tabs as every other module, above each admin page's title.
+import { useAuth } from '@/hooks/use-auth';
+import { useSearch } from 'wouter';
+import { DatabaseZap, KeyRound, ListChecks, Plug, Scale, Settings, Shield, Users, Workflow } from 'lucide-react';
+import { ModuleTabs } from '@/components/page-chrome';
+
+// Settings links place the requested section first, including after an async load.
+// Keep the remaining sections and their editor state available on the same page.
+export function useSettingsOrder() {
+  const section = new URLSearchParams(useSearch()).get('section');
+  return (a: string, b: string) => Number(b === section) - Number(a === section);
+}
+
+export function AdminNav() {
+  const { user } = useAuth();
+  return (
+    <ModuleTabs
+      bleed
+      label="Admin sections"
+      fixedPhoneTabs={3}
+      tabs={[
+        { href: '/settings', label: 'Settings', icon: Settings, testId: 'tab-admin-settings' },
+        { href: '/admin/users', label: 'Users', icon: Users, testId: 'tab-admin-users' },
+        { href: '/admin/roles', label: 'Roles', icon: Shield, testId: 'tab-admin-roles' },
+        { href: '/admin/tokens', label: 'Bot tokens', group: 'People and access', icon: KeyRound, testId: 'tab-admin-tokens' },
+        { href: '/job-settings', label: 'Job settings', group: 'Jobs and materials', icon: ListChecks, testId: 'tab-admin-jobs', hidden: (user?.access.crm ?? 'none') === 'none' },
+        { href: '/admin/business-rules', label: 'Business rules', group: 'Company defaults', icon: Scale, testId: 'tab-admin-business-rules' },
+        { href: '/admin/automations', label: 'Automations', group: 'Company defaults', icon: Workflow, testId: 'tab-admin-automations' },
+        { href: '/admin/integrations', label: 'Integrations', group: 'Integrations and devices', icon: Plug, testId: 'tab-admin-integrations' },
+      ]}
+      more={[
+        { href: '/admin/data-move', label: 'Data move', group: 'Maintenance', icon: DatabaseZap, testId: 'tab-admin-data-move' },
+      ]}
+      moreLabel="More"
+    />
+  );
+}

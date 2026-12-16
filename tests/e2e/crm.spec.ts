@@ -1,0 +1,161 @@
+import { revealCrmControl } from './crm-sections';
+// Phase 2 workflows in the browser: customers, timeline, pipeline, follow-ups, customer link, review list.
+import { expect, test, type Page } from '@playwright/test';
+import { PASSWORD } from './users';
+import { openSection } from './nav';
+
+async function login(page: Page, email: string) {
+  await page.goto('/login');
+  await page.getByTestId('input-email').fill(email);
+  await page.getByTestId('input-password').fill(PASSWORD);
+  await page.getByTestId('button-sign-in').click();
+  await expect(page.getByTestId('grid-modules')).toBeVisible();
+}
+
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+test('view-only staff can browse imported customers and projects but not change them', async ({ page }) => {
+  await login(page, 'tech@e2e.test');
+  await page.getByTestId('card-module-crm').click();
+  await expect(page).toHaveURL(/\/customers$/);
+  await expect(page.getByTestId('button-new-customer')).toHaveCount(0);
+  await page.getByTestId('input-customer-search').fill('Beach Ave');
+  await page.getByRole('link', { name: 'Smith Residence' }).click();
+  await expect(page.getByTestId('text-page-title')).toHaveText('Smith Residence');
+  await expect(page.getByText('Shore house')).toBeVisible();
+  await expect(page.getByText('Jane Smith')).toBeVisible();
+  await expect(page.getByTestId('button-edit-customer')).toHaveCount(0);
+  await page.getByText('P-2001 · Theater').click();
+  // The project page is the job hub (SPN-012): plain title, and no price for field roles.
+  await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
+  await expect(page.getByTestId('link-job-customer')).toHaveText('Smith Residence');
+  await expect(page.getByText('$25,499.99')).toHaveCount(0);
+  // Costs are for Customers "manage" only.
+  await openSection(page, 'tab-crm-products');
+  await expect(page.getByText('Sonos AMP')).toBeVisible();
+  await expect(page.getByText('$450')).toHaveCount(0);
+  await expect(page.getByTestId('tab-crm-review')).toHaveCount(0);
+});
+
+test('a new customer gets an address and a timeline note', async ({ page }, info) => {
+  const name = `Lee Family ${info.project.name}`;
+  await login(page, 'va@e2e.test');
+  await page.goto('/customers');
+  await page.getByTestId('button-new-customer').click();
+  await page.getByTestId('input-customer-name').fill(name);
+  await page.getByTestId('input-customer-email').fill(`lee-${info.project.name}@example.com`);
+  await revealCrmControl(page, 'input-customer-address');
+  await page.getByTestId('input-customer-address').fill('9 Elm Rd');
+  await page.getByTestId('button-save-customer').click();
+  await expect(page.getByTestId('text-page-title')).toHaveText(name);
+  await expect(page.getByText('9 Elm Rd')).toBeVisible();
+  await revealCrmControl(page, 'tab-timeline');
+  await page.getByTestId('tab-timeline').click();
+  await expect(page.getByText('Customer added by Val Assistant')).toBeVisible();
+  await page.getByTestId('button-compose-note').click();
+  await page.getByTestId('input-note-title').fill('Asked about outdoor speakers');
+  await page.getByTestId('button-add-note').click();
+  await expect(page.getByTestId('list-timeline').getByText('Asked about outdoor speakers')).toBeVisible();
+});
+
+test('a lead moves through the pipeline and its follow-up is done', async ({ page }, info) => {
+  const title = `Whole-home audio ${info.project.name}`;
+  await login(page, 'va@e2e.test');
+  await page.goto('/pipeline');
+  await page.getByTestId('button-new-lead').click();
+  await page.getByTestId('button-lead-new-customer').click();
+  await page.getByTestId('input-lead-customer-name').fill(`Park Residence ${info.project.name}`);
+  await page.getByTestId('input-lead-title').fill(title);
+  await revealCrmControl(page, 'input-lead-follow-up');
+  await page.getByTestId('input-lead-follow-up').fill(today());
+  await page.getByTestId('button-save-lead').click();
+  const card = page.locator('[data-testid^="card-lead-"]', { hasText: title });
+  await expect(page.getByTestId('column-lead').locator('[data-testid^="card-lead-"]', { hasText: title })).toBeVisible();
+  await expect(card.getByText('Today')).toBeVisible();
+  // Plan 5.11: "Move to <next stage>" on the card, and any stage from its menu.
+  await card.locator('[data-testid^="button-next-stage-"]').click();
+  await expect(page.getByTestId('column-discovery_call').locator('[data-testid^="card-lead-"]', { hasText: title })).toBeVisible();
+  await card.locator('[data-testid^="button-stage-menu-"]').click();
+  await page.getByRole('menuitemradio', { name: 'Scheduling' }).click();
+  // Rarely used stages share the "Other stages" column unless "All stages" is on.
+  await expect(page.getByTestId('column-other').locator('[data-testid^="card-lead-"]', { hasText: title })).toBeVisible();
+  await page.getByTestId('switch-all-stages').click();
+  await expect(page.getByTestId('column-scheduling').locator('[data-testid^="card-lead-"]', { hasText: title })).toBeVisible();
+  await page.getByTestId('switch-all-stages').click();
+
+  await openSection(page, 'tab-crm-follow-ups');
+  const row = page.locator('[data-testid^="row-follow-up-"]', { hasText: title });
+  await expect(row).toBeVisible();
+  await row.locator('[data-testid^="button-done-"]').click();
+  await expect(row).toHaveCount(0);
+});
+
+test('admins manage the customer link; the customer opens it without logging in', async ({ page, browser }) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/customers');
+  await page.getByTestId('input-customer-search').fill('Smith');
+  await page.getByRole('link', { name: 'Smith Residence' }).click();
+  await page.getByTestId('button-create-link').click();
+  const url = await page.getByTestId('input-customer-link').inputValue();
+  expect(url).toMatch(/\/c\/[A-Za-z0-9_-]{20,}$/);
+  const path = new URL(url).pathname;
+
+  const outsider = await browser.newPage();
+  await outsider.goto(path);
+  await expect(outsider.getByTestId('text-link-customer')).toHaveText('Smith Residence');
+  await expect(outsider.getByText('No proposals yet.')).toBeVisible();
+
+  await page.getByTestId('button-revoke-link').click();
+  await expect(page.getByTestId('text-link-status')).toHaveText('No active link.');
+  await outsider.reload();
+  await expect(outsider.getByTestId('text-link-invalid')).toBeVisible();
+  await outsider.close();
+});
+
+test('the review list is for Customers "manage"; D-Tools is gone from Customers (D-51)', async ({ page, isMobile }) => {
+  await login(page, 'pm@e2e.test'); // Customers: edit
+  await page.goto('/crm/review');
+  await expect(page.getByTestId('text-not-found')).toBeVisible();
+  await page.goto('/customers');
+  await expect(page.getByTestId('tab-crm-review')).toHaveCount(0);
+  if (!isMobile) await expect(page.getByTestId('tab-crm-projects')).toHaveText('Projects'); // phones: in the bar's More
+
+  await page.context().clearCookies();
+  await login(page, 'admin@e2e.test');
+  await page.goto('/crm/d-tools'); // the old address opens the review list
+  await expect(page).toHaveURL(/\/crm\/review$/);
+  await expect(page.getByTestId('text-page-title')).toHaveText('Review');
+  await expect(page.getByTestId('button-dtools-sync')).toHaveCount(0);
+  await expect(page.getByText('D-Tools')).toHaveCount(0);
+  // A customer copied from D-Tools carries no D-Tools tag or note and is edited like any other.
+  await page.goto('/customers');
+  await page.getByTestId('input-customer-search').fill('Beach Ave');
+  await page.getByRole('link', { name: 'Smith Residence' }).click();
+  await expect(page.getByTestId('text-page-title')).toHaveText('Smith Residence');
+  await expect(page.getByTestId('button-edit-customer')).toHaveText('Edit');
+  await expect(page.getByText('D-Tools')).toHaveCount(0);
+});
+
+test('a duplicate record is folded into the kept customer from the review list', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Uses the one seeded review item; the phone run would find it already resolved.');
+  await login(page, 'admin@e2e.test');
+  await page.goto('/crm/review');
+  const row = page.locator('[data-testid^="row-review-"]', { hasText: 'John Day / John Day' });
+  await expect(row.getByText('C-397')).toBeVisible();
+  await expect(row.getByText('1 project')).toBeVisible();
+  await row.locator('[data-testid^="select-record-"]').click();
+  await page.getByRole('option', { name: 'John Day (C-397)' }).click();
+  await row.locator('[data-testid^="button-same-"]').click();
+  await expect(page.getByTestId('text-no-reviews')).toBeVisible();
+
+  await page.goto('/customers');
+  await page.getByTestId('input-customer-search').fill('John Day');
+  await expect(page.locator('[data-testid^="row-customer-"]')).toHaveCount(1);
+  await page.getByRole('link', { name: 'John Day' }).click();
+  await revealCrmControl(page, 'tab-timeline');
+  await page.getByTestId('tab-timeline').click();
+  await expect(page.getByText('Duplicate record C-185 folded into this customer (same person)')).toBeVisible();
+});

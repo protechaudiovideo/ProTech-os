@@ -1,0 +1,198 @@
+// A real PDF in the editor, with all plan reads and saves kept local to the test.
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { PDFDocument } from 'pdf-lib';
+import { emptyDoc } from '../../shared/layout/types';
+
+test.use({ serviceWorkers: 'block' });
+
+test.beforeEach(async ({ page, baseURL }) => {
+  const pdf = await PDFDocument.create();
+  pdf.addPage([800, 600]).drawRectangle({ x: 80, y: 80, width: 640, height: 440, borderWidth: 2 });
+  const body = Buffer.from(await pdf.save());
+  const user = { id: 'designer', name: 'Designer', role: 'admin', isAdmin: true, access: { layout: 'edit' } };
+  const doc = emptyDoc();
+  doc.floors.push({ id: 'floor', name: 'Main', fileId: 'pdf', pageIndex: 0, widthPt: 800, heightPt: 600,
+    rotation: 0, legend: { x: 0, y: 0, scale: 1, visible: false } });
+  doc.devices.push({ id: 'tv', floorId: 'floor', type: 'tv', x: 400, y: 300, rot: 0, size: 1 });
+  const files = [{ id: 'pdf', name: 'Main.pdf', size: body.length, pageCount: 1, status: 'ready' }];
+
+  await page.route('**/*', route => {
+    const { origin, pathname } = new URL(route.request().url());
+    if (origin !== new URL(baseURL!).origin) return route.abort();
+    if (!pathname.startsWith('/api/')) return route.continue();
+    if (pathname === '/api/auth/state') return route.fulfill({ json: { user } });
+    if (pathname === '/api/layout/plans/p/files/pdf/content') return route.fulfill({ contentType: 'application/pdf', body });
+    if (pathname === '/api/layout/plans/p') {
+      if (route.request().method() === 'PUT') return route.fulfill({ json: { version: 2 } });
+      return route.fulfill({ json: { id: 'p', name: 'Plan', version: 1, doc, files, job: null } });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/layout/plans/p');
+  await expect(page.getByTestId('plan-canvas').locator('image')).toBeVisible();
+});
+
+async function drag(page: Page, x: number, y: number, dx: number, dy: number) {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 5 });
+  await page.mouse.up();
+}
+
+async function position(element: Locator) {
+  const box = (await element.boundingBox())!;
+  return { x: Math.round(box.x), y: Math.round(box.y) };
+}
+
+test('clicking a device exits placement and blank space still supports repeated placement', async ({ page, hasTouch }) => {
+  const devices = page.getByTestId('plan-device');
+  const tv = page.locator('[data-dev="tv"]');
+  const undo = page.getByTestId('button-undo');
+  const palette = page.getByTestId('palette-ceiling_speaker');
+  const placing = page.getByTestId('bar-placing');
+  const chooseSpeaker = async () => {
+    if (hasTouch) {
+      await page.getByTestId('button-phone-add').tap();
+      await palette.tap();
+      await expect(page.getByTestId('sheet-add')).toHaveCount(0);
+    } else await palette.click();
+  };
+  const selectTV = async () => {
+    if (hasTouch) {
+      await tv.tap();
+      await expect(placing).toHaveCount(0);
+      await expect(page.getByTestId('card-selection')).toContainText('TV');
+    } else {
+      await tv.click();
+      await expect(page.getByTestId('tool-select')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('text-selected-device')).toHaveText('TV');
+    }
+    await expect(page.getByTestId('selection-box')).toBeVisible();
+  };
+  await chooseSpeaker();
+  await selectTV();
+  await expect(devices).toHaveCount(1);
+  await expect(undo).toBeDisabled();
+
+  // A blank click after selecting an item must only deselect it.
+  const paper = page.getByTestId('plan-canvas').locator('image');
+  const blank = (await paper.boundingBox())!;
+  const x = blank.x + blank.width / 4, y = blank.y + blank.height / 2;
+  if (hasTouch) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await expect(page.getByTestId('selection-box')).toHaveCount(0);
+  await expect(devices).toHaveCount(1);
+
+  await chooseSpeaker();
+  const pdf = (await paper.boundingBox())!;
+  for (const fraction of [0.25, 0.75]) {
+    const x = pdf.x + pdf.width * fraction, y = pdf.y + pdf.height / 2;
+    if (hasTouch) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+  }
+  await expect(page.locator('[data-dev][data-type="ceiling_speaker"]')).toHaveCount(2);
+
+  // Return to the original TV after placing both speakers. Only the two placements are undoable.
+  await selectTV();
+  await expect(devices).toHaveCount(3);
+  await undo.click();
+  await undo.click();
+  await expect(devices).toHaveCount(1);
+  await expect(tv).toBeVisible();
+  await expect(undo).toBeDisabled();
+});
+
+test('device handles resize and rotate the icon, with one undo per gesture', async ({ page, hasTouch }) => {
+  const device = page.getByTestId('plan-device');
+  const undo = page.getByTestId('button-undo');
+  const pdf = page.getByTestId('plan-canvas').locator('image');
+  const paper = await position(pdf);
+  // Measure the artwork itself. The transparent hit area stays large for small icons.
+  const artwork = () => device.locator('g[transform]').first().evaluate(el => {
+    const { a, b, e, f } = (el as SVGGElement).getScreenCTM()!;
+    return { x: e, y: f, size: Math.hypot(a, b), angle: Math.atan2(b, a) * 180 / Math.PI };
+  });
+  if (hasTouch) await device.tap();
+  else await device.click();
+  await expect(page.getByTestId('selection-box')).toBeVisible();
+  for (const corner of ['nw', 'ne', 'sw', 'se']) {
+    await expect(page.getByTestId(`handle-resize-${corner}`)).toBeVisible();
+  }
+  const initial = await artwork();
+  const nw = page.getByTestId('handle-resize-nw');
+  const anchor = await position(nw);
+  const se = (await page.getByTestId('handle-resize-se').boundingBox())!;
+  await drag(page, se.x + se.width / 2, se.y + se.height / 2, 24, 20);
+  await expect.poll(async () => (await artwork()).size).toBeGreaterThan(initial.size);
+  const larger = await artwork();
+  expect(larger.angle).toBeCloseTo(initial.angle);
+  const fixed = await position(nw);
+  expect(Math.abs(fixed.x - anchor.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(fixed.y - anchor.y)).toBeLessThanOrEqual(1);
+
+  // Turn the handle a quarter turn clockwise around the icon's current center.
+  const rotate = (await page.getByTestId('handle-rotate').boundingBox())!;
+  const x = rotate.x + rotate.width / 2, y = rotate.y + rotate.height / 2;
+  const dx = x - larger.x, dy = y - larger.y;
+  await drag(page, x, y, -dy - dx, dx - dy);
+  await expect.poll(async () => Math.abs((await artwork()).angle - 90)).toBeLessThan(4);
+  const turned = await artwork();
+  expect(turned.size).toBeCloseTo(larger.size);
+  await drag(page, turned.x, turned.y, 32, -20);
+  await expect.poll(async () => Math.abs((await artwork()).x - turned.x - 32)).toBeLessThan(1);
+  expect(Math.abs((await artwork()).y - turned.y + 20)).toBeLessThan(1);
+  expect(await position(pdf)).toEqual(paper);
+  await undo.click();
+  await expect.poll(artwork).toEqual(turned);
+  await undo.click();
+  await expect.poll(artwork).toEqual(larger);
+  await undo.click();
+  await expect.poll(artwork).toEqual(initial);
+  await device.click();
+  await nw.click();
+  await page.getByTestId('handle-rotate').click();
+  await expect(undo).toBeDisabled();
+  await page.keyboard.press('Control+Shift+z');
+  await expect.poll(artwork).toEqual(larger);
+  await undo.click();
+  await expect(undo).toBeDisabled();
+});
+
+test('dragging the PDF pans the plan and devices together without editing or clearing selection', async ({ page }) => {
+  const pdf = page.getByTestId('plan-canvas').locator('image');
+  const device = page.getByTestId('plan-device');
+  const handle = page.getByTestId('handle-rotate');
+  await device.click();
+  await expect(handle).toBeVisible();
+  const start = await position(pdf);
+  const tv = await position(device);
+  await drag(page, start.x + 40, start.y + 40, 48, 24);
+  await expect.poll(() => position(pdf)).toEqual({ x: start.x + 48, y: start.y + 24 });
+  expect(await position(device)).toEqual({ x: tv.x + 48, y: tv.y + 24 });
+  await expect(handle).toBeVisible();
+  await expect(page.getByTestId('button-undo')).toBeDisabled();
+
+  // A tiny movement still counts as a click on the background.
+  await drag(page, start.x + 80, start.y + 60, 1, 1);
+  await expect(handle).toHaveCount(0);
+  await page.getByTestId('button-fit').click();
+  await expect.poll(() => position(pdf)).toEqual(start);
+});
+
+test('Shift-drag selects and dragging a device still moves only that device', async ({ page }) => {
+  const pdf = page.getByTestId('plan-canvas').locator('image');
+  const device = page.getByTestId('plan-device');
+  const start = await position(pdf);
+  const tv = (await device.boundingBox())!;
+  const x = tv.x + tv.width / 2, y = tv.y + tv.height / 2;
+  await page.keyboard.down('Shift');
+  await drag(page, x - 50, y - 50, 100, 100);
+  await page.keyboard.up('Shift');
+  await expect(page.getByTestId('handle-rotate')).toBeVisible();
+  await expect(page.getByTestId('button-undo')).toBeDisabled();
+  const before = await position(device);
+  await drag(page, x, y, 32, -20);
+  await expect.poll(() => position(device)).toEqual({ x: before.x + 32, y: before.y - 20 });
+  expect(await position(pdf)).toEqual(start);
+  await expect(page.getByTestId('button-undo')).toBeEnabled();
+});

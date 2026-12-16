@@ -1,0 +1,75 @@
+/* Projects module: the app's own classes from its index.css (the rest of its theme is ProTech OS's). */
+@keyframes scroll-text {
+  0% {
+    transform: translateX(0);
+  }
+  5% {
+    transform: translateX(0);
+  }
+  45% {
+    transform: translateX(calc(-100% + 200px));
+  }
+  55% {
+    transform: translateX(calc(-100% + 200px));
+  }
+  95% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+.animate-scroll-text {
+  display: inline-block;
+  animation: scroll-text 5s ease-in-out forwards;
+}
+
+@media (max-width: 640px) {
+  .mobile-hide-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+  .mobile-hide-scrollbar::-webkit-scrollbar { display: none; }
+}
+
+/* Keep both toolbars at the same safe-area and keyboard offset. Never
+   animate bottom or leave an outgoing edit control above the search bar. */
+@media (prefers-reduced-motion: no-preference) {
+  .project-toolbar, .project-bulk-actions {
+    transition: opacity var(--pt-menu-enter) var(--pt-ease-out);
+  }
+  @starting-style {
+    .project-toolbar { opacity: 0; }
+  }
+}
+
+/* Mobile material editors keep the native 16px size for iOS focus, but
+   render at 14px in the same 35px slot as the read-only value. */
+.project-item-field {
+  --item-scale: 0.875;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% / var(--item-scale));
+  height: calc(100% / var(--item-scale));
+  transform: scale(var(--item-scale));
+  transform-origin: top left;
+  font-size: 16px;
+  line-height: 20px;
+  background: transparent;
+  border: 0;
+  outline: none;
+  padding-block: 0;
+  border-radius: 0;
+}
+
+/* Center a short name in its two-line slot. Older browsers keep two rows. */
+@supports (field-sizing: content) {
+  textarea.project-item-field {
+    field-sizing: content;
+    height: auto;
+    min-height: 20px;
+    max-height: 40px;
+    top: 50%;
+    transform-origin: center left;
+    transform: translateY(-50%) scale(var(--item-scale));
+  }
+}

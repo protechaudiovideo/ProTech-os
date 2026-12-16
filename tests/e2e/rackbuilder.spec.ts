@@ -1,0 +1,233 @@
+// Rack Builder in the browser (D-42, plan 5.10; docs/features/rack-builder.md), desktop and phone: job → new 24U rack →
+// Add all from the job → Auto-arrange → Lock → Print in about 10 taps; tap-to-place, undo and remove; the device form;
+// technicians look and print only. Jobs and their equipment lines are written straight to the e2e database (the e2e
+// server has no D-Tools keys). Nothing reaches an outside host.
+import pg from 'pg';
+import { PDFParse } from 'pdf-parse';
+import { expect, test, type Page } from '@playwright/test';
+import { E2E_DB } from '../../playwright.config';
+import { PASSWORD } from './users';
+
+const API = '/api/rackbuilder';
+const tag = () => `${test.info().project.name}-${Date.now().toString(36)}`;
+const phone = () => test.info().project.name === 'phone';
+
+async function login(page: Page, email: string) {
+  await page.goto('/login');
+  await page.getByTestId('input-email').fill(email);
+  await page.getByTestId('input-password').fill(PASSWORD);
+  await page.getByTestId('button-sign-in').click();
+  await expect(page.getByTestId('grid-modules')).toBeVisible();
+}
+
+async function device(page: Page, fields: Record<string, unknown>) {
+  const res = await page.request.post(`${API}/devices`, { data: { category: 'source', ru: 1, depthIn: 12, watts: 20, weightLb: 5, ...fields } });
+  expect(res.status(), await res.text()).toBe(201);
+  return (await res.json()) as { id: string; manufacturer: string; model: string };
+}
+
+/** A job (as the D-Tools import leaves it) with a Projects-module job holding its equipment lines. */
+async function jobWithLines(t: string, lines: { name: string; brand: string; model: string; qty: number }[]) {
+  const c = new pg.Client({ connectionString: E2E_DB });
+  await c.connect();
+  try {
+    const { rows: [cust] } = await c.query(`select id from core.customers where display_name = 'Smith Residence' limit 1`);
+    const { rows: [job] } = await c.query(
+      `insert into core.projects (customer_id, name, number, status, dtools_id) values ($1, $2, $3, 'active', $4) returning id`,
+      [cust.id, `Theater ${t}`, `E2E-${t}`, `e2e-rb-${t}`]);
+    const { rows: [fj] } = await c.query(`insert into projects.projects (name, dtools_project_number) values ($1, $2) returning id`, [`Theater ${t}`, `E2E-${t}`]);
+    for (const l of lines) {
+      await c.query(`insert into projects.items (project_id, item_name, brand, model_part_sku, qty_required, item_type) values ($1, $2, $3, $4, $5, 'Equipment')`,
+        [fj.id, l.name, l.brand, l.model, l.qty]);
+    }
+    return job.id as string;
+  } finally {
+    await c.end();
+  }
+}
+
+async function pdfPages(bytes: Buffer) {
+  const parser = new PDFParse({ data: bytes, isEvalSupported: false } as any);
+  try { return { pages: (await parser.getInfo()).total, text: (await parser.getText()).text }; } finally { await parser.destroy(); }
+}
+
+test('job → new 24U rack → Add all → Auto-arrange → Lock → Print, in about 10 taps', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  const t = tag();
+  const ups = await device(page, { manufacturer: 'WattBox', model: `WB-800-${t}`, category: 'power', ru: 2, weightLb: 35, outletCount: 12 });
+  await device(page, { manufacturer: 'Episode', model: `AMP-${t}`, category: 'amplification', ru: 2, weightLb: 28, watts: 600 });
+  await device(page, { manufacturer: 'Araknis', model: `SW-${t}`, category: 'networking', ru: 1, poeBudgetW: 150 });
+  const jobId = await jobWithLines(t, [
+    { name: 'Episode amp', brand: 'Episode', model: `AMP-${t}`, qty: 2 },
+    { name: 'Switch', brand: 'Araknis', model: `SW-${t}`, qty: 1 },
+    { name: 'WattBox', brand: 'WattBox', model: `WB-800-${t}`, qty: 1 },
+    { name: 'Speaker wire', brand: 'Generic', model: '16/4', qty: 500 },
+  ]);
+
+  // Opened from the job (the job page links here).
+  await page.goto(`/rack-builder/jobs/${jobId}`);
+  await expect(page.getByTestId('text-page-title')).toHaveText(`Theater ${t}`);
+  await expect(page.getByTestId('list-job-equipment').locator('li')).toHaveCount(3);
+  let taps = 0;
+  const tap = async (testId: string) => { taps++; await page.getByTestId(testId).click(); };
+  await tap('button-job-new-rack');
+  await expect(page.getByTestId('rack-type-floor')).toBeChecked();
+  await expect(page.getByTestId('select-rack-units')).toHaveValue('24');
+  await expect(page.getByTestId('rack-depth')).toHaveText('Fit reference · Strong SR-FS · 18.25″ rail to rail');
+  await tap('button-create-rack');
+  await expect(page).toHaveURL(/\/rack-builder\/racks\/[0-9a-f-]+$/);
+  const rackId = page.url().split('/').pop()!;
+  await expect(page.getByTestId('text-rack-name')).toHaveText('Rack 1');
+
+  if (phone()) await tap('button-add-device');
+  taps++;
+  await page.getByTestId('button-add-all').filter({ visible: true }).click();
+  const placed = page.getByTestId('rack-mount').locator('[data-testid^="device-"]');
+  await expect(placed).toHaveCount(4);
+  await tap(phone() ? 'button-auto-arrange' : 'button-auto-arrange-desktop');
+  await tap('button-arrange-confirm');
+  // Power at the bottom, amps above with a vent gap, network at the top.
+  const devices = page.getByTestId('rack-mount').locator('[data-testid^="device-"]');
+  await expect(devices.filter({ hasText: `WB-800-${t}` })).toHaveAttribute('data-u', '1');
+  await expect(devices.filter({ hasText: `SW-${t}` })).toHaveAttribute('data-u', '24');
+  await expect(page.getByTestId('text-save-state')).toHaveText('Saved');
+  if (phone()) await page.getByTestId('button-summary').click();
+  for (const c of ['fits', 'vent', 'heavy']) await expect(page.getByTestId(`check-${c}`).filter({ visible: true })).toHaveAttribute('data-ok', 'true');
+  await expect(page.getByTestId('total-ru').filter({ visible: true })).toHaveText('7U of 24U');
+
+  await tap('button-lock');
+  await expect(page.getByTestId('badge-locked')).toContainText('Locked for install · Pat Manager');
+  const popup = page.waitForEvent('popup');
+  await tap(phone() ? 'button-print' : 'button-print-desktop');
+  // Project managers have edit, so printing uses the unpriced copy directly.
+  await expect(page.getByTestId('menu-print-office')).toHaveCount(0);
+  await (await popup).close();
+  expect(taps).toBeLessThanOrEqual(10);
+
+  const pdf = await page.request.get(`${API}/racks/${rackId}/print.pdf`);
+  expect(pdf.status()).toBe(200);
+  const { pages, text } = await pdfPages(Buffer.from(await pdf.body()));
+  expect(pages).toBe(3);
+  expect(text).toContain('Locked for install by Pat Manager');
+  expect(text).toContain(`Theater ${t}`);
+  expect(text).not.toMatch(/\$/);
+
+  // The rack is listed under its job on the Rack Builder home; the saved version is in the history.
+  await page.goto('/rack-builder');
+  await page.getByTestId('input-rack-search').fill(`E2E-${t}`);
+  await expect(page.getByTestId(`group-job-${jobId}`)).toContainText('Rack 1');
+  await expect(page.getByTestId(`link-rack-${rackId}`)).toContainText('Locked');
+  void ups;
+});
+
+test('wall rack uses the Strong wall depth and an unset device height can be resolved while placing', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  const t = tag();
+  const item = await device(page, { manufacturer: 'Example', model: `MODEL-${t}`, ru: null });
+  const jobId = await jobWithLines(t, [{ name: 'Receiver', brand: item.manufacturer, model: item.model, qty: 2 }]);
+  await page.goto(`/rack-builder/jobs/${jobId}`);
+  await page.getByTestId('button-job-new-rack').click();
+  await page.getByTestId('rack-type-wall').check();
+  await page.getByTestId('select-rack-units').selectOption('10');
+  await expect(page.getByTestId('rack-depth')).toHaveText('Fit reference · Strong SR-WMS · 14″ rail to rail');
+  await page.getByTestId('button-create-rack').click();
+  await expect(page.getByTestId('text-rack-name')).toBeVisible();
+  const rackId = page.url().split('/').pop()!;
+  const rack = await (await page.request.get(`${API}/racks/${rackId}`)).json();
+  expect(rack.doc.rack).toMatchObject({ heightU: 10, type: 'wall', depthIn: 14 });
+
+  if (phone()) await page.getByTestId('button-add-device').click();
+  const line = page.getByTestId('list-from-job').filter({ visible: true }).getByRole('button');
+  await expect(line).toContainText('Set height');
+  await line.click();
+  await expect(page.getByTestId('button-save-height')).toBeDisabled();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect((await (await page.request.get(`${API}/devices/${item.id}`)).json()).ru).toBeNull();
+
+  await page.getByTestId(`library-item-${item.id}`).filter({ visible: true }).click();
+  await page.getByTestId('select-device-height').selectOption('2');
+  await page.getByTestId('button-save-height').click();
+  await expect(page.getByTestId('banner-armed')).toBeVisible();
+  await page.getByTestId('slot-u5').click();
+  await expect(page.getByTestId('text-save-state')).toHaveText('Saved');
+  expect((await (await page.request.get(`${API}/devices/${item.id}`)).json()).ru).toBe(2);
+  await page.getByTestId('slot-u1').click();
+  if (phone()) await page.getByTestId('button-add-device').click();
+  await expect(line).toContainText('1 of 2 placed');
+  await expect(line).not.toContainText('Set height');
+});
+
+test('tap a device then a U; move, undo and remove; autosaved to the server', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  const t = tag();
+  const ctrl = await device(page, { manufacturer: 'Control4', model: `CORE-${t}`, category: 'control', ru: 1 });
+  const jobId = await jobWithLines(t, []);
+  const created = await page.request.post(`${API}/jobs/${jobId}/racks`, { data: { name: 'Closet rack', heightU: 12, depthIn: 18, type: 'wall' } });
+  const rack = (await created.json()) as { id: string };
+  await page.goto(`/rack-builder/racks/${rack.id}`);
+  if (phone()) await page.getByTestId('button-add-device').click();
+  await page.getByTestId('input-device-search').filter({ visible: true }).fill(`CORE-${t}`);
+  await page.getByTestId(`library-item-${ctrl.id}`).filter({ visible: true }).click();
+  await expect(page.getByTestId('banner-armed')).toBeVisible();
+  await page.getByTestId('slot-u5').click();
+  const placed = page.getByTestId('rack-mount').locator('[data-testid^="device-"]');
+  await expect(placed).toHaveCount(1);
+  await expect(placed.first()).toHaveAttribute('data-u', '5');
+  await expect(page.getByTestId('text-save-state')).toHaveText('Saved');
+
+  // Move it: Move, then tap another U.
+  await page.getByTestId('button-move').filter({ visible: true }).click();
+  await page.getByTestId('slot-u9').click();
+  await expect(placed.first()).toHaveAttribute('data-u', '9');
+  await page.getByTestId('button-undo').click();
+  await expect(placed.first()).toHaveAttribute('data-u', '5');
+  await expect(page.getByTestId('text-save-state')).toHaveText('Saved');
+
+  // It is on the server (no browser draft): a reload shows it.
+  await page.reload();
+  await expect(placed).toHaveCount(1);
+  await placed.first().click();
+  await page.getByTestId('button-remove').filter({ visible: true }).click();
+  await expect(placed).toHaveCount(0);
+  await expect(page.getByTestId('text-save-state')).toHaveText('Saved');
+  const view = await (await page.request.get(`${API}/racks/${rack.id}`)).json();
+  expect(view.doc.devices).toEqual([]);
+});
+
+test('device list: 8-field form with a clear duplicate message; technicians look and print only', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  const t = tag();
+  await page.goto('/rack-builder/devices');
+  await page.getByTestId('button-add-device').click();
+  await page.getByTestId('input-device-brand').fill('Triad');
+  await page.getByTestId('input-device-model').fill(`PAMP-${t}`);
+  await page.getByTestId('chip-category-amplification').click();
+  await page.getByTestId('input-device-ru').fill('1');
+  await page.getByTestId('input-device-depthIn').fill('14');
+  await page.getByTestId('input-device-watts').fill('400');
+  await page.getByTestId('input-device-weightLb').fill('18');
+  await page.getByTestId('button-device-more').click();
+  await page.getByTestId('input-device-networkPorts').fill('1');
+  await page.getByTestId('button-save-device').click();
+  await expect(page.getByText(`Triad PAMP-${t}`)).toBeVisible();
+  // Same brand and model again: the clear 409 message, not a crash.
+  await page.getByTestId('button-add-device').click();
+  await page.getByTestId('input-device-brand').fill('Triad');
+  await page.getByTestId('input-device-model').fill(`PAMP-${t}`);
+  await page.getByTestId('button-save-device').click();
+  await expect(page.getByTestId('text-device-error')).toHaveText('A device with this manufacturer and model is already in the library.');
+  await page.keyboard.press('Escape');
+
+  const jobId = await jobWithLines(t, []);
+  const rack = (await (await page.request.post(`${API}/jobs/${jobId}/racks`, { data: { heightU: 6, depthIn: 16, type: 'wall' } })).json()) as { id: string };
+  await page.context().clearCookies();
+  await login(page, 'tech@e2e.test');
+  await page.goto(`/rack-builder/racks/${rack.id}`);
+  await expect(page.getByTestId('text-rack-name')).toHaveText('Rack 1');
+  await expect(page.getByTestId('button-lock')).toHaveCount(0);
+  await expect(page.getByTestId('button-undo')).toHaveCount(0);
+  await expect(page.getByTestId('button-add-device')).toHaveCount(0);
+  await expect(page.getByTestId(phone() ? 'button-print' : 'button-print-desktop')).toBeVisible();
+  expect((await page.request.get(`${API}/racks/${rack.id}/print.pdf`)).status()).toBe(200);
+  expect((await page.request.get(`${API}/racks/${rack.id}/print.pdf?copy=office`)).status()).toBe(403);
+});

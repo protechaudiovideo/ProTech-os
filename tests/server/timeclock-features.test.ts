@@ -1,0 +1,163 @@
+// Timeclock feature tests through the ProTech OS API (docs/features/timeclock.md, Feature → test map): time-change
+// rules, the approval switch, admin edits, workers, paychecks, Wise quotes (fake Wise), bot tools.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import request from 'supertest';
+import { eq } from 'drizzle-orm';
+import { notifications } from '@shared/schema';
+import { paychecks, timeEntries, users as workers } from '@shared/schema/timeclock';
+import { resetTimeclockApp } from '../../server/timeclock';
+import { app, createUser, db, loggedIn, resetDb } from './helpers';
+
+beforeEach(async () => {
+  await resetDb();
+  resetTimeclockApp();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  delete process.env.WISE_API_TOKEN;
+});
+
+async function setup() {
+  await createUser({ email: 'admin@example.com', role: 'admin', name: 'Ben Owner' });
+  await createUser({ email: 'tech@example.com', role: 'technician', name: 'Terry Tech' });
+  await createUser({ email: 'other@example.com', role: 'technician', name: 'Olive Other' });
+  const admin = await loggedIn('admin@example.com');
+  const tech = await loggedIn('tech@example.com');
+  const other = await loggedIn('other@example.com');
+  await admin.get('/api/timeclock/admin/users');
+  const [techWorker] = await db.select().from(workers).where(eq(workers.email, 'tech@example.com'));
+  return { admin, tech, other, techWorker: techWorker! };
+}
+
+const entry = (userId: string, start: string, end: string | null, extra: Record<string, unknown> = {}) =>
+  ({ userId, locationType: 'warehouse', clockInTime: new Date(start), clockOutTime: end ? new Date(end) : null, ...extra });
+
+describe('Timeclock features', () => {
+  it('TCK-030/031/032/034/035: owner checks, one pending request per entry, and the approval switch', async () => {
+    const { admin, tech, other, techWorker } = await setup();
+    const [e] = await db.insert(timeEntries).values(entry(techWorker.id, '2026-12-01T14:00:00Z', '2026-12-01T22:00:00Z')).returning();
+    // Only the owner may ask to change an entry.
+    expect((await other.post('/api/timeclock/clock-in-requests').send({ requestedClockInTime: '2026-12-01T13:30:00Z', locationType: 'warehouse', timeEntryId: e!.id })).status).toBe(403);
+    expect((await other.post('/api/timeclock/clock-out-requests').send({ timeEntryId: e!.id, requestedClockOutTime: '2026-12-01T23:00:00Z' })).status).toBe(403);
+    expect((await tech.post('/api/timeclock/clock-in-requests').send({ requestedClockInTime: '2026-12-01T13:30:00Z', locationType: 'warehouse', timeEntryId: e!.id })).status).toBe(201);
+    expect((await tech.post('/api/timeclock/clock-in-requests').send({ requestedClockInTime: '2026-12-01T13:15:00Z', locationType: 'warehouse', timeEntryId: e!.id })).body.message).toBe('You already have a pending clock-in change request for this entry');
+    expect((await tech.post('/api/timeclock/clock-out-requests').send({ timeEntryId: e!.id, requestedClockOutTime: '2026-12-01T23:00:00Z' })).status).toBe(201);
+    expect((await tech.post('/api/timeclock/clock-out-requests').send({ timeEntryId: e!.id, requestedClockOutTime: '2026-12-01T23:30:00Z' })).body.message).toBe('You already have a pending clock-out change request for this entry');
+    expect((await tech.get('/api/timeclock/clock-in-requests/pending')).body).toHaveLength(1);
+    expect((await tech.get('/api/timeclock/clock-out-requests/pending')).body).toHaveLength(1);
+    expect((await admin.get('/api/timeclock/admin/clock-in-requests')).body).toHaveLength(1);
+
+    // Switch off: technician changes apply at once, approved by "auto", and managers hear "(auto-applied)".
+    expect((await tech.put('/api/timeclock/admin/settings/require-approval').send({ requireApproval: false })).status).toBe(403);
+    expect((await admin.put('/api/timeclock/admin/settings/require-approval').send({ requireApproval: false })).body).toEqual({ requireApproval: false });
+    const auto = await tech.post('/api/timeclock/clock-in-requests').send({ requestedClockInTime: '2026-12-02T14:00:00Z', locationType: 'remote' });
+    expect(auto.body).toMatchObject({ status: 'approved' });
+    expect(auto.body.entry.clockOutTime).toBeNull();
+    const notes = await db.select().from(notifications);
+    expect(notes.some((n) => n.title === 'Terry Tech clocked in late (auto-applied)')).toBe(true);
+    // Admins' own requests always apply at once.
+    await admin.put('/api/timeclock/admin/settings/require-approval').send({ requireApproval: true });
+    const adminReq = await admin.post('/api/timeclock/clock-in-requests').send({ requestedClockInTime: '2026-12-02T13:00:00Z', requestedClockOutTime: '2026-12-02T15:00:00Z', locationType: 'warehouse' });
+    expect(adminReq.body.status).toBe('approved');
+    expect(adminReq.body.entry.isManual).toBe(true);
+  });
+
+  it('TCK-057/058/060: admin and project-manager edits follow the app rules; only admins delete', async () => {
+    const { admin, tech, techWorker } = await setup();
+    const [e] = await db.insert(timeEntries).values(entry(techWorker.id, '2026-12-01T14:00:00Z', '2026-12-01T22:00:00Z')).returning();
+    const put = (body: object) => admin.put(`/api/timeclock/admin/time-entries/${e!.id}`).send(body);
+    expect((await put({ clockOutTime: '2026-12-01T13:00:00.000Z' })).body.message).toBe('Clock-out time must be after clock-in time');
+    expect((await put({ breakMinutes: 600 })).body.message).toBe('Break time cannot exceed the entry duration');
+    expect((await put({ locationType: 'on-site' })).body.message).toBe('Project is required for this location type');
+    expect((await put({ userId: 'x' })).status).toBe(400); // unknown fields refused
+    const saved = await put({ breakMinutes: 30, notes: 'Lunch', clockOutTime: null });
+    expect(saved.body).toMatchObject({ breakMinutes: 30, notes: 'Lunch', clockOutTime: null });
+    expect((await tech.put(`/api/timeclock/admin/time-entries/${e!.id}`).send({ notes: 'mine' })).status).toBe(403);
+    expect((await tech.get('/api/timeclock/time-adjustment/users')).status).toBe(403);
+    const list = (await admin.get('/api/timeclock/time-adjustment/users')).body as Array<Record<string, unknown>>;
+    expect(Object.keys(list[0]!).sort()).toEqual(['displayName', 'driveTimeAllowance', 'employmentType', 'id', 'isActive', 'role', 'username']);
+    expect((await admin.delete(`/api/timeclock/time-entries/${e!.id}`)).status).toBe(200);
+  });
+
+  it('TCK-074/083 (A-TCK-12): archived workers keep their names in project hours and cannot get new time', async () => {
+    const { admin, techWorker } = await setup();
+    const project = (await admin.post('/api/timeclock/projects').send({ name: 'Smith', clientName: 'Smith' })).body;
+    await db.insert(timeEntries).values(entry(techWorker.id, '2026-12-01T14:00:00Z', '2026-12-01T22:00:00Z', { locationType: 'on-site', projectId: project.id }));
+    expect((await admin.delete(`/api/timeclock/admin/users/${techWorker.id}`)).body.message).toBe('User deactivated');
+    const hours = await admin.get(`/api/timeclock/projects/${project.id}/time-entries`);
+    expect(hours.body.entries[0].user.displayName).toBe('Terry Tech');
+    expect((await admin.post('/api/timeclock/time-entries/manual').send({ date: '2026-12-02', startTime: '09:00', endTime: '10:00', locationType: 'warehouse', userId: techWorker.id })).body.message).toBe('Worker is archived. Reactivate before adding time.');
+    expect((await admin.post(`/api/timeclock/admin/users/${techWorker.id}/reactivate`)).body.message).toBe('User reactivated');
+  });
+
+  it('TCK-120/121/124/125/126/104: calculate, create, edit, delete; sent paychecks are frozen', async () => {
+    const { admin, techWorker } = await setup();
+    // Sun 25 Oct – Sat 7 Nov 2026: five 9-hour warehouse days in week 1 = 45 h → 5 h overtime.
+    const days = ['2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30'];
+    await db.insert(timeEntries).values(days.map((d) => entry(techWorker.id, `${d}T13:00:00Z`, `${d}T22:00:00Z`)));
+    const calc = await admin.get(`/api/timeclock/admin/paychecks/calculate?userId=${techWorker.id}&periodStart=2026-10-25&periodEnd=2026-11-07`);
+    expect(calc.status, JSON.stringify(calc.body)).toBe(200);
+    expect(calc.body).toMatchObject({ totalMinutes: 2400, overtimeMinutes: 300, entryCount: 5 });
+    const made = await admin.post('/api/timeclock/admin/paychecks').send({ userId: techWorker.id, periodStart: '2026-10-25', periodEnd: '2026-11-07', hourlyRate: 20, totalMinutes: 0, totalPay: 0 });
+    expect(made.body).toMatchObject({ totalMinutes: 2400, overtimeMinutes: 300, totalPay: 950 }); // 800 + 5 h × 30
+    expect((await admin.post('/api/timeclock/admin/paychecks').send({ userId: techWorker.id, periodStart: '2026-11-01', periodEnd: '2026-11-14', hourlyRate: 20, totalMinutes: 0, totalPay: 0 })).body.message).toBe('Payroll period overlaps an existing paycheck');
+    const edited = await admin.patch(`/api/timeclock/admin/paychecks/${made.body.id}`).send({ overtimeMinutes: 60, hourlyRate: 25 });
+    expect(edited.body).toMatchObject({ overtimeMinutes: 60, totalPay: 1037.5 });
+    await db.update(paychecks).set({ wiseStatus: 'dispatch_pending' }).where(eq(paychecks.id, made.body.id));
+    expect((await admin.patch(`/api/timeclock/admin/paychecks/${made.body.id}`).send({ hourlyRate: 30 })).status).toBe(409);
+    expect((await admin.delete(`/api/timeclock/admin/paychecks/${made.body.id}`)).status).toBe(409);
+    await db.update(paychecks).set({ wiseStatus: null }).where(eq(paychecks.id, made.body.id));
+    expect((await admin.delete(`/api/timeclock/admin/paychecks/${made.body.id}`)).body).toEqual({ success: true });
+  });
+
+  it('TCK-140/141/142: Wise status, saved recipients and quotes through a fake Wise; never a transfer', async () => {
+    const { admin, techWorker } = await setup();
+    process.env.WISE_API_TOKEN = 'test-only-fake';
+    const calls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      calls.push(`${init?.method ?? 'GET'} ${url}`);
+      if (url.endsWith('/v2/profiles')) return new Response(JSON.stringify([{ id: 7, type: 'PERSONAL' }, { id: 9, type: 'BUSINESS' }]));
+      if (url.includes('/v1/accounts?profile=9')) return new Response(JSON.stringify([{ id: 55, accountHolderName: 'Terry Tech', currency: 'USD', type: 'aba', active: true, details: { accountNumber: 'secret' } }]));
+      if (url.endsWith('/v3/profiles/9/quotes')) return new Response(JSON.stringify({ rate: 1, sourceCurrency: 'USD', targetCurrency: 'USD', paymentOptions: [{ payIn: 'BANK_TRANSFER', fee: { total: 2.5 }, targetAmount: 497.5 }, { payIn: 'BALANCE', fee: { total: 1.25 }, targetAmount: 498.75 }] }));
+      throw new Error(`unexpected ${url}`);
+    });
+    expect((await admin.get('/api/timeclock/admin/wise/status')).body).toEqual({ configured: true, profile: { id: 9, type: 'BUSINESS' } });
+    const saved = await admin.get('/api/timeclock/admin/wise/saved-recipients');
+    expect(saved.body).toEqual([{ id: 55, name: 'Terry Tech', currency: 'USD', type: 'aba' }]);
+    const linked = await admin.post('/api/timeclock/admin/wise/link-recipient').send({ userId: techWorker.id, recipientId: 55 });
+    expect(linked.body).toMatchObject({ wiseRecipientId: 55, name: 'Terry Tech' });
+    expect(linked.body.accountDetails).toBeUndefined();
+    const quote = await admin.post('/api/timeclock/admin/wise/quote').send({ sourceAmount: 500, sourceCurrency: 'USD', targetCurrency: 'USD' });
+    expect(quote.body).toMatchObject({ fee: 1.25, targetAmount: 498.75 }); // balance before bank transfer
+    expect(calls.every((c) => !/transfers/.test(c))).toBe(true);
+  });
+
+  it('TCK-174/175/176: bot edits are compare-and-swap, deletes need a preview token, approvals are claimed', async () => {
+    const { admin, tech, techWorker } = await setup();
+    const bot = await createUser({ email: 'grok@example.com', role: 'admin', name: 'GrokBot' });
+    const token = (await admin.post('/api/admin/tokens').send({ name: 'GrokBot', userId: bot.id, scopes: ['timeclock:write'] })).body.token as string;
+    const call = (name: string, body: object) => request(app).post(`/api/agent/tools/timeclock_${name}`).set('Authorization', `Bearer ${token}`).send(body);
+    const [e] = await db.insert(timeEntries).values(entry(techWorker.id, '2026-11-30T14:00:00Z', '2026-11-30T22:00:00Z')).returning();
+    const snap = (await call('get_time_entry_snapshot', { id: e!.id })).body.result;
+    expect(snap.entry.clockInTime).toBe('2026-11-30T14:00:00.000Z');
+    const updated = await call('update_time_entry', { id: e!.id, expectedSnapshot: snap.expectedSnapshot, notes: 'Bot fix', reason: 'Fix note', idempotencyKey: 'upd-0001' });
+    expect(updated.status, JSON.stringify(updated.body)).toBe(200);
+    const stale = await call('update_time_entry', { id: e!.id, expectedSnapshot: snap.expectedSnapshot, notes: 'Again', reason: 'Fix note', idempotencyKey: 'upd-0002' });
+    expect(stale.body.message ?? stale.text).toMatch(/changed since it was read/);
+    const overlap = await call('create_time_entry', { userId: techWorker.id, clockInTime: '2026-11-30T15:00:00Z', clockOutTime: '2026-11-30T16:00:00Z', locationType: 'warehouse', reason: 'Add', idempotencyKey: 'add-00001' });
+    expect(overlap.body.message ?? overlap.text).toMatch(/overlaps existing entry/);
+    const preview = (await call('preview_delete_time_entry', { id: e!.id })).body.result;
+    expect(preview.confirmationToken.length).toBeGreaterThan(20);
+    expect((await call('delete_time_entry', { id: e!.id, confirmationToken: `${preview.confirmationToken}x`, reason: 'Remove', idempotencyKey: 'del-00001' })).status).not.toBe(200);
+    expect((await call('delete_time_entry', { id: e!.id, confirmationToken: preview.confirmationToken, reason: 'Remove', idempotencyKey: 'del-00002' })).body.result.deleted).toBe(true);
+
+    const req = await tech.post('/api/timeclock/clock-in-requests').send({ requestedClockInTime: '2026-12-03T14:00:00Z', locationType: 'remote' });
+    const approved = await call('approve_clock_in_request', { requestId: req.body.id, reason: 'Looks right', idempotencyKey: 'apr-00001' });
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    expect((await call('approve_clock_in_request', { requestId: req.body.id, reason: 'Again', idempotencyKey: 'apr-00002' })).status).not.toBe(200);
+    const review = (await call('review_weekly_inconsistencies', { weekStart: '2026-11-30T12:00:00Z' })).body.result;
+    expect(review.timezone).toBe('America/New_York');
+    expect(review.findings.some((f: { code: string }) => f.code === 'open_shift')).toBe(true);
+  });
+});

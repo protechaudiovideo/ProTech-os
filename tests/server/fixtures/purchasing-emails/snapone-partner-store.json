@@ -1,0 +1,9 @@
+{
+  "note": "Made-up example in the style of a Snap One Partner Store sales order (HTML).",
+  "email": {
+    "from": "no-reply@snaponepartnerstore.com",
+    "subject": "Your Snap One Partner Store order SO-1319496 has been received",
+    "html": "<html><body><h2>Order received</h2><table><tr><td>Sales Order</td><td>SO-1319496</td></tr><tr><td>P.O. Number:</td><td>Smith Residence</td></tr></table><p>AN-310-SW-R-24 Araknis 310 Switch &times; 1</p><p><b>Order Total:</b> $1,204.50</p></body></html>"
+  },
+  "expect": { "vendor": "Snap One Partner Store", "kind": "confirmation", "orderNumbers": ["SO-1319496"], "totalCents": 120450, "tracking": [] }
+}

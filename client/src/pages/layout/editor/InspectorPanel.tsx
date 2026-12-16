@@ -1,0 +1,343 @@
+// The editor's right panel (ported from the standalone RightPanel): what is selected (devices, a room, a cable run,
+// the legend) or the plan's details, and the device palette (LAY-11 to LAY-20, LAY-31, LAY-33, LAY-35, LAY-15).
+import { useMemo, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, Copy, RotateCcw, RotateCw, Ruler, Search, Sparkles, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useToast } from '@/hooks/use-toast';
+import { patch } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import { CATEGORIES, DEVICES, DEVICE_MAP, baseIconPt } from '@shared/layout/devices';
+import { cableFeet, formatFeet, roomOf } from '@shared/layout/geometry';
+import type { Device } from '@shared/layout/types';
+import { IconPreview } from '../Prims';
+import { API, plural } from '../api';
+import { ed, getState, useEditor } from './store';
+import { sectionTitle } from './FloorsPanel';
+
+const CABLE_COLORS = ['#0ea5e9', '#f97316', '#22c55e', '#a855f7', '#ef4444', '#64748b'];
+const field = 'mb-3';
+const fieldLabel = 'mb-1 block text-small text-ink-muted';
+const range = 'h-6 w-full accent-[hsl(var(--brand))]';
+
+export default function InspectorPanel({ className, palette = true, onGenerate }: { onGenerate?: () => void; className?: string; palette?: boolean }) {
+  return (
+    <div className={cn('flex flex-col', className)} data-testid="inspector-panel">
+      <Inspector />
+      {palette && <Palette onGenerate={onGenerate} />}
+    </div>
+  );
+}
+
+function Section({ title, children, testId }: { title: ReactNode; children: ReactNode; testId?: string }) {
+  return (
+    <section className="border-b border-line px-3 pb-3 pt-3" data-testid={testId}>
+      <h3 className={cn(sectionTitle, 'mb-2')}>{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+export function Inspector() {
+  const doc = useEditor((s) => s.doc)!;
+  const sel = useEditor((s) => s.sel);
+  const floorId = useEditor((s) => s.floorId);
+  const readOnly = useEditor((s) => s.readOnly);
+  const devices = doc.devices.filter((d) => sel.devices.includes(d.id));
+  const floor = doc.floors.find((f) => f.id === floorId);
+
+  if (devices.length) return <DeviceInspector devices={devices} />;
+
+  if (sel.room) {
+    const r = doc.rooms.find((x) => x.id === sel.room);
+    if (!r) return null;
+    const inRoom = doc.devices.filter((d) => roomOf(d, doc.rooms)?.id === r.id);
+    return (
+      <Section title="Room" testId="inspector-room">
+        {readOnly ? <p className="mb-2 text-heading">{r.name}</p> : (
+          <Input className="mb-2" value={r.name} aria-label="Room name" onChange={(e) => ed.mutate((p) => { const x = p.rooms.find((y) => y.id === r.id); if (x) x.name = e.target.value; })} />
+        )}
+        <p className="mb-2 text-small text-ink-muted">{plural(inRoom.length, 'device')}{readOnly ? '' : ' · drag the square handles on the plan to change the outline.'}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" disabled={!inRoom.length} onClick={() => ed.setSel({ devices: inRoom.map((d) => d.id) })}>Select devices</Button>
+          {!readOnly && <Button size="sm" variant="destructive" onClick={() => ed.deleteSelection()} data-testid="button-delete-room"><Trash2 /> Delete room</Button>}
+        </div>
+      </Section>
+    );
+  }
+
+  if (sel.cable) {
+    const c = doc.cables.find((x) => x.id === sel.cable);
+    if (!c) return null;
+    const ft = cableFeet(c.points, doc.floors.find((f) => f.id === c.floorId));
+    return (
+      <Section title="Cable run" testId="inspector-cable">
+        <p className="mb-2 text-small text-ink-muted" data-testid="text-cable-length">
+          {ft !== null ? `Length ${formatFeet(ft)} (as drawn)` : 'Set the floor’s scale to see the length.'}
+        </p>
+        {readOnly ? (c.label && <p className="text-body">{c.label}</p>) : (
+          <>
+            <div className={field}>
+              <Label className={fieldLabel} htmlFor="cable-label">Label</Label>
+              <Input id="cable-label" placeholder="e.g. Cat6 to rack" value={c.label || ''} data-testid="input-cable-label"
+                onChange={(e) => ed.mutate((p) => { const x = p.cables.find((y) => y.id === c.id); if (x) x.label = e.target.value; })} />
+            </div>
+            <div className="mb-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Cable colour">
+              {CABLE_COLORS.map((col) => (
+                <button key={col} type="button" role="radio" aria-checked={c.color === col} aria-label={`Colour ${col}`}
+                  className={cn('size-7 rounded-full ring-offset-2 ring-offset-surface', c.color === col && 'ring-2 ring-ink')} style={{ background: col }}
+                  onClick={() => ed.change((p) => { const x = p.cables.find((y) => y.id === c.id); if (x) x.color = col; })} />
+              ))}
+            </div>
+            <Button size="sm" variant="destructive" onClick={() => ed.deleteSelection()} data-testid="button-delete-cable"><Trash2 /> Delete cable</Button>
+          </>
+        )}
+      </Section>
+    );
+  }
+
+  if (sel.legend && floor && !readOnly) {
+    return (
+      <Section title="Legend and title block" testId="inspector-legend">
+        <Label className={fieldLabel}>Size</Label>
+        <input type="range" min={0.4} max={2.5} step={0.05} className={range} value={floor.legend.scale} aria-label="Legend size"
+          onPointerDown={() => ed.snapshot()} onChange={(e) => ed.mutate((p) => { const f = p.floors.find((x) => x.id === floor.id); if (f) f.legend.scale = Number(e.target.value); })} />
+        <p className="mt-2 text-small text-ink-muted">Drag the legend on the plan to move it. Counts update by themselves.</p>
+        <Button size="sm" variant="outline" className="mt-2" onClick={() => ed.change((p) => { const f = p.floors.find((x) => x.id === floor.id); if (f) f.legend.visible = false; })} data-testid="button-hide-legend">
+          Hide on this floor
+        </Button>
+      </Section>
+    );
+  }
+
+  return <PlanSettings />;
+}
+
+function DeviceInspector({ devices }: { devices: Device[] }) {
+  const doc = useEditor((s) => s.doc)!;
+  const readOnly = useEditor((s) => s.readOnly);
+  const ids = devices.map((d) => d.id);
+  const first = devices[0]!;
+  const types = [...new Set(devices.map((d) => d.type))];
+  const sameType = types.length === 1;
+  const def = DEVICE_MAP[first.type];
+  const avgSize = devices.reduce((a, d) => a + d.size, 0) / devices.length;
+  const room = devices.length === 1 ? roomOf(first, doc.rooms) : null;
+  const upd = (fn: (d: Device) => void, snapshot = true) => ed.updateDevices(ids, fn, snapshot);
+  const floor = doc.floors.find((f) => f.id === first.floorId);
+
+  const head = (
+    <div className="mb-2 flex items-center gap-2">
+      {sameType && def && <IconPreview def={def} size={24} />}
+      <div className="min-w-0">
+        <h3 className="text-heading text-ink" data-testid="text-selected-device">{devices.length === 1 ? def?.name : plural(devices.length, 'device') + ' selected'}</h3>
+        {devices.length === 1 && <p className="text-small text-ink-muted">{[first.label, room ? room.name : 'Not in a room', first.status === 'done' ? 'Installed' : null].filter(Boolean).join(' · ')}</p>}
+      </div>
+    </div>
+  );
+
+  if (readOnly) {
+    return (
+      <section className="border-b border-line px-3 pb-3 pt-3" data-testid="inspector-device">
+        {head}
+        {devices.length === 1 && first.note && <p className="text-body">{first.note}</p>}
+        {first.flagged && <p className="mt-1 text-small text-warn">Auto-placed: review</p>}
+      </section>
+    );
+  }
+
+  return (
+    <section className="border-b border-line px-3 pb-3 pt-3" data-testid="inspector-device">
+      {head}
+      <div className={field}>
+        <div className="mb-1 flex justify-between text-small text-ink-muted"><span>Size</span><span className="tabular-nums">{Math.round(avgSize * 100)}%</span></div>
+        <input type="range" min={0.2} max={6} step={0.05} className={range} value={avgSize} aria-label="Device size" data-testid="range-device-size"
+          onPointerDown={() => ed.snapshot()} onChange={(e) => { const v = Number(e.target.value); upd((d) => { d.size = v; }, false); }} />
+        <div className="mt-1 grid grid-cols-4 gap-1">
+          {[0.75, 1, 1.5, 2].map((v) => (
+            <Button key={v} size="sm" variant="outline" className="px-0" onClick={() => upd((d) => { d.size = v; })} data-testid={`button-size-${v * 100}`}>{v * 100}%</Button>
+          ))}
+        </div>
+      </div>
+
+      <div className={field}>
+        <div className={fieldLabel}>Rotation</div>
+        <div className="flex gap-1">
+          <Button size="sm" variant="outline" className="flex-1" onClick={() => upd((d) => { d.rot = (d.rot + 270) % 360; })} aria-label="Rotate left 90°" data-testid="button-rotate-left"><RotateCcw /> 90°</Button>
+          <Button size="sm" variant="outline" className="flex-1" onClick={() => upd((d) => { d.rot = (d.rot + 90) % 360; })} aria-label="Rotate right 90°" data-testid="button-rotate-right"><RotateCw /> 90°</Button>
+          <Input className="h-8 w-16 px-2 text-small" type="number" inputMode="numeric" aria-label="Rotation in degrees" value={devices.length === 1 ? Math.round(first.rot) : ''} placeholder="°"
+            onChange={(e) => { const v = Number(e.target.value); if (e.target.value !== '' && !Number.isNaN(v)) upd((d) => { d.rot = ((v % 360) + 360) % 360; }); }} />
+        </div>
+      </div>
+
+      {devices.length === 1 && (
+        <>
+          <div className={field}>
+            <Label className={fieldLabel} htmlFor="device-label">Label</Label>
+            <Input id="device-label" placeholder="e.g. SPK-1" value={first.label || ''} onChange={(e) => upd((d) => { d.label = e.target.value; }, false)} data-testid="input-device-label" />
+          </div>
+          <div className={field}>
+            <Label className={fieldLabel} htmlFor="device-note">Note</Label>
+            <Textarea id="device-note" rows={2} placeholder="Shown when hovering or tapping" value={first.note || ''} onChange={(e) => upd((d) => { d.note = e.target.value; }, false)} data-testid="input-device-note" />
+          </div>
+        </>
+      )}
+
+      <div className={field}>
+        <Label className={fieldLabel}>Device type</Label>
+        <Select value={sameType ? first.type : undefined} onValueChange={(v) => upd((d) => { d.type = v; })}>
+          <SelectTrigger aria-label="Device type" data-testid="select-device-type"><SelectValue placeholder="Mixed" /></SelectTrigger>
+          <SelectContent>
+            {DEVICES.map((d) => <SelectItem key={d.type} value={d.type}>{d.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="mb-3 flex min-h-8 items-center gap-2">
+        <Switch id="device-installed" checked={devices.every((d) => d.status === 'done')} onCheckedChange={(on) => upd((d) => { d.status = on ? 'done' : 'planned'; })} data-testid="switch-installed" />
+        <Label htmlFor="device-installed" className="text-body">Installed</Label>
+        {devices.some((d) => d.flagged) && (
+          <Button size="sm" variant="secondary" className="ml-auto" onClick={() => upd((d) => { d.flagged = false; })}>Approve</Button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-1.5">
+        {sameType && (
+          <Button size="sm" variant="secondary" className="col-span-2 whitespace-normal" data-testid="button-select-type"
+            onClick={() => ed.setSel({ devices: doc.devices.filter((d) => d.floorId === first.floorId && d.type === first.type).map((d) => d.id) })}>
+            Select every {def?.name} on this floor
+          </Button>
+        )}
+        <Button size="sm" variant="outline" onClick={() => ed.duplicateSelection(floor ? baseIconPt(floor.widthPt, doc.iconScale) * 0.7 : 12)} data-testid="button-duplicate"><Copy /> Duplicate</Button>
+        <Button size="sm" variant="destructive" onClick={() => ed.deleteSelection()} data-testid="button-delete-device"><Trash2 /> Delete</Button>
+      </div>
+      <p className="mt-3 hidden text-label text-ink-muted [@media(pointer:fine)]:block">
+        Drag the background to pan · Drag a corner to resize · Drag the rotation handle to turn · Hold Shift for free rotation · Shift-click or Shift-drag to select several · R rotate · [ ] size · arrows nudge · Ctrl+D duplicate · Delete
+      </p>
+    </section>
+  );
+}
+
+function PlanSettings() {
+  const doc = useEditor((s) => s.doc)!;
+  const planId = useEditor((s) => s.planId);
+  const planName = useEditor((s) => s.planName);
+  const floorId = useEditor((s) => s.floorId);
+  const readOnly = useEditor((s) => s.readOnly);
+  const { toast } = useToast();
+  const [name, setName] = useState(planName);
+  const floor = doc.floors.find((f) => f.id === floorId);
+
+  const rename = async () => {
+    const v = name.trim();
+    if (!v || v === planName) return setName(planName);
+    const { session } = getState();
+    try {
+      await patch(`${API}/plans/${planId}`, { name: v });
+      if (getState().session === session) ed.setPlanName(v);
+    } catch (e) {
+      if (getState().session !== session) return;
+      setName(planName);
+      toast({ title: 'Could not rename the plan', description: (e as Error).message, variant: 'destructive' });
+    }
+  };
+  const text = (k: 'address' | 'designer', label: string, testId: string) => (
+    <div className={field}>
+      <Label className={fieldLabel} htmlFor={`plan-${k}`}>{label}</Label>
+      {readOnly ? <p className="text-body">{doc[k] || '—'}</p> : (
+        <Input id={`plan-${k}`} value={doc[k]} onChange={(e) => ed.mutate((p) => { p[k] = e.target.value; })} data-testid={testId} />
+      )}
+    </div>
+  );
+
+  return (
+    <Section title="Plan" testId="inspector-plan">
+      <div className={field}>
+        <Label className={fieldLabel} htmlFor="plan-name">Plan name</Label>
+        {readOnly ? <p className="text-body">{planName}</p> : (
+          <Input id="plan-name" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => void rename()} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} data-testid="input-plan-name" />
+        )}
+      </div>
+      {text('address', 'Address (title block)', 'input-plan-address')}
+      {text('designer', 'Created by', 'input-plan-designer')}
+      {!readOnly && (
+        <div className={field}>
+          <div className="mb-1 flex justify-between text-small text-ink-muted"><span>Icon size, whole plan</span><span className="tabular-nums">{Math.round(doc.iconScale * 100)}%</span></div>
+          <input type="range" min={0.3} max={3} step={0.05} className={range} value={doc.iconScale} aria-label="Icon size for the whole plan" data-testid="range-icon-scale"
+            onPointerDown={() => ed.snapshot()} onChange={(e) => ed.mutate((p) => { p.iconScale = Number(e.target.value); })} />
+        </div>
+      )}
+      {floor && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-ink-muted" data-testid="text-floor-scale">
+          <span>Scale: {floor.ptsPerFt ? `set (1 ft = ${floor.ptsPerFt.toFixed(1)} pt)` : 'not set'}</span>
+          {!readOnly && (
+            <Button size="sm" variant="ghost" className="h-7 min-h-7 px-2 text-brand" onClick={() => ed.setTool({ kind: 'calibrate' })} data-testid="button-set-scale-tool">
+              <Ruler /> {floor.ptsPerFt ? 'Set again' : 'Set scale'}
+            </Button>
+          )}
+          {!readOnly && !floor.legend.visible && (
+            <Button size="sm" variant="ghost" className="h-7 min-h-7 px-2 text-brand" data-testid="button-show-legend"
+              onClick={() => ed.change((p) => { const f = p.floors.find((x) => x.id === floor.id); if (f) f.legend.visible = true; })}>Show legend</Button>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onPicked?: () => void }) {
+  const tool = useEditor((s) => s.tool);
+  const floorId = useEditor((s) => s.floorId);
+  const readOnly = useEditor((s) => s.readOnly);
+  const [q, setQ] = useState('');
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const list = useMemo(() => DEVICES.filter((d) => !q || d.name.toLowerCase().includes(q.toLowerCase()) || d.code.toLowerCase() === q.toLowerCase()), [q]);
+  if (readOnly) return null;
+  return (
+    <section className="px-3 pb-4 pt-3" data-testid="device-palette">
+      {!onPicked && <h3 className={cn(sectionTitle, 'mb-2')}>Add devices</h3>}
+      {floorId && onGenerate && <Button variant="secondary" className="mb-2 w-full" data-testid="button-auto-generate" onClick={onGenerate}>
+        <Sparkles className="size-4" /> Auto-generate
+      </Button>}
+      <div className="relative mb-2">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+        <Input className="pl-8" placeholder="Search devices" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search devices" data-testid="input-device-search" />
+      </div>
+      {!onPicked && <p className="mb-2 text-small text-ink-muted">Click or drag to place a device on a blank spot. Click an existing device to switch to Select.</p>}
+      {!floorId && <p className="mb-2 text-small text-warn">Add a plan PDF first.</p>}
+      {CATEGORIES.map((cat) => {
+        const items = list.filter((d) => d.category === cat);
+        if (!items.length) return null;
+        const isClosed = closed[cat] && !q;
+        return (
+          <div key={cat} className="mb-1">
+            <button type="button" className="flex min-h-8 w-full items-center gap-1 text-left text-small font-semibold text-ink-muted" onClick={() => setClosed({ ...closed, [cat]: !closed[cat] })}>
+              {isClosed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />} {cat}
+            </button>
+            {!isClosed && (
+              <div className="grid grid-cols-1 gap-0.5">
+                {items.map((d) => {
+                  const active = tool.kind === 'place' && tool.type === d.type;
+                  return (
+                    <button key={d.type} type="button" draggable={!!floorId} disabled={!floorId} data-testid={`palette-${d.type}`} aria-pressed={active}
+                      onDragStart={(e) => e.dataTransfer.setData('text/x-device-type', d.type)}
+                      onClick={() => { ed.setTool(active ? { kind: 'select' } : { kind: 'place', type: d.type }); if (!active) onPicked?.(); }}
+                      className={cn('flex min-h-9 items-center gap-2.5 rounded-lg px-2 py-1 text-left text-[14px] disabled:opacity-40',
+                        active ? 'bg-brand-soft font-semibold text-brand-ink' : 'hover:bg-surface-sunk/70')}>
+                      <IconPreview def={d} size={22} />
+                      <span className="min-w-0 flex-1">{d.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}

@@ -1,0 +1,27 @@
+/* Vaul drives transforms and scrim opacity during drag and snap. Share the
+   panel clock only for its existing non-snap entrance and exit keyframes. */
+@media (prefers-reduced-motion: no-preference) {
+  :is([data-vaul-drawer], [data-vaul-overlay])[data-vaul-snap-points="false"][data-state="open"] {
+    animation-duration: var(--pt-panel-enter);
+    animation-timing-function: var(--pt-ease-out);
+  }
+  :is([data-vaul-drawer], [data-vaul-overlay])[data-vaul-snap-points="false"][data-state="closed"] {
+    animation-duration: var(--pt-panel-exit);
+    animation-timing-function: var(--pt-ease-in);
+  }
+}
+
+/* A toast appears close to its resting position. While dragging, mirror
+   Radix's pointer offsets directly. Cancel returns to rest. */
+.pt-motion-toast { --pt-rest: translateY(-12px); }
+@media (min-width: 40rem) {
+  .pt-motion-toast { --pt-rest: translateY(12px); }
+}
+.pt-motion-toast[data-state][data-swipe="move"] {
+  transition: none;
+  transform: translate(var(--radix-toast-swipe-move-x, 0px), var(--radix-toast-swipe-move-y, 0px));
+}
+.pt-motion-toast[data-swipe="end"][data-swipe-direction="right"] { --pt-rest: translateX(110%); }
+.pt-motion-toast[data-swipe="end"][data-swipe-direction="left"] { --pt-rest: translateX(-110%); }
+.pt-motion-toast[data-swipe="end"][data-swipe-direction="up"] { --pt-rest: translateY(-110%); }
+.pt-motion-toast[data-swipe="end"][data-swipe-direction="down"] { --pt-rest: translateY(110%); }

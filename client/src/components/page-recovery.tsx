@@ -1,0 +1,44 @@
+import { Component, type ReactNode } from 'react';
+import { Link, useLocation } from 'wouter';
+
+type Props = { path: string; children: ReactNode; inShell?: boolean };
+type State = { failed: boolean; asset: boolean; path: string };
+
+// Suspense handles downloads in progress. A rejected import (including a missing
+// stylesheet) must reach a boundary. Never reload automatically over a draft.
+class RecoveryBoundary extends Component<Props, State> {
+  state: State = { path: this.props.path, failed: false, asset: false };
+
+  static getDerivedStateFromProps(props: Props, state: State) {
+    // A key on every route would also remount healthy editors and nested routers.
+    return props.path !== state.path ? { path: props.path, failed: false, asset: false } : null;
+  }
+
+  static getDerivedStateFromError(error: unknown) {
+    const asset = error instanceof Error && /dynamically imported module|importing a module script|module script failed|preload CSS|chunkloaderror|loading chunk/i.test(error.message);
+    return { failed: true, asset };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <section role="alert" data-testid="page-recovery" className="mx-auto my-8 max-w-md space-y-3 rounded-2xl border border-line bg-surface p-5 text-foreground">
+        <h1 className="text-lg font-semibold">{this.state.asset ? 'This page couldn’t download' : 'This page couldn’t open'}</h1>
+        <p className="text-sm text-muted-foreground">
+          {this.state.asset && 'Check your connection or reload to get the latest version. '}
+          Reloading may discard unsaved changes.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground" onClick={() => window.location.reload()}>Reload page</button>
+          {this.props.inShell && this.props.path !== '/' && <Link className="inline-flex min-h-11 items-center rounded-lg bg-secondary px-4 text-sm font-medium text-secondary-foreground" href="/">Today</Link>}
+          {window.history.length > 1 && <button type="button" className="min-h-11 px-3 text-sm font-medium" onClick={() => window.history.back()}>Back</button>}
+        </div>
+      </section>
+    );
+  }
+}
+
+export function PageRecovery({ children, inShell }: { children: ReactNode; inShell?: boolean }) {
+  const [path] = useLocation();
+  return <RecoveryBoundary path={path} inShell={inShell}>{children}</RecoveryBoundary>;
+}

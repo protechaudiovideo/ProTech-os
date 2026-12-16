@@ -1,0 +1,49 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75 # the browser suite covers every module, desktop and phone (about 45 minutes in CI)
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/protech_os_test
+      E2E_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/protech_os_e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Create test databases
+        run: |
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'create database protech_os_test'
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'create database protech_os_e2e'
+      - name: Typecheck
+        run: npm run check
+      # Vercel ships only the files its tracer finds; a package loaded indirectly is left out and the server
+      # fails to start there while local tests pass. Start the Vercel build from exactly those files.
+      - name: Vercel bundle starts
+        run: npx vite build && node scripts/build-server.mjs --vercel && node scripts/vercel-trace-check.mjs
+      # Before the server tests: Sign's Word → PDF tests convert real files with headless Chromium.
+      - name: Install browser
+        # The runner's Microsoft package list can refuse updates (403, Dec 10), which stops the system-package
+        # install; nothing here needs it.
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
+          npx playwright install --with-deps chromium
+      - name: Server tests
+        run: npm test
+      - name: Browser tests
+        run: npx playwright test --trace off

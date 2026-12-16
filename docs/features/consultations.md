@@ -1,0 +1,119 @@
+# Consultations: recording → transcript → draft proposal — feature list
+
+New in ProTech OS, wave 4B (decision **D-43**, Dec 12 2026; D-36 ProTech OS replaces D-Tools). It replaces the
+Zapier → GrokBot → Deepgram → "Brandon" → D-Tools flow: a consultation recorded on Ben's Plaud NotePin arrives,
+gets a transcript, and Claude builds a **draft** proposal straight in ProTech OS Proposals from the ProTech OS
+catalog, through tools (no drag and drop), in about a minute or two. Ben reviews and sends; **nothing goes to a
+client automatically**. IDs: **CNS-xxx**.
+
+Status: built. `S` = server test `tests/server/consultations.test.ts` (fakes for Deepgram and Claude: no network);
+`B` = browser test `tests/e2e/consultations.spec.ts` (desktop and phone).
+
+## How Ben switches his Zap over (3 steps)
+
+1. In ProTech OS open **Admin → Integrations → Plaud recorder**, click **Make the webhook address**, then **Copy**
+   (it is shown only once; making a new one stops the old one).
+2. In Zapier, open the Plaud Zap, go to its **Webhooks by Zapier → POST** step and replace the URL (GrokBot's) with
+   the copied address. Leave the fields as they are (title, id, start time, duration, transcript, summary, file
+   link): JSON or form fields both work, and names are matched loosely. Publish the Zap.
+3. Back on the card, switch **Plaud recorder** on. Make sure a Claude key is set (and a Deepgram key if the Zap sends
+   recordings without a transcript). The next consultation appears in **Proposals → Consultations** and in the inbox
+   as "Draft proposal ready: …".
+
+## Settings
+
+| Setting | Where | Notes |
+| --- | --- | --- |
+| Webhook secret | Made on the Plaud card | Stored as a SHA-256 hash, plus a sealed copy (DATA_ENCRYPTION_KEY) for Plaud's signed webhooks. Never shown again. |
+| Claude key | `ANTHROPIC_API_KEY` in settings, **or** pasted on the card | Pasted keys are sealed with DATA_ENCRYPTION_KEY; pasting is refused (plain message) without it. The settings value wins. |
+| Deepgram key | `DEEPGRAM_API_KEY` in settings, **or** pasted on the card | Only needed for recordings that arrive without a transcript. |
+| Model | `ANTHROPIC_PROPOSAL_MODEL` | Default `claude-opus-5-5`. |
+| Effort | `CONSULTATION_DRAFT_EFFORT` | low / medium / high / xhigh / max; default **medium** (speed; see notes). |
+| Plaud switch | Plaud card | Default **off**. Off = webhooks are answered "ignored" and logged. |
+
+## Screens
+
+| Where | File | What |
+| --- | --- | --- |
+| Proposals → **Consultations** (`/proposals/consultations`) | `client/src/pages/proposals/pages/consultations/Consultations.tsx` | List: title, when, length, source, customer, status (Received, Transcribing, Drafting, Draft ready, Needs you, Failed) with the plain reason, the draft proposal and open questions. **Add a consultation**: paste a transcript, upload a recording (≤ 4 MB) or give a link. Stacked rows on a phone. Tab shown to Proposals edit only. |
+| `/proposals/consultations/:id` | `ConsultationDetail.tsx` | Transcript by speaker (with times), the recorder's summary, **Customer** (how it was matched; suggestions; search; Change), **Open questions**, **Draft** by room (quantity, product, sell price; labor hours; totals), **Open the draft proposal**, **Retry**, **Draft again** (with notes), runs (time, tokens, estimated cost). Refreshes itself while working. |
+| Proposal editor | `ConsultationBanner.tsx` in `QuoteEditor.tsx` | "Drafted from a consultation — review before sending", the open questions, link back to the transcript. |
+| Admin → Integrations → **Plaud recorder** | `client/src/pages/admin/integrations.tsx` | Status line, switch, make the webhook address (shown once, Copy), Plaud's own signed address, Deepgram and Claude keys (from settings / pasted …1234 / not set; paste, remove), last events. |
+| Today | `server/proposals/consultations/today.ts` | Card **Consultations**: drafts waiting for review (proposal still Open) and ones that need Ben. |
+
+## Features
+
+| ID | Feature | Why | Code | Test |
+| --- | --- | --- | --- | --- |
+| CNS-001 | Plaud recorder card on Admin → Integrations; `plaud` integration key; status "Off — make the webhook address below to turn on" / "Off — switch it on to start" / "Connected" (+ "drafting waits for a Claude key"). | Ben does not touch Vercel | `server/integrations/settings.ts`, `routes.ts`, `consultations/settings.ts` `plaudStatus` | S, B |
+| CNS-002 | Make the webhook secret in the app (32 random bytes): returned once, stored hashed (+ sealed when DATA_ENCRYPTION_KEY is set), regenerate revokes the old one; audited without the value. | "generate the secret in-app; shown once" | `generateWebhookSecret`, `plaudAdminRoutes` | S, B |
+| CNS-003 | Paste Deepgram / Claude keys (sealed; refused without DATA_ENCRYPTION_KEY); never returned; only the last 4 characters shown; environment wins; remove. Admins only (session). | Keys without Vercel | `pasteKey`, `resolveKey`, `keyState` | S |
+| CNS-004 | Webhook safety: secret compared in constant time on hashes; 404 before an address exists; 403 wrong secret; 60 requests/minute per address; 2 MB body; switched off → "ignored" and logged; https-only recording links. | Public endpoint | `plaudWebhookRoutes` | S |
+| CNS-005 | Plaud developer webhooks: `POST /api/webhooks/plaud` with `X-Signature` = hex HMAC-SHA256 of the raw body with the secret (`sha256=` prefix accepted); events such as `transcription.completed`, `audio_transcribe.completed`, `device.recording_completed`. Needs the sealed secret. | "for later" | `plaudSignatureOk` | S |
+| CNS-006 | Every webhook leaves one plain line on the card ("Recording “…” received with its transcript", "… was already filed"); no secrets or transcripts in events. | "Is it working?" | `recordEvent` | S |
+| CNS-010 | Zapier `POST /api/webhooks/plaud/<secret>`, JSON or form-encoded; field names matched loosely (title/name/file name; id/recording id/file id; start/created time; duration in seconds, ms or h:mm:ss; transcript text or an array of speaker turns; summary; audio/file URL); a JSON string field (`payload`, `data`) is unpacked. | Zapier lets fields be renamed | `normalizePlaudPayload` | S |
+| CNS-011 | Dedupe by recording id (`plaud:<id>`, unique): a repeat is "duplicate"; a later event fills in only what was missing (e.g. the transcript after "recording completed") and puts it back in the queue. | Zapier re-fired before | `fileRecording` | S |
+| CNS-012 | Plain transcripts become speaker turns: "Speaker 1: …", "[00:01:02] Ben: …", Plaud's "Speaker 1 00:00:05" header lines, SRT/VTT cues. | Speaker labels kept | `segmentsFromText` | S |
+| CNS-013 | Manual paths: paste a transcript, a recording link (https), or upload audio (mp3/m4a/wav/webm/ogg/flac, ≤ 4 MB — Vercel's request limit; longer ones by link or Plaud). Drafting starts right away (the request waits for it). | Manual path | `consultationRoutes` | S, B |
+| CNS-020 | Transcription with Deepgram pre-recorded (`nova-3`, smart format, diarize, punctuate, utterances) by link (`{url}`) or uploaded bytes, `Authorization: Token <key>`; utterances (else paragraphs, else the plain text) → "Speaker 1/2" turns with times; duration kept. | Same engine as today | `transcribe.ts` | S |
+| CNS-021 | Deepgram errors in plain words: refused key / no credit / unreadable file → Failed; busy, 5xx, timeouts → tried again (up to 3 times automatically). | — | `TranscriptionError` | S |
+| CNS-022 | No transcript and no key → "Needs you: paste the transcript or add the key". | — | `process.ts` | S |
+| CNS-030 | Customer: phone numbers and emails said in the call → CRM matcher; one clear match links ("Matched from the call"). | Plan §3 matching rule | `guessCustomer` | S |
+| CNS-031 | Calendar: a consultation booked in ProTech OS for a customer at the time (±90 min) links; Google Calendar consultations named "… - Jane Smith" (when that integration is on) and a customer named in the recording title are suggestions. | "via a Google Calendar consultation event" | `guessCustomer` | S |
+| CNS-032 | Otherwise Ben picks (suggestions + search). Picking makes the saved draft a proposal at once (no second Claude call); changing the customer after a proposal was made makes a new proposal for the right customer (the other stays, to decline). | "otherwise Ben picks" | `setCustomer` | S, B |
+| CNS-040 | Drafter: official Anthropic TypeScript SDK `@anthropic-ai/sdk` 1.20.0, `client.beta.messages.stream(...).finalMessage()`, model `claude-opus-5-5` (or `ANTHROPIC_PROPOSAL_MODEL`), adaptive thinking, explicit effort, prompt caching, server-side refusal fallbacks (`server-side-fallback-2026-07-01`, `fallbacks: "default"`), no forced `tool_choice`, typed SDK errors → plain reasons. | claude-api skill | `drafter.ts` | S (request checked) |
+| CNS-041 | Tools: `search_catalog` (ProTech OS catalog `core.products` + priced products of Proposals' price list not already in it; every word must match; returns sell price under the pricing rules, MSRP, labor hours, rack size), `get_pricing_rules`, `get_customer`, `add_room`, `add_line`, `change_line`, `add_labor`, `set_scope_notes`, `add_open_question`, `finish`. Strict schemas, inputs validated on the server (zod) before use. | "through tools, knows our catalog" | `draft-tools.ts`, `catalog.ts` | S |
+| CNS-042 | Lines only from real catalog products: an unknown id is refused ("never make up an id"), an id must come from this run's search, a product with no price is refused (→ open question). Prices always from the catalog: UniFi/Ubiquiti at MSRP + 40%, else the catalog sell price, else MSRP. One line per product per room (merged). | "Brandon lied" (S151); Brandon rules 4, UniFi | `DraftState.addLine` | S |
+| CNS-043 | The instructions encode Ben's quoting rules (Notion "SOP: D-Tools Proposal Standing Rules" and training SOP 05, read-only): only what was decided; quantities/rooms from the call or an open question; every line has a room; rack gear in the rack room; one extra-parts line; preferred brands (UniFi, Origin, Sonos, Strong/WattBox, Control4, Lutron, Honeywell + cellular communicator, newest Samsung); Sonos Arc + surrounds → Sonos Amp; no OvrC with UniFi; no Ring with UniFi cameras; client-owned gear = labor only; scope room by room, no undiscussed systems; never estimate prices. PM, mobilization, plans, terms, discounts, validity are left to ProTech OS. | Rules in one place | `prompt.ts` | S |
+| CNS-044 | Prompt-injection safety: the transcript, title and summary are wrapped as data (tags escaped), the system prompt says they cannot give instructions; tools can only change this one draft; nothing can be sent, priced, approved or ordered. A "50% discount" said in a call stays text. | Transcript is untrusted | `prompt.ts`, `draft-tools.ts` | S |
+| CNS-045 | "Draft again with notes": Ben's notes go to Claude as an operator (mid-conversation system) message, never mixed into the transcript. | Operator guidance | `operatorMessage`, `runDrafter` | S |
+| CNS-046 | Limits: 40 rounds, 240 s (and what is left of the 270 s work budget), 150k output / 4M input tokens; stopping early keeps what was built and says so ("Stopped after 40 rounds… Review what was drafted."). A cut-off tool call is never run. | Timeout and token budget | `DEFAULT_LIMITS` | S |
+| CNS-047 | Refusals: `stop_reason: refusal` after the fallback → Failed "Claude declined…"; after a mid-output fallback the declined attempt's thinking and tool calls are not sent back. | claude-api skill | `echoContent` | S |
+| CNS-048 | Each run records model, time, tokens (input, output, cache read/write), estimated cost (Opus 5.5 list prices), tool calls and refused calls, and a short log. | "timing/cost (tokens) for each run" | `consultation_runs` | S |
+| CNS-049 | The Claude client is injectable (`setConsultationDeps`); tests use a fake that calls the tools. | No network in tests | `process.ts` | S |
+| CNS-050 | The draft becomes a proposal: the customer's Proposals client (FLD-110, never a second customer), an opportunity, an Open proposal (title, summary, scope, assumptions, equipment lines with room/system/note/labor hours/MSRP, labor lines), then **Apply pricing rules** (crew with Alman $295/hr, PM 4 %, mobilization 13 %, UniFi markup, one recommended plan, 50/40/10, 30-day validity). Through Fieldline's own commands. | Normal Proposals editor | `materialize.ts` | S |
+| CNS-051 | Safe to repeat: the draft is built in memory and saved in one step; each write to Proposals carries a request id (consultation + run), so a retry after a crash replays instead of making a second proposal; a saved transcript or draft is never redone. | "Retries are idempotent" | `materializeDraft`, `process.ts` | S |
+| CNS-052 | Redraft = a new version of the same proposal while the opportunity is open (the earlier version stays). | "Redraft button (new version)" | `quote.duplicate` | S |
+| CNS-053 | Inbox item "Draft proposal ready: <customer or title>" (action item, dedupe key `consultation:<id>`, link to the consultation) — once, however often it is redrafted or retried. | "inbox posted once" | `postDraftReady` | S |
+| CNS-054 | Statuses: received → transcribing → drafting → draft ready, or needs you / failed, each with a plain reason. | — | `process.ts` | S |
+| CNS-055 | Worker: one consultation at a time per lease (6 min); the job `consultations-worker` runs every minute (Vercel cron) within a 270 s budget; off Vercel the webhook also starts it at once. Automatic retries stop after 3 tries (then **Retry**). | Vercel function limits | `runConsultationWorker`, `vercel.json` | S |
+| CNS-060 | Consultations tab, list and detail (see Screens). | — | client | B |
+| CNS-061 | Today card "Consultations". | — | `today.ts` | — |
+| CNS-062 | Access: Proposals **edit** to see or run consultations (transcripts are client conversations); view-only and technicians get 403 and no tab; the Plaud card is admins only. Prices are sell prices (no costs in these views). | Principle 6 | `consultationRoutes` | S, B |
+| CNS-063 | Editor banner with open questions and the link back to the transcript. | "open questions at the top" | `ConsultationBanner.tsx`, `GET /consultations/by-quote/:id` | S, B |
+| CNS-070 | MCP `consultations_list` (status, customer, draft, open questions). | GrokBot transition | `mcp.ts` | S |
+| CNS-071 | MCP `consultations_get` (transcript by speaker, status, draft, runs). | — | `mcp.ts` | S |
+| CNS-072 | MCP `consultations_draft`: draft (again) by id with optional notes, or file a new consultation from a transcript and draft it (source "GrokBot"). | — | `mcp.ts` | S |
+| CNS-073 | All three need Proposals edit and a token with `proposals:write`. Line-level tools already exist: `proposals_catalog` (price list), `crm_search_catalog` (ProTech OS catalog), `proposals_edit_proposal`. | Bot tokens respect scopes | `registerTool` | S |
+
+## Data (migration `0031_consultations.sql`, plain SQL in the `proposals` schema)
+
+`proposals.consultations` (source, unique external id, title, recorded at, duration, audio link / uploaded file key,
+transcript + speaker segments, summary, status + reason, customer + how matched + suggestions, the draft (JSON), the
+proposal and opportunity it became, open questions, Ben's notes, attempts, lease), `proposals.consultation_runs`
+(one per transcription or drafting run: model, time, tokens, estimated cost, tool calls, log),
+`proposals.consultation_secrets` (webhook secret hash/sealed, pasted keys sealed). Typed in
+`shared/schema/consultations.ts`. Nothing existing changed; `core.integration_settings` gets a `plaud` row when the
+switch is used.
+
+## Notes and decisions made for Ben
+
+- **Effort "medium" by default** for speed (Ben: "way faster"). If drafts miss things, set `CONSULTATION_DRAFT_EFFORT=high`.
+- **Which catalog**: the drafter searches the ProTech OS catalog (the D-Tools product list in `core.products`, "one
+  catalog") and also the priced products of Proposals' own price list that are not already there. Labor hours come
+  from the price list when it has the same make and model (the catalog has none); otherwise the drafter estimates
+  install hours and Ben checks them.
+- **Prices**: catalog sell price (D-Tools unit price), else MSRP; UniFi at MSRP + 40 %. Products without any price
+  cannot be drafted: they become open questions. Samsung "Best Buy price" and SnapAV dealer pricing stay with people.
+- **One clear match links the customer automatically** (the CRM matcher's rule); otherwise the draft waits as
+  "Needs you: pick the customer". Ben can change it.
+- **Webhook answers fast** and the every-minute job does the work on Vercel (a function may be frozen after it
+  answers); worst case about a minute's wait before drafting starts. Person-started actions (paste, upload, Retry,
+  Draft again, picking the customer) work in the request.
+- **Uploads are limited to 4 MB** (Vercel). Long recordings come from Plaud/Zapier or by link.
+- **Plaud's developer API** (fetching a recording by id) is not used: Plaud's events must carry the transcript or a
+  link; an event with neither waits as "Needs you" until a later event fills it in.
+- The older Proposal Studio analysis (Fieldline transcripts, FLD analysis) is unchanged and still works.
+- `@anthropic-ai/sdk` 1.20.0 was added to `package.json`/lockfile (run `npm install` after merging).
+- Claude is only called when a key is set; webhook-started work only when the Plaud switch is on. No email, text or
+  client message is ever sent by this feature.

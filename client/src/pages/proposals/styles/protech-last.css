@@ -1,0 +1,83 @@
+/* Loaded after Fieldline's own styles so these win at equal specificity (plan 5.11). */
+/* The module tabs (shared ProTech OS component) inside Fieldline's scope: Fieldline colours every link, so the
+   tabs get their colours back here. */
+.fl-root a.module-tab {
+  color: hsl(var(--muted-foreground));
+  text-decoration: none;
+}
+.fl-root a.module-tab:hover,
+.fl-root a.module-tab[aria-current='page'] {
+  color: hsl(var(--foreground));
+}
+.fl-root .fl-tab-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* One type style (plan 5.11): headings and labels as in the rest of ProTech OS, sentence case, no shouting
+   uppercase labels. */
+.fl-root h1,
+.fl-root h2,
+.fl-root h3,
+.fl-root h4 {
+  font-family: var(--app-font-heading);
+  font-weight: 600;
+}
+.fl-root .page-head h1 {
+  font-size: 1.5rem;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+.fl-root .eyebrow,
+.fl-root .stat-label,
+.fl-root .table th,
+.fl-root .palette-group,
+.fl-root .catalog-kicker {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+.fl-root.fl-standalone {
+  min-height: 100dvh;
+}
+
+
+/* Phones (docs/features/design-system.md UI-030, UI-031): Fieldline's own sizes win over the shell's touch rules
+   so they are restated here (doubled class: page CSS loads later). Touch screens: tabs, segments and the row links in
+   tables are at least 40px (buttons follow the app's, kit.css). Below 768px: no text under 12px. Desktop with a mouse is unchanged. */
+@media (pointer: coarse) {
+  .fl-root.fl-root .tab,
+  .fl-root.fl-root .seg button {
+    min-height: 40px;
+  }
+  .fl-root.fl-root .le-handle {
+    min-width: 40px;
+  }
+  .fl-root.fl-root .table a.rowlink,
+  .fl-root.fl-root .table td > a:first-child {
+    display: inline-flex;
+    align-items: center;
+    column-gap: 0.3em;
+    min-height: 40px;
+  }
+}
+@media (max-width: 767px) {
+  .fl-root.fl-root .le-cell-label,
+  .fl-root.fl-root .cat-sku,
+  .fl-root.fl-root .seg-id,
+  .fl-root.fl-root .cite,
+  .fl-root.fl-root kbd,
+  .fl-root.fl-root .pdoc-eyebrow,
+  .fl-root.fl-root .pdoc-label,
+  .fl-root.fl-root .pdoc-meta dt,
+  .fl-root.fl-root .pdoc-photo-empty,
+  .fl-root.fl-root .pdoc-chip,
+  .fl-root.fl-root .pdoc-tag,
+  .fl-root.fl-root .pdoc-schedule thead th {
+    font-size: 12px;
+  }
+  .fl-root.fl-root .mono {
+    font-size: max(0.92em, 12px);
+  }
+}

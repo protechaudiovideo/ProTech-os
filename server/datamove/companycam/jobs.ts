@@ -1,0 +1,39 @@
+// The CompanyCam move worker (CCM-005): every minute, continue a running run for about 45 s. With nothing running it
+// does one query and returns. Bots can read the status (admins only, counts only).
+import { z } from 'zod';
+import { registerJob } from '../../platform/jobs';
+import { registerTool } from '../../platform/mcp';
+import { forbidden } from '../../lib/http';
+import { registerFakeLoader } from './client';
+import { demoData, FakeCompanyCam } from './fake';
+import { overview, tickWithLease, TICK_BUDGET_MS } from './move';
+
+registerJob({
+  name: 'companycam-move',
+  schedule: '* * * * *',
+  leaseSeconds: 180,
+  async run({ db }) {
+    return (await tickWithLease(db, { budgetMs: TICK_BUDGET_MS })).message;
+  },
+});
+
+// Local runs and the browser tests only (COMPANYCAM_FAKE=1, ignored in production): one fake CompanyCam per server.
+let fake: FakeCompanyCam | null = null;
+registerFakeLoader(() => (fake ??= new FakeCompanyCam(demoData())).fetch);
+
+registerTool({
+  name: 'companycam_move_status', module: 'crm', prefix: 'companycam', access: 'read',
+  description: 'Admins only. Status of the CompanyCam move (CompanyCam → ProTech OS photos): whether CompanyCam is connected, the latest run (dry run, import or check) with its counts, projects matched / waiting for Ben / skipped / done / checked, photos copied / skipped / failed, bytes, rate and time left. Counts only: no names.',
+  input: {},
+  async handler(_args, { db, principal }) {
+    if (!principal.isAdmin) throw forbidden('Only an admin can read the CompanyCam move status.');
+    const o = await overview(db);
+    const run = o.run && { mode: o.run.mode, status: o.run.status, phase: o.run.phaseLabel, counts: o.run.counts, error: o.run.error, startedAt: o.run.startedAt, finishedAt: o.run.finishedAt };
+    const dry = o.lastDryRun?.report;
+    return {
+      connected: o.connection.connected, run,
+      dryRun: dry ? { projects: dry.projects, photos: dry.photos, users: dry.users, estimatedBytes: dry.estimatedBytes, match: dry.match } : null,
+      projects: o.projects, photos: o.photos, progress: o.progress,
+    };
+  },
+});

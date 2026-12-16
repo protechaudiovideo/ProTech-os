@@ -1,0 +1,504 @@
+// /design (D-45, UI-047): the design-system showcase for Ben and for whoever rebuilds a module screen. Every
+// component in client/src/components/ds in its states, with realistic ProTech data, plus the colours, type and
+// buttons it builds on. The preview can be switched between light and dark without changing the app's theme.
+// Everyone signed in can open it (Apps → Design system; Admin → Design system in the sidebar).
+import { useState, type ReactNode } from 'react';
+import {
+  Camera, CheckCircle2, ClipboardList, Copy, FileText, Filter, MapPin, MoreHorizontal, Package, PhoneCall, Plus, Receipt, Share, Trash2, Truck, TriangleAlert,
+} from 'lucide-react';
+import { EditIcon } from '@/components/ds/edit-icon';
+import {
+  BandStack, BottomSheet, EmptyState, Fab, Figure, IconButton, JobHeader, ListGroup, ListRow, PageHeader, Segmented, SectionBand, StageStrip,
+  STATUS_TONE_MEANING, StatusBadge, Timeline, useFab, type StatusTone, type TimelineStep,
+} from '@/components/ds';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/hooks/use-auth';
+import { PROJECT_STAGES } from '@shared/project-stages';
+import { cn } from '@/lib/utils';
+import { TabBarView } from '@/shell/PhoneNav';
+import { phoneTabs } from '@/shell/nav-model';
+
+const COLOURS: Array<{ name: string; v: string; note: string }> = [
+  { name: 'canvas', v: '--canvas', note: 'Page' },
+  { name: 'surface', v: '--surface', note: 'Cards, lists, bars' },
+  { name: 'surface-sunk', v: '--surface-sunk', note: 'Bands, pressed rows' },
+  { name: 'line', v: '--line', note: 'Hairlines' },
+  { name: 'control-border', v: '--control-border', note: 'Input edges' },
+  { name: 'ink', v: '--ink', note: 'Text' },
+  { name: 'ink-muted', v: '--ink-muted', note: 'Meta lines' },
+  { name: 'brand', v: '--brand', note: 'The action colour' },
+  { name: 'brand-soft', v: '--brand-soft', note: 'Selection, secondary' },
+  { name: 'brand-ink', v: '--brand-ink', note: 'Text on brand-soft' },
+  { name: 'brand-sky', v: '--brand-sky', note: 'Logo, charts only' },
+  { name: 'brand-indigo', v: '--brand-indigo', note: 'Logo, second series' },
+  { name: 'ok', v: '--ok', note: 'Done' },
+  { name: 'ok-soft', v: '--ok-soft', note: 'Done badge' },
+  { name: 'warn', v: '--warn', note: 'Waiting' },
+  { name: 'warn-soft', v: '--warn-soft', note: 'Waiting badge' },
+  { name: 'danger', v: '--danger', note: 'Problem' },
+  { name: 'danger-soft', v: '--danger-soft', note: 'Problem badge' },
+];
+
+const TYPE: Array<{ cls: string; name: string; sample: string; use: string }> = [
+  { cls: 'text-display', name: 'display 28/34', sample: 'Today', use: 'The page title, once per screen' },
+  { cls: 'text-title', name: 'title 20/26', sample: 'Equipment', use: 'Section and sheet titles' },
+  { cls: 'text-heading', name: 'heading 16/22', sample: 'Araknis AN-220 switch', use: 'Row and card titles' },
+  { cls: 'text-body', name: 'body 15/22', sample: 'Delivered to the shop at 2:14 PM.', use: 'Running text' },
+  { cls: 'text-body-strong', name: 'body-strong 15/22', sample: 'Deposit received', use: 'Emphasis, button labels' },
+  { cls: 'text-small text-ink-muted', name: 'small 13/18', sample: 'FedEx · 5507 5123 4567', use: 'Meta lines, help text' },
+  { cls: 'text-label', name: 'label 12/16', sample: 'Delivered', use: 'Badges, tab labels' },
+];
+
+const TRACKING: TimelineStep[] = [
+  { id: 'ordered', label: 'Ordered from Snap One', detail: 'PO-3101 · Ben', when: 'Dec 8', state: 'done' },
+  { id: 'approved', label: 'Order approved', detail: 'GrokBot placed it', when: 'Dec 8', state: 'done' },
+  { id: 'shipped', label: 'Shipped', detail: 'FedEx · 5507 5123 4567', when: 'Dec 9', state: 'done' },
+  { id: 'hub', label: 'At the FedEx hub', detail: 'King of Prussia, PA', when: 'Dec 10', state: 'done' },
+  { id: 'out', label: 'Out for delivery', when: 'Today 8:12', state: 'now' },
+  { id: 'delivered', label: 'Delivered to the shop', state: 'todo' },
+  { id: 'checked', label: 'Checked in to stock', state: 'todo' },
+];
+
+function Section({ id, title, note, children }: { id: string; title: string; note?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="mt-10 first:mt-0" aria-labelledby={`ds-${id}`} data-testid={`design-section-${id}`}>
+      <h2 id={`ds-${id}`} className="text-title text-ink">{title}</h2>
+      {note && <p className="mt-1 max-w-2xl text-small text-ink-muted">{note}</p>}
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
+/** A labelled specimen (a state of a component). */
+function Specimen({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('min-w-0', className)}>
+      <p className="mb-2 text-label text-ink-muted">{label}</p>
+      {children}
+    </div>
+  );
+}
+
+export function DesignPage() {
+  const { toast } = useToast();
+  const { user } = useAuth();
+  const [preview, setPreview] = useState<'light' | 'dark'>(() => (document.documentElement.classList.contains('dark') ? 'dark' : 'light'));
+  const [status, setStatus] = useState<'active' | 'delivered' | 'returns'>('active');
+  const [filter, setFilter] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<null | 'deliver' | 'delete'>(null);
+  const [saving, setSaving] = useState(false);
+  const [selected, setSelected] = useState('amp');
+
+  // This page's own + button (phones): what a list page does with useFab.
+  useFab({ label: 'Add sample package', icon: Plus, onClick: () => toast({ title: 'The + button does the page’s main “new” action.' }), testId: 'button-fab-design' });
+
+  const say = (what: string) => () => toast({ title: what });
+  const [longLabels, setLongLabels] = useState(false);
+  const tabs = user ? phoneTabs(user) : [];
+
+  return (
+    <div className="mx-auto max-w-5xl" data-testid="page-design">
+      <PageHeader
+        title="Design System"
+        description="The ProTech OS components Ben approved on Dec 14 (D-45). Every screen is rebuilt from these."
+        actions={<Segmented aria-label="Preview theme" fill={false} value={preview} onChange={setPreview} options={[{ value: 'light', label: 'Light', testId: 'design-preview-light' }, { value: 'dark', label: 'Dark', testId: 'design-preview-dark' }]} testId="design-preview" />}
+      />
+
+      <div className={cn(preview, 'max-md:-mx-4 bg-background px-4 py-6 text-foreground md:rounded-2xl md:border md:border-line md:p-8')} data-testid="design-preview-pane" data-theme={preview}>
+        <Section id="colour" title="Colour" note="Blue means you can press it. Green is done, amber is waiting, red is a problem. Colour is never decoration.">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {COLOURS.map((c) => (
+              <div key={c.name} className="min-w-0">
+                <div className="h-12 rounded-xl border border-line" style={{ background: `hsl(var(${c.v}))` }} />
+                <p className="mt-1 truncate text-label text-ink">{c.name}</p>
+                <p className="truncate text-small text-ink-muted">{c.note}</p>
+              </div>
+            ))}
+          </div>
+        </Section>
+
+        <Section id="type" title="Type" note="The device's own font (San Francisco on iPhone and Mac). Seven sizes; never all caps, nothing under 12px.">
+          <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+            {TYPE.map((t) => (
+              <div key={t.name} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
+                <span className={cn(t.cls, 'min-w-0')}>{t.sample}</span>
+                <span className="text-small text-ink-muted">{t.name} · {t.use}</span>
+              </div>
+            ))}
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3">
+              <Figure>$12,480.00</Figure>
+              <span className="text-small text-ink-muted">figure 15/22 mono · money, quantities, tracking numbers</span>
+            </div>
+          </div>
+        </Section>
+
+        <Section id="buttons" title="Buttons" note="One primary (solid blue) per screen. Secondary is tinted with no outline; danger is soft red and always behind a confirm. While working the label changes and the button is disabled.">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button data-testid="design-button-primary">Mark delivered</Button>
+            <Button variant="secondary">Add note</Button>
+            <Button variant="outline">Cancel</Button>
+            <Button variant="ghost" className="text-brand">View all</Button>
+            <Button variant="destructive">Delete package</Button>
+            <Button disabled={saving} onClick={() => { setSaving(true); setTimeout(() => setSaving(false), 1500); }}>{saving ? 'Saving…' : 'Save'}</Button>
+            <Button disabled>Disabled</Button>
+            <Button variant="secondary" size="icon" aria-label="More actions"><MoreHorizontal /></Button>
+          </div>
+          <div className="mt-4 grid max-w-sm grid-cols-1 gap-2">
+            <Label htmlFor="design-po">P.O. number</Label>
+            <Input id="design-po" placeholder="PO-3101" />
+            <p className="text-small text-ink-muted">P.O. numbers are PO- and four digits.</p>
+          </div>
+        </Section>
+
+        <Section id="badges" title="Status badges" note="One to three words. Each colour has one meaning across the app; labels people make up are neutral.">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {(Object.keys(STATUS_TONE_MEANING) as StatusTone[]).map((tone) => (
+              <div key={tone} className="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3">
+                <StatusBadge tone={tone} testId={`design-badge-${tone}`}>{{ ok: 'Delivered', warn: 'Waiting on vendor', danger: 'Overdue', info: 'In transit', neutral: 'Draft' }[tone]}</StatusBadge>
+                <span className="min-w-0 text-small text-ink-muted">{STATUS_TONE_MEANING[tone]}</span>
+              </div>
+            ))}
+          </div>
+        </Section>
+
+        <Section id="kit" title="Menus, fields and dialogs" note="The shared controls every app uses (components/ui), so a menu, a field or a confirm looks the same in Jobs, Inventory, Time Clock and Proposals. Menus, select lists and popovers share one floating surface; dialogs, alerts and sheets share one pane, one 17px title and one button row (stacked on phones, the confirming button last). Icons are 16px with a 1.75 stroke.">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <Specimen label="Menu, select list and popover">
+              <div className="flex flex-wrap items-center gap-2">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" data-testid="design-kit-menu"><MoreHorizontal /> Actions</Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-56">
+                    <DropdownMenuLabel>Sonos Amp (2)</DropdownMenuLabel>
+                    <DropdownMenuItem onSelect={say('Edit')}><EditIcon /> Edit<DropdownMenuShortcut>⌘E</DropdownMenuShortcut></DropdownMenuItem>
+                    <DropdownMenuItem onSelect={say('Duplicate')}><Copy /> Duplicate</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={say('Share')}><Share /> Share tracking link</DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={say('Delete')}><Trash2 /> Delete package</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Select defaultValue="fedex">
+                  <SelectTrigger className="w-40" aria-label="Carrier" data-testid="design-kit-select"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="fedex">FedEx</SelectItem>
+                    <SelectItem value="ups">UPS</SelectItem>
+                    <SelectItem value="usps">USPS</SelectItem>
+                    <SelectItem value="amazon">Amazon</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" size="icon" aria-label="Filter" data-testid="design-kit-popover"><Filter /></Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-64">
+                    <p className="text-[14px] font-semibold">Filter packages</p>
+                    <p className="mt-1 text-small text-ink-muted">A popover holds a few controls about the thing it opened from.</p>
+                    <div className="mt-3 flex items-center gap-2"><Checkbox id="design-kit-pop-late" defaultChecked /><Label htmlFor="design-kit-pop-late">Only late ones</Label></div>
+                  </PopoverContent>
+                </Popover>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button variant="ghost" size="icon" aria-label="Copy tracking number"><Copy /></Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Copy tracking number</TooltipContent>
+                </Tooltip>
+              </div>
+            </Specimen>
+            <Specimen label="Dialog and confirm">
+              <div className="flex flex-wrap items-center gap-2">
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button variant="secondary" data-testid="design-kit-dialog">Open a dialog</Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Add a note</DialogTitle>
+                      <DialogDescription>Sonos Amp (2) · PO-3101. Everyone on the job sees it.</DialogDescription>
+                    </DialogHeader>
+                    <Textarea placeholder="Left at the side door" aria-label="Note" />
+                    <DialogFooter>
+                      <Button variant="outline">Cancel</Button>
+                      <Button>Add note</Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="destructive" data-testid="design-kit-alert">Delete…</Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete this package?</AlertDialogTitle>
+                      <AlertDialogDescription>Its photos are deleted too. This can’t be undone.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Keep it</AlertDialogCancel>
+                      <AlertDialogAction className="bg-destructive text-destructive-foreground">Delete package</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+            </Specimen>
+            <Specimen label="Fields: input, select, native select, text area">
+              <div className="grid max-w-sm gap-2">
+                <Input placeholder="Search packages" aria-label="Search packages" />
+                <Select defaultValue="shop">
+                  <SelectTrigger aria-label="Where"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="shop">Shop, shelf B</SelectItem>
+                    <SelectItem value="truck">Truck 2</SelectItem>
+                  </SelectContent>
+                </Select>
+                <select aria-label="Leave type" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" defaultValue="pto">
+                  <option value="pto">PTO</option>
+                  <option value="sick">Sick</option>
+                </select>
+                <Textarea placeholder="Notes" aria-label="Notes" />
+              </div>
+            </Specimen>
+            <Specimen label="Choices: checkbox, switch, radio">
+              <div className="grid gap-3">
+                <div className="flex items-center gap-2"><Checkbox id="design-kit-check" defaultChecked /><Label htmlFor="design-kit-check">Text the customer when it ships</Label></div>
+                <div className="flex items-center gap-2"><Switch id="design-kit-switch" defaultChecked /><Label htmlFor="design-kit-switch">Show delivered packages</Label></div>
+                <RadioGroup defaultValue="shop" className="flex gap-4">
+                  <div className="flex items-center gap-2"><RadioGroupItem value="shop" id="design-kit-r1" /><Label htmlFor="design-kit-r1">Shop</Label></div>
+                  <div className="flex items-center gap-2"><RadioGroupItem value="site" id="design-kit-r2" /><Label htmlFor="design-kit-r2">Job site</Label></div>
+                </RadioGroup>
+              </div>
+            </Specimen>
+            <Specimen label="Kit badges (Badge): default, secondary, destructive, outline">
+              <div className="flex flex-wrap items-center gap-2" data-testid="design-kit-badges">
+                <Badge>3 new</Badge>
+                <Badge variant="secondary">Draft</Badge>
+                <Badge variant="destructive">Overdue</Badge>
+                <Badge variant="outline">Sonos</Badge>
+              </div>
+            </Specimen>
+            <Specimen label="Small buttons and icon buttons (toolbars, rows)">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm"><Plus /> Add</Button>
+                <Button size="sm" variant="outline"><Filter /> Filter</Button>
+                <Button size="sm" variant="ghost"><Camera /> Photo</Button>
+                <Button size="icon" variant="ghost" aria-label="Edit"><EditIcon /></Button>
+                <Button size="icon" variant="ghost" aria-label="Delete"><Trash2 /></Button>
+              </div>
+            </Specimen>
+          </div>
+        </Section>
+
+        <Section id="page-header" title="Page header" note="One display title, a context line, up to three headline numbers that filter the list, and the primary action (a button on desktop, the + button on phones).">
+          <div className="rounded-xl border border-line bg-canvas p-4">
+            <PageHeader
+              title="Packages"
+              testId="design-page-header-title"
+              description="From vendor and carrier emails · updated 2 min ago"
+              primaryAction={{ label: 'Add package', icon: Plus, onClick: say('Add package') }}
+              stats={[
+                { value: 4, label: 'Arriving today', onClick: () => setFilter((f) => (f === 'today' ? null : 'today')), active: filter === 'today', testId: 'design-stat-today' },
+                { value: 12, label: 'In transit', onClick: () => setFilter((f) => (f === 'transit' ? null : 'transit')), active: filter === 'transit', testId: 'design-stat-transit' },
+                { value: 2, label: 'Exceptions', tone: 'danger', onClick: () => setFilter((f) => (f === 'exceptions' ? null : 'exceptions')), active: filter === 'exceptions', testId: 'design-stat-exceptions' },
+              ]}
+              className="mb-0"
+            />
+          </div>
+        </Section>
+
+        <Section id="segmented" title="Segmented control" note="Two to four views of the same list, under the page title, full width on phones.">
+          <Segmented aria-label="Package status" value={status} onChange={setStatus} testId="design-segmented" options={[
+            { value: 'active', label: 'Active', count: 16, testId: 'design-seg-active' },
+            { value: 'delivered', label: 'Delivered', count: 41, testId: 'design-seg-delivered' },
+            { value: 'returns', label: 'Returns', count: 2, testId: 'design-seg-returns' },
+          ]} />
+        </Section>
+
+        <Section id="list" title="List rows" note="The one row for every phone list: lead icon tinted by status, the thing's name, one meta line, one badge or amount, a chevron. The whole row opens the detail.">
+          <div className="grid grid-cols-1 gap-x-6 md:grid-cols-2">
+            <div>
+              <ListGroup title="Arriving today" testId="design-list">
+                <ListRow icon={Truck} tone="info" title="Sonos Amp (2)" meta={<>FedEx · <span className="font-mono">5507 5123 4567</span></>} end={<StatusBadge tone="info">Out for delivery</StatusBadge>} onClick={() => setSelected('amp')} selected={selected === 'amp'} testId="design-row-amp" />
+                <ListRow icon={Package} tone="warn" title="Araknis AN-220-SW-F-24-POE switch for the Hadley-Whitmore rack" meta="UPS · 1Z999AA10123456784 · PO-3101" end={<StatusBadge tone="warn">Delayed</StatusBadge>} onClick={() => setSelected('switch')} selected={selected === 'switch'} />
+                <ListRow icon={TriangleAlert} tone="danger" title="Origin D69 in-ceiling speakers (8)" meta="FedEx · address problem" end={<StatusBadge tone="danger">Exception</StatusBadge>} onClick={() => setSelected('speakers')} selected={selected === 'speakers'} />
+              </ListGroup>
+              <ListGroup title="Delivered">
+                <ListRow icon={CheckCircle2} tone="ok" title="Control4 CORE 5 controller" meta="Shop · Dec 10" end={<StatusBadge tone="ok">Delivered</StatusBadge>} href="/design" />
+                <ListRow icon={Package} title="Wall plates and keystones" meta="Not trackable · no link" end={<StatusBadge>Pending</StatusBadge>} />
+                <ListRow icon={Package} title="Returned Episode amp" meta="Disabled row" disabled onClick={say('never')} />
+              </ListGroup>
+            </div>
+            <div>
+              <ListGroup title="Invoices" action={<Button variant="ghost" size="sm" className="text-brand">View all</Button>}>
+                <ListRow icon={Receipt} tone="ok" title="Smith residence · deposit" meta="INV-1042 · Paid Dec 9" end={<Figure>$14,550.00</Figure>} onClick={say('Open invoice')} />
+                <ListRow icon={Receipt} tone="warn" title="Garcia theater · progress" meta="INV-1043 · Due Friday" end={<Figure>$8,200.00</Figure>} onClick={say('Open invoice')} />
+                <ListRow icon={Receipt} tone="danger" title="Lopez kitchen audio" meta="INV-1039 · 12 days late" end={<Figure>$2,480.00</Figure>} onClick={say('Open invoice')} />
+              </ListGroup>
+              <ListGroup title="Row actions (IconButton)">
+                <ListRow
+                  icon={FileText}
+                  title="5507 5123 4567"
+                  meta="Icon buttons: 18px icon, 32px target, always labelled"
+                  chevron={false}
+                  end={(
+                    <span className="flex items-center">
+                      <IconButton icon={Copy} aria-label="Copy tracking number" onClick={say('Copied')} testId="design-iconbutton-copy" />
+                      <IconButton icon={EditIcon} aria-label="Rename" onClick={say('Rename')} />
+                      <IconButton icon={Trash2} tone="danger" aria-label="Delete package" onClick={() => setSheet('delete')} />
+                    </span>
+                  )}
+                />
+              </ListGroup>
+            </div>
+          </div>
+        </Section>
+
+        <Section id="job" title="Job header and section bands" note="The top of a job on a phone (Jobber's pattern): stage and number, name, customer and total, address with Directions, one primary action with a square “…”, then the seven-stage strip. Bands below hold one topic each; on desktop they become cards in two columns.">
+          <div className="mx-auto max-w-md overflow-hidden rounded-2xl border border-line bg-surface-sunk md:mx-0 md:max-w-none md:border-0 md:bg-transparent">
+            <JobHeader
+              className="max-md:mx-0"
+              stage="Prewire"
+              jobNumber="J-2418"
+              title="Smith residence theater"
+              customer="Jordan Smith"
+              total="$48,500.00"
+              address="1450 Old Gulph Road, Villanova, PA 19085"
+              primaryAction={{ label: 'Clock in', onClick: say('Clocked in at the Smith residence') }}
+              menu={[
+                { label: 'Take photo', icon: Camera, onSelect: say('Take photo') },
+                { label: 'Call Jordan', icon: PhoneCall, onSelect: say('Call') },
+                { label: 'Daily report', icon: ClipboardList, onSelect: say('Daily report') },
+                { label: 'Mark delivered', icon: CheckCircle2, onSelect: () => setSheet('deliver') },
+              ]}
+            />
+            <BandStack bleed={false} className="mt-2 md:mt-4">
+              <SectionBand title="Instructions" action={<Button variant="ghost" size="sm" className="text-brand">Edit</Button>}>
+                <p className="text-body text-ink">Gate code 4417. Park on the left of the drive; the client works from home, so knock before using the saw.</p>
+              </SectionBand>
+              <SectionBand title="Equipment" status="12 of 14 on site" testId="design-band-equipment">
+                <ul className="divide-y divide-line">
+                  <li className="flex items-center justify-between gap-3 py-2"><span className="min-w-0 truncate text-body">Sony VPL-XW5000ES projector</span><StatusBadge tone="ok">On site</StatusBadge></li>
+                  <li className="flex items-center justify-between gap-3 py-2"><span className="min-w-0 truncate text-body">Origin D69 in-ceiling speakers (8)</span><StatusBadge tone="warn">Arriving Fri</StatusBadge></li>
+                </ul>
+              </SectionBand>
+              <SectionBand title="Schedule" status="3 visits">
+                <Timeline steps={[
+                  { id: 'a', label: 'Prewire day 1', detail: 'Terry, Sam', when: 'Dec 10', state: 'done' },
+                  { id: 'b', label: 'Prewire day 2', detail: 'Terry', when: 'Today', state: 'now' },
+                  { id: 'c', label: 'Trim out', when: 'Jan 6', state: 'todo' },
+                ]} />
+              </SectionBand>
+              <SectionBand title="Money" action={<Button variant="ghost" size="sm" className="text-brand">Invoices</Button>}>
+                <dl className="grid grid-cols-2 gap-y-1 text-body">
+                  <dt className="text-ink-muted">Contract</dt><dd className="text-right"><Figure>$48,500.00</Figure></dd>
+                  <dt className="text-ink-muted">Paid</dt><dd className="text-right"><Figure>$14,550.00</Figure></dd>
+                  <dt className="text-ink-muted">Due</dt><dd className="text-right"><Figure>$33,950.00</Figure></dd>
+                </dl>
+              </SectionBand>
+            </BandStack>
+          </div>
+          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[...PROJECT_STAGES, ''].map((s) => (
+              <Specimen key={s || 'none'} label={s || 'No stage'}><StageStrip stage={s || null} /></Specimen>
+            ))}
+          </div>
+        </Section>
+
+        <Section id="timeline" title="Timeline" note="Oldest at the top. Done steps are filled, the current one ringed, upcoming ones hollow. Long histories show the last five with “Show all”.">
+          <div className="max-w-md rounded-xl border border-line bg-surface p-4">
+            <Timeline steps={TRACKING} testId="design-timeline" />
+          </div>
+        </Section>
+
+        <Section id="empty" title="Empty states" note="What will appear here, how it gets here, and the one action. Filtered to nothing offers Clear filter instead.">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="rounded-xl border border-line bg-surface">
+              <EmptyState
+                icon={Package}
+                title="No packages on the way"
+                description="Packages appear here when a vendor or carrier emails a tracking number to packages@protech."
+                action={<Button onClick={say('Add package')}>Add package</Button>}
+                testId="design-empty"
+              />
+            </div>
+            <div className="rounded-xl border border-line bg-surface">
+              <EmptyState title="No delivered packages match “Sonos”" onClearFilter={say('Filter cleared')} testId="design-empty-filtered" />
+            </div>
+          </div>
+        </Section>
+
+        <Section id="sheet" title="Bottom sheet" note="Choices and short forms slide up from the bottom on phones and show as a centred dialog on desktop. The confirming action is primary and last.">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setSheet('deliver')} data-testid="design-open-sheet">Open “Mark delivered”</Button>
+            <Button variant="destructive" onClick={() => setSheet('delete')} data-testid="design-open-delete">Open a delete confirm</Button>
+          </div>
+          <BottomSheet
+            open={sheet === 'deliver'}
+            onOpenChange={(o) => setSheet(o ? 'deliver' : null)}
+            title="Mark delivered"
+            description="Sonos Amp (2) · FedEx 5507 5123 4567"
+            testId="design-sheet"
+            footer={<>
+              <Button variant="outline" onClick={() => setSheet(null)}>Cancel</Button>
+              <Button onClick={() => { setSheet(null); toast({ title: 'Marked delivered' }); }} data-testid="design-sheet-confirm">Mark delivered</Button>
+            </>}
+          >
+            <div className="grid gap-2">
+              <Label htmlFor="design-where">Where is it?</Label>
+              <Input id="design-where" placeholder="Shop, shelf B" />
+            </div>
+          </BottomSheet>
+          <BottomSheet
+            open={sheet === 'delete'}
+            onOpenChange={(o) => setSheet(o ? 'delete' : null)}
+            title="Delete 3 packages?"
+            description="Their photos are deleted too. This can’t be undone."
+            footer={<>
+              <Button variant="outline" onClick={() => setSheet(null)}>Keep them</Button>
+              <Button variant="destructive" onClick={() => { setSheet(null); toast({ title: 'Deleted 3 packages' }); }}>Delete 3 packages</Button>
+            </>}
+          />
+        </Section>
+
+        <Section id="navigation" title="Phone navigation" note="Your role determines which tabs appear below. Swipe in from the left edge or tap the menu button to switch apps. The + button above the bar starts the main action for this page.">
+          <div className="grid grid-cols-1 gap-6">
+            <label className="mx-auto flex min-h-10 max-w-sm items-center gap-2 text-sm">
+              <input type="checkbox" checked={longLabels} onChange={e => setLongLabels(e.target.checked)} /> Preview long labels
+            </label>
+            <div className="relative isolate mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-line bg-canvas [transform:translateZ(0)]">
+              <div className="h-8 border-b border-dashed border-line text-center text-xs leading-8 text-ink-muted">Safe area</div>
+              <div className="flex justify-end p-4"><Fab label="Add package" onClick={say('Add package')} testId="design-fab" /></div>
+              <TabBarView tabs={longLabels ? tabs.map(t => ({ ...t, label: t.label + ' overview' })) : tabs} current="today" counts={{ inbox: 3 }} fixed={false} />
+              <div aria-hidden className="mt-2 h-6 border-t border-dashed border-line" />
+            </div>
+          </div>
+        </Section>
+
+        <Section id="writing" title="Writing" note="Sentence case everywhere. Names before codes. Buttons are verbs. Errors say what happened and what to do.">
+          <ListGroup>
+            <ListRow icon={MapPin} title="“Smith residence”, not “PRJ-2418”" meta="The ID goes in the meta line" chevron={false} />
+            <ListRow icon={CheckCircle2} tone="ok" title="“Add package”, not “Submit”" meta="Buttons say what they do" chevron={false} />
+            <ListRow icon={TriangleAlert} tone="warn" title="“That P.O. number doesn’t look right.”" meta="“P.O. numbers are PO- and four digits.”" chevron={false} />
+          </ListGroup>
+        </Section>
+        <p className="mt-10 text-center text-small text-ink-muted" data-testid="design-end">Spec: docs/design-system (README, tokens.json, components.css and one guide per component).</p>
+      </div>
+    </div>
+  );
+}

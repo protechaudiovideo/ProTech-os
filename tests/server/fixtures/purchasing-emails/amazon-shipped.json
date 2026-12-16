@@ -1,0 +1,9 @@
+{
+  "note": "Made-up example in the style of an Amazon Business shipment email.",
+  "email": {
+    "from": "\"Amazon.com\" <shipment-tracking@amazon.com>",
+    "subject": "Your Amazon.com order #112-1234567-7654321 has shipped",
+    "text": "Hello ProTech,\nYour package is on the way.\nOrder #112-1234567-7654321\nTracking ID: TBA312345678901\nShipment Total: $45.99\n"
+  },
+  "expect": { "vendor": "Amazon Business", "kind": "shipping", "orderNumbers": ["112-1234567-7654321"], "tracking": [{ "number": "TBA312345678901", "carrier": "amazon" }] }
+}

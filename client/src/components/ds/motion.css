@@ -1,0 +1,60 @@
+/* Native transitions can reverse from the current frame on an early dismissal.
+   The separate translate used to center a dialog never changes. */
+.pt-motion-pair[data-state] {
+  animation: none;
+  transition-property: opacity, transform;
+  transition-duration: var(--pt-enter, var(--pt-results-enter));
+  transition-timing-function: var(--pt-ease-out);
+}
+.pt-motion-center { --pt-rest: scale(.935); }
+.pt-motion-menu { --pt-rest: scale(.96); transform-origin: var(--pt-origin, center); }
+[data-pt-side] { --pt-rest-opacity: 1; }
+[data-pt-side="right"] { --pt-rest: translateX(100%); }
+[data-pt-side="left"] { --pt-rest: translateX(-100%); }
+[data-pt-side="bottom"] { --pt-rest: translateY(100%); }
+[data-pt-side="top"] { --pt-rest: translateY(-100%); }
+
+@starting-style {
+  .pt-motion-pair:is([data-state="open"], [data-state="delayed-open"], [data-state="instant-open"]) {
+    opacity: var(--pt-rest-opacity, 0);
+    transform: var(--pt-rest, none);
+  }
+}
+.pt-motion-pair[data-state="closed"] {
+  opacity: var(--pt-rest-opacity, 0);
+  transform: var(--pt-rest, none);
+  transition-duration: var(--pt-exit);
+  transition-timing-function: var(--pt-ease-in);
+  /* Radix holds the portal through an exit animation, not a transition.
+     Hide only on the last frame, then let Radix restore focus and scroll. */
+  animation: pt-dismiss var(--pt-exit) step-end forwards;
+}
+@keyframes pt-dismiss { to { visibility: hidden; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Press the glyph, leaving the hit area, drag handles, and glass lens alone.
+     Keep rotation available for disclosure chevrons. */
+  :where(button, a[href], [role="tab"]):not(:disabled, [aria-disabled="true"], [draggable="true"], [data-glass-button], [data-glass-control], [role="switch"]) > svg.lucide:not(.animate-spin),
+  [data-bar-icon] > svg {
+    transition: scale 260ms var(--pt-ease-out), rotate var(--pt-results-enter) var(--pt-ease-out), transform var(--pt-results-enter) var(--pt-ease-out);
+  }
+  :where(button, a[href], [role="tab"]):not(:disabled, [aria-disabled="true"], [draggable="true"], [data-glass-button], [data-glass-control], [role="switch"]):active > svg.lucide:not(.animate-spin),
+  :active > [data-bar-icon] > svg {
+    scale: .89;
+    transition-duration: 70ms, var(--pt-results-enter), var(--pt-results-enter);
+    transition-timing-function: ease-out, var(--pt-ease-out), var(--pt-ease-out);
+  }
+  [data-slot="sidebar-gap"], [data-slot="sidebar-container"] {
+    transition-duration: var(--pt-results-enter);
+    transition-timing-function: var(--pt-ease-out);
+  }
+  [role="switch"]:not([data-glass-control]) > span[data-state] {
+    transition: translate var(--pt-centered-enter) var(--pt-ease-out);
+  }
+  .pt-results-enter { animation: pt-results-in var(--pt-results-enter) var(--pt-ease-out); }
+}
+@keyframes pt-results-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-motion-pair[data-state] { animation: none; transition: none; }
+}

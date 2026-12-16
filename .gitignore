@@ -1,0 +1,12 @@
+node_modules
+dist/
+.vercel/
+.env
+.env.*
+!.env.example
+*.log
+test-results/
+playwright-report/
+.tmp/
+server/assets/vendor/
+.claude/worktrees/

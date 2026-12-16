@@ -1,0 +1,461 @@
+// Rack Builder, rebuilt small (D-42, plan 5.10; docs/features/rack-builder.md). Rules (totals, the three checks,
+// auto-arrange), the QR code, and the API: jobs and linking, autosave and history, lock for install, print (3 pages,
+// no prices on the technician copy), the device list and the bot tools. Nothing here reaches an outside host.
+import { createRequire } from 'node:module';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { PDFParse } from 'pdf-parse';
+import { eq } from 'drizzle-orm';
+import { app, createUser, db, loggedIn, resetDb } from './helpers';
+import { setStorage, type FileStorage } from '../../server/platform/files';
+import { listJobs } from '../../server/platform/jobs';
+import { visibleTools } from '../../server/platform/mcp';
+import { customers, projects as coreProjects, properties } from '@shared/schema';
+import { items as jobItems, projects as fieldJobs } from '@shared/schema/projects';
+import { projectRacks, projects as rackProjects, rackVersions } from '@shared/schema/rackbuilder';
+import {
+  autoArrange, rackChecks, rackTotals, DEFAULT_SETTINGS, firstFree, type DeviceSpec, type RackDoc,
+} from '@shared/rackbuilder-rules';
+import { qrMatrix } from '../../server/rackbuilder/lib/qr';
+import { matchDevice } from '../../server/rackbuilder/lib/job-link';
+import { roleFor } from '../../server/rackbuilder/lib/auth';
+
+const API = '/api/rackbuilder';
+
+// ---------------------------------------------------------------------------------------------------------
+// Rules
+// ---------------------------------------------------------------------------------------------------------
+const spec = (id: string, o: Partial<DeviceSpec> = {}): DeviceSpec => ({
+  id, manufacturer: 'Brand', model: id, category: 'source', ru: 1, width: 'full', depthIn: 12, weightLb: 5, watts: 10,
+  btuOverride: null, poeDrawW: null, poeBudgetW: null, networkPorts: null, outletCount: null, ...o,
+});
+const rack = (heightU: number, devices: RackDoc['devices'], depthIn = 20): RackDoc =>
+  ({ version: 1, rack: { id: 'r', name: 'Main', heightU, depthIn, type: 'floor' }, devices });
+const put = (id: string, modelId: string, uBottom: number, side?: 'left' | 'right') => ({ id, modelId, name: modelId, uBottom, ...(side ? { side } : {}) });
+const specMap = (...s: DeviceSpec[]) => new Map(s.map((d) => [d.id, d]));
+
+describe('totals (RCK-114)', () => {
+  it('counts RU used/free, watts, BTU (×3.412 unless set), weight, PoE used/budget and outlets; unknowns are not zero', () => {
+    const specs = specMap(
+      spec('amp', { ru: 2, watts: 100, weightLb: 30 }),
+      spec('sw', { watts: 50, btuOverride: 500, poeBudgetW: 120, networkPorts: 24 }),
+      spec('ap', { ru: 1, width: 'half', watts: null, weightLb: null, poeDrawW: 13 }),
+      spec('pdu', { outletCount: 8, watts: 0 }),
+    );
+    const t = rackTotals(rack(12, [put('1', 'amp', 1), put('2', 'sw', 4), put('3', 'ap', 6, 'left'), put('4', 'ap', 6, 'right'), put('5', 'pdu', 12)]), specs);
+    expect(t).toMatchObject({ heightU: 12, ruUsed: 5, ruFree: 7, watts: 150, btu: Math.round(100 * 3.412141633 + 500), weightLb: 40,
+      poeUsedW: 26, poeBudgetW: 120, outlets: 8, unknown: { ru: 0, watts: 2, weight: 2 }, deviceCount: 5 });
+  });
+});
+
+describe('the three checks (RCK-115)', () => {
+  it('fits: bounds, overlap, depth, unknown RU and half-width sides', () => {
+    const specs = specMap(spec('a', { ru: 2 }), spec('deep', { depthIn: 30 }), spec('noru', { ru: null }), spec('half', { width: 'half' }));
+    const [fits] = rackChecks(rack(4, [put('1', 'a', 4), put('2', 'a', 1), put('3', 'a', 2), put('4', 'deep', 3), put('5', 'noru', 3),
+      put('6', 'half', 3)]), specs);
+    expect(fits!.ok).toBe(false);
+    const text = fits!.problems.map((p) => p.message).join('\n');
+    expect(text).toMatch(/outside the rack/);
+    expect(text).toMatch(/overlap/);
+    expect(text).toMatch(/30" deep; the rack is 20"/);
+    expect(text).toMatch(/set its rack units/);
+    expect(text).toMatch(/half-width: choose left or right/);
+    const sideBySide = rackChecks(rack(4, [put('1', 'half', 1, 'left'), put('2', 'half', 1, 'right')]), specs)[0]!;
+    expect(sideBySide.ok).toBe(true);
+  });
+  it('vent above amps: the gap must be open or a vent/blank panel; amps at the very top have no room', () => {
+    const specs = specMap(spec('amp', { category: 'amplification', ru: 2 }), spec('box'), spec('vent', { category: 'accessories', model: 'Vent panel 1U' }));
+    const check = (devices: RackDoc['devices'], settings = DEFAULT_SETTINGS) => rackChecks(rack(8, devices), specs, settings)[1]!;
+    expect(check([put('a', 'amp', 1)]).ok).toBe(true);
+    expect(check([put('a', 'amp', 1), put('b', 'box', 3)]).problems[0]!.placementIds).toEqual(['a', 'b']);
+    expect(check([put('a', 'amp', 1), put('v', 'vent', 3), put('b', 'box', 4)]).ok).toBe(true);
+    expect(check([put('a', 'amp', 7)]).ok).toBe(false);
+    expect(check([put('a', 'amp', 1), put('b', 'box', 4)], { ...DEFAULT_SETTINGS, ventGapU: 2 }).ok).toBe(false);
+  });
+  it('heavy gear low: one threshold (30 lb by default) for the lower half', () => {
+    const specs = specMap(spec('heavy', { weightLb: 30, ru: 2 }), spec('light', { weightLb: 29 }));
+    expect(rackChecks(rack(12, [put('h', 'heavy', 5)]), specs)[2]!.ok).toBe(true); // top U6 = half of 12
+    expect(rackChecks(rack(12, [put('h', 'heavy', 6)]), specs)[2]!.ok).toBe(false);
+    expect(rackChecks(rack(12, [put('l', 'light', 12)]), specs)[2]!.ok).toBe(true);
+    expect(rackChecks(rack(12, [put('l', 'light', 12)]), specs, { ventGapU: 1, heavyThresholdLb: 20 })[2]!.ok).toBe(false);
+  });
+});
+
+describe('auto-arrange (RCK-116)', () => {
+  const specs = specMap(
+    spec('ups', { category: 'power', ru: 2, weightLb: 50 }),
+    spec('amp', { category: 'amplification', ru: 2, weightLb: 25 }),
+    spec('rx', { category: 'source', ru: 1, weightLb: 8 }),
+    spec('ctrl', { category: 'control', ru: 1 }),
+    spec('sw', { category: 'networking', ru: 1 }),
+    spec('patch', { category: 'patch panel', ru: 1 }),
+    spec('noru', { ru: null }),
+    spec('blank', { category: 'accessories', model: 'Blank 1U' }),
+  );
+  const input = rack(12, [put('5', 'sw', 1), put('1', 'rx', 1), put('2', 'amp', 1), put('3', 'ups', 1), put('4', 'ctrl', 1), put('6', 'patch', 1), put('7', 'noru', 1)]);
+  it('power bottom, amps with a 1U vent above, then the rest and control, network and patch at the top; deterministic', () => {
+    const out = autoArrange(input, specs);
+    const at = Object.fromEntries(out.devices.map((d) => [d.modelId, d.uBottom]));
+    expect(at).toEqual({ ups: 1, amp: 3, rx: 6, ctrl: 7, patch: 12, sw: 11 });
+    expect(out.unplaced).toEqual([{ placement: input.devices[6], reason: 'Rack units not set' }]);
+    expect(rackChecks({ ...input, devices: out.devices }, specs).every((c) => c.key === 'fits' ? true : c.ok)).toBe(true);
+    // Same input in another order: same rack.
+    const again = autoArrange({ ...input, devices: [...input.devices].reverse() }, specs);
+    expect(again.devices).toEqual(out.devices);
+  });
+  it('fills empty U with a blank panel when asked, and reports what does not fit', () => {
+    const out = autoArrange(input, specs, DEFAULT_SETTINGS, { blank: specs.get('blank') });
+    expect(out.devices).toHaveLength(6 + 4); // 8U of devices; the 4 empty U (the vent gap too) get a blank each
+    expect(rackTotals({ ...input, devices: out.devices }, specs).ruFree).toBe(0);
+    const tiny = autoArrange(rack(3, [put('a', 'ups', 1), put('b', 'amp', 1)]), specs);
+    expect(tiny.unplaced.map((u) => u.reason)).toEqual(['No room left in the rack']);
+    expect(firstFree(rack(3, tiny.devices), specs, specs.get('rx')!)).toEqual({ uBottom: 3 });
+  });
+});
+
+describe('QR codes on the labels (RCK-119)', () => {
+  it('decode back to the link with a real reader (zxing), short and long', () => {
+    const require = createRequire(import.meta.url);
+    const ZX = require('html5-qrcode/third_party/zxing-js.umd.js');
+    for (const text of ['https://os.protech.example/rack-builder/jobs/7b1f0c1e-0000-4000-8000-000000000001', `https://x.example/${'a'.repeat(300)}`]) {
+      const m = qrMatrix(text);
+      const scale = 3, quiet = 4, n = (m.length + quiet * 2) * scale;
+      const lum = new Uint8ClampedArray(n * n).fill(255);
+      m.forEach((row, y) => row.forEach((dark, x) => {
+        if (dark) for (let dy = 0; dy < scale; dy++) for (let dx = 0; dx < scale; dx++) lum[((y + quiet) * scale + dy) * n + (x + quiet) * scale + dx] = 0;
+      }));
+      const bitmap = new ZX.BinaryBitmap(new ZX.HybridBinarizer(new ZX.RGBLuminanceSource(lum, n, n)));
+      expect(new ZX.QRCodeReader().decode(bitmap).getText()).toBe(text);
+    }
+  });
+});
+
+describe('job line matching (RCK-117)', () => {
+  const catalog = [
+    { id: '1', manufacturer: 'Araknis', model: 'AN-310-SW-R-16-POE', aliases: [], category: 'networking', ru: 1, archived: false, rackMountable: true },
+    { id: '2', manufacturer: 'Triad', model: 'TS-PAMP8-100', aliases: ['PAMP8-100'], category: 'amplification', ru: 1, archived: false, rackMountable: true },
+    { id: '3', manufacturer: 'Other', model: 'TS-PAMP8-100', aliases: [], category: 'amplification', ru: 2, archived: false, rackMountable: true },
+  ];
+  it('model/part number or name equals the device model or an alias; the brand breaks ties; ambiguity = no match', () => {
+    expect(matchDevice({ name: 'Araknis 310 switch', brand: 'Araknis', model: 'an310swr16poe' }, catalog)?.id).toBe('1');
+    expect(matchDevice({ name: 'Araknis AN-310-SW-R-16-POE', brand: 'Araknis', model: null }, catalog)?.id).toBe('1');
+    expect(matchDevice({ name: 'Amp', brand: 'Triad', model: 'TS-PAMP8-100' }, catalog)?.id).toBe('2');
+    expect(matchDevice({ name: 'Amp', brand: null, model: 'TS-PAMP8-100' }, catalog)).toBeNull();
+    expect(matchDevice({ name: 'PAMP8-100', brand: null, model: null }, catalog)?.id).toBe('2');
+    expect(matchDevice({ name: 'Speaker wire', brand: null, model: null }, catalog)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// API
+// ---------------------------------------------------------------------------------------------------------
+const memory = new Map<string, { data: Buffer; type: string }>();
+const memoryStorage: FileStorage = {
+  kind: 'local',
+  async put(key, data, type) { memory.set(key, { data, type }); },
+  async get(key) { return memory.get(key)?.data ?? null; },
+  async delete(key) { memory.delete(key); },
+};
+type Agent = Awaited<ReturnType<typeof loggedIn>>;
+let admin: Agent, pm: Agent, tech: Agent, va: Agent;
+let adminId: string;
+
+async function pdfText(bytes: Buffer) {
+  const parser = new PDFParse({ data: bytes, isEvalSupported: false } as any);
+  try { return { info: await parser.getInfo(), body: (await parser.getText()).text }; } finally { await parser.destroy(); }
+}
+async function device(fields: Record<string, unknown>) {
+  const res = await admin.post(`${API}/devices`).send({ category: 'source', ru: 1, depthIn: 12, watts: 20, weightLb: 5, ...fields });
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return res.body as { id: string; manufacturer: string; model: string };
+}
+/** A job as the D-Tools import leaves it, and its Projects-module job with equipment lines. */
+async function job(opts: { number?: string; name?: string; customer?: string; address?: string; lines?: { name: string; brand?: string; model?: string; qty: number }[] } = {}) {
+  const [c] = await db.insert(customers).values({ displayName: opts.customer ?? 'Smith Residence', source: 'dtools' }).returning();
+  const [p] = await db.insert(properties).values({ customerId: c!.id, address1: opts.address ?? '12 Oak Street', city: 'Bryn Mawr', state: 'PA' }).returning();
+  const [j] = await db.insert(coreProjects).values({ customerId: c!.id, propertyId: p!.id, name: opts.name ?? 'Theater', number: opts.number ?? 'P-2001',
+    status: 'active', dtoolsId: `dt-${Math.random()}`, priceCents: 1_000_000 }).returning();
+  if (opts.lines) {
+    const [fj] = await db.insert(fieldJobs).values({ name: j!.name, dtoolsProjectNumber: j!.number }).returning();
+    for (const l of opts.lines) await db.insert(jobItems).values({ projectId: fj!.id, itemName: l.name, brand: l.brand, modelPartSku: l.model, qtyRequired: l.qty, itemType: 'Equipment', costPerUnit: '123.45' });
+  }
+  return j!;
+}
+/** A rack project made by the old app (before jobs): one rack, `versions` saved versions, optionally approved. */
+async function legacyRack(opts: { number?: string | null; client?: string; address?: string; approved?: boolean; deviceId?: string }) {
+  const [p] = await db.insert(rackProjects).values({ name: 'Old project', clientName: opts.client ?? 'Smith Residence', jobAddress: opts.address ?? '12 Oak Street, Bryn Mawr PA',
+    dtoolsProjectNumber: opts.number ?? null, status: opts.approved ? 'approved' : 'design' }).returning();
+  const [r] = await db.insert(projectRacks).values({ projectId: p!.id, currentVersion: 2, approvedVersion: opts.approved ? 2 : null }).returning();
+  const doc = (n: number): RackDoc => ({ version: 1, rack: { id: 'legacy', name: 'Living room rack', heightU: 12, depthIn: 20, type: 'wall' },
+    devices: opts.deviceId ? Array.from({ length: n }, (_, i) => ({ id: `d${i}`, modelId: opts.deviceId!, name: 'Old name', uBottom: 1 + i * 2 })) : [] });
+  for (const v of [1, 2]) {
+    await db.insert(rackVersions).values({ rackId: r!.id, version: v, doc: doc(v), deviceSnapshots: [], totals: {}, findings: [], unverifiedDraft: false,
+      actorId: adminId, actorEmail: 'admin@protechaudiovideo.com', ...(opts.approved && v === 2 ? { approvedAt: new Date('2026-11-02T15:00:00Z'), approvedById: adminId } : {}) });
+  }
+  return { project: p!, rack: r! };
+}
+
+describe('Rack Builder API', () => {
+  beforeAll(() => setStorage(memoryStorage));
+  afterAll(() => setStorage(undefined));
+  beforeEach(async () => {
+    await resetDb();
+    memory.clear();
+    adminId = (await createUser({ email: 'admin@protechaudiovideo.com', role: 'admin', name: 'Ben Admin' })).id;
+    await createUser({ email: 'pm@protechaudiovideo.com', role: 'project_manager', name: 'Mike PM' }); // rackbuilder: edit
+    await createUser({ email: 'tech@protechaudiovideo.com', role: 'technician' }); // rackbuilder: view
+    await createUser({ email: 'va@protechaudiovideo.com', role: 'virtual_assistant' }); // rackbuilder: none
+    [admin, pm, tech, va] = await Promise.all(['admin', 'pm', 'tech', 'va'].map((n) => loggedIn(`${n}@protechaudiovideo.com`)));
+  });
+
+  describe('access (RCK-004)', () => {
+    it('roles follow module levels: view looks and prints, edit builds and locks, manage unlocks and sees prices', async () => {
+      expect(['none', 'view', 'edit', 'manage'].map((l) => roleFor(l as any))).toEqual([null, 'view', 'team', 'admin']);
+      expect((await request(app).get(`${API}/me`)).status).toBe(401);
+      expect((await va.get(`${API}/home`)).status).toBe(403);
+      const j = await job();
+      const created = await pm.post(`${API}/jobs/${j.id}/racks`).send({ heightU: 24, depthIn: 24, type: 'floor' });
+      expect(created.status).toBe(201);
+      const r = created.body;
+      expect((await tech.get(`${API}/racks/${r.id}`)).status).toBe(200);
+      expect((await tech.get(`${API}/racks/${r.id}/print.pdf`)).status).toBe(200);
+      for (const [method, url, body] of [
+        ['post', `${API}/jobs/${j.id}/racks`, { heightU: 6, depthIn: 16, type: 'wall' }],
+        ['put', `${API}/racks/${r.id}`, { expectedVersion: 1, doc: r.doc }],
+        ['post', `${API}/racks/${r.id}/lock`, { expectedVersion: 1 }],
+        ['post', `${API}/devices`, { manufacturer: 'X', model: 'Y', category: 'source', ru: 1 }],
+      ] as const) expect((await (tech as any)[method](url).send(body)).status, url).toBe(403);
+      // Prices are business finances: the office copy is for managers only, enforced on the server.
+      expect((await tech.get(`${API}/racks/${r.id}/print.pdf?copy=office`)).status).toBe(403);
+      expect((await pm.get(`${API}/racks/${r.id}/print.pdf?copy=office`)).status).toBe(403);
+      expect((await admin.get(`${API}/racks/${r.id}/print.pdf?copy=office`)).status).toBe(200);
+      expect((await pm.put(`${API}/settings`).send({ ventGapU: 2, heavyThresholdLb: 40 })).status).toBe(403);
+      expect((await admin.put(`${API}/settings`).send({ ventGapU: 2, heavyThresholdLb: 40 })).body).toEqual({ ventGapU: 2, heavyThresholdLb: 40 });
+      expect((await tech.get(`${API}/settings`)).body).toEqual({ ventGapU: 2, heavyThresholdLb: 40 });
+    });
+    it('removed features answer 410 Gone and keep their data (D-42)', async () => {
+      for (const [method, url] of [
+        ['get', '/projects'], ['post', '/proposal-imports'], ['get', '/dtools-cloud/projects'], ['post', '/artwork/candidates'],
+        ['get', '/rack-templates'], ['post', '/rack-layout/ai-preview'], ['get', '/rack-standards'], ['get', '/device-requests'],
+        ['get', '/notifications'], ['post', '/racks/validate'], ['post', '/racks/7b1f0c1e-0000-4000-8000-000000000001/approve'],
+        ['get', '/devices/7b1f0c1e-0000-4000-8000-000000000001/evidence'], ['post', '/assets/uploads'],
+      ] as const) expect((await (admin as any)[method](`${API}${url}`).send({})).status, url).toBe(410);
+    });
+    it('the artwork worker job and its schedule are gone', () => {
+      expect(listJobs().map((j) => j.name)).not.toContain('rackbuilder-artwork');
+    });
+  });
+
+  describe('device list (RCK-064..068)', () => {
+    it('8-field add by a project manager, clear 409 on a duplicate, prices only for managers, favorites first', async () => {
+      const body = { manufacturer: 'Triad', model: 'TS-PAMP8-100', category: 'amplification', ru: 1, depthIn: 14, watts: 400, weightLb: 18 };
+      const made = await pm.post(`${API}/devices`).send(body);
+      expect(made.status).toBe(201);
+      expect(made.body).not.toHaveProperty('msrp');
+      const dup = await pm.post(`${API}/devices`).send(body);
+      expect(dup.status).toBe(409);
+      expect(dup.body.error).toBe('A device with this manufacturer and model is already in the library.');
+      expect((await pm.post(`${API}/devices`).send({ ...body, model: 'Other', msrp: 999 })).status).toBe(403);
+      expect((await pm.patch(`${API}/devices/${made.body.id}`).send({ ru: 2, poeBudgetW: 0, outletCount: 0, width: 'half' })).body).toMatchObject({ ru: 2, width: 'half' });
+      await admin.patch(`${API}/devices/${made.body.id}`).send({ msrp: 1299 });
+      expect((await admin.get(`${API}/devices/${made.body.id}`)).body.msrp).toBe(1299);
+      expect((await pm.get(`${API}/devices/${made.body.id}`)).body).not.toHaveProperty('msrp');
+      await pm.put(`${API}/devices/${made.body.id}/favorite`);
+      const list = (await pm.get(`${API}/devices`)).body;
+      expect(list[0].id).toBe(made.body.id);
+      expect(list[0].favorite).toBe(true);
+    });
+    it('a device picture is checked, stored and shown to the team', async () => {
+      const d = await device({ manufacturer: 'Sonos', model: 'Amp' });
+      const sharp = (await import('sharp')).default;
+      const png = await sharp({ create: { width: 40, height: 10, channels: 3, background: '#336699' } }).png().toBuffer();
+      expect((await pm.put(`${API}/devices/${d.id}/image`).set('Content-Type', 'image/svg+xml').send('<svg/>')).status).toBe(400);
+      const res = await pm.put(`${API}/devices/${d.id}/image`).set('Content-Type', 'image/png').send(png);
+      expect(res.status).toBe(200);
+      expect(res.body.artworkUrl).toMatch(/^\/api\/rackbuilder\/assets\/[0-9a-f-]+\/content$/);
+      const shown = await tech.get(res.body.artworkUrl);
+      expect(shown.status).toBe(200);
+      expect(shown.headers['content-type']).toBe('image/png');
+    });
+  });
+
+  describe('jobs and linking (RCK-117)', () => {
+    it('links old rack projects by D-Tools number, else client + address; the rest stay under "Not linked"; a picker links them', async () => {
+      const theater = await job({ number: 'P-2001' });
+      const lake = await job({ number: 'P-2002', name: 'Lake house', customer: 'Jones Family', address: '4 Lake Road' });
+      const byNumber = await legacyRack({ number: '2001', client: 'Somebody else' });
+      const byAddress = await legacyRack({ client: 'Jones Family', address: '4 Lake Road, Wayne PA' });
+      const orphan = await legacyRack({ client: 'Nobody', address: '1 Nowhere' });
+      const home = (await tech.get(`${API}/home`)).body;
+      expect(home.jobs.map((g: any) => g.job.id).sort()).toEqual([theater.id, lake.id].sort());
+      const [p1] = await db.select().from(rackProjects).where(eq(rackProjects.id, byNumber.project.id));
+      const [p2] = await db.select().from(rackProjects).where(eq(rackProjects.id, byAddress.project.id));
+      expect([p1!.coreProjectId, p2!.coreProjectId]).toEqual([theater.id, lake.id]);
+      expect(home.unlinked.map((u: any) => u.project.id)).toEqual([orphan.project.id]);
+      expect((await tech.put(`${API}/projects/${orphan.project.id}/link`).send({ coreProjectId: lake.id })).status).toBe(403);
+      expect((await pm.put(`${API}/projects/${orphan.project.id}/link`).send({ coreProjectId: lake.id })).status).toBe(200);
+      const after = (await pm.get(`${API}/home`)).body;
+      expect(after.unlinked).toEqual([]);
+      expect(after.jobs.find((g: any) => g.job.id === lake.id).racks).toHaveLength(2);
+      expect((await pm.get(`${API}/home?q=jones`)).body.jobs.map((g: any) => g.job.name)).toEqual(['Lake house']);
+      expect((await pm.get(`${API}/jobs?q=lake`)).body.map((j: any) => j.number)).toEqual(['P-2002']);
+    });
+    it('carries old racks over: current layout, older versions as history, approved = "Locked for install" with who and when', async () => {
+      await job({ number: 'P-2001' });
+      const d = await device({ manufacturer: 'Episode', model: 'EA-AMP', category: 'amplification', ru: 2 });
+      const old = await legacyRack({ number: 'P-2001', approved: true, deviceId: d.id });
+      const view = (await tech.get(`${API}/racks/${old.rack.id}`)).body;
+      expect(view.doc.rack).toMatchObject({ name: 'Living room rack', heightU: 12, type: 'wall', depthIn: 20 });
+      expect(view.doc.devices).toHaveLength(2);
+      expect(view.locked).toMatchObject({ byName: 'Ben Admin', at: '2026-11-02T15:00:00.000Z', version: 2 });
+      expect(view.job.number).toBe('P-2001');
+      const history = (await tech.get(`${API}/racks/${old.rack.id}/versions`)).body;
+      expect(history.map((v: any) => [v.version, v.current, !!v.lockedForInstall])).toEqual([[2, true, true], [1, false, false]]);
+      expect((await tech.get(`${API}/racks/${old.rack.id}?version=1`)).body.doc.devices).toHaveLength(1);
+    });
+  });
+
+  describe('autosave, history and lock (RCK-118)', () => {
+    it('one person\'s saves update their version; another person starts a new one; stale saves are refused', async () => {
+      const j = await job();
+      const d = await device({ manufacturer: 'Control4', model: 'CORE 5', category: 'control' });
+      const r = (await pm.post(`${API}/jobs/${j.id}/racks`).send({ name: 'Main rack', heightU: 24, depthIn: 24, type: 'floor' })).body;
+      expect(r.version).toBe(1);
+      expect(r.doc.rack).toMatchObject({ name: 'Main rack', heightU: 24 });
+      const placed = { ...r.doc, devices: [{ id: 'p1', modelId: d.id, name: 'CORE 5', uBottom: 3 }] };
+      const s1 = await pm.put(`${API}/racks/${r.id}`).send({ expectedVersion: 1, doc: placed });
+      expect(s1.status).toBe(200);
+      expect(s1.body.version).toBe(1);
+      expect(s1.body.totals.ruUsed).toBe(1);
+      const moved = { ...placed, devices: [{ ...placed.devices[0], uBottom: 5 }] };
+      expect((await pm.put(`${API}/racks/${r.id}`).send({ expectedVersion: 1, doc: moved })).body.version).toBe(1);
+      const s3 = await admin.put(`${API}/racks/${r.id}`).send({ expectedVersion: 1, doc: { ...moved, rack: { ...moved.rack, name: 'Equipment rack' } } });
+      expect(s3.body.version).toBe(2);
+      const stale = await pm.put(`${API}/racks/${r.id}`).send({ expectedVersion: 1, doc: placed });
+      expect(stale.status).toBe(409);
+      expect(stale.body.error).toMatch(/Someone else changed this rack/);
+      const history = (await pm.get(`${API}/racks/${r.id}/versions`)).body;
+      expect(history.map((v: any) => [v.version, v.savedBy, v.name])).toEqual([[2, 'Ben Admin', 'Equipment rack'], [1, 'Mike PM', 'Main rack']]);
+      const restored = await pm.post(`${API}/racks/${r.id}/restore`).send({ version: 1, expectedVersion: 2 });
+      expect(restored.body).toMatchObject({ version: 3 });
+      expect(restored.body.doc.rack.name).toBe('Main rack');
+      expect(restored.body.doc.devices[0].uBottom).toBe(5);
+    });
+    it('lock for install records who and when, blocks changes, and only managers unlock', async () => {
+      const j = await job();
+      const d = await device({ manufacturer: 'Big', model: 'Box', ru: 30 });
+      const r = (await pm.post(`${API}/jobs/${j.id}/racks`).send({ heightU: 24, depthIn: 24, type: 'floor' })).body;
+      // A rack that does not fit cannot be locked.
+      await pm.put(`${API}/racks/${r.id}`).send({ expectedVersion: 1, doc: { ...r.doc, devices: [{ id: 'x', modelId: d.id, name: 'Box', uBottom: 1 }] } });
+      expect((await pm.post(`${API}/racks/${r.id}/lock`).send({ expectedVersion: 1 })).status).toBe(409);
+      await pm.put(`${API}/racks/${r.id}`).send({ expectedVersion: 1, doc: { ...r.doc, devices: [] } });
+      const locked = await pm.post(`${API}/racks/${r.id}/lock`).send({ expectedVersion: 1 });
+      expect(locked.status).toBe(200);
+      expect(locked.body.locked).toMatchObject({ byName: 'Mike PM', version: 1 });
+      const blocked = await pm.put(`${API}/racks/${r.id}`).send({ expectedVersion: 1, doc: r.doc });
+      expect(blocked.status).toBe(409);
+      expect(blocked.body.error).toMatch(/locked for install/);
+      expect((await pm.post(`${API}/racks/${r.id}/unlock`).send({})).status).toBe(403);
+      expect((await admin.post(`${API}/racks/${r.id}/unlock`).send({})).body.locked).toBeNull();
+      // The next change starts a new version; the locked one stays in the history.
+      expect((await pm.put(`${API}/racks/${r.id}`).send({ expectedVersion: 1, doc: r.doc })).body.version).toBe(2);
+      const history = (await pm.get(`${API}/racks/${r.id}/versions`)).body;
+      expect(history[1].lockedForInstall.byName).toBe('Mike PM');
+    });
+    it('a locked rack keeps the device facts it was locked with; an unlocked one picks up corrected sizes', async () => {
+      const j = await job();
+      const triad = await device({ manufacturer: 'Triad', model: 'PAMP', category: 'amplification', ru: 2 });
+      const r = (await pm.post(`${API}/jobs/${j.id}/racks`).send({ heightU: 12, depthIn: 20, type: 'wall' })).body;
+      const doc = { ...r.doc, devices: [{ id: 'a', modelId: triad.id, name: 'Triad', uBottom: 1 }] };
+      await pm.put(`${API}/racks/${r.id}`).send({ expectedVersion: 1, doc });
+      await pm.patch(`${API}/devices/${triad.id}`).send({ ru: 1 }); // "listed as 2U but is 1U"
+      expect((await pm.get(`${API}/racks/${r.id}`)).body.totals.ruUsed).toBe(1);
+      await pm.post(`${API}/racks/${r.id}/lock`).send({ expectedVersion: 1 });
+      await pm.patch(`${API}/devices/${triad.id}`).send({ ru: 3 });
+      expect((await pm.get(`${API}/racks/${r.id}`)).body.totals.ruUsed).toBe(1);
+    });
+  });
+
+  describe('from the job, auto-arrange and print (RCK-116, 117, 119)', () => {
+    async function setup() {
+      const ups = await device({ manufacturer: 'WattBox', model: 'WB-800-IPVM-12', category: 'power', ru: 2, weightLb: 35, outletCount: 12, msrp: 899 });
+      const amp = await device({ manufacturer: 'Episode', model: 'EA-AMP-8D-70A', category: 'amplification', ru: 2, weightLb: 28, watts: 600, msrp: 1499 });
+      const sw = await device({ manufacturer: 'Araknis', model: 'AN-310-SW-R-16-POE', category: 'networking', ru: 1, poeBudgetW: 150, msrp: 749 });
+      const j = await job({ lines: [
+        { name: 'WattBox 800 series', brand: 'WattBox', model: 'WB-800-IPVM-12', qty: 1 },
+        { name: 'Episode amp', brand: 'Episode', model: 'EA-AMP-8D-70A', qty: 2 },
+        { name: 'Araknis AN-310-SW-R-16-POE', brand: 'Araknis', qty: 1 },
+        { name: 'Speaker wire 16/4', qty: 500 },
+      ] });
+      return { ups, amp, sw, j };
+    }
+    it('the job lists its rack-mountable lines; job page shows them with the racks', async () => {
+      const { j, amp } = await setup();
+      const page = (await tech.get(`${API}/jobs/${j.id}`)).body;
+      expect(page.job).toMatchObject({ name: 'Theater', number: 'P-2001', customerName: 'Smith Residence', address: '12 Oak Street, Bryn Mawr, PA' });
+      expect(page.equipment.lines.map((l: any) => [l.device.model, l.qty])).toEqual([
+        ['AN-310-SW-R-16-POE', 1], ['EA-AMP-8D-70A', 2], ['WB-800-IPVM-12', 1]]);
+      expect(page.equipment.unmatched).toBe(1);
+      expect(JSON.stringify(page)).not.toMatch(/123\.45|costPerUnit|priceCents/);
+      expect(page.equipment.lines[1].device.id).toBe(amp.id);
+    });
+    it('print: 3 pages (elevation with job and lock, schedule, labels with QR); the technician copy has no prices', async () => {
+      const { j } = await setup();
+      // GrokBot makes the rack from the job; a person locks it.
+      const bot = await createUser({ email: 'grok@protechaudiovideo.com', role: 'project_manager', name: 'GrokBot' });
+      const { token } = (await admin.post('/api/admin/tokens').send({ name: 'GrokBot', userId: bot.id, scopes: ['rackbuilder:read', 'rackbuilder:write'] })).body;
+      const call = (name: string, body: object) => request(app).post(`/api/agent/tools/${name}`).set('Authorization', `Bearer ${token}`).send(body);
+      const created = await call('rackbuilder_rack_create_from_job', { job: 'P-2001', size: '24-floor', name: 'Main rack' });
+      expect(created.status, JSON.stringify(created.body)).toBe(200);
+      const rack = created.body.result.rack;
+      expect(rack.lockedForInstall).toBeNull();
+      expect(rack.devices.map((d: any) => [d.u, d.name])).toEqual([
+        [24, 'Araknis AN-310-SW-R-16-POE'], [6, 'Episode EA-AMP-8D-70A'], [3, 'Episode EA-AMP-8D-70A'], [1, 'WattBox WB-800-IPVM-12']]);
+      expect(rack.checks.every((c: any) => c.ok)).toBe(true);
+      expect(rack.totals).toMatchObject({ ruUsed: 7, ruFree: 17, poeBudgetW: 150, outlets: 12 });
+      // Random ids can contain the digits 899, so compare with the ids taken out.
+      expect(JSON.stringify(created.body).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>')).not.toMatch(/msrp|899|1499/);
+      const versions = (await pm.get(`${API}/racks/${rack.id}/versions`)).body;
+      expect(versions[0]).toMatchObject({ savedBy: 'GrokBot', byBot: true });
+      expect((await call('rackbuilder_rack_list_for_job', { job: j.id })).body.result.racks.map((r: any) => r.name)).toEqual(['Main rack']);
+      expect((await call('rackbuilder_rack_get', { rackId: rack.id })).body.result.totals.watts).toBe(1240);
+      await pm.post(`${API}/racks/${rack.id}/lock`).send({ expectedVersion: 1 });
+
+      const techPdf = await tech.get(`${API}/racks/${rack.id}/print.pdf`).buffer(true).parse((res, cb) => {
+        const chunks: Buffer[] = []; res.on('data', (c: Buffer) => chunks.push(c)); res.on('end', () => cb(null, Buffer.concat(chunks)));
+      });
+      expect(techPdf.status).toBe(200);
+      expect(techPdf.headers['content-type']).toBe('application/pdf');
+      const tPdf = await pdfText(techPdf.body);
+      expect(tPdf.info.total).toBe(3);
+      expect(tPdf.body).toMatch(/Rack elevation/);
+      expect(tPdf.body).toMatch(/Main rack/);
+      expect(tPdf.body).toMatch(/Theater\s+\|\s+P-2001\s+\|\s+Smith Residence/);
+      expect(tPdf.body).toMatch(/Locked for install by Mike PM on/);
+      expect(tPdf.body).toMatch(/Equipment schedule/);
+      expect(tPdf.body).toMatch(/Labels: Main rack \(Avery 5160/);
+      expect(tPdf.body).toMatch(/CABLE\s+Main rack U24/);
+      expect(tPdf.body).toMatch(/Technician copy/);
+      expect(tPdf.body).not.toMatch(/\$|899|1,499/);
+      const officePdf = await admin.get(`${API}/racks/${rack.id}/print.pdf?copy=office`).buffer(true).parse((res, cb) => {
+        const chunks: Buffer[] = []; res.on('data', (c: Buffer) => chunks.push(c)); res.on('end', () => cb(null, Buffer.concat(chunks)));
+      });
+      const oPdf = await pdfText(officePdf.body);
+      expect(oPdf.info.total).toBe(3);
+      expect(oPdf.body).toMatch(/\$1,499\.00/);
+      expect(oPdf.body).toMatch(/Equipment \$4,646\.00/);
+    });
+    it('bot tools respect role tokens: read needs view, create needs edit', async () => {
+      await setup();
+      const techBot = await createUser({ email: 'techbot@protechaudiovideo.com', role: 'technician' });
+      const { token } = (await admin.post('/api/admin/tokens').send({ name: 'Tech bot', userId: techBot.id, scopes: ['rackbuilder:read', 'rackbuilder:write'] })).body;
+      const call = (name: string, body: object) => request(app).post(`/api/agent/tools/${name}`).set('Authorization', `Bearer ${token}`).send(body);
+      expect((await call('rackbuilder_rack_list_for_job', { job: 'P-2001' })).status).toBe(200);
+      expect((await call('rackbuilder_list_devices', { q: 'episode' })).body.result.map((d: any) => d.model)).toEqual(['EA-AMP-8D-70A']);
+      expect((await call('rackbuilder_rack_create_from_job', { job: 'P-2001', size: '6-wall' })).status).toBe(403);
+      const names = visibleTools({ userId: 'x', name: 'x', email: 'x', roleId: 'x', roleName: 'x', isAdmin: false, via: 'session', access: { rackbuilder: 'edit' } })
+        .map((t) => t.name).filter((n) => n.startsWith('rackbuilder_'));
+      expect(names.sort()).toEqual(['rackbuilder_list_devices', 'rackbuilder_rack_create_from_job', 'rackbuilder_rack_get', 'rackbuilder_rack_list_for_job']);
+    });
+  });
+});

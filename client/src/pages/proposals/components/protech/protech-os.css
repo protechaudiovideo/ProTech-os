@@ -1,0 +1,21 @@
+/* ProTech OS additions to Proposals (plan 5.9): pricing rules, client link, job hand-off. Scoped like the rest. */
+.fl-root .os-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow-y: auto; }
+.fl-root .os-hit {
+  display: grid; gap: 2px; width: 100%; text-align: left; padding: 8px 10px; border-radius: var(--fl-radius-s, 6px);
+  border: 1px solid var(--fl-line, #e4e1da); background: var(--fl-surface, transparent); color: inherit; cursor: pointer;
+}
+.fl-root .os-hit:hover { border-color: var(--fl-primary, #1d5c4f); }
+.fl-root .os-hit.is-picked { border-color: var(--fl-primary, #1d5c4f); box-shadow: 0 0 0 1px var(--fl-primary, #1d5c4f); }
+.fl-root .os-two { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.fl-root .os-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+.fl-root .os-issues { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fl-root .os-issues li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.fl-root .os-issues li svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.fl-root .os-issues .is-blocking svg { color: var(--fl-danger, #b42318); }
+.fl-root .os-issues .is-warning svg { color: var(--fl-signal, #b54708); }
+.fl-root .os-link { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fl-root .os-link code { word-break: break-all; font-size: 12px; padding: 6px 8px; border-radius: 6px; background: var(--fl-surface-2, rgba(0,0,0,0.04)); flex: 1 1 220px; }
+.fl-root .os-milestones { width: 100%; border-collapse: collapse; font-size: 13px; }
+.fl-root .os-milestones td { padding: 6px 0; border-top: 1px solid var(--fl-line, #e4e1da); vertical-align: top; }
+.fl-root .os-milestones td.r { text-align: right; white-space: nowrap; }
+.fl-root .os-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--fl-primary, #1d5c4f) 12%, transparent); color: var(--fl-primary, #1d5c4f); }

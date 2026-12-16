@@ -1,0 +1,72 @@
+/* Timeclock module: the app's own classes from its index.css (the rest of its theme is ProTech OS's; the app
+   loaded ~25 Google Font families although it only used Open Sans, audit A-TCK-26: ProTech OS fonts only). */
+/* The app's chart colours: its location badges use them (Service Call purple, not ProTech's grey chart-5). */
+.timeclock-app { --chart-1: 209 92% 35%; --chart-2: 195 75% 38%; --chart-3: 155 65% 35%; --chart-4: 32 88% 45%; --chart-5: 285 70% 42%; }
+.dark .timeclock-app { --chart-1: 209 92% 65%; --chart-2: 195 75% 62%; --chart-3: 155 65% 65%; --chart-4: 32 88% 65%; --chart-5: 285 70% 68%; }
+
+/* Native date and time fields, on the pages and in the module's dialogs (.tc-datetime-fields: dialogs are drawn
+   outside .timeclock-app). D-51: iOS gives these fields an intrinsic minimum width and its own rounded value box,
+   so in a phone-width column they ran past the dialog's edge (Edit time entry's Clock Out) and the box showed as a
+   stray border. Here they take the kit field look, shrink with their column and read from the left. */
+:is(.timeclock-app, .tc-datetime-fields) input[type="date"],
+:is(.timeclock-app, .tc-datetime-fields) input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+:is(.timeclock-app, .tc-datetime-fields) input[type="date"]::-webkit-date-and-time-value,
+:is(.timeclock-app, .tc-datetime-fields) input[type="time"]::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
+}
+
+:is(.timeclock-app, .tc-datetime-fields) input[type="date"]::-webkit-datetime-edit,
+:is(.timeclock-app, .tc-datetime-fields) input[type="time"]::-webkit-datetime-edit {
+  padding: 0;
+}
+
+:is(.timeclock-app, .tc-datetime-fields) input[type="date"]::-webkit-calendar-picker-indicator,
+:is(.timeclock-app, .tc-datetime-fields) input[type="time"]::-webkit-calendar-picker-indicator {
+  margin-left: 0;
+  padding-left: 0;
+}
+
+/* iOS Liquid Glass Nav Bar */
+.glass-panel {
+  background: hsla(var(--background), 0.55);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+}
+
+.dark .glass-panel {
+  background: hsla(var(--background), 0.45);
+  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+
+/* D-47 clean-up across the module: cards are flat surfaces with a hairline edge (no drop shadow, no hover lift, no
+   2px outlines), and their padding is 16px on phones rather than 24px, so pages read compact and Apple-like. */
+.timeclock-app .bg-card {
+  border-width: 1px;
+  border-color: hsl(var(--line));
+  box-shadow: var(--elev-card);
+}
+.timeclock-app .bg-card:hover { box-shadow: var(--elev-card); }
+@media (max-width: 767px) {
+  .timeclock-app .bg-card > .p-6 { padding: 1rem; }
+  .timeclock-app .bg-card > .p-6.pt-0 { padding-top: 0; }
+}
+/* D-48: page titles in the design system's display style (as the shared PageHeader), with a 13px context line. */
+.timeclock-app main h1.text-2xl { font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.02em; }
+@media (max-width: 379px) { .timeclock-app main h1.text-2xl { font-size: 24px; line-height: 30px; } }
+.timeclock-app main h1.text-2xl + p { margin-top: 4px; font-size: 13px; line-height: 18px; color: hsl(var(--ink-muted)); }
+/* Card titles and descriptions: 15px titles with 16px icons, 13px descriptions, so sections read as quiet groups. */
+.timeclock-app .bg-card .font-semibold.leading-none.tracking-tight { font-size: 15px; line-height: 20px; }
+.timeclock-app .bg-card .font-semibold.leading-none.tracking-tight > svg { width: 16px; height: 16px; }
+.timeclock-app .bg-card .flex-col.space-y-1\.5 > .text-sm.text-muted-foreground { font-size: 13px; line-height: 18px; }
+.timeclock-app .bg-card .bg-card { box-shadow: none; }

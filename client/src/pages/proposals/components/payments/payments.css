@@ -1,0 +1,195 @@
+/* Payments slice styles (Stripe TEST mode). */
+.fl-root .pay-test-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--fl-radius-m);
+  background: var(--fl-test-soft);
+  color: var(--fl-test-ink);
+  font-size: var(--fl-text-s);
+  border: 1px dashed color-mix(in srgb, var(--fl-test) 45%, transparent);
+}
+.fl-root .pay-test-notice svg {
+  flex: none;
+  margin-top: 2px;
+}
+.fl-root .pay-test-notice.compact {
+  padding: 6px 10px;
+  font-size: var(--fl-text-xs);
+}
+.fl-root .pay-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fl-space-3);
+}
+.fl-root .pay-panel h3 {
+  font-size: var(--fl-text-m);
+}
+.fl-root .pay-milestones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--fl-line);
+  border-radius: var(--fl-radius-m);
+  background: var(--fl-surface);
+  overflow: hidden;
+}
+.fl-root .pay-milestone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: var(--fl-space-3);
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--fl-line);
+}
+.fl-root .pay-milestone:last-child {
+  border-bottom: 0;
+}
+.fl-root .pay-ms-title {
+  font-weight: 650;
+  font-size: var(--fl-text-s);
+}
+.fl-root .pay-ms-amount {
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+.fl-root .pay-ms-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.fl-root .pay-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+@media (max-width: 720px) {
+  .fl-root .pay-milestone {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .fl-root .pay-ms-status,
+  .fl-root .pay-ms-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .fl-root .pay-ms-actions .pay-actions {
+    justify-content: flex-start;
+  }
+}
+.fl-root .pay-checkout-frame {
+  min-height: 420px;
+  border-radius: var(--fl-radius-m);
+  border: 1px solid var(--fl-line);
+  background: #fff;
+  overflow: hidden;
+}
+.fl-root .pay-checkout-loading {
+  display: grid;
+  place-items: center;
+  background: var(--fl-surface-2);
+}
+.fl-root .pay-embedded {
+  min-height: 420px;
+}
+
+/* Page */
+.fl-root .pay-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--fl-space-4);
+}
+@media (max-width: 900px) {
+  .fl-root .pay-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.fl-root .pay-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: var(--fl-space-4);
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .fl-root .pay-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.fl-root .pay-demo-amount {
+  font-family: var(--fl-font-display);
+  font-size: var(--fl-text-2xl);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.fl-root .pay-setup-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--fl-text-s);
+}
+.fl-root .pay-setup-steps code,
+.fl-root .pay-code {
+  font-family: var(--fl-font-mono);
+  font-size: 0.9em;
+  background: var(--fl-surface-sunk);
+  border: 1px solid var(--fl-line);
+  border-radius: 4px;
+  padding: 1px 5px;
+  overflow-wrap: anywhere;
+}
+.fl-root .pay-table td.pay-ref {
+  white-space: nowrap;
+}
+.fl-root .pay-table .pay-times {
+  font-size: var(--fl-text-xs);
+  color: var(--fl-ink-3);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+/* Phone: requests render as cards instead of a wide table. */
+.fl-root .pay-cards {
+  display: none;
+}
+@media (max-width: 760px) {
+  .fl-root .pay-table-wrap {
+    display: none;
+  }
+  .fl-root .pay-cards {
+    display: flex;
+    flex-direction: column;
+    gap: var(--fl-space-3);
+  }
+}
+.fl-root .pay-card {
+  padding: var(--fl-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Narrow placements (e.g. the project sidebar): stack amount/status/actions under the label. */
+.fl-root .pay-milestones {
+  container-type: inline-size;
+}
+@container (max-width: 520px) {
+  .fl-root .pay-milestone {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 8px;
+  }
+  .fl-root .pay-milestone > .grow {
+    grid-column: 1 / -1;
+  }
+  .fl-root .pay-ms-amount {
+    text-align: left;
+  }
+  .fl-root .pay-ms-status {
+    justify-self: end;
+  }
+  .fl-root .pay-ms-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}

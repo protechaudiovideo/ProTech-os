@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="ProTech OS" />
+    <!-- black-translucent: the app draws behind the status bar (the header pads for it). With "default", iOS Home
+         Screen apps lay the page out one status bar too short and leave a black band at the bottom. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>ProTech OS</title>
+    <script src="/theme-init.js"></script>
+  </head>
+  <body>
+    <!-- React replaces this on mount. Keep a way out if even the entry bundle is unavailable. -->
+    <div id="root">
+      <style>
+        @keyframes show-startup-help { to { visibility: visible } }
+        #startup-help { visibility: hidden; animation: show-startup-help 0s 8s forwards;
+          margin: 20vh auto; max-width: 24rem; padding: 1.25rem; font: 1rem/1.5 system-ui; }
+        #startup-help a { display: inline-block; margin-top: .75rem; padding: .8rem 1.25rem; background: #48b4ff; color: #08131c; font-weight: 600; border-radius: .9rem; text-decoration: none; }
+      </style>
+      <div id="startup-help" role="status">
+        ProTech OS is taking longer than expected. Check your connection and try again.<br />
+        <a href="">Reload page</a>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

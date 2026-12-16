@@ -1,0 +1,673 @@
+/* ProTech OS theme: the design system Ben approved on Dec 14 2026 (D-45, docs/design-system/). Colours come from
+   docs/design-system/tokens.json and are mapped onto the shadcn token names (background, card, primary, muted…) that
+   every page already uses, so ported pages keep their layout and only the values change. Logo colours: sky #2BA5F7,
+   indigo #4362AC; the action blue is the sky taken darker (#0A6FBE). Type: the device's system font (San Francisco on
+   iPhone and Mac); Poppins is kept only for client-facing proposal documents. */
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource/poppins/300.css';
+@import '@fontsource/poppins/400.css';
+@import '@fontsource/poppins/500.css';
+@import '@fontsource/poppins/600.css';
+@import '@fontsource/poppins/700.css';
+
+@custom-variant dark (&:is(.dark *));
+/* Touch screens (phones, tablets): see the phone pass at the end of this file. */
+@custom-variant touch (@media (pointer: coarse));
+
+@theme inline {
+
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-card-border: hsl(var(--card-border));
+
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-popover-border: hsl(var(--popover-border));
+
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-primary-border: var(--primary-border);
+
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-secondary-border: var(--secondary-border);
+
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-muted-border: var(--muted-border);
+
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-accent-border: var(--accent-border);
+
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-destructive-border: var(--destructive-border);
+
+  --color-chart-1: hsl(var(--chart-1));
+  --color-chart-2: hsl(var(--chart-2));
+  --color-chart-3: hsl(var(--chart-3));
+  --color-chart-4: hsl(var(--chart-4));
+  --color-chart-5: hsl(var(--chart-5));
+
+  --color-sidebar: hsl(var(--sidebar));
+  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
+  --color-sidebar-border: hsl(var(--sidebar-border));
+  --color-sidebar-primary: hsl(var(--sidebar-primary));
+  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
+  --color-sidebar-primary-border: var(--sidebar-primary-border);
+  --color-sidebar-accent: hsl(var(--sidebar-accent));
+  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
+  --color-sidebar-accent-border: var(--sidebar-accent-border);
+  --color-sidebar-ring: hsl(var(--sidebar-ring));
+
+  /* Design-system colours (D-45): docs/design-system/tokens.json. */
+  --color-canvas: hsl(var(--canvas));
+  --color-surface: hsl(var(--surface));
+  --color-surface-sunk: hsl(var(--surface-sunk));
+  --color-line: hsl(var(--line));
+  --color-control-border: hsl(var(--control-border));
+  --color-ink: hsl(var(--ink));
+  --color-ink-muted: hsl(var(--ink-muted));
+  --color-brand: hsl(var(--brand));
+  --color-brand-hover: hsl(var(--brand-hover));
+  --color-on-brand: hsl(var(--on-brand));
+  --color-brand-soft: hsl(var(--brand-soft));
+  --color-brand-ink: hsl(var(--brand-ink));
+  --color-brand-sky: hsl(var(--brand-sky));
+  --color-brand-indigo: hsl(var(--brand-indigo));
+  --color-ok: hsl(var(--ok));
+  --color-ok-soft: hsl(var(--ok-soft));
+  --color-warn: hsl(var(--warn));
+  --color-warn-soft: hsl(var(--warn-soft));
+  --color-danger: hsl(var(--danger));
+  --color-danger-soft: hsl(var(--danger-soft));
+  --color-on-danger: hsl(var(--on-danger));
+  --shadow-card: var(--elev-card);
+  --shadow-sheet: var(--elev-sheet);
+
+  --font-sans: var(--app-font-sans);
+  --font-heading: var(--app-font-heading);
+  --font-serif: var(--app-font-serif);
+  --font-mono: var(--app-font-mono);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* Design-system type (seven styles, README "Type"): text-display, text-title, text-heading, text-body,
+   text-body-strong, text-small, text-label. Figures: font-mono tabular-nums. */
+@theme {
+  --text-display: 28px; --text-display--line-height: 34px; --text-display--font-weight: 600; --text-display--letter-spacing: -0.02em;
+  --text-title: 20px; --text-title--line-height: 26px; --text-title--font-weight: 600; --text-title--letter-spacing: -0.01em;
+  --text-heading: 16px; --text-heading--line-height: 22px; --text-heading--font-weight: 600;
+  --text-body: 15px; --text-body--line-height: 22px;
+  --text-body-strong: 15px; --text-body-strong--line-height: 22px; --text-body-strong--font-weight: 600;
+  --text-small: 13px; --text-small--line-height: 18px;
+  --text-label: 12px; --text-label--line-height: 16px; --text-label--font-weight: 500;
+}
+
+/* Design-system tokens (D-45; docs/design-system/tokens.json): HSL channels, used as hsl(var(--brand)) or as the
+   Tailwind colours below (bg-surface, text-ink-muted, bg-ok-soft…). `.light` and `.dark` also work on a part of the
+   page (the /design showcase shows both side by side). tests/server/design-system.test.ts checks the values and the
+   contrast pairs against tokens.json. */
+:root, .light {
+  --canvas: 220 17.6% 96.7%;          /* #f5f6f8 page */
+  --surface: 0 0% 100%;               /* #ffffff cards, lists, bars */
+  --surface-sunk: 216 16.1% 93.9%;    /* #edeff2 bands, inset areas, pressed rows */
+  --line: 213.3 15.3% 88.4%;          /* #dde1e6 hairlines (decoration only) */
+  --control-border: 211.6 8.9% 58.2%; /* #8b949e input edges, 3.1:1 on surface */
+  --ink: 210 12.5% 9.4%;              /* #15181b */
+  --ink-muted: 211.8 8.7% 38.2%;      /* #59616a */
+  --brand: 206.3 90% 39.2%;           /* #0a6fbe the one action colour */
+  --brand-hover: 206.5 90.2% 32%;     /* #085a9b */
+  --on-brand: 0 0% 100%;              /* #ffffff */
+  --brand-soft: 206.4 80.6% 93.9%;    /* #e3f1fc selection, secondary buttons, info badges */
+  --brand-ink: 205.9 91.3% 31.4%;     /* #075a99 text on brand-soft */
+  --brand-sky: 204.1 92.7% 56.9%;     /* #2ba5f7 logo sky: identity and charts only */
+  --brand-indigo: 222.3 43.9% 46.9%;  /* #4362ac logo indigo */
+  --brand-grey: 0 0% 56%;
+  --ok: 146.5 67.9% 26.9%;            /* #16733f done */
+  --ok-soft: 144.7 41.5% 92%;         /* #e2f3e9 */
+  --warn: 35.1 100% 30.2%;            /* #9a5a00 waiting */
+  --warn-soft: 37.5 84.2% 92.5%;      /* #fcf0dc */
+  --danger: 1.6 63.7% 46.5%;          /* #c22f2b problem */
+  --danger-soft: 2.6 74.2% 93.9%;     /* #fbe5e4 */
+  --on-danger: 0 0% 100%;
+  --elev-card: 0 1px 2px rgba(21,24,27,0.06);
+  --elev-sheet: 0 -8px 32px rgba(21,24,27,0.16);
+}
+.dark {
+  --canvas: 210 12.5% 6.3%;           /* #0e1012 */
+  --surface: 210 12% 9.8%;            /* #16191c */
+  --surface-sunk: 210 12.1% 12.9%;    /* #1d2125 */
+  --line: 212.7 11.6% 18.6%;          /* #2a2f35 */
+  --control-border: 211.6 8.2% 45.7%; /* #6b747e */
+  --ink: 210 11.8% 93.3%;             /* #eceef0 */
+  --ink-muted: 211.8 10.1% 66.9%;     /* #a2aab3 */
+  --brand: 204.4 91.4% 63.5%;         /* #4db2f7 */
+  --brand-hover: 204.8 92.6% 73.3%;   /* #7cc6fa */
+  --on-brand: 208.9 77.1% 6.9%;       /* #04121f dark text on the light blue */
+  --brand-soft: 206.9 62% 15.5%;      /* #0f2a40 */
+  --brand-ink: 204.4 93.1% 77.3%;     /* #8fcffb */
+  --brand-sky: 204.1 92.7% 56.9%;
+  --brand-indigo: 222.5 52% 66.5%;    /* #7d97d6 */
+  --brand-grey: 0 0% 60%;
+  --ok: 151.4 55% 52.9%;              /* #45c98a */
+  --ok-soft: 151.2 43.9% 11.2%;       /* #10291d */
+  --warn: 36.4 86.6% 62%;             /* #f2b04a */
+  --warn-soft: 36.4 45.2% 12.2%;      /* #2d2211 */
+  --danger: 3.1 100% 70%;             /* #ff6e66 */
+  --danger-soft: 353.6 37.8% 14.5%;   /* #33171a */
+  --on-danger: 210 12.5% 9.4%;        /* dark text on the light red (6.5:1) */
+  --elev-card: none;
+  --elev-sheet: 0 -8px 32px rgba(0,0,0,0.5);
+}
+/* The shadcn names every page already uses, mapped onto the tokens (names kept, values from the design system). */
+:root, .light, .dark {
+  --background: var(--canvas); --foreground: var(--ink);
+  --border: var(--line); --card: var(--surface); --card-foreground: var(--ink); --card-border: var(--line);
+  --sidebar: var(--surface); --sidebar-foreground: var(--ink); --sidebar-border: var(--line);
+  --sidebar-primary: var(--brand); --sidebar-primary-foreground: var(--on-brand);
+  --sidebar-accent: var(--brand-soft); --sidebar-accent-foreground: var(--brand-ink); --sidebar-ring: var(--brand);
+  --popover: var(--surface); --popover-foreground: var(--ink); --popover-border: var(--line);
+  --primary: var(--brand); --primary-foreground: var(--on-brand);
+  --muted: var(--surface-sunk); --muted-foreground: var(--ink-muted);
+  --accent: var(--brand-soft); --accent-foreground: var(--brand-ink);
+  --destructive: var(--danger); --destructive-foreground: var(--on-danger);
+  --input: var(--control-border); --ring: var(--brand);
+  --chart-1: var(--brand-sky); --chart-2: var(--brand-indigo);
+  --sidebar-primary-border: hsl(var(--sidebar-primary)); --sidebar-accent-border: hsl(var(--sidebar-accent));
+  --primary-border: hsl(var(--primary)); --secondary-border: hsl(var(--secondary));
+  --muted-border: hsl(var(--muted)); --accent-border: hsl(var(--accent)); --destructive-border: hsl(var(--destructive));
+}
+
+/* LIGHT MODE: everything that is not a design-system colour. */
+:root, .light {
+  --button-outline: rgba(0,0,0,.10); --badge-outline: rgba(0,0,0,.05);
+  --opaque-button-border-intensity: -8;
+  --elevate-1: rgba(30,30,30,.04); --elevate-2: rgba(30,30,30,.09);
+  /* Neutral secondary (soft grey buttons, chips): the sunk ground. */
+  --secondary: var(--surface-sunk); --secondary-foreground: var(--ink);
+  --chart-3: 162 55% 40%; --chart-4: 32 88% 52%; --chart-5: 0 0% 56%;
+}
+:root {
+  --app-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, system-ui, sans-serif;
+  /* Headings use the system font too; mono is only for numbers, IDs and codes (plan 5.11). */
+  --app-font-heading: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, system-ui, sans-serif;
+  --app-font-serif: Georgia, serif;
+  --app-font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
+  --radius: 0.75rem; /* 12px: buttons, inputs, cards (design system radius-md) */
+  --shadow-sm: 0 1px 2px hsl(0 0% 12% / .08); --shadow: 0 1px 3px hsl(0 0% 12% / .10);
+  --shadow-md: 0 1px 2px hsl(0 0% 12% / .06), 0 6px 16px -4px hsl(0 0% 12% / .12); --shadow-lg: 0 2px 4px hsl(0 0% 12% / .06), 0 18px 40px -8px hsl(0 0% 12% / .20);
+  --shadow-2xs: none; --shadow-xs: none; --shadow-xl: var(--shadow-lg); --shadow-2xl: var(--shadow-lg);
+  --tracking-normal: 0em; --spacing: 0.25rem;
+  /* Phone navigation (UI-045): the bottom tab bar's height, 0 where there is none. Anything fixed to the bottom of
+     the screen keeps clear of it: floating bars and buttons use bottom: calc(<gap> + var(--shell-bottom-inset)),
+     bars docked to the bottom use bottom: var(--shell-bottom-bar) with padding-bottom: var(--shell-bottom-safe). */
+  --tab-bar-height: 56px;
+  --tab-bar-gap: max(8px, calc(env(safe-area-inset-bottom) - 12px));
+  --tab-bar-space: calc(var(--tab-bar-height) + var(--tab-bar-gap));
+  --shell-bottom-bar: 0px;
+  --shell-bottom-safe: env(safe-area-inset-bottom);
+  --shell-bottom-inset: calc(var(--shell-bottom-bar) + var(--shell-bottom-safe));
+  --shell-fab-lift: 0px;
+}
+.dark {
+  --button-outline: rgba(255,255,255,.10); --badge-outline: rgba(255,255,255,.05);
+  --opaque-button-border-intensity: 9;
+  --elevate-1: rgba(255,255,255,.04); --elevate-2: rgba(255,255,255,.09);
+  /* Dark neutral buttons sit one step above the sunk ground so they read on cards. */
+  --secondary: var(--line); --secondary-foreground: var(--ink);
+  --chart-3: 162 50% 50%; --chart-4: 32 88% 58%; --chart-5: 0 0% 60%;
+}
+.tnum { font-variant-numeric: tabular-nums; }
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply font-sans antialiased bg-background text-foreground;
+  }
+}
+
+/**
+ * Using the elevate system.
+ * Automatic contrast adjustment.
+ *
+ * <element className="hover-elevate" />
+ * <element className="active-elevate-2" />
+ *
+ * // Using the tailwind utility when a data attribute is "on"
+ * <element className="toggle-elevate data-[state=on]:toggle-elevated" />
+ * // Or manually controlling the toggle state
+ * <element className="toggle-elevate toggle-elevated" />
+ *
+ * Elevation systems have to handle many states.
+ * - not-hovered, vs. hovered vs. active  (three mutually exclusive states)
+ * - toggled or not
+ * - focused or not (this is not handled with these utilities)
+ *
+ * Even without handling focused or not, this is six possible combinations that
+ * need to be distinguished from eachother visually.
+ */
+@layer utilities {
+  /* Hide ugly search cancel button in Chrome until we can style it properly */
+  input[type='search']::-webkit-search-cancel-button {
+    @apply hidden;
+  }
+
+  /* Placeholder styling for contentEditable div */
+  [contenteditable][data-placeholder]:empty::before {
+    content: attr(data-placeholder);
+    color: hsl(var(--muted-foreground));
+    pointer-events: none;
+  }
+
+  /* .no-default-hover-elevate/no-default-active-elevate is an escape hatch so consumers of
+   * buttons/badges can remove the automatic brightness adjustment on interactions
+   * and program their own. */
+  .no-default-hover-elevate {
+  }
+
+  .no-default-active-elevate {
+  }
+
+  /**
+   * Toggleable backgrounds go behind the content. Hoverable/active goes on top.
+   * This way they can stack/compound. Both will overlap the parent's borders!
+   * So borders will be automatically adjusted both on toggle, and hover/active,
+   * and they will be compounded.
+   */
+  .toggle-elevate::before,
+  .toggle-elevate-2::before {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: 0px;
+    /*border-radius: inherit;   match rounded corners */
+    border-radius: inherit;
+    z-index: -1;
+    /* sits behind content but above backdrop */
+  }
+
+  .toggle-elevate.toggle-elevated::before {
+    background-color: var(--elevate-2);
+  }
+
+  /* If there's a 1px border, adjust the inset so that it covers that parent's border */
+  .border.toggle-elevate::before {
+    inset: -1px;
+  }
+
+  /* Does not work on elements with overflow:hidden! */
+  .hover-elevate:not(.no-default-hover-elevate),
+  .active-elevate:not(.no-default-active-elevate),
+  .hover-elevate-2:not(.no-default-hover-elevate),
+  .active-elevate-2:not(.no-default-active-elevate) {
+    position: relative;
+    z-index: 0;
+  }
+
+  .hover-elevate:not(.no-default-hover-elevate)::after,
+  .active-elevate:not(.no-default-active-elevate)::after,
+  .hover-elevate-2:not(.no-default-hover-elevate)::after,
+  .active-elevate-2:not(.no-default-active-elevate)::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: 0px;
+    /*border-radius: inherit;   match rounded corners */
+    border-radius: inherit;
+    z-index: 999;
+    /* sits in front of content */
+  }
+
+  .hover-elevate:hover:not(.no-default-hover-elevate)::after,
+  .active-elevate:active:not(.no-default-active-elevate)::after {
+    background-color: var(--elevate-1);
+  }
+
+  .hover-elevate-2:hover:not(.no-default-hover-elevate)::after,
+  .active-elevate-2:active:not(.no-default-active-elevate)::after {
+    background-color: var(--elevate-2);
+  }
+
+  /* If there's a 1px border, adjust the inset so that it covers that parent's border */
+  .border.hover-elevate:not(.no-hover-interaction-elevate)::after,
+  .border.active-elevate:not(.no-active-interaction-elevate)::after,
+  .border.hover-elevate-2:not(.no-hover-interaction-elevate)::after,
+  .border.active-elevate-2:not(.no-active-interaction-elevate)::after,
+  .border.hover-elevate:not(.no-hover-interaction-elevate)::after {
+    inset: -1px;
+  }
+}
+
+/* Clerk pseudo-states (outside layers) */
+.cl-formFieldInput::placeholder { color: hsl(var(--muted-foreground)); opacity: 1; }
+.cl-formButtonPrimary:hover { filter: brightness(1.08); }
+.cl-socialButtonsBlockButton:hover { background: hsl(var(--muted)); }
+.cl-footerActionLink:hover { text-decoration: underline; }
+
+/* ---- macOS-inspired utility layer ---- */
+:root { --ease-out: cubic-bezier(.25,.1,.25,1); --hairline: hsl(240 6% 10% / .1); }
+.dark { --hairline: hsl(0 0% 100% / .09); }
+html { -webkit-tap-highlight-color: transparent; }
+body { letter-spacing: -0.006em; -webkit-font-smoothing: antialiased; }
+::selection { background: hsl(var(--primary) / .2); }
+:focus-visible { outline: 3px solid hsl(var(--ring) / .5); outline-offset: 1px; border-radius: 7px; }
+/* Explicit controls (dragging, closing, etc.) override this shared feedback. */
+@layer base {
+  :where(button, a[href], [role="tab"], [role="menuitem"]) {
+    transition-property: background-color, color, border-color, box-shadow, opacity;
+    transition-duration: var(--pt-menu-enter);
+    transition-timing-function: var(--pt-ease-out);
+  }
+}
+.surface-glass { background: hsl(var(--card) / .72); backdrop-filter: saturate(1.8) blur(20px); -webkit-backdrop-filter: saturate(1.8) blur(20px); }
+.topbar-shadow { box-shadow: 0 0.5px 0 var(--hairline), 0 1px 12px -6px hsl(240 10% 10% / .12); }
+.btn-primary { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.btn-primary:hover { filter: brightness(1.07); }
+.btn-primary:active { filter: brightness(.94); }
+.btn-plain { background: hsl(var(--card)); box-shadow: 0 0 0 0.5px var(--hairline), 0 0.5px 1.5px hsl(240 10% 10% / .1); }
+.btn-plain:hover { background: hsl(var(--muted)); }
+.nav-pill-active, .seg-on { background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 0 0 0.5px var(--hairline), 0 1px 3px hsl(240 10% 10% / .12); }
+.dark .nav-pill-active, .dark .seg-on { background: hsl(240 3% 30%); }
+.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: hsl(var(--muted)); box-shadow: inset 0 0 0 0.5px var(--hairline); }
+.seg > button { border-radius: 7px; }
+.page-eyebrow { font-size: 12px; font-weight: 600; color: hsl(var(--primary)); letter-spacing: 0; }
+.page-title { font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -0.022em; }
+.page-sub { font-size: 14px; color: hsl(var(--muted-foreground)); }
+.field-search { background: hsl(var(--muted)) !important; border-color: transparent !important; border-radius: 9px !important; }
+.field-search:focus { background: hsl(var(--card)) !important; box-shadow: 0 0 0 3px hsl(var(--ring) / .3); }
+.list-surface { border-radius: 12px; background: hsl(var(--card)); box-shadow: 0 0 0 0.5px var(--hairline), 0 1px 2px hsl(240 10% 10% / .05), 0 4px 16px -8px hsl(240 10% 10% / .1); border-color: transparent !important; }
+.empty-state { border-radius: 14px; border: 1px dashed hsl(var(--border)); background: hsl(var(--card) / .6); }
+.empty-state svg:first-child { box-sizing: content-box; padding: 12px; border-radius: 12px; background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); }
+.panel-in-left { animation: panel-in-l var(--pt-results-enter) var(--pt-ease-out); }
+.panel-in-right { animation: panel-in-r var(--pt-results-enter) var(--pt-ease-out); }
+@keyframes panel-in-l { from { opacity: 0; transform: translateX(-6px); } }
+@keyframes panel-in-r { from { opacity: 0; transform: translateX(6px); } }
+.fade-up { animation: fade-up var(--pt-results-enter) var(--pt-ease-out) backwards; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(4px); } }
+/* skeleton placeholders only; never used on status indicators */
+.skeleton-shimmer { background: linear-gradient(90deg, hsl(var(--muted)) 25%, hsl(var(--secondary)) 50%, hsl(var(--muted)) 75%); background-size: 200% 100%; animation: shimmer 1.6s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (pointer: coarse) {
+  .tb-btn { min-width: 34px; min-height: 34px; }
+  .seg > button, .nav-pill { min-height: 36px; }
+}
+/* ---- phone layer ---- */
+html, body { overflow-x: clip; }
+/* Behind anything that does not cover the screen (overscroll, the strip under the home indicator). */
+html { background: hsl(var(--background)); }
+/* Home Screen app: the status bar draws over the page with white text (index.html black-translucent), so in light
+   mode its strip gets the dark header colour to keep the time and battery readable. */
+@media (display-mode: standalone) {
+  :root:not(.dark) body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: env(safe-area-inset-top); background: #1e1e1e; z-index: 100; pointer-events: none; }
+}
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.mobile-sheet { position: absolute; top: 0; bottom: 0; z-index: 45; width: min(380px, 90vw); display: flex; flex-direction: column; min-height: 0; background: hsl(var(--sidebar)); box-shadow: var(--shadow-lg); padding-bottom: env(safe-area-inset-bottom); }
+.mobile-sheet-left { left: 0; padding-left: env(safe-area-inset-left); animation: panel-in-l var(--pt-results-enter) var(--pt-ease-out); }
+.mobile-sheet-right { right: 0; padding-right: env(safe-area-inset-right); animation: panel-in-r var(--pt-results-enter) var(--pt-ease-out); }
+.mobile-sheet > aside { width: 100%; flex: 1 1 auto; border: 0; }
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([data-sign-field]), select, textarea { font-size: 16px !important; }
+  .app-main table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .app-main pre { max-width: 100%; overflow-x: auto; }
+  /* Centred dialogs fit the visible screen (keyboard open). Not what covers the whole height: side sheets, the side
+     panel and full-screen viewers (D-51: this cut the phone's side panel and the photo viewer short of the bottom). */
+  [role="dialog"]:not([data-full-height]):not([class*="inset-y-0"]) { max-height: calc(var(--vv-height, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+  .page-title { font-size: 23px; }
+}
+@media (pointer: coarse) {
+  .mobile-sheet button, .mobile-sheet [role="button"] { min-height: 36px; }
+}
+/* ---- phone pass (docs/features/design-system.md UI-030..UI-039) ----
+   Everything below only applies on touch screens (pointer: coarse) or below md (768px), so desktop with a mouse
+   keeps its layout. Rules are unlayered on purpose: they beat Tailwind's utilities (h-7, min-h-8, text-[10px]). */
+
+/* UI-030 Tap targets: every button, link-like control and tab is at least 34px on touch screens (D-47: smaller, cleaner). Running-text
+   links (display: inline) are not affected (min-height does not apply to inline boxes). Checkboxes, switches and
+   radios keep their size: their row label is the target. `data-tap="inline"` opts a control out, and
+   `data-tap-native` a whole screen that was designed for phones with its own sizes (ProTrack), which gets 32px. */
+@media (pointer: coarse) {
+  :where(button, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], summary, select, a[href]):not([role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [data-tap="inline"], [data-tap-native] *) {
+    min-height: 34px;
+  }
+  /* Width only where it is set by class (icon buttons such as size-8 or h-9 w-9): a min-width on any other flex
+     item would let it shrink below its text. */
+  :where(button, [role="button"], [role="tab"], a[href]):is([class*="size-"], [class^="w-"], [class*=" w-"]):not([role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [data-tap="inline"], [data-tap-native] *) {
+    min-width: 34px;
+  }
+  /* Icon-only buttons without a size class (an svg alone, or with a screen-reader label). */
+  :where(button, [role="button"], a[href]):is(:has(> svg:only-child), :has(> svg:first-child + .sr-only:last-child)):not([role="checkbox"], [role="switch"], [role="radio"], [data-tap="inline"], [data-tap-native] *) {
+    min-width: 34px; flex-shrink: 0;
+  }
+  /* Screens designed for phones with their own, tighter layout (ProTrack): 32px, so rows stay compact. */
+  [data-tap-native] :where(button, [role="button"], [role="tab"], [role="combobox"], a[href]):not([role="checkbox"], [role="switch"], [role="radio"], [role="slider"], [data-tap="inline"]) {
+    min-height: 32px;
+  }
+  [data-tap-native] :where(button, [role="button"], a[href]):is(:has(> svg:only-child), :has(> svg:first-child + .sr-only:last-child), [class*="size-"], [class*=" w-"], [class^="w-"]):not([role="checkbox"], [role="switch"], [role="radio"], [data-tap="inline"]) {
+    min-width: 32px; flex-shrink: 0;
+  }
+  /* ...and min-height must not let a control shrink below its content in a column that is short of room. */
+  :where([class*="flex-col"]) > :where(button, [role="button"], a[href]) { flex-shrink: 0; }
+  /* Fixed-height strips that hold those controls grow with them. */
+  :where([role="tablist"]) { height: auto; }
+}
+
+/* UI-031 Text: nothing under 12px on phones. */
+@media (max-width: 767px) {
+  .text-\[9px\], .text-\[10px\], .text-\[10\.5px\], .text-\[11px\], .text-\[0\.7rem\] { font-size: 12px; }
+}
+
+/* UI-032 Sideways tab strips show that they scroll: the edge with more tabs behind it fades out. */
+@media (max-width: 767px), (pointer: coarse) {
+  .tab-strip[data-fade-right] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+  .tab-strip[data-fade-left] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+  .tab-strip[data-fade-left][data-fade-right] { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+}
+
+/* UI-033 Tables as stacked rows on phones: <table data-phone-cards> keeps its DOM (and test ids); below md each
+   row becomes a two-column card. Cells: data-phone="end" (top right: status, amount), "end2" (second line right),
+   "meta" (full-width line under the title), "hide" (desktop only). Unmarked cells (and "sub", which also shows a
+   desktop-only `hidden md:table-cell` cell) stack on the left. */
+@media (max-width: 767px) {
+  table[data-phone-cards][data-phone-cards] { display: block; width: 100%; min-width: 0; }
+  table[data-phone-cards][data-phone-cards] > thead { display: none; }
+  table[data-phone-cards][data-phone-cards] > tbody, table[data-phone-cards][data-phone-cards] > tfoot { display: block; }
+  table[data-phone-cards][data-phone-cards] > tbody > tr, table[data-phone-cards][data-phone-cards] > tfoot > tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 2px; align-items: start; padding: 12px 14px; height: auto;
+    border-bottom: 1px solid var(--fl-line, hsl(var(--border)));
+  }
+  table[data-phone-cards][data-phone-cards] > tbody > tr:last-child { border-bottom: 0; }
+
+  table[data-phone-cards][data-phone-cards] > tbody > tr > td, table[data-phone-cards][data-phone-cards] > tfoot > tr > td {
+    display: block; grid-column: 1; min-width: 0; height: auto; padding: 0; border: 0; text-align: left; white-space: normal; max-width: none;
+  }
+  table[data-phone-cards][data-phone-cards] > tbody > tr > td[colspan] { grid-column: 1 / -1; }
+  table[data-phone-cards][data-phone-cards] td[data-phone="end"] { grid-column: 2; grid-row: 1; justify-self: end; text-align: right; }
+  table[data-phone-cards][data-phone-cards] td[data-phone="end2"] { grid-column: 2; grid-row: 2; justify-self: end; text-align: right; }
+  table[data-phone-cards][data-phone-cards] td[data-phone="meta"] { grid-column: 1 / -1; font-size: 13px; color: hsl(var(--muted-foreground)); }
+  table[data-phone-cards][data-phone-cards] td[data-phone="hide"], table[data-phone-cards][data-phone-cards] td.hidden:not([data-phone]) { display: none; }
+  table[data-phone-cards][data-phone-cards] td[data-label]:not(:empty)::before { content: attr(data-label) " "; color: hsl(var(--muted-foreground)); }
+}
+
+/* UI-036 Dialogs on phones: full width, centred in the part of the screen the keyboard leaves visible
+   (--vv-height/--vv-top from main.tsx), and scrollable inside, so their buttons stay reachable while typing. */
+@media (max-width: 767px) {
+  :is([role="dialog"], [role="alertdialog"]).top-\[50\%\], .fl-root .dialog.dialog {
+    top: calc(var(--vv-top, 0px) + var(--vv-height, 100dvh) / 2);
+    max-height: calc(var(--vv-height, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+}
+
+/* UI-030 (cont.) [data-tap-native] icon buttons centre their icon. In a layer, so a button's own display utilities
+   (hidden, sm:inline-flex) still win: every kit Button carries [&_svg]:size-4, so the size- match above takes in
+   whole buttons too, and an unlayered display here would show buttons a screen hides on phones. */
+@layer components {
+  @media (pointer: coarse) {
+    [data-tap-native] :where(button, [role="button"], a[href]):is(:has(> svg:only-child), :has(> svg:first-child + .sr-only:last-child), [class*="size-"], [class*=" w-"], [class^="w-"]):not([role="checkbox"], [role="switch"], [role="radio"], [data-tap="inline"]) {
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+  }
+}
+
+/* UI-033 (cont.) A plain link in a phone-card cell (its title) is a full-height target. In a layer, so a link's own
+   display utility (flex, block) still wins. */
+@layer components {
+  @media (max-width: 767px) {
+    table[data-phone-cards] td a[href] { display: inline-flex; align-items: center; column-gap: 0.3em; min-height: 36px; }
+  }
+}
+
+/* UI-034 Home Screen app (viewport-fit=cover): the shell header and content keep clear of the notch, the
+   rounded corners and the home bar. env() is 0 in a browser tab and on desktop. */
+[data-shell-header] { padding-top: env(safe-area-inset-top); height: calc(3.5rem + env(safe-area-inset-top)); padding-left: max(0.75rem, env(safe-area-inset-left)); padding-right: max(0.75rem, env(safe-area-inset-right)); }
+[data-shell-main] { padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+@media (min-width: 640px) {
+  [data-shell-header] { padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right)); }
+  [data-shell-main] { padding-left: max(1.5rem, env(safe-area-inset-left)); padding-right: max(1.5rem, env(safe-area-inset-right)); padding-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
+}
+[data-slot="sidebar"][data-mobile="true"] { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+
+/* UI-041..UI-046 Phone navigation (D-45, docs/design-system/component-BottomTabBar.md). The shell sets
+   html[data-tab-bar] while its bottom tab bar is on screen (phones, below md); then --shell-bottom-bar is the bar's
+   height with the home-bar strip, content gets room under its last line, and floating module bars and the + button
+   sit above the bar. A page's + button (useFab) sets html[data-fab] so the content also clears the button. */
+@media (max-width: 767px) {
+  /* D-46, D-50: the bar is a 56px glass pill floating --tab-bar-gap above the bottom edge (8px, or above the iPhone home
+     bar), so the strip it takes is the pill and the gap. */
+  :root[data-tab-bar] { --shell-bottom-bar: var(--tab-bar-space); --shell-bottom-safe: 0px; }
+  /* Let the document scroll beneath the floating bar, including the iPhone home indicator.
+     Short pages fill the available viewport. Long pages must be free to grow past it. */
+  :root[data-tab-bar] [data-slot="sidebar-wrapper"] { min-height: 100dvh; }
+  :root[data-tab-bar][data-fab] { --shell-fab-space: 72px; }
+  :root[data-tab-bar] [data-shell-main] { padding-bottom: calc(1.5rem + var(--shell-bottom-bar) + var(--shell-fab-space, 0px)); }
+  /* A module's own floating bar (marked data-floating-bar) is the bar's accessory (D-50, iOS 26 "bottom accessory"):
+     it sits 8px above the bar (--shell-accessory-bottom); the + button goes above it. */
+  :root:has([data-floating-bar]) { --shell-fab-lift: 60px; }
+  /* ... and the page's last lines scroll clear of the accessory too (Projects' job page, D-51). */
+  :root[data-tab-bar]:has([data-floating-bar]) [data-shell-main] { padding-bottom: calc(1.5rem + var(--shell-bottom-bar) + 60px + var(--shell-fab-space, 0px)); }
+  :root:has([data-project-sections]) { --shell-accessory-bottom: var(--tab-bar-gap); }
+  :root:has([data-project-sections]):has([data-floating-bar]) [data-shell-main] { padding-bottom: calc(6rem + var(--tab-bar-gap)); }
+  [data-project-sections] [aria-label="Projects sections"] > :is(a,button) {
+    flex: 1 1 0%; min-width: 0; justify-content: center; padding-inline: 2px; font-size: 13px;
+  }
+  [data-project-sections] [aria-label="Projects sections"] > a svg { display: none; }
+  /* Inventory search and floating actions can otherwise sit above commands in More. */
+  :root:has(.phone-more[data-state="open"]) :is([data-floating-bar], [data-testid="fab-outlet"]) { visibility: hidden; pointer-events: none; }
+  /* D-51: whatever covers the screen (dialogs, sheets, drawers, the photo viewer, the side panel: data-covers-bar)
+     covers the bar, an app's accessory and the + button too. They sit at z-30 to z-[9999] (modules' own floating
+     bars), so rather than out-stack every one of them, they step aside until it closes. */
+  :root:has([data-covers-bar]) :is([data-shell-bar], [data-floating-bar], [data-testid="fab-outlet"]) { visibility: hidden; opacity: 0; pointer-events: none; }
+}
+/* A standalone action should never sit in front of an open modal, even on desktop. */
+:root:has([data-covers-bar]) [data-floating-action] { display: none; }
+
+/* Where a module's floating accessory sits: 8px above the phone bar; without a bar, 36px above the bottom edge. */
+:root { --shell-accessory-bottom: calc(36px + env(safe-area-inset-bottom)); }
+@media (max-width: 767px) { :root[data-tab-bar] { --shell-accessory-bottom: calc(8px + var(--shell-bottom-inset)); } }
+
+/* The phone bar (shell/PhoneNav.tsx): one geometry on every page (Ben, Dec 14: "make it stay in the exact same
+   vertical space"). A fixed strip on the bottom edge, drawn into <body>, exactly --shell-bottom-bar tall: the 56px
+   pill and the gap under it (8px, or above the iPhone home bar). Its own layer, so a page scrolling or resizing under
+   it never moves it. */
+.shell-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 30; box-sizing: border-box;
+  height: var(--tab-bar-space); padding: 0 max(16px, env(safe-area-inset-right)) var(--tab-bar-gap) max(16px, env(safe-area-inset-left));
+  pointer-events: none; transform: translateZ(0); contain: layout style;
+}
+/* BarFrame owns the outer gutters and width cap. Every tab count fills the same inner row. */
+.shell-bar > div, .shell-pill { height: var(--tab-bar-height); }
+.shell-pill { display: flex; overflow: clip; width: 100%; }
+.shell-pill-row { display: flex; height: 48px; min-width: 0; width: 100%; }
+/* Only the selection travels within an app. The menu and bar share a soft, light-catching rim. */
+[data-bar-strip] { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: 48px; }
+.shell-pill :is([data-app-bar], [data-bar-strip], [role=tab], [role=tab] > button) { height: 48px; }
+/* Reuse the shell pill for selection, with only one set of controls in the tab order. */
+[data-bar-row]:has([data-photo-actions]) :is([data-app-bar], [data-bar-strip]) { display: none; }
+/* Long section names can wrap within their fixed slot without changing the tab count. */
+.shell-pill [data-app-bar] [data-bar-label] {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  height: auto; line-height: 12px; text-align: center; white-space: normal; overflow-wrap: anywhere;
+}
+[data-bar-strip]:not([data-glass-host]) [data-glass-highlight] { display: none; }
+.shell-pill, .phone-more {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .42), 0 4px 18px rgb(10 30 55 / .12), 0 1px 3px rgb(10 30 55 / .06);
+}
+.dark :is(.shell-pill, .phone-more) { box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 4px 18px rgb(0 0 0 / .32); }
+.phone-more:not([data-glass-host]) { background: hsl(var(--popover) / .86); backdrop-filter: blur(20px) saturate(1.5); }
+[data-bar-strip] :is([data-glass-highlight], .sliding-highlight) {
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .5), inset 0 0 0 1px hsl(var(--brand) / .10);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .shell-pill, .phone-more:not([data-glass-host]) { background: hsl(var(--popover)); backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sliding-highlight { transition: transform var(--pt-centered-enter) var(--pt-ease-out); }
+  [data-bar-in] { animation: bar-in var(--pt-results-enter) var(--pt-ease-out); }
+  [data-bar-ghost] { animation: bar-out var(--pt-results-enter) var(--pt-ease-out) forwards; }
+}
+:is([data-bar-ghost], [data-bar-frozen]) { position: absolute; inset: 3px; width: auto; pointer-events: none; z-index: 30; }
+[data-bar-ghost] :is([data-glass-highlight], .sliding-highlight) { display: none; }
+@keyframes bar-in { from { opacity: 0; } }
+@keyframes bar-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-bar-ghost] { display: none; }
+}
+
+/* Liquid Glass (D-46, docs/design-system/README.md "Glass", components/ui/glass.tsx).
+   A glass button is at least 36px tall on touch screens (D-47: Ben wants smaller buttons): the glass is the target, and the rule above
+   (UI-030) would otherwise hold it at 40px. Opt out as before with data-tap="inline". */
+@media (pointer: coarse) {
+  [data-glass-button]:not([data-tap="inline"]) { min-height: 36px; }
+}
+/* Inputs stay solid on a glass surface (a field in a dialog or a sheet): the glass is around them, not in them. */
+[data-glass-surface] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]), textarea, [role="combobox"]:is(button)) {
+  background-color: hsl(var(--surface));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* A–Z jumps clear the sticky OS header. The rail belongs below any open overlay. */
+[data-indexed-list] [data-alpha-index] { scroll-margin-top: calc(4rem + env(safe-area-inset-top)); }
+:root:has([data-covers-bar], .phone-more[data-state="open"]) [data-alphabet-index] { visibility: hidden; }
+[data-alphabet-index] {
+  --rail-top: max(calc(4rem + env(safe-area-inset-top)), var(--list-top, 0px));
+  --rail-bottom: calc(5.5rem + env(safe-area-inset-bottom) + var(--shell-fab-space, 0px));
+  top: var(--rail-top);
+  bottom: var(--rail-bottom);
+  max-height: max(0px, min(62dvh, 100dvh - var(--rail-top) - var(--rail-bottom)));
+}
+[data-alphabet-index] > span { container-type: size; }
+/* On short screens, preserve the complete drag range without overlapping letters. */
+@container (height < 12px) {
+  [data-alphabet-index] > span:is(:nth-child(even):not(:nth-child(26)), :nth-child(25), :nth-child(27)) > .alpha-label { visibility: hidden; }
+}
+@container (height < 6px) {
+  [data-alphabet-index] > span:not(:nth-child(4n+1)):not(:nth-child(26)) > .alpha-label { visibility: hidden; }
+}
+
+/* Keep the bar slot mounted for module navigation while the route loads.
+   OS shortcuts must not briefly appear as another app's controls. */
+@media (max-width: 767px) {
+  body:has([data-shell-main] [data-app-opening]) .shell-pill:not(:has([data-app-bar])) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
