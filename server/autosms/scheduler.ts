@@ -31,7 +31,7 @@ export function upcomingEvents(db: Db, windowDays: number, from: Date) {
   return db.select().from(smsEvents).where(and(gte(smsEvents.eventStart, from), lte(smsEvents.eventStart, future))).orderBy(asc(smsEvents.eventStart), sql`${smsEvents.id} collate "C"`);
 }
 
-export async function runScheduler(db: Db): Promise<SchedulerResult> {
+export async function runScheduler(db: Db, refreshedIds?: ReadonlySet<string>): Promise<SchedulerResult> {
   await ensureSeeded(db);
   const result: SchedulerResult = { processed: 0, sent: 0, errors: 0, held: 0, missed: 0 };
   const settings = await getSettings(db);
@@ -56,6 +56,10 @@ export async function runScheduler(db: Db): Promise<SchedulerResult> {
     // Also cover appointments saved before these rules, even when calendar sync is off.
     if (excludedAppointment(event)) {
       await updateEvent(db, event.id, { status: 'skipped' });
+      continue;
+    }
+    if (event.calendarEventId !== null && !refreshedIds?.has(event.id)) {
+      result.held++;
       continue;
     }
     if (!event.phoneNormalized) {

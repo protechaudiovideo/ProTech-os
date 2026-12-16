@@ -51,6 +51,7 @@ import type { SmsOptOut as OptOut, SmsRule as SchedulingRule, SmsTemplate as Tem
 import { delivery } from "./lib/delivery";
 import type { SettingsView as Settings } from "./AutoSmsApp";
 import { SMS_TIMEZONES } from "@shared/autosms/format";
+import { useAuth } from "@/hooks/use-auth";
 import { useSmsAccess } from "./lib/access";
 
 const TIMEZONES = SMS_TIMEZONES;
@@ -82,6 +83,7 @@ export default function SettingsPage() {
     mutationFn: () => apiRequest("PATCH", "/api/autosms/settings", form),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/autosms/settings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/autosms/calendar/status"] });
       toast({ title: "Settings saved" });
     },
     onError: (err: Error) => {
@@ -524,6 +526,7 @@ interface CalendarSettingsProps {
 }
 
 function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSettingsProps) {
+  const osAdmin = useAuth().user?.isAdmin;
   const { data: calStatus, error: calendarError, refetch: retryStatus } = useQuery<{
     connected: boolean;
     message: string | null;
@@ -534,6 +537,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
     lastSyncAt: string | null;
   }>({
     queryKey: ["/api/autosms/calendar/status"],
+    staleTime: 0,
     refetchInterval: 30000,
   });
 
@@ -541,6 +545,8 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
     { id: string; summary: string; primary: boolean }[]
   >({
     queryKey: ["/api/autosms/calendar/list"],
+    staleTime: 0,
+    refetchInterval: 30000,
     enabled: calStatus?.connected === true,
   });
 
@@ -556,8 +562,9 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
       if (data.skippedByFilter > 0) parts.push(`${data.skippedByFilter} filtered out`);
       parts.push(`${data.total} total`);
       toast({
-        title: "Calendar synced",
-        description: parts.join(" / "),
+        title: data.partial ? "Calendar sync incomplete" : "Calendar synced",
+        description: data.partial ? "Some calendars couldn’t be read. Check the selection and retry." : parts.join(" / "),
+        variant: data.partial ? "destructive" : "default",
       });
     },
     onError: (err: Error) => {
@@ -568,6 +575,11 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
   if (calendarError) return <LoadError label="calendar status" error={calendarError} retry={() => void retryStatus()} />;
   if (!calStatus) return <Skeleton className="h-20" />;
 
+  const availableIds = new Set(calendars.map(c => c.id));
+  const selectedIds = form.calendarIds ?? [];
+  const hasUnavailable = !listError && !calendarsLoading && selectedIds.some(id => !availableIds.has(id));
+  const unsaved = selectedIds.length !== calStatus.selectedCalendars.length ||
+    selectedIds.some(id => !calStatus.selectedCalendars.includes(id));
   const toggleCalendar = (calId: string) => {
     const current = form.calendarIds || [];
     if (current.includes(calId)) {
@@ -583,7 +595,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
         <div className="px-4 pb-2 pt-3">
           <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
             <Calendar className="w-4 h-4" />
-            Google Calendar Connection
+            Shared Google Calendar
           </h2>
         </div>
         <div className="px-4 pb-3 space-y-4">
@@ -594,14 +606,15 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
               ) : (
                 <XCircle className="w-5 h-5 text-muted-foreground shrink-0" />
               )}
-              <div>
+              <div className="min-w-0 [overflow-wrap:anywhere]">
                 <p className="font-medium text-sm" data-testid="text-calendar-status">
                   {calStatus?.connected ? "Connected" : "Not Connected"}
                 </p>
                 <p className="text-xs text-muted-foreground" data-testid="text-calendar-managed">
-                  Uses the calendar connected in{" "}
-                  <a href={calStatus?.managedIn ?? "/admin/integrations"} className="underline" data-testid="link-calendar-admin">Admin → Integrations</a>
-                  {calStatus?.account ? ` (${calStatus.account})` : ""}.
+                  {calStatus.account && <span className="block">{calStatus.account}</span>}
+                  {osAdmin ? (
+                    <a href={calStatus.managedIn ?? "/admin/integrations?section=google_calendar"} className="underline" data-testid="link-calendar-admin">Manage shared calendars</a>
+                  ) : "An OS admin manages calendar access."}
                 </p>
                 {!calStatus?.connected && <p className="text-sm">You can set the sync window before connecting. Selecting calendars requires a connection.</p>}
                 {!calStatus?.connected && calStatus?.message && (
@@ -619,7 +632,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
                 variant="outline"
                 size="sm"
                 onClick={() => syncMutation.mutate()}
-                disabled={syncMutation.isPending}
+                disabled={syncMutation.isPending || unsaved || hasUnavailable || calendarsLoading || !!listError}
                 className="self-start sm:self-auto"
                 data-testid="button-sync-calendar"
               >
@@ -657,13 +670,22 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
           <div className="px-4 pb-2 pt-3">
             <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">
               <Calendar className="w-4 h-4" />
-              Select Calendars
+              Calendars for Auto SMS
             </h2>
           </div>
           <div className="px-4 pb-3 space-y-3">
             <p className="text-sm text-muted-foreground">
-              Choose which of the calendars ProTech OS reads to import events from (none ticked: all of them). Save settings after making changes.
+              Select specific work calendars or leave all unchecked to use every shared calendar. Save changes before syncing.
             </p>
+            {hasUnavailable && (
+              <div className="space-y-2 text-sm text-destructive" role="alert">
+                <p>Some saved calendars are no longer shared. Choose a current calendar and remove unavailable choices before saving.</p>
+                <Button size="sm" variant="outline" disabled={!selectedIds.some(id => availableIds.has(id))}
+                  onClick={() => updateField("calendarIds", selectedIds.filter(id => availableIds.has(id)))}>
+                  Remove unavailable choices
+                </Button>
+              </div>
+            )}
             {listError ? <LoadError label="calendars" error={listError} retry={() => void retryList()} /> : calendarsLoading ? (
               <div className="space-y-2">
                 {[1, 2, 3].map((i) => (
@@ -677,30 +699,32 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
                 {calendars.map((cal) => {
                   const isSelected = (form.calendarIds || []).includes(cal.id);
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={cal.id}
-                      className={`flex items-center justify-between gap-4 p-3 rounded-md border cursor-pointer ${
+                      aria-pressed={isSelected}
+                      className={`flex w-full items-center justify-between gap-3 p-3 text-left rounded-md border cursor-pointer ${
                         isSelected ? "border-primary bg-primary/5" : ""
                       }`}
                       onClick={() => toggleCalendar(cal.id)}
                       data-testid={`calendar-item-${cal.id}`}
                     >
-                      <div className="flex items-center gap-2">
-                        <div
-                          className={`w-4 h-4 rounded-sm border flex items-center justify-center ${
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={`w-4 h-4 shrink-0 rounded-sm border flex items-center justify-center ${
                             isSelected ? "bg-primary border-primary" : "border-muted-foreground"
                           }`}
                         >
                           {isSelected && (
                             <CheckCircle2 className="w-3 h-3 text-primary-foreground" />
                           )}
-                        </div>
-                        <span className="text-sm font-medium">{cal.summary}</span>
-                      </div>
+                        </span>
+                        <span className="text-sm font-medium [overflow-wrap:anywhere]">{cal.summary}</span>
+                      </span>
                       {cal.primary && (
                         <Badge variant="secondary">Primary</Badge>
                       )}
-                    </div>
+                    </button>
                   );
                 })}
               </div>

@@ -3,14 +3,12 @@ import { WeekNavigation } from "@/pages/timeclock-app/components/week-navigation
 import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
 import { getWeekStart } from "@/pages/timeclock-app/lib/utils";
 import { PageHeader } from "@/components/page-chrome";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { queryClient } from "@/pages/timeclock-app/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Calendar as CalendarIcon, Loader2, Settings } from "lucide-react";
-import { useLocation, Link } from "wouter";
-import { useToast } from "@/hooks/use-toast";
+import { Link } from "wouter";
 import type { User } from "@shared/schema/timeclock";
 
 interface CalendarStatus {
@@ -28,26 +26,12 @@ interface CalendarProps {
 
 export default function Calendar({ user }: CalendarProps) {
   const [currentWeekStart, setCurrentWeekStart] = useState(getWeekStart(new Date()));
-  const [, setLocation] = useLocation();
-  const { toast } = useToast();
 
-  const { data: status, isLoading: statusLoading } = useQuery<CalendarStatus>({
+  const { data: status, isLoading: statusLoading, isError: statusError, refetch } = useQuery<CalendarStatus>({
     queryKey: ["/api/calendar/status"],
+    staleTime: 0,
   });
 
-
-  useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('connected') === 'true') {
-      toast({
-        title: "Connected",
-        description: "Your Google Calendar has been connected successfully!",
-      });
-      setLocation('/calendar', { replace: true });
-      queryClient.invalidateQueries({ queryKey: ["/api/calendar/status"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/calendar/events"] });
-    }
-  }, [toast, setLocation]);
 
   const handlePreviousWeek = () => {
     const newDate = new Date(currentWeekStart);
@@ -71,7 +55,7 @@ export default function Calendar({ user }: CalendarProps) {
 
   return (
     <div className="px-4 pt-3 md:p-6 space-y-3 md:space-y-4">
-      <PageHeader className="mb-0" title="Calendar" description="View your schedule and appointments" />
+      <PageHeader className="mb-0" title="Calendar" description="Shared company schedule" />
       <WeekNavigation
         currentDate={currentWeekStart}
         onPreviousWeek={handlePreviousWeek}
@@ -86,6 +70,11 @@ export default function Calendar({ user }: CalendarProps) {
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
           </CardContent>
         </Card>
+      ) : statusError ? (
+        <Card className="space-y-2 p-4 text-center">
+          <p role="alert">Couldn’t check calendar access.</p>
+          <Button size="sm" variant="outline" onClick={() => void refetch()}>Try again</Button>
+        </Card>
       ) : status?.connected && status.canView ? (
         <CalendarWeekView weekStart={currentWeekStart} />
       ) : status?.connected ? (
@@ -93,7 +82,7 @@ export default function Calendar({ user }: CalendarProps) {
           <CardHeader className="text-center pb-4">
             <CardTitle>Company calendar</CardTitle>
             <CardDescription data-testid="text-calendar-admins-only">
-              The calendar connected in Admin → Integrations is shown to Time Clock admins only.
+              Only Time Clock admins can view the shared company calendars.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -103,9 +92,9 @@ export default function Calendar({ user }: CalendarProps) {
             <div className="mx-auto mb-1 flex h-9 w-9 items-center justify-center rounded-full bg-surface-sunk">
               <CalendarIcon className="h-4 w-4 text-muted-foreground" />
             </div>
-            <CardTitle>Google Calendar is not connected</CardTitle>
+            <CardTitle>Shared calendar unavailable</CardTitle>
             <CardDescription>
-              An admin connects the company's Google Calendar once, in Admin → Integrations
+              An OS admin can select work calendars in Settings → Google Calendar.
             </CardDescription>
             {status?.message && <p className="text-sm text-muted-foreground" data-testid="text-calendar-not-connected">{status.message}</p>}
           </CardHeader>

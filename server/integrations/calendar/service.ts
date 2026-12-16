@@ -1,35 +1,28 @@
-// The calendar service every module reads through (D-44; INTG-051..INTG-054): Auto SMS, Time Clock, Projects, the
-// calendar check (calendar_check_slot), bookings and consultations.
-//  - Where it reads: the admin connection (Ben's Google account, connected in Admin → Integrations) when there is
-//    one, with the calendars ticked there. Otherwise the older service account (GOOGLE_CALENDAR_CREDENTIALS +
-//    GOOGLE_CALENDAR_IDS) while the Google Calendar switch is on, exactly as before. Otherwise nothing: callers
-//    say "not connected" or fall back to ProTech OS's own data.
-//  - Reading is allowed once the admin connects. Writing (createEvent / updateEvent) happens only when the Google
-//    Calendar switch is on AND OUTBOUND_ENABLED=true, with no guests and no Google Meet, and Google is told to send
-//    nobody anything (sendUpdates=none). Anything else is refused here, whoever calls.
-//  - Only ticked calendars are read: a caller asking for another calendar gets an error.
-//  - calendarFetch (./http) is the only way out, so tests hand in one fake.
+// Every module reads the calendars explicitly selected by an admin through this one service.
+// No deployed environment falls back to legacy credentials. All bookings stay local.
 import { zonedMidnight } from '@shared/autosms/format';
 import { CALENDAR_TIMEZONE, type BusyEvent } from '@shared/integrations/calendar-rules';
 import type { Db } from '../../db';
-import { outboundEnabled } from '../../env';
-import { getIntegrationSetting, missingEnv, statusFor } from '../settings';
-import { canWriteEvents, connectionAccessToken, getConnection, noteReadError, noteReadOk } from './connection';
-import { CALENDAR_API, calendarFetch, GoogleCalendarError } from './http';
-import { serviceAccountCalendarIds, serviceAccountToken } from './service-account';
+import { badRequest } from '../../lib/http';
+import { getIntegrationSetting, statusFor } from '../settings';
+import { canRead, connectionAccessToken, getConnection, noteReadError, noteReadOk, oauthMissing } from './connection';
+import { CALENDAR_API, calendarFetch, GoogleCalendarError, nextPage, readError } from './http';
+import { serviceAccountCalendarIds, serviceAccountConfigured, serviceAccountToken } from './service-account';
 
 /** What every module says when nothing is connected. */
 export const NOT_CONNECTED_MESSAGE = 'Google Calendar is not connected. An admin connects it in Admin → Integrations.';
 /** Where the settings cards in the modules link to. */
-export const CALENDAR_SETTINGS_PATH = '/admin/integrations';
+export const CALENDAR_SETTINGS_PATH = '/admin/integrations?section=google_calendar';
 
 export interface CalendarSource {
   kind: 'oauth' | 'service_account';
   /** The connected Google account (oauth), or null (service account). */
   account: string | null;
+  /** Snapshot used to avoid updating the status of a new connection. */
+  connectedAt: Date | null;
   /** Calendars ProTech OS may read. */
   calendarIds: string[];
-  /** Where new bookings go. */
+  /** Local reference on new bookings. */
   defaultCalendarId: string | null;
   canWrite: boolean;
   token(force?: boolean): Promise<string>;
@@ -39,21 +32,22 @@ export interface CalendarSource {
 export async function calendarSource(db: Db): Promise<CalendarSource | null> {
   const c = await getConnection(db);
   if (c) {
+    if (!c.calendarIds.length || !canRead(c)) return null;
     return {
-      kind: 'oauth', account: c.googleEmail, calendarIds: c.calendarIds,
+      kind: 'oauth', account: c.googleEmail, connectedAt: c.connectedAt, calendarIds: c.calendarIds,
       defaultCalendarId: c.defaultCalendarId && c.calendarIds.includes(c.defaultCalendarId) ? c.defaultCalendarId : (c.calendarIds[0] ?? null),
-      canWrite: canWriteEvents(c),
+      canWrite: false,
       async token(force) {
-        const t = await connectionAccessToken(db, { force });
+        const t = await connectionAccessToken(db, { force, account: c.googleEmail, calendarIds: c.calendarIds });
         if (!t) throw new GoogleCalendarError(NOT_CONNECTED_MESSAGE);
         return t;
       },
     };
   }
   // Fallback: the service account, as before (keys in the settings and the switch on).
-  if (!missingEnv('google_calendar').length && (await getIntegrationSetting(db, 'google_calendar')).enabled) {
+  if (serviceAccountConfigured() && (await getIntegrationSetting(db, 'google_calendar')).enabled) {
     const ids = serviceAccountCalendarIds();
-    return { kind: 'service_account', account: null, calendarIds: ids, defaultCalendarId: ids[0] ?? null, canWrite: true, token: () => serviceAccountToken() };
+    return { kind: 'service_account', account: null, connectedAt: null, calendarIds: ids, defaultCalendarId: ids[0] ?? null, canWrite: false, token: () => serviceAccountToken() };
   }
   return null;
 }
@@ -62,12 +56,11 @@ export async function calendarConnected(db: Db): Promise<boolean> {
   return (await calendarSource(db)) !== null;
 }
 
-async function call<T>(db: Db, src: CalendarSource, method: string, path: string, opts: { query?: Record<string, string>; body?: unknown } = {}): Promise<T> {
-  const qs = opts.query ? `?${new URLSearchParams(opts.query)}` : '';
-  const send = async (token: string) => calendarFetch(`${CALENDAR_API}${path}${qs}`, {
-    method,
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
-    body: opts.body ? JSON.stringify(opts.body) : undefined,
+async function get<T>(src: CalendarSource, path: string, query: Record<string, string>): Promise<T> {
+  const url = `${CALENDAR_API}${path}?${new URLSearchParams(query)}`;
+  const send = (token: string) => calendarFetch(url, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
   });
   let res = await send(await src.token());
   // An access token Google stopped accepting early: refresh once and try again.
@@ -77,14 +70,14 @@ async function call<T>(db: Db, src: CalendarSource, method: string, path: string
 }
 
 /** Runs a read and keeps the admin card's "last read" / "last error" line up to date. */
-async function reading<T>(db: Db, src: CalendarSource, fn: () => Promise<T>): Promise<T> {
+async function reading<T>(db: Db, src: CalendarSource, fn: () => Promise<T>, complete: (result: T) => boolean = () => true): Promise<T> {
   try {
     const out = await fn();
-    if (src.kind === 'oauth') await noteReadOk(db);
+    if (src.connectedAt && complete(out)) await noteReadOk(db, src.connectedAt, src.calendarIds);
     return out;
   } catch (err) {
-    if (src.kind === 'oauth') await noteReadError(db, err);
-    throw err;
+    if (src.connectedAt) await noteReadError(db, err, src.connectedAt);
+    throw readError(err);
   }
 }
 
@@ -110,6 +103,7 @@ export interface CalendarInfo { id: string; summary: string; primary: boolean }
 export async function listCalendars(db: Db): Promise<CalendarInfo[]> {
   const c = await getConnection(db);
   if (c) {
+    if (!canRead(c)) return [];
     const byId = new Map(c.calendars.map((x) => [x.id, x]));
     return c.calendarIds.map((id) => ({ id, summary: byId.get(id)?.summary ?? id, primary: byId.get(id)?.primary ?? false }));
   }
@@ -136,12 +130,33 @@ export interface EventsPageQuery { calendarId: string; timeMin: string; timeMax:
 export async function listEventsPage(db: Db, q: EventsPageQuery): Promise<{ items: GoogleEvent[]; nextPageToken?: string | null }> {
   const src = await requireSource(db);
   allowed(src, q.calendarId);
-  return reading(db, src, () => call<{ items?: GoogleEvent[]; nextPageToken?: string }>(db, src, 'GET', `/calendars/${encodeURIComponent(q.calendarId)}/events`, {
-    query: {
-      timeMin: q.timeMin, timeMax: q.timeMax, singleEvents: 'true', orderBy: 'startTime', maxResults: String(q.maxResults ?? 250),
-      ...(q.pageToken ? { pageToken: q.pageToken } : {}), ...(q.q ? { q: q.q } : {}),
-    },
-  }).then((p) => ({ items: p.items ?? [], nextPageToken: p.nextPageToken ?? null })));
+  return reading(db, src, () => eventsPage(src, q), (page) =>
+    src.calendarIds.length === 1 && !q.pageToken && !page.nextPageToken);
+}
+
+async function eventsPage(src: CalendarSource, q: EventsPageQuery) {
+  const page = await get<{ items?: GoogleEvent[]; nextPageToken?: string }>(src, `/calendars/${encodeURIComponent(q.calendarId)}/events`, {
+    timeMin: q.timeMin, timeMax: q.timeMax, singleEvents: 'true', orderBy: 'startTime', maxResults: String(q.maxResults ?? 250),
+    ...(q.pageToken ? { pageToken: q.pageToken } : {}), ...(q.q ? { q: q.q } : {}),
+  });
+  return { items: page.items ?? [], nextPageToken: page.nextPageToken ?? null };
+}
+
+/** Prove each selected calendar permits listing events. Never request or return appointment details. */
+export async function checkCalendarReads(db: Db) {
+  const src = await calendarSource(db);
+  if (!src || src.kind !== 'oauth') throw badRequest('Connect Google Calendar and select calendars first.', 'calendar_not_selected');
+  return reading(db, src, async () => {
+    const now = Date.now();
+    for (const id of src.calendarIds) {
+      const result = await get<{ kind?: string }>(src, `/calendars/${encodeURIComponent(id)}/events`, {
+        timeMin: new Date(now).toISOString(), timeMax: new Date(now + 3600_000).toISOString(),
+        maxResults: '1', fields: 'kind',
+      });
+      if (result.kind !== 'calendar#events') throw new GoogleCalendarError('Unexpected response from Google Calendar.');
+    }
+    return { ok: true, calendarsChecked: src.calendarIds.length };
+  });
 }
 
 export interface CalendarEvent {
@@ -185,20 +200,23 @@ export interface EventRange { timeMin: Date; timeMax: Date; q?: string }
 export async function listEvents(db: Db, range: EventRange, calendars?: string[]): Promise<CalendarEvent[]> {
   const src = await requireSource(db);
   const names = new Map((await listCalendars(db)).map((c) => [c.id, c.summary]));
-  const ids = (calendars ?? src.calendarIds).filter((id) => src.calendarIds.includes(id));
-  const out: CalendarEvent[] = [];
-  for (const calendarId of ids) {
-    let pageToken: string | undefined;
-    do {
-      const page = await listEventsPage(db, { calendarId, timeMin: range.timeMin.toISOString(), timeMax: range.timeMax.toISOString(), pageToken, q: range.q });
-      for (const e of page.items) {
-        const ev = toCalendarEvent(e, calendarId, names.get(calendarId) ?? calendarId);
-        if (ev) out.push(ev);
-      }
-      pageToken = page.nextPageToken ?? undefined;
-    } while (pageToken);
-  }
-  return out.sort((a, b) => a.start.getTime() - b.start.getTime());
+  const ids = [...new Set(calendars ?? src.calendarIds)].filter((id) => src.calendarIds.includes(id));
+  return reading(db, src, async () => {
+    const out: CalendarEvent[] = [];
+    for (const calendarId of ids) {
+      const seen = new Set<string>();
+      let pageToken: string | undefined;
+      do {
+        const page = await eventsPage(src, { calendarId, timeMin: range.timeMin.toISOString(), timeMax: range.timeMax.toISOString(), pageToken, q: range.q });
+        for (const e of page.items) {
+          const ev = toCalendarEvent(e, calendarId, names.get(calendarId) ?? calendarId);
+          if (ev) out.push(ev);
+        }
+        pageToken = nextPage(seen, page.nextPageToken);
+      } while (pageToken);
+    }
+    return out.sort((a, b) => a.start.getTime() - b.start.getTime());
+  }, () => ids.length === src.calendarIds.length);
 }
 
 /** Busy time on the calendars (cancelled and "free" events left out), with titles for the conflict list. */
@@ -209,17 +227,9 @@ export async function freeBusy(db: Db, range: { timeMin: Date; timeMax: Date }, 
     .map((e) => ({ id: e.id, title: e.title, start: e.start, end: e.end, calendarId: e.calendarId }));
 }
 
-// ---------- Writing (gated) ----------
-
-/** Why nothing may be written to Google right now, or null when it may. Reading is not affected. */
-export async function writeBlockedReason(db: Db): Promise<string | null> {
-  const enabled = (await getIntegrationSetting(db, 'google_calendar')).enabled;
-  const src = await calendarSource(db);
-  if (!enabled || !src) return 'Google Calendar is switched off or has no keys: the event is saved in ProTech OS only.';
-  if (!src.canWrite) return 'The Google Calendar connection may only read: connect it again in Admin → Integrations and allow calendar events.';
-  if (!outboundEnabled()) return 'Sending is off (OUTBOUND_ENABLED): the event is saved in ProTech OS and not written to Google.';
-  if (!src.defaultCalendarId) return src.kind === 'oauth' ? 'No calendar is ticked in Admin → Integrations.' : 'No calendar is listed in GOOGLE_CALENDAR_IDS.';
-  return null;
+// Keep the existing API for callers. No flags or previously granted scopes allow writes.
+export async function writeBlockedReason(_db: Db) {
+  return 'Google Calendar is read-only. This booking stays in ProTech OS.';
 }
 
 export class CalendarWriteBlocked extends GoogleCalendarError {}
@@ -233,51 +243,28 @@ export interface EventBody {
   colorId?: string;
 }
 
-/** No guests and no Meet, whatever the caller sent: Google then never emails anyone. */
-const safeBody = (b: EventBody) => ({
-  summary: b.summary, description: b.description, location: b.location, start: b.start, end: b.end,
-  ...(b.colorId ? { colorId: b.colorId } : {}), attendees: [],
-});
-
-/** The calendar to write to: the one asked for if ProTech OS uses it, else the default. */
-async function writeTarget(db: Db, calendarId?: string | null): Promise<{ src: CalendarSource; calendarId: string }> {
-  const reason = await writeBlockedReason(db);
-  if (reason) throw new CalendarWriteBlocked(reason);
-  const src = (await calendarSource(db))!;
-  const target = calendarId && src.calendarIds.includes(calendarId) ? calendarId : src.defaultCalendarId!;
-  return { src, calendarId: target };
+export async function createEvent(db: Db, _input: { calendarId?: string | null; body: EventBody }): Promise<never> {
+  throw new CalendarWriteBlocked(await writeBlockedReason(db));
 }
 
-/** Creates an event. Only with the switch on AND OUTBOUND_ENABLED=true; throws CalendarWriteBlocked otherwise. */
-export async function createEvent(db: Db, input: { calendarId?: string | null; body: EventBody }): Promise<{ id: string; calendarId: string }> {
-  const { src, calendarId } = await writeTarget(db, input.calendarId);
-  const res = await call<{ id: string }>(db, src, 'POST', `/calendars/${encodeURIComponent(calendarId)}/events`, {
-    query: { sendUpdates: 'none', conferenceDataVersion: '0' }, body: safeBody(input.body),
-  });
-  return { id: res.id, calendarId };
+export async function updateEvent(db: Db, _input: { calendarId?: string | null; eventId: string; body: EventBody }): Promise<never> {
+  throw new CalendarWriteBlocked(await writeBlockedReason(db));
 }
 
-/** Changes an event ProTech OS made. Same gate as createEvent. */
-export async function updateEvent(db: Db, input: { calendarId?: string | null; eventId: string; body: EventBody }): Promise<{ id: string; calendarId: string }> {
-  const { src, calendarId } = await writeTarget(db, input.calendarId);
-  const res = await call<{ id: string }>(db, src, 'PATCH', `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(input.eventId)}`, {
-    query: { sendUpdates: 'none' }, body: safeBody(input.body),
-  });
-  return { id: res.id, calendarId };
-}
-
-// ---------- The Integrations card's status line ----------
-
-/** Connected through the admin connection, the service account, or not at all. */
+/** The admin connection status is independent of the old write switch. */
 export async function calendarIntegrationStatus(db: Db, enabled: boolean) {
   const c = await getConnection(db);
-  const base = statusFor('google_calendar', enabled);
+  const base = { ...statusFor('google_calendar', false), sendingHeld: false };
+  const missing = oauthMissing();
   if (c) {
-    const label = `Connected as ${c.googleEmail}. ${enabled ? 'Bookings are written to Google when sending is on.' : 'Read-only: bookings stay in ProTech OS until this switch is on.'}`;
-    return { ...base, state: 'connected' as const, label, missing: [], sendingHeld: enabled && !outboundEnabled(), via: 'oauth' as const };
+    const detail = !canRead(c) ? 'Reconnect for read access.' : !c.calendarIds.length ? 'Select calendars to start reading.'
+      : c.lastError ? 'Calendar read failed. Check access.' : 'Read-only. Bookings stay in ProTech OS.';
+    return { ...base, state: missing.length ? 'needs_keys' as const : 'connected' as const,
+      label: `Connected as ${c.googleEmail}. ${detail}`, missing, via: 'oauth' as const };
   }
-  if (base.state === 'needs_keys' && base.missing.length === 2) {
-    return { ...base, label: 'Not connected — press Connect Google Calendar below', via: null };
+  if (enabled && serviceAccountConfigured()) {
+    return { ...base, state: 'connected' as const, label: 'Local service account (read-only)', missing: [], via: 'service_account' as const };
   }
-  return { ...base, via: base.state === 'needs_keys' ? null : ('service_account' as const) };
+  return { ...base, state: missing.length ? 'needs_keys' as const : 'off' as const, missing,
+    label: 'Not connected — press Connect Google Calendar below', via: null };
 }

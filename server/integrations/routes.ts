@@ -63,12 +63,13 @@ export function integrationAdminRoutes(db: Db) {
       enabled: z.boolean().optional(),
       channels: z.object(Object.fromEntries(SLACK_KINDS.map((k) => [k, channelName.optional()])) as Record<(typeof SLACK_KINDS)[number], z.ZodOptional<typeof channelName>>).optional(),
     }), req);
+    if (key.data === 'google_calendar') throw badRequest('Use the shared read-only Calendar connection to choose calendars or disconnect.');
     if (body.channels && key.data !== 'slack') throw badRequest('Channels are a Slack setting.');
     const before = await getIntegrationSetting(db, key.data);
     const config = body.channels ? { ...(before.config ?? {}), channels: { ...((before.config as { channels?: object })?.channels ?? {}), ...body.channels } } : undefined;
     const row = await setIntegrationSetting(db, key.data, { enabled: body.enabled, config }, currentPrincipal(req).userId);
     await audit(db, req, { module: 'core', action: 'integration.updated', entity: 'integration', entityId: key.data, before: { enabled: before.enabled, config: before.config }, after: { enabled: row.enabled, config: row.config } });
-    const status = key.data === 'google_calendar' ? await calendarIntegrationStatus(db, row.enabled) : statusFor(key.data, row.enabled);
+    const status = statusFor(key.data, row.enabled);
     res.json({ key: row.key, enabled: row.enabled, config: row.config, status });
   });
 
@@ -115,7 +116,8 @@ export function calendarRoutes(db: Db) {
     const event = b.title !== undefined || b.description !== undefined
       ? { title: b.title ?? '', description: b.description ?? '', location: b.location ?? null, eventType: b.eventType ?? null, hasConference: b.hasConference }
       : null;
-    res.json(await checkSlot(db, { start: b.start, end: b.end, ignoreId: b.ignoreId ?? null, event }));
+    const actor = currentPrincipal(req);
+    res.json(await checkSlot(db, { includeDetails: actor.via === 'session' && actor.isAdmin, start: b.start, end: b.end, ignoreId: b.ignoreId ?? null, event }));
   });
 
   r.get('/bookings', view, async (req, res) => {

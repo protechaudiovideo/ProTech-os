@@ -1,7 +1,7 @@
 // The four communications connections (plan 5.12; docs/features/integrations.md INTG-001..INTG-006): what each
 // needs, its on/off switch (stored in core.integration_settings, default off) and its event log.
 // A connection is "Connected" only when its keys are in the environment AND its switch is on. Anything that
-// reaches the outside world (Slack messages, Google Calendar writes) also needs OUTBOUND_ENABLED=true.
+// reaches the outside world (Slack messages) also needs OUTBOUND_ENABLED=true.
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { integrationEvents, integrationSettings, INTEGRATION_KEYS, type IntegrationKey } from '@shared/schema';
 import type { Db } from '../db';
@@ -27,9 +27,8 @@ export const INTEGRATIONS: readonly IntegrationDef[] = [
     description: 'When a meeting transcript is ready, its summary and action items are filed as a meeting note on the customer. Each meeting is filed once.',
   },
   {
-    // The admin connection (Connect Google Calendar, D-44) needs no keys here; the service-account keys are the fallback.
-    key: 'google_calendar', name: 'Google Calendar', sends: true, envNeeded: ['GOOGLE_CALENDAR_CREDENTIALS', 'GOOGLE_CALENDAR_IDS'],
-    description: 'Your Google Calendar, connected once for all of ProTech OS: Auto SMS, Time Clock, Projects and the calendar check read the calendars you tick here. Jobs, service calls and consultations are checked against the calendar rules before booking. Events are written to Google only when this switch is on and sending is on.',
+    key: 'google_calendar', name: 'Google Calendar', sends: false, envNeeded: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'DATA_ENCRYPTION_KEY'],
+    description: 'Choose work calendars once for Projects, Time Clock, Auto SMS, consultations and availability checks. This connection reads schedules only. It never sends texts or adds Google events.',
   },
   {
     key: 'slack', name: 'Slack', sends: true, envNeeded: ['SLACK_BOT_TOKEN'],
@@ -52,18 +51,8 @@ export function missingEnv(key: IntegrationKey): string[] {
   return integrationDef(key).envNeeded.filter((name) => {
     const v = e[name];
     if (typeof v !== 'string' || !v.trim()) return true;
-    if (name === 'GOOGLE_CALENDAR_CREDENTIALS') return !validServiceAccount(v);
     return false;
   });
-}
-
-function validServiceAccount(raw: string): boolean {
-  try {
-    const j = JSON.parse(raw) as { client_email?: unknown; private_key?: unknown };
-    return typeof j.client_email === 'string' && typeof j.private_key === 'string';
-  } catch {
-    return false;
-  }
 }
 
 export async function getIntegrationSetting(db: Db, key: IntegrationKey) {

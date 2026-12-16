@@ -3,7 +3,7 @@
 // email from the event description. ProTech OS reads the one Google Calendar connected in Admin → Integrations
 // (D-44) through the calendar service (server/integrations/calendar): the calendars ticked there, read-only.
 import { getDb } from "../db";
-import { calendarConnected as connected, listCalendars, listEventsPage, NOT_CONNECTED_MESSAGE } from "../integrations/calendar";
+import { calendarConnected as connected, listEvents, NOT_CONNECTED_MESSAGE } from "../integrations/calendar";
 
 /** True when a Google Calendar is connected for ProTech OS; the sync route says so instead of "no match". */
 export async function calendarConnected(): Promise<boolean> {
@@ -11,14 +11,6 @@ export async function calendarConnected(): Promise<boolean> {
 }
 
 export const CALENDAR_NOT_CONNECTED = NOT_CONNECTED_MESSAGE;
-
-interface CalendarEvent {
-  id: string;
-  summary?: string;
-  description?: string;
-  location?: string;
-  start?: { dateTime?: string; date?: string };
-}
 
 export interface ClientInfo {
   clientName?: string;
@@ -104,43 +96,24 @@ export function parseClientInfoFromText(text: string, location?: string): Omit<C
 export async function findClientInfoInCalendar(searchName: string): Promise<ClientInfo | null> {
   if (!searchName?.trim()) return null;
 
-  // Search events from 1 year back to 3 months ahead
-  const timeMin = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
-  const timeMax = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
-
-  // The app searched only its account's primary calendar (ProTech - Audio & Video); ProTech OS searches the
-  // calendars ticked in Admin → Integrations.
-  const db = getDb();
-  const calendarIds = (await listCalendars(db)).map((c) => c.id);
-
-  let best: { event: CalendarEvent; score: number } | null = null;
-
-  for (const calId of calendarIds) {
-    let items: CalendarEvent[];
-    try {
-      items = (await listEventsPage(db, { calendarId: calId, q: searchName, timeMin, timeMax, maxResults: 50 })).items as CalendarEvent[];
-    } catch (e) {
-      // Skip calendars we can't read
-      continue;
-    }
-    for (const event of items) {
-      if (!event.description && !event.location) continue;
-      const score = nameMatchScore(searchName, `${event.summary || ""} ${event.description || ""}`);
-      if (score > 0 && (!best || score > best.score)) {
-        best = { event, score };
-      }
-    }
+  // Only use a complete result. If a selected calendar fails, the route must not
+  // update contact details from a weaker match or record a successful check.
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const events = await listEvents(getDb(), {
+    timeMin: new Date(now - 365 * day), timeMax: new Date(now + 90 * day), q: searchName,
+  });
+  let best: ClientInfo | null = null;
+  let bestScore = 0;
+  for (const event of events) {
+    if (event.status === "cancelled" || (!event.description && !event.location)) continue;
+    const score = nameMatchScore(searchName, event.title + " " + event.description);
+    if (score <= bestScore) continue;
+    const parsed = parseClientInfoFromText(event.description, event.location);
+    if (!parsed.address && !parsed.phone && !parsed.email) continue;
+    const iso = event.start.toISOString();
+    best = { ...parsed, eventTitle: event.title, eventDate: event.allDay ? iso.slice(0, 10) : iso };
+    bestScore = score;
   }
-
-  if (!best) return null;
-
-  const { event } = best;
-  const parsed = parseClientInfoFromText(event.description || "", event.location);
-  if (!parsed.address && !parsed.phone && !parsed.email) return null;
-
-  return {
-    ...parsed,
-    eventTitle: event.summary,
-    eventDate: event.start?.dateTime || event.start?.date,
-  };
+  return best;
 }

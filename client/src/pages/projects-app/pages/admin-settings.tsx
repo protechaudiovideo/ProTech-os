@@ -145,7 +145,7 @@ function ProjectFeatures({ section, canManage, osAdmin }: {
   const { data, isLoading, isError, refetch } = useFeatureSettings();
   const mutation = useFeatureSettingsMutation();
   const { data: providers } = useQuery<ProviderInfo>({
-    queryKey: ["/api/admin/integrations"], enabled: osAdmin && section !== "materials",
+    queryKey: ["/api/admin/integrations"], staleTime: 0, enabled: osAdmin && section !== "materials",
   }, osClient);
   const claude = osAdmin ? providers?.items?.find(i => i.key === "plaud")?.plaud?.claude : undefined;
   const calendars = osAdmin ? providers?.items?.find(i => i.key === "google_calendar")?.calendars : undefined;
@@ -183,10 +183,12 @@ function ProjectFeatures({ section, canManage, osAdmin }: {
                 <p className="text-xs leading-4 text-muted-foreground">{description}</p>
                 {usesClaude && <p className="text-xs text-muted-foreground">{!claude ? "Claude configuration unverified." : claude.source ? "Claude key configured." : "Claude key missing."}</p>}
                 {id === "calendar_sync" && <p className="text-xs text-muted-foreground" data-testid="text-calendar-sync-managed">
-                  {calendars ? `${calendars.length} calendar${calendars.length === 1 ? "" : "s"} selected.` : "Calendar connection unverified."}
+                  {calendars ? `${calendars.length} calendar${calendars.length === 1 ? "" : "s"} shared with Projects.` : "Calendar connection unverified."}
                 </p>}
                 {osAdmin && (usesClaude || id === "calendar_sync") && (
-                  <Link href="~/admin/integrations" className="inline-flex items-center text-xs font-medium text-primary underline">OS integrations</Link>
+                  <Link href={id === "calendar_sync" ? "~/admin/integrations?section=google_calendar" : "~/admin/integrations"} className="inline-flex items-center text-xs font-medium text-primary underline">
+                    {id === "calendar_sync" ? "Manage shared calendars" : "OS integrations"}
+                  </Link>
                 )}
               </div>
               <div className="flex max-w-24 flex-col items-end gap-1 pt-0.5 text-right text-xs text-muted-foreground">

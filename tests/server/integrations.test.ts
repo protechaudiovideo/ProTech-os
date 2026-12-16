@@ -76,13 +76,15 @@ describe('Integrations admin page API', () => {
     expect(JSON.stringify((await admin.get('/api/admin/integrations')).body)).not.toContain('xoxb-fake');
   });
 
-  it('a bad Google key counts as missing; only admins reach the page', async () => {
+  it('legacy keys do not control the work calendar; only admins reach the page', async () => {
     await createUser({ email: 'admin@example.com', role: 'admin' });
     await createUser({ email: 'pm@example.com', role: 'project_manager' });
     setEnv({ GOOGLE_CALENDAR_CREDENTIALS: 'not json', GOOGLE_CALENDAR_IDS: 'a@group.calendar.google.com' });
     const admin = await loggedIn('admin@example.com');
     const g = (await admin.get('/api/admin/integrations')).body.items.find((i: { key: string }) => i.key === 'google_calendar');
-    expect(g.status.missing).toEqual(['GOOGLE_CALENDAR_CREDENTIALS']);
+    expect(g.status.missing).not.toContain('GOOGLE_CALENDAR_CREDENTIALS');
+    expect(g.sends).toBe(false);
+    expect((await admin.patch('/api/admin/integrations/google_calendar').send({ enabled: true })).status).toBe(400);
     const pm = await loggedIn('pm@example.com');
     expect((await pm.get('/api/admin/integrations')).status).toBe(403);
     expect((await pm.patch('/api/admin/integrations/justcall').send({ enabled: true })).status).toBe(403);
@@ -312,7 +314,7 @@ describe('Google Calendar slot check and bookings', () => {
     const made = await pm.post('/api/integrations/calendar/bookings').send({ ...good, start: good.start.toISOString(), end: good.end.toISOString() });
     expect(made.status).toBe(201);
     expect(made.body).toMatchObject({ sent: false, booking: { status: 'held', eventType: 'project' } });
-    expect(made.body.heldReason).toContain('switched off');
+    expect(made.body.heldReason).toContain('read-only');
     const clash = await pm.post('/api/integrations/calendar/bookings').send({ ...good, title: 'Audio Install (Sonos) - Kim Park', start: ET(14, 9).toISOString(), end: ET(14, 19).toISOString() });
     expect(clash.status).toBe(400);
     expect(clash.body.check.conflicts[0].title).toBe(good.title);
@@ -321,7 +323,7 @@ describe('Google Calendar slot check and bookings', () => {
     expect(moved.status).toBe(200);
   });
 
-  it('writes to Google only with the switch and OUTBOUND_ENABLED on: no guests, no emails (INTG-039)', async () => {
+  it('keeps bookings local even with old write switches on (INTG-039)', async () => {
     const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
     setEnv({ GOOGLE_CALENDAR_CREDENTIALS: JSON.stringify({ client_email: 'os@project.iam.gserviceaccount.com', private_key: privateKey }), GOOGLE_CALENDAR_IDS: 'jobs@group, mike@group' });
     await setIntegrationSetting(db, 'google_calendar', { enabled: true }, null);
@@ -337,25 +339,21 @@ describe('Google Calendar slot check and bookings', () => {
     const pm = await loggedIn('pm@example.com');
 
     const held = await pm.post('/api/integrations/calendar/bookings').send({ ...good, start: good.start.toISOString(), end: good.end.toISOString() });
-    expect(held.body.heldReason).toContain('OUTBOUND_ENABLED');
+    expect(held.body.heldReason).toContain('read-only');
     expect(calls.some((c) => c.init?.method === 'POST' && c.url.includes('/events'))).toBe(false);
 
     setEnv({ OUTBOUND_ENABLED: 'true' });
     const busy = await pm.post('/api/integrations/calendar/check').send({ start: ET(16, 8).toISOString(), end: ET(16, 18).toISOString() });
     expect(busy.body.slot).toMatchObject({ source: 'google', free: false });
-    expect(busy.body.slot.conflicts[0]).toMatchObject({ title: 'Mike dentist', calendarId: 'mike@group' });
+    expect(busy.body.slot.conflicts[0].title).toBe('Busy');
+    expect(JSON.stringify(busy.body)).not.toContain('Mike dentist');
 
     const sent = await pm.post('/api/integrations/calendar/bookings').send({ ...good, title: 'Audio Install (Sonos) - Kim Park', description: 'Project\nKim Park\n6105550100', start: ET(15, 8).toISOString(), end: ET(15, 18).toISOString() });
     expect(sent.status).toBe(201);
-    expect(sent.body).toMatchObject({ sent: true, booking: { status: 'synced', googleEventId: 'gev-1', calendarId: 'jobs@group' } });
-    const insert = calls.find((c) => c.init?.method === 'POST' && c.url.includes('/calendars/jobs%40group/events'))!;
-    expect(insert.url).toContain('sendUpdates=none');
-    const body = JSON.parse(String(insert.init!.body));
-    expect(body).toMatchObject({ summary: 'Audio Install (Sonos) - Kim Park', colorId: '5', attendees: [] });
-    expect(body.conferenceData).toBeUndefined();
-    expect((insert.init!.headers as Record<string, string>).Authorization).toBe('Bearer fake-access');
-    const [row] = await db.select().from(calendarBookings).where(eq(calendarBookings.googleEventId, 'gev-1'));
-    expect(row!.status).toBe('synced');
+    expect(sent.body).toMatchObject({ sent: false, booking: { status: 'held', googleEventId: null } });
+    expect(calls.some(c => c.url.includes('/events') && (c.init?.method ?? 'GET') !== 'GET')).toBe(false);
+    const [row] = await db.select().from(calendarBookings).where(eq(calendarBookings.id, sent.body.booking.id));
+    expect(row!.status).toBe('held');
   });
 });
 

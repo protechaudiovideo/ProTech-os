@@ -1,7 +1,4 @@
-// Admin → Integrations (plan 5.12; docs/features/integrations.md INTG-001..INTG-005): JustCall, Fireflies, Google
-// Calendar and Slack. Each shows whether it is connected (keys in the environment + its switch on), its on/off
-// switch (default off), what it received or sent last, and its own settings (Slack channels, the calendar check).
-// Google Calendar also has the one admin connection (D-44): Connect, the calendar picker and Disconnect.
+// Google Calendar shares one read-only connection across apps. Other providers use individual switches.
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -114,21 +111,15 @@ function SharedAiCard({ details }: { details: PlaudDetails }) {
 }
 
 function CalendarAccess({ item }: { item: Integration }) {
-  const count = item.calendars?.length ?? 0;
-  const oauth = item.connection?.connected;
-  const writes = !item.enabled ? 'Off in Integrations'
-    : !count ? 'No available calendar'
-    : oauth && !item.connection?.canWrite ? 'Read-only Google access'
-    : !item.status.outboundEnabled ? 'Outbound sending is off'
-    : 'Enabled for the default calendar';
+  const count = item.connection?.calendarIds.length ?? 0;
   return (
-    <div className="space-y-1 rounded-lg bg-surface-sunk/60 p-3 text-[13px]" data-testid="calendar-access">
-      <p><strong>Read</strong> · {count} {count === 1 ? 'calendar' : 'calendars'} available to Auto SMS, Time Clock, Projects and conflict checks.</p>
-      <p><strong>Write</strong> · {writes}</p>
-      <p className="text-xs text-muted-foreground">
-        {oauth ? 'The switch controls event writes. Your Google connection can still read selected calendars while it is off.' : 'The switch controls both reads and writes for a service account.'}
-        {' '}Package Track uses a separate mailbox connection.
-      </p>
+    <div className="space-y-1 text-[13px] text-muted-foreground" data-testid="calendar-access">
+      <p>Auto SMS, Time Clock, Projects and conflict checks share this connection. ProTech OS won’t add or edit Google events.</p>
+      {item.connection?.connected && (
+        <p className="font-medium text-foreground">
+          {count} work {count === 1 ? 'calendar' : 'calendars'} selected
+        </p>
+      )}
     </div>
   );
 }
@@ -144,6 +135,7 @@ function StatusBadge({ status }: { status: Integration['status'] }) {
 function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: ListResponse['slackKinds'] }) {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const isCalendar = item.key === 'google_calendar';
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => patch(`${KEY}/${item.key}`, { enabled }),
     onSuccess: () => qc.invalidateQueries({ queryKey: [KEY] }),
@@ -154,30 +146,35 @@ function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: 
       <div className="px-4 pb-2 pt-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-5">{item.name} <StatusBadge status={item.status} /></h2>
-            <p className="mt-0.5 text-[13px] text-muted-foreground">{item.description}</p>
+            <h2 className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-5">
+              {item.name}
+              <StatusBadge status={item.status} />
+              {isCalendar && <Tag tone="info">Read only</Tag>}
+            </h2>
+            {!isCalendar && <p className="mt-0.5 text-[13px] text-muted-foreground">{item.description}</p>}
           </div>
-          <div className="flex shrink-0 items-center gap-2 pt-0.5">
-            <Label htmlFor={`switch-${item.key}`} className="text-[13px] text-muted-foreground">{item.enabled ? 'On' : 'Off'}</Label>
-            <Switch
-              id={`switch-${item.key}`}
-              checked={item.enabled}
-              disabled={toggle.isPending}
-              onCheckedChange={(v) => toggle.mutate(v)}
-              aria-label={`${item.name} on or off`}
-              data-testid={`switch-${item.key}`}
-            />
-          </div>
+          {!isCalendar && (
+            <div className="flex shrink-0 items-center gap-2 pt-0.5">
+              <Label htmlFor={`switch-${item.key}`} className="text-[13px] text-muted-foreground">{item.enabled ? 'On' : 'Off'}</Label>
+              <Switch
+                id={`switch-${item.key}`}
+                checked={item.enabled}
+                disabled={toggle.isPending}
+                onCheckedChange={(v) => toggle.mutate(v)}
+                aria-label={`${item.name} on or off`}
+                data-testid={`switch-${item.key}`}
+              />
+            </div>
+          )}
         </div>
       </div>
       <div className="px-4 pb-3 space-y-3 text-sm">
-        <p className={`flex gap-2 ${item.status.state === 'needs_keys' ? 'text-destructive' : ''}`} data-testid={`text-status-${item.key}`}>
-          {item.status.state === 'connected' ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" />}
-          <span className="min-w-0 [overflow-wrap:anywhere]">{item.key === 'google_calendar' && item.connection?.connected
-            ? `Connected as ${item.connection.email}`
-            : item.status.label}</span>
-        </p>
-        {item.key === 'google_calendar' && <CalendarAccess item={item} />}
+        {isCalendar ? <CalendarAccess item={item} /> : (
+          <p className={`flex gap-2 ${item.status.state === 'needs_keys' ? 'text-destructive' : ''}`} data-testid={`text-status-${item.key}`}>
+            {item.status.state === 'connected' ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" />}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{item.status.label}</span>
+          </p>
+        )}
         {item.status.sendingHeld && item.key !== 'google_calendar' && (
           <p className="text-muted-foreground" data-testid={`text-held-${item.key}`}>Outbound sending is off. ProTech OS holds outgoing messages.</p>
         )}
@@ -194,7 +191,7 @@ function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: 
           <p className="text-muted-foreground">Meetings with no clear customer wait on the <Link href="/crm/review" className="underline">review list</Link>. ProTech OS also posts meeting action items to the <Link href="/inbox" className="underline">Inbox</Link> for review.</p>
         )}
         {item.key === 'google_calendar' && item.connection && <GoogleCalendarConnectionSection connection={item.connection} />}
-        {item.key === 'google_calendar' && <CalendarSection item={item} />}
+        {item.key === 'google_calendar' && <CalendarSection key={JSON.stringify([item.connection?.connectedAt, item.connection?.calendarIds])} item={item} />}
         {item.key === 'slack' && <SlackSection item={item} kinds={slackKinds} />}
         {item.key === 'plaud' && item.plaud && <PlaudSection details={item.plaud} />}
         <LastEvents item={item} />
@@ -271,7 +268,7 @@ function SlackSection({ item, kinds }: { item: Integration; kinds: ListResponse[
 }
 
 interface CheckResult {
-  slot: { source: 'google' | 'protech_os'; free: boolean; conflicts: Array<{ title: string; start: string; end: string }>; note?: string };
+  slot: { source: 'google' | 'protech_os'; complete: boolean; free: boolean; conflicts: Array<{ title: string; start: string; end: string }>; note?: string };
   rules: { ok: boolean; errors: Array<{ code: string; message: string }>; warnings: Array<{ code: string; message: string }> } | null;
 }
 
@@ -309,12 +306,15 @@ function CalendarSection({ item }: { item: Integration }) {
         {error && <p className="mt-2 text-destructive">{error}</p>}
         {result && (
           <div className="mt-3 space-y-1.5" data-testid="text-cal-result">
-            <p className={result.slot.free ? '' : 'text-destructive'}>
-              {result.slot.free ? 'The time is free.' : `Busy: ${result.slot.conflicts.map((c) => `${c.title} (${when(c.start)})`).join('; ')}`}
-            </p>
-            {result.slot.note && <p className="text-xs text-muted-foreground">{result.slot.note}</p>}
+            {result.slot.free && (
+              <p>{result.slot.source === 'google' ? 'No conflicts on the selected Google calendars.' : 'No conflicts in ProTech OS.'}</p>
+            )}
+            {result.slot.conflicts.map((c, index) => (
+              <p key={index} className="text-destructive">Busy · {c.title} ({when(c.start)})</p>
+            ))}
+            {result.slot.note && <p className={result.slot.complete ? 'text-xs text-muted-foreground' : 'text-destructive'}>{result.slot.note}</p>}
             {result.rules && result.rules.ok && result.rules.warnings.length === 0 && <p>Follows the calendar rules.</p>}
-            {result.rules?.errors.filter((e) => e.code !== 'overlap').map((e) => <p key={e.code} className="text-destructive">{e.message}</p>)}
+            {result.rules?.errors.filter((e) => e.code !== 'overlap' && e.message !== result.slot.note).map((e) => <p key={e.code} className="text-destructive">{e.message}</p>)}
             {result.rules?.warnings.map((w) => <p key={w.code} className="text-muted-foreground">{w.message}</p>)}
           </div>
         )}

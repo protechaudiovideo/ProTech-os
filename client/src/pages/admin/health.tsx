@@ -44,11 +44,10 @@ const titles: Record<string,string> = {
 };
 // Capability candidates are not a checklist of vendors to buy or reconnect.
 // Existing errors stay visible even for a service that was originally optional.
-const foundation = new Set(['database','storage','encryption','google','invites']);
+const foundation = new Set(['database','storage','encryption','google','google_calendar','invites']);
 function serviceLabel(c:ConnectionHealth) {
   if (c.status!=='missing'||foundation.has(c.id)) return states[c.status];
   if (c.id==='stripe') return 'Deferred';
-  if (c.id==='google_calendar') return 'Planned';
   return 'Optional';
 }
 const states = {connected:'Activity recorded', configured:'Configured', missing:'Setup needed', paused:'Paused', error:'Check failed'};

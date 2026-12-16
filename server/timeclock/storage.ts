@@ -2,12 +2,11 @@ import {
   type User, type InsertUser, 
   type Project, type InsertProject,
   type TimeEntry, type InsertTimeEntry, type TimeEntryWithProject, type ClockInInput,
-  type UserCalendarCredentials, type InsertUserCalendarCredentials,
   type ClockInRequest, type InsertClockInRequest, type ClockInRequestWithUser,
   type ClockOutRequest, type InsertClockOutRequest, type ClockOutRequestWithDetails,
   type Paycheck, type InsertPaycheck, type PaycheckWithUser,
   type WiseRecipient, type InsertWiseRecipient,
-  users, projects, timeEntries, userCalendarCredentials, clockInRequests, clockOutRequests, paychecks, wiseRecipients, appSettings
+  users, projects, timeEntries, clockInRequests, clockOutRequests, paychecks, wiseRecipients, appSettings
 } from "@shared/schema/timeclock";
 import { db } from "./db";
 import type { ProjectDeletionResult } from "./project-deletion";
@@ -44,12 +43,6 @@ export interface IStorage {
   switchTimeEntry(userId: string, currentEntryId: string, target: ClockInInput, previousNotes?: string): Promise<{ previousEntry: TimeEntry; entry: TimeEntry }>;
   updateTimeEntry(id: string, data: Partial<InsertTimeEntry>): Promise<TimeEntry | undefined>;
   deleteTimeEntry(id: string): Promise<boolean>;
-  
-  // Calendar Credentials
-  getUserCalendarCredentials(userId: string): Promise<UserCalendarCredentials | undefined>;
-  saveUserCalendarCredentials(credentials: InsertUserCalendarCredentials): Promise<UserCalendarCredentials>;
-  updateUserCalendarCredentials(userId: string, data: Partial<InsertUserCalendarCredentials>): Promise<UserCalendarCredentials | undefined>;
-  deleteUserCalendarCredentials(userId: string): Promise<boolean>;
   
   // Clock-in Requests
   getClockInRequest(id: string): Promise<ClockInRequest | undefined>;
@@ -409,45 +402,6 @@ export class DatabaseStorage implements IStorage {
 
   async deleteTimeEntry(id: string): Promise<boolean> {
     const result = await db.delete(timeEntries).where(eq(timeEntries.id, id)).returning();
-    return result.length > 0;
-  }
-
-  // Calendar Credentials methods
-  async getUserCalendarCredentials(userId: string): Promise<UserCalendarCredentials | undefined> {
-    const [credentials] = await db.select().from(userCalendarCredentials).where(eq(userCalendarCredentials.userId, userId));
-    return credentials;
-  }
-
-  async saveUserCalendarCredentials(credentials: InsertUserCalendarCredentials): Promise<UserCalendarCredentials> {
-    // Upsert - update if exists, insert if not
-    const existing = await this.getUserCalendarCredentials(credentials.userId);
-    if (existing) {
-      const [updated] = await db.update(userCalendarCredentials)
-        .set({
-          accessToken: credentials.accessToken,
-          refreshToken: credentials.refreshToken || existing.refreshToken,
-          expiresAt: credentials.expiresAt,
-          scope: credentials.scope,
-          googleEmail: credentials.googleEmail,
-        })
-        .where(eq(userCalendarCredentials.userId, credentials.userId))
-        .returning();
-      return updated;
-    }
-    const [inserted] = await db.insert(userCalendarCredentials).values(credentials).returning();
-    return inserted;
-  }
-
-  async updateUserCalendarCredentials(userId: string, data: Partial<InsertUserCalendarCredentials>): Promise<UserCalendarCredentials | undefined> {
-    const [updated] = await db.update(userCalendarCredentials)
-      .set(data)
-      .where(eq(userCalendarCredentials.userId, userId))
-      .returning();
-    return updated;
-  }
-
-  async deleteUserCalendarCredentials(userId: string): Promise<boolean> {
-    const result = await db.delete(userCalendarCredentials).where(eq(userCalendarCredentials.userId, userId)).returning();
     return result.length > 0;
   }
 

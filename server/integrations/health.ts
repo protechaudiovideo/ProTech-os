@@ -12,6 +12,8 @@ import type { Db } from '../db';
 import { env, outboundEnabled } from '../env';
 import { notFound } from '../lib/http';
 import { unseal } from '../lib/seal';
+import { canRead } from './calendar/connection';
+import { CALENDAR_SETTINGS_PATH } from './calendar/service';
 import { INTEGRATIONS, missingEnv } from './settings';
 
 export interface ConnectionHealth {
@@ -68,7 +70,7 @@ async function evidence(db: Db) {
       failure: sql`max(${e.createdAt}) filter (where ${e.status} = 'error')`.mapWith(e.createdAt),
     }).from(e).where(inArray(e.integration, [...INTEGRATION_KEYS])).groupBy(e.integration),
     db.select({
-      token: googleCalendarConnection.sealedTokens, count: sql<number>`cardinality(${googleCalendarConnection.calendarIds})`,
+      token: googleCalendarConnection.sealedTokens, scopes: googleCalendarConnection.scopes, count: sql<number>`cardinality(${googleCalendarConnection.calendarIds})`,
       last: googleCalendarConnection.lastSyncAt, error: googleCalendarConnection.lastErrorAt,
     }).from(googleCalendarConnection).where(eq(googleCalendarConnection.id, 'default')),
     db.select({
@@ -160,13 +162,16 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
     const enabled = switches.some(s => s.key === key && s.enabled);
     const log = history.find(h => h.key === key);
     const error = log?.failure && (!log.success || log.failure > log.success) ? 'The latest recorded attempt failed. Review the integration log.' : null;
-    if (key === 'google_calendar' && calendar) {
-      const last = calendar.last;
+    if (key === 'google_calendar') {
+      const last = calendar?.last;
+      const count = calendar?.count ?? 0;
       add(key, name, 'Scheduling', {
-        ready: google, link: settings, need: 'Check the Google client.', last,
-        error: !readable(calendar.token, true) ? invalid : !calendar.count ? 'Choose a calendar to read.'
-          : calendar.error && (!last || calendar.error > last) ? 'Calendar read failed. Review the saved grant.' : error,
-        detail: enabled && !held ? 'Calendar grant saved. Check booking permissions separately.' : 'Calendar grant saved. Booking writes are held.',
+        ready: google && validKey && !!calendar, link: CALENDAR_SETTINGS_PATH, last,
+        need: !google || !validKey ? 'Check the Google client and encryption settings.' : 'Connect the shared work calendar separately from sign-in.',
+        error: !calendar ? null : !readable(calendar.token, true) ? invalid
+          : !canRead(calendar) ? 'Reconnect to grant read access.' : !count ? 'Choose a work calendar to read.'
+          : calendar.error && (!last || calendar.error >= last) ? 'Calendar read failed. Test access in settings.' : null,
+        detail: count ? `${count} shared work ${count === 1 ? 'calendar' : 'calendars'}. Read-only. ${last ? 'Bookings stay in ProTech OS.' : 'Test access in settings.'}` : 'No calendars selected.',
       });
       continue;
     }
@@ -175,7 +180,6 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
       justcall: ['Clients', 'Add the JustCall webhook secret.', 'Incoming call and text events.'],
       fireflies: ['Clients', 'Add the Fireflies key and webhook secret.', 'Incoming meeting notes.'],
       slack: ['Notifications', 'Add the Slack bot token.', held ? 'External delivery is held.' : 'Verify each destination channel.'],
-      google_calendar: ['Scheduling', 'Connect a calendar separately from sign-in.', 'Service account configured.'],
       plaud: ['Consultations', 'Configure the Plaud webhook.', claude.ready && !claude.error ? 'Check the consultation worker before drafting.' : 'Webhook setup only. Claude is still needed for drafts.'],
     };
     const [app, need, detail] = entries[key];

@@ -60,7 +60,7 @@ export function settingsGroups(user: Me): Group[] {
     { key: 'integrations', name: 'Integrations', icon: MonitorSmartphone, rows: [
       ['Integration Health', 'Connections, scheduled jobs and delivery controls', '/admin/health', admin, 'status sync queue access errors'],
       ['Connected services', 'Phone, meetings, Slack and shared accounts', '/admin/integrations', admin, 'JustCall Fireflies Plaud'],
-      ['Google Calendar', 'Shared calendar access for OS workflows', '/admin/integrations?section=google_calendar', admin, 'Projects Auto SMS Timeclock'],
+      ['Google Calendar', 'Shared work calendars for Projects, Time Clock and Auto SMS', '/admin/integrations?section=google_calendar', admin, 'Projects Auto SMS Timeclock'],
       ['AI availability', 'Shared provider status for supported apps', '/admin/integrations?section=ai', admin, 'Claude Anthropic Projects Parking consultations'],
     ] },
     { key: 'design', name: 'Design defaults', icon: PencilRuler, rows: [

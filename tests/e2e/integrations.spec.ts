@@ -64,7 +64,7 @@ test('the calendar rule check works without Google', async ({ page }) => {
   await page.getByTestId('input-cal-end').fill('2026-12-18T18:00');
   await page.getByTestId('button-cal-check').click();
   const result = page.getByTestId('text-cal-result');
-  await expect(result).toContainText('The time is free.');
+  await expect(result).toContainText('No conflicts in ProTech OS.');
   await expect(result).toContainText('Projects are booked Monday to Thursday');
   await expect(result).toContainText('full address with street, city, state and ZIP');
   await expect(result).toContainText('Google Calendar is not connected');

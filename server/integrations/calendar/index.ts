@@ -1,5 +1,5 @@
-// One Google Calendar for all of ProTech OS (D-44). See service.ts (reading and the gated writes), connection.ts (the
-// admin OAuth connection) and service-account.ts (the older fallback).
+// One Google Calendar for all of ProTech OS (D-44). See service.ts (read-only access), connection.ts (the
+// admin OAuth connection) and service-account.ts (local development only).
 export {
   CALENDAR_SETTINGS_PATH, CalendarWriteBlocked, NOT_CONNECTED_MESSAGE,
   calendarConnected, calendarIntegrationStatus, calendarSource, createEvent, freeBusy, listCalendars, listEvents, listEventsPage,

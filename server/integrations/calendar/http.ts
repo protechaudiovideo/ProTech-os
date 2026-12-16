@@ -1,4 +1,4 @@
-// The one place ProTech OS reaches Google for calendars (D-44). Every call (sign-in token, refresh, revoke and the
+// The one place ProTech OS reaches Google for calendars (D-44). Every call (sign-in token, refresh and the
 // Calendar API) goes through calendarFetch, so a test hands in one fake and nothing in tests reaches Google.
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -21,19 +21,23 @@ export const calendarFetch: FetchLike = (u, i) => fetchImpl(u, i);
 export const CALENDAR_API = 'https://www.googleapis.com/calendar/v3';
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
-export const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
-
-/**
- * What the admin connection asks Google for: read every calendar, and create / change events. The events scope is
- * used only by the existing booking writes, which still need the Google Calendar switch AND OUTBOUND_ENABLED=true.
- */
-export const CALENDAR_SCOPES = [
-  'https://www.googleapis.com/auth/calendar.readonly',
-  'https://www.googleapis.com/auth/calendar.events',
-] as const;
+// No event write or account identity scopes are requested.
+export const CALENDAR_SCOPES = ['https://www.googleapis.com/auth/calendar.readonly'] as const;
 
 export class GoogleCalendarError extends Error {
   constructor(message: string, public status: number | null = null, public reconnect = false) {
     super(message);
   }
+}
+
+/** Never echo a provider response body, token, URL or low-level exception to a module or the admin page. */
+export function readError(err: unknown) {
+  return err instanceof GoogleCalendarError ? err : new GoogleCalendarError('Google Calendar could not be read. Try again.');
+}
+
+export function nextPage(seen: Set<string>, token?: string | null) {
+  if (!token) return undefined;
+  if (seen.has(token)) throw new GoogleCalendarError('Google Calendar repeated a page. Try again.');
+  seen.add(token);
+  return token;
 }

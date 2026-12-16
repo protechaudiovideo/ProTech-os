@@ -3,8 +3,9 @@
 //  GET    /connect     → 302 to Google (the browser goes there when the admin presses "Connect Google Calendar")
 //  GET    /connection  → the status line and the picker (from the stored list; no call to Google)
 //  POST   /calendars/refresh → lists the account's calendars again from Google
+//  POST   /check      → prove event read access without fetching event details
 //  PUT    /calendars   → { calendarIds, defaultCalendarId } which calendars ProTech OS reads
-//  DELETE /connection  → revoke at Google and delete the tokens
+//  DELETE /connection  → forget the tokens for this environment
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Db } from '../../db';
@@ -13,6 +14,7 @@ import { currentPrincipal, requireAdmin } from '../../access/middleware';
 import { audit } from '../../core/audit';
 import { googleRedirectUri } from '../../auth/google';
 import { ADMIN_PAGE, connectionStatus, disconnectCalendar, refreshCalendarList, saveCalendarChoice, startCalendarConnect } from './connection';
+import { checkCalendarReads } from './service';
 import { GoogleCalendarError } from './http';
 
 export function calendarConnectionRoutes(db: Db) {
@@ -24,13 +26,22 @@ export function calendarConnectionRoutes(db: Db) {
       const url = await startCalendarConnect(db, { userId: currentPrincipal(req).userId, redirectUri: googleRedirectUri(req) });
       res.redirect(302, url);
     } catch (err) {
-      if (err instanceof HttpError && err.code === 'not_configured') return void res.redirect(302, `${ADMIN_PAGE}?calendar_error=not_configured`);
+      if (err instanceof HttpError && err.code === 'not_configured') return void res.redirect(302, `${ADMIN_PAGE}?section=google_calendar&calendar_error=not_configured`);
       throw err;
     }
   });
 
   r.get('/connection', async (_req, res) => {
     res.json(await connectionStatus(db));
+  });
+
+  r.post('/check', async (_req, res) => {
+    try {
+      res.json(await checkCalendarReads(db));
+    } catch (err) {
+      if (err instanceof GoogleCalendarError) return void res.status(502).json({ error: err.message, code: 'google_error' });
+      throw err;
+    }
   });
 
   r.post('/calendars/refresh', async (_req, res) => {

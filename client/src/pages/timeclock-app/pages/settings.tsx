@@ -26,6 +26,7 @@ interface CalendarStatus {
   available?: boolean;
   message?: string;
   // ProTech OS: one Google Calendar for the company, connected in Admin → Integrations (D-44)
+  canConfigure?: boolean;
   managedIn?: string;
   lastSyncAt?: string | null;
   lastError?: string | null;
@@ -250,6 +251,7 @@ export default function Settings({ user }: SettingsProps) {
 
   const { data: status, isLoading: statusLoading } = useQuery<CalendarStatus>({
     queryKey: ["/api/calendar/status"],
+    staleTime: 0,
   });
 
   const { data: excludedData } = useQuery<{ emails: string[] }>({
@@ -536,9 +538,10 @@ export default function Settings({ user }: SettingsProps) {
             Google Calendar
           </CardTitle>
           <CardDescription>
-            Uses the calendar connected in{" "}
-            <a href={status?.managedIn ?? "/admin/integrations"} className="underline" data-testid="link-calendar-admin">Admin → Integrations</a>
-            , for the whole company. It is set up there, not here.
+            Time Clock admins can view the company’s shared calendars.{" "}
+            {status?.canConfigure && (
+              <a href={status.managedIn ?? "/admin/integrations?section=google_calendar"} className="underline" data-testid="link-calendar-admin">Manage shared calendars</a>
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -569,7 +572,7 @@ export default function Settings({ user }: SettingsProps) {
               </div>
               <div className="min-w-0">
                 <p className="font-medium">Not connected</p>
-                <p className="text-sm text-muted-foreground" data-testid="text-calendar-status">{status?.message ?? "An admin connects it in Admin → Integrations."}</p>
+                <p className="text-sm text-muted-foreground" data-testid="text-calendar-status">{status?.message ?? "An OS admin can select work calendars in Settings → Google Calendar."}</p>
               </div>
             </div>
           )}

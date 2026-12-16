@@ -17,7 +17,7 @@ import { safeEqual, sha256 } from '../lib/crypto';
 import { badRequest, conflict, forbidden, notFound, parseBody } from '../lib/http';
 import { requireModule } from '../access/middleware';
 import { clicksendConfig, clicksendConfigured, validateCredentials, type SendResult } from './clicksend';
-import { isCalendarConnected, listCalendars, NOT_CONNECTED_STATUS, syncCalendarEvents } from './calendar';
+import { calendarEventCurrent, isCalendarConnected, listCalendars, NOT_CONNECTED_STATUS, refreshCalendar, syncCalendarEvents } from './calendar';
 import { CALENDAR_SETTINGS_PATH, getConnection } from '../integrations/calendar';
 import {
   dedupeKeyFor, deleteEvents, ensureSeeded, ensureSettings, eventById, firstRuleFor, getSettings, listTemplates, log, messagesForEvent, notifyReply,
@@ -214,6 +214,12 @@ export function autosmsRoutes(db: Db) {
     if (!event.phoneNormalized) throw badRequest('No phone number');
     if (await isOptedOut(db, event.phoneNormalized)) throw badRequest(OPTED_OUT, 'opted_out');
     const settings = await getSettings(db);
+    if (event.calendarEventId && ['sent', 'confirmed'].includes(event.status)) {
+      throw conflict('A text for this appointment time was already sent.', 'already_sent');
+    }
+    if (!await calendarEventCurrent(db, event, settings)) {
+      throw conflict('Could not verify the current appointment. Refresh Calendar before sending.', 'stale_calendar_event');
+    }
     const isDryRun = !settings?.globalSendEnabled || settings?.sendMode === 'dry_run';
 
     // A-SMS-14: approving a Manual Approval (queued) or held text sends that text, not a second one.
@@ -221,6 +227,7 @@ export function autosmsRoutes(db: Db) {
       ? (await messagesForEvent(db, event.id)).filter((m) => m.direction === 'outbound' && (m.status === 'queued' || m.status === 'held')).pop()
       : undefined;
     if (waiting) {
+      if (waiting.phone !== event.phoneNormalized) throw conflict('The appointment phone has changed. Review this text again.', 'stale_phone');
       if (isDryRun) {
         await db.update(smsMessages).set({ status: 'dry_run', errorDetails: null, sentAt: new Date() }).where(eq(smsMessages.id, waiting.id));
         await updateEvent(db, event.id, { status: 'sent' });
@@ -233,10 +240,12 @@ export function autosmsRoutes(db: Db) {
 
     const templates = await listTemplates(db);
     const rules = await db.select().from(smsRules);
-    const template = pickTemplate(templates, event, firstRuleFor(rules, event));
+    const rule = firstRuleFor(rules, event);
+    const template = pickTemplate(templates, event, rule);
     if (!template) throw badRequest('No template available');
     const body = renderFor(template.body, event, settings);
-    const manualDedupeKey = dedupeKeyFor(event, 'manual');
+    // Share the scheduler's claim for the same calendar appointment and rule.
+    const manualDedupeKey = dedupeKeyFor(event, event.calendarEventId && rule ? rule.id : 'manual');
     const base = { eventId: event.id, templateId: template.id, phone: event.phoneNormalized, body, sendOffset: 'manual', dedupeKey: manualDedupeKey };
 
     if (isDryRun) {
@@ -332,7 +341,8 @@ export function autosmsRoutes(db: Db) {
 
   // SMS-028 (API only)
   r.post('/scheduler/run', manage, async (_req, res) => {
-    res.json(await runScheduler(db));
+    const { eligibleIds } = await refreshCalendar(db);
+    res.json(await runScheduler(db, eligibleIds));
   });
 
   // Stats (SMS-018), counted in the database (A-SMS-25)
@@ -486,6 +496,7 @@ async function autoReply(db: Db, event: SmsEvent, replyType: 'yes' | 'no', phone
   const replyTemplate = templates.find((t) => t.isActive && t.isReplyTemplate && t.replyType === replyType);
   if (!replyTemplate) return;
   if (await isOptedOut(db, phone)) return; // A-SMS-07
+  if (event.phoneNormalized !== phone || !await calendarEventCurrent(db, event, settings)) return;
   const body = renderFor(replyTemplate.body, event, settings);
   const base = { eventId: event.id, templateId: replyTemplate.id, phone, body };
   if (!settings?.globalSendEnabled || settings?.sendMode === 'dry_run') {
