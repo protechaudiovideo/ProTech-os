@@ -1,4 +1,5 @@
 import { LIMITS, type PricingStatus } from '@shared/proposals/constants';
+import { CLIENT_SUPPLIED, PER_QUOTE } from '@shared/proposals/catalogPricing';
 import { productLinePrice } from '@shared/proposals/pricing-rules';
 import { productInputSchema, type Product, type ProductInput } from '@shared/proposals/schemas';
 import type { DB } from '../db';
@@ -156,6 +157,14 @@ function pricedInput(raw: Record<string, unknown>): ProductInput {
   const parsed = productInputSchema.safeParse(raw);
   if (!parsed.success) throw fromZod(parsed.error, 'The product has invalid fields.');
   const product = parsed.data;
+  if (product.supplier === CLIENT_SUPPLIED) {
+    if (product.costCents || product.priceCents || product.unit === PER_QUOTE) throw invalid('Client-supplied products require zero cost and selling price.');
+    return product;
+  }
+  if (product.unit === PER_QUOTE) {
+    if (product.priceCents) throw invalid('Per-quote products must have a blank catalog price.');
+    return { ...product, pricingStatus: 'needs_price' };
+  }
   const price = productLinePrice(product);
   if (price === null) return { ...product, pricingStatus: 'needs_price' };
   if (price > LIMITS.unitCentsMax) throw invalid('Selling price exceeds the limit after markup.');

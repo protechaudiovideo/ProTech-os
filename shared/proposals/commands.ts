@@ -23,6 +23,7 @@ import {
 export const workspaceCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('client.save'), client: clientInputSchema }),
   z.object({ type: z.literal('product.save'), product: productInputSchema }),
+  z.object({ type: z.literal('product.remove'), id: idSchema, updatedAt: z.string().min(1).max(64) }),
   z.object({
     type: z.literal('opportunity.create'),
     clientId: idSchema,

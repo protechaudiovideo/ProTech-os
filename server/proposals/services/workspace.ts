@@ -23,6 +23,7 @@ import {
   countRows,
   getClient,
   getOpportunity,
+  getProduct,
   getTemplate,
   getTenant,
   listActivity,
@@ -118,6 +119,17 @@ async function dispatch(env: WriteEnv, cmd: WorkspaceCommand): Promise<string | 
       const { product, added } = await saveProductForm(db, env.tenantId, cmd.product, env.now);
       await env.activity(added ? 'product.created' : 'product.updated', `${added ? 'Added' : 'Updated'} catalog product ${product.name}`, 'product', product.id);
       return product.id;
+    }
+
+    case 'product.remove': {
+      const product = await getProduct(db, env.tenantId, cmd.id);
+      if (!product) throw notFound('Product');
+      // Existing quotes keep their line snapshots. Leave assets and core products untouched.
+      const result = await db.prepare('DELETE FROM products WHERE tenant_id = ? AND id = ? AND updated_at = ?')
+        .run(env.tenantId, cmd.id, cmd.updatedAt);
+      if (!result.changes) throw conflict('This product changed. Reopen it before deleting.', 'product_changed');
+      await env.activity('product.removed', `Removed catalog product ${product.name} (${product.sku})`, 'product', '');
+      return null;
     }
 
     case 'opportunity.create': {

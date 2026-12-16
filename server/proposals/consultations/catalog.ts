@@ -6,6 +6,7 @@
 import { and, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { products, type Product } from '@shared/schema';
 import type { BusinessRules } from '@shared/business-rules';
+import { isClientSupplied } from '@shared/proposals/catalogPricing';
 import { isUnifiLine, productLinePrice, unifiPrice } from '@shared/proposals/pricing-rules';
 import type { Product as PriceListProduct } from '@shared/proposals/schemas';
 import type { Db } from '../../db';
@@ -73,7 +74,7 @@ function fromCatalog(p: Product, rules: BusinessRules, laborHours: number): Cata
 }
 
 function fromPriceList(p: PriceListProduct, rules: BusinessRules): CatalogHit {
-  const priced = p.pricingStatus !== 'needs_price' && p.priceCents > 0;
+  const priced = p.pricingStatus !== 'needs_price' && (p.priceCents > 0 || isClientSupplied(p));
   return {
     productId: p.id,
     source: 'pricelist',

@@ -9,6 +9,7 @@ import type { Product } from '@shared/proposals/schemas';
 import { formatInstant } from '@shared/proposals/dates';
 import { apiFetch, downloadFromApi, errorMessage } from '../../lib/api';
 import { useWs } from '../../lib/workspace';
+import { isPricePerQuote, isClientSupplied } from '@shared/proposals/catalogPricing';
 import { PricingBadge } from '../../components/StatusBadges';
 import { ProductForm } from '../../components/catalog/ProductForm';
 import { Badge, Banner, Button, EmptyState, ErrorState, Input, Loading, Money, PageHeader, ProductThumb, Select, Tabs, useToast } from '../../components/ui';
@@ -246,7 +247,7 @@ export default function Catalog() {
                         </div>
                       </div>
                       <div className="cat-status">
-                        <PricingBadge status={p.pricingStatus} />
+                        {isPricePerQuote(p) ? <Badge plain>Per quote</Badge> : isClientSupplied(p) ? <Badge plain>Client supplied</Badge> : <PricingBadge status={p.pricingStatus} />}
                         {!p.taxable && <Badge plain>Tax exempt</Badge>}
                         {!p.imageUrl && <Badge plain>No photo</Badge>}
                       </div>

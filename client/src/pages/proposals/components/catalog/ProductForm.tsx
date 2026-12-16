@@ -2,13 +2,14 @@ import './catalog-components.css';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { PRICING_STATUSES, PRICING_STATUS_LABELS, type PricingStatus } from '@shared/proposals/constants';
+import { isPricePerQuote, isClientSupplied, PER_QUOTE, CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import { isUnifiLine, unifiPrice } from '@shared/proposals/pricing-rules';
 import { centsToInput, parseUsdToCents } from '@shared/proposals/money';
 import type { Product, ProductInput } from '@shared/proposals/schemas';
 import { errorMessage, ApiError } from '../../lib/api';
 import { useCommand } from '../../lib/workspace';
-import { Banner, Button, Checkbox, Dialog, Field, Input, IssueList, Select, Textarea, useToast } from '../ui';
+import { Banner, Button, Checkbox, ConfirmDialog, Dialog, Field, Input, IssueList, Select, Textarea, useToast } from '../ui';
 import { ImageUpload } from './ImageUpload';
 
 interface FormState {
@@ -71,7 +72,7 @@ function validate(f: FormState): { errors: Errors; input?: ProductInput } {
   }
   const hours = Number(f.laborHours || '0');
   if (!/^\d+(\.\d{1,3})?$/.test((f.laborHours || '0').trim()) || hours > 1000) errors.laborHours = 'Enter 0–1,000 hours (up to 3 decimals).';
-  if (f.pricingStatus === 'verified' && priceCents === 0 && !errors.price) errors.price = 'An approved product needs a selling price (or mark it Needs price).';
+  if (f.pricingStatus === 'verified' && priceCents === 0 && !errors.price && f.supplier !== CLIENT_SUPPLIED) errors.price = 'An approved product needs a selling price (or mark it Needs price).';
   if (Object.keys(errors).length) return { errors };
   return {
     errors,
@@ -110,6 +111,8 @@ export function ProductForm({
   categories: string[];
   onSaved?: (id: string) => void;
 }) {
+  const [removing, setRemoving] = useState(false);
+  const [mode, setMode] = useState<'standard' | 'variable' | 'supplied'>('standard');
   const [form, setForm] = useState<FormState>(() => toForm(product));
   const [errors, setErrors] = useState<Errors>({});
   const [serverError, setServerError] = useState<unknown>(null);
@@ -120,7 +123,12 @@ export function ProductForm({
 
   useEffect(() => {
     if (open) {
-      setForm(toForm(product));
+      setRemoving(false);
+      setMode(product && isPricePerQuote(product) ? 'variable' : product && isClientSupplied(product) ? 'supplied' : 'standard');
+      const fields = toForm(product);
+      if (fields.unit === PER_QUOTE) fields.unit = 'Each';
+      if (fields.supplier === CLIENT_SUPPLIED) fields.supplier = '';
+      setForm(fields);
       setErrors({});
       setServerError(null);
     }
@@ -130,8 +138,10 @@ export function ProductForm({
   const text = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => set(k, e.target.value as never);
 
   const { unifiBrands, unifiMarkupPercent } = DEFAULT_BUSINESS_RULES.proposalPricing;
-  const autoPrice = isUnifiLine({ ...form, kind: 'equipment' }, unifiBrands);
-  let price = form.price;
+  const supplied = mode === 'supplied';
+  const variable = mode === 'variable';
+  const autoPrice = mode === 'standard' && isUnifiLine({ ...form, kind: 'equipment' }, unifiBrands);
+  let price = supplied ? '0.00' : variable ? '' : form.price;
   if (autoPrice) {
     try {
       const sell = unifiPrice(parseUsdToCents(form.cost), unifiMarkupPercent);
@@ -140,8 +150,15 @@ export function ProductForm({
       price = ''; // Validation on submit explains the invalid cost.
     }
   }
+  const refreshCatalog = () => Promise.all(['catalog', 'catalog-picker', 'co-catalog'].map(key => qc.invalidateQueries({ queryKey: [key] })));
   const submit = async () => {
-    const { errors: errs, input } = validate({ ...form, price });
+    const { errors: errs, input } = validate({
+      ...form, price,
+      cost: supplied ? '0.00' : form.cost,
+      pricingStatus: supplied ? 'verified' : variable ? 'needs_price' : form.pricingStatus,
+      unit: variable ? PER_QUOTE : form.unit,
+      supplier: supplied ? CLIENT_SUPPLIED : form.supplier,
+    });
     if (autoPrice && errs.price && !price) {
       delete errs.price;
       errs.cost ??= 'Enter a unit cost for UniFi pricing or choose Needs price.';
@@ -151,7 +168,7 @@ export function ProductForm({
     if (!input) return;
     try {
       const res = await run({ type: 'product.save', product: product ? { ...input, id: product.id } : input });
-      await qc.invalidateQueries({ queryKey: ['catalog'] });
+      await refreshCatalog();
       toast.show({ kind: 'success', message: product ? 'Product saved. Existing proposals keep their own prices.' : 'Product added to your catalog.' });
       onSaved?.(res.selectedId ?? '');
       onOpenChange(false);
@@ -161,6 +178,7 @@ export function ProductForm({
   };
 
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={(o) => !pending && onOpenChange(o)}
@@ -215,7 +233,7 @@ export function ProductForm({
             )}
           </Field>
           <Field label="Unit" hint="e.g. ea, pair, ft">
-            {(p) => <Input {...p} value={form.unit} onChange={text('unit')} maxLength={40} />}
+            {(p) => <Input {...p} readOnly={variable} value={variable ? PER_QUOTE : form.unit} onChange={text('unit')} maxLength={40} />}
           </Field>
         </div>
 
@@ -226,7 +244,7 @@ export function ProductForm({
               {(p) => (
                 <div className="input-affix">
                   <span className="affix">$</span>
-                  <Input {...p} inputMode="decimal" className="num" readOnly={autoPrice} value={price} onChange={text('price')} />
+                  <Input {...p} inputMode="decimal" className="num" readOnly={autoPrice || mode !== 'standard'} placeholder={variable ? PER_QUOTE : undefined} value={price} onChange={text('price')} />
                 </div>
               )}
             </Field>
@@ -234,16 +252,22 @@ export function ProductForm({
               {(p) => (
                 <div className="input-affix">
                   <span className="affix">$</span>
-                  <Input {...p} inputMode="decimal" className="num" value={form.cost} onChange={text('cost')} />
+                  <Input {...p} inputMode="decimal" className="num" readOnly={supplied} value={supplied ? '0.00' : form.cost} onChange={text('cost')} />
                 </div>
               )}
             </Field>
             <Field label="Install hours / unit" error={errors.laborHours}>
               {(p) => <Input {...p} inputMode="decimal" className="num" value={form.laborHours} onChange={text('laborHours')} />}
             </Field>
-            <Field label="Price status" hint="Agents only use approved or sample prices">
+            <Field label="Price status" hint={variable ? 'Set the amount when adding to a proposal' : supplied ? 'Equipment is free. Install hours stay separate.' : 'Agents only use approved or sample prices'}>
               {(p) => (
-                <Select {...p} value={form.pricingStatus} onChange={text('pricingStatus')}>
+                <Select {...p} value={mode === 'standard' ? form.pricingStatus : mode} onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === 'supplied' || v === 'variable') setMode(v);
+                  else { setMode('standard'); set('pricingStatus', v as PricingStatus); }
+                }}>
+                  <option value="variable">Per quote</option>
+                  <option value="supplied">Client supplied</option>
                   {PRICING_STATUSES.map((s) => (
                     <option key={s} value={s}>
                       {PRICING_STATUS_LABELS[s]}
@@ -263,7 +287,7 @@ export function ProductForm({
         <details>
           <summary style={{cursor:"pointer",paddingBlock:10}}>Supplier, photo and source · {[form.supplier, form.supplierSku, form.imageUrl, form.sourceUrl].filter(Boolean).length} of 4 added</summary>
         <div className="grid-2">
-          <Field label="Supplier / distributor">{(p) => <Input {...p} value={form.supplier} onChange={text('supplier')} maxLength={180} />}</Field>
+          <Field label="Supplier / distributor">{(p) => <Input {...p} readOnly={supplied} value={supplied ? CLIENT_SUPPLIED : form.supplier} onChange={text('supplier')} maxLength={180} />}</Field>
           <Field label="Supplier SKU">{(p) => <Input {...p} className="mono" value={form.supplierSku} onChange={text('supplierSku')} maxLength={80} />}</Field>
         </div>
 
@@ -274,8 +298,24 @@ export function ProductForm({
           </Field>
         </div>
         </details>
+        {product && <Button type="button" variant="ghost" className="danger-text" disabled={pending} onClick={() => setRemoving(true)}>Delete from catalog</Button>}
         <button type="submit" hidden />
       </form>
     </Dialog>
+    {product && <ConfirmDialog
+      open={removing && open}
+      onOpenChange={setRemoving}
+      title="Delete from catalog?"
+      body={<>Remove <strong>{product.manufacturer} {product.name}</strong> ({product.sku}) from the catalog? Saved proposals keep their existing lines.</>}
+      confirmLabel="Delete product"
+      danger
+      onConfirm={async () => {
+        await run({ type: 'product.remove', id: product.id, updatedAt: product.updatedAt });
+        await refreshCatalog();
+        onOpenChange(false);
+        toast.show({ kind: 'success', message: 'Product removed from the catalog.' });
+      }}
+    />}
+    </>
   );
 }

@@ -3,6 +3,7 @@
 // it. The server applies them (POST /api/proposals/os/quotes/:id/apply-rules); the editor shows the check.
 // Applying twice gives the same result: rule-made lines are rebuilt, and UniFi markup always starts with unit cost.
 import { DEFAULT_BUSINESS_RULES, type BusinessRules } from '../business-rules';
+import { CLIENT_SUPPLIED } from './catalogPricing';
 import { calculateQuote, isLineIncluded, type QuoteTotals } from './calc';
 import type { CrewKey, PaymentTermsKey } from './constants';
 import { addDays, compareDateOnly } from './dates';
@@ -65,9 +66,10 @@ export function unifiPrice(costCents: number | null | undefined, markupPercent: 
 }
 
 export function productLinePrice(
-  product: Pick<Product, 'manufacturer' | 'sku' | 'model' | 'name' | 'costCents' | 'priceCents'>,
+  product: Pick<Product, 'manufacturer' | 'sku' | 'model' | 'name' | 'costCents' | 'priceCents'> & { supplier?: string },
   rules = DEFAULT_BUSINESS_RULES.proposalPricing,
 ): number | null {
+  if (product.supplier === CLIENT_SUPPLIED && product.costCents === 0 && product.priceCents === 0) return 0;
   if (!isUnifiLine({ ...product, kind: 'equipment' }, rules.unifiBrands)) return product.priceCents;
   return unifiPrice(product.costCents, rules.unifiMarkupPercent);
 }
