@@ -29,6 +29,7 @@ import { PageHeader } from "@/components/page-chrome";
 import { StatsCards } from "@/pages/protrack-app/components/stats-cards";
 import { EmptyState } from "@/pages/protrack-app/components/empty-state";
 import { AddPackageForm } from "@/pages/protrack-app/components/add-package-form";
+import { TrackingReview, REVIEW_URL } from "@/pages/protrack-app/components/tracking-review";
 import { PackageDetail } from "@/pages/protrack-app/components/package-detail";
 import { PackageFilters } from "@/pages/protrack-app/components/package-filters";
 import { SkeletonCard, SkeletonStats } from "@/pages/protrack-app/components/skeleton-card";
@@ -282,25 +283,28 @@ export default function Home() {
   // Sync mutation - scans emails for new packages THEN refreshes existing ones (sequential to avoid duplicate notifications)
   const syncMutation = useMutation({
     mutationFn: async () => {
-      // Run email scan first to get P.O. numbers and status updates from emails
-      const scanRes = await apiRequest('POST', '/api/email/scan').then(r => r.json()).catch(() => ({ newPackages: 0 }));
-      // Then refresh from carrier APIs (uses updated package data including P.O.)
-      const refreshRes = await apiRequest('POST', '/api/packages/refresh-all').then(r => r.json()).catch(() => ({ refreshed: 0, total: 0 }));
-      return { scan: scanRes, refresh: refreshRes };
+      // The mailbox is optional and a scheduled scan may already have the lock.
+      // Always try the carrier refresh even if the mailbox scan fails.
+      const scanFailed = await apiRequest("POST", "/api/email/scan")
+        .then(() => false, error => ![400, 401, 403, 409].includes(error?.status));
+      const refreshFailed = await apiRequest("POST", "/api/packages/refresh-all")
+        .then(() => false, error => ![401, 403].includes(error?.status));
+      return { scanFailed, refreshFailed };
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
-    },
-    onError: () => {
-      toast({
-        title: "Sync failed",
-        description: "Failed to sync packages",
-        variant: "destructive",
-      });
+    onSuccess: ({ scanFailed, refreshFailed }) => {
+      if (scanFailed || refreshFailed) {
+        toast({
+          title: scanFailed && refreshFailed ? "Sync failed" : scanFailed ? "Email scan failed" : "Carrier refresh failed",
+          description: "Some packages may be out of date. Try syncing again.",
+          variant: "destructive",
+        });
+      }
     },
     onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
       queryClient.invalidateQueries({ queryKey: ["/api/email/settings"] });
+      queryClient.invalidateQueries({ queryKey: [REVIEW_URL] });
     },
   });
 
@@ -652,6 +656,7 @@ export default function Home() {
             }
           />
 
+        {user?.role === "admin" && user.gmailEmail && <TrackingReview userId={user.id} />}
         {countsError && <LoadError label="package counts" error={countsError} retry={() => void retryCounts()} />}
         {activeError ? (statusFilter === "processed" ? <LoadError label="active packages" error={activeError} retry={() => void retryActive()} /> : null) : isActiveLoading ? (
           <SkeletonStats />

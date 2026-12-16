@@ -92,9 +92,9 @@ async function notesFor(email: string) {
 }
 
 // ---- Fake Google ------------------------------------------------------------------------------------------------
-type Mail = { id: string; from: string; subject: string; date?: string; body: string };
+type Mail = { id: string; from: string; subject: string; date?: string; body: string; auth?:string; labels?:string[] };
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64url');
-function fakeGoogle(mail: Mail[] = [], opts: { tokenStatus?: number } = {}) {
+function fakeGoogle(mail: Mail[] = [], opts: { tokenStatus?: number; pageSize?: number } = {}) {
   const calls: Array<{ method: string; url: string; body?: string }> = [];
   setGoogleFetch(async (url, init) => {
     calls.push({ method: init.method ?? 'GET', url, body: init.body });
@@ -110,13 +110,15 @@ function fakeGoogle(mail: Mail[] = [], opts: { tokenStatus?: number } = {}) {
       const q = u.searchParams.get('q') ?? '';
       // The broad query returns everything; the vendor searches return their own senders.
       const hits = mail.filter((m) => q.includes('subject:shipped') || (q.includes('amazon.com') && m.from.includes('amazon.com')) || (q.includes('bhphoto') && /bhphoto/.test(m.from)) || (q.includes('originacoustics') && m.from.includes('originacoustics')));
-      return json({ messages: hits.map((m) => ({ id: m.id })) });
+      const start=Number(u.searchParams.get('pageToken') ?? 0);
+      const end=start+(opts.pageSize ?? 500);
+      return json({ messages: hits.slice(start,end).map((m) => ({ id: m.id })), nextPageToken: end<hits.length ? String(end) : undefined });
     }
     const one = u.pathname.match(/^\/gmail\/v1\/users\/me\/messages\/([^/]+)$/);
     if (one) {
       const m = mail.find((x) => x.id === decodeURIComponent(one[1]!));
       if (!m) return json({ error: 'not found' }, 404);
-      return json({ id: m.id, payload: { mimeType: 'text/plain', headers: [{ name: 'Subject', value: m.subject }, { name: 'From', value: m.from }, { name: 'Date', value: m.date ?? new Date().toUTCString() }], body: { data: b64(m.body) } } });
+      return json({ id: m.id, labelIds:m.labels, payload: { mimeType: 'text/plain', headers: [{name:'Authentication-Results',value:m.auth || ''},{ name: 'Subject', value: m.subject }, { name: 'From', value: m.from }, { name: 'Date', value: m.date ?? new Date().toUTCString() }], body: { data: b64(m.body) } } });
     }
     return json({ error: 'unexpected' }, 500);
   });
@@ -542,21 +544,21 @@ describe('Gmail through ProTech’s Google client (Q4, TRK-061…065, TRK-093)',
     ];
     const calls = fakeGoogle(mail);
     const res = await admin.post(T('/email/scan')).send({});
-    expect(res.body).toMatchObject({ success: true, packagesFound: 2 });
+    expect(res.body).toMatchObject({ success: true, packagesFound: 3 });
     const pkgs = await db.select().from(PT.packages);
     const amazon = pkgs.find((p) => p.carrier === 'amazon')!;
     expect(amazon).toMatchObject({ trackingNumber: '111-2222222-3333333', status: 'pending', name: 'Sonos Era 100 Speaker', fromEmail: true });
     const bh = pkgs.find((p) => p.trackingNumber === '539922665327')!;
-    expect(bh).toMatchObject({ carrier: 'fedex', status: 'pending', name: 'U7 Pro XGS Wi-Fi 7 Access Point (White)' });
-    expect(pkgs.some((p) => p.trackingNumber === '1Z999AA10123456784')).toBe(false); // UniFi mail is skipped (TRK-066)
+    expect(bh).toMatchObject({ carrier: 'fedex', status: 'in_transit', name: 'U7 Pro XGS Wi-Fi 7 Access Point (White)' });
+    expect(pkgs.find((p) => p.trackingNumber === '1Z999AA10123456784')).toMatchObject({name:'UniFi Store', carrier:'ups'});
     const labelNames = (await admin.get(T(`/packages/${amazon.id}/labels`))).body.map((l: PT.Label) => l.name);
     expect(labelNames).toEqual(['Amazon']);
     expect((await admin.get(T(`/packages/${bh.id}/labels`))).body.map((l: PT.Label) => l.name)).toEqual(['B&H Photo']);
     const colors = Object.fromEntries((await db.select().from(PT.labels)).map((l) => [l.name, l.color]));
     expect(colors).toMatchObject({ Amazon: '#FF9900', 'Home Depot': '#F96302', 'Snap AV': '#0066CC', 'Origin Acoustics': '#00897B', 'B&H Photo': '#D71920', ADI: '#1565C0' });
     expect((await admin.get(T(`/packages/${amazon.id}/events`))).body.map((e: PT.TrackingEvent) => e.description)).toEqual(['Order placed']);
-    expect((await notesFor('pm@example.com')).filter((n) => n.title.startsWith('📦 New Package Added'))).toHaveLength(2);
-    expect((await auditRows('email_scan'))[0]!.details).toBe('Email scan found 2 new package(s)');
+    expect((await notesFor('pm@example.com')).filter((n) => n.title.startsWith('📦 New Package Added'))).toHaveLength(3);
+    expect((await auditRows('email_scan'))[0]!.details).toBe('Email scan found 3 new package(s)');
     expect((await ptUser('admin@example.com')).lastEmailScan).toBeTruthy();
     // Read-only: every Gmail call was a GET to list or read messages (never modify, trash, send or label).
     const gmailCalls = calls.filter((c) => new URL(c.url).host === 'gmail.googleapis.com');
@@ -604,6 +606,109 @@ describe('Gmail through ProTech’s Google client (Q4, TRK-061…065, TRK-093)',
     expect(deliveries).toHaveLength(1);
     expect(deliveries[0]).toMatchObject({title: '✅ Delivered - Sonos Era 100 Speaker',url:'/protrack'});
     expect(deliveries[0]!.body).toContain('Tracking #: ' + number);
+    expect(outbound).toEqual([]);
+  });
+
+  it('reads every page, keeps store orders private, and resolves without opening links or creating phantom packages',async()=>{
+    const {admin,tech}=await people();
+    await connectGmail(admin);
+    const store={from:'UniFi <store@ui.com>',body:'<a href="https://store.ui.com/us/en/order/secret/status">View Order</a>'};
+    const calls=fakeGoogle([
+      {...store,id:'a01',subject:'Order US1234567 confirmed'},
+      {...store,id:'a02',subject:'Order US1234567 shipped'},
+      {...store,id:'a03',subject:'Order US7654321 shipped',labels:['TRASH']},
+      {...store,id:'a04',subject:'Order US1000000 shipped',labels:['SPAM']},
+    ],{pageSize:2});
+    const scan=()=>admin.post(T('/email/scan')).send({});
+    expect((await scan()).body.packagesFound).toBe(0);
+    const review=()=>admin.get(T('/email/review'));
+    const {items}= (await review()).body;
+    expect(items).toHaveLength(2);
+    expect(items).toEqual(expect.arrayContaining([expect.objectContaining({order:'US1234567',source:'UniFi',reason:'portal'})]));
+    expect(JSON.stringify(items)).not.toContain('secret');
+    expect((await tech.get(T('/email/review'))).status).toBe(403);
+    expect(outbound).toEqual([]);
+    const route=T('/email/review/'+items[0].id);
+    expect((await tech.post(route).send({dismiss:true})).status).toBe(403);
+    expect((await admin.post(route).send({trackingNumber:'does-not-exist'})).status).toBe(404);
+    const existing=await newPackage(tech);
+    expect((await admin.post(route).send({trackingNumber:existing.trackingNumber})).status).toBe(200);
+    expect((await admin.post(T('/email/review/'+items[1].id)).send({dismiss:true})).status).toBe(200);
+    await scan();
+    expect((await review()).body.items).toEqual([]);
+    expect(calls.filter(c=>c.url.includes('/messages/a'))).toHaveLength(4);
+  });
+
+  it('tracks distinct Amazon shipment links under the same order without misdelivering the first parcel',async()=>{
+    const {admin}=await people();
+    await connectGmail(admin);
+    const order='111-1234567-0000000';
+    const scan=async(id:string, shipment:string, delivered:boolean)=>{
+      fakeGoogle([{id,from:delivered?'order-update@amazon.com':'shipment-tracking@amazon.com',
+        subject:delivered?'Delivered: "Speaker"':'Shipped: "Speaker"',
+        body:'Order #'+order+'\n<a href="https://business.amazon.com/abredir/progress-tracker/package?orderId='+order+'&shipmentId='+shipment+'">Track</a>'}]);
+      expect((await admin.post(T('/email/scan')).send({})).status).toBe(200);
+    };
+    await scan('c01','ParcelOne',false);
+    await scan('c02','ParcelTwo',true);
+    expect((await admin.get(T('/email/review'))).body.items[0]).toMatchObject({reason:'split',order});
+    expect((await db.select().from(PT.packages))[0]?.status).toBe('in_transit');
+    await scan('c03','ParcelOne',true);
+    expect((await db.select().from(PT.packages))[0]?.status).toBe('delivered');
+  });
+
+  it('only advances on authenticated carrier mail and keeps uncertain numbers for review',async()=>{
+    const {admin}=await people();
+    await connectGmail(admin);
+    const from='no-reply@notifications.ups.com';
+    const subject='UPS Update: Your package was delivered';
+    const body='Tracking 1Z999AA10123456784';
+    fakeGoogle([{id:'a05',from,subject,body},{id:'a06',from:'vendor@example.com',subject:'Shipping update',body:'Tracking number: 123456789012'}]);
+    const scan=()=>admin.post(T('/email/scan')).send({});
+    await scan();
+    const [row]=await db.select().from(PT.packages);
+    expect(row?.status).toBe('pending');
+    expect((await admin.get(T('/email/review'))).body.items).toEqual([expect.objectContaining({reason:'validation'}),expect.objectContaining({reason:'validation'})]);
+    expect((await admin.post(T('/packages/refresh-all')).send({})).body.refreshed).toBe(0);
+    expect((await db.select().from(PT.packages))[0]?.lastUpdated).toEqual(row?.lastUpdated);
+    const auth='mx.google.com; dmarc=pass header.from=notifications.ups.com';
+    fakeGoogle([{id:'a07',from,subject,body,auth}]);
+    await scan();
+    await scan();
+    expect((await db.select().from(PT.packages))[0]?.status).toBe('delivered');
+    expect((await notesFor('admin@example.com')).filter(n=>n.kind==='delivered')).toHaveLength(1);
+  });
+
+  it('resumes a larger backlog and quietly catches up on old notices without opening vendor links',async()=>{
+    const {admin}=await people();
+    await connectGmail(admin);
+    const date=new Date(Date.now()-48*3600_000).toUTCString();
+    const old={from:'store@ui.com',subject:'Order US8301000 shipped',date,body:'Tracking 1Z999AA10123456784'};
+    const mail=Array.from({length:82},(_,i)=>({...old,id:(1000+i).toString(16),subject:'Order US'+(8301000+i)+' shipped',body:'View order'}));
+    const calls=fakeGoogle([...mail,{...old,id:'fffe'},{...old,id:'ffff',labels:['SENT']}]);
+    const run=()=>admin.post(T('/email/scan')).send({});
+    expect((await run()).body.packagesFound).toBe(1);
+    expect((await run()).body.packagesFound).toBe(0);
+    expect((await admin.get(T('/email/review'))).body.items).toHaveLength(81);
+    expect(calls.filter(c=>c.url.includes('/messages/'))).toHaveLength(84);
+    expect(await notesFor('admin@example.com')).toHaveLength(0);
+    expect(outbound).toEqual([]);
+  });
+
+  it('isolates a message failure, retries it, and matches carrier tracking from a wrapped link offline',async()=>{
+    const {admin}=await people();
+    await connectGmail(admin);
+    const message={id:'c80',from:'updates@vendor.example',subject:'Your package shipped',
+      body:'<a href="https://example.test/go?url='+encodeURIComponent('https://www.fedex.com/fedextrack/?trknbr=123456789012')+'">Track</a>'};
+    fakeGoogle([message,{...message,id:'c81',body:'Track your shipment'}]);
+    const scan=()=>admin.post(T('/email/scan')).send({});
+    const {queueMail}=await import('../../server/protrack/mail-intake');
+    await queueMail(await ptUser('admin@example.com'),['c82']);
+    expect((await scan()).body.packagesFound).toBe(1);
+    expect((await admin.get(T('/email/review'))).body.items.map((x:any)=>x.reason).sort()).toEqual(['error','missing']);
+    fakeGoogle([{...message,id:'c82'}]);
+    expect((await scan()).body.packagesFound).toBe(0);
+    expect((await admin.get(T('/email/review'))).body.items).toHaveLength(1);
     expect(outbound).toEqual([]);
   });
 
@@ -663,7 +768,7 @@ describe('One scan service, one lock, the email-check job (A-TRK-06/07, TRK-092�
     expect((await runJob(db, 'protrack-email-checks')).detail).toBe('No scan due');
     await admin.patch(T('/email/settings')).send({ emailScanInterval: '15min' });
     const first = await runJob(db, 'protrack-email-checks');
-    expect(first.detail, first.detail).toContain('1 new, 1 refreshed'); // the Amazon order is "refreshed" without a carrier call (TRK-056)
+    expect(first.detail, first.detail).toContain('1 new, 0 refreshed'); // Amazon uses mail only.
     // Not due again until 15 minutes after the last start.
     expect((await runJob(db, 'protrack-email-checks')).detail).toBe('No scan due');
     const [state] = await db.select().from(PT.scanState).where(eq(PT.scanState.userId, row.id));

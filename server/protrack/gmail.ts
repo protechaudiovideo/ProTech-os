@@ -1,5 +1,5 @@
 // ProTrack email scanning (Gmail, read-only). Ported from the app's server/gmail.ts: the vendor and carrier parsing
-// rules below are the app's own, unchanged. ProTech OS changes:
+// rules are supplemented by native shipment evidence and a private review queue.
 //  - Gmail is reached with ProTech's own Google OAuth client (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET, plan §5),
 //    over Google's REST API instead of the googleapis package, through the app's own request transport
 //    (gmail-transport.ts: 30 s deadline, no retries, 50 MB cap). Only three Gmail calls exist, all reads:
@@ -13,6 +13,9 @@ import type { User } from '@shared/schema/protrack';
 import { env, outboundEnabled } from '../env';
 import { seal, unseal } from '../lib/seal';
 import { loadPdfParse } from '../platform/pdf-parse';
+import { shippingEvidence } from './shipping-evidence';
+import { amazonShipmentId } from './amazon-shipment';
+import { mailBatch, queueMail, type MailResult } from './mail-intake';
 import { validateTrackingNumber } from './tracking';
 import type { OrderMessage } from '../purchasing/ledger-mail';
 import { googleRequest, mergeAmazonCandidateMessages } from './gmail-transport';
@@ -216,7 +219,7 @@ export function getGmailConnectionStatus(user: User) {
 }
 
 /** A scan stops at this deadline. The app allowed 10 minutes; a Vercel function stops at 5, so ProTech OS ends
- *  the scan first and the next run starts over (lastEmailScan is only saved after a scan completes). */
+ *  the scan first and the next run resumes queued messages after the last completed batch. */
 export const SCAN_DEADLINE_MS = 270_000;
 
 // Carrier tracking number patterns
@@ -227,7 +230,8 @@ interface ExtractedPackage {
   emailDate: Date;
   itemName?: string;
   estimatedDelivery?: Date;
-  status?: 'ordered' | 'shipped' | 'delivered';
+  status?: 'ordered' | 'shipped' | 'out_for_delivery' | 'delivered';
+  isUniFi?: boolean;
   poNumber?: string;
   isHomeDepot?: boolean;
   isSnapOne?: boolean;
@@ -1188,6 +1192,7 @@ function parseAmazonDeliveryEmail(text: string, subject: string, emailDate: Date
   }
   
   // Check if this is actually a delivery confirmation - expanded patterns
+  const uncertain = /\b(?:not|couldn['’]t|attempted|unable|failed|will be|to be|may be|wasn['’]t|undeliverable|scheduled|expected)\b|\?/i.test(subject);
   const isDeliveryConfirmation = subjectLower.includes('delivered') ||
                                   subjectLower.includes('delivery complete') ||
                                   textLower.includes('your package was delivered') ||
@@ -1199,7 +1204,7 @@ function parseAmazonDeliveryEmail(text: string, subject: string, emailDate: Date
   
   const deliveryItemName = bestAmazonItemName(subject, text) || 'Amazon Package';
 
-  if (isDeliveryConfirmation) {
+  if (isDeliveryConfirmation && !uncertain) {
     console.log(`[email] Delivery confirmed for ${orderMatch[1]} from order-update email`);
     return {
       trackingNumber: orderMatch[1],
@@ -1265,12 +1270,13 @@ function parseAmazonEmail(text: string, subject: string, fromAddress: string, em
 
 // Check if email is from one of the 3 Amazon order senders
 function isAmazonOrderEmail(fromAddress: string): boolean {
-  const from = fromAddress.toLowerCase();
-  return AMAZON_ORDER_SENDERS.some(sender => from.includes(sender));
+  const address = (fromAddress.match(/<([^<>]+)>\s*$/)?.[1] ?? fromAddress).trim().toLowerCase();
+  return AMAZON_ORDER_SENDERS.includes(address);
 }
 
 function isBhPhotoEmail(fromAddress: string): boolean {
-  return /(?:bhphoto|bhphotovideo)\.com/i.test(fromAddress);
+  const address = (fromAddress.match(/<([^<>]+)>\s*$/)?.[1] ?? fromAddress).trim();
+  return /^[^@\s<>]+@(?:[a-z0-9-]+\.)*(?:bhphoto|bhphotovideo)\.com$/i.test(address);
 }
 
 function shipmentStructuredText(raw: string): string {
@@ -1339,9 +1345,8 @@ function extractBhPhotoPackages(
   }
 
   const itemName = extractBhPhotoItemNames(text);
-  const status: ExtractedPackage['status'] = /delivered/i.test(subject)
-    ? 'delivered'
-    : 'shipped';
+  const status: ExtractedPackage['status'] = /\b(?:not|attempted|unable|failed|will be|to be|couldn['’]t|expected|scheduled)\b|\?/i.test(subject)
+    ? undefined : /\bdelivered\b/i.test(subject) ? 'delivered' : /\bshipped\b/i.test(subject) ? 'shipped' : undefined;
 
   return Array.from(trackingNumbers).map(trackingNumber => ({
     trackingNumber,
@@ -1937,7 +1942,9 @@ async function mergeBhPhotoCandidateMessages(
   console.log(`[email] Found ${foundCount} B&H Photo emails`);
 }
 
-export async function scanEmailsForPackages(user: User, setPhase: (phase: string) => void = () => {}, deadlineMs = SCAN_DEADLINE_MS, onOrder?: (mail: OrderMessage) => void): Promise<{ packages: ExtractedPackage[], cancelledOrders: Set<string>, newTokens: { accessToken: string; expiry: Date } | null }> {
+export async function scanEmailsForPackages(user: User, setPhase: (phase: string) => void = () => {}, deadlineMs = SCAN_DEADLINE_MS, onOrder?: (mail: OrderMessage) => void): Promise<{ packages: ExtractedPackage[], receipts: MailResult[], cancelledOrders: Set<string>, newTokens: { accessToken: string; expiry: Date } | null }> {
+  const stopFetchingAt = Date.now() + Math.max(0, deadlineMs - 60_000);
+  const receipts: MailResult[] = [];
   const scanSignal = AbortSignal.timeout(deadlineMs);
   setPhase('email-auth');
   const client = await getGmailClientForUser(user, scanSignal);
@@ -1956,6 +1963,24 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
     from:shipment-tracking@amazon.com OR 
     from:order-update@amazon.com OR
     subject:shipped OR 
+    subject:delivered OR
+    subject:"your package" OR
+    subject:"on its way" OR
+    subject:"ready for shipment" OR
+    "has been delivered" OR
+    "out for delivery" OR
+    "track package" OR
+    "track shipment" OR
+    "tracking information" OR
+    subject:"in transit" OR
+    subject:"on the way" OR
+    "track your package" OR
+    "track your shipment" OR
+    "track your order" OR
+    "tracking number" OR
+    "your order has shipped" OR
+    from:ui.com OR
+    from:ubnt.com OR
     subject:shipping OR
     subject:shipment OR
     subject:tracking OR 
@@ -1995,25 +2020,32 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
   
   try {
     setPhase('email-list');
-    const response = await gmail.users.messages.list({
-      userId: 'me',
-      q: query,
-      maxResults: 100,
-      includeSpamTrash: true,
-    });
-    
-    const messages = response.data.messages || [];
-    console.log(`[email] Found ${messages.length} potential shipping/order emails`);
-    
-    const existingIds = await mergeOriginCandidateMessages(gmail, thirtyDaysAgo, messages);
+    let pageToken: string | undefined;
+    const pages = new Set<string>();
+    do {
+      const response = await gmail.users.messages.list({
+        userId: 'me', q: query, maxResults: 500, includeSpamTrash: true, pageToken,
+      });
+      const ids = (response.data.messages || []).map((m:GmailMessageRef) => m.id).filter(Boolean);
+      await queueMail(user, ids);
+      pageToken = response.data.nextPageToken || undefined;
+      if (pageToken && pages.has(pageToken)) throw new Error('Gmail repeated a page');
+      if (pageToken) pages.add(pageToken);
+    } while (pageToken);
+    const extras: GmailMessageRef[] = [];
+    const existingIds = await mergeOriginCandidateMessages(gmail, thirtyDaysAgo, extras);
     setPhase('email-amazon-list');
-    await mergeAmazonCandidateMessages(gmail, thirtyDaysAgo, messages, existingIds);
+    await mergeAmazonCandidateMessages(gmail, thirtyDaysAgo, extras, existingIds);
     setPhase('email-vendor-list');
-    await mergeBhPhotoCandidateMessages(gmail, thirtyDaysAgo, messages, existingIds);
+    await mergeBhPhotoCandidateMessages(gmail, thirtyDaysAgo, extras, existingIds);
+    await queueMail(user, extras.flatMap(m=>m.id ? [m.id] : []));
 
-    
+    const { messages, shipments } = await mailBatch(user);
     for (const messageRef of messages) {
       scanSignal.throwIfAborted();
+      if (receipts.length && Date.now() >= stopFetchingAt) break;
+      const receipt:MailResult={id:messageRef.id, source:'Shipping email', receivedAt:new Date(), state:'done'};
+      receipts.push(receipt);
       try {
         setPhase('email-message-fetch');
         const message = await gmail.users.messages.get({
@@ -2027,7 +2059,11 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
         const subject = headers.find((h: any) => h.name?.toLowerCase() === 'subject')?.value || '';
         const fromHeader = headers.find((h: any) => h.name?.toLowerCase() === 'from')?.value || '';
         const dateHeader = headers.find((h: any) => h.name?.toLowerCase() === 'date')?.value;
-        const emailDate = dateHeader ? new Date(dateHeader) : new Date();
+        const timestamp = Number(message.data.internalDate) || Date.parse(dateHeader || '');
+        const emailDate = new Date(Number.isFinite(timestamp) ? timestamp : Date.now());
+        receipt.receivedAt = emailDate;
+        // Company rules auto-file some vendor receipts in Trash. Never act on spam or outbound mail.
+        if (message.data.labelIds?.some((v:string) => ['SPAM','SENT','DRAFT'].includes(v))) continue;
         
         const bodyText = extractTextFromPart(message.data.payload);
         const fullText = `${subject}\n${bodyText}`;
@@ -2037,9 +2073,14 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
           onOrder({id:messageRef.id, from:fromHeader, subject, date:emailDate, body:bodyText});
         }
 
-        // UniFi store automation is retired. Never follow its order links.
-        if (/(?:^|[<@\s])(?:[^<>@\s]+@)?(?:[a-z0-9-]+\.)*ui\.com(?:>|$|\s)/i.test(fromHeader)) continue;
-        
+        const auth = headers.find((h:any)=>h.name?.toLowerCase()==='authentication-results')?.value || '';
+        const evidence = shippingEvidence({from:fromHeader,subject,body:bodyText,auth});
+        const domain = /@([a-z0-9.-]+\.[a-z]{2,})>?$/i.exec(fromHeader.trim())?.[1];
+        receipt.source = evidence.unifi ? 'UniFi' : domain?.toLowerCase().slice(0,90) || 'Shipping email';
+        receipt.order = evidence.order;
+        if (evidence.unifi && !evidence.actionable) continue;
+        if (evidence.actionable) receipt.state = evidence.unifi ? 'portal' : 'missing';
+
         // ===== Origin Acoustics Fulfillment and Invoice Processing =====
         // Sales fulfillment notices contain one or more FedEx numbers directly in the body.
         if (isOriginAcousticsFulfillmentEmail(fromHeader, subject, bodyText)) {
@@ -2064,6 +2105,7 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
           }
 
           if (trackingNumbers.length > 0) {
+            receipt.state = 'done';
             continue;
           }
         }
@@ -2100,6 +2142,7 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
               setPhase('email-attachment-fetch');
               const pdfBuffer = await downloadPDFAttachment(gmail, messageRef.id!, pdfAtt.attachmentId);
               if (!pdfBuffer) {
+                receipt.state = 'error';
                 console.log(`[email] Origin Acoustics: Failed to download PDF "${pdfAtt.filename}"`);
                 continue;
               }
@@ -2108,6 +2151,7 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
               const parseResult = await parseOriginAcousticsPDF(pdfBuffer);
               
               if (!parseResult.success) {
+                receipt.state = 'error';
                 console.log(`[email] Origin Acoustics: Parse failed - ${parseResult.error}`);
                 continue;
               }
@@ -2115,6 +2159,7 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
               console.log(`[email] Origin Acoustics: Found PO=${parseResult.poNumber}, ${parseResult.trackingNumbers.length} tracking numbers`);
               
               // Create ExtractedPackage entries for each FedEx tracking number
+              if (parseResult.trackingNumbers.length && receipt.state !== 'error') receipt.state = 'done';
               for (const trackingNum of parseResult.trackingNumbers) {
                 if (!seenTrackingNumbers.has(trackingNum)) {
                   seenTrackingNumbers.add(trackingNum);
@@ -2133,14 +2178,50 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
             }
           }
           
-          // Skip normal extractTrackingNumbers for Origin emails - we've handled them via PDF
-          continue;
+          if (receipt.state === 'done' || receipt.state === 'error') continue;
         }
         // ===== End Origin Acoustics Processing =====
         
-        const extracted = extractTrackingNumbers(fullText, subject, fromHeader, emailDate,
+        // Do not feed vendor portal IDs or redirect tokens to broad numeric patterns.
+        // Ignore tracking-looking tokens inside arbitrary redirect URLs. Dedicated
+        // vendor parsers still need their original HTML for product names and PO fields.
+        const vendorHtml = isAmazonOrderEmail(fromHeader) || isBhPhotoEmail(fromHeader) || isHomeDepotEmail(fromHeader);
+        const parseText = vendorHtml ? fullText : fullText.replace(/https?:\/\/[^\s"'<>]+/gi, ' ');
+        const extracted: ExtractedPackage[] = evidence.unifi ? [] : extractTrackingNumbers(parseText, subject, fromHeader, emailDate,
           isHomeDepotEmail(fromHeader) ? extractHtmlFromPart(message.data.payload) : undefined);
         
+        const amazon = extracted.find(p=>p.carrier==='amazon' && p.status);
+        if (amazon) {
+          const hash = amazonShipmentId(bodyText, amazon.trackingNumber);
+          if (hash) {
+            receipt.source='Amazon';
+            receipt.order=amazon.trackingNumber;
+            receipt.shipment=hash;
+            const first = shipments.get(amazon.trackingNumber);
+            if (first && first !== hash) {
+              // Another box in the same order. Don't mark the first parcel delivered with this one's mail.
+              receipt.state='split';
+              continue;
+            }
+            shipments.set(amazon.trackingNumber,hash);
+          }
+        } else {
+          for (const candidate of evidence.candidates) {
+            let pkg = extracted.find(p=>p.trackingNumber === candidate.trackingNumber);
+            if (!pkg) {
+              pkg={...candidate,emailDate,emailSubject:subject};
+              extracted.push(pkg);
+            }
+            pkg.carrier=candidate.carrier;
+            delete (pkg as ExtractedPackage & {needsValidation?:boolean}).needsValidation;
+            if (evidence.status) pkg.status=evidence.status;
+            if (evidence.unifi) {
+              pkg.isUniFi=true;
+              pkg.itemName='UniFi Store' + (evidence.order ? ' ' + evidence.order : '');
+            }
+          }
+        }
+
         // Status priority for Amazon orders - higher number = more progressed
         const statusPriority: Record<string, number> = {
           'ordered': 0,
@@ -2161,7 +2242,8 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
             
             if (!validation) {
               console.log(`[email] Rejected invalid tracking number: ${pkg.trackingNumber}`);
-              continue; // Skip invalid tracking numbers
+              receipt.state='validation';
+              continue; // Keep the source for review without treating an ambiguous ID as a package.
             }
             
             // Use the validated carrier
@@ -2169,6 +2251,9 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
             console.log(`[email] Validated as ${pkg.carrier}: ${pkg.trackingNumber}`);
           }
           
+          if (receipt.state !== 'validation') receipt.state = 'done';
+          // A number identifies a parcel. It does not authenticate a delivery notice.
+          if (!pkg.status && /\b(?:delivered|out for delivery|delivery confirmation)\b/i.test(subject)) receipt.state = 'validation';
           if (!seenTrackingNumbers.has(pkg.trackingNumber)) {
             seenTrackingNumbers.add(pkg.trackingNumber);
             pkg.emailDate = emailDate;
@@ -2179,6 +2264,7 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
             const existing = packages.find(p => p.trackingNumber === pkg.trackingNumber);
             if (existing) {
               if (pkg.isHomeDepot) existing.isHomeDepot = true;
+              if (pkg.isUniFi) existing.isUniFi = true;
               // Merge item name whenever the new email has a better-quality name
               if (pkg.isHomeDepot
                 ? shouldUpgradeHomeDepotName(existing.itemName, pkg.itemName)
@@ -2214,7 +2300,8 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
         }
       } catch (error: any) {
         scanSignal.throwIfAborted();
-        console.error(`[email] Error processing message: ${error.message}`);
+        receipt.state = 'error';
+        console.error('[email] Message queued for retry');
       }
     }
   } catch (error: any) {
@@ -2224,7 +2311,7 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
 
   
   scanSignal.throwIfAborted();
-  return { packages, cancelledOrders, newTokens: client.newTokens };
+  return { packages, receipts, cancelledOrders, newTokens: client.newTokens };
 }
 
 export type { ExtractedPackage };
