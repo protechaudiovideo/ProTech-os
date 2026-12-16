@@ -260,8 +260,11 @@ describe('events, stats, preview (SMS-018..026)', () => {
   it('skip and delete (messages go, inbound rows are kept but unlinked)', async () => {
     const a = await admin();
     const e = await addEvent(a, 'Jane Doe', 'Consultation 215-555-0101', at(48 * HOUR));
+    // The message must predate the skip. Skipped appointments cannot create texts.
+    const sendNow = `/api/autosms/events/${e.id}/send-now`;
+    expect((await a.post(sendNow).expect(200)).body.dryRun).toBe(true);
     expect((await a.post(`/api/autosms/events/${e.id}/skip`)).body.status).toBe('skipped');
-    await a.post(`/api/autosms/events/${e.id}/send-now`);
+    expect((await a.post(sendNow).expect(409)).body.code).toBe('excluded_appointment');
     const [m] = await msgs();
     await db.insert(smsInboundMessages).values({ phone: '+12155550101', body: 'YES', matchedEventId: e.id, matchedMessageId: m!.id });
     expect((await a.get(`/api/autosms/messages/event/${e.id}`)).body).toHaveLength(1);

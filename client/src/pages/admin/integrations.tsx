@@ -76,6 +76,7 @@ export function IntegrationsPage() {
         title="Integrations"
         description="Shared connections for the team. Each service has its own access and delivery rules."
       />
+      <Link href="/admin/health" className="mb-3 inline-flex min-h-10 items-center text-sm font-medium text-brand-ink">View Integration Health →</Link>
       {isLoading && <p className="mb-3 text-sm text-muted-foreground">Checking connections…</p>}
       {isError && <p role="alert" className="mb-3 text-sm text-destructive">Some connection details could not be loaded.</p>}
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">

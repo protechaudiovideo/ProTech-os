@@ -1,3 +1,5 @@
+import { getDb } from '../db';
+import { mayDeliver } from '../platform/delivery-controls';
 // Grok's webhook (MC-025, MC-026, MC-031): the app's `lib/webhook.ts`, unchanged in what it sends and how it
 // retries. ProTech OS change: nothing leaves unless OUTBOUND_ENABLED=true (plan §1); the callers hold answers and
 // sync requests meanwhile.
@@ -46,6 +48,7 @@ export async function postToWebhook(
   const { GROK_WEBHOOK_URL: url, GROK_WEBHOOK_KEY: key } = env();
   const attempts = Math.max(1, Math.min(3, opts.attempts ?? 3));
   for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (env().VERCEL_ENV && !(await mayDeliver(getDb(), 'bot', url ?? ''))) return false;
     await hooks.beforeAttempt?.(attempt);
     let httpStatus: number | null = null;
     let error: string | null = null;

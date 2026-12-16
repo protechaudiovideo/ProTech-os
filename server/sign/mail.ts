@@ -1,3 +1,4 @@
+import { mayDeliver } from '../platform/delivery-controls';
 // Sign email, ported from protech-sign `lib/sign-mail.ts`: the durable queue (SGN-048), delivery
 // polling (SGN-049), links (SGN-017) and automatic reminders and expiry (SGN-038, SGN-039).
 // Runs from a Vercel Schedule every minute instead of in-process timers (A-SGN-02).
@@ -86,6 +87,12 @@ export async function processQueue(db: Db) {
     let httpStatus: number | null = null;
     try {
       const { finalKey, certificateKey, ...message } = unseal<Payload>(job.payload, {} as Payload);
+      if (!(await mayDeliver(db, 'sign', message.to))) {
+        // Leave the encrypted envelope intact and avoid reclaiming this row in the same batch.
+        await db.update(signEmailJobs).set({ leaseUntil: null, nextAttempt: new Date(Date.now() + 300_000) }).where(eq(signEmailJobs.id, job.id));
+        result.held++;
+        continue;
+      }
       if (finalKey && certificateKey) {
         message.attachments = [
           { filename: 'signed-agreement.pdf', content: (await fileBytes(finalKey)).toString('base64') },

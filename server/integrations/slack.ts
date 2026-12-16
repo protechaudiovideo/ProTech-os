@@ -1,3 +1,4 @@
+import { mayDeliver } from '../platform/delivery-controls';
 // Slack team notifications (plan 5.12; INTG-040..INTG-044). Other modules call notifySlack(db, kind, payload) for:
 // an order shipped, a payment received, a change order waiting, or a package problem. Each kind goes to the channel
 // picked on the Integrations page. A message is posted only when SLACK_BOT_TOKEN is set, the Slack switch is on, a
@@ -86,8 +87,8 @@ export async function notifySlack(db: Db, kind: SlackKind, payload: SlackPayload
       if (seen) return { status: 'duplicate', channel };
     }
     const summary = `${SLACK_KIND_LABELS[kind]}${payload.customerName ? ` · ${payload.customerName}` : ''} → ${channel}`;
-    if (!outboundEnabled()) {
-      await recordEvent(db, { integration: 'slack', kind, status: 'held', summary: `${summary} (held: OUTBOUND_ENABLED is off)`, externalId: null, data: { channel, text } });
+    if (!outboundEnabled() || !(await mayDeliver(db, 'slack', channel))) {
+      await recordEvent(db, { integration: 'slack', kind, status: 'held', summary: `${summary} (delivery held)`, externalId: null, data: { channel, text } });
       return { status: 'held', channel };
     }
     const res = await fetchImpl('https://slack.com/api/chat.postMessage', {

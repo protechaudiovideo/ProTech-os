@@ -1,3 +1,4 @@
+import { mayDeliver } from '../platform/delivery-controls';
 // Client messages on the job's schedule (plan 5.3 "client communication on a schedule", LIF-050..055).
 //
 //  - prepareComms(): for every job with an install date, a final invoice or a completion, prepares one item per
@@ -152,7 +153,7 @@ async function sendText(db: Db, c: ClientComm): Promise<void> {
 
 async function sendEmail(db: Db, c: ClientComm, fromEmail: string): Promise<void> {
   if (!c.recipient) return finish(db, c.id, 'skipped', 'The customer has no email address.');
-  const sender = emailSender();
+  const sender = await mayDeliver(db, 'project', c.recipient) ? emailSender() : null;
   if (!sender) return finish(db, c.id, 'held', 'Email is switched off in ProTech OS (OUTBOUND_ENABLED). Nothing was sent.');
   if (!fromEmail) return finish(db, c.id, 'held', 'Set the “send from” address in Job settings. Nothing was sent.');
   const html = c.body.split(/\n{2,}/).map((p) => `<p>${p.replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch]!).replace(/\n/g, '<br>')}</p>`).join('');
