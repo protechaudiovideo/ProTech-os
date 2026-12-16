@@ -95,10 +95,13 @@ export function accessPoints(areas: Area[], fixed: Position[], floor: Floor, can
       : /^garage/i.test(a.name) ? 0 : circulation.test(a.name) ? 0.76 : 0.46;
     // In a narrow transition space stay centered across the short dimension.
     const width = a.right - a.left, height = a.bottom - a.top;
-    const dx = width < height / 2 ? 0 : width * 0.36;
-    const dy = height < width / 2 ? 0 : height * 0.36;
-    const inner = { x: c.x + Math.sign(middle.x - c.x) * dx, y: c.y + Math.sign(middle.y - c.y) * dy };
-    for (const p of spread ? [inner, c] : [c]) {
+    const dx = width < height / 2 ? 0 : width * (Math.sign(middle.x - c.x) || 1);
+    const dy = height < width / 2 ? 0 : height * (Math.sign(middle.y - c.y) || 1);
+    // A bath, closet or existing symbol may block the preferred corner. Step
+    // toward the room center before trying the other side or another room.
+    const offsets = spread ? [0.36, 0.28, 0.2, 0.14, 0, -0.2, -0.3] : [0, 0.2, -0.2, 0.3, -0.3];
+    for (const f of offsets) {
+      const p = { x: c.x + f * dx, y: c.y + f * dy };
       if (canPlace(p, a) && contains(a, p.x, p.y)) {
         candidates.push({ area: a, ...p, preference });
         break;

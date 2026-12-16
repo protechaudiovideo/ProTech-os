@@ -2,7 +2,7 @@ import type { Floor } from '@shared/layout/types';
 import { openPdf } from './pdf';
 
 /** Text centers in the same rotated, top-left coordinates used by PlanCanvas. */
-export type PlanLabel = { name: string; x: number; y: number };
+export type PlanLabel = { name: string; x: number; y: number; width?: number; height?: number };
 
 // Match complete labels only. Avoid placing equipment from notes like "SEE KITCHEN ELEVATION".
 const names = [
@@ -51,7 +51,7 @@ function roomName(text: string) {
 
 // x runs along the type baseline, y runs up. Group spatially rather than assuming
 // PDF content order, as CAD exports can paint individual letters out of order.
-type Run = { left: number; right: number; y: number; height: number; text: string };
+type Run = { left: number; right: number; y: number; height: number; text: string; lineGap?: number };
 const mid = (r: Run) => (r.left + r.right) / 2;
 
 function collectLines(parts: Run[]) {
@@ -95,7 +95,7 @@ export async function readPlanLabels(planId: string, floor: Floor): Promise<Plan
     groups.get(angle)!.push({ left, right: left + item.width, y: y * u - x * v, height: item.height, text: item.str });
   }
 
-  const labels: (PlanLabel & { height: number })[] = [];
+  const labels: (PlanLabel & { fontSize: number })[] = [];
   for (const [angle, parts] of groups) {
     const u = Math.cos(angle * Math.PI / 180), v = Math.sin(angle * Math.PI / 180);
     const lines = collectLines(parts);
@@ -115,6 +115,9 @@ export async function readPlanLabels(planId: string, floor: Floor): Promise<Plan
         if (joined) {
           name = joined;
           line.y -= gap / 2;
+          line.lineGap = gap;
+          line.left = Math.min(line.left, below.left);
+          line.right = Math.max(line.right, below.right);
           below.text = '';
           break;
         }
@@ -132,12 +135,17 @@ export async function readPlanLabels(planId: string, floor: Floor): Promise<Plan
       const [x, y] = viewport.convertToViewportPoint(mid(line) * u - yUp * v, mid(line) * v + yUp * u);
       if (!(x > 0 && x < floor.widthPt && y > 0 && y < floor.heightPt)) continue;
       if (!labels.some(l => l.name === line.text && Math.hypot(l.x - x, l.y - y) < line.height * viewport.userUnit)) {
-        labels.push({ name: line.text, x, y, height: line.height });
+        // Retain the printed footprint even if a stamp was shortened to "Office".
+        const baseline = (angle + viewport.rotation) * Math.PI / 180;
+        const cos = Math.abs(Math.cos(baseline)), sin = Math.abs(Math.sin(baseline));
+        const w = (line.right - line.left) * viewport.userUnit;
+        const h = (line.height + (line.lineGap ?? 0)) * viewport.userUnit;
+        labels.push({ name: line.text, x, y, fontSize: line.height, width: w * cos + h * sin, height: w * sin + h * cos });
       }
     }
   }
   // Dimension chains often repeat a room's name outside the walls in smaller type.
   const tallest = new Map<string, number>();
-  for (const l of labels) tallest.set(l.name, Math.max(l.height, tallest.get(l.name) ?? 0));
-  return labels.filter(l => l.height >= 0.84 * tallest.get(l.name)!).map(({ name, x, y }) => ({ name, x, y }));
+  for (const l of labels) tallest.set(l.name, Math.max(l.fontSize, tallest.get(l.name) ?? 0));
+  return labels.filter(l => l.fontSize >= 0.84 * tallest.get(l.name)!).map(({ fontSize, ...label }) => label);
 }

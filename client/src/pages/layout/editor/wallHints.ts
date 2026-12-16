@@ -31,9 +31,33 @@ export function wallHints(image: HTMLImageElement, floor: Page): Probe {
   }
 }
 
+/** A bay wall on a sheet with large margins can be shorter than a counter.
+ * Look for wall thickness or a second parallel face across the same run.
+ * Sample inside the ends to tolerate corner joins and narrow window breaks. */
+function hasWallDepth(ink: Uint8Array, origin: number, step: number, normal: number, length: number, depth: number) {
+  for (let offset = 2; offset <= depth; offset++) {
+    let hits = 0;
+    for (let i = 1; i <= 8; i++) {
+      const index = origin + Math.floor(i * length / 9) * step + offset * normal;
+      if (ink[index]) hits++;
+    }
+    if (hits >= 7) return true;
+  }
+  return false;
+}
+
+/** Sheet frames run almost the full length of the page just inside its edges. */
+function sheetFrame(ink: Uint8Array, origin: number, step: number, length: number) {
+  let gaps = 0;
+  for (let i = 0; i < length; i++) {
+    if (!ink[origin + i * step] && ++gaps > length * 0.1) return false;
+  }
+  return true;
+}
+
 /** Find structural lines on both sides of an opening, even if the label faces the gap.
- * Ignore short strokes (text, desks and kitchen islands). Never combine two rows. */
-function supported(ink: Uint8Array, center: number, step: number, start: number, end: number, span: number) {
+ * Ignore short strokes (text, desks and kitchen islands). Never join runs from different rows. */
+function supported(ink: Uint8Array, center: number, step: number, start: number, end: number, span: number, normal: number, depth: number) {
   let leftEnd = -Infinity;
   // Any run at least one span long hits a sample. Skip blank paper cheaply.
   for (let sample = start + span - 1; sample <= end; sample += span) {
@@ -44,6 +68,8 @@ function supported(ink: Uint8Array, center: number, step: number, start: number,
     const length = to - from + 1;
     // Along an open-plan boundary, a wall can end just short of the label.
     if (length >= 3 * span && from <= span * 0.4 && to >= -span * 0.4) return true;
+    if (length >= 1.5 * span && from <= span * 0.15 && to >= -span * 0.15 &&
+        hasWallDepth(ink, center + from * step, step, normal, length, depth)) return true;
     if (length >= span) {
       // Collinear segments flanking a door or a window.
       // Bridge a doorway across the probe, but don't join a distant wall to
@@ -61,7 +87,7 @@ function supported(ink: Uint8Array, center: number, step: number, start: number,
 export function probeMask(ink: Uint8Array, w: number, h: number, floor: Page): Probe {
   const edge = Math.max(w, h);
   const span = Math.max(6, Math.round(edge * 0.035));
-  const skip = Math.max(3, Math.round(edge * 0.012));
+  const skip = Math.max(3, Math.round(edge * 0.006));
   const sx = floor.widthPt / w, sy = floor.heightPt / h;
   return (x, y) => {
     const px = Math.floor(x / sx), py = Math.floor(y / sy);
@@ -69,17 +95,36 @@ export function probeMask(ink: Uint8Array, w: number, h: number, floor: Page): P
     const hints: Hints = {};
     function seek(side: keyof Hints, dx: number, dy: number) {
       const across = dx ? py : px;
-      if (across < skip || across >= (dx ? h : w) - skip) return;
+      const length = dx ? h : w, step = dx ? w : 1;
+      if (across < skip || across >= length - skip) return;
       const reach = Math.round(span * 3.5);
       const start = -Math.min(across, reach);
-      const end = Math.min((dx ? h : w) - 1 - across, reach);
-      for (let distance = skip; distance <= edge * 0.24; distance++) {
+      const end = Math.min(length - 1 - across, reach);
+      const axis = dx ? w : h, at = dx ? px : py;
+      const limit = dx + dy > 0 ? axis - 1 - at : at;
+      const depth = Math.max(2, Math.round(span * 0.16));
+      // A fine one-line exterior wall may lack a second visible face.
+      // Remember the outermost centered stroke only as a fallback. Stronger
+      // structural evidence beyond it always wins over a counter or table.
+      let thin: number | undefined;
+      const half = Math.ceil(span * 0.8);
+      for (let distance = skip; distance <= Math.min(limit, edge * 0.24); distance++) {
         const col = px + dx * distance, row = py + dy * distance;
-        if (col < 0 || col >= w || row < 0 || row >= h) return;
-        if (!supported(ink, row * w + col, dx ? w : 1, start, end, span)) continue;
-        hints[side] = dx ? (col + 0.5) * sx : (row + 0.5) * sy;
+        const index = row * w + col;
+        const position = dx ? (col + 0.5) * sx : (row + 0.5) * sy;
+        if (!supported(ink, index, step, start, end, span, dx + dy * w, Math.min(depth, limit - distance))) {
+          if (distance <= span * 2 && start <= -half && end >= half && ink[index]) {
+            let n = 1;
+            while (n <= half && ink[index - n * step] && ink[index + n * step]) n++;
+            if (n > half) thin = position;
+          }
+          continue;
+        }
+        if (limit - distance < axis * 0.02 && sheetFrame(ink, index - across * step, step, length)) continue;
+        hints[side] = position;
         return;
       }
+      if (thin !== undefined) hints[side] = thin;
     }
     seek('left', -1, 0);
     seek('right', 1, 0);

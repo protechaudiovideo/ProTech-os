@@ -64,6 +64,16 @@ export function suggest(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: 
     ...existing, ...['ap', 'ceiling_speaker', 'camera', 'tv', 'soundbar'].map(type => ({ id: type, floorId: floor.id, type, x: 0, y: 0, size: 1, rot: 0 })),
   ] }, '', floor).box : null;
   const radius = (m: Mark) => deviceExtent(doc, floor.widthPt, m);
+  // Compare the circular footprint against the original PDF stamp, including
+  // multi-line room names and the full width of abbreviated office names.
+  function coversLabel(m: Mark) {
+    const r = radius(m) + unit * 0.04;
+    return labels.some(l => {
+      const dx = Math.max(0, Math.abs(l.x - m.x) - (l.width ?? 0) / 2);
+      const dy = Math.max(0, Math.abs(l.y - m.y) - (l.height ?? 0) / 2);
+      return dx * dx + dy * dy < r * r;
+    });
+  }
   function clear(m: Mark, group: Mark[], area?: Area) {
     const r = radius(m);
     if (m.x < r || m.y < r || m.x + r > floor.widthPt || m.y + r > floor.heightPt) return false;
@@ -115,19 +125,36 @@ export function suggest(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: 
       if (inRoom('ceiling_speaker')) return;
       const horizontal = /^breakfast/i.test(name) || width >= height;
       const grid = pattern === 'grid';
-      // Spread along the usable span and move both ends inward together when obstructed.
-      for (const fraction of [0.33, 0.30, 0.27, 0.25]) {
+      // A corner pantry can obstruct one end. Slide the pair as a unit
+      // across the room before reducing its separation. Leave traced layouts
+      // centered, and prefer unobscured stamps when the room has space.
+      const offsets = a.points || grid ? [[0, 0]] : [
+        [0, 0], [-0.12, 0], [0.12, 0], [0, -0.09], [0, 0.09],
+        [-0.12, -0.09], [0.12, -0.09], [-0.12, 0.09], [0.12, 0.09], [-0.2, 0], [0.2, 0],
+      ];
+      let fallback: Mark[] = [];
+      search: for (const fraction of [0.33, 0.30, 0.27, 0.25]) {
         const dx = width * fraction, dy = height * fraction;
         const positions = grid ? [[-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy]]
           : horizontal ? [[-dx, 0], [dx, 0]] : [[0, -dy], [0, dy]];
-        for (const [i, j] of positions) {
-          const m = mark('ceiling_speaker', x + i, y + j);
-          if (!clear(m, group, a)) break;
-          group.push(m);
+        for (const [across, along] of offsets) {
+          const cx = x + width * (horizontal ? along : across);
+          const cy = y + height * (horizontal ? across : along);
+          const trial: Mark[] = [];
+          for (const [i, j] of positions) {
+            const m = mark('ceiling_speaker', cx + i, cy + j);
+            if (!clear(m, trial, a)) break;
+            trial.push(m);
+          }
+          if (trial.length !== positions.length) continue;
+          if (!fallback.length) fallback = trial;
+          if (!trial.some(coversLabel)) {
+            group.push(...trial);
+            break search;
+          }
         }
-        if (group.length === positions.length) break;
-        group.length = 0;
       }
+      if (!group.length) group.push(...fallback);
     }
     if (group.length) {
       busy.push(...group);
@@ -141,7 +168,11 @@ export function suggest(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: 
     if (pattern) add(area, pattern, area.points ? 'Room outline' : 'PDF estimate');
   }
   const fixed = busy.filter(m => m.type === 'ap');
-  for (const { area, x, y } of accessPoints(areas, fixed, floor, (p, a) => clear(mark('ap', p.x, p.y), [], a))) {
+  const wifi = accessPoints(areas, fixed, floor, (p, a) => {
+    const ap = mark('ap', p.x, p.y);
+    return clear(ap, [], a) && !coversLabel(ap);
+  });
+  for (const { area, x, y } of wifi) {
     result.push({ id: 'wifi-' + area.id, name: area.name, source: 'Wi-Fi estimate', marks: [mark('ap', x, y)] });
   }
   return result;

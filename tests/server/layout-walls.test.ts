@@ -62,3 +62,48 @@ it('does not join a short island edge to a distant parallel run outside the sigh
   ink.fill(1, 210 * w + 150, 210 * w + 251);
   expect(probeMask(ink, w, h, floor)(400, 300)).toEqual({ bottom: 421 });
 });
+
+it('recognizes a short bay wall on a full sheet without stopping at the counter or island', () => {
+  const width = 1048, height = 699;
+  const ink = new Uint8Array(width * height);
+  const line = (row: number, start: number, end: number) => ink.fill(1, row * width + start, row * width + end);
+  line(8, 8, 1040); // sheet frame
+  for (const row of [170, 174]) line(row, 333, 407); // paired bay wall faces
+  line(188, 339, 401); // thin counter
+  for (const row of [216, 217, 252]) line(row, 350, 390); // island
+  line(306, 310, 430);
+  const probe = probeMask(ink, width, height, { widthPt: width, heightPt: height });
+  expect(probe(370, 201)).toEqual({ top: 174.5, bottom: 306.5 });
+  // A narrow room's label can sit very close to a wall or face the opening beside it.
+  expect(probe(409, 182).top).toBe(174.5);
+});
+
+it('finds short vertical wall faces without crossing a row boundary', () => {
+  const ink = new Uint8Array(w * h);
+  for (let row = 136; row < 165; row++) {
+    for (const col of [2, 80, 82, 316, 318, 399]) ink[row * w + col] = 1;
+  }
+  const probe = probeMask(ink, w, h, floor);
+  expect(probe(80, 300)).toEqual({ right: 161 });
+  expect(probe(720, 300)).toEqual({ left: 637 });
+});
+
+it('ignores page frames on all sides but keeps a short nearby wall', () => {
+  const ink = new Uint8Array(w * h);
+  for (const row of [4, 295]) ink.fill(1, row * w + 6, row * w + 394);
+  for (let row = 4; row <= 295; row++) {
+    for (const col of [6, 393]) ink[row * w + col] = 1;
+  }
+  ink.fill(1, 5 * w + 165, 5 * w + 236);
+  const probe = probeMask(ink, w, h, floor);
+  expect(probe(120, 100)).toEqual({});
+  expect(probe(680, 500)).toEqual({});
+  expect(probe(400, 100)).toEqual({ top: 11 });
+});
+
+it('uses the outer thin bay line when it has no second face and a page frame sits beyond it', () => {
+  const ink = new Uint8Array(w * h);
+  ink.fill(1, 5 * w + 6, 5 * w + 394);
+  for (const row of [54, 64]) ink.fill(1, row * w + 186, row * w + 215);
+  expect(probeMask(ink, w, h, floor)(400, 150)).toEqual({ top: 109 });
+});

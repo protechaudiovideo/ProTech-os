@@ -160,3 +160,37 @@ test('a marked exterior previews cameras on a blank sheet and respects area undo
   await add.click();
   await expect(page.locator('[data-dev][data-type="camera"]')).toHaveCount(4);
 });
+
+test('a short kitchen wall inside a larger sheet keeps both speakers indoors and clear of the pantry', async ({ page, baseURL }) => {
+  const writes = await openPlan(page, baseURL!, sheet => {
+    // A bay with a short window wall, island and pantry on the lower right.
+    const line = (x: number, y: number, endX: number, endY: number, thickness = 1) =>
+      sheet.drawLine({ start: { x, y: 600 - y }, end: { x: endX, y: 600 - endY }, thickness });
+    for (const y of [150, 153]) line(272, y, 328, y);
+    line(272, 150, 254, 168);
+    line(328, 150, 346, 168);
+    for (const x of [254, 346]) line(x, 168, x, 254, 3);
+    line(254, 254, 346, 254, 3);
+    line(300, 254, 300, 232);
+    line(300, 232, 329, 232);
+    line(329, 232, 329, 254);
+    line(284, 185, 316, 185);
+    line(284, 214, 316, 214);
+    sheet.drawText('Kitchen', { x: 287, y: 424, size: 7 });
+    sheet.drawText('Pantry', { x: 306, y: 354, size: 5 });
+  });
+  const preview = await openPreview(page);
+  await expect(preview).toContainText(/kitchen/i);
+  await preview.getByTestId('button-apply-suggestions').click();
+  await expect.poll(() => writes.length).toBe(1);
+  const pair = writes[0]!.devices.filter(d => d.type === 'ceiling_speaker');
+  expect(pair).toHaveLength(2);
+  expect(pair[0].x).toBeCloseTo(pair[1].x);
+  expect(pair[1].y - pair[0].y).toBeGreaterThan(53);
+  for (const d of pair) {
+    expect(d.x).toBeGreaterThan(262);
+    expect(d.x).toBeLessThan(293);
+    expect(d.y).toBeGreaterThan(160);
+    expect(d.y).toBeLessThan(247);
+  }
+});

@@ -34,7 +34,7 @@ it('joins fragments and centers the label in the cropped, rotated editor viewpor
     sheet.drawText('ROOM', { x: 142, y: 200, size: 10 });
     sheet.drawText('LIVING', { x: 100, y: 200, size: 10 });
   }, 90);
-  expect(found).toEqual([{ name: 'Living Room', x: 183.5, y: 83 }]);
+  expect(found).toEqual([{ name: 'Living Room', x: 183.5, y: 83, width: expect.closeTo(10), height: 66 }]);
 });
 
 it('joins stacked stamps, keeps numbered rooms distinct and rejects schedules, dimensions and notes', async () => {
@@ -68,7 +68,7 @@ it('ignores the smaller duplicate name along a dimension line', async () => {
     sheet.drawText('KITCHEN', { x: 40, y: 130, size: 7 });
     sheet.drawText('KITCHEN', { x: 280, y: 200, size: 10 });
   });
-  expect(found).toEqual([{ name: 'Kitchen', x: 301, y: 396.5 }]);
+  expect(found).toEqual([{ name: 'Kitchen', x: 301, y: 396.5, width: 42, height: 10 }]);
 });
 
 it('keeps the full office stamp center without retaining names and joins stacked area labels', async () => {
@@ -82,9 +82,9 @@ it('keeps the full office stamp center without retaining names and joins stacked
     sheet.drawText('SEE FIREPLACE DETAIL', { x: 40, y: 510, size: 10 });
   });
   expect(found.filter(l => l.name === 'Office')).toEqual([
-    { name: 'Office', x: 539, y: 196.5 }, { name: 'Office', x: 76, y: 396.5 },
+    { name: 'Office', x: 539, y: 196.5, width: 78, height: 10 }, { name: 'Office', x: 76, y: 396.5, width: 72, height: 10 },
   ]);
-  expect(found).toContainEqual({ name: 'Breakfast Room', x: 267, y: 252.5 });
+  expect(found).toContainEqual({ name: 'Breakfast Room', x: 267, y: 252.5, width: 54, height: 22 });
   expect(found.map(l => l.name).sort()).toEqual(['Breakfast Room', 'Mudroom', 'Office', 'Office']);
 });
 

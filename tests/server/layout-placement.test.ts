@@ -101,3 +101,36 @@ it('orients the media set toward a fireplace label and offers marked media on sc
   const [scan] = suggest(emptyDoc(), floor, [], noWalls, [{ name: 'Media', points: rect, pattern: 'media' }]);
   expect(scan.marks).toHaveLength(4);
 });
+
+it('slides a kitchen pair together around a corner pantry without crossing the short outside wall', () => {
+  const sheet = { ...floor, widthPt: 1048, heightPt: 699 };
+  const labels = [
+    { name: 'Kitchen', x: 371, y: 201, width: 34, height: 9 },
+    { name: 'Pantry', x: 390, y: 295 },
+  ];
+  const [pair] = suggest(emptyDoc(), sheet, labels, () => ({ left: 314, right: 434, top: 175, bottom: 306 }), []);
+  const [first, last] = pair.marks;
+  expect(first.x).toBe(last.x);
+  expect(first.x).toBeLessThan(361);
+  expect(first.y).toBeGreaterThan(185);
+  expect(last.y).toBeLessThan(296);
+  expect(last.y - first.y).toBeGreaterThan(75);
+});
+
+it('steps the office AP away from the bathroom and keeps the original label unobscured', () => {
+  const labels = [
+    { name: 'Office', x: 900, y: 250, width: 85, height: 12 },
+    { name: 'Bath', x: 900, y: 324 },
+    { name: 'Mudroom', x: 260, y: 530 },
+    { name: 'Garage', x: 130, y: 580 },
+    { name: 'Foyer', x: 580, y: 550 },
+  ];
+  const groups = suggest(emptyDoc(), floor, labels, (_, y) => y === 250
+    ? { left: 840, right: 960, top: 180, bottom: 320 }
+    : y === 324 ? { top: 293, bottom: 355 } : {}, []);
+  const office = groups.find(g => g.name === 'Office')!.marks[0];
+  expect(office.type).toBe('ap');
+  expect(office.x).toBeLessThan(890);
+  expect(office.y).toBeGreaterThan(267);
+  expect(office.y).toBeLessThan(283);
+});
