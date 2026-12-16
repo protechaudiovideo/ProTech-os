@@ -52,9 +52,9 @@ export function RequestReturnBox({ onManual }: { onManual?: () => void } = {}) {
   const [picked, setPicked] = useState<Hit | 'free' | null>(null);
   const { data, isFetching } = useQuery<{ items: Hit[] }>({ queryKey: [`/api/purchasing/returns/search?q=${encodeURIComponent(q)}`], enabled: q.length >= 2 && !picked });
   return (
-    <Section className="mb-5" testId="card-request-return" title={<span className="flex items-center gap-1.5"><Undo2 className="size-3.5" /> Request a return</span>}>
+    <Section className="mb-5" testId="card-request-return" title={<span className="flex items-center gap-1.5"><Undo2 className="size-3.5" /> Request a label through GrokBot</span>}>
       <div className="space-y-2.5 px-4 py-3">
-        <p className="text-[13px] text-muted-foreground">Find the item to request a vendor label.
+        <p className="text-[13px] text-muted-foreground">Use this option when a supplier requires a browser.
           {onManual && !picked && <button type="button" className="ml-1 min-h-10 font-medium text-primary underline" onClick={onManual} data-testid="button-new-return">Record a return manually</button>}
         </p>
         {!picked ? (

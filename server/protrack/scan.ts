@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { scanState, type Carrier, type PackageStatus, type User } from "@shared/schema/protrack";
 import { db } from "./db";
+import { BUSINESS_MAILBOX, ledgerFeedStatus, mailEvidence, recordMailEvidence } from "../purchasing/ledger-mail";
 import { storage } from "./storage";
 import { scanEmailsForPackages, amazonNameRank, isDirtyPoNumber, SCAN_DEADLINE_MS, type ExtractedPackage } from "./gmail";
 import { shouldUpgradeHomeDepotName, isDirtyHomeDepotPO } from "./home-depot-email";
@@ -718,7 +719,14 @@ export async function runEmailScan(user: User, opts: { refresh?: boolean; deadli
   const owner = await acquireScanLock(user.id, 'email-scan');
   if (!owner) return { busy: true };
   try {
-    const result = await scanEmailsForPackages(user, (phase) => void setPhase(user.id, owner, phase), opts.deadlineMs ?? SCAN_DEADLINE_MS);
+    const collect = user.gmailEmail?.toLowerCase() === BUSINESS_MAILBOX &&
+      await ledgerFeedStatus(db).then(feed => feed.gmailEnabled).catch(() => false);
+    const observations: ReturnType<typeof mailEvidence> = [];
+    const result = await scanEmailsForPackages(user, (phase) => void setPhase(user.id, owner, phase),
+      opts.deadlineMs ?? SCAN_DEADLINE_MS, collect ? message => {
+        try { observations.push(...mailEvidence(message)); }
+        catch { console.warn('[ledger] Could not parse vendor message.'); }
+      } : undefined);
     if (result.newTokens) {
       const { sealToken } = await import("./gmail");
       await storage.updateUserGmailTokens(user.id, {
@@ -728,6 +736,10 @@ export async function runEmailScan(user: User, opts: { refresh?: boolean; deadli
     }
     await setPhase(user.id, owner, 'reconcile');
     const packagesFound = await reconcileScanResults(user.id, result);
+    if (collect) {
+      // A failed ledger write must not block Package Track. The next scan replays by message ID.
+      await recordMailEvidence(db,user.gmailEmail,observations).catch(() => console.warn('[ledger] Import unavailable. Will retry on next scan.'));
+    }
     await setPhase(user.id, owner, 'saving-email-results');
     await storage.updateUserEmailSettings(user.id, { lastEmailScan: new Date() });
     if (!opts.refresh) return { busy: false, packagesFound };

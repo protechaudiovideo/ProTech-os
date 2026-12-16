@@ -3,6 +3,7 @@
 // vendor, RMA, where the carrier has it (label created → in transit → delivered to the vendor), days since drop-off
 // and the refund status from the purchase return (never an amount). Tapping one opens the purchase return for people
 // with Purchasing; otherwise (or for a package marked as a return by hand) it opens the package.
+import { NativeReturns } from '@/pages/purchasing/native-returns';
 import { LoadError } from '@/components/load-error';
 import { useState } from "react";
 import { Link } from "wouter";
@@ -43,8 +44,10 @@ export default function ReturnsPage() {
     <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6" data-testid="page-protrack-returns">
       <div className="mb-4">
         <h1 className="text-xl font-semibold" data-testid="text-returns-title">Returns</h1>
-        <p className="text-sm text-muted-foreground">Packages going back to a vendor. They stay out of the receiving list; a return delivered to the vendor waits for its refund.</p>
+        <p className="text-sm text-muted-foreground">Request a label and follow packages back to the vendor.</p>
       </div>
+      <NativeReturns />
+      <h2 className="mb-2 px-1 text-[13px] font-semibold text-muted-foreground">Carrier tracking</h2>
       {error ? <LoadError label="return packages" error={error} retry={() => void refetch()} /> : isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : rows.length === 0 ? (
         <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground" data-testid="text-no-return-packages">
           <Undo2 className="mx-auto mb-2 h-6 w-6" />

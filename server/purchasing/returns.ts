@@ -23,6 +23,7 @@ import { packages, type Carrier, type Package } from '@shared/schema/protrack';
 import type { Db } from '../db';
 import type { Principal } from '../access/permissions';
 import { badRequest, conflict, forbidden, notFound } from '../lib/http';
+import { sha256 } from '../lib/crypto';
 import { notify } from '../platform/notifications';
 import { saveFile } from '../platform/files';
 import { getBusinessRules } from '../rules/store';
@@ -240,7 +241,16 @@ export async function requestReturn(db: Db, input: RequestInput, p: Principal): 
   }
   let row: PurchaseReturn | undefined;
   try {
-    [row] = await db.insert(purchaseReturns).values(values).returning();
+    [row] = await db.transaction(async tx => {
+      if (values.orderLineId) {
+        // Serialize with the native draft path, which must never enter the bot queue.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${values.orderLineId}, 73))`);
+        const native = await tx.execute(sql`select id from purchasing.native_returns
+          where order_line_id=${values.orderLineId} and status not in ('closed','cancelled') limit 1`);
+        if (native.rows.length) throw conflict('A native return is already open for this item.', 'duplicate_return');
+      }
+      return tx.insert(purchaseReturns).values(values).returning();
+    });
   } catch (err) {
     if (/purchase_returns_line_open_unique/.test(String((err as { cause?: { message?: string } })?.cause?.message ?? (err as Error)?.message))) {
       throw conflict('A return for this is already open.', 'duplicate_return');
@@ -374,11 +384,27 @@ export interface LabelReport {
   label: { base64?: string | null; url?: string | null; filename?: string | null; contentType?: string | null };
 }
 
+/** Serialize byte-for-byte copies across the two workflows. The legacy workflow may
+ * still share one vendor label among its own items in a single shipment. */
+export async function guardReturnLabel(tx: Db, digest: string, fromNative: boolean) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${digest}, 74))`);
+  const used = await tx.execute(sql`select id from purchasing.native_returns where label_sha=${digest}`);
+  if (used.rows.length) throw conflict('This label is already attached to another return.');
+  if (fromNative) {
+    const [legacy] = await tx.select({ id: files.id }).from(files).where(and(
+      eq(files.module, 'purchasing'), eq(files.entity, 'purchase_return'), eq(files.sha256, digest))).limit(1);
+    if (legacy) throw conflict('This label is already attached to another return.');
+  }
+}
+
 export async function reportLabel(db: Db, id: string, claimant: Claimant, report: LabelReport, uploadedById: string | null): Promise<PurchaseReturn> {
   const r = await getReturnRow(db, id);
   requireClaim(r, claimant);
   const label = await readLabel(report.label);
-  const file = await saveFile(db, { module: 'purchasing', filename: label.filename, contentType: label.contentType, data: label.data, entity: 'purchase_return', entityId: r.id, uploadedById: uploadedById ?? undefined });
+  const file = await db.transaction(async tx => {
+    await guardReturnLabel(tx, sha256(label.data), false);
+    return saveFile(tx, { module: 'purchasing', filename: label.filename, contentType: label.contentType, data: label.data, entity: 'purchase_return', entityId: r.id, uploadedById: uploadedById ?? undefined });
+  });
   const now = new Date();
   const tracking = report.trackingNumber ? normalizeTracking(report.trackingNumber) : null;
   const [row] = await db.update(purchaseReturns).set({
