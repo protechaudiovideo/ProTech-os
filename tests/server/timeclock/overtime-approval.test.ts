@@ -93,3 +93,84 @@ test('encrypted weekly routing stays separate through approval and fresh recheck
     {employeeId:'81',payrollItemId:'p1',date:'2026-10-31',minutes:90});
   expect((await overtimeView(start)).syncStatus).toBe('sent');
 });
+
+const request=vi.fn<typeof fetch>();
+async function grokSetup(options:Record<string,unknown>={}) {
+  const {seal}=await import('../../../server/lib/seal');
+  const route={...map,realmId:'42',employees:[{...map.employees[0],employeeId:'81'}],wiseWorkerId:'w2'};
+  const settings={QBO_OVERTIME_ENABLED:'false',GROK_WEBHOOK_URL:'https://bot.example.test/inbox',
+    GROK_WEBHOOK_KEY:'fake-token',GROK_OVERTIME_ENABLED:'true',OUTBOUND_ENABLED:'true',
+    DATA_ENCRYPTION_KEY:Buffer.alloc(32,3).toString('base64'),...options};
+  mock.env.mockReturnValue(settings);
+  mock.data.set('payroll-routing:v1:'+(process.env.VERCEL_ENV||'local'),seal({routing:route}));
+  mock.load.mockResolvedValue({...period,employees:[{...person,regularMinutes:4800,overtimeMinutes:121,
+    days:[...person.days,{date:'2026-11-06',overtimeMinutes:31}]},{...person,id:'w2',name:'Wise worker'}]});
+  vi.stubGlobal('fetch',request.mockResolvedValue(new Response(null,{status:202})));
+  return settings;
+}
+afterEach(()=>vi.unstubAllGlobals());
+test('one approved private webhook for both weeks and never a parallel API transfer',async()=>{
+  await grokSetup();
+  const v=await overtimeView(start);
+  expect(v.grok).toMatchObject({mode:'webhook'});
+  expect(v.grok?.command).toBeUndefined();
+  expect(request).not.toHaveBeenCalled();
+  await Promise.all(['a','b'].map(id=>approveOvertime(start,v.version,id)));
+  expect(request).toHaveBeenCalledOnce();
+  const [url,params]=request.mock.calls[0];
+  expect(url).toBe('https://bot.example.test/inbox');
+  expect(params).toMatchObject({method:'POST',redirect:'error',headers:{Authorization:'Bearer fake-token'}});
+  const body=JSON.parse(String(params?.body));
+  expect(body.employees).toMatchObject([{employee_ref:'81',overtime_minutes:121,overtime_hours:'2.02',weeks:[{minutes:90},{minutes:31}]}]);
+  expect(String(params?.body)).not.toMatch(/Wise worker|fake-token|payrollItemId|workerId|regularMinutes/);
+  expect((await overtimeView(start)).syncStatus).toBe('sent');
+  expect(mock.send).not.toHaveBeenCalled();
+});
+test.each([{GROK_WEBHOOK_URL:undefined},{GROK_WEBHOOK_KEY:''},{OUTBOUND_ENABLED:'false'},{GROK_OVERTIME_ENABLED:'false'}])(
+  'a missing gate makes the command copy-only and never replays after activation %j',async patch=>{
+    await grokSetup(patch);
+    const v=await overtimeView(start);
+    expect(v.grok?.mode).toBe('copy'); expect(v.grok?.command).toBeUndefined();
+    const approved=await approveOvertime(start,v.version,'admin');
+    expect(approved.grok?.command).toContain('2.02');
+    await grokSetup();
+    const next=await overtimeView(start);
+    expect(next.grok?.mode).toBe('copy');expect(next.approved).toBe(true);
+    await approveOvertime(start,next.version,'admin');
+    expect(request).not.toHaveBeenCalled();
+  });
+test('ambiguous webhook response cannot be retried or sent through the direct API',async()=>{
+  const cfg=await grokSetup();
+  request.mockRejectedValueOnce(new Error('timeout'));
+  const v=await overtimeView(start);
+  const approved=await approveOvertime(start,v.version,'admin');
+  expect(approved.syncStatus).toBe('review');expect(approved.grok?.command).toBeUndefined();
+  await approveOvertime(start,v.version,'admin');
+  mock.env.mockReturnValue({...cfg,GROK_OVERTIME_ENABLED:'false',QBO_OVERTIME_ENABLED:'true',QBO_PAYROLL_SCOPE:'true',QBO_ENVIRONMENT:'sandbox'});
+  const revised=await overtimeView(start);
+  await approveOvertime(start,revised.version,'manager');
+  expect(request).toHaveBeenCalledTimes(1); expect(mock.send).not.toHaveBeenCalled();
+});
+test('route changes, stale hours and competing delivery paths block the handoff',async()=>{
+  const cfg=await grokSetup();
+  const v=await overtimeView(start);
+  mock.env.mockReturnValue({...cfg,GROK_WEBHOOK_URL:'https://other.example.test'});
+  await expect(approveOvertime(start,v.version,'admin')).rejects.toThrow(/changed/);
+  mock.env.mockReturnValue({...cfg,QBO_OVERTIME_ENABLED:'true'});
+  const conflict=await overtimeView(start);
+  expect(conflict.grok?.mode).toBe('blocked');
+  await expect(approveOvertime(start,conflict.version,'admin')).rejects.toThrow(/competing/);
+  mock.env.mockReturnValue(cfg);
+  const original=await mock.load();
+  mock.load.mockResolvedValueOnce(original).mockResolvedValue({...period,employees:[person]});
+  expect((await approveOvertime(start,v.version,'admin')).syncStatus).toBe('review');
+  expect(request).not.toHaveBeenCalled();
+});
+test('no historical backfill or sending unapproved overtime',async()=>{
+  await grokSetup();
+  vi.setSystemTime(new Date('2026-11-24T10:00:00Z'));
+  const historic=await overtimeView(start);
+  expect(historic.grok?.mode).toBe('blocked');
+  await expect(approveOvertime(start,historic.version,'admin')).rejects.toThrow(/latest/);
+  expect(request).not.toHaveBeenCalled();
+});

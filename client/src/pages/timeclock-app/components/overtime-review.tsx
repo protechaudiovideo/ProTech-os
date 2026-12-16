@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Clock, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ type Employee = {
 
 type Review = {
   wiseName?: string;
+  grok?: { mode: "copy" | "webhook" | "blocked"; message: string; command?: string };
   start: string;
   end: string;
   closed: boolean;
@@ -87,6 +88,36 @@ function EmployeeHours({ employee }: { employee: Employee }) {
   );
 }
 
+function GrokbotCommand({ command }: { command: string }) {
+  const details = useRef<HTMLDetailsElement>(null);
+  const [copy, setCopy] = useState<"idle" | "copied" | "manual">("idle");
+
+  async function copyCommand() {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopy("copied");
+    } catch {
+      if (details.current) details.current.open = true;
+      setCopy("manual");
+    }
+  }
+
+  return (
+    <section className="min-w-0 space-y-2">
+      <Button type="button" className="min-h-11 w-full whitespace-normal" onClick={copyCommand}>
+        {copy === "copied" ? <Check /> : <Copy />}
+        <span aria-live="polite">{copy === "copied" ? "Command copied" : "Copy Grokbot command"}</span>
+      </Button>
+      <p className="text-xs text-muted-foreground">Share only in your private Grokbot chat. Check the draft before submitting payroll.</p>
+      {copy === "manual" && <p role="status">Select and copy the command below.</p>}
+      <details ref={details} className="rounded-xl bg-muted px-3">
+        <summary className="cursor-pointer py-3 font-medium">Review command</summary>
+        <p className="select-text whitespace-pre-wrap pb-3 [overflow-wrap:anywhere]">{command}</p>
+      </details>
+    </section>
+  );
+}
+
 function PeriodReview({ start }: { start: string }) {
   const client = useQueryClient();
   const key = [endpoint, start];
@@ -100,6 +131,7 @@ function PeriodReview({ start }: { start: string }) {
     retry: false,
   });
   const approval = useMutation({
+    gcTime: 0,
     mutationFn: async (version: string) => readReview(await timeclockFetch(`${endpoint}/approve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -113,6 +145,7 @@ function PeriodReview({ start }: { start: string }) {
   });
 
   const data = review.data;
+  const mode = data?.grok?.mode;
   const issues = data?.employees.some(employee => employee.issues.length > 0);
   const refresh = () => {
     setConfirmedVersion(null);
@@ -136,10 +169,13 @@ function PeriodReview({ start }: { start: string }) {
                 ? `Approved${data.approvedAt ? " · " + new Date(data.approvedAt).toLocaleString() : ""}`
                 : data.closed ? "Pay period closed" : "This period is still open. Approve after it closes."}
             </p>
-            <p>{syncMessages[data.syncStatus]}</p>
+            <p>{data.grok?.message ?? syncMessages[data.syncStatus]}</p>
             {data.wiseName && <p>{data.wiseName} is reviewed separately under Paychecks → Weekly via Wise.</p>}
             {data.blockers.map((blocker, i) => <p key={i} className="font-medium">{blocker}</p>)}
           </div>
+          {data.approved && data.grok?.mode === "copy" && data.grok.command && (
+            <GrokbotCommand key={data.version} command={data.grok.command} />
+          )}
           {data.employees.length === 0 ? <p>No employees to review.</p> : (
             <>
               <p className="text-xs text-muted-foreground">Tap an OT amount to copy decimal hours. Daily totals show exact minutes.</p>
@@ -150,11 +186,15 @@ function PeriodReview({ start }: { start: string }) {
           )}
           {issues && <p className="text-destructive">Resolve employee issues and refresh before approval.</p>}
           {approval.isError && <p role="alert" className="text-destructive">{approval.error.message} Refresh before trying again.</p>}
-          {data.closed && !data.approved && (data.syncStatus === "off" || data.syncStatus === "ready") &&
+          {data.closed && !data.approved && mode !== "blocked" && (data.syncStatus === "off" || data.syncStatus === "ready") &&
             data.employees.length > 0 && !issues && !approval.isError && (
             <div className="space-y-2 border-t pt-2">
               <p className="text-sm text-muted-foreground">
-                {data.syncStatus === "ready"
+                {mode === "copy"
+                  ? "After approval, copy the command into your private Grokbot chat. You control when to send it."
+                  : mode === "webhook"
+                  ? "This asks Grokbot to enter overtime in the QuickBooks payroll draft only. You review and submit payroll."
+                  : data.syncStatus === "ready"
                   ? "Only the overtime hours listed above will be sent to QuickBooks. Verify Run payroll before submitting."
                   : "Approval does not run payroll."}
               </p>
@@ -163,9 +203,12 @@ function PeriodReview({ start }: { start: string }) {
                   onCheckedChange={checked => setConfirmedVersion(checked === true ? data.version : null)} />
                 I reviewed the overtime for this closed pay period.
               </label>
-              <Button type="button" className="w-full whitespace-normal" onClick={() => approval.mutate(data.version)}
+              <Button type="button" className="min-h-11 w-full whitespace-normal" onClick={() => approval.mutate(data.version)}
                 disabled={confirmedVersion !== data.version || approval.isPending}>
-                {approval.isPending ? "Saving…" : data.syncStatus === "ready" ? "Approve and send overtime" : "Approve overtime"}
+                {approval.isPending ? "Saving…"
+                  : mode === "copy" ? "Approve and prepare command"
+                  : mode === "webhook" ? "Approve and send to Grokbot"
+                  : data.syncStatus === "ready" ? "Approve and send overtime" : "Approve overtime"}
               </Button>
             </div>
           )}

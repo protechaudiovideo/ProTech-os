@@ -41,6 +41,8 @@ const schema = z.object({
    *  OUTBOUND_ENABLED=true as well; until then answers are held and sent once it is switched on. */
   GROK_WEBHOOK_URL: z.string().optional(),
   GROK_WEBHOOK_KEY: z.string().optional(),
+  // Only enable once this receiver is verified for private, draft-only payroll commands.
+  GROK_OVERTIME_ENABLED: z.enum(['true','false']).default('false'),
   // Communications integrations (plan 5.12, docs/features/integrations.md). Each also needs its switch on
   // the Integrations admin page (default off); anything that reaches the outside world also needs OUTBOUND_ENABLED.
   /** Shared secret in the JustCall webhook URL (/api/webhooks/justcall/<secret>). */
