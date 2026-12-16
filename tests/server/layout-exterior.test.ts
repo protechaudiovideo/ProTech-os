@@ -138,3 +138,25 @@ it('follows a stepped facade to one supported join per quadrant instead of a mis
   expect(groups[1].marks.map(m => m.rot)).toEqual([180, 270]);
   expect(groups[1].marks.every(m => Math.hypot(m.x - 680, m.y - 150) < 28)).toBe(true);
 });
+
+it('aligns all inferred mounts to the outer wall faces, leaving manually marked mounts unchanged', () => {
+  const { ink, w, probe } = sheet();
+  // Three-pixel walls. The probe from the room sees the inside edge first.
+  for (let i = 1; i <= 2; i++) {
+    for (const row of [75 + i, 300 - i]) ink.fill(1, row * w + 100, row * w + 401);
+    for (let row = 75; row <= 300; row++) ink[row * w + 100 + i] = ink[row * w + 400 - i] = 1;
+  }
+  const groups = exteriorCameras(floor, [], labels, probe, 18);
+  expect(groups).toHaveLength(4);
+  // The outside faces in page points are x=200/802, y=150/602.
+  for (const { marks } of groups) {
+    expect(marks).toHaveLength(2);
+    for (const { x, y, rot } of marks) {
+      const gap = rot === 0 ? y - 602 : rot === 180 ? 150 - y : rot === 90 ? 200 - x : x - 802;
+      expect(gap).toBeCloseTo(18 * 0.6);
+    }
+  }
+  const marked = exteriorCameras(floor, [], labels, probe, 18, rect);
+  expect(marked[0].marks[0].x).toBeCloseTo(200 - 18 * 0.8);
+  expect(marked[0].marks[1].y).toBeCloseTo(150 - 18 * 0.8);
+});

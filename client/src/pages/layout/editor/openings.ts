@@ -55,6 +55,15 @@ function swing(profiles: Profile[], wall: number, width: number) {
   return false;
 }
 
+// At sheet scale, three parallel glazing lines may bleed together into
+// one band. Look for an ink peak between the faces, distinct from the
+// wall fill. The entire window can be darker than the wall in this case.
+function centerRail(p: Profile, wall: Profile) {
+  return p.values.some((v, i, a) => i >= 2 && i < a.length - 2 &&
+    v - wall.values[i] > 20 && v - Math.max(a[i - 1], a[i + 1]) > 12 &&
+    a.slice(0, i - 1).some(x => x > 35) && a.slice(i + 2).some(x => x > 35));
+}
+
 // Match two aligned wall stubs with a consistent panel or clear gap
 // between them. A long straight wall alone says nothing about windows.
 function openings(profiles: Profile[], min: number, max: number) {
@@ -87,14 +96,22 @@ function openings(profiles: Profile[], min: number, max: number) {
       const slider = panels.length === 2 && Math.abs(first.mid - last.mid) >= 0.65 &&
         panels.every(p => p.weight > 70 && p.weight < a.weight * 0.85);
       const posts = inside[0].weight > a.weight * 1.06 && inside.at(-1)!.weight > a.weight * 1.06;
-      // Gray window panels can collapse to one band when rasterized.
-      // Then require both jambs and a light panel at either end.
-      const pane = (p: Profile) => p.weight > a.weight * 0.6 && p.weight < a.weight * 0.92;
-      // Two glazed openings can frame a plain wall. A pair of parallel
-      // wall faces alone is not glazing when the flanks have more rails.
-      const glazing = panels.every(p => Math.abs(p.mid - a.mid) <= 1.1) &&
-        (panels.every(p => p.rails >= 2 && p.rails > a.rails) ||
-          (a.rails === 1 && posts && pane(first) && pane(last)));
+      // When the apparent stubs are two short matching windows, the
+      // intervening wall can look like a lighter panel. Require actual
+      // glazing lines for long spans and reject a continuation of the
+      // same wall beyond both framed openings.
+      const light = (p: Profile) => p.weight > a.weight * 0.6 && p.weight < a.weight * 0.92;
+      const broad = width > length(a) + length(b) && width > max / 2;
+      const returns = (index: number, step: number) => {
+        const jamb = profiles[index + step], wall = profiles[index + 2 * step];
+        return wall && length(jamb) < stub && jamb.weight > a.weight && length(wall) >= 4 &&
+          panels.every(p => similar(p.values, wall.values));
+      };
+      const solid = posts && returns(i, -1) && returns(j, 1);
+      const glazing = !solid && panels.every(p => Math.abs(p.mid - a.mid) <= 1.1) &&
+        (panels.every(p => p.rails > a.rails && p.rails >= (broad ? 3 : 2)) ||
+          (posts && (panels.every(p => centerRail(p, a)) ||
+            (!broad && a.rails === 1 && light(first) && light(last)))));
       if (gap || slider || glazing) {
         found.push({ from: a.end, to: b.start, offset: Math.round(a.mid), door: gap || slider, hinge: 0 });
         i = j - 1;
@@ -121,18 +138,22 @@ function openings(profiles: Profile[], min: number, max: number) {
 // has matching framed panes separated by a solid stretch of wall.
 function flankingWindows(runs: Profile[], min: number, shift: number): Opening[] {
   const spans = runs.filter(p => length(p) >= Math.max(4, min / 2));
-  if (spans.length !== 5) return [];
-  const [a, left, middle, right, b] = spans;
-  if (a.weight < 150 || !similar(a.values, b.values) || !similar(left.values, right.values) ||
-      length(left) < min || length(right) < min || Math.abs(length(left) - length(right)) > min / 2 ||
-      length(middle) < Math.max(length(left), length(right)) || middle.weight < Math.min(a.weight, b.weight) * 0.94) return [];
-  const framed = (p: Profile, wall: Profile) => {
-    const at = runs.indexOf(p);
-    return Math.abs(p.mid - wall.mid) < 0.8 && p.weight < wall.weight * 0.94 && p.weight > wall.weight * 0.6 &&
-      runs[at - 1].weight > wall.weight * 1.06 && runs[at + 1].weight > wall.weight * 1.06;
-  };
-  if (!framed(left, a) || !framed(right, b)) return [];
-  return [left, right].map(p => ({ from: p.start - 1, to: p.end + 1, offset: shift + Math.round(p.mid), door: false, hinge: 0 }));
+  // Allow additional runs from adjoining walls or blank margins.
+  for (let i = 0; i + 4 < spans.length; i++) {
+    const [a, left, middle, right, b] = spans.slice(i, i + 5);
+    if (a.weight < 150 || !similar(a.values, b.values) || !similar(left.values, right.values) ||
+        length(left) < min || length(right) < min || Math.abs(length(left) - length(right)) > min / 2 ||
+        length(middle) < Math.max(length(left), length(right)) || middle.weight < Math.min(a.weight, b.weight) * 0.94) continue;
+    const framed = (p: Profile, wall: Profile) => {
+      const at = runs.indexOf(p);
+      const light = p.weight < wall.weight * 0.94 && p.weight > wall.weight * 0.6;
+      return Math.abs(p.mid - wall.mid) < 0.8 && (light || (similar(middle.values, wall.values) && centerRail(p, wall))) &&
+        runs[at - 1].weight > wall.weight * 1.06 && runs[at + 1].weight > wall.weight * 1.06;
+    };
+    if (!framed(left, a) || !framed(right, b)) continue;
+    return [left, right].map(p => ({ from: p.start - 1, to: p.end + 1, offset: shift + Math.round(p.mid), door: false, hinge: 0 }));
+  }
+  return [];
 }
 
 export function openingSuggestions(mask: PlanMask | undefined, floor: Floor, areas: Area[], level: FloorContext['level'], unit: number): Suggestion[] {

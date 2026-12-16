@@ -86,6 +86,37 @@ function supportedCorner(mask: PlanMask, floor: Floor, corner: Pt, sides: Side[]
   }
 }
 
+// The corner search tolerates a few pixels of wall thickness and can stop
+// just short of a stepped facade. Fit the two sustained outer faces before
+// placing a pair. Ignore ink immediately at the join (trim and old symbols).
+function wallFaces({ w, h, ink }: PlanMask, floor: Floor, [x, y]: Pt, sides: Side[], length: number): Pt | undefined {
+  const sx = w / floor.widthPt, sy = h / floor.heightPt;
+  const tolerance = Math.max(1, Math.round(Math.max(w, h) * 0.005));
+  const corner: Pt = [x, y];
+  for (const side of sides) {
+    const other = side === sides[0] ? sides[1] : sides[0];
+    const end = Math.ceil(length * (side.dx ? sx : sy));
+    const start = Math.floor(end / 3);
+    let found = false;
+    for (let offset = -tolerance; offset <= tolerance; offset++) {
+      const col = Math.floor(x * sx) + offset * other.dx;
+      const row = Math.floor(y * sy) + offset * other.dy;
+      let hits = 0;
+      for (let i = start; i < end; i++) {
+        const u = col + i * side.dx, v = row + i * side.dy;
+        if (u >= 0 && u < w && v >= 0 && v < h && ink[v * w + u]) hits++;
+      }
+      if (hits < (end - start) * 0.75) continue;
+      if (other.dx) corner[0] = (col + (other.dx < 0 ? 1 : 0)) / sx;
+      else corner[1] = (row + (other.dy < 0 ? 1 : 0)) / sy;
+      found = true;
+      break;
+    }
+    if (!found) return;
+  }
+  return corner;
+}
+
 /** Second-floor eaves. Marked or traced footprints take priority on irregular
  * homes. The caller checks existing devices and the legend before preview. */
 export function exteriorCameras(floor: Floor, rooms: Area[], labels: PlanLabel[], probe: Probe,
@@ -113,8 +144,13 @@ export function exteriorCameras(floor: Floor, rooms: Area[], labels: PlanLabel[]
     // Skip shallow jogs, acute bays and inside elbows in either winding order.
     if (Math.abs(a.dx * b.dx + a.dy * b.dy) > 0.2 ||
         !pointInPolygon([x + (a.dx + b.dx) * unit, y + (a.dy + b.dy) * unit], poly)) continue;
-    const mount = outline ? poly[i] : supportedCorner(probe.mask!, floor, poly[i]!, sides, length, labels);
-    if (!mount) continue;
+    const join = outline ? poly[i] : supportedCorner(probe.mask!, floor, poly[i]!, sides, length, labels);
+    if (!join) continue;
+    const faces = outline ? undefined : wallFaces(probe.mask!, floor, join, sides, length);
+    const mount = faces ?? join;
+    // Leave a sliver of space for either icon rotation. Keep the original
+    // clearance for manually traced footprints and less certain wall faces.
+    const clearance = faces ? 0.6 : 0.8;
     const marks: Camera[] = [];
     for (const side of sides) {
       const other = side === a ? b : a;
@@ -122,8 +158,8 @@ export function exteriorCameras(floor: Floor, rooms: Area[], labels: PlanLabel[]
       // on the other side, independent of tracing direction or sheet angle.
       const sign = Math.sign(side.dx * other.dy - side.dy * other.dx);
       const normal = { dx: side.dy * sign, dy: -side.dx * sign };
-      const cx = mount[0] + unit * (0.7 * side.dx + 0.8 * normal.dx);
-      const cy = mount[1] + unit * (0.7 * side.dy + 0.8 * normal.dy);
+      const cx = mount[0] + unit * (0.7 * side.dx + clearance * normal.dx);
+      const cy = mount[1] + unit * (0.7 * side.dy + clearance * normal.dy);
       const margin = 0.6 * unit;
       if (cx < margin || cy < margin || cx + margin > floor.widthPt || cy + margin > floor.heightPt) continue;
       if ((outline && pointInPolygon([cx, cy], poly)) || rooms.some(r => r.points && !footprint(r.name) && contains(r, cx, cy))) continue;

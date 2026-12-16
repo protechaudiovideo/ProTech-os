@@ -288,3 +288,40 @@ test('uses two different printed scales for one automatic home total, with revie
   await preview.getByRole('button', { name: 'Cancel' }).click();
   expect(writes).toHaveLength(0);
 });
+
+test('fits shades to two top windows and one side window on an unmarked bedroom PDF', async ({ page, baseURL }) => {
+  const writes = await openPlan(page, baseURL!, sheet => {
+    sheet.drawText('SECOND FLOOR PLAN', { x: 80, y: 42, size: 12 });
+    sheet.drawText('Master Bedroom', { x: 317, y: 355, size: 7 });
+    const ink = rgb(0.24, 0.29, 0.31);
+    const wall = rgb(0.83, 0.85, 0.86);
+    sheet.drawRectangle({ x: 286, y: 306, width: 116, height: 93, borderColor: ink, borderWidth: 0.6 });
+    const panel = (x: number, y: number, width: number, height: number, glass = false) => {
+      sheet.drawRectangle({ x, y, width, height, color: glass ? rgb(1, 1, 1) : wall, borderColor: ink, borderWidth: 0.65 });
+      if (glass) {
+        const dx = width > height ? width / 2 : 0;
+        const dy = height > width ? height / 2 : 0;
+        x += width / 2;
+        y += height / 2;
+        sheet.drawLine({ start: { x: x - dx, y: y - dy }, end: { x: x + dx, y: y + dy }, thickness: 0.6, color: ink });
+      }
+    };
+    panel(286, 396, 116, 3);
+    panel(286, 352, 3, 47);
+    panel(297, 396, 15, 3, true);
+    panel(376, 396, 15, 3, true);
+    panel(286, 369, 3, 15, true);
+  });
+  const preview = await openPreview(page);
+  await expect(preview.getByLabel('Floor level')).toHaveValue('second');
+  await preview.getByTestId('button-apply-suggestions').click();
+  await expect.poll(() => writes.length).toBe(1);
+  const shades = writes[0].devices.filter(d => d.type === 'shade');
+  const top = shades.filter(d => d.rot === 0).sort((a, b) => a.x - b.x);
+  expect(top).toHaveLength(2);
+  expect(Math.abs(top[0].x - 304.5)).toBeLessThan(2);
+  expect(Math.abs(top[1].x - 383.5)).toBeLessThan(2);
+  const side = shades.filter(d => d.rot === 90);
+  expect(side).toHaveLength(1);
+  expect(Math.abs(side[0].y - 223.5)).toBeLessThan(2);
+});
