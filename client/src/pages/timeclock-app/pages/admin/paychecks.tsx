@@ -1,3 +1,4 @@
+import PayrollRouting, { usePayrollRoute } from "../../components/payroll-routing";
 import { useEffect, useRef, useState } from "react";
 import { isSubcontractor } from "@/pages/timeclock-app/lib/workers";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -26,10 +27,10 @@ function getDefaultPeriodStart(): string {
   return getPayrollDateKey(getAnchoredPayrollPeriod().start);
 }
 
-function calcPeriodEnd(startDate: string): string {
+function calcPeriodEnd(startDate: string, weekly: boolean): string {
   if (!startDate) return "";
   const end = new Date(`${startDate}T12:00:00Z`);
-  end.setUTCDate(end.getUTCDate() + 13);
+  end.setUTCDate(end.getUTCDate() + (weekly ? 6 : 13));
   return getPayrollDateKey(end);
 }
 
@@ -1021,7 +1022,9 @@ export default function AdminPaychecks() {
   const { toast } = useToast();
   const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [periodStart, setPeriodStart] = useState(getDefaultPeriodStart());
-  const periodEnd = calcPeriodEnd(periodStart);
+  const { data: route } = usePayrollRoute();
+  const weekly = !!route?.firstWeek && route.wiseWorkerId === selectedUserId && periodStart >= route.firstWeek;
+  const periodEnd = calcPeriodEnd(periodStart, weekly);
   const [hourlyRate, setHourlyRate] = useState<string>("");
   const [notes, setNotes] = useState("");
   const [manualOvertimeHours, setManualOvertimeHours] = useState("");
@@ -1240,6 +1243,8 @@ export default function AdminPaychecks() {
         </div>
       </div>
 
+      <PayrollRouting />
+
       {wiseRecipients.length > 0 && (
         <Card>
           <CardHeader>
@@ -1303,7 +1308,7 @@ export default function AdminPaychecks() {
             </div>
 
             <div className="space-y-2 lg:col-span-2">
-              <Label>Pay Period</Label>
+              <Label>{weekly ? "Wise week · Start on Sunday" : "Pay Period"}</Label>
               <div className="flex min-w-0 items-center gap-2">
                 <Input
                   type="date"

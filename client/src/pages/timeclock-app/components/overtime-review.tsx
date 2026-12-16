@@ -20,6 +20,7 @@ type Employee = {
 };
 
 type Review = {
+  wiseName?: string;
   start: string;
   end: string;
   closed: boolean;
@@ -123,7 +124,7 @@ function PeriodReview({ start }: { start: string }) {
     <>
       <DialogHeader>
         <DialogTitle>Review Overtime</DialogTitle>
-        <DialogDescription>{start}{data && ` – ${data.end}`} · All employees</DialogDescription>
+        <DialogDescription>{start}{data && ` – ${data.end}`} · {data?.wiseName ? "QuickBooks overtime" : "All employees"}</DialogDescription>
       </DialogHeader>
       {review.isFetching ? <p role="status">Loading overtime…</p> : review.isError ? (
         <p role="alert" className="text-destructive">{review.error.message}</p>
@@ -136,6 +137,7 @@ function PeriodReview({ start }: { start: string }) {
                 : data.closed ? "Pay period closed" : "This period is still open. Approve after it closes."}
             </p>
             <p>{syncMessages[data.syncStatus]}</p>
+            {data.wiseName && <p>{data.wiseName} is reviewed separately under Paychecks → Weekly via Wise.</p>}
             {data.blockers.map((blocker, i) => <p key={i} className="font-medium">{blocker}</p>)}
           </div>
           {data.employees.length === 0 ? <p>No employees to review.</p> : (

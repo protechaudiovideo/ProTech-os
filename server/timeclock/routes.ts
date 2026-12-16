@@ -1544,6 +1544,39 @@ export async function registerRoutes(
     res.json({ ...updateData });
   });
 
+  // Session-only setup. Managers can read weekly totals and request quotes, never send funds.
+  const routingHandler = (action: "status" | "preview" | "save" | "week" | "quote") =>
+    async (req: Request, res: Response, next: NextFunction) => {
+      res.setHeader("Cache-Control", "private, no-store");
+      try {
+        const principal = (req as unknown as { principal?: Principal }).principal;
+        const setup = action === "preview" || action === "save";
+        if (principal?.via !== "session" || principal.access.timeclock !== "manage" ||
+            (setup && !principal.isAdmin) || (await getCurrentUser(req))?.role !== "admin")
+          return res.status(403).json({message:"Payroll access required."});
+        const { routingStatus, weeklyReview } = await import("./payroll-routing");
+        if (action === "status") return res.json({ ...await routingStatus(), canConfigure: principal.isAdmin });
+        if (action === "week") return res.json(await weeklyReview(req.query.start));
+        if (!req.is("application/json") || !req.body || typeof req.body !== "object" || Array.isArray(req.body))
+          return res.status(400).json({message:"Invalid payroll request."});
+        if (action === "quote") {
+          const { start, totalPay } = req.body;
+          if (typeof start !== "string" || !Number.isFinite(totalPay) || totalPay <= 0)
+            return res.status(400).json({message:"Review the selected week first."});
+          return res.json(await weeklyReview(start, { totalPay }));
+        }
+        return res.json(await routingStatus(req.body, action === "save" ? principal.userId : undefined));
+      } catch (error) {
+        if (error instanceof PayrollError) return res.status(error.status).json({message:error.message});
+        return next(error);
+      }
+    };
+  app.get("/api/admin/payroll-routing", routingHandler("status"));
+  app.post("/api/admin/payroll-routing/preview", routingHandler("preview"));
+  app.post("/api/admin/payroll-routing", routingHandler("save"));
+  app.get("/api/admin/wise/week", routingHandler("week"));
+  app.post("/api/admin/wise/week/quote", routingHandler("quote"));
+
   // Paycheck routes (admin only)
   // Session-only. Report viewers and API tokens cannot approve employee time.
   const overtimeHandler = (approve: boolean) => async (req: Request, res: Response, next: NextFunction) => {
@@ -1755,7 +1788,7 @@ export async function registerRoutes(
         return res.json({ configured: false, profile: null });
       }
       const profile = await getWiseProfile();
-      res.json({ configured: true, profile });
+      res.json({ configured: !!profile, profile });
     } catch (error: any) {
       res.json({ configured: false, profile: null, error: error.message });
     }

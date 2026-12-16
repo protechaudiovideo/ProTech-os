@@ -12,7 +12,17 @@ import { PayrollError } from './payroll-calculation';
 import { loadOvertimeReview } from './overtime-review';
 import { sendOvertime } from './quickbooks-time';
 
-type Period = Awaited<ReturnType<typeof loadOvertimeReview>>;
+import { readRouting, quickBooksPeriod, type Routing } from './payroll-routing';
+
+type Period = Awaited<ReturnType<typeof loadOvertimeReview>> & {wiseName?:string};
+async function routedPeriod(start:string) {
+  const routing = await readRouting();
+  const all = await loadOvertimeReview(start);
+  const employees = quickBooksPeriod(all.employees, start, routing);
+  const separate = employees !== all.employees && all.employees.find(x=>x.id===routing?.wiseWorkerId);
+  const period: Period = separate ? {...all, employees, wiseName:separate.name} : all;
+  return {period, routing};
+}
 const code = z.string().min(1).max(160).regex(/^\S+$/);
 const destination = z.object({
   realmId: code, environment: z.enum(['sandbox','production']),
@@ -50,12 +60,13 @@ export function checkMapping(raw: string, period: Period, environment: string, l
   return { target, blockers:[] };
 }
 
-async function transferPlan(period: Period): Promise<Plan> {
+async function transferPlan(period: Period, routing: Routing | null): Promise<Plan> {
   const e = env();
   if (!period.employees.some(x=>x.overtimeMinutes)) return hold('No overtime to transfer.');
   if (e.QBO_OVERTIME_ENABLED !== 'true' || e.QBO_PAYROLL_SCOPE !== 'true')
     return hold('QuickBooks overtime requires a payroll connection and verified employee pay types.');
-  const plan = checkMapping(e.QBO_OVERTIME_MAP ?? '', period, e.QBO_ENVIRONMENT, e.VERCEL_ENV === 'production');
+  if (routing && e.QBO_OVERTIME_MAP) return hold('Resolve duplicate payroll configuration before sending.');
+  const plan = checkMapping(routing ? JSON.stringify(routing) : e.QBO_OVERTIME_MAP ?? '', period, e.QBO_ENVIRONMENT, e.VERCEL_ENV === 'production');
   if (!plan.target) return plan;
   if (!await hasPayrollConnection(db, plan.target.realmId)) return hold('Reconnect the correct company with payroll compensation access.');
   const reason = sendBlocker(await getAccountingSettings(db), true);
@@ -71,8 +82,8 @@ function versionOf(period: Period, target: Mapping | null) {
   return createHash('sha256').update(JSON.stringify({period,target})).digest('hex');
 }
 async function snapshot(start:string) {
-  const period = await loadOvertimeReview(start);
-  const plan = await transferPlan(period);
+  const {period, routing} = await routedPeriod(start);
+  const plan = await transferPlan(period, routing);
   const version = versionOf(period, plan.target);
   const local = 'overtime-approval:' + start + ':' + version;
   const sent = await stored(key(start));
@@ -114,8 +125,8 @@ export async function approveOvertime(start:string, version:string, approvedBy:s
     for (const worker of period.employees) {
       const map = target.employees.find(m=>m.workerId===worker.id);
       for (const day of worker.days) {
-        const fresh = await loadOvertimeReview(start);
-        if (!map || versionOf(fresh,(await transferPlan(fresh)).target)!==version) throw new Error('Review changed');
+        const {period:fresh, routing} = await routedPeriod(start);
+        if (!map || versionOf(fresh,(await transferPlan(fresh, routing)).target)!==version) throw new Error('Review changed');
         const receipt = await sendOvertime(client,{employeeId:map.employeeId,payrollItemId:map.payrollItemId,
           date:day.date,minutes:day.overtimeMinutes});
         saved.receipts.push(receipt.id);

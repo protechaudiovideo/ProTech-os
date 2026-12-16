@@ -78,3 +78,18 @@ test('blocks bad mappings, historic backfill, unconnected accounts and preview t
   vi.setSystemTime(new Date('2026-11-25T10:00:00Z'));
   expect((await overtimeView(start)).syncStatus).toBe('off');
 });
+
+test('encrypted weekly routing stays separate through approval and fresh rechecks', async () => {
+  const {seal}=await import('../../../server/lib/seal');
+  const route={...map,realmId:'42',employees:[{...map.employees[0],employeeId:'81'}],wiseWorkerId:'w2'};
+  mock.env.mockReturnValue({...config, QBO_OVERTIME_MAP:undefined,DATA_ENCRYPTION_KEY:Buffer.alloc(32,3).toString('base64')});
+  mock.client.mockResolvedValue({realmId:'42'});
+  mock.data.set('payroll-routing:v1:'+(process.env.VERCEL_ENV||'local'),seal({routing:route}));
+  mock.load.mockResolvedValue({...period,employees:[person,{...person,id:'w2',name:'Weekly worker',issues:['Open shift']}]});
+  const review=await overtimeView(start);
+  expect(review).toMatchObject({employees:[person],wiseName:'Weekly worker',syncStatus:'ready'});
+  await approveOvertime(start,review.version,'manager');
+  expect(mock.send).toHaveBeenCalledExactlyOnceWith({realmId:'42'},
+    {employeeId:'81',payrollItemId:'p1',date:'2026-10-31',minutes:90});
+  expect((await overtimeView(start)).syncStatus).toBe('sent');
+});

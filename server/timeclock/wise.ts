@@ -16,14 +16,16 @@ function getHeaders() {
 export async function getWiseProfile(): Promise<{ id: number; type: string } | null> {
   if (!isWiseConfigured()) return null;
   try {
-    const res = await fetch(`${WISE_API_URL}/v2/profiles`, { headers: getHeaders() });
+    const res = await fetch(`${WISE_API_URL}/v2/profiles`, { headers: getHeaders(), redirect:"error", signal:AbortSignal.timeout(10000) });
     if (!res.ok) {
       console.error("Failed to get Wise profiles:", res.status);
       return null;
     }
     const profiles = await res.json();
-    const businessProfile = profiles.find((p: any) => p.type === "BUSINESS");
-    return businessProfile || profiles[0] || null;
+    const selected = process.env.WISE_BUSINESS_PROFILE_ID?.trim();
+    const matches = profiles.filter((p: any) => p.type === "BUSINESS" && Number.isSafeInteger(p.id) && p.id > 0 &&
+      (selected === undefined || String(p.id) === selected));
+    return matches.length === 1 ? {id:matches[0].id, type:"BUSINESS"} : null;
   } catch (error) {
     console.error("Error fetching Wise profiles:", error);
     return null;

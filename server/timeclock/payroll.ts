@@ -1,5 +1,6 @@
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "./db";
+import { readRouting, weeklyRoute, assertWeeklyDates } from "./payroll-routing";
 import { approvedPtoMinutes } from "./pto";
 import { isEmployee } from "@shared/timeclock/worker-policy";
 import { appSettings, paychecks, timeEntries, users, type InsertPaycheck, type Paycheck } from "@shared/schema/timeclock";
@@ -75,6 +76,8 @@ export function createPayrollPaycheck(data: InsertPaycheck) {
   return db.transaction(async tx => {
     await lockEmployee(tx, data.userId);
     const rows = await tx.select().from(paychecks).where(eq(paychecks.userId, data.userId));
+    if (weeklyRoute(await readRouting(tx), data.userId, data.periodEnd))
+      assertWeeklyDates(data.periodStart, data.periodEnd);
     assertNoOverlap(rows, data.periodStart, data.periodEnd);
     await tx.execute(sql`LOCK TABLE timeclock.time_entries IN SHARE MODE`);
     const [employee] = await tx.select().from(users).where(eq(users.id, data.userId)).for("share");
@@ -105,7 +108,7 @@ export function generateNextPaycheck(userId: string, createdBy: string) {
     if (!rows.length) return null;
     const latest = rows.reduce((a, b) => a.periodEnd > b.periodEnd ? a : b);
     const { start, end } = getNextPayrollPeriod(latest.periodEnd);
-    if (end >= new Date()) return null;
+    if (end >= new Date() || weeklyRoute(await readRouting(tx), userId, end)) return null;
     assertNoOverlap(rows, start, end);
     const context = paycheckContextRange(start, end);
     const entries = await tx.select().from(timeEntries).where(and(eq(timeEntries.userId, userId),
