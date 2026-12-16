@@ -39,6 +39,7 @@ import { registerObjectStorageRoutes, isPhotoPath } from "./objects";
 import { isInternalProjectsKey } from "./projects-key";
 import { assertPackageTransition, TransitionError } from "./transitions";
 import { isScanOverdue, requestScan, runEmailScan } from "./scan";
+import { resolveMail, reviewMail } from './mail-intake';
 import { scanState } from "@shared/schema/protrack";
 
 const processedPackagesQuerySchema = z.object({
@@ -935,7 +936,7 @@ export async function registerRoutes(
       // Returns going back to a vendor are refreshed too (ProTech OS, Ben Dec 13).
       const packages = await storage.getPackages({ includeReturns: true });
       // Exclude archived and processed packages - processed packages should retain their status
-      const activePackages = packages.filter(p => !p.isArchived && p.status !== 'processed' && p.status !== 'canceled');
+      const activePackages = packages.filter(p => !p.isArchived && !['processed','canceled','picked_up','delivered'].includes(p.status));
 
 
 
@@ -993,9 +994,6 @@ export async function registerRoutes(
 
             results.push(updated);
             refreshedCount++;
-          } else {
-            await storage.updatePackage(pkg.id, { lastUpdated: new Date() });
-            refreshedCount++;
           }
         } catch (err) {
           console.error(`[refresh-all] Error refreshing a package:`, (err as Error)?.message);
@@ -1022,7 +1020,7 @@ export async function registerRoutes(
 
       // Don't refresh processed or canceled packages - they should retain their status.
       // A-TRK-09: nor archived or picked-up ones (the carrier would turn them back to "delivered").
-      if (pkg.status === 'processed' || pkg.status === 'canceled' || pkg.status === 'picked_up' || pkg.isArchived) {
+      if (pkg.status === 'processed' || pkg.status === 'canceled' || pkg.status === 'picked_up' || pkg.status === 'delivered' || pkg.isArchived) {
         return res.json(pkg);
       }
 
@@ -1086,12 +1084,9 @@ export async function registerRoutes(
 
         res.json(updated);
       } else {
-        // No tracking data available, just update timestamp
-        const updated = await storage.updatePackage(req.params.id, {
-          lastUpdated: new Date(),
-        });
+        // No carrier response: preserve the last successful update time.
         await logAudit(userId, 'refresh', 'package', pkg.id, `${pkg.name}|${pkg.trackingNumber}|Refreshed tracking — no carrier data available`, getClientIp(req));
-        res.json(updated);
+        res.json(pkg);
       }
     } catch (error) {
       console.error("Error refreshing package:", error);
@@ -1535,6 +1530,38 @@ export async function registerRoutes(
   });
 
   // Email integration routes
+  // Review is private to the signed-in manager who owns the current Gmail connection.
+  const mailboxOwner: RequestHandler = (req:any,res,next) => {
+    if (req.principal?.via !== 'session' || !req.user.gmailAccessToken) return res.status(403).json({message:'Connect your mailbox first.'});
+    res.set('Cache-Control','private, no-store');
+    next();
+  };
+  app.get('/api/email/review', isAuthenticated, isAdmin, mailboxOwner, async (req:any,res) => {
+    try {
+      res.json({ items:await reviewMail(req.user) });
+    } catch { res.status(500).json({message:'Could not read shipping mail reviews.'}); }
+  });
+  app.post('/api/email/review/:id', isAuthenticated, isAdmin, mailboxOwner, async (req:any,res) => {
+    const body=z.union([
+      z.object({trackingNumber:z.string().trim().min(1).max(120)}).strict(),
+      z.object({dismiss:z.literal(true)}).strict(),
+    ]).safeParse(req.body);
+    if (!body.success || !z.string().uuid().safeParse(req.params.id).success) {
+      return res.status(400).json({message:'Choose a package or dismiss the review.'});
+    }
+    try {
+      let packageId:string|null=null;
+      if ('trackingNumber' in body.data) {
+        const pkg=await storage.getPackageByTrackingNumber(body.data.trackingNumber.toUpperCase());
+        if (!pkg || pkg.isReturn || pkg.status==='canceled') return res.status(404).json({message:'Add the incoming package first.'});
+        packageId=pkg.id;
+      }
+      if (!await resolveMail(req.user, req.params.id, packageId)) return res.status(409).json({message:'Review no longer available.'});
+      await logAudit(req.user.id,'update','shipping_review',req.params.id,packageId ? 'Linked incoming package ' + packageId : 'Dismissed shipping review',getClientIp(req));
+      res.json({success:true});
+    } catch { res.status(500).json({message:'Could not resolve the shipping review.'}); }
+  });
+
   app.get('/api/email/status', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.id;

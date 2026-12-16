@@ -6,6 +6,7 @@ interface VendorPackageCandidate {
   emailSubject?: string | null;
   isOriginAcoustics?: boolean;
   isBhPhoto?: boolean;
+  isUniFi?: boolean;
 }
 
 export function getVendorLabelNames(candidate: VendorPackageCandidate): string[] {
@@ -13,6 +14,7 @@ export function getVendorLabelNames(candidate: VendorPackageCandidate): string[]
   const subject = candidate.emailSubject || '';
   const labels: string[] = [];
 
+  if (candidate.isUniFi && !candidate.isBhPhoto) labels.push('UniFi');
   if (candidate.isOriginAcoustics || /\borigin acoustics\b/i.test(`${subject} ${name}`)) {
     labels.push('Origin Acoustics');
   }
