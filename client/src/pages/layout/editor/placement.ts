@@ -55,6 +55,11 @@ function shadeCollision(shade: Mark, other: Mark, unit: number, otherRadius: num
   const along = Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle));
   const across = Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle));
   const parallel = other.type === 'shade' && (other.rot - shade.rot) % 180 === 0;
+  // Previous drafts inset the shade on the room side of the glass. A
+  // parallel strip covering the same opening is already accounted for.
+  if (other.type === 'shade' && Math.abs(Math.sin((other.rot - shade.rot) * Math.PI / 180)) < 0.1 &&
+      along < 1.25 * unit * Math.max(shade.size, other.size) &&
+      across < unit * (0.38 + 0.11 * other.size)) return true;
   const span = 1.25 * unit * (shade.size + (parallel ? other.size : 0));
   return along < span + (parallel ? 0 : otherRadius) &&
     across < unit * (0.11 * shade.size + 0.06) + (parallel ? unit * 0.11 * other.size : otherRadius);
@@ -181,6 +186,38 @@ export function planDraft(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe
       if (inRoom('ceiling_speaker')) return;
       const horizontal = /^breakfast/i.test(name) || width >= height;
       const grid = pattern === 'grid';
+      const stamp = !a.points && !grid && labels.find(l => l.name === name && contains(a, l.x, l.y));
+      const speakerRadius = radius(mark('ceiling_speaker', x, y));
+      const kitchen = !a.points && /^kitchen$/i.test(name);
+      const windows = kitchen ? busy.filter(m => m.type === 'shade') : [];
+      const counter = floor.ptsPerFt ? 2 * floor.ptsPerFt : Math.min(width, height) * 0.13;
+      const fits = (m: Mark, trial: Mark[]) => clear(m, trial, a) &&
+        !windows.some(w => shadeCollision(w, m, unit, speakerRadius + counter));
+      if (stamp && stamp.width && stamp.height) {
+        let pair: Mark[] = [];
+        // At an open doorway the inferred room stops halfway to the next
+        // label. Straddle a near-center dining stamp before sliding the pair.
+        if (horizontal && /^dining\b/i.test(name) && Math.abs(stamp.x - x) <= width * 0.1 && Math.abs(stamp.y - y) <= height * 0.1) {
+          const half = Math.max(width * 0.33, stamp.width / 2 + speakerRadius + unit * 0.12);
+          pair = [stamp.x - half, stamp.x + half].map(cx => mark('ceiling_speaker', cx, y));
+        }
+        // An off-center kitchen stamp often sits between the sink and
+        // island. Keep the axis centered and trim the obstructed ends
+        // independently instead of pushing the whole pair onto a counter.
+        if (kitchen && !horizontal && Math.abs(stamp.x - x) <= width * 0.1) {
+          const gap = speakerRadius + unit * 0.2;
+          let start = y - height * 0.33, end = y + height * 0.33;
+          if (stamp.y < y) start = Math.max(start, stamp.y + stamp.height / 2 + gap);
+          else end = Math.min(end, stamp.y - stamp.height / 2 - gap);
+          for (const b of blocked) {
+            if (stamp.x < b.left - gap || stamp.x > b.right + gap) continue;
+            if (b.bottom < y) start = Math.max(start, b.bottom + gap);
+            if (b.top > y) end = Math.min(end, b.top - gap);
+          }
+          if (end - start >= height * 0.4) pair = [start, end].map(cy => mark('ceiling_speaker', stamp.x, cy));
+        }
+        if (pair.every((m, i) => !coversLabel(m) && fits(m, pair.slice(0, i)))) group.push(...pair);
+      }
       // A corner pantry can obstruct one end. Slide the pair as a unit
       // across the room before reducing its separation. Leave traced layouts
       // centered, and prefer unobscured stamps when the room has space.
@@ -190,6 +227,7 @@ export function planDraft(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe
       ];
       let fallback: Mark[] = [];
       search: for (const fraction of [0.33, 0.30, 0.27, 0.25]) {
+        if (group.length) break;
         const dx = width * fraction, dy = height * fraction;
         const positions = grid ? [[-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy]]
           : horizontal ? [[-dx, 0], [dx, 0]] : [[0, -dy], [0, dy]];
@@ -199,7 +237,7 @@ export function planDraft(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe
           const trial: Mark[] = [];
           for (const [i, j] of positions) {
             const m = mark('ceiling_speaker', cx + i, cy + j);
-            if (!clear(m, trial, a)) break;
+            if (!fits(m, trial)) break;
             trial.push(m);
           }
           if (trial.length !== positions.length) continue;

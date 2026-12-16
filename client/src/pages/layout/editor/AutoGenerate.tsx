@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { Loader2, Undo2, ZoomIn, Scan } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DEVICE_MAP } from '@shared/layout/devices';
+import { DEVICE_MAP, shapeSize } from '@shared/layout/devices';
 import { LAYOUT_LIMITS } from '@shared/layout/doc';
 import { deviceUnit, iconPrims } from '@shared/layout/geometry';
 import type { Device, Floor, Pt } from '@shared/layout/types';
@@ -14,7 +14,7 @@ import { combineSheets, sheetMeasure, type SheetMeasure, type Adjustment } from 
 import type { CameraAim } from './exteriorCameras';
 import { detectLevel } from './floorInfo';
 import { readPlanSheet, type PlanLabel } from './planLabels';
-import { renderPage } from './pdf';
+import { renderPage, readWindowFrames } from './pdf';
 import { planDraft, type Pattern, type Zone } from './placement';
 import { walls, type FloorContext, type Wall } from './roomLayout';
 import { wallHints } from './wallHints';
@@ -82,6 +82,8 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
           if (disposed) return;
           const probe = wallHints(image, f);
           if (f.id === floor.id) {
+            if (probe.mask) probe.mask.frames = await readWindowFrames(start.planId, f.fileId, f.pageIndex).catch(() => []);
+            if (disposed) return;
             url = src;
             setAnalysis({ url, ...sheet, probe });
           }
@@ -149,8 +151,11 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
   const line = Math.max(w, h) / 360;
   const plot = (d: typeof marks[number], key: string, added: boolean) => {
     const scale = deviceUnit(doc, w, d);
+    const [width, height] = shapeSize(DEVICE_MAP[d.type]!.shape, DEVICE_MAP[d.type]!.code);
     return <g key={key} transform={`translate(${d.x} ${d.y}) rotate(${d.rot}) scale(${scale})`} opacity={added ? 1 : 0.55}>
-      {added && <circle r={0.95} fill="#3b82f6" fillOpacity={0.2} stroke="#1479ed" strokeWidth={0.09} />}
+      {added && (d.type === 'shade'
+        ? <rect x={-width / 2} y={-height / 2} width={width} height={height} fill="none" stroke="#1479ed" strokeWidth={0.09} />
+        : <circle r={d.type === 'ceiling_speaker' ? width / 2 + 0.08 : 0.95} fill="#3b82f6" fillOpacity={0.2} stroke="#1479ed" strokeWidth={0.09} />)}
       <PrimsSvg prims={iconPrims(DEVICE_MAP[d.type]!)} />
     </g>;
   };

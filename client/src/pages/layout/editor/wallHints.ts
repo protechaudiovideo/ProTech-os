@@ -1,8 +1,9 @@
+import type { WindowFrame } from './windowFrames';
 import type { Floor } from '@shared/layout/types';
 
 type Page = Pick<Floor, 'widthPt' | 'heightPt'>;
 type Hints = { left?: number; top?: number; right?: number; bottom?: number };
-export type PlanMask = { ink: Uint8Array; grayscale?: Uint8Array; w: number; h: number };
+export type PlanMask = { frames?: WindowFrame[]; ink: Uint8Array; grayscale?: Uint8Array; w: number; h: number };
 type Probe = ((x: number, y: number) => Hints) & { mask?: PlanMask };
 const noHints: Probe = () => ({});
 

@@ -97,7 +97,7 @@ it('separates two framed windows on a first-floor wall despite a soft center str
     stripe(x, 26, [0, 63, 137, 172, 166, 141]);
     for (const j of [x - 1, x + 26]) stripe(j, 1, [0, 105, 185, 184, 185, 168]);
   }
-  expect(shades().map(m => m.x)).toEqual([362.5, 432.5]);
+  expect(shades().map(m => m.x)).toEqual([363, 433]);
 });
 
 it('finds a side window behind a fixture only when both jambs and the center rail are present', () => {
@@ -110,7 +110,7 @@ it('finds a side window behind a fixture only when both jambs and the center rai
   stripe(154, 1, post);
   expect(shades()).toEqual([]);
   stripe(179, 1, post);
-  expect(shades()).toMatchObject([{ type: 'shade', rot: 90, y: 166.5 }]);
+  expect(shades()).toMatchObject([{ type: 'shade', rot: 90, y: 167 }]);
   stripe(155, 24, [100, 60, 120, ...wall.slice(3)]);
   expect(shades()).toEqual([]);
 });

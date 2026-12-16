@@ -134,3 +134,52 @@ it('steps the office AP away from the bathroom and keeps the original label unob
   expect(office.y).toBeGreaterThan(267);
   expect(office.y).toBeLessThan(283);
 });
+
+it('keeps a kitchen pair on the central axis between a window counter and corner pantry', () => {
+  const sheet = { ...floor, widthPt: 2400, heightPt: 1600 };
+  const doc = emptyDoc();
+  doc.devices.push({ id: 'window', floorId: floor.id, type: 'shade', x: 450, y: 196, rot: 0, size: 1.2 });
+  const labels = [
+    { name: 'Kitchen', x: 450, y: 265, width: 75, height: 20 },
+    { name: 'Pantry', x: 490, y: 500 },
+  ];
+  const [pair] = suggest(doc, sheet, labels, () => ({ left: 310, right: 610, top: 200, bottom: 520 }), []);
+  expect(pair.marks.map(m => m.x)).toEqual([450, 450]);
+  const [first, last] = pair.marks;
+  expect(first.y).toBeGreaterThan(294);
+  expect(last.y).toBeLessThan(440);
+  expect(last.y - first.y).toBeGreaterThan(130);
+});
+
+it('straddles the dining label even when an open doorway shortens the inferred right edge', () => {
+  const sheet = { ...floor, widthPt: 2400, heightPt: 1600 };
+  const labels = [
+    { name: 'Dining Room', x: 440, y: 319, width: 140, height: 23 },
+    { name: 'Foyer', x: 652, y: 290 },
+  ];
+  const [pair] = suggest(emptyDoc(), sheet, labels, () => ({ left: 300, right: 720, top: 200, bottom: 440 }), []);
+  const [l, r] = pair.marks;
+  expect(l.y).toBe(320);
+  expect(r.y).toBe(l.y);
+  expect((l.x + r.x) / 2).toBe(440);
+  expect(r.x - l.x).toBeGreaterThan(175);
+  expect(r.x).toBeLessThan(531);
+});
+
+it('does not re-suggest a window with an older inset shade or suppress its neighbor', () => {
+  const doc = emptyDoc();
+  const shade = { id: 'old', floorId: floor.id, type: 'shade', x: 300, y: 207, rot: 180, size: 1.4 };
+  doc.devices.push({ ...shade });
+  const w = floor.widthPt, h = floor.heightPt;
+  const ink = new Uint8Array(w * h);
+  for (let y = 196; y <= 200; y++) {
+    ink.fill(1, y * w + 200, y * w + 501);
+    if (y % 2) for (const x of [280, 370]) ink.fill(0, y * w + x, y * w + x + 40);
+  }
+  const probe = Object.assign(() => ({}), { mask: { ink, w, h } });
+  doc.rooms.push({ id: 'study', name: 'Study', floorId: floor.id, points: [[200, 200], [500, 200], [500, 550], [200, 550]] });
+  const shades = suggest(doc, floor, [], probe, [], {}, { level: 'first' }).flatMap(g => g.marks).filter(m => m.type === 'shade');
+  expect(shades).toHaveLength(1);
+  expect(Math.abs(shades[0].x - 390)).toBeLessThan(2);
+  expect(doc.devices).toEqual([shade]);
+});

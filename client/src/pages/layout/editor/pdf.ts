@@ -4,6 +4,7 @@ import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { fileUrl } from '../api';
+import { windowFrames, type Segment } from './windowFrames';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -81,4 +82,36 @@ export async function renderPage(planId: string, fileId: string, pageIndex: numb
   canvas.width = 0;
   canvas.height = 0;
   return URL.createObjectURL(blob);
+}
+
+// Read only individual straight strokes. Other PDF encodings and scans
+// retain the bitmap detector. Never treat annotations as building lines.
+export async function readWindowFrames(planId: string, fileId: string, pageIndex: number) {
+  const page = await (await openPdf(planId, fileId)).getPage(pageIndex + 1);
+  const { fnArray, argsArray } = await page.getOperatorList({ annotationMode: pdfjs.AnnotationMode.DISABLE });
+  const { OPS, Util } = pdfjs;
+  let matrix = page.getViewport({ scale: 1 }).transform;
+  const stack: number[][] = [];
+  const lines: Segment[] = [];
+  for (let i = 0; i < fnArray.length; i++) {
+    const op = fnArray[i], args = argsArray[i];
+    if (op === OPS.save || op === OPS.paintFormXObjectBegin) {
+      stack.push(matrix);
+      if (op === OPS.paintFormXObjectBegin && args[0]) matrix = Util.transform(matrix, args[0]);
+    } else if (op === OPS.restore || op === OPS.paintFormXObjectEnd) {
+      matrix = stack.pop() ?? matrix;
+    } else if (op === OPS.transform) {
+      matrix = Util.transform(matrix, args);
+    } else if (op === OPS.constructPath && args[0] === OPS.stroke) {
+      // PDF.js DrawOPS for a single moveTo (0), lineTo (1) path.
+      const path = args[1]?.[0];
+      if (path?.length !== 6 || path[0] !== 0 || path[3] !== 1) continue;
+      const points: Segment = [path[1], path[2], path[4], path[5]];
+      Util.applyTransform(points, matrix);
+      Util.applyTransform(points, matrix, 2);
+      lines.push(points);
+      if (lines.length > 50000) return [];
+    }
+  }
+  return windowFrames(lines);
 }

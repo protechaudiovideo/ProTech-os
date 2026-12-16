@@ -4,7 +4,7 @@
 // Read-only (view access): pan, zoom and tap a device to see its details.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Undo2, X } from 'lucide-react';
-import { DEVICE_MAP, baseIconPt } from '@shared/layout/devices';
+import { DEVICE_MAP, baseIconPt, shapeSize } from '@shared/layout/devices';
 import { cableCaption, centroid, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, roomOf } from '@shared/layout/geometry';
 import type { Device, Floor, Pt } from '@shared/layout/types';
 import { ed, getState, useEditor, type Selection, type Tool } from './store';
@@ -562,13 +562,19 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
             if (!def) return null;
             const unit = deviceUnit(doc, W, d);
             const ext = deviceExtent(doc, W, d);
+            const [width, height] = shapeSize(def.shape, def.code);
             return (
               <g key={d.id} data-dev={d.id} data-testid="plan-device" data-type={d.type} className={tool.kind === 'select' && !readOnly ? 'cursor-move' : 'cursor-pointer'}
                 onPointerEnter={(e) => e.pointerType === 'mouse' && setHover({ id: d.id, x: e.clientX, y: e.clientY })}
                 onPointerLeave={() => setHover((h) => (h?.id === d.id ? null : h))}>
                 {/* a bigger invisible target so a finger can hit a small icon */}
                 <circle cx={d.x} cy={d.y} r={Math.max(ext, hpx(16))} fill="transparent" />
-                {d.flagged && <circle cx={d.x} cy={d.y} r={ext + hpx(3)} fill="none" stroke="#f59e0b" strokeWidth={hpx(2)} strokeDasharray={`${hpx(3)} ${hpx(2)}`} />}
+                {d.flagged && <g transform={`translate(${d.x} ${d.y}) rotate(${d.rot})`} fill="none" stroke="#f59e0b" strokeWidth={hpx(2)} strokeDasharray={`${hpx(3)} ${hpx(2)}`}>
+                  {d.type === 'shade'
+                    ? <rect x={-width * unit / 2 - hpx(3)} y={-height * unit / 2 - hpx(3)}
+                        width={width * unit + hpx(6)} height={height * unit + hpx(6)} rx={hpx(2)} />
+                    : <circle r={ext + hpx(3)} />}
+                </g>}
                 <g transform={`translate(${d.x} ${d.y}) rotate(${d.rot}) scale(${unit})`} opacity={d.status === 'done' ? 0.55 : 1}>
                   <PrimsSvg prims={iconPrims(def)} />
                 </g>

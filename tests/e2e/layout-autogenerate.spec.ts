@@ -1,6 +1,6 @@
 // The editor reads a synthetic PDF's real text layer. All plan data stays in this test.
 import { expect, test, type Page } from '@playwright/test';
-import { PDFDocument, rgb, type PDFPage } from 'pdf-lib';
+import { PDFDocument, rgb, moveTo, lineTo, stroke, type PDFPage } from 'pdf-lib';
 import { emptyDoc, type PlanDoc } from '../../shared/layout/types';
 
 test.use({ serviceWorkers: 'block' });
@@ -324,4 +324,24 @@ test('fits shades to two top windows and one side window on an unmarked bedroom 
   const side = shades.filter(d => d.rot === 90);
   expect(side).toHaveLength(1);
   expect(Math.abs(side[0].y - 223.5)).toBeLessThan(2);
+});
+
+test('fits a shade exactly to vector jambs on a fractional PDF grid', async ({ page, baseURL }) => {
+  const writes = await openPlan(page, baseURL!, sheet => {
+    sheet.drawText('SECOND FLOOR PLAN', { x: 80, y: 42, size: 12 });
+    sheet.drawText('Primary Bedroom', { x: 317, y: 355, size: 7 });
+    sheet.drawRectangle({ x: 286, y: 306, width: 116, height: 93, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+    const left = 319.25, right = 365.75;
+    for (const y of [396, 397.5, 399]) sheet.pushOperators(moveTo(left, y), lineTo(right, y), stroke());
+    for (const x of [left, right]) sheet.pushOperators(moveTo(x, 396), lineTo(x, 399), stroke());
+  });
+  const preview = await openPreview(page);
+  await expect(preview.getByLabel('Floor level')).toHaveValue('second');
+  await preview.getByTestId('button-apply-suggestions').click();
+  await expect.poll(() => writes.length).toBe(1);
+  const shades = writes[0].devices.filter(d => d.type === 'shade');
+  expect(shades).toHaveLength(1);
+  expect(shades[0].x).toBeCloseTo(342.5);
+  expect(shades[0].y).toBeCloseTo(202.5);
+  expect(shades[0].size * (800 / 55) * 2.5).toBeCloseTo(46.5);
 });

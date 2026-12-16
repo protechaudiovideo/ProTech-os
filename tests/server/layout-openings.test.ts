@@ -35,7 +35,7 @@ it('uses one scaled bar per glazed opening on both axes without shading interior
   expect(new Set(groups.map(g => g.id)).size).toBe(3);
   expect(groups.map(g => g.marks[0].rot).sort()).toEqual([0, 0, 90]);
   expect(groups.every(g => g.marks.length === 1 && g.marks[0].type === 'shade')).toBe(true);
-  expect(groups[0].marks[0].size).toBeCloseTo(1.64);
+  expect(groups[0].marks[0].size * 2.5 * 18).toBeCloseTo(80);
   expect(suggest([main, room('Kitchen', 600, 760)])).toHaveLength(1);
 });
 
@@ -116,7 +116,7 @@ it('does not mistake a two-line wall between two corner windows for the glazed s
     rect(x + 34, 96, 1, 5);
   }
   const paired = suggest([room('Primary Bedroom')], 'second');
-  expect(paired.map(g => g.marks[0].x)).toEqual([323, 473]);
+  expect(paired.map(g => g.marks[0].x)).toEqual([324, 474]);
   expect(paired.every(g => g.marks[0].type === 'shade')).toBe(true);
 });
 
@@ -137,7 +137,7 @@ it('checks both jambs before moving past a recess to the actual pair of primary 
   stripe(150, 250, 100, 140);
   const shades = () => openingSuggestions({ w, h, grayscale, ink: grayscale.map(v => +(v < 220)) },
     floor, [room('Primary Bedroom')], 'second', 18);
-  expect(shades().map(g => g.marks[0].x)).toEqual([266, 534]);
+  expect(shades().map(g => g.marks[0].x)).toEqual([267, 535]);
   for (let y = 89; y <= 93; y++) stripe(119, 120, y, 90);
   expect(shades()).toEqual([]);
 });
@@ -157,7 +157,7 @@ it('finds the two glass center rails even when the render blends them into the f
   for (const level of ['first', 'second'] as const) {
     const groups = openingSuggestions({ w, h, grayscale, ink: grayscale.map(v => +(v < 220)) },
       { ...floor, widthPt: w, heightPt: h }, [area], level, 12);
-    expect(groups.map(g => g.marks[0].x)).toEqual([414.5, 543.5]);
+    expect(groups.map(g => g.marks[0].x)).toEqual([415, 544]);
   }
 });
 
@@ -183,5 +183,5 @@ it('keeps a wide picture window with its own glazing lines intact', () => {
   for (const y of [96, 98, 100]) rect(170, y, 54, 1);
   const windows = suggest([room('Master Bedroom')], 'second');
   expect(windows).toHaveLength(1);
-  expect(windows[0].marks[0]).toMatchObject({ type: 'shade', x: 393, rot: 0 });
+  expect(windows[0].marks[0]).toMatchObject({ type: 'shade', x: 394, rot: 0 });
 });

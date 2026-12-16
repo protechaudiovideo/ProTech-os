@@ -3,7 +3,7 @@ import type { Suggestion } from './placement';
 import type { PlanMask } from './wallHints';
 import { center, contains, distance, type Area, type FloorContext, type Position, walls } from './roomLayout';
 
-type Opening = { from: number; to: number; offset: number; door: boolean; hinge: number };
+type Opening = { from: number; to: number; offset: number; door: boolean; hinge: number; measured?: boolean };
 type Profile = { start: number; end: number; values: number[]; weight: number; mid: number; rails: number };
 const outside = /\b(stoop|patio|porch|deck|terrace|portico|balcony|outdoor|pool)\b/i;
 const front = /^(front (porch|entry|stoop)|portico|stoop)\b/i;
@@ -242,19 +242,42 @@ export function openingSuggestions(mask: PlanMask | undefined, floor: Floor, are
         }
         candidates.sort((a, b) => a.from - b.from);
       }
-      for (const { from, to, offset, door, hinge } of candidates) {
+      // Prefer measured frames on this wall. Keep bitmap detections
+      // elsewhere for scans and sheets with a mix of drawing styles.
+      const measured: Opening[] = [];
+      for (const frame of mask.frames ?? []) {
+        if (frame.horizontal !== horizontal || Math.abs(frame.axis - room[wall]) > frame.depth + normal ||
+            frame.to - frame.from < min * across || frame.to - frame.from > 14 * ft * across) continue;
+        const from = frame.from / across, to = frame.to / across;
+        // An estimated first-floor boundary can stop at a partition
+        // short of an adjacent window on the very same exterior wall.
+        const reach = level === 'first' && !room.points ? ft * 6 : 0;
+        if ((from + to) / 2 < start - reach || (from + to) / 2 > end + reach) continue;
+        measured.push({ from, to, offset: sign * (frame.axis / normal - axis), door: false, hinge: 0, measured: true });
+      }
+      if (measured.length) {
+        candidates = candidates.filter(c => !measured.some(m => m.from < c.to && m.to > c.from));
+        candidates.push(...measured);
+        candidates.sort((a, b) => a.from - b.from);
+      }
+      for (const { from, to, offset, door, hinge, measured: exact } of candidates) {
         const mid = (from + to) / 2;
-        const p = pt(mid, offset);
+        // Measured points use page coordinates. Samples in a bitmap
+        // refer to pixel centers, half a pixel from each cell boundary.
+        const p = exact || door ? pt(mid, offset) : pt(mid + 0.5, offset + sign * 0.5);
         const inward = pt(mid, Math.min(-1, offset - 2 * ft)), outward = pt(mid, offset + 2 * ft);
-        if (!contains(room, inward.x, inward.y) || indoor.some(a => a !== room && contains(a, outward.x, outward.y))) continue;
+        const adjacent = exact && !room.points && level === 'first' && measured.some(m =>
+          Math.abs(m.offset - offset) < 1 && (m.from + m.to) / 2 >= start && (m.from + m.to) / 2 <= end);
+        if ((!adjacent && !contains(room, inward.x, inward.y)) ||
+            indoor.some(a => a !== room && contains(a, outward.x, outward.y))) continue;
         if (seen.some(q => distance(p, q) < ft * across)) continue;
         const key = 'opening-' + Math.round(p.x) + '-' + Math.round(p.y);
         if (!door) {
-          const size = Math.min(6, (to - from) * across * 0.9 / (2.5 * unit));
-          if (size < 0.2) continue;
-          const pos = pt(mid, offset - unit * (0.25 + 0.11 * size) / normal);
+          // Raster limits are the two wall pixels just outside the opening.
+          const size = (to - from - (exact ? 0 : 1)) * across / (2.5 * unit);
+          if (size < 0.2 || size > 10) continue;
           result.push({ id: key, name: room.name, source: `${wall[0].toUpperCase() + wall.slice(1)} window ${++windowNumber}`,
-            marks: [{ type: 'shade', ...pos, rot: horizontal ? 0 : 90, size }] });
+            marks: [{ type: 'shade', ...p, rot: horizontal ? 0 : 90, size }] });
           seen.push(p);
           continue;
         }
