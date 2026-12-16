@@ -1,3 +1,4 @@
+import { SourceReview } from './source-review';
 import { ReleaseHandoff } from "./release-handoff";
 import { useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
@@ -153,6 +154,11 @@ export function IntegrationHealthPage() {
     if (!match(d.name,d.detail,d.id)) continue;
     results.push(<Row key={'d'+d.id} name={d.name} subtitle={d.detail} tag={d.active?'Pilot':'Paused'} tone={d.active?'ok':undefined}>
       {control({group:'delivery',id:d.id,title:d.name,enabled:!d.enabled},d.blockedReason)}
+    </Row>);
+  }
+  if (tab==='foundation' && data?.environment==='Demo' && !attention && match('Replit source comparison copy history Projects Inventory Package Track Time Track')) {
+    results.push(<Row key="source-review" name="Replit source comparison" subtitle="Demo copy history · Read only" tag="Compare">
+      <SourceReview />
     </Row>);
   }
   if (tab==='foundation' && match('Private file comparison storage files launch') && (!attention||fileAlert)) {

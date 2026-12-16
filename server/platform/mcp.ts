@@ -13,7 +13,7 @@ import { hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
 
-export const BOT_SCOPES: string[] = ['core:read', 'bridge:read', ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
+export const BOT_SCOPES: string[] = ['core:read', 'bridge:read', 'operations:read', ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
 
 export interface ToolContext {
   db: Db;
@@ -47,7 +47,15 @@ export function visibleTools(p: Principal): ToolDef[] {
   return [...tools.values()].filter((t) => allowed(p, t));
 }
 
+const operationsTools = new Set(['protrack_delivery_status', 'inventory_stock_status', 'projects_readiness_status']);
+
 function allowed(p: Principal, t: ToolDef): boolean {
+  // Exact lookups only. Existing module read scopes may include costs, contacts or WiFi details.
+  if (p.via === 'token' && p.scopes?.includes('operations:read')) {
+    return p.scopes.length === 1 && operationsTools.has(t.name) && t.access === 'read'
+      && atLeast(p.access[t.module] ?? 'none', 'view');
+  }
+  if (operationsTools.has(t.name)) return false;
   if (p.via==='token' && p.scopes?.includes('bridge:read')) {
     return p.scopes.length===1 && (t.name==='core_connection_check'||t.name==='core_release_notes');
   }

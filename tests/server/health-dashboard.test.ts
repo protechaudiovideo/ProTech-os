@@ -86,3 +86,18 @@ it('compares private file metadata across pages without exposing names or accept
   expect(JSON.stringify(output)).not.toContain('private');
   await expect(matchReferences(keys,async()=>({blobs:[],hasMore:true}))).rejects.toThrow('Incomplete');
 });
+
+it('limits the legacy comparison to signed-in demo admins and reviewed sources', async () => {
+  const path = host + '/source-review/';
+  const admin = await loggedIn(email);
+  await agent().post(path + 'projects').send({}).expect(401);
+  await createUser({role:'project_manager',email:'viewer@example.test'});
+  await (await loggedIn('viewer@example.test')).post(path + 'projects').send({}).expect(403);
+  await admin.post(path + 'other').send({}).expect(404);
+  vi.stubEnv('SRC_PROJECTS_DATABASE_URL', '');
+  expect((await admin.post(path + 'projects').send({}).expect(200)).body).toEqual({status:'not-configured',tables:[]});
+  vi.stubEnv('VERCEL_ENV','production');
+  vi.stubEnv('LIVE_DATABASE_URL', process.env.DATABASE_URL);
+  resetEnvCache();
+  await admin.post(path + 'projects').send({}).expect(404);
+});
