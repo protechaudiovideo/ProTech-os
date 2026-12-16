@@ -74,6 +74,10 @@ const schema = z.object({
   EASYPOST_WEBHOOK_SECRET: z.string().min(16).optional(),
   // Money and service (plan 5.7, 5.8; docs/features/money-service.md). Each is off without its keys.
   /** QuickBooks Online app (read-only: invoices and payments). An admin connects the company on the Invoices page. */
+  // Payroll scopes and time exports are independently opt-in. No employee IDs in browser configuration.
+  QBO_PAYROLL_SCOPE: z.enum(['true','false']).default('false'),
+  QBO_OVERTIME_ENABLED: z.enum(['true','false']).default('false'),
+  QBO_OVERTIME_MAP: z.string().optional(),
   QBO_CLIENT_ID: z.string().optional(),
   QBO_CLIENT_SECRET: z.string().optional(),
   /** Where Intuit sends the admin back after connecting; defaults to APP_URL + /api/money/qbo/callback. */

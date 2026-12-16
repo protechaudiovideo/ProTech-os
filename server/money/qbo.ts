@@ -39,7 +39,7 @@ const TOKEN_URL = 'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer';
 export const qboApiBase = () => (env().QBO_ENVIRONMENT === 'sandbox' ? 'https://sandbox-quickbooks.api.intuit.com' : 'https://quickbooks.api.intuit.com');
 const ID = 'default';
 
-interface Tokens { accessToken: string; refreshToken: string; accessExpiresAt: number }
+interface Tokens { payroll?: boolean; accessToken: string; refreshToken: string; accessExpiresAt: number }
 
 export function qboMissing(): string[] {
   const e = env();
@@ -75,10 +75,11 @@ export async function qboStatus(db: Db) {
 export async function qboConnectUrl(db: Db): Promise<string> {
   const missing = qboMissing();
   if (missing.length) throw badRequest(`QuickBooks is off: add ${missing.join(' and ')} first.`, 'not_configured');
-  const state = randomBytes(24).toString('base64url');
+  const payroll = env().QBO_PAYROLL_SCOPE === 'true';
+  const state = (payroll ? 'ot.' : '') + randomBytes(24).toString('base64url');
   await db.insert(qboConnection).values({ id: ID, pendingState: state, updatedAt: new Date() })
     .onConflictDoUpdate({ target: qboConnection.id, set: { pendingState: state, updatedAt: new Date() } });
-  const q = new URLSearchParams({ client_id: env().QBO_CLIENT_ID!, response_type: 'code', scope: 'com.intuit.quickbooks.accounting', redirect_uri: redirectUri(), state });
+  const q = new URLSearchParams({ client_id: env().QBO_CLIENT_ID!, response_type: 'code', scope: payroll ? 'com.intuit.quickbooks.accounting payroll.compensation.read' : 'com.intuit.quickbooks.accounting', redirect_uri: redirectUri(), state });
   return `${AUTH_URL}?${q}`;
 }
 
@@ -106,9 +107,17 @@ export async function qboCallback(db: Db, q: { code?: string; state?: string; re
   const c = await connection(db);
   if (!q.code || !q.state || !q.realmId || !c?.pendingState || q.state !== c.pendingState) throw badRequest('That QuickBooks sign-in link is not valid any more. Try Connect again.', 'qbo_state');
   const tokens = await tokenCall({ grant_type: 'authorization_code', code: q.code, redirect_uri: redirectUri() });
+  if (q.state.startsWith('ot.') && env().QBO_PAYROLL_SCOPE === 'true') tokens.payroll = true;
   await db.update(qboConnection).set({
     realmId: q.realmId, sealedTokens: seal(tokens), pendingState: null, connectedAt: new Date(), connectedById: userId, disconnectedAt: null, updatedAt: new Date(),
   }).where(eq(qboConnection.id, ID));
+}
+
+/** Existing accounting-only authorizations cannot opt into employee time exports. */
+export async function hasPayrollConnection(db: Db, realmId: string) {
+  const row = await connection(db);
+  if (!row?.sealedTokens || row.disconnectedAt || row.realmId !== realmId || qboMissing().length) return false;
+  return unseal<Tokens | null>(row.sealedTokens, null)?.payroll === true;
 }
 
 export async function qboDisconnect(db: Db) {
@@ -134,6 +143,7 @@ export async function qboAuth(db: Db, opts: { force?: boolean } = {}): Promise<{
     // Someone else refreshed while we waited for the lock.
     if (row.sealedTokens !== c.sealedTokens && cur.accessExpiresAt - Date.now() >= 60_000) return { token: cur.accessToken, realmId: row.realmId };
     const next = await tokenCall({ grant_type: 'refresh_token', refresh_token: cur.refreshToken });
+    if (cur.payroll) next.payroll = true;
     await tx.update(qboConnection).set({ sealedTokens: seal(next), updatedAt: new Date() }).where(eq(qboConnection.id, ID));
     return { token: next.accessToken, realmId: row.realmId };
   });

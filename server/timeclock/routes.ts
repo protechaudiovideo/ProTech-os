@@ -1545,6 +1545,29 @@ export async function registerRoutes(
   });
 
   // Paycheck routes (admin only)
+  // Session-only. Report viewers and API tokens cannot approve employee time.
+  const overtimeHandler = (approve: boolean) => async (req: Request, res: Response, next: NextFunction) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    try {
+      const principal = (req as unknown as { principal?: Principal }).principal;
+      if (principal?.via !== "session" || principal.access.timeclock !== "manage" ||
+          (await getCurrentUser(req))?.role !== "admin") {
+        return res.status(403).json({message:"Timeclock management access required."});
+      }
+      const input = approve ? req.body : req.query;
+      if (typeof input?.start !== "string" || (approve && typeof input?.version !== "string"))
+        return res.status(400).json({message:"Review the pay period first."});
+      const { approveOvertime, overtimeView } = await import("./overtime-approval");
+      const result = approve ? await approveOvertime(input.start, input.version, principal.userId) : await overtimeView(input.start);
+      return res.json(result);
+    } catch (error) {
+      if (error instanceof PayrollError) return res.status(error.status).json({message:error.message});
+      return next(error);
+    }
+  };
+  app.get("/api/admin/overtime-review", overtimeHandler(false));
+  app.post("/api/admin/overtime-review/approve", overtimeHandler(true));
+
   app.get("/api/admin/paychecks", async (req, res) => {
     const user = await getCurrentUser(req);
     if (!user) return res.status(401).json({ message: "Not authenticated" });

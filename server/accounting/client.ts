@@ -81,7 +81,7 @@ export async function qboClient(db: Db): Promise<QboClient | null> {
       }
       if (res.status === 401 && attempt === 0) {
         auth = await qboAuth(db, { force: true });
-        if (!auth) throw new QboAuthError('QuickBooks is not connected.', true);
+        if (!auth || auth.realmId !== realm) throw new QboAuthError('QuickBooks company changed. Check the connection.', true);
         continue;
       }
       if (res.status === 401 || res.status === 403) throw new QboAuthError(`QuickBooks refused the sign-in (${res.status}). An admin connects QuickBooks again.`, true);
@@ -115,9 +115,18 @@ export async function qboClient(db: Db): Promise<QboClient | null> {
       for (let start = 1; start < 100_000; start += max) {
         const sqlText = `SELECT * FROM ${entity}${where ? ` WHERE ${where}` : ''} STARTPOSITION ${start} MAXRESULTS ${max}`;
         const json = await call('GET', '/query', { query: sqlText });
+        if (entity === 'TimeActivity') {
+          const result = json.QueryResponse as Json | undefined;
+          if (!result || typeof result !== 'object' || Array.isArray(result) ||
+              (entity in result && !Array.isArray(result[entity])) ||
+              (Number(result.totalCount) > 0 && !(entity in result))) {
+            throw new QboError('fault', 'QuickBooks returned an incomplete time lookup.');
+          }
+        }
         const page = ((json.QueryResponse as Json | undefined)?.[entity] as Json[] | undefined) ?? [];
         out.push(...page);
         if (page.length < max) break;
+        if (entity === 'TimeActivity' && start + max >= 100_000) throw new QboError('fault', 'Time lookup exceeded the page limit.');
       }
       return out as never;
     },

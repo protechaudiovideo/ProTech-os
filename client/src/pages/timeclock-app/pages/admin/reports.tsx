@@ -23,7 +23,8 @@ import { useToast } from "@/hooks/use-toast";
 import type { TimeEntryWithProject, User, ManualEntryInput, Project } from "@shared/schema/timeclock";
 import { computeDriveExclusions } from "@shared/timeclock/drive-time";
 import { computeOvertimeBreakdown } from "@shared/timeclock/weekly-hours";
-import { getAnchoredPayrollPeriod, getPayrollWeekRange } from "@shared/timeclock/payroll-period";
+import OvertimeReview from "../../components/overtime-review";
+import { getPayrollDateKey, getAnchoredPayrollPeriod, getPayrollWeekRange } from "@shared/timeclock/payroll-period";
 
 type ReportUser = Pick<User, "id" | "username" | "displayName" | "role" | "driveTimeAllowance"> & WorkerIdentity & { isActive?: boolean };
 
@@ -698,6 +699,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
           </div>
         </div>
         
+        {currentUser.role === "admin" && <OvertimeReview key={periodStart.toISOString()} start={getPayrollDateKey(periodStart)} />}
         <div className="flex min-w-0 flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3">
           <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 sm:gap-2">
             <Button 
