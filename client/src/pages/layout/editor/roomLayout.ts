@@ -10,7 +10,7 @@ export type Area = Bounds & { name: string; id: string; points?: Pt[]; front?: W
 export type Position = { x: number; y: number };
 export const center = (a: Bounds) => ({ x: (a.left + a.right) / 2, y: (a.top + a.bottom) / 2 });
 export const distance = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.y - b.y);
-export const excludedRoom = (name: string) => /\b(bath(room)?|wc|powder|laundry|pantry|restroom|toilet|closet)\b/i.test(name);
+export const excludedRoom = (name: string) => /\b(bath(room)?|wc|powder|laundry|pantry|restroom|toilet|closet|open to below)\b/i.test(name);
 export function outlined({ id, name, points }: Pick<Room, 'id' | 'name' | 'points'>): Area {
   const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
   return { id, name, points, left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };

@@ -104,3 +104,40 @@ it('recognizes a diagonal door leaf between narrow sidelights and uses the oppos
   expect(bell.x).toBeLessThan(340);
   expect(bell.y).toBeGreaterThan(610);
 });
+
+it('does not mistake a two-line wall between two corner windows for the glazed section', () => {
+  const { rect, suggest } = sheet();
+  // Two identical three-rail glazed panels separated by a two-line wall.
+  // Their short outer jamb returns are too narrow to count as wall stubs.
+  for (const y of [96, 100]) rect(144, y, 111, 1);
+  for (const x of [145, 220]) {
+    rect(x, 98, 34, 1);
+    rect(x - 1, 96, 1, 5);
+    rect(x + 34, 96, 1, 5);
+  }
+  const paired = suggest([room('Primary Bedroom')], 'second');
+  expect(paired.map(g => g.marks[0].x)).toEqual([323, 473]);
+  expect(paired.every(g => g.marks[0].type === 'shade')).toBe(true);
+});
+
+it('checks both jambs before moving past a recess to the actual pair of primary windows', () => {
+  const w = 600, h = 400;
+  const grayscale = new Uint8Array(w * h).fill(255);
+  const stripe = (x: number, end: number, y: number, darkness: number) =>
+    grayscale.fill(255 - darkness, y * w + x, y * w + end);
+  for (let y = 89; y <= 93; y++) {
+    stripe(100, 301, y, 90);
+    for (const x of [120, 254]) {
+      stripe(x, x + 27, y, 62);
+      stripe(x - 1, x, y, 130);
+      stripe(x + 27, x + 28, y, 130);
+    }
+  }
+  // The conspicuous center is an inset wall face, not a window.
+  stripe(150, 250, 100, 140);
+  const shades = () => openingSuggestions({ w, h, grayscale, ink: grayscale.map(v => +(v < 220)) },
+    floor, [room('Primary Bedroom')], 'second', 18);
+  expect(shades().map(g => g.marks[0].x)).toEqual([266, 534]);
+  for (let y = 89; y <= 93; y++) stripe(119, 120, y, 90);
+  expect(shades()).toEqual([]);
+});

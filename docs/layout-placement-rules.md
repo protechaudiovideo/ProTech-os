@@ -13,9 +13,11 @@ The rules below apply to **residential** jobs. Commercial jobs get their own rul
 
 ## Residential pilot in Layout
 
-Open **Add devices → Auto-generate** (on phones, **Add → Auto-generate**). Only the active sheet is read, in the browser. The editor reads the PDF text layer and looks for wall lines near room labels, including short bay walls. It ignores page frames near the sheet edges. Named room outlines take priority. For a scan, pick **Mark an area**, select equipment and tap two opposite corners. Use separate areas for different parts of a home. Only mark a rectangle for cameras if all four edges are exterior. Skip irregular footprints or place cameras manually. Check directions, obstructions and sightlines on site.
+Open **Add devices → Auto-generate** (on phones, **Add → Auto-generate**). Layout reviews the plan sheets locally for floor area. It suggests equipment only on the active sheet. The editor reads the PDF text layer and looks for wall lines near room labels, including short bay walls. It ignores page frames near the sheet edges. Named room outlines take priority. For a scan, pick **Mark an area**, select equipment and tap two opposite corners. Use separate areas for different parts of a home. Only mark a rectangle for cameras if all four edges are exterior. Skip irregular footprints or place cameras manually. Check directions, obstructions and sightlines on site.
 
-Check **Floor** in the preview. Layout uses the floor name and sheet title, never the page number. Select the level yourself on scans and mixed sheets. **Whole home (sq ft)** is optional and applies across every floor of this plan. Adding devices saves the number with the batch. Cancel leaves the plan unchanged.
+Check **Floor** in the preview. Layout uses the floor name and sheet title, never the page number. Select the level yourself on scans and mixed sheets. **Whole home (sq ft)** fills automatically when every included sheet can be measured. Expand the estimate to check each floor, exclude extra sheets and correct the drawing scale for this preview. A saved calibration takes priority over the printed scale. Set a known distance with **Scale** if the PDF was resized or the printed scale is unclear.
+
+Layout measures a traced room named **Footprint** or estimates the floor from enclosed walls and room labels. It divides each area in PDF points squared by that sheet’s points per foot squared, then sums the floors before rounding. The total includes selected basement space. Identifiable garages, outdoor spaces and openings to the floor below are excluded. Check unclear boundaries, duplicate levels and unlabeled spaces before using the result. An unresolved floor prevents an automatic total. A manual whole-home override persists when adding a batch. Choose **Use automatic size** to recalculate from the drawings. Cancel leaves the plan unchanged.
 
 | Level | Draft suggestions to check |
 |---|---|
@@ -23,7 +25,7 @@ Check **Floor** in the preview. Layout uses the floor name and sheet title, neve
 | Second floor | Two cameras per suitable exterior corner and shades in primary bedrooms and primary baths. Check direction, obstructions and the eaves before accepting each corner. |
 | Basement | A rack in a suitable equipment, utility or storage room, then the basement if needed. An existing rack anywhere in the plan suppresses this suggestion. |
 
-Window and door detection needs identifiable rooms and clear, horizontal or vertical openings. Use **Mark an area** to tap a missed doorbell or rack location, select both ends of a window or tap the two patio speaker positions. For an irregular house, draw a room named **Footprint** around the actual perimeter. A rectangular footprint can also be marked in the preview. Automatic checks look for wall intersections at the outer limits, so an offset wing may need a traced outline. Short walls and inward corners are skipped.
+Window and door detection needs identifiable rooms and clear, horizontal or vertical openings. Use **Mark an area** to tap a missed doorbell or rack location, select both ends of a window or tap the two patio speaker positions. For an irregular house, draw a room named **Footprint** around the actual perimeter. A rectangular footprint can also be marked in the preview. Automatic checks look for wall intersections at the outer limits, so an offset wing may need a traced outline. Short walls and inward corners are skipped. **Camera direction** defaults to **Away from house**. Choose **Along walls** for a side view from the same mounting points.
 
 The preview spaces speaker pairs about two-thirds of a room span apart. In estimated rooms it tries shifting the pair together to clear obstructions such as a corner pantry before narrowing the spacing. Breakfast areas favor a horizontal pair. Great rooms and open kitchen/dining spaces get a grid. Bathrooms, powder rooms, laundry and pantries are excluded from automatic speaker placement. An office identified only by PDF text can host an AP. The Wi-Fi estimate tries alternate positions to avoid covering room names. Trace an office for audio.
 
@@ -108,7 +110,7 @@ Use a clean architectural background. Existing Layout devices are checked for co
 - **Smart lock:** at each exterior door listed in the proposal, next to the doorbell.
 
 ## Cameras
-- **Exterior building corners at the eaves**, looking along the walls. A corner often gets 2, one per wall.
+- **Exterior building corners at the eaves**, facing away from the house by default. A suitable corner gets two cameras, one per wall.
 - **Garage:** its own corners, or above the garage doors.
 - **Extras:** rear or porch doors, deck door.
 - **Residential interiors:** none, apart from the garage or mail room. Condos get none.

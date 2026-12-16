@@ -1,5 +1,6 @@
 import type { Floor } from '@shared/layout/types';
 import { detectLevel } from './floorInfo';
+import { printedScale } from './planScale';
 import { openPdf } from './pdf';
 
 /** Text centers in the same rotated, top-left coordinates used by PlanCanvas. */
@@ -13,7 +14,7 @@ const names = [
   'Media Room', 'Home Theater', 'Theater', 'Game Room', 'Rec Room', 'Playroom', 'Bonus Room',
   'Primary Bedroom', 'Primary Suite', 'Primary Bath', 'Bedroom', 'Guest Bedroom', 'Guest Room',
   // These labels give placement context even when the space gets no equipment.
-  'Bath', 'Powder Room', 'Laundry', 'Pantry', 'WC', 'Fireplace',
+  'Open to Below', 'Bath', 'Powder Room', 'Laundry', 'Pantry', 'WC', 'Fireplace',
   'Foyer', 'Entry', 'Entry Hall', 'Vestibule', 'Hall', 'Hallway', 'Stair Hall', 'Landing', 'Stairs',
   'Mudroom', 'Garage', 'Basement', 'Mechanical Room', 'Utility Room', 'Storage Room', 'Equipment Room',
   'Deck', 'Patio', 'Rear Patio', 'Portico', 'Front Stoop', 'Stoop', 'Entrance', 'Terrace', 'Porch', 'Front Porch', 'Rear Porch', 'Covered Porch', 'Covered Patio',
@@ -21,6 +22,7 @@ const names = [
 ];
 const lookup = new Map(names.map(name => [name.toUpperCase().replaceAll(' ', ''), name]));
 for (const [short, name] of Object.entries({
+  OPENTOBEL: 'Open to Below', OPENBELOW: 'Open to Below', OTB: 'Open to Below',
   KIT: 'Kitchen', DINING: 'Dining Room', DININGRM: 'Dining Room', LIVING: 'Living Room',
   LIVINGRM: 'Living Room', FAMILY: 'Family Room', FAMILYRM: 'Family Room', FAMRM: 'Family Room',
   GREATRM: 'Great Room', BREAKFAST: 'Breakfast Room', BREAKFASTAREA: 'Breakfast Room',
@@ -109,7 +111,20 @@ export async function readPlanSheet(planId: string, floor: Floor) {
   for (const [angle, parts] of groups) {
     const u = Math.cos(angle * Math.PI / 180), v = Math.sin(angle * Math.PI / 180);
     const lines = collectLines(parts);
-    for (const line of lines) titles.push(line.text);
+    for (const line of lines) {
+      titles.push(line.text);
+      // CAD title blocks can stack the numerator and denominator as separate
+      // text runs, with a vector fraction bar and the units to their right.
+      if (!/^\s*["″”]\s*=/.test(line.text)) continue;
+      const digits = lines.filter(l => /^\d{1,2}$/.test(l.text.trim()) &&
+        Math.abs(l.y - line.y) <= line.height && Math.abs(l.right - line.left) <= line.height);
+      if (digits.length !== 2) continue;
+      const [top, bottom] = digits;
+      if (Math.abs(mid(top) - mid(bottom)) <= line.height * 0.4 &&
+          top.y - bottom.y >= line.height * 0.4 && top.y > line.y && bottom.y <= line.y) {
+        titles.push(top.text + '/' + bottom.text + line.text);
+      }
+    }
     const candidates: Run[] = [];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!;
@@ -159,5 +174,7 @@ export async function readPlanSheet(planId: string, floor: Floor) {
   const tallest = new Map<string, number>();
   for (const l of labels) tallest.set(l.name, Math.max(l.fontSize, tallest.get(l.name) ?? 0));
   const rooms = labels.filter(l => l.fontSize >= 0.84 * tallest.get(l.name)!).map(({ fontSize, ...label }) => label);
-  return { labels: rooms, level: detectLevel(floor.name, titles) };
+  const auxiliary = [floor.name, ...titles].some(t =>
+    /^(?:proposed |exterior |interior |front |rear |side )?(?:roof plan|elevations?|sections?|site plan|cover sheet|details?|window schedule|reflected ceiling plan)$/i.test(t.trim()));
+  return { labels: rooms, level: detectLevel(floor.name, titles), scale: printedScale(titles), auxiliary };
 }

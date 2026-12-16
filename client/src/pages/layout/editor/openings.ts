@@ -3,6 +3,7 @@ import type { Suggestion } from './placement';
 import type { PlanMask } from './wallHints';
 import { center, contains, distance, type Area, type FloorContext, type Position, walls } from './roomLayout';
 
+type Opening = { from: number; to: number; offset: number; door: boolean; hinge: number };
 type Profile = { start: number; end: number; values: number[]; weight: number; mid: number; rails: number };
 const outside = /\b(stoop|patio|porch|deck|terrace|portico|balcony|outdoor|pool)\b/i;
 const front = /^(front (porch|entry|stoop)|portico|stoop)\b/i;
@@ -57,7 +58,7 @@ function swing(profiles: Profile[], wall: number, width: number) {
 // Match two aligned wall stubs with a consistent panel or clear gap
 // between them. A long straight wall alone says nothing about windows.
 function openings(profiles: Profile[], min: number, max: number) {
-  const found = [];
+  const found: Opening[] = [];
   const stub = Math.max(4, Math.round(min / 2));
   for (let i = 0; i < profiles.length; i++) {
     const a = profiles[i];
@@ -89,8 +90,11 @@ function openings(profiles: Profile[], min: number, max: number) {
       // Gray window panels can collapse to one band when rasterized.
       // Then require both jambs and a light panel at either end.
       const pane = (p: Profile) => p.weight > a.weight * 0.6 && p.weight < a.weight * 0.92;
+      // Two glazed openings can frame a plain wall. A pair of parallel
+      // wall faces alone is not glazing when the flanks have more rails.
       const glazing = panels.every(p => Math.abs(p.mid - a.mid) <= 1.1) &&
-        (panels.every(p => p.rails >= 2) || (posts && pane(first) && pane(last)));
+        (panels.every(p => p.rails >= 2 && p.rails > a.rails) ||
+          (a.rails === 1 && posts && pane(first) && pane(last)));
       if (gap || slider || glazing) {
         found.push({ from: a.end, to: b.start, offset: Math.round(a.mid), door: gap || slider, hinge: 0 });
         i = j - 1;
@@ -98,7 +102,37 @@ function openings(profiles: Profile[], min: number, max: number) {
       break;
     }
   }
-  return found;
+  // At a corner the wall return can be too short to identify a stub.
+  // Recover an individually framed window with a clear center rail,
+  // leaving a wider multilight opening intact if already matched.
+  for (let i = 1; i < profiles.length - 1; i++) {
+    const pane = profiles[i];
+    if (pane.rails < 3 || length(pane) < min || length(pane) > max) continue;
+    const jamb = (p: Profile) => length(p) < stub && p.weight > pane.weight * 1.1 && Math.abs(p.mid - pane.mid) < 1.5;
+    if (!jamb(profiles[i - 1]) || !jamb(profiles[i + 1])) continue;
+    if (found.some(f => pane.start < f.to && pane.end > f.from)) continue;
+    found.push({ from: pane.start - 1, to: pane.end + 1, offset: Math.round(pane.mid), door: false, hinge: 0 });
+  }
+  return found.sort((a, b) => a.from - b.from);
+}
+
+// The inside face of a projecting wall or deep recess can stop the
+// room probe short of the glazing. Only accept an offset face when it
+// has matching framed panes separated by a solid stretch of wall.
+function flankingWindows(runs: Profile[], min: number, shift: number): Opening[] {
+  const spans = runs.filter(p => length(p) >= Math.max(4, min / 2));
+  if (spans.length !== 5) return [];
+  const [a, left, middle, right, b] = spans;
+  if (a.weight < 150 || !similar(a.values, b.values) || !similar(left.values, right.values) ||
+      length(left) < min || length(right) < min || Math.abs(length(left) - length(right)) > min / 2 ||
+      length(middle) < Math.max(length(left), length(right)) || middle.weight < Math.min(a.weight, b.weight) * 0.94) return [];
+  const framed = (p: Profile, wall: Profile) => {
+    const at = runs.indexOf(p);
+    return Math.abs(p.mid - wall.mid) < 0.8 && p.weight < wall.weight * 0.94 && p.weight > wall.weight * 0.6 &&
+      runs[at - 1].weight > wall.weight * 1.06 && runs[at + 1].weight > wall.weight * 1.06;
+  };
+  if (!framed(left, a) || !framed(right, b)) return [];
+  return [left, right].map(p => ({ from: p.start - 1, to: p.end + 1, offset: shift + Math.round(p.mid), door: false, hinge: 0 }));
 }
 
 export function openingSuggestions(mask: PlanMask | undefined, floor: Floor, areas: Area[], level: FloorContext['level'], unit: number): Suggestion[] {
@@ -141,10 +175,25 @@ export function openingSuggestions(mask: PlanMask | undefined, floor: Floor, are
       const pad = Math.ceil(ft * 4);
       const profiles = runs(Math.max(0, start - pad), Math.min((horizontal ? w : h) - 1, end + pad), inner, outer, sample);
       let windowNumber = 0;
-      for (const { from, to, offset, door, hinge } of openings(profiles, Math.max(7, ft * 1.4), 14 * ft)) {
+      const min = Math.max(7, ft * 1.4);
+      let candidates = openings(profiles, min, 14 * ft);
+      const single = candidates.length === 1 ? candidates[0] : undefined;
+      const spansCenter = single && !single.door && single.from < (start + end) / 2 && single.to > (start + end) / 2;
+      if (level === 'second' && (!candidates.length || spansCenter)) {
+        const available = (sign < 0 ? axis : (horizontal ? h : w) - 1 - axis) - outer;
+        const limit = Math.min(Math.ceil(ft * 2), edge * 0.02, available);
+        for (let shift = 0; shift <= limit; shift++) {
+          const band = runs(start, end, inner, outer, (u, v) => sample(u, v + shift));
+          const pair = flankingWindows(band, min, shift);
+          if (!pair.length) continue;
+          candidates = pair;
+          break;
+        }
+      }
+      for (const { from, to, offset, door, hinge } of candidates) {
         const mid = (from + to) / 2;
         const p = pt(mid, offset);
-        const inward = pt(mid, offset - 2 * ft), outward = pt(mid, offset + 2 * ft);
+        const inward = pt(mid, Math.min(-1, offset - 2 * ft)), outward = pt(mid, offset + 2 * ft);
         if (!contains(room, inward.x, inward.y) || indoor.some(a => a !== room && contains(a, outward.x, outward.y))) continue;
         if (seen.some(q => distance(p, q) < ft * across)) continue;
         const key = 'opening-' + Math.round(p.x) + '-' + Math.round(p.y);

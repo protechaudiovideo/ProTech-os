@@ -5,7 +5,7 @@ import type { Device, Floor, PlanDoc, Pt } from '@shared/layout/types';
 import type { PlanLabel } from './planLabels';
 import type { wallHints } from './wallHints';
 import { footprint, detectLevel } from './floorInfo';
-import { exteriorCameras } from './exteriorCameras';
+import { exteriorCameras, type CameraAim } from './exteriorCameras';
 import { openingSuggestions } from './openings';
 import { accessPoints, apTarget, basementRack, type FloorContext, center, contains, distance, estimateAreas, excludedRoom, nearestWall, outlined, walls, type Area, type Wall } from './roomLayout';
 
@@ -65,7 +65,8 @@ export function suggest(...args: Parameters<typeof planDraft>): Suggestion[] {
 }
 
 export function planDraft(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: ReturnType<typeof wallHints>, zones: Zone[], choices: WallChoices = {},
-  context: FloorContext = { level: detectLevel(floor.name), homeSqft: doc.homeSqft }) {
+  context: FloorContext = { level: detectLevel(floor.name), homeSqft: doc.homeSqft },
+  aim: CameraAim = 'outward') {
   const { level } = context;
   const unit = baseIconPt(floor.widthPt, doc.iconScale);
   const existing = doc.devices.filter(d => d.floorId === floor.id);
@@ -122,7 +123,7 @@ export function planDraft(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe
   }
 
   function addCameras(id: string, points?: Pt[]) {
-    const corners = exteriorCameras(floor, traced, labels, probe, unit, points);
+    const corners = exteriorCameras(floor, traced, labels, probe, unit, points, aim);
     for (const corner of corners) {
       const marks: Mark[] = [];
       for (const m of corner.marks) {

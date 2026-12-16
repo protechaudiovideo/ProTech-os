@@ -5,7 +5,7 @@ import { emptyDoc, type PlanDoc } from '../../shared/layout/types';
 
 test.use({ serviceWorkers: 'block' });
 
-async function openPlan(page: Page, baseURL: string, draw?: (sheet: PDFPage) => void) {
+async function openPlan(page: Page, baseURL: string, draw?: (sheet: PDFPage) => void, twoFloors = false) {
   const pdf = await PDFDocument.create();
   const sheet = pdf.addPage([800, 600]);
   sheet.drawRectangle({ x: 80, y: 80, width: 640, height: 440, borderColor: rgb(0, 0, 0), borderWidth: 2 });
@@ -15,7 +15,13 @@ async function openPlan(page: Page, baseURL: string, draw?: (sheet: PDFPage) => 
   const doc = emptyDoc();
   doc.floors.push({ id: 'floor', name: 'Sheet', fileId: 'pdf', pageIndex: 0, widthPt: 800, heightPt: 600,
     rotation: 0, legend: { x: 0, y: 0, scale: 1, visible: false } });
-  const files = [{ id: 'pdf', name: 'Main.pdf', size: body.length, pageCount: 1, status: 'ready' }];
+  if (twoFloors) {
+    doc.floors.push({ ...doc.floors[0], id: 'upper', name: 'Upper', pageIndex: 1 });
+    for (const f of doc.floors) {
+      doc.rooms.push({ id: 'outline-' + f.id, name: 'Footprint', floorId: f.id, points: [[130, 120], [670, 120], [670, 480], [130, 480]] });
+    }
+  }
+  const files = [{ id: 'pdf', name: 'Main.pdf', size: body.length, pageCount: pdf.getPageCount(), status: 'ready' }];
   const writes: PlanDoc[] = [];
   await page.route('**/*', route => {
     const req = route.request();
@@ -205,6 +211,10 @@ test('recognizes a floor title, changes AP counts and reviews each second-floor 
   const preview = await openPreview(page);
   const level = preview.getByLabel('Floor level');
   await expect(level).toHaveValue('second');
+  const direction = preview.getByLabel('Camera direction');
+  await expect(direction).toHaveValue('outward');
+  await direction.selectOption('along');
+  await direction.selectOption('outward');
   await expect(preview).toContainText('2 of 2 recommended APs');
   const area = preview.getByLabel('Total home size in square feet');
   await area.fill('8,000');
@@ -250,5 +260,31 @@ test('a basement preview suggests a rack and a single AP, and cancelling does no
   await expect(preview.getByRole('checkbox', { name: /Mechanical Room.*Rack/i })).toBeChecked();
   await preview.getByRole('button', { name: 'Cancel' }).click();
   await expect(preview).toBeHidden();
+  expect(writes).toHaveLength(0);
+});
+
+test('uses two different printed scales for one automatic home total, with review and manual override', async ({ page, baseURL }) => {
+  const writes = await openPlan(page, baseURL!, sheet => {
+    sheet.drawText('FIRST FLOOR PLAN', { x: 80, y: 46, size: 10 });
+    sheet.drawText('SCALE: 1/4" = 1\'-0"', { x: 80, y: 26, size: 10 });
+    sheet.drawText('Office', { x: 150, y: 410, size: 10 });
+    sheet.drawText('Living Room', { x: 550, y: 175, size: 10 });
+    const upper = sheet.doc.addPage([800, 600]);
+    upper.drawText('SECOND FLOOR PLAN', { x: 80, y: 46, size: 10 });
+    upper.drawText('SCALE: 1/8" = 1\'-0"', { x: 80, y: 26, size: 10 });
+  }, true);
+  const preview = await openPreview(page);
+  const home = preview.getByLabel('Total home size in square feet');
+  // Both test footprints are 540 x 360 PDF points. 600 + 2,400 sq ft.
+  await expect(home).toHaveValue('3000');
+  await preview.getByTestId('home-measurement').click();
+  await expect(preview.locator('details')).toContainText('2,400 sq ft');
+  await preview.getByLabel('Drawing scale for Upper').selectOption('18');
+  await expect(home).toHaveValue('1200');
+  await home.fill('8500');
+  await expect(preview).toContainText('of 3 recommended APs');
+  await preview.getByRole('button', { name: 'Use automatic size' }).click();
+  await expect(home).toHaveValue('1200');
+  await preview.getByRole('button', { name: 'Cancel' }).click();
   expect(writes).toHaveLength(0);
 });

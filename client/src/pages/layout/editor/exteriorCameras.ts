@@ -5,7 +5,9 @@ import type { PlanLabel } from './planLabels';
 import { center, contains, type Area } from './roomLayout';
 import type { PlanMask, wallHints } from './wallHints';
 
+export type CameraAim = 'outward' | 'along';
 type Probe = ReturnType<typeof wallHints>;
+type Side = { dx: number; dy: number; span: number };
 type Camera = { type: 'camera'; x: number; y: number; rot: number; size: number };
 type Corner = { name: string; marks: Camera[] };
 const outdoor = /\b(deck|patio|porch|portico|terrace|balcony|outdoor|fireplace|pool)\b/i;
@@ -50,18 +52,44 @@ function wallEndsHere(mask: PlanMask, floor: Floor, [x, y]: Pt, dx: number, dy: 
     }
     return false;
   }
+  if (!hits(0)) return false;
   let along = 0, beyond = 0;
   for (let i = 0; i < n; i++) {
     if (hits(i)) along++;
     if (i > tolerance * 2 && hits(-i)) beyond++;
   }
-  return hits(0) && along >= n * 0.8 && beyond < n * 0.3;
+  return along >= n * 0.8 && beyond < n * 0.3;
+}
+
+// An L-shaped house can have two plausible joins near one missing corner.
+// Walk both exterior edges and keep the closest supported join in this
+// quadrant. Never cross the midpoint or snap to a gap in just one wall.
+function supportedCorner(mask: PlanMask, floor: Floor, corner: Pt, sides: Side[], length: number, labels: PlanLabel[]) {
+  const supported = (p: Pt) => sides.every(s => wallEndsHere(mask, floor, p, s.dx, s.dy, length));
+  if (supported(corner)) return corner;
+  const pixel = Math.min(floor.widthPt / mask.w, floor.heightPt / mask.h);
+  const limit = Math.max(...sides.map(s => s.span)) / 2;
+  for (let step = pixel; step < limit; step += pixel) {
+    for (const s of sides) {
+      if (step >= s.span / 2 || s.span - step < length) continue;
+      const p: Pt = [corner[0] + s.dx * step, corner[1] + s.dy * step];
+      if (!supported(p)) continue;
+      // A labeled room on the supposed outside of the step contradicts it.
+      const other = s === sides[0] ? sides[1] : sides[0];
+      const occupied = labels.some(l => {
+        if (outdoor.test(l.name)) return false;
+        const x = l.x - p[0], y = l.y - p[1];
+        return x * s.dx + y * s.dy < 0 && x * other.dx + y * other.dy < length;
+      });
+      if (!occupied) return p;
+    }
+  }
 }
 
 /** Second-floor eaves. Marked or traced footprints take priority on irregular
  * homes. The caller checks existing devices and the legend before preview. */
 export function exteriorCameras(floor: Floor, rooms: Area[], labels: PlanLabel[], probe: Probe,
-  unit: number, marked?: Pt[]): Corner[] {
+  unit: number, marked?: Pt[], aim: CameraAim = 'outward'): Corner[] {
   const traced = rooms.filter(r => r.points && footprint(r.name));
   if (!marked && traced.length > 1) return [];
   const outline = marked ?? traced[0]?.points;
@@ -85,17 +113,23 @@ export function exteriorCameras(floor: Floor, rooms: Area[], labels: PlanLabel[]
     // Skip shallow jogs, acute bays and inside elbows in either winding order.
     if (Math.abs(a.dx * b.dx + a.dy * b.dy) > 0.2 ||
         !pointInPolygon([x + (a.dx + b.dx) * unit, y + (a.dy + b.dy) * unit], poly)) continue;
-    if (!outline && !sides.every(s => wallEndsHere(probe.mask!, floor, poly[i]!, s.dx, s.dy, length))) continue;
+    const mount = outline ? poly[i] : supportedCorner(probe.mask!, floor, poly[i]!, sides, length, labels);
+    if (!mount) continue;
     const marks: Camera[] = [];
     for (const side of sides) {
       const other = side === a ? b : a;
-      const cx = x + unit * (0.7 * side.dx - 0.8 * other.dx);
-      const cy = y + unit * (0.7 * side.dy - 0.8 * other.dy);
+      // The opposite edge points into the building. Choose the perpendicular
+      // on the other side, independent of tracing direction or sheet angle.
+      const sign = Math.sign(side.dx * other.dy - side.dy * other.dx);
+      const normal = { dx: side.dy * sign, dy: -side.dx * sign };
+      const cx = mount[0] + unit * (0.7 * side.dx + 0.8 * normal.dx);
+      const cy = mount[1] + unit * (0.7 * side.dy + 0.8 * normal.dy);
       const margin = 0.6 * unit;
       if (cx < margin || cy < margin || cx + margin > floor.widthPt || cy + margin > floor.heightPt) continue;
-      if (pointInPolygon([cx, cy], poly) || rooms.some(r => r.points && !footprint(r.name) && contains(r, cx, cy))) continue;
-      // The unrotated camera symbol faces down. Point along the adjacent wall.
-      const rot = (Math.round(Math.atan2(-side.dx, side.dy) * 180 / Math.PI) + 360) % 360;
+      if ((outline && pointInPolygon([cx, cy], poly)) || rooms.some(r => r.points && !footprint(r.name) && contains(r, cx, cy))) continue;
+      // The shared SVG and PDF icon faces down at zero degrees.
+      const facing = aim === 'along' ? side : normal;
+      const rot = (Math.round(Math.atan2(-facing.dx, facing.dy) * 180 / Math.PI) + 360) % 360;
       marks.push({ type: 'camera', x: cx, y: cy, rot, size: 1 });
     }
     if (marks.length) groups.push({ name: 'Exterior corner ' + (i + 1), marks });

@@ -1,12 +1,12 @@
 import { degrees, PDFDocument, StandardFonts, type PDFPage } from 'pdf-lib';
 import { expect, it, vi } from 'vitest';
 import { openPdf } from '@/pages/layout/editor/pdf';
-import { readPlanLabels } from '@/pages/layout/editor/planLabels';
+import { readPlanSheet } from '@/pages/layout/editor/planLabels';
 
 // Real PDF.js text extraction, no worker URL or network dependency.
 vi.mock('@/pages/layout/editor/pdf', () => ({ openPdf: vi.fn() }));
 
-async function labels(draw: (sheet: PDFPage) => void, rotation: 0 | 90 = 0) {
+async function reading(draw: (sheet: PDFPage) => void, rotation: 0 | 90 = 0) {
   const source = await PDFDocument.create();
   source.addPage().drawText('BEDROOM');
   const sheet = source.addPage([800, 600]);
@@ -19,7 +19,7 @@ async function labels(draw: (sheet: PDFPage) => void, rotation: 0 | 90 = 0) {
     const pdf = await task.promise;
     vi.mocked(openPdf).mockResolvedValueOnce(pdf);
     const viewport = (await pdf.getPage(2)).getViewport({ scale: 1 });
-    return await readPlanLabels('p', {
+    return await readPlanSheet('p', {
       fileId: 'file', pageIndex: 1, id: 'f', name: 'Floor', rotation,
       widthPt: viewport.width, heightPt: viewport.height, legend: { x: 0, y: 0, scale: 1, visible: false },
     });
@@ -27,6 +27,23 @@ async function labels(draw: (sheet: PDFPage) => void, rotation: 0 | 90 = 0) {
     await task.destroy();
   }
 }
+
+async function labels(...args: Parameters<typeof reading>) {
+  return (await reading(...args)).labels;
+}
+
+it('reads a stacked architectural scale next to the floor title and keeps open-to-below stamps', async () => {
+  const result = await reading(sheet => {
+    sheet.drawText('SECOND FLOOR PLAN', { x: 50, y: 85, size: 12 });
+    sheet.drawText('SCALE:', { x: 50, y: 50, size: 10 });
+    sheet.drawText('1', { x: 104, y: 56, size: 6 });
+    sheet.drawText('4', { x: 104, y: 48, size: 6 });
+    sheet.drawText(`" = 1'-0"`, { x: 110, y: 51, size: 10 });
+    sheet.drawText('Open to Below', { x: 358, y: 300, size: 10 });
+  });
+  expect(result.scale).toBe(18);
+  expect(result.labels.map(l => l.name)).toContain('Open to Below');
+});
 
 it('joins fragments and centers the label in the cropped, rotated editor viewport', async () => {
   const found = await labels(sheet => {

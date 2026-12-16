@@ -9,6 +9,9 @@ import type { Device, Floor, Pt } from '@shared/layout/types';
 import { newId } from '../api';
 import { IconPreview, PrimsSvg } from '../Prims';
 import { ed, getState, useEditor } from './store';
+import { WholeHome } from './WholeHome';
+import { combineSheets, sheetMeasure, type SheetMeasure, type Adjustment } from './homeArea';
+import type { CameraAim } from './exteriorCameras';
 import { detectLevel } from './floorInfo';
 import { readPlanSheet, type PlanLabel } from './planLabels';
 import { renderPage } from './pdf';
@@ -41,7 +44,13 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
   const doc = start.doc!;
   const [analysis, setAnalysis] = useState<Analysis>();
   const [chosen, setChosen] = useState<Level>();
-  const [sqft, setSqft] = useState(() => String(doc.homeSqft ?? ''));
+  const [aim, setAim] = useState<CameraAim>('outward');
+  const [manual, setManual] = useState<string | undefined>(() => doc.homeSqft?.toString());
+  const [sheets, setSheets] = useState<SheetMeasure[]>([]);
+  const [changes, setChanges] = useState<Record<string, Adjustment>>({});
+  const measuring = sheets.length < doc.floors.length;
+  const summary = useMemo(() => combineSheets(sheets, changes), [sheets, changes]);
+  const sqft = manual ?? String(summary.total ?? '');
   const [failed, setFailed] = useState(false);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
@@ -56,34 +65,58 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
     let disposed = false;
     let url = '';
     async function analyze() {
-      const width = Math.max(1, Math.round(1300 * w / Math.max(w, h)));
-      url = await renderPage(start.planId, floor.fileId, floor.pageIndex, width);
-      if (disposed) return URL.revokeObjectURL(url);
-      const image = new Image();
-      image.src = url;
-      const [sheet] = await Promise.all([readPlanSheet(start.planId, floor)
-        .catch(() => ({ labels: [], level: detectLevel(floor.name) })), image.decode()]);
-      if (!disposed) setAnalysis({ url, ...sheet, probe: wallHints(image, floor) });
+      // Decode one sheet at a time. Only the active sheet keeps a raster for
+      // the preview. One failed sibling must never block equipment placement.
+      const measurements = new Map<string, SheetMeasure>();
+      for (const f of [floor, ...doc.floors.filter(other => other.id !== floor.id)]) {
+        if (disposed) return;
+        let src = '';
+        try {
+          const width = Math.max(1, Math.round(1300 * f.widthPt / Math.max(f.widthPt, f.heightPt)));
+          src = await renderPage(start.planId, f.fileId, f.pageIndex, width);
+          if (disposed) return;
+          const image = new Image();
+          image.src = src;
+          const [sheet] = await Promise.all([readPlanSheet(start.planId, f)
+            .catch(() => ({ labels: [], level: detectLevel(f.name), auxiliary: false })), image.decode()]);
+          if (disposed) return;
+          const probe = wallHints(image, f);
+          if (f.id === floor.id) {
+            url = src;
+            setAnalysis({ url, ...sheet, probe });
+          }
+          measurements.set(f.id, sheetMeasure(doc, f, sheet, probe.mask));
+        } catch {
+          if (disposed) return;
+          if (f.id === floor.id && !url) throw new Error('Active sheet unavailable');
+          measurements.set(f.id, sheetMeasure(doc, f));
+        } finally {
+          if (src && src !== url) URL.revokeObjectURL(src);
+        }
+        setSheets(doc.floors.flatMap(other => measurements.get(other.id) ?? []));
+      }
     }
     analyze().catch(() => { if (!disposed) setFailed(true); });
     return () => { disposed = true; if (url) URL.revokeObjectURL(url); };
-  }, [start, floor, w, h]);
+  }, [start, doc, floor]);
 
   const level = chosen ?? analysis?.level ?? 'unknown';
   const context = useMemo(() => ({ level, homeSqft: Number(sqft) || undefined }), [level, sqft]);
   const { groups, target } = useMemo(() => analysis
-    ? planDraft(doc, floor, analysis.labels, analysis.probe, zones, tvWalls, context)
-    : { groups: [], target: 0 }, [analysis, zones, doc, floor, tvWalls, context]);
+    ? planDraft(doc, floor, analysis.labels, analysis.probe, zones, tvWalls, context, aim)
+    : { groups: [], target: 0 }, [analysis, zones, doc, floor, tvWalls, context, aim]);
   const selected = groups.filter(g => !excluded.includes(g.id));
   const marks = selected.flatMap(g => g.marks);
   const tooMany = marks.length + doc.devices.length > LAYOUT_LIMITS.devices;
   function apply() {
     const now = getState();
-    if (!marks.length || tooMany || pattern || now.session !== start.session || now.rev !== start.rev ||
+    if ((measuring && !manual) || !marks.length || tooMany || pattern || now.session !== start.session || now.rev !== start.rev ||
       now.floorId !== floor.id || now.readOnly || now.conflict || now.doc !== doc) return;
     const devices: Device[] = marks.map(m => ({ ...m, id: newId(), floorId: floor.id, flagged: true, status: 'planned' }));
     ed.change(d => {
-      if (context.homeSqft) d.homeSqft = context.homeSqft;
+      // Only a confirmed override persists. Scale-based estimates are always
+      // recomputed after floor additions, changes to geometry or recalibration.
+      if (Number(manual)) d.homeSqft = Number(manual);
       else delete d.homeSqft;
       d.devices.push(...devices);
     });
@@ -101,7 +134,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
     const [a, b] = corner ?? [x, y];
     const zone: Zone = { name: patterns[pattern], pattern, points: [[a, b], [a, y], [x, y], [x, b]] };
     const next = [...zones, zone];
-    const trial = planDraft(doc, floor, analysis.labels, analysis.probe, next, tvWalls, context);
+    const trial = planDraft(doc, floor, analysis.labels, analysis.probe, next, tvWalls, context, aim);
     if (!trial.groups.some(g => g.id.split('/')[0] === 'zone-' + zones.length)) {
       setWarning('No clear space here. Try a different area or check for existing devices.');
     } else {
@@ -146,12 +179,24 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
                     <option value="other">Other floor</option>
                   </select>
                 </label>
-                {level !== 'basement' && level !== 'unknown' && <label className="min-w-0 flex-1">Whole home (sq ft)
+                <label className="min-w-0 flex-1">Whole home (sq ft)
                   <input aria-label="Total home size in square feet" inputMode="numeric" value={sqft}
-                    onChange={e => setSqft(e.target.value.split('.')[0].replace(/[^0-9]/g, '').slice(0, 7))}
-                    placeholder="Optional" className="mt-1 block h-10 w-full rounded-lg border border-line bg-surface px-2 text-base text-ink md:text-sm" />
-                </label>}
+                    onFocus={e => e.target.select()} onBlur={() => { if (!Number(manual)) setManual(undefined); }}
+                    onChange={e => setManual(e.target.value.split('.')[0].replace(/[^0-9]/g, '').slice(0, 7))}
+                    placeholder={measuring ? 'Measuring…' : 'Optional'} className="mt-1 block h-10 w-full rounded-lg border border-line bg-surface px-2 text-base text-ink md:text-sm" />
+                </label>
               </div>
+              {measuring ? <p role="status" className="mb-2 text-small text-ink-muted">Measuring sheets · {sheets.length} of {doc.floors.length}</p>
+                : <WholeHome summary={summary} override={!!manual} reset={() => setManual(undefined)}
+                  change={(id, patch) => setChanges(prev => ({ ...prev, [id]: { ...prev[id], ...patch } }))} />}
+              {level === 'second' && <label className="mb-2 flex items-center justify-between gap-2 text-small text-ink-muted">
+                Camera direction
+                <select aria-label="Camera direction" value={aim} onChange={e => setAim(e.target.value as CameraAim)}
+                  className="h-9 min-w-0 rounded-lg border border-line bg-surface px-2 text-base text-ink md:text-sm">
+                  <option value="outward">Away from house</option>
+                  <option value="along">Along walls</option>
+                </select>
+              </label>}
               <div className="h-[clamp(170px,33dvh,360px)] overflow-auto rounded-xl bg-white md:h-[clamp(240px,45dvh,460px)]">
               <svg className={`${pattern ? 'cursor-crosshair' : ''}`} style={{ width: zoom * 100 + '%', height: zoom * 100 + '%' }}
                 viewBox={`0 0 ${w} ${h}`} onClick={draw} aria-label="Floor plan with proposed devices in blue" data-testid="placement-sheet">
@@ -227,7 +272,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
           'Check against the plan and sold equipment. Added devices appear in exports, even before approval.'}</p>}
         <div className="flex shrink-0 justify-end gap-2">
           <Button variant="outline" onClick={close}>Cancel</Button>
-          <Button data-testid="button-apply-suggestions" disabled={!marks.length || stale || tooMany || !!pattern} onClick={apply}>
+          <Button data-testid="button-apply-suggestions" disabled={(measuring && !manual) || !marks.length || stale || tooMany || !!pattern} onClick={apply}>
             {marks.length ? `Add ${marks.length} device${marks.length === 1 ? '' : 's'}` : 'Add to plan'}
           </Button>
         </div>
