@@ -24,3 +24,13 @@ Optional server configuration is separate per environment.
 - A verified GrokBot connection can read core_release_notes with core:read and purchasing_order_lookup with purchasing:read through /mcp or /api/agent/tools. Use the latter for lookup and checking linked open drafts only. Neither tool can write. Never treat a missing match as permission to act.
 - For push delivery, verify the recipient first. Use GROK_RELEASE_NOTICES_ENABLED=true only on an already approved webhook with outbound, bot delivery and exact destination pilot controls. Do not unlock unrelated queued work. Otherwise use a verified private delivery path and record evidence. After an uncertain attempt check the destination before any manual action.
 - Verify acknowledgement separately. Confirm the specific old step has stopped before enabling a replacement. Retain reconciliation and provider exceptions. For rollback, pause the affected intake, reconcile in-flight drafts and document the owner before resuming the old step. No bulk replay.
+
+## GrokBot bridge for verified releases
+
+The dedicated ProTech OS bridge routine in Grok · CEO is separate from the legacy operational webhook. Use the production-only GROK_PROBE_URL and GROK_PROBE_KEY secrets for this routine. When either is set, reviewed release notices cannot fall back to the operational channel. Do not enable general outbound delivery to test the bridge.
+
+Create exactly one active token with only the GrokBot bridge permission (bridge:read). Configure the remote HTTPS connector at https://os.protechaudiovideo.com/mcp with the bearer token in its secure Authorization header. This credential has access only to core_connection_check and core_release_notes via MCP. It has no order lookup or regular API access.
+
+In Integration Health, expand GrokBot handoff and run Test connection. The receiver must return the one-time check through MCP within ten minutes. A successful HTTP delivery alone is incomplete. Refresh the card after confirmation. Recheck after a key, token or endpoint change. To pause, revoke the dedicated token.
+
+For a documented release, Send to GrokBot sends only the release ID and event type. The routine reads the verified note through MCP. Confirm the matching private reply before recording acknowledgement. No release event authorizes changing an old schedule.

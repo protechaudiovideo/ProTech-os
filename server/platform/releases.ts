@@ -12,6 +12,7 @@ import { assertWebhookConfigured, postToWebhook } from '../missioncontrol/webhoo
 import { slackConfigured } from '../purchasing/native-slack';
 import { ratesConfigured } from '../purchasing/return-rates';
 import { mayDeliver } from './delivery-controls';
+import { verifiedGrokTarget, sendBridgeRelease } from './grok-probe';
 import { registerTool } from './mcp';
 
 const origin = 'https://os.protechaudiovideo.com';
@@ -43,6 +44,8 @@ function note(sha:string, url?:string|null) {
     ...(url ? ['Operating notes '+url] : []), 'Confirm receipt and report any overlapping work before changing a schedule.'].join('\n');
 }
 async function webhookReady(db: Db) {
+  // Prefer the isolated, verified channel. Never fall through to a different bot on failure.
+  if(process.env.GROK_PROBE_URL || process.env.GROK_PROBE_KEY) return !!(await verifiedGrokTarget(db));
   if (!deployment().live || !outboundEnabled() || process.env.GROK_RELEASE_NOTICES_ENABLED!=='true') return false;
   try { assertWebhookConfigured(); } catch { return false; }
   return mayDeliver(db,'bot',env().GROK_WEBHOOK_URL!);
@@ -144,7 +147,7 @@ export function releaseRoutes(db: Db) {
     }
     if(step==='dispatching'){
       const url=h.find(r=>r.step==='documented')!.evidence;
-      const ok=await postToWebhook({type:'os_release',id:release.key,text:note(h.find(r=>r.step==='verified')!.build_sha,url)}, {},{attempts:1});
+      const ok=process.env.GROK_PROBE_URL || process.env.GROK_PROBE_KEY ? await sendBridgeRelease(db,release.key) : await postToWebhook({type:'os_release',id:release.key,text:note(h.find(r=>r.step==='verified')!.build_sha,url)}, {},{attempts:1});
       if(ok) await db.transaction(tx=>save(tx,'delivered','Webhook accepted. Awaiting a separate acknowledgement.'));
     }
     res.json(await releaseOverview(db));

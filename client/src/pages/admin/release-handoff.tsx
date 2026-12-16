@@ -13,6 +13,42 @@ const stages = [
   ['acknowledged','Record acknowledgement','Reference for GrokBot’s reply'],
 ] as const;
 
+type Receipt = {
+  configured:boolean; tokenReady:boolean; sentAt:string|null; acceptedAt:string|null;
+  failedAt:string|null; confirmedAt:string|null; expiresAt:string|null; retryAt:string|null;
+};
+const checkPath='/api/admin/grok-probe';
+
+function ConnectionCheck(){
+  const cache=useQueryClient();
+  const status=useQuery({
+    queryKey:[checkPath],queryFn:()=>get<Receipt>(checkPath),
+    refetchInterval:q=>q.state.data?.retryAt && !q.state.data.confirmedAt ? 5000 : false,
+  });
+  const check=useMutation({
+    mutationFn:()=>post<Receipt>(checkPath,{}),
+    onSuccess:next=>{cache.setQueryData([checkPath],next);void cache.invalidateQueries({queryKey:[url]});},
+    onError:()=>{void status.refetch();},
+  });
+  const d=status.data;
+  if(!d) return <p role="status">{status.isError?'Unable to check GrokBot.':'Checking GrokBot…'}</p>;
+  const ready=d.configured && d.tokenReady;
+  const ok=d.confirmedAt && d.acceptedAt;
+  const line=!d.configured?'Webhook setup required':!d.tokenReady?'One active GrokBot bridge token required':
+    ok?'Verified in both directions':d.failedAt?'Webhook delivery unconfirmed':
+    d.retryAt?'Waiting for GrokBot to call MCP':d.sentAt?'Check expired without confirmation':'Ready to test';
+  return <div className="space-y-2 border-b border-line pb-3">
+    <p className="font-medium" role="status">GrokBot connection · {line}</p>
+    <p className="text-xs text-ink-muted">{d.acceptedAt && 'Webhook accepted '+new Date(d.acceptedAt).toLocaleString()+' '}{d.confirmedAt && 'MCP confirmed '+new Date(d.confirmedAt).toLocaleString()}</p>
+    <p className="text-xs text-ink-muted">Sends a one-time check. Orders, payroll and scheduled jobs stay unchanged.</p>
+    <div className="flex flex-wrap gap-2">
+      {ready && <Button size="sm" disabled={!!d.retryAt||check.isPending||status.isError} onClick={()=>check.mutate()}>Test connection</Button>}
+      <Button size="sm" variant="secondary" onClick={()=>{void status.refetch();void cache.invalidateQueries({queryKey:[url]});}}>Refresh connection</Button>
+    </div>
+    {check.error&&<p role="alert">{check.error.message}</p>}
+  </div>;
+}
+
 export function ReleaseHandoff(){
   const [proof,setProof]=useState('');
   const cache=useQueryClient();
@@ -31,6 +67,7 @@ export function ReleaseHandoff(){
   return <details className="rounded-2xl border border-line bg-surface px-4 text-sm">
     <summary className="cursor-pointer py-3 font-medium">GrokBot handoff · {!d.live?'Preview':next?next[1]:'Acknowledged'}</summary>
     <div className="space-y-3 pb-4">
+      {d.live && <ConnectionCheck/>}
       <p>{d.title} · {d.sha?.slice(0,8)??'Local build'}</p>
       <p className="text-xs text-ink-muted">Company mailbox feed {d.setup.ledgerFeed?'enabled':'off'} · Slack intake {d.setup.slack?'configured':'off'} · EasyPost quotes {d.setup.rates?'configured':'off'}</p>
       <div className="whitespace-pre-line break-words rounded-lg bg-muted p-3 text-[13px]">{d.message??[...d.changes,d.handoff].join('\n')}</div>
