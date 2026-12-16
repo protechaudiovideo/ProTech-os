@@ -1,3 +1,4 @@
+import { mayDeliver } from '../platform/delivery-controls';
 // Overdue invoice reminders (plan 5.7: "reminders at 7, 14 and 30 days past due"; MNY-030..MNY-032).
 // A daily job prepares one reminder per invoiced, unpaid milestone at each level it has reached, tells the admins
 // (in the app), and hands the client email to the platform sender only when the "email clients" switch is on
@@ -108,7 +109,7 @@ export async function runInvoiceReminders(db: Db, today = localDate()): Promise<
           : !c.email ? 'The customer has no email address.'
             : !c.firstName ? 'The customer has no first name for the greeting.'
               : null;
-    const sender = why ? null : emailSender();
+    const sender = !why && await mayDeliver(db, 'billing', c!.email!) ? emailSender() : null;
     if (!sender) {
       held++;
       await db.update(invoiceReminders).set({ status: 'held', detail: why ?? 'Email is not set up.', handledAt: new Date() }).where(eq(invoiceReminders.id, row.id));

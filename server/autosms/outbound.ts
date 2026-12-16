@@ -1,3 +1,4 @@
+import { mayDeliver } from '../platform/delivery-controls';
 // Sending one text. A-SMS-11: the message row is claimed first (its unique dedupe key, status "sending"), the
 // text goes out only if this call won the claim, and the row is then updated. Two overlapping runs or a double
 // tap therefore send once. The result is "sent", "failed" or "held" (ProTech OS texting off / no ClickSend keys).
@@ -24,7 +25,9 @@ async function blocked(db: Db, event: SmsEvent | null) {
 }
 
 async function finish(db: Db, claimed: SmsMessage, to: string, event: SmsEvent | null): Promise<Outcome> {
-  const result = await sendSMS(to, claimed.body);
+  const result: SendResult = await mayDeliver(db, 'sms', to)
+    ? await sendSMS(to, claimed.body)
+    : { status: 'held', reason: 'Text delivery is paused or outside the approved pilot.' };
   const [message] = await db
     .update(smsMessages)
     .set(

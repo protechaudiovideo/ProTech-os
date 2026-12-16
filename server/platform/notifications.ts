@@ -1,3 +1,4 @@
+import { mayDeliver } from '../platform/delivery-controls';
 // Team notifications (decision D-16): every module notifies people here instead of Slack.
 // Each notification shows in the app and is pushed to the person's phones with Web Push, which
 // works for ProTech OS saved to an iPhone home screen. A native iOS app can add its own channel later.
@@ -83,6 +84,7 @@ export async function notify(db: Db, input: NotifyInput): Promise<number> {
 }
 
 async function pushOne(db: Db, n: typeof notifications.$inferSelect) {
+  if (!(await mayDeliver(db, 'push', n.userId))) return;
   const subs = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, n.userId));
   if (!subs.length) return;
   const [{ unread }] = (await db
@@ -180,7 +182,7 @@ export function notificationRoutes(db: Db) {
   r.post('/test', async (req, res) => {
     const p = currentPrincipal(req);
     await notify(db, { userIds: [p.userId], module: 'core', kind: 'test', title: 'Test notification', body: 'Notifications are working on this device.', url: '/notifications' });
-    res.json({ ok: true, pushed: pushConfigured() });
+    res.json({ ok: true, pushed: pushConfigured() && await mayDeliver(db, 'push', p.userId) });
   });
 
   return r;

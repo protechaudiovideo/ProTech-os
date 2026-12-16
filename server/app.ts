@@ -1,3 +1,4 @@
+import { healthRoutes } from './platform/health-routes';
 // Builds the Express app. Used by the local server, the Vercel function and the tests.
 import express, { Router } from 'express';
 import type { Db } from './db';
@@ -139,6 +140,7 @@ export function createApp(db: Db) {
   api.use('/admin/datamove/dtools', dtoolsMoveRoutes(db));
   api.use('/admin/datamove/companycam', companyCamMoveRoutes(db));
   api.use('/admin/datamove', datamoveRoutes(db));
+  api.use('/admin/health', healthRoutes(db));
   api.use('/admin/integrations/plaud', plaudAdminRoutes(db));
   // The one admin Google Calendar connection (D-44): Connect, the calendar picker, Disconnect.
   api.use('/admin/integrations/google-calendar', calendarConnectionRoutes(db));

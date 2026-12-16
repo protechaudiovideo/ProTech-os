@@ -1,3 +1,4 @@
+import { mayDeliver } from '../platform/delivery-controls';
 // The payments ledger (docs/features/payments.md PAY-030..PAY-038): every payment, from Stripe (card or bank) or
 // recorded by hand (check, cash, wire), with its method, status, Stripe's fee, net, refunds, invoice, job and
 // customer. A payment updates its invoice (paid, partially paid, the milestone and "Deposit cleared").
@@ -198,7 +199,7 @@ export async function sendReceipt(db: Db, paymentId: string): Promise<{ state: s
         : !c?.email ? 'The client has no email address.'
           : !realGreetingName(c.firstName) ? 'The client has no first name for the greeting.'
             : null;
-  const sender = why ? null : emailSender();
+  const sender = !why && await mayDeliver(db, 'billing', c!.email!) ? emailSender() : null;
   const state = p.status === 'pending' ? 'processing' : 'paid';
   if (!sender) {
     await db.update(payments).set({ receiptState: 'held', receiptDetail: why ?? 'Email is not set up.' }).where(eq(payments.id, p.id));

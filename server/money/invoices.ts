@@ -1,3 +1,4 @@
+import { mayDeliver } from '../platform/delivery-controls';
 // Invoices issued by ProTech OS (docs/features/payments.md PAY-001..PAY-012): numbered INV-1001…, one per source
 // (milestone, change order, service, by hand), each with a private pay link for the client. Sending the invoice
 // email waits for Ben's approval unless "Send invoices automatically" is on, and the email itself goes out only with
@@ -231,7 +232,7 @@ export async function sendInvoice(db: Db, id: string, opts: { actorUserId: strin
           : !outboundEnabled() ? 'Sending is off for ProTech OS (OUTBOUND_ENABLED).'
             : !money.fromEmail ? 'No send-from address is set (Invoices → Overdue reminders → Send from).'
               : null;
-  const sender = why ? null : emailSender();
+  const sender = !why && await mayDeliver(db, 'billing', c!.email!) ? emailSender() : null;
   if (!sender) {
     const result = await hold(db, inv, why ?? 'Email is not set up (RESEND_API_KEY).', opts.auto);
     return { invoice: await loadInvoice(db, id), result };

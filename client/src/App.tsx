@@ -1,3 +1,4 @@
+import { IntegrationHealthPage } from '@/pages/admin/health';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -239,6 +240,7 @@ function SignedInRoutes({ location }: { location: string }) {
         {user.isAdmin && <Route path="/admin/data-move/dtools"><Redirect to="/admin/data-move" /></Route>}
         {user.isAdmin && <Route path="/admin/data-move/companycam" component={CompanyCamMovePage} />}
         {user.isAdmin && <Route path="/admin/business-rules" component={BusinessRulesPage} />}
+        {user.isAdmin && <Route path="/admin/health" component={IntegrationHealthPage} />}
         {user.isAdmin && <Route path="/admin/integrations" component={IntegrationsPage} />}
         {/* Automations: admins switch rules; project managers (Projects manage) can read them. */}
         {(user.isAdmin || user.access.projects === 'manage') && <Route path="/admin/automations" component={AutomationsPage} />}

@@ -1,3 +1,4 @@
+import { mayDeliver } from '../../platform/delivery-controls';
 // Emails and texts to the client (CLP-010..014). Nothing leaves unless its own switch is on AND OUTBOUND_ENABLED=true:
 //  - email: the platform sender (Resend), from the send-from address; otherwise recorded as "held" with the reason
 //  - text: Auto SMS (its opt-outs, global switch and send mode; ClickSend holds it while OUTBOUND_ENABLED is off)
@@ -31,7 +32,7 @@ ${paras}
 export async function sendEmail(db: Db, s: PortalSettings, d: ClientDocument, input: { to: string; subject: string; message: string; url: string; buttonLabel: string; reminder?: boolean; sentById?: string | null; idempotencyKey: string }): Promise<ClientSend> {
   const base = { channel: 'email', recipient: input.to, subject: input.subject.slice(0, 300), body: input.message, reminder: input.reminder ?? false, sentById: input.sentById ?? null };
   const held = emailHoldReason(s);
-  const sender = emailSender();
+  const sender = !held && await mayDeliver(db, 'portal', input.to) ? emailSender() : null;
   if (held || !sender) return record(db, d, { ...base, status: 'held', detail: held ?? 'Sending is switched off. Nothing was sent.' });
   const from = `${s.fromName.replace(/[\r\n<>"]/g, '').trim() || 'ProTech Audio & Video'} <${s.fromEmail}>`;
   try {

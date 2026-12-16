@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import request from 'supertest';
+import { auditLog, integrationSettings, jobs } from '@shared/schema';
+import { crons } from '../../vercel.json';
+import { resetEnvCache } from '../../server/env';
+import { getJobHealth, listJobs, registerJob, runJob } from '../../server/platform/jobs';
+import { nextScheduledAt } from '../../server/platform/job-schedule';
+import { app, createUser, db, loggedIn, resetDb } from './helpers';
+
+const sample = 'schedule-control-test';
+const url = '/api/admin/health/jobs/' + sample;
+function deployment(scope: 'preview' | 'production', master = false) {
+  vi.stubEnv('VERCEL_ENV', scope);
+  vi.stubEnv('LIVE_DATABASE_URL', process.env.DATABASE_URL);
+  vi.stubEnv('PRODUCTION_JOBS_ENABLED', String(master));
+  resetEnvCache();
+}
+const tick = () => request(app).get('/api/jobs/' + sample).set('Authorization', 'Bearer ' + process.env.CRON_SECRET);
+
+it('covers every deployed schedule and calculates its next UTC slot', () => {
+  const now = new Date('2026-12-18T12:00:00Z');
+  for (const { path, schedule } of crons) {
+    expect(listJobs().find(job => path === '/api/jobs/' + job.name), path).toMatchObject({ schedule });
+    expect(nextScheduledAt(schedule, now)).not.toBeNull();
+  }
+  expect(nextScheduledAt('0 11,12 * * 1-5', now)).toBe('2026-12-21T11:00:00.000Z');
+  expect(nextScheduledAt('13 12 16 * *', now)).toBe('2027-01-16T12:13:00.000Z');
+  expect(nextScheduledAt('*/15 * * * *', now)).toBe('2026-12-18T12:15:00.000Z');
+  expect(nextScheduledAt('*/0 * * * *', now)).toBeNull();
+});
+
+describe('independent deployment controls', () => {
+  const worker = vi.fn(async () => 'done');
+  beforeEach(async () => {
+    await resetDb();
+    deployment('preview');
+    worker.mockClear();
+    registerJob({ name: sample, schedule: '*/5 * * * *', leaseSeconds: 45, run: worker });
+    await createUser({ email: 'test-admin@example.com', role: 'admin' });
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetEnvCache();
+  });
+
+  it('holds schedules by default, checks without executing, and audits only actual changes', async () => {
+    const admin = await loggedIn('test-admin@example.com');
+    expect((await tick()).body.status).toBe('skipped');
+    expect((await admin.get(url + '/preflight')).body).toMatchObject({ wouldRun: false, active: false, nextRunAt: null });
+    for (let i = 0; i < 2; i++) expect((await admin.post(url).send({ enabled: true })).status).toBe(200);
+    expect((await admin.get(url + '/preflight')).body).toMatchObject({ wouldRun: true, active: true, nextRunAt: expect.any(String) });
+    expect(worker).not.toHaveBeenCalled();
+    expect(await db.select().from(jobs)).toHaveLength(0);
+    expect((await runJob(db, 'core-cleanup')).status).toBe('skipped');
+    expect((await tick()).body.status).toBe('ok');
+    expect((await tick()).body.status).toBe('ok');
+    const success = (await admin.get(url + '/preflight')).body.lastSuccessAt;
+    expect(success).toBeTruthy();
+    worker.mockRejectedValueOnce(new Error('private-test-value'));
+    expect((await tick()).status).toBe(500);
+    const failed = (await admin.get(url + '/preflight')).body;
+    expect(failed).toMatchObject({ lastSuccessAt: success, lastStatus: 'error', runCount: 3, running: false });
+    expect(JSON.stringify(failed)).not.toContain('private-test-value');
+    expect((await admin.post(url).send({ enabled: false })).status).toBe(200);
+    expect((await tick()).body.status).toBe('skipped');
+    expect(worker).toHaveBeenCalledTimes(3);
+    const audits = await db.select().from(auditLog).where(eq(auditLog.action, 'schedule.updated'));
+    expect(audits).toHaveLength(2);
+    expect(audits.every(a => a.actorUserId && a.entityId === 'job:preview:' + sample)).toBe(true);
+  });
+
+  it('cannot enable through the production master hold or inherit a copied preview control or timestamp', async () => {
+    const admin = await loggedIn('test-admin@example.com');
+    await db.insert(jobs).values({ name: sample, lastStatus: 'ok', lastFinishedAt: new Date() });
+    await admin.post(url).send({ enabled: true }).expect(200);
+    expect((await tick()).body.status).toBe('ok');
+    deployment('production');
+    await admin.post(url).send({ enabled: true }).expect(409);
+    expect((await tick()).body.status).toBe('skipped');
+    deployment('production', true);
+    expect((await getJobHealth(db)).find(j => j.name === sample)).toMatchObject({ enabled: false, lastSuccessAt: null, runCount: 0 });
+    expect((await tick()).body.status).toBe('skipped');
+    await admin.post(url).send({ enabled: true }).expect(200);
+    expect((await tick()).body.status).toBe('ok');
+    deployment('production');
+    expect((await tick()).body.status).toBe('skipped');
+    await admin.post(url).send({ enabled: false }).expect(200);
+    expect(worker).toHaveBeenCalledTimes(2);
+  });
+
+  it('requires a signed-in admin, registered job and strict boolean', async () => {
+    await createUser({ email: 'test-pm@example.com', role: 'project_manager' });
+    const pm = await loggedIn('test-pm@example.com');
+    const admin = await loggedIn('test-admin@example.com');
+    await request(app).get(url + '/preflight').expect(401);
+    await pm.get(url + '/preflight').expect(403);
+    await pm.post(url).send({ enabled: true }).expect(403);
+    await admin.post(url).send({ enabled: 'false' }).expect(400);
+    await admin.post(url + '-missing').send({ enabled: true }).expect(404);
+    await admin.patch('/api/admin/integrations/job:preview:' + sample).send({ enabled: true }).expect(404);
+    expect(await db.select().from(integrationSettings)).toHaveLength(0);
+  });
+});
