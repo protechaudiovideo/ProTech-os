@@ -59,16 +59,21 @@ function swing(profiles: Profile[], wall: number, width: number) {
 // one band. Look for an ink peak between the faces, distinct from the
 // wall fill. The entire window can be darker than the wall in this case.
 function centerRail(p: Profile, wall: Profile) {
-  return p.values.some((v, i, a) => i >= 2 && i < a.length - 2 &&
-    v - wall.values[i] > 20 && v - Math.max(a[i - 1], a[i + 1]) > 12 &&
-    a.slice(0, i - 1).some(x => x > 35) && a.slice(i + 2).some(x => x > 35));
+  return p.values.some((v, i, a) => {
+    if (i < 2 || i >= a.length - 2) return false;
+    const contrast = v - wall.values[i];
+    // Allow a softer peak when the stroke contrasts strongly with wall fill.
+    const peak = v - Math.max(a[i - 1], a[i + 1]);
+    return contrast > 20 && peak > (contrast > 60 ? 4 : 12) &&
+      a.slice(0, i - 1).some(x => x >= 25) && a.slice(i + 2).some(x => x >= 25);
+  });
 }
 
 // Match two aligned wall stubs with a consistent panel or clear gap
 // between them. A long straight wall alone says nothing about windows.
-function openings(profiles: Profile[], min: number, max: number) {
+function openings(profiles: Profile[], min: number, max: number, framedOnly = false) {
   const found: Opening[] = [];
-  const stub = Math.max(4, Math.round(min / 2));
+  const stub = framedOnly ? 4 : Math.max(4, Math.round(min / 2));
   for (let i = 0; i < profiles.length; i++) {
     const a = profiles[i];
     if (length(a) < 4 || a.weight < 110) continue;
@@ -81,6 +86,21 @@ function openings(profiles: Profile[], min: number, max: number) {
       // match exactly. Require a hinge trace for these exceptions.
       if (!matched && (b.weight < a.weight * 0.7 || a.weight < b.weight * 0.7)) continue;
       const inside = profiles.slice(i + 1, j);
+      // A dark pane alone must never count as its own jamb.
+      const framed = length(inside[0]) < stub && length(inside.at(-1)!) < stub;
+      // The wall-only pass can use shorter returns, but must see two
+      // posts and a center rail through most of the opening.
+      if (framedOnly) {
+        if (!matched || !framed || inside[0].weight < a.weight * 1.1 || inside.at(-1)!.weight < b.weight * 1.1) continue;
+        const panes = inside.filter(p => length(p) >= 4);
+        if (panes.reduce((n, p) => n + length(p), 0) >= width * 0.55 &&
+            panes.every(p => Math.abs(p.mid - a.mid) < 0.8 && centerRail(p, a))) {
+          found.push({ from: a.end, to: b.start, offset: Math.round(a.mid), door: false, hinge: 0 });
+          i = j - 1;
+          break;
+        }
+        continue;
+      }
       const left = swing(inside, a.mid, width);
       if (left || swing([...inside].reverse(), a.mid, width)) {
         found.push({ from: a.end, to: b.start, offset: Math.round(a.mid), door: true, hinge: left ? -1 : 1 });
@@ -95,7 +115,7 @@ function openings(profiles: Profile[], min: number, max: number) {
       const gap = panels.every(p => p.weight < a.weight * 0.35);
       const slider = panels.length === 2 && Math.abs(first.mid - last.mid) >= 0.65 &&
         panels.every(p => p.weight > 70 && p.weight < a.weight * 0.85);
-      const posts = inside[0].weight > a.weight * 1.06 && inside.at(-1)!.weight > a.weight * 1.06;
+      const posts = framed && inside[0].weight > a.weight * 1.06 && inside.at(-1)!.weight > a.weight * 1.06;
       // When the apparent stubs are two short matching windows, the
       // intervening wall can look like a lighter panel. Require actual
       // glazing lines for long spans and reject a continuation of the
@@ -119,6 +139,7 @@ function openings(profiles: Profile[], min: number, max: number) {
       break;
     }
   }
+  if (framedOnly) return found;
   // At a corner the wall return can be too short to identify a stub.
   // Recover an individually framed window with a clear center rail,
   // leaving a wider multilight opening intact if already matched.
@@ -200,9 +221,9 @@ export function openingSuggestions(mask: PlanMask | undefined, floor: Floor, are
       let candidates = openings(profiles, min, 14 * ft);
       const single = candidates.length === 1 ? candidates[0] : undefined;
       const spansCenter = single && !single.door && single.from < (start + end) / 2 && single.to > (start + end) / 2;
-      if (level === 'second' && (!candidates.length || spansCenter)) {
+      if (!candidates.length || spansCenter) {
         const available = (sign < 0 ? axis : (horizontal ? h : w) - 1 - axis) - outer;
-        const limit = Math.min(Math.ceil(ft * 2), edge * 0.02, available);
+        const limit = level === 'first' ? 0 : Math.min(Math.ceil(ft * 2), edge * 0.02, available);
         for (let shift = 0; shift <= limit; shift++) {
           const band = runs(start, end, inner, outer, (u, v) => sample(u, v + shift));
           const pair = flankingWindows(band, min, shift);
@@ -210,6 +231,16 @@ export function openingSuggestions(mask: PlanMask | undefined, floor: Floor, are
           candidates = pair;
           break;
         }
+      }
+      if (grayscale && !recessed && start < end) {
+        // Fixtures against a wall can split its trace. Ignore room-side
+        // strokes and limit the first pixel to the run tolerance. Keep
+        // doors and windows already confirmed on the complete trace.
+        const core = runs(start, end, 0, outer, (u, v) => v === 0 ? Math.min(25, sample(u, v)) : sample(u, v));
+        for (const pane of openings(core, min, 14 * ft, true)) {
+          if (!candidates.some(c => pane.from < c.to && pane.to > c.from)) candidates.push(pane);
+        }
+        candidates.sort((a, b) => a.from - b.from);
       }
       for (const { from, to, offset, door, hinge } of candidates) {
         const mid = (from + to) / 2;

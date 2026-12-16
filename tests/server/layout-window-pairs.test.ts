@@ -68,3 +68,49 @@ for (const width of [1048, 1300]) {
     });
   }
 }
+
+// Synthetic cross sections in order from room to outdoors. Subpixel
+// antialiasing can almost flatten the center line of a dark glass panel.
+function sampledWall(side: 'left' | 'bottom') {
+  const w = 1300, h = 867;
+  const grayscale = new Uint8Array(w * h).fill(255);
+  const room = { id: 'suite', name: 'Primary Bath', left: 300, right: 500, top: 100, bottom: 300 };
+  const floor: Floor = { id: 'floor', name: 'Suite', fileId: 'pdf', pageIndex: 0, rotation: 0,
+    widthPt: w, heightPt: h, legend: { visible: false, x: 0, y: 0, scale: 1 } };
+  function stripe(start: number, width: number, profile: number[]) {
+    for (let i = start; i < start + width; i++) {
+      profile.forEach((v, j) => {
+        const depth = j - 2;
+        grayscale[side === 'left' ? i * w + 300 - depth : (300 + depth) * w + i] = 255 - v;
+      });
+    }
+  }
+  const shades = () => openingSuggestions({ w, h, grayscale, ink: grayscale.map(v => +(v < 220)) },
+    floor, [room], side === 'left' ? 'second' : 'first', 15).flatMap(g => g.marks);
+  return { stripe, shades };
+}
+
+it('separates two framed windows on a first-floor wall despite a soft center stroke', () => {
+  const { stripe, shades } = sampledWall('bottom');
+  stripe(300, 200, [0, 72, 148, 39, 95, 145]);
+  for (const x of [350, 420]) {
+    stripe(x, 26, [0, 63, 137, 172, 166, 141]);
+    for (const j of [x - 1, x + 26]) stripe(j, 1, [0, 105, 185, 184, 185, 168]);
+  }
+  expect(shades().map(m => m.x)).toEqual([362.5, 432.5]);
+});
+
+it('finds a side window behind a fixture only when both jambs and the center rail are present', () => {
+  const { stripe, shades } = sampledWall('left');
+  const wall = [0, 0, 0, 39, 176, 39, 39, 39, 151, 70];
+  stripe(100, 200, wall);
+  for (let i = 148; i <= 181; i++) stripe(i, 1, [i % 2 ? 150 : 60, 70, 110, ...wall.slice(3)]);
+  stripe(155, 24, [100, 60, 120, 33, 151, 176, 69, 121, 125, 62]);
+  const post = [95, 60, 108, 62, 191, 164, 148, 148, 192, 102];
+  stripe(154, 1, post);
+  expect(shades()).toEqual([]);
+  stripe(179, 1, post);
+  expect(shades()).toMatchObject([{ type: 'shade', rot: 90, y: 166.5 }]);
+  stripe(155, 24, [100, 60, 120, ...wall.slice(3)]);
+  expect(shades()).toEqual([]);
+});
