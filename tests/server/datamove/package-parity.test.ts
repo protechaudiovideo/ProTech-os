@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { db, resetDb } from '../helpers';
-import { packageParity } from '../../../server/datamove/package-parity';
+import { packageParity, parcelSnapshot } from '../../../server/datamove/package-parity';
 import { createSourceDb, dropSourceDb, onSource } from './source-db';
 
 const fixture = 'parcel_parity_' + process.pid;
@@ -54,10 +54,46 @@ it('clearly distinguishes missing setup, source failure and a real empty OS', as
   expect(await packageParity(db)).toEqual({ ...empty, status:'checked', source:3, missing:3 });
   vi.stubEnv('SRC_PROTRACK_DATABASE_URL', ' ');
   expect(await packageParity(db)).toEqual({ ...empty, status:'not-configured' });
+  await expect(parcelSnapshot(db, true)).rejects.toThrow('Source not configured');
   const bad = new URL(url);
   bad.pathname = '/nonexistent_parcel_source_' + process.pid;
   vi.stubEnv('SRC_PROTRACK_DATABASE_URL', bad.href);
   expect(await packageParity(db)).toEqual({ ...empty, status:'unavailable' });
+  await expect(parcelSnapshot(db, true)).rejects.toThrow(/^Parcel snapshot unavailable$/);
+});
+
+it('compares two isolated environments using only a fresh shared reference', async () => {
+  const first = await parcelSnapshot(db, true);
+  const second = await parcelSnapshot(db, true, first);
+  expect(first.salt).toMatch(/^[0-9a-f]{64}$/);
+  expect(second.salt).not.toBe(first.salt);
+  expect(first.rows).toHaveLength(3);
+  for (const row of first.rows) {
+    expect(row).toEqual({ fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/), delivered: true });
+    expect(second.rows).not.toContainEqual(row);
+  }
+  vi.stubEnv('SRC_PROTRACK_DATABASE_URL', '');
+  await db.execute(sql`insert into protrack.users(id) values ('target')`);
+  await db.execute(sql`
+    insert into protrack.packages(user_id, tracking_number, carrier, status, created_at) values
+      ('target', '1Z999AA10123456784', 'ups', 'processed', ${first.end}::timestamp - interval '1 hour'),
+      ('target', 'TBA123456789012', 'amazon', 'pending', ${first.end}::timestamp)
+  `);
+  const os = await parcelSnapshot(db, false, first);
+  expect(os).toEqual({ salt: first.salt, end: first.end, rows: [expect.any(Object)] });
+  expect(first.rows).toContainEqual(os.rows[0]);
+});
+
+it('rejects missing, malformed, stale and future references before any database access', async () => {
+  const now = Date.now();
+  const salt = 'a'.repeat(64);
+  const end = new Date(now).toISOString();
+  for (const ref of [undefined, { salt: 'a', end }, { salt: 'q'.repeat(64), end }, { salt, end: 'not a date' },
+    { salt, end: new Date(now - 3_601_000).toISOString() }, { salt, end: new Date(now + 120_000).toISOString() }]) {
+    await expect(parcelSnapshot(db, false, ref)).rejects.toThrow('Invalid or expired snapshot reference');
+  }
+  const drift = { salt, end: new Date(now + 30_000).toISOString() };
+  expect(await parcelSnapshot(db, false, drift)).toEqual({ ...drift, rows: [] });
 });
 
 it('never presents a truncated result as a successful overlap check', async () => {
@@ -67,4 +103,5 @@ it('never presents a truncated result as a successful overlap check', async () =
       select 'target', (123456780000+n)::text, 'fedex' from generate_series(1,25001) n
   `);
   expect(await packageParity(db)).toEqual({ status:'over-limit', source:0, matched:0, missing:0, deliveryGaps:0, osOnly:0 });
+  await expect(parcelSnapshot(db, false, await parcelSnapshot(db, true))).rejects.toThrow('Parcel snapshot over limit');
 });

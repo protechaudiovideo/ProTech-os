@@ -50,26 +50,47 @@ function comparisonQuery(legacy: boolean, salt: string, start: string, end: stri
   `;
 }
 
-export async function packageParity(db: Db): Promise<PackageParity> {
-  const url = process.env.SRC_PROTRACK_DATABASE_URL?.trim();
-  if (!url) return { status: 'not-configured', ...empty };
-  const salt = randomBytes(32).toString('hex');
-  const end = new Date();
-  const start = new Date(end.getTime() - 14 * 86_400_000);
-  const statement = (legacy: boolean) => comparisonQuery(legacy, salt, start.toISOString(), end.toISOString());
-  try {
-    const source = await withSource(url, connection => connection.read(async query => {
-      await query('set local statement_timeout = 3000');
-      const q = new PgDialect().sqlToQuery(statement(true));
-      return query<Parcel>(q.sql, q.params);
-    }));
-    if (source.length > limit) return { status: 'over-limit', ...empty };
-    const os = await db.transaction(async tx => {
-      await tx.execute(sql`set local statement_timeout = 3000`);
-      return (await tx.execute<Parcel>(statement(false))).rows;
-    }, { accessMode: 'read only' });
-    if (os.length > limit) return { status: 'over-limit', ...empty };
+type Reference = { salt: string; end: string };
+class OverLimit extends Error {}
 
+/** The legacy reader chooses both values. The OS reader uses only those values
+ * and its own database. Never copy the source connection or accept a custom window. */
+export async function parcelSnapshot(db: Db, legacy: boolean, reference?: Reference): Promise<Reference & { rows: Parcel[] }> {
+  const ref = legacy ? { salt: randomBytes(32).toString('hex'), end: new Date().toISOString() } : reference;
+  const until = typeof ref?.end === 'string' ? Date.parse(ref.end) : NaN;
+  const age = Date.now() - until;
+  if (!ref || typeof ref.salt !== 'string' || !/^[a-f0-9]{64}$/i.test(ref.salt)
+    || !Number.isFinite(until) || new Date(until).toISOString() !== ref.end
+    || age < -60_000 || age > 3_600_000) {
+    throw new Error('Invalid or expired snapshot reference');
+  }
+  const { salt, end } = ref;
+  const start = new Date(until - 14 * 86_400_000).toISOString();
+  const statement = comparisonQuery(legacy, salt, start, end);
+  const url = legacy ? process.env.SRC_PROTRACK_DATABASE_URL?.trim() : undefined;
+  if (legacy && !url) throw new Error('Source not configured');
+  let rows: Parcel[];
+  try {
+    rows = url ? await withSource(url, connection => connection.read(async query => {
+      await query('set local statement_timeout = 3000');
+      const q = new PgDialect().sqlToQuery(statement);
+      return query<Parcel>(q.sql, q.params);
+    })) : await db.transaction(async tx => {
+      await tx.execute(sql`set local statement_timeout = 3000`);
+      return (await tx.execute<Parcel>(statement)).rows;
+    }, { accessMode: 'read only' });
+  } catch {
+    throw new Error('Parcel snapshot unavailable');
+  }
+  if (rows.length > limit) throw new OverLimit('Parcel snapshot over limit');
+  return { salt, end, rows };
+}
+
+export async function packageParity(db: Db): Promise<PackageParity> {
+  if (!process.env.SRC_PROTRACK_DATABASE_URL?.trim()) return { status: 'not-configured', ...empty };
+  try {
+    const { rows: source, salt, end } = await parcelSnapshot(db, true);
+    const { rows: os } = await parcelSnapshot(db, false, { salt, end });
     const known = new Map(os.map(p => [p.fingerprint, p.delivered]));
     let matched = 0;
     let deliveryGaps = 0;
@@ -80,8 +101,8 @@ export async function packageParity(db: Db): Promise<PackageParity> {
     }
     return { status: 'checked', source: source.length, matched, missing: source.length - matched,
       deliveryGaps, osOnly: os.length - matched };
-  } catch {
+  } catch (err) {
     // No partial counts, driver diagnostics, or connection details.
-    return { status: 'unavailable', ...empty };
+    return { status: err instanceof OverLimit ? 'over-limit' : 'unavailable', ...empty };
   }
 }
