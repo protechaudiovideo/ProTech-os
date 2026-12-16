@@ -13,7 +13,7 @@ it('uses the long axis of the outline, skips the PDF duplicate and does not add 
   const labels = [{ name: 'Office', x: 175, y: 300 }];
   const groups = suggest(doc, floor, labels, noWalls, []);
   expect(groups).toHaveLength(1);
-  expect(groups[0].marks.map(m => [m.x, m.y])).toEqual([[200, 200], [200, 400]]);
+  expect(groups[0].marks.map(m => [m.x, m.y])).toEqual([[200, 168], [200, 432]]);
   expect(doc.devices).toHaveLength(0);
   doc.devices.push({ ...groups[0].marks[0], id: 'a', floorId: 'main' });
   expect(suggest(doc, floor, labels, noWalls, [])).toEqual([]);
@@ -33,7 +33,7 @@ it('uses wall hints, respects calibrated AP spacing and excludes bedrooms withou
   const labels = ['Kitchen', 'Hall', 'Landing', 'Bedroom 2', 'Powder Room'].map((name, i) => ({ name, x: 160 + 200 * i, y: 350 }));
   const groups = suggest(doc, { ...floor, ptsPerFt: 10 }, labels, () => ({ top: 220, bottom: 480 }), []);
   expect(groups.map(g => g.name)).toEqual(['Kitchen', 'Hall']);
-  expect(groups[0].marks.map(m => m.y)).toEqual([285, 415]);
+  expect(groups[0].marks.map(m => m.y)).toEqual([264.2, 435.8]);
 });
 
 it('only puts cameras around explicitly marked exteriors and skips a corner inside another room', () => {
@@ -44,4 +44,60 @@ it('only puts cameras around explicitly marked exteriors and skips a corner insi
   const [group] = suggest(doc, floor, [], noWalls, [{ name: 'Home', pattern: 'exterior', points: rect }]);
   expect(group.marks).toHaveLength(3);
   expect(group.marks.every(m => m.type === 'camera' && (m.x < 100 || m.x > 300))).toBe(true);
+});
+
+it('spreads pairs across open rooms, keeping symbols out of bathrooms despite missing partitions', () => {
+  const labels = [
+    { name: 'Dining Room', x: 460, y: 570 }, { name: 'Study', x: 800, y: 570 },
+    { name: 'Bath', x: 800, y: 435 }, { name: 'Primary Bath', x: 150, y: 250 },
+  ];
+  const groups = suggest(emptyDoc(), floor, labels, x => x === 800 ? { top: 410, bottom: 670, left: 725, right: 875 } : {}, []);
+  expect(groups.map(g => g.name)).toEqual(['Dining Room', 'Study']);
+  expect(groups[0].marks[1].x - groups[0].marks[0].x).toBeGreaterThan(90);
+  expect(groups[1].marks.every(m => m.y > 505 && m.y < 670)).toBe(true);
+});
+
+it('keeps a TV, soundbar and opposite surrounds together when changing walls or completing existing work', () => {
+  const doc = emptyDoc();
+  doc.rooms.push({ id: 'av', floorId: 'main', name: 'Family Room', points: rect });
+  const [group] = suggest(doc, floor, [], noWalls, [], { 'room-av': 'bottom' });
+  const [tv, bar, l, r] = group.marks;
+  expect(group.marks.map(m => m.type)).toEqual(['tv', 'soundbar', 'ceiling_speaker', 'ceiling_speaker']);
+  expect(tv.y).toBeGreaterThan(bar.y);
+  expect(bar.y).toBeGreaterThan(400);
+  expect(bar.x).toBe(tv.x);
+  expect(l.y).toBeLessThan(300);
+  expect(r.x - l.x).toBeGreaterThan(120);
+  doc.devices.push({ ...tv, floorId: 'main', id: 'tv' });
+  const [remaining] = suggest(doc, floor, [], noWalls, []);
+  expect(remaining.marks).toEqual([bar, l, r]);
+  doc.devices.push(...remaining.marks.map((m, i) => ({ ...m, floorId: 'main', id: String(i) })));
+  expect(suggest(doc, floor, [], noWalls, [])).toEqual([]);
+});
+
+it('chooses opposing indoor Wi-Fi locations regardless of label order, including existing APs in the count', () => {
+  const labels = [
+    { name: 'Garage', x: 130, y: 580 }, { name: 'Foyer', x: 580, y: 550 },
+    { name: 'Office', x: 900, y: 175 }, { name: 'Mudroom', x: 290, y: 570 },
+    { name: 'Kitchen', x: 260, y: 200 }, { name: 'Family Room', x: 600, y: 210 },
+  ];
+  const doc = emptyDoc();
+  const aps = () => suggest(doc, floor, labels, noWalls, []).filter(g => g.marks[0].type === 'ap');
+  const [left, right] = aps();
+  expect([left.name, right.name]).toEqual(['Mudroom', 'Office']);
+  expect(right.marks[0].x - left.marks[0].x).toBeGreaterThan(420);
+  expect(right.marks[0].y).toBeLessThan(left.marks[0].y);
+  labels.reverse();
+  expect(aps().map(g => g.name)).toEqual(['Mudroom', 'Office']);
+  doc.devices.push({ ...right.marks[0], id: 'ap1', floorId: 'main' });
+  expect(aps().map(g => g.name)).toEqual(['Mudroom']);
+});
+
+it('orients the media set toward a fireplace label and offers marked media on scans', () => {
+  const labels = [{ name: 'Family Room', x: 400, y: 400 }, { name: 'Fireplace', x: 310, y: 400 }];
+  const [media] = suggest(emptyDoc(), floor, labels, noWalls, []);
+  expect(media.wall).toBe('left');
+  expect(media.marks[0].x).toBeLessThan(media.marks[1].x);
+  const [scan] = suggest(emptyDoc(), floor, [], noWalls, [{ name: 'Media', points: rect, pattern: 'media' }]);
+  expect(scan.marks).toHaveLength(4);
 });

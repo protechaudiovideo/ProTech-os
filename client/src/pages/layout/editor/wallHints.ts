@@ -22,7 +22,7 @@ export function wallHints(image: HTMLImageElement, floor: Page): Probe {
     const ink = new Uint8Array(w * h);
     for (let i = 0; i < ink.length; i++) {
       const j = i * 4;
-      if (data[j] + data[j + 1] + data[j + 2] < 3 * 210) ink[i] = 1;
+      if (data[j] + data[j + 1] + data[j + 2] < 3 * 220) ink[i] = 1;
     }
     return probeMask(ink, w, h, floor);
   } catch {
@@ -31,10 +31,36 @@ export function wallHints(image: HTMLImageElement, floor: Page): Probe {
   }
 }
 
+/** Find structural lines on both sides of an opening, even if the label faces the gap.
+ * Ignore short strokes (text, desks and kitchen islands). Never combine two rows. */
+function supported(ink: Uint8Array, center: number, step: number, start: number, end: number, span: number) {
+  let leftEnd = -Infinity;
+  // Any run at least one span long hits a sample. Skip blank paper cheaply.
+  for (let sample = start + span - 1; sample <= end; sample += span) {
+    if (!ink[center + sample * step]) continue;
+    let from = sample, to = sample;
+    while (from > start && ink[center + (from - 1) * step]) from--;
+    while (to < end && ink[center + (to + 1) * step]) to++;
+    const length = to - from + 1;
+    // Along an open-plan boundary, a wall can end just short of the label.
+    if (length >= 3 * span && from <= span * 0.4 && to >= -span * 0.4) return true;
+    if (length >= span) {
+      // Collinear segments flanking a door or a window.
+      // Bridge a doorway across the probe, but don't join a distant wall to
+      // a short edge directly under it (e.g. the edge of a kitchen island).
+      const gapLimit = leftEnd <= 0 && from >= 0 ? 2.5 : 1.6;
+      if (to > 0 && from - leftEnd <= gapLimit * span) return true;
+      if (from < 0) leftEnd = to;
+    }
+    sample = to;
+  }
+  return false;
+}
+
 /** Long strokes are alignment hints, not proof of a closed room or an exterior wall. */
 export function probeMask(ink: Uint8Array, w: number, h: number, floor: Page): Probe {
   const edge = Math.max(w, h);
-  const span = Math.max(6, Math.round(edge * 0.022));
+  const span = Math.max(6, Math.round(edge * 0.035));
   const skip = Math.max(3, Math.round(edge * 0.012));
   const sx = floor.widthPt / w, sy = floor.heightPt / h;
   return (x, y) => {
@@ -42,16 +68,15 @@ export function probeMask(ink: Uint8Array, w: number, h: number, floor: Page): P
     if (!(px >= 0 && px < w && py >= 0 && py < h)) return {};
     const hints: Hints = {};
     function seek(side: keyof Hints, dx: number, dy: number) {
-      for (let distance = skip; distance <= edge / 4; distance++) {
+      const across = dx ? py : px;
+      if (across < skip || across >= (dx ? h : w) - skip) return;
+      const reach = Math.round(span * 3.5);
+      const start = -Math.min(across, reach);
+      const end = Math.min((dx ? h : w) - 1 - across, reach);
+      for (let distance = skip; distance <= edge * 0.24; distance++) {
         const col = px + dx * distance, row = py + dy * distance;
         if (col < 0 || col >= w || row < 0 || row >= h) return;
-        // Check the perpendicular run on both sides, without wrapping across rows.
-        if (dx ? row < span || row + span >= h : col < span || col + span >= w) return;
-        const i = row * w + col, step = dx ? w : 1;
-        if (!ink[i]) continue;
-        let n = 1;
-        while (n <= span && ink[i - n * step] && ink[i + n * step]) n++;
-        if (n <= span) continue;
+        if (!supported(ink, row * w + col, dx ? w : 1, start, end, span)) continue;
         hints[side] = dx ? (col + 0.5) * sx : (row + 0.5) * sy;
         return;
       }

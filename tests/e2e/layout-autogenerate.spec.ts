@@ -1,15 +1,15 @@
 // The editor reads a synthetic PDF's real text layer. All plan data stays in this test.
 import { expect, test, type Page } from '@playwright/test';
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, rgb, type PDFPage } from 'pdf-lib';
 import { emptyDoc, type PlanDoc } from '../../shared/layout/types';
 
 test.use({ serviceWorkers: 'block' });
 
-async function openPlan(page: Page, baseURL: string, label?: string) {
+async function openPlan(page: Page, baseURL: string, draw?: (sheet: PDFPage) => void) {
   const pdf = await PDFDocument.create();
   const sheet = pdf.addPage([800, 600]);
   sheet.drawRectangle({ x: 80, y: 80, width: 640, height: 440, borderColor: rgb(0, 0, 0), borderWidth: 2 });
-  if (label) sheet.drawText(label, { x: 368, y: 294, size: 14 });
+  draw?.(sheet);
   const body = Buffer.from(await pdf.save());
   const user = { id: 'designer', name: 'Designer', role: 'admin', isAdmin: true, access: { layout: 'edit' } };
   const doc = emptyDoc();
@@ -49,7 +49,7 @@ async function openPreview(page: Page) {
 }
 
 test('a room label previews a speaker pair, applied only on confirmation and undone together', async ({ page, baseURL }) => {
-  const writes = await openPlan(page, baseURL!, 'KITCHEN');
+  const writes = await openPlan(page, baseURL!, sheet => sheet.drawText('KITCHEN', { x: 368, y: 294, size: 14 }));
   const devices = page.getByTestId('plan-canvas').getByTestId('plan-device');
   const undo = page.getByTestId('button-undo');
   const preview = await openPreview(page);
@@ -75,6 +75,51 @@ test('a room label previews a speaker pair, applied only on confirmation and und
   await undo.click();
   await expect(devices).toHaveCount(0);
   await expect(undo).toBeDisabled();
+});
+
+test('the TV wall controls the soundbar and rear pair, with study speakers clear of the bath', async ({ page, baseURL }) => {
+  const writes = await openPlan(page, baseURL!, sheet => {
+    // PDF heights start at the bottom. In editor coordinates the bath ends at y=244.
+    const wall = { borderColor: rgb(0.2, 0.24, 0.26), borderWidth: 2 };
+    sheet.drawRectangle({ x: 200, y: 160, width: 200, height: 280, ...wall });
+    sheet.drawRectangle({ x: 400, y: 356, width: 150, height: 84, ...wall });
+    sheet.drawRectangle({ x: 400, y: 160, width: 150, height: 196, ...wall });
+    sheet.drawText('Family Room', { x: 264, y: 296, size: 12 });
+    sheet.drawText('Bath', { x: 462, y: 394, size: 12 });
+    sheet.drawText('Study', { x: 459, y: 254, size: 12 });
+  });
+  const preview = await openPreview(page);
+  await expect(preview).toContainText(/family room/i);
+  await expect(preview).toContainText(/study/i);
+  await preview.getByLabel('TV wall').selectOption('right');
+  expect(writes).toHaveLength(0);
+  await preview.getByTestId('button-apply-suggestions').click();
+  await expect.poll(() => writes.length).toBe(1);
+  const devices = writes[0]!.devices;
+  const tvs = devices.filter(d => d.type === 'tv');
+  const bars = devices.filter(d => d.type === 'soundbar');
+  expect(tvs).toHaveLength(1);
+  expect(bars).toHaveLength(1);
+  const tv = tvs[0]!, bar = bars[0]!;
+  expect(tv.x).toBeGreaterThan(350);
+  expect(tv.x).toBeLessThan(400);
+  expect(bar.x).toBeLessThan(tv.x);
+  expect(bar.x).toBeGreaterThan(300);
+  expect(Math.abs(tv.y - bar.y)).toBeLessThan(1);
+
+  const speakers = devices.filter(d => d.type === 'ceiling_speaker');
+  const rears = speakers.filter(d => d.x < 400);
+  const study = speakers.filter(d => d.x >= 400);
+  expect(rears).toHaveLength(2);
+  expect(rears.every(d => d.x > 200 && d.x < 300 && d.y > 160 && d.y < 440)).toBe(true);
+  expect(Math.abs(rears[0]!.y - rears[1]!.y)).toBeGreaterThan(120);
+  expect(study).toHaveLength(2);
+  expect(study.every(d => d.x < 550 && d.y > 254 && d.y < 430)).toBe(true);
+  expect(Math.abs(study[0]!.y - study[1]!.y)).toBeGreaterThan(95);
+  expect(devices.some(d => d.x >= 400 && d.x <= 550 && d.y >= 160 && d.y <= 244)).toBe(false);
+  await page.getByTestId('button-undo').click();
+  await expect(page.getByTestId('plan-device')).toHaveCount(0);
+  await expect(page.getByTestId('button-undo')).toBeDisabled();
 });
 
 test('an unlabeled sheet without room outlines prompts for drawing instead of guessing', async ({ page, baseURL }) => {

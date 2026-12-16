@@ -15,7 +15,11 @@ The rules below apply to **residential** jobs. Commercial jobs get their own rul
 
 Open **Add devices → Auto-generate** (on phones, **Add → Auto-generate**). Only the active sheet is read, in the browser. The editor uses the PDF text layer and probes long straight lines near room labels. Named room outlines take priority. For a scan, pick **Mark an area**, select equipment and tap two opposite corners. Use separate areas for different parts of a home. Only mark a rectangle for cameras if all four edges are exterior. Skip irregular footprints or place cameras manually. Check directions, obstructions and sightlines on site.
 
-The preview offers pairs along the long axis, four speakers in great rooms and open kitchen/dining spaces, and access points near circulation spaces or garages. Other room patterns below describe the reference drawings and may require manual design. Areas and selections remain local until the designer adds devices. Accepted items are flagged, editable and included in PDF exports. Undo removes that batch together.
+The preview starts speaker pairs about two-thirds of the way across a room, with closer spacing when placement would otherwise hit an obstruction. Breakfast areas favor a horizontal pair. Great rooms and open kitchen/dining spaces get a grid. Bathrooms, powder rooms, laundry and pantries are excluded. An office identified only by PDF text can host an AP. Trace an office for audio.
+
+In Family Room and Media Room, check **TV wall** before accepting. The screen, soundbar and rear pair turn together. A fireplace label or nearby wall suggests a starting direction. On a scan, use **Mark an area → TV + soundbar + rears**. Existing equipment stays in place. Verify seating, windows and the actual mounting wall.
+
+Wi-Fi placement considers the spread of occupied rooms and existing APs. On wider plans the preview favors two separated indoor locations, such as the mudroom and the opposite office. A calibrated scale enables a 30 ft spacing check. A designer still needs to verify signal coverage and adjust device counts. Other room patterns below describe the reference drawings and may require manual design. Areas and selections remain local until the designer adds devices. Accepted items are flagged, editable and included in PDF exports. Undo removes that batch together.
 
 ### What the sample supports
 
@@ -28,11 +32,11 @@ Use a clean architectural background. Existing Layout devices are checked for co
 
 | Room | Default | Placement |
 |---|---|---|
-| Standard room: bedroom, office, dining, study, sunroom, gym, foyer | 2 | On the room's long axis, centered on its width, at about 1/4 and 3/4 of its length |
+| Standard room: bedroom, office, dining, study, sunroom, gym, foyer | 2 | Along the long axis, centered on its width and inset about one-sixth of the length at each end |
 | Large living/great room, open kitchen + dining | 4 (2×2) | Inset about 1/4 from the walls, around the seating group |
 | Kitchen with island | 2 (or 3 in a long galley) | On the island's long axis, just past each end |
 | Dining | 2 | Over the table, at its ends |
-| Primary bath | 2 (1 if small) | One over the tub/shower zone, one over the vanity |
+| Primary bath | Manual only | One over the tub/shower zone, one over the vanity |
 | Covered porch / under-deck | 2–4 | In a row on the long axis |
 | Secondary baths, powder rooms, halls, laundry | 0 | — |
 | Secondary bedrooms | Usually 0 | Only if sold |

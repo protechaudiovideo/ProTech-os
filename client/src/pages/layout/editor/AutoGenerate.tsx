@@ -12,10 +12,11 @@ import { ed, getState, useEditor } from './store';
 import { readPlanLabels, type PlanLabel } from './planLabels';
 import { renderPage } from './pdf';
 import { suggest, type Pattern, type Zone } from './placement';
+import { walls, type Wall } from './roomLayout';
 import { wallHints } from './wallHints';
 
 type Analysis = { url: string; labels: PlanLabel[]; probe: ReturnType<typeof wallHints> };
-const patterns = { pair: 'Speaker pair', grid: 'Four speakers', wifi: 'Access point', exterior: 'Exterior cameras' };
+const patterns = { pair: 'Speaker pair', grid: 'Four speakers', media: 'TV + soundbar + rears', wifi: 'Access point', exterior: 'Exterior cameras' };
 
 export default function AutoGenerate({ floor, close }: { floor: Floor; close: () => void }) {
   const [start] = useState(getState);
@@ -24,6 +25,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
   const [failed, setFailed] = useState(false);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
+  const [tvWalls, setTvWalls] = useState<Record<string, Wall>>({});
   const [pattern, setPattern] = useState<Pattern | ''>('');
   const [corner, setCorner] = useState<Pt>();
   const [zoom, setZoom] = useState(1);
@@ -46,7 +48,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
     return () => { disposed = true; if (url) URL.revokeObjectURL(url); };
   }, [start, floor, w, h]);
 
-  const groups = useMemo(() => analysis ? suggest(doc, floor, analysis.labels, analysis.probe, zones) : [], [analysis, zones, doc, floor]);
+  const groups = useMemo(() => analysis ? suggest(doc, floor, analysis.labels, analysis.probe, zones, tvWalls) : [], [analysis, zones, doc, floor, tvWalls]);
   const selected = groups.filter(g => !excluded.includes(g.id));
   const marks = selected.flatMap(g => g.marks);
   const tooMany = marks.length + doc.devices.length > LAYOUT_LIMITS.devices;
@@ -70,7 +72,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
     const [a, b] = corner;
     const zone: Zone = { name: patterns[pattern], pattern, points: [[a, b], [a, y], [x, y], [x, b]] };
     const next = [...zones, zone];
-    if (!suggest(doc, floor, analysis.labels, analysis.probe, next).some(g => g.id === 'zone-' + zones.length)) {
+    if (!suggest(doc, floor, analysis.labels, analysis.probe, next, tvWalls).some(g => g.id === 'zone-' + zones.length)) {
       setWarning('No clear space here. Try a different area or check for existing devices.');
     } else {
       setZones(next);
@@ -121,6 +123,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
                 </Button>
                 {zones.length > 0 && <Button aria-label="Undo last area" variant="secondary" size="sm" onClick={() => {
                   setExcluded(excluded.filter(id => id !== 'zone-' + (zones.length - 1)));
+                  setTvWalls(Object.fromEntries(Object.entries(tvWalls).filter(([key]) => key !== 'zone-' + (zones.length - 1))));
                   setZones(zones.slice(0, -1)); setCorner(undefined); setWarning('');
                 }}><Undo2 className="size-4" /></Button>}
               </div>
@@ -135,14 +138,34 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
                   <span>Include in draft</span>
                   <button className="px-1 py-2 text-brand" type="button" onClick={() => setExcluded(selected.length ? groups.map(g => g.id) : [])}>{selected.length ? 'Clear all' : 'Select all'}</button>
                 </div>
-                {groups.map(g => <label className="flex cursor-pointer items-center gap-2 border-t border-line py-2" key={g.id}>
-                  <input type="checkbox" className="size-4 shrink-0" checked={!excluded.includes(g.id)}
-                    onChange={e => setExcluded(e.target.checked ? excluded.filter(id => id !== g.id) : [...excluded, g.id])} />
-                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{g.name}</span>
-                    <span className="block text-label text-ink-muted">{g.source} · {g.marks.length} {g.marks[0]!.type === 'camera' ? (g.marks.length === 1 ? 'camera' : 'cameras') : g.marks[0]!.type === 'ap' ? 'AP' : 'speakers'}</span>
-                  </span>
-                  <IconPreview def={DEVICE_MAP[g.marks[0]!.type]!} size={24} />
-                </label>)}
+                {groups.map(g => {
+                  const media = g.wall || g.marks.some(m => m.type === 'soundbar' || m.type === 'tv');
+                  const count = g.marks.length;
+                  const description = media ? [
+                    g.marks.some(m => m.type === 'tv') && 'TV',
+                    g.marks.some(m => m.type === 'soundbar') && 'Soundbar',
+                    g.marks.some(m => m.type === 'ceiling_speaker') && '2 rear surrounds',
+                  ].filter(Boolean).join(' · ') : g.marks[0]!.type === 'ap' ? 'Access point'
+                    : g.marks[0]!.type === 'camera' ? (count === 1 ? '1 camera' : count + ' cameras') : count + ' speakers';
+                  return <div className="border-t border-line" key={g.id}>
+                    <label className="flex cursor-pointer items-center gap-2 py-2">
+                      <input type="checkbox" className="size-4 shrink-0" checked={!excluded.includes(g.id)}
+                        onChange={e => setExcluded(e.target.checked ? excluded.filter(id => id !== g.id) : [...excluded, g.id])} />
+                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{g.name}</span>
+                        <span className="block text-label text-ink-muted">{media ? description : g.source + ' · ' + description}</span>
+                      </span>
+                      <IconPreview def={DEVICE_MAP[g.marks[0]!.type]!} size={24} />
+                    </label>
+                    {g.wall && <label className="mb-2 ml-6 flex items-center justify-between gap-2 text-small">
+                      TV wall
+                      <select aria-label="TV wall" value={g.wall} disabled={excluded.includes(g.id)}
+                        className="h-9 min-w-0 rounded-lg border border-line bg-surface px-2 text-base text-ink md:text-sm"
+                        onChange={e => setTvWalls({ ...tvWalls, [g.id]: e.target.value as Wall })}>
+                        {walls.map(w => <option key={w} value={w}>{w[0]!.toUpperCase() + w.slice(1)}</option>)}
+                      </select>
+                    </label>}
+                  </div>;
+                })}
               </> : <p className="text-sm">No clear placements found. Mark an area here or use Draw to outline and name rooms on the plan.</p>}
             </div>
           </div>}

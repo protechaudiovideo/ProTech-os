@@ -1,101 +1,148 @@
-// Residential first pass. The evidence for each choice is in docs/layout-placement-rules.md.
-// Nothing here mutates a drawing. Only an accepted preview becomes real devices.
+// Residential draft only. Nothing here changes the drawing until the user accepts it.
 import { baseIconPt } from '@shared/layout/devices';
-import { deviceExtent, legendLayout, pointInPolygon } from '@shared/layout/geometry';
+import { deviceExtent, legendLayout } from '@shared/layout/geometry';
 import type { Device, Floor, PlanDoc, Pt } from '@shared/layout/types';
 import type { PlanLabel } from './planLabels';
 import type { wallHints } from './wallHints';
+import { accessPoints, center, contains, distance, estimateAreas, excludedRoom, nearestWall, outlined, walls, type Area, type Wall } from './roomLayout';
 
-export type Pattern = 'pair' | 'grid' | 'wifi' | 'exterior';
+export type Pattern = 'pair' | 'grid' | 'wifi' | 'exterior' | 'media';
 export type Zone = { name: string; points: Pt[]; pattern: Pattern };
 type Mark = Pick<Device, 'x' | 'y' | 'type' | 'rot' | 'size'>;
-export type Suggestion = { id: string; name: string; source: string; marks: Mark[] };
-type Bounds = { left: number; right: number; top: number; bottom: number };
+export type Suggestion = { id: string; name: string; source: string; marks: Mark[]; wall?: Wall };
+type WallChoices = Partial<Record<string, Wall>>;
 
-function roomPattern(name: string): Pattern | undefined {
-  const n = name.trim().toLowerCase().replace(/[-_]+/g, ' ');
+function roomPattern(a: Area): Pattern | undefined {
+  const n = a.name.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/ #?\d+$/, '');
+  if (/^(family( room)?|media room)$/.test(n)) return 'media';
   if (/^(kitchen dining|great room|open living|open plan)$/.test(n)) return 'grid';
-  if (/^(kitchen|dining( room)?|breakfast (room|nook)|living( room)?|family( room)?|den|lounge|sunroom|sitting room|(home )?(office|gym)|exercise room|fitness room|study|library|loft|game room|rec room|covered porch|screened porch|covered patio|(primary|master|owner'?s) (bedroom|suite|bath(room)?))$/.test(n)) return 'pair';
-  if (/^(hallway|hall|stair hall|landing|foyer|entry hall|garage)$/.test(n)) return 'wifi';
+  // An office label alone is a coverage candidate. Only assume audio when explicitly outlined.
+  if (/^(home )?office$/.test(n)) return a.points ? 'pair' : undefined;
+  if (/^(kitchen|dining( room)?|breakfast (room|area|nook)|living( room)?|den|lounge|sunroom|sitting room|(home )?gym|exercise room|fitness room|study|library|loft|game room|rec room|covered porch|screened porch|covered patio|(primary|master|owner'?s) (bedroom|suite))$/.test(n)) return 'pair';
 }
 
-function bounds(points: Pt[]): Bounds {
-  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
-  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+const mark = (type: string, x: number, y: number, rot = 0): Mark => ({ type, x, y, rot, size: 1 });
+
+// Measure depth from the selected TV wall. Rotate the entire set together.
+function mediaSet(a: Area, wall: Wall, unit: number, tv?: Mark) {
+  const horizontal = wall === 'top' || wall === 'bottom';
+  const width = horizontal ? a.right - a.left : a.bottom - a.top;
+  const depth = horizontal ? a.bottom - a.top : a.right - a.left;
+  const rotation = walls.indexOf(wall) * 90;
+  function at(type: string, across: number, inset: number) {
+    const x = horizontal ? a.left + across : wall === 'left' ? a.left + inset : a.right - inset;
+    const y = horizontal ? wall === 'top' ? a.top + inset : a.bottom - inset : a.top + across;
+    return mark(type, x, y, type === 'ceiling_speaker' ? 0 : rotation);
+  }
+  const front = tv ?? at('tv', width / 2, unit * 0.8);
+  const frontInset = Math.abs(a[wall] - (horizontal ? front.y : front.x));
+  const bar = at('soundbar', horizontal ? front.x - a.left : front.y - a.top, frontInset + unit * 1.25);
+  // In an open family room the back boundary may be a distant hallway.
+  // Keep the seating zone tied to the viewing wall unless explicitly traced.
+  const rearDepth = a.points || depth < width * 1.5 ? depth * 0.74 : width * 0.68;
+  const rears = [0.19, 0.81].map(f => at('ceiling_speaker', width * f, rearDepth));
+  return { front, bar, rears };
 }
 
-export function suggest(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: ReturnType<typeof wallHints>, zones: Zone[]): Suggestion[] {
+export function suggest(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: ReturnType<typeof wallHints>, zones: Zone[], choices: WallChoices = {}): Suggestion[] {
   const unit = baseIconPt(floor.widthPt, doc.iconScale);
   const existing = doc.devices.filter(d => d.floorId === floor.id);
-  const rooms = doc.rooms.filter(r => r.floorId === floor.id && r.points.length >= 3);
+  const rooms = doc.rooms.filter(r => r.floorId === floor.id && r.points.length >= 3).map(r => outlined({ ...r, id: 'room-' + r.id }));
+  const marked = zones.map((z, i) => outlined({ ...z, id: 'zone-' + i }));
+  const estimates = estimateAreas(floor, labels, probe);
+  const blocked = [...rooms, ...estimates].filter(a => excludedRoom(a.name));
+  const areas = [...rooms, ...estimates.filter(a => {
+    const { x, y } = center(a);
+    return !rooms.some(r => contains(r, x, y));
+  })].filter(a => {
+    const { x, y } = center(a);
+    return !marked.some((z, i) => zones[i]!.pattern !== 'exterior' && contains(z, x, y));
+  });
   const result: Suggestion[] = [];
   const busy: Mark[] = [...existing];
-  // Reserve the final legend, even if adding the first device of a type creates another row.
   const legend = floor.legend.visible ? legendLayout({ ...doc, devices: [
-    ...existing, ...['ap', 'ceiling_speaker', 'camera'].map(type => ({ id: type, floorId: floor.id, type, x: 0, y: 0, size: 1, rot: 0 })),
+    ...existing, ...['ap', 'ceiling_speaker', 'camera', 'tv', 'soundbar'].map(type => ({ id: type, floorId: floor.id, type, x: 0, y: 0, size: 1, rot: 0 })),
   ] }, '', floor).box : null;
   const radius = (m: Mark) => deviceExtent(doc, floor.widthPt, m);
-  function clear(m: Mark, group: Mark[]) {
+  function clear(m: Mark, group: Mark[], area?: Area) {
     const r = radius(m);
     if (m.x < r || m.y < r || m.x + r > floor.widthPt || m.y + r > floor.heightPt) return false;
     if (legend && m.x + r > legend.x && m.y + r > legend.y && m.x - r < legend.x + legend.w && m.y - r < legend.y + legend.h) return false;
-    const overlaps = (other: Mark) => Math.hypot(m.x - other.x, m.y - other.y) < r + radius(other) + unit * 0.25;
-    return !busy.some(overlaps) && !group.some(overlaps);
+    const overlaps = (other: Mark) => {
+      // The screen and bar stack along their short axis, closer than their hit circles.
+      if (m.type === 'soundbar' && other.type === 'tv' && other.rot % 180 === m.rot % 180) {
+        const dx = Math.abs(m.x - other.x), dy = Math.abs(m.y - other.y);
+        const upright = m.rot % 180 === 0;
+        return (upright ? dx : dy) < unit * (0.9 + 0.68 * other.size) &&
+          (upright ? dy : dx) < unit * (0.32 + 0.41 * other.size);
+      }
+      return distance(m, other) < r + radius(other) + unit * 0.2;
+    };
+    if (busy.some(overlaps) || group.some(overlaps)) return false;
+    if (!area) return true;
+    for (const [x, y] of [[m.x, m.y], [m.x - r, m.y], [m.x + r, m.y], [m.x, m.y - r], [m.x, m.y + r]]) {
+      if (!contains(area, x, y) || blocked.some(b => contains(b, x, y))) return false;
+    }
+    return true;
   }
 
-  function add(id: string, name: string, source: string, pattern: Pattern, b: Bounds, points?: Pt[]) {
-    const { left, right, top, bottom } = b;
-    const width = right - left, height = bottom - top;
-    const x = (left + right) / 2, y = (top + bottom) / 2;
-    const inside = (px: number, py: number) => points ? pointInPolygon([px, py], points)
-      : px >= left && px <= right && py >= top && py <= bottom;
+  function add(a: Area, pattern: Pattern, source: string) {
+    const { id, name } = a;
+    const width = a.right - a.left, height = a.bottom - a.top;
+    const { x, y } = center(a);
+    const inRoom = (type: string) => busy.find(m => m.type === type && contains(a, m.x, m.y));
     const group: Mark[] = [];
+    let wall: Wall | undefined;
     if (pattern === 'exterior') {
-      // Only the rectangle explicitly marked by the designer. Never infer the home from page margins.
       if (Math.min(width, height) < 4 * unit) return;
       for (const [sx, sy, rot] of [[-1, -1, 180], [1, -1, 270], [1, 1, 0], [-1, 1, 90]]) {
-        const m = { type: 'camera', x: x + sx * (width / 2 + 0.63 * unit), y: y + sy * (height / 2 + 0.63 * unit), rot, size: 1 };
-        if (!rooms.some(r => pointInPolygon([m.x, m.y], r.points)) && clear(m, group)) group.push(m);
+        const m = mark('camera', x + sx * (width / 2 + 0.63 * unit), y + sy * (height / 2 + 0.63 * unit), rot);
+        if (!rooms.some(r => contains(r, m.x, m.y)) && clear(m, group)) group.push(m);
       }
+    } else if (pattern === 'media') {
+      const tv = inRoom('tv');
+      const front = tv ? nearestWall(a, tv) : choices[id] ?? a.front ?? 'top';
+      const set = mediaSet(a, front, unit, tv);
+      // Never move a placed TV. Only complete missing parts of the setup.
+      if (!tv && clear(set.front, [], a)) group.push(set.front);
+      if ((tv || group.length) && !inRoom('soundbar') && clear(set.bar, group, a)) group.push(set.bar);
+      if (!inRoom('ceiling_speaker') && set.rears.every(m => clear(m, group, a)) && distance(set.rears[0]!, set.rears[1]!) > 1.3 * unit) group.push(...set.rears);
+      if (!tv) wall = front;
+    } else if (pattern === 'wifi') {
+      const m = mark('ap', x, y);
+      if (!inRoom('ap') && clear(m, [], a)) group.push(m);
     } else {
-      const type = pattern === 'wifi' ? 'ap' : 'ceiling_speaker';
-      if (busy.some(m => m.type === type && inside(m.x, m.y))) return;
-      if (pattern === 'wifi' && busy.some(m => m.type === 'ap' && Math.hypot(m.x - x, m.y - y) <
-        (floor.ptsPerFt ? 30 * floor.ptsPerFt : 10 * unit))) return;
-      const offsets: Pt[] = pattern === 'wifi' ? [[0, 0]]
-        : pattern === 'grid' ? [[-1, -1], [1, -1], [-1, 1], [1, 1]]
-        : width >= height ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]];
-      for (const [i, j] of offsets) {
-        const m = { type, x: x + i * width / 4, y: y + j * height / 4, rot: 0, size: 1 };
-        const r = radius(m);
-        if (!clear(m, group) || !inside(m.x, m.y) || !inside(m.x - r, m.y) || !inside(m.x + r, m.y) ||
-          !inside(m.x, m.y - r) || !inside(m.x, m.y + r)) return; // Never leave half a pair.
-        group.push(m);
+      if (inRoom('ceiling_speaker')) return;
+      const horizontal = /^breakfast/i.test(name) || width >= height;
+      const grid = pattern === 'grid';
+      // Spread along the usable span and move both ends inward together when obstructed.
+      for (const fraction of [0.33, 0.30, 0.27, 0.25]) {
+        const dx = width * fraction, dy = height * fraction;
+        const positions = grid ? [[-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy]]
+          : horizontal ? [[-dx, 0], [dx, 0]] : [[0, -dy], [0, dy]];
+        for (const [i, j] of positions) {
+          const m = mark('ceiling_speaker', x + i, y + j);
+          if (!clear(m, group, a)) break;
+          group.push(m);
+        }
+        if (group.length === positions.length) break;
+        group.length = 0;
       }
     }
     if (group.length) {
       busy.push(...group);
-      result.push({ id, name, source, marks: group });
+      result.push({ id, name, source, marks: group, wall });
     }
   }
 
-  zones.forEach((z, i) => add('zone-' + i, z.name, 'Marked area', z.pattern, bounds(z.points), z.points));
-  for (const room of rooms) {
-    const pattern = roomPattern(room.name);
-    if (pattern) add('room-' + room.id, room.name, 'Room outline', pattern, bounds(room.points), room.points);
+  marked.forEach((a, i) => add(a, zones[i]!.pattern, 'Marked area'));
+  for (const area of areas) {
+    const pattern = roomPattern(area);
+    if (pattern) add(area, pattern, area.points ? 'Room outline' : 'PDF estimate');
   }
-  // Text location is a hint, never a verified boundary. Only trust paired lines near the label.
-  labels.slice(0, 150).forEach(({ name, x, y }, i) => {
-    const pattern = roomPattern(name);
-    if (!pattern || rooms.some(r => pointInPolygon([x, y], r.points))) return;
-    if (zones.some(z => z.pattern !== 'exterior' && pointInPolygon([x, y], z.points))) return;
-    const hints = probe(x, y);
-    const span = (a: number | undefined, b: number | undefined, center: number, fallback: number) =>
-      a != null && b != null && a < center && center < b && b - a > 2 * unit && b - a < 15 * unit
-        ? [a, b] : [center - fallback * unit, center + fallback * unit];
-    const [left, right] = span(hints.left, hints.right, x, 3.2);
-    const [top, bottom] = span(hints.top, hints.bottom, y, 2.5);
-    add('label-' + i, name, 'PDF estimate', pattern, { left, right, top, bottom });
-  });
+  const fixed = busy.filter(m => m.type === 'ap');
+  for (const { area, x, y } of accessPoints(areas, fixed, floor, (p, a) => clear(mark('ap', p.x, p.y), [], a))) {
+    result.push({ id: 'wifi-' + area.id, name: area.name, source: 'Wi-Fi estimate', marks: [mark('ap', x, y)] });
+  }
   return result;
 }

@@ -11,6 +11,8 @@ const names = [
   'Office', 'Home Office', 'Study', 'Library', 'Gym', 'Home Gym', 'Exercise Room', 'Fitness Room',
   'Media Room', 'Home Theater', 'Theater', 'Game Room', 'Rec Room', 'Playroom', 'Bonus Room',
   'Primary Bedroom', 'Primary Suite', 'Primary Bath', 'Bedroom', 'Guest Bedroom', 'Guest Room',
+  // These labels give placement context even when the space gets no equipment.
+  'Bath', 'Powder Room', 'Laundry', 'Pantry', 'WC', 'Fireplace',
   'Foyer', 'Entry', 'Entry Hall', 'Vestibule', 'Hall', 'Hallway', 'Stair Hall', 'Landing', 'Stairs',
   'Mudroom', 'Garage', 'Basement', 'Mechanical Room', 'Utility Room', 'Storage Room', 'Equipment Room',
   'Deck', 'Patio', 'Terrace', 'Porch', 'Front Porch', 'Rear Porch', 'Covered Porch', 'Covered Patio',
@@ -20,15 +22,25 @@ const lookup = new Map(names.map(name => [name.toUpperCase().replaceAll(' ', '')
 for (const [short, name] of Object.entries({
   KIT: 'Kitchen', DINING: 'Dining Room', DININGRM: 'Dining Room', LIVING: 'Living Room',
   LIVINGRM: 'Living Room', FAMILY: 'Family Room', FAMILYRM: 'Family Room', FAMRM: 'Family Room',
-  GREATRM: 'Great Room', BREAKFAST: 'Breakfast Room', THEATRE: 'Theater', HOMETHEATRE: 'Home Theater',
+  GREATRM: 'Great Room', BREAKFAST: 'Breakfast Room', BREAKFASTAREA: 'Breakfast Room',
+  THEATRE: 'Theater', HOMETHEATRE: 'Home Theater',
   BEDRM: 'Bedroom', BR: 'Bedroom', MBR: 'Primary Bedroom', PRIMARYBR: 'Primary Bedroom',
   PRIMARYBEDRM: 'Primary Bedroom', GUESTBEDRM: 'Guest Bedroom',
   PRIMARYBATHROOM: 'Primary Bath', MECH: 'Mechanical Room', MECHANICAL: 'Mechanical Room',
   UTILITY: 'Utility Room', STORAGE: 'Storage Room', GAR: 'Garage',
+  BATHROOM: 'Bath', GUESTBATH: 'Bath', GUESTBATHROOM: 'Bath', HALFBATH: 'Bath',
+  POWDER: 'Powder Room', POWDERRM: 'Powder Room', WATERCLOSET: 'WC', TOILET: 'WC',
+  LAUNDRYROOM: 'Laundry', LAUNDRYRM: 'Laundry', BUTLERSPANTRY: 'Pantry',
+  FP: 'Fireplace',
 })) lookup.set(short, name);
 
 function roomName(text: string) {
-  const key = text.toUpperCase().replace(/[\s.-]/g, '').replace(/^(?:MASTER|MSTR)/, 'PRIMARY')
+  // Keep the full stamp's position, but never include a person's name in suggestions.
+  const stamp = text.trim().toUpperCase().replaceAll('’', "'");
+  if (/^\p{L}+(?:[-']\p{L}+)*'S\s*OFFICE$/u.test(stamp)) return 'Office';
+  const key = stamp.replace(/[\s.-]/g, '').replace(/^(?:MASTER|MSTR)/, 'PRIMARY')
+    .replace(/^BUTLER'SPANTRY$/, 'BUTLERSPANTRY')
+    .replace(/^F\/P$/, 'FP')
     .replace(/^KITCHEN[&+/]DINING$/, 'KITCHENDINING')
     .replace(/^[1-4]CAR(?=GARAGE$)/, '');
   const parts = /^([A-Z]+)(?:#?(\d{1,3}))?$/.exec(key);
@@ -55,7 +67,7 @@ function collectLines(parts: Run[]) {
       if (line && gap >= -0.15 * line.height && gap <= line.height &&
           Math.abs(part.height - line.height) < line.height * 0.3) {
         line.right = part.right;
-        line.text += part.text;
+        line.text += (gap > line.height * 0.2 ? ' ' : '') + part.text;
       } else {
         line = part;
         lines.push(line);
@@ -99,7 +111,7 @@ export async function readPlanLabels(planId: string, floor: Floor): Promise<Plan
         if (gap > line.height * 1.8) break;
         if (gap < line.height * 0.8 || Math.abs(mid(line) - mid(below)) > line.height ||
             Math.abs(line.height - below.height) > line.height * 0.3 || !/[a-z]/i.test(below.text)) continue;
-        const joined = roomName(line.text + below.text);
+        const joined = roomName(line.text + ' ' + below.text);
         if (joined) {
           name = joined;
           line.y -= gap / 2;

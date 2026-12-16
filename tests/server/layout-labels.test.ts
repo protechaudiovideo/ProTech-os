@@ -70,3 +70,28 @@ it('ignores the smaller duplicate name along a dimension line', async () => {
   });
   expect(found).toEqual([{ name: 'Kitchen', x: 301, y: 396.5 }]);
 });
+
+it('keeps the full office stamp center without retaining names and joins stacked area labels', async () => {
+  const found = await labels(sheet => {
+    sheet.drawText('Alex’s Office', { x: 500, y: 400, size: 10 });
+    sheet.drawText("Sam's Office", { x: 40, y: 200, size: 10 });
+    sheet.drawText('Breakfast', { x: 240, y: 350, size: 10 });
+    sheet.drawText('Area', { x: 255, y: 338, size: 10 });
+    sheet.drawText('Mud\nRoom', { x: 180, y: 130, size: 10, lineHeight: 12 });
+    sheet.drawText("SEE SAM'S OFFICE", { x: 40, y: 460, size: 10 });
+    sheet.drawText('SEE FIREPLACE DETAIL', { x: 40, y: 510, size: 10 });
+  });
+  expect(found.filter(l => l.name === 'Office')).toEqual([
+    { name: 'Office', x: 539, y: 196.5 }, { name: 'Office', x: 76, y: 396.5 },
+  ]);
+  expect(found).toContainEqual({ name: 'Breakfast Room', x: 267, y: 252.5 });
+  expect(found.map(l => l.name).sort()).toEqual(['Breakfast Room', 'Mudroom', 'Office', 'Office']);
+});
+
+it('retains bathroom and service spaces for exclusion and the fireplace as an orientation cue', async () => {
+  const found = await labels(sheet => {
+    ['Bath', 'Bathroom #2', 'Primary Bath', 'Powder Rm.', 'W.C.', 'Laundry Room', 'Butler’s Pantry', 'F/P']
+      .forEach((text, i) => sheet.drawText(text, { x: 200, y: 530 - 60 * i, size: 10 }));
+  });
+  expect(found.map(l => l.name)).toEqual(['Bath', 'Bath 2', 'Primary Bath', 'Powder Room', 'WC', 'Laundry', 'Pantry', 'Fireplace']);
+});
