@@ -12,6 +12,12 @@ import { getPdfBytes } from './pdf';
 
 type Preset = 'client' | 'tech';
 
+async function readLogo() {
+  const response = await fetch('/brand/protech-logo-trim.png');
+  if (!response.ok) throw new Error(`Logo request failed (${response.status})`);
+  return response.arrayBuffer();
+}
+
 function downloadBytes(bytes: Uint8Array, name: string) {
   const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
@@ -45,7 +51,7 @@ export default function ExportDialog({ open, onOpenChange }: { open: boolean; on
     setBusy(true);
     setErr(null);
     try {
-      const bytes = await exportPlanPdf(doc, planName, { ...opts, floorIds }, (fileId) => getPdfBytes(planId, fileId));
+      const bytes = await exportPlanPdf(doc, planName, { ...opts, floorIds }, (fileId) => getPdfBytes(planId, fileId), readLogo);
       downloadBytes(bytes, exportFileName(doc, planName, preset));
       onOpenChange(false);
     } catch (e) {

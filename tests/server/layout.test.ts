@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 // Layout (D-49; docs/features/layout.md): the shared drawing logic (rooms, legend counts, scale and cable lengths,
 // the document check), the PDF export, and the API: access per role, plans on jobs, saves with the version check,
 // and plan PDF uploads through the server and straight to storage. Synthetic PDFs only; nothing leaves the machine.
@@ -15,6 +16,7 @@ import { EXPORT_PRESETS, exportFileName, exportPlanPdf } from '@shared/layout/ex
 import { emptyDoc, type Floor, type PlanDoc } from '@shared/layout/types';
 import { MODULES, DEFAULT_ROLES } from '@shared/modules';
 
+const readLogo = () => readFile('client/public/brand/protech-logo-trim.png');
 const API = '/api/layout';
 const FILE_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -69,7 +71,7 @@ describe('Layout drawing logic', () => {
     expect(roomOf({ x: 2000, y: 200, floorId: 'f1' }, [suite, closet])).toBeNull();
   });
 
-  it('the legend counts only the icons placed on that floor, in icon-set order (LAY-34)', () => {
+  it('the legend counts only the icons placed on that floor, in template order (LAY-34)', () => {
     const doc = docWith({
       floors: [floor('f1'), floor('f2')],
       devices: [
@@ -79,9 +81,30 @@ describe('Layout drawing logic', () => {
         { id: 'd', floorId: 'f2', type: 'ap', x: 1, y: 1, rot: 0, size: 1 },
       ],
     });
-    expect(legendRows(doc, 'f1').map((r) => [r.def.type, r.count])).toEqual([['ceiling_speaker', 2], ['tv', 1]]);
+    expect(legendRows(doc, 'f1').map((r) => [r.def.type, r.count])).toEqual([['tv', 1], ['ceiling_speaker', 2]]);
     const texts = legendLayout(doc, 'Design plan', doc.floors[0]!).prims.filter((p) => p.k === 'text').map((p) => (p as { text: string }).text);
-    expect(texts).toEqual(expect.arrayContaining(['12 OAK STREET', 'DESIGN PLAN', 'CREATED BY: BEN', '(2) IN-CEILING SPEAKER', '(1) TV']));
+    expect(texts).toEqual(expect.arrayContaining(['12 OAK STREET', 'CREATED BY: BEN', '(1) TV - DATA/AV JACK', '(2) IN-CEILING SPEAKER']));
+  });
+
+  it('keeps one branded header when empty and adds one Illustrator row per device type', () => {
+    const f = floor('main');
+    const doc = emptyDoc({ designer: 'Ben' });
+    const empty = legendLayout(doc, 'Design plan', f);
+    expect(empty.icons).toHaveLength(0);
+    expect(empty.prims.filter(p => p.k === 'text').map(p => p.text)).toEqual(['DESIGN PLAN', 'CREATED BY: BEN']);
+    expect(empty.logo.w / empty.logo.h).toBeCloseTo(863 / 306);
+    expect(empty.logo.y + empty.logo.h).toBeLessThan(empty.box.y + empty.box.h);
+    doc.devices = DEVICES.map(({ type }) => ({ id: type, type, floorId: f.id, x: 0, y: 0, size: 1, rot: 0 }));
+    const key = legendLayout(doc, 'Design plan', f);
+    expect(key.icons.slice(0, 9).map(i => i.def.type)).toEqual([
+      'ap', 'tv', 'ceiling_speaker', 'wall_speaker', 'wall_sub', 'touchscreen', 'doorbell', 'camera', 'data_jack',
+    ]);
+    expect(key.box.h).toBeCloseTo((DEVICES.length + 1) * key.box.w * 35 / 260);
+    for (const label of key.prims) {
+      if (label.k !== 'text' || label.anchor !== 'start') continue;
+      expect(label.mono).toBe(true);
+      expect(label.x + label.size * 0.6 * label.text.length).toBeLessThan(key.box.x + key.box.w);
+    }
   });
 
   it('the icon set has the ProTech devices, each with a name and a known shape (LAY-10)', () => {
@@ -112,13 +135,15 @@ describe('Layout PDF export (LAY-40, LAY-41, LAY-04)', () => {
       cables: [{ id: 'c', floorId: 'f1', points: [[0, 0], [100, 0]], color: '#0ea5e9', label: 'Cat6 ✓' }],
     });
     const reads: string[] = [];
-    const out = await exportPlanPdf(doc, 'Design plan', { floorIds: ['f1', 'f2'], ...EXPORT_PRESETS.tech }, async (id) => { reads.push(id); return bytes; });
+    let logos = 0;
+    const out = await exportPlanPdf(doc, 'Design plan', { floorIds: ['f1', 'f2'], ...EXPORT_PRESETS.tech }, async (id) => { reads.push(id); return bytes; }, () => { logos++; return readLogo(); });
+    expect(logos).toBe(1);
     const pdf = await PDFDocument.load(out);
     expect(pdf.getPageCount()).toBe(2);
     expect(pdf.getPages().map((p) => [p.getWidth(), p.getHeight()])).toEqual([[2592, 1728], [2592, 1728]]);
     expect(pdf.getTitle()).toBe('12 Oak Street - Design Plan');
     expect(reads).toEqual([FILE_ID]); // the source PDF is read once
-    const client = await exportPlanPdf(doc, 'Design plan', { floorIds: ['f1'], ...EXPORT_PRESETS.client }, async () => bytes);
+    const client = await exportPlanPdf(doc, 'Design plan', { floorIds: ['f1'], ...EXPORT_PRESETS.client }, async () => bytes, readLogo);
     expect((await PDFDocument.load(client)).getPageCount()).toBe(1);
     expect(exportFileName(doc, 'Design plan', 'client')).toBe('12 Oak Street - Design Plan.pdf');
     expect(exportFileName({ address: '' }, 'Main/house', 'tech')).toBe('Main house - Tech Plan.pdf');

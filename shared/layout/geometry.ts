@@ -14,7 +14,7 @@ export type Prim =
   | { k: 'circle'; cx: number; cy: number; r: number; stroke?: string; fill?: string; sw?: number }
   | { k: 'rect'; x: number; y: number; w: number; h: number; stroke?: string; fill?: string; sw?: number }
   | { k: 'poly'; pts: Pt[]; stroke?: string; fill?: string; sw?: number; open?: boolean }
-  | { k: 'text'; x: number; y: number; text: string; size: number; color: string; anchor: 'start' | 'middle'; bold?: boolean };
+  | { k: 'text'; x: number; y: number; text: string; size: number; color: string; anchor: 'start' | 'middle'; bold?: boolean; mono?: boolean };
 
 /** Marks measured from the ProTech Illustrator template. One definition for SVG and PDF. */
 export function iconPrims(def: DeviceDef): Prim[] {
@@ -188,54 +188,61 @@ export function polylineMidpoint(points: Pt[]): Pt {
 
 export interface LegendRow { def: DeviceDef; count: number }
 
+// The Illustrator key comes first. Extra symbols keep their palette order.
+const templateOrder = ['ap', 'tv', 'ceiling_speaker', 'wall_speaker', 'wall_sub', 'touchscreen', 'doorbell', 'camera', 'data_jack'];
+const legendOrder = [...templateOrder.map(type => DEVICE_MAP[type]!), ...DEVICES.filter(d => !templateOrder.includes(d.type))];
+
 export function legendRows(doc: Pick<PlanDoc, 'devices'>, floorId: string): LegendRow[] {
   const counts = new Map<string, number>();
   for (const d of doc.devices) if (d.floorId === floorId) counts.set(d.type, (counts.get(d.type) || 0) + 1);
-  return DEVICES.filter((d) => counts.has(d.type)).map((def) => ({ def, count: counts.get(def.type)! }));
+  return legendOrder.filter(d => counts.has(d.type)).map(def => ({ def, count: counts.get(def.type)! }));
 }
 
 export interface LegendLayout {
   box: { x: number; y: number; w: number; h: number };
+  logo: { x: number; y: number; w: number; h: number };
   prims: Prim[];
   icons: { def: DeviceDef; cx: number; cy: number; unit: number }[];
 }
 
-/** Title block + legend, styled after ProTech's hand-made plans (printed in capitals, as Ben's plans are). */
+/** Floorplan Icon Template uses 260 × 35 pt rows. Use its blank top row for the branded title block. */
 export function legendLayout(
   doc: Pick<PlanDoc, 'devices' | 'address' | 'designer'>,
   planName: string,
   floor: { id: string; widthPt: number; legend: { x: number; y: number; scale: number } },
 ): LegendLayout {
-  const u = baseIconPt(floor.widthPt, 1) * floor.legend.scale;
+  const { x, y, scale } = floor.legend;
+  const pt = baseIconPt(floor.widthPt, 1) * scale / TEMPLATE_UNIT;
   const rows = legendRows(doc, floor.id);
-  const w = 10.5 * u;
-  const head = 3.4 * u;
-  const rowH = 1.05 * u;
-  const h = head + Math.max(rows.length, 1) * rowH;
-  const { x, y } = floor.legend;
-  const ink = '#333333';
-  const prims: Prim[] = [{ k: 'rect', x, y, w, h, stroke: ink, fill: '#ffffff', sw: 0.05 * u }];
-  const cx = x + w / 2;
-  prims.push({ k: 'text', x: cx, y: y + 0.65 * u, text: (doc.address || planName).toUpperCase(), size: 0.42 * u, color: ink, anchor: 'middle' });
-  prims.push({ k: 'text', x: cx, y: y + 1.15 * u, text: 'DESIGN PLAN', size: 0.42 * u, color: ink, anchor: 'middle' });
-  if (doc.designer) prims.push({ k: 'text', x: cx, y: y + 1.6 * u, text: `CREATED BY: ${doc.designer.toUpperCase()}`, size: 0.28 * u, color: ink, anchor: 'middle' });
-  prims.push({ k: 'text', x: cx, y: y + 2.45 * u, text: 'protech', size: 0.75 * u, color: '#6a8fd6', anchor: 'middle' });
-  prims.push({ k: 'text', x: cx, y: y + 2.85 * u, text: 'AUDIO · VIDEO', size: 0.2 * u, color: '#8aa3d8', anchor: 'middle' });
-  const icons: LegendLayout['icons'] = [];
-  rows.forEach((r, i) => {
-    const ry = y + head + i * rowH;
-    prims.push({ k: 'poly', pts: [[x, ry], [x + w, ry]], stroke: ink, sw: 0.03 * u, open: true });
-    // Leave clearance from the dividers for tall sensors and long screen bars.
-    const [iw, ih] = shapeSize(r.def.shape, r.def.code);
-    const unit = Math.min(0.76, 1.56 / iw, 0.88 / ih) * u;
-    icons.push({ def: r.def, cx: x + 0.9 * u, cy: ry + rowH / 2, unit });
-    prims.push({ k: 'text', x: x + 1.85 * u, y: ry + rowH / 2, text: `(${r.count}) ${r.def.name.toUpperCase()}`, size: 0.36 * u, color: ink, anchor: 'start' });
-  });
-  if (!rows.length) {
-    prims.push({ k: 'poly', pts: [[x, y + head], [x + w, y + head]], stroke: ink, sw: 0.03 * u, open: true });
-    prims.push({ k: 'text', x: cx, y: y + head + rowH / 2, text: 'No devices yet', size: 0.34 * u, color: '#999999', anchor: 'middle' });
+  const w = 260 * pt, rowH = 35 * pt, h = (rows.length + 1) * rowH;
+  const ink = '#231f20';
+  const prims: Prim[] = [{ k: 'rect', x, y, w, h, stroke: ink, fill: '#ffffff', sw: pt }];
+  const logoH = 70 * pt * 306 / 863;
+  const logo = { x: x + 7 * pt, y: y + (rowH - logoH) / 2, w: 70 * pt, h: logoH };
+  // Courier advances 0.6 em. Fit long project details without pushing the device rows down.
+  const title = (doc.address.trim() || planName.trim() || 'Design plan').toUpperCase().replace(/\s+/g, ' ');
+  const designer = doc.designer.trim().toUpperCase().replace(/\s+/g, ' ');
+  function heading(text: string, cy: number, maxSize: number) {
+    const label = text.length > 43 ? text.slice(0, 40) + '...' : text;
+    prims.push({ k: 'text', x: x + 169 * pt, y: y + cy * pt, text: label, mono: true,
+      size: Math.min(maxSize, 166 / (0.6 * label.length)) * pt, color: ink, anchor: 'middle' });
   }
-  return { box: { x, y, w, h }, prims, icons };
+  heading(title, designer ? 11.5 : 17.5, 13);
+  if (designer) heading('CREATED BY: ' + designer, 25, 9.5);
+
+  const icons: LegendLayout['icons'] = [];
+  rows.forEach(({ def, count }, i) => {
+    const ry = y + (i + 1) * rowH;
+    const cy = ry + rowH / 2;
+    prims.push({ k: 'poly', pts: [[x, ry], [x + w, ry]], stroke: ink, sw: 0.75 * pt, open: true });
+    const [iw, ih] = shapeSize(def.shape, def.code);
+    const unit = Math.min(TEMPLATE_UNIT, 46 / iw, 30 / ih) * pt;
+    icons.push({ def, cx: x + 27 * pt, cy, unit });
+    const text = '(' + count + ') ' + (def.type === 'tv' ? 'TV - DATA/AV JACK' : def.name.toUpperCase());
+    prims.push({ k: 'text', x: x + 60.84 * pt, y: cy, text, mono: true,
+      size: Math.min(12.6, 192 / (0.6 * text.length)) * pt, color: ink, anchor: 'start' });
+  });
+  return { box: { x, y, w, h }, logo, prims, icons };
 }
 
 export function defaultLegendPos(widthPt: number) {

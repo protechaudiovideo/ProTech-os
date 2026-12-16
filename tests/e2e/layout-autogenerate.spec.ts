@@ -215,6 +215,57 @@ test('an unlabeled sheet without room outlines prompts for drawing instead of gu
   expect(writes).toHaveLength(0);
 });
 
+test('the wheel zooms the preview around a pending mark and ignores the device list', async ({ page, baseURL, hasTouch }) => {
+  const writes = await openPlan(page, baseURL!, familyAndStudy);
+  const preview = await openPreview(page);
+  const sheet = preview.getByTestId('placement-sheet');
+  const image = sheet.locator('image');
+  const width = async () => (await image.boundingBox())!.width;
+  await preview.getByTestId('mark-zone').selectOption('shade');
+  await sheet.scrollIntoViewIfNeeded();
+  const bounds = (await image.boundingBox())!;
+  const x = Math.round(bounds.x + bounds.width * 0.35);
+  const y = Math.round(bounds.y + bounds.height * 0.65);
+  await page.mouse.click(x, y);
+  await expect(preview).toContainText('Tap the other end of the window');
+  const wheel = async (deltaY: number) => {
+    // Playwright's mobile WebKit does not support native wheel input.
+    if (hasTouch) await image.evaluate((el, init) => el.dispatchEvent(new WheelEvent('wheel', init)),
+      { deltaY, clientX: x, clientY: y, bubbles: true, cancelable: true });
+    else await page.mouse.wheel(0, deltaY);
+  };
+  const error = async () => {
+    const dot = (await sheet.locator(':scope > circle').boundingBox())!;
+    return Math.hypot(dot.x + dot.width / 2 - x, dot.y + dot.height / 2 - y);
+  };
+  await wheel(-120);
+  await expect.poll(width).toBeGreaterThan(bounds.width + 1);
+  await expect.poll(error).toBeLessThan(2);
+  const enlarged = await width();
+  await preview.getByRole('group', { name: 'Family Room', exact: true }).evaluate(async el => {
+    el.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }));
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  expect(await width()).toBeCloseTo(enlarged, 0);
+  await wheel(120);
+  await expect.poll(width).toBeLessThan(enlarged - 1);
+  await expect.poll(error).toBeLessThan(2);
+  // A trackpad often emits many deltas smaller than one pixel of pan.
+  await image.evaluate((el, point) => {
+    for (let i = 0; i < 140; i++) el.dispatchEvent(new WheelEvent('wheel',
+      { ...point, deltaY: -1, bubbles: true, cancelable: true }));
+  }, { clientX: x, clientY: y });
+  await expect.poll(error).toBeLessThan(2);
+  await wheel(-2000);
+  await preview.getByRole('button', { name: 'Fit preview' }).click();
+  await expect.poll(width).toBeCloseTo(bounds.width, 0);
+  await expect.poll(error).toBeLessThan(2);
+  await expect(preview).toContainText('Tap the other end of the window');
+  await expect(preview.getByRole('button', { name: 'Undo last area' })).toHaveCount(0);
+  await preview.getByRole('button', { name: 'Cancel' }).click();
+  expect(writes).toHaveLength(0);
+});
+
 test('dragging a zoomed preview pans both axes without placing or losing a mark', async ({ page, baseURL, hasTouch }) => {
   const writes = await openPlan(page, baseURL!);
   const preview = await openPreview(page);

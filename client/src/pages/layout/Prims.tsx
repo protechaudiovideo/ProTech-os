@@ -21,8 +21,10 @@ export function PrimsSvg({ prims }: { prims: Prim[] }) {
             );
           case 'text':
             return (
-              <text key={i} x={p.x} y={p.y} fontSize={p.size} fill={p.color} textAnchor={p.anchor} dominantBaseline="central"
-                fontFamily="Helvetica, Arial, sans-serif" fontWeight={p.bold ? 700 : 400} style={{ userSelect: 'none' }}>
+              <text key={i} x={p.x} y={p.y} fontSize={p.size} fill={p.color} textAnchor={p.anchor}
+                dominantBaseline={p.mono ? 'alphabetic' : 'central'} dy={p.mono ? p.size * 0.285 : undefined}
+                fontFamily={p.mono ? 'Courier New, Courier, monospace' : 'Helvetica, Arial, sans-serif'}
+                fontWeight={p.bold ? 700 : 400} style={{ userSelect: 'none' }}>
                 {p.text}
               </text>
             );

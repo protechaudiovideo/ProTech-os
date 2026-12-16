@@ -591,6 +591,8 @@ export default function PlanCanvas({ floor }: { floor: Floor }) {
           {layers.legend && floor.legend.visible && (
             <g data-legend="1" data-testid="plan-legend" className={tool.kind === 'select' && !readOnly ? 'cursor-move' : undefined}>
               <PrimsSvg prims={legend.prims} />
+              <image href="/brand/protech-logo-trim.png" aria-label="ProTech Audio & Video" pointerEvents="none"
+                x={legend.logo.x} y={legend.logo.y} width={legend.logo.w} height={legend.logo.h} />
               {legend.icons.map((ic, i) => (
                 <g key={i} transform={`translate(${ic.cx} ${ic.cy}) scale(${ic.unit})`}>
                   <PrimsSvg prims={iconPrims(ic.def)} />

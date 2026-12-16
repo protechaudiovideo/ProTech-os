@@ -3,7 +3,7 @@
 // Runs in the browser (the editor) and in Node (tests): it only needs pdf-lib and a way to read each plan PDF.
 import {
   PDFDocument, StandardFonts, LineJoinStyle, closePath, concatTransformationMatrix, degrees, fillAndStroke, lineTo, moveTo, popGraphicsState,
-  pushGraphicsState, rgb, setDashPattern, setFillingColor, setLineJoin, setLineWidth, setStrokingColor, stroke, type PDFFont, type PDFPage,
+  pushGraphicsState, rgb, setDashPattern, setFillingColor, setLineJoin, setLineWidth, setStrokingColor, stroke, type PDFFont, type PDFImage, type PDFPage,
 } from 'pdf-lib';
 import { DEVICE_MAP, baseIconPt } from './devices';
 import { cableCaption, centroid, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, type Prim } from './geometry';
@@ -48,7 +48,7 @@ function printable(font: PDFFont, text: string) {
 }
 
 /** Draw y-down primitives under matrix m. */
-function drawPrims(page: PDFPage, font: PDFFont, prims: Prim[], m: M) {
+function drawPrims(page: PDFPage, defaultFont: PDFFont, prims: Prim[], m: M, monoFont?: PDFFont) {
   page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...m));
   for (const p of prims) {
     const strokeC = 'stroke' in p ? hex(p.stroke) : null;
@@ -81,11 +81,12 @@ function drawPrims(page: PDFPage, font: PDFFont, prims: Prim[], m: M) {
         break;
       }
       case 'text': {
+        const font = p.mono && monoFont ? monoFont : defaultFont;
         const text = printable(font, p.text);
         const w = font.widthOfTextAtSize(text, p.size);
         // local flip so text reads upright in the y-down space
         page.pushOperators(pushGraphicsState(), concatTransformationMatrix(1, 0, 0, -1, p.x, p.y));
-        page.drawText(text, { x: p.anchor === 'middle' ? -w / 2 : 0, y: -p.size * 0.35, size: p.size, font, color: hex(p.color) ?? rgb(0, 0, 0) });
+        page.drawText(text, { x: p.anchor === 'middle' ? -w / 2 : 0, y: -p.size * (p.mono ? 0.285 : 0.35), size: p.size, font, color: hex(p.color) ?? rgb(0, 0, 0) });
         page.pushOperators(popGraphicsState());
         break;
       }
@@ -111,12 +112,15 @@ export async function exportPlanPdf(
   planName: string,
   opts: ExportOptions,
   readFile: (fileId: string) => Promise<ArrayBuffer | Uint8Array>,
+  readLogo: () => Promise<ArrayBuffer | Uint8Array>,
 ): Promise<Uint8Array> {
   const out = await PDFDocument.create();
   out.setTitle(`${doc.address || planName} - Design Plan`);
   out.setAuthor(doc.designer || 'ProTech Audio & Video');
   out.setCreator('ProTech OS Layout');
   const font = await out.embedFont(StandardFonts.Helvetica);
+  let monoFont: PDFFont | undefined;
+  let logo: PDFImage | undefined;
   const srcCache = new Map<string, PDFDocument>();
 
   for (const floor of doc.floors.filter((f) => opts.floorIds.includes(f.id))) {
@@ -179,7 +183,17 @@ export async function exportPlanPdf(
     }
     if (opts.legend && floor.legend.visible) {
       const lg = legendLayout(doc, planName, floor);
-      drawPrims(page, font, lg.prims, flip);
+      monoFont ??= out.embedStandardFont(StandardFonts.Courier);
+      if (!logo) {
+        try {
+          logo = await out.embedPng(await readLogo());
+        } catch (cause) {
+          throw new Error('Could not load the ProTech logo. Retry or export without the legend.', { cause });
+        }
+      }
+      drawPrims(page, font, lg.prims, flip, monoFont);
+      const { x, y, w, h } = lg.logo;
+      page.drawImage(logo, { x, y: H - y - h, width: w, height: h });
       for (const ic of lg.icons) drawPrims(page, font, iconPrims(ic.def), mul(flip, [ic.unit, 0, 0, ic.unit, ic.cx, ic.cy]));
     }
   }

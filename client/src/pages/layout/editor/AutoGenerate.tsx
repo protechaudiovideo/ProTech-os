@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Loader2, Undo2, ZoomIn, Scan } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -59,7 +59,9 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
   const [tvWalls, setTvWalls] = useState<Record<string, Wall>>({});
   const [pattern, setPattern] = useState<Pattern | ''>('');
   const [corner, setCorner] = useState<Pt>();
-  const [zoom, setZoom] = useState(1);
+  const viewport = useRef<HTMLDivElement>(null);
+  const sheetView = useRef({ scale: 1, left: 0, top: 0 });
+  const [zoom, setZoom] = useState<'fit' | 'zoomed' | 'max'>('fit');
   const pan = useRef<{ id: number; x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
   const [warning, setWarning] = useState('');
   const stale = useEditor(s => s.session !== start.session || s.rev !== start.rev || s.floorId !== floor.id || s.readOnly || !!s.conflict);
@@ -142,6 +144,48 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
     close();
   }
 
+  // Resize the sheet without re-rendering the device list on every trackpad tick.
+  // React only needs the next zoom button step and whether dragging is available.
+  const zoomAt = useCallback((next: number, x = 0, y = 0) => {
+    const view = viewport.current;
+    const prev = sheetView.current;
+    if (!view || next === prev.scale) return;
+    // A trackpad can send hundreds of subpixel steps. Preserve the exact
+    // offsets between steps, resyncing from the viewport after a drag.
+    const ratio = next / prev.scale;
+    const offset = (actual: number, last: number, cursor: number, size: number) => {
+      const start = Math.abs(actual - last) < 1 ? last : actual;
+      return Math.max(0, Math.min(size * (next - 1), (start + cursor) * ratio - cursor));
+    };
+    const left = offset(view.scrollLeft, prev.left, x, view.clientWidth);
+    const top = offset(view.scrollTop, prev.top, y, view.clientHeight);
+    sheetView.current = { scale: next, left, top };
+    view.style.setProperty('--sheet-size', next * 100 + '%');
+    view.scrollTo(Math.round(left), Math.round(top));
+    setZoom(next === 1 ? 'fit' : next >= 3 ? 'max' : 'zoomed');
+  }, []);
+
+  useEffect(() => {
+    const view = viewport.current;
+    if (!view) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      pan.current = null;
+      const rect = view.getBoundingClientRect();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.height : 1;
+      const dy = e.deltaY * unit;
+      if (!e.ctrlKey && (e.shiftKey || !dy)) {
+        view.scrollLeft += e.deltaX * unit || dy;
+        return;
+      }
+      const factor = Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018));
+      const next = Math.min(3, Math.max(1, sheetView.current.scale * factor));
+      zoomAt(next, e.clientX - rect.left, e.clientY - rect.top);
+    };
+    view.addEventListener('wheel', wheel, { passive: false });
+    return () => view.removeEventListener('wheel', wheel);
+  }, [analysis, zoomAt]);
+
   function startPan(e: PointerEvent<SVGSVGElement>) {
     if (!e.isPrimary) { pan.current = null; return; }
     if (e.button !== 0) return;
@@ -156,7 +200,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
     drag.moved = true;
-    if (zoom > 1) e.currentTarget.parentElement!.scrollTo(drag.left - dx, drag.top - dy);
+    if (zoom !== 'fit') e.currentTarget.parentElement!.scrollTo(drag.left - dx, drag.top - dy);
   }
 
   function cancelPan(e: PointerEvent<SVGSVGElement>) {
@@ -245,9 +289,9 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
                   <option value="along">Along walls</option>
                 </select>
               </label>}
-              <div className="h-[clamp(170px,33dvh,360px)] overflow-auto rounded-xl bg-white md:h-[clamp(240px,45dvh,460px)]">
-              <svg className={`select-none ${zoom > 1 ? 'touch-pinch-zoom active:cursor-grabbing' : ''} ${pattern ? 'cursor-crosshair' : zoom > 1 ? 'cursor-grab' : ''}`}
-                style={{ width: zoom * 100 + '%', height: zoom * 100 + '%' }} onDragStart={e => e.preventDefault()}
+              <div ref={viewport} className="no-scrollbar h-[clamp(170px,33dvh,360px)] overflow-auto rounded-xl bg-white md:h-[clamp(240px,45dvh,460px)]">
+              <svg className={`select-none ${zoom !== 'fit' ? 'touch-pinch-zoom active:cursor-grabbing' : ''} ${pattern ? 'cursor-crosshair' : zoom !== 'fit' ? 'cursor-grab' : ''}`}
+                style={{ width: 'var(--sheet-size, 100%)', height: 'var(--sheet-size, 100%)' }} onDragStart={e => e.preventDefault()}
                 onPointerDown={startPan} onPointerMove={movePan} onPointerUp={finishPan}
                 onPointerCancel={cancelPan} onLostPointerCapture={cancelPan}
                 viewBox={`0 0 ${w} ${h}`} aria-label="Floor plan with proposed devices in blue" data-testid="placement-sheet">
@@ -264,8 +308,8 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
                   <option value="">{pattern ? 'Cancel drawing' : 'Mark an area…'}</option>
                   {Object.entries(patterns).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
                 </select>
-                <Button variant="secondary" size="icon" aria-label={zoom === 3 ? 'Fit preview' : 'Zoom preview'} onClick={() => setZoom(zoom === 3 ? 1 : zoom + 1)}>
-                  {zoom === 3 ? <Scan className="size-4" /> : <ZoomIn className="size-4" />}
+                <Button variant="secondary" size="icon" aria-label={zoom === 'max' ? 'Fit preview' : 'Zoom preview'} onClick={() => zoomAt(zoom === 'max' ? 1 : Math.floor(sheetView.current.scale) + 1)}>
+                  {zoom === 'max' ? <Scan className="size-4" /> : <ZoomIn className="size-4" />}
                 </Button>
                 {zones.length > 0 && <Button aria-label="Undo last area" variant="secondary" size="sm" onClick={() => {
                   setExcluded(new Set([...excluded].filter(id => id.split('/')[0] !== 'zone-' + (zones.length - 1))));

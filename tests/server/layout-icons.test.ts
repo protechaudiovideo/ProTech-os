@@ -45,7 +45,7 @@ it('every Layout symbol fits its preview and exports at its rotated selection bo
     id: type, type, floorId: 'main', size: 2, rot: i % 2 ? 90 : 0,
     x: (i % columns + 0.5) * cell, y: (Math.floor(i / columns) + 0.5) * cell,
   }));
-  const data = await exportPlanPdf(doc, 'Key', { ...EXPORT_PRESETS.client, floorIds: ['main'] }, () => src.save());
+  const data = await exportPlanPdf(doc, 'Key', { ...EXPORT_PRESETS.client, floorIds: ['main'] }, () => src.save(), async () => { throw new Error('Hidden legend should skip the logo'); });
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const task = getDocument({ data, verbosity: 0 });
   try {

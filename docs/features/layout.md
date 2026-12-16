@@ -52,7 +52,7 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 | LAY-31 | Edit room outline by dragging corner handles; rename and delete rooms | | `tests/e2e/layout.spec.ts` desktop (rename) | Built in ProTech OS |
 | LAY-32 | Left panel lists rooms with device counts by type; devices outside rooms listed separately; nested rooms resolve to the smallest | Mirrors D-Tools floor > room structure | `tests/server/layout.test.ts` "smallest room" | Built in ProTech OS |
 | LAY-33 | Cable runs drawn as dashed lines with label and color | Ben asked for optional cable runs | `tests/server/layout.test.ts` "cable runs show their length"; `tests/e2e/layout.spec.ts` desktop (label, 30') | Built in ProTech OS |
-| LAY-34 | Legend + title block per floor: address, "DESIGN PLAN", created by, protech mark, and live "(n) DEVICE" counts of placed icons only | Ben's hand legend counts were wrong in several past plans | `tests/server/layout.test.ts` "the legend counts"; `tests/e2e/layout.spec.ts` (legend text) | Built in ProTech OS |
+| LAY-34 | Per-floor legend in Illustrator template order with the ProTech logo, address or plan name, designer and live "(n) DEVICE" counts of placed icons only | Ben's hand legend counts were wrong in several past plans | `tests/server/layout.test.ts` "the legend counts"; `tests/e2e/layout.spec.ts` (legend text) | Built in ProTech OS |
 | LAY-35 | Legend drag to move, size slider, hide/show per floor | | Editor (legend drag, size, hide/show); not yet in a spec | Built in ProTech OS |
 | LAY-36 | Layers menu: rooms, room names, cables, labels, legend | Different views for client vs tech | Editor (Layers menu); screenshot | Built in ProTech OS |
 
