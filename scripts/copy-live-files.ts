@@ -110,30 +110,62 @@ async function transfer(api: BlobApi, keys: Set<string>, source: string, target:
   const existing = await inventory(api, target, keys);
   const counts = { referenced: keys.size, missingSource: keys.size - originals.size, copied: 0, resumed: 0, verifiedBytes: 0 };
   console.log('Private file inventory', { referenced: counts.referenced, missingSource: counts.missingSource });
+  // Report only known module names, never paths, names or credentials.
+  const category = (k: string) => /^(core|drive|layout|photos|sign|projects|proposals|inventory|rackbuilder|protrack|balances|consultations)\//.exec(k)?.[1] ?? 'other';
+  const missing: Record<string, number> = {};
+  for (const key of keys) if (!originals.has(key)) missing[category(key)] = (missing[category(key)] ?? 0) + 1;
+  console.log('Missing source by app', missing);
   if (!originals.size) throw new Error('No source files found.');
   const queue = originals.values();
-  let failed = false;
+  let failed = 0;
   async function worker() {
-    while (!failed) {
+    while (failed < 10) {
       const file = queue.next().value;
       if (!file) return;
       const key = file.pathname;
-      try {
-        const prior = existing.get(key);
-        if (!prior) {
-          const data = await read(api, source, key);
-          await api.put(key, data.stream, {
-            token: target, access: 'private', contentType: data.blob.contentType,
-            addRandomSuffix: false, allowOverwrite: false, multipart: file.size > 16 * 1024 * 1024,
-          });
+      const prior = existing.get(key);
+      let uploaded = false;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        let stage = 'check destination';
+        try {
+          // A previous write can have succeeded even when the response was lost.
+          let copy = prior;
+          if (!copy && (attempt || uploaded)) {
+            try { copy = await api.head(key, { token: target }); }
+            catch (error) {
+              if (uploaded || !(error instanceof (await import('@vercel/blob')).BlobNotFoundError)) throw error;
+            }
+          }
+          if (!copy) {
+            stage = 'read source';
+            const data = await read(api, source, key);
+            stage = 'write private copy';
+            await api.put(key, data.stream, {
+              token: target, access: 'private', contentType: data.blob.contentType,
+              addRandomSuffix: false, allowOverwrite: false, multipart: file.size > 16 * 1024 * 1024,
+            });
+            uploaded = true;
+          }
+          stage = 'verify';
+          await verify(api, source, target, file, copy ?? await api.head(key, { token: target }));
+          if (prior) counts.resumed++;
+          else counts.copied++;
+          counts.verifiedBytes += file.size;
+          if ((counts.copied + counts.resumed) % 1000 === 0) console.log('Private file progress', counts);
+          break;
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : '';
+          const problem = ['File size mismatch.', 'File checksum mismatch.', 'Unexpected private storage location.', 'Incomplete file.'].includes(reason)
+            ? reason : null;
+          if (!problem && attempt < 2) {
+            await new Promise(resolve => setTimeout(resolve, 600 * (attempt + 1)));
+            continue;
+          }
+          const type = error instanceof Error && /^(?:Blob|Type|Range|Abort|Timeout)[a-zA-Z]*Error$/.test(error.name) ? error.name : 'Error';
+          console.error('Unverified private object', { app: category(key), bytes: file.size, stage, problem: problem ?? type });
+          failed++;
+          break;
         }
-        await verify(api, source, target, file, prior ?? await api.head(key, { token: target }));
-        if (prior) counts.resumed++;
-        else counts.copied++;
-        counts.verifiedBytes += file.size;
-        if ((counts.copied + counts.resumed) % 250 === 0) console.log('Private file progress', counts);
-      } catch {
-        failed = true; // Stop scheduling, wait for other workers to finish, leave existing objects intact.
       }
     }
   }
