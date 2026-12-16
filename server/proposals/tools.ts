@@ -45,7 +45,7 @@ registerTool({
   name: 'proposals_pricing_check',
   module: 'proposals',
   access: 'read',
-  description: 'Checks one proposal against ProTech’s pricing rules (crew labor rate, PM 4%, mobilization 13%, UniFi MSRP + 40%, discount only as a line, at least 30 days valid, one recommended service plan, one extra-parts line, payment terms). Returns the issues; blocking ones stop sharing with the client. Read-only.',
+  description: 'Checks one proposal against ProTech’s pricing rules (crew labor rate, PM 4%, mobilization 13%, UniFi cost plus configured markup, discount only as a line, at least 30 days valid, one recommended service plan, one extra-parts line, payment terms). Returns the issues; blocking ones stop sharing with the client. Read-only.',
   input: { quoteId: z.string().min(1).max(100).describe('The proposal id (proposals_workspace lists them)') },
   async handler({ quoteId }, { db }) {
     const r = await rulesFor(db, quoteId);

@@ -1,4 +1,5 @@
 import { LIMITS, type PricingStatus } from '@shared/proposals/constants';
+import { productLinePrice } from '@shared/proposals/pricing-rules';
 import { productInputSchema, type Product, type ProductInput } from '@shared/proposals/schemas';
 import type { DB } from '../db';
 import { conflict, fromZod, invalid, notFound } from '../http/errors';
@@ -150,6 +151,17 @@ async function writeProduct(db: DB, tenantId: string, p: Product, isNew: boolean
   }
 }
 
+// A quoted UniFi sell price always starts from unit cost. Preserve review flags on imports.
+function pricedInput(raw: Record<string, unknown>): ProductInput {
+  const parsed = productInputSchema.safeParse(raw);
+  if (!parsed.success) throw fromZod(parsed.error, 'The product has invalid fields.');
+  const product = parsed.data;
+  const price = productLinePrice(product);
+  if (price === null) return { ...product, pricingStatus: 'needs_price' };
+  if (price > LIMITS.unitCentsMax) throw invalid('Selling price exceeds the limit after markup.');
+  return { ...product, priceCents: price };
+}
+
 /**
  * Upserts one product. `present` lists the fields the caller actually supplied:
  * when updating, omitted fields keep their existing values (an explicit 0 is a
@@ -172,9 +184,7 @@ export async function upsertProduct(
     // A newly supplied reviewed price marks the product verified; a partial sheet without a
     // price keeps the existing status (and therefore any existing approved price).
     if (!present.has('pricingStatus') && present.has('priceCents') && raw.priceCents !== undefined && base.pricingStatus !== 'verified') merged.pricingStatus = 'verified';
-    const parsed = productInputSchema.safeParse(merged);
-    if (!parsed.success) throw fromZod(parsed.error, 'The product has invalid fields.');
-    const product: Product = { ...base, ...parsed.data, id: base.id, createdAt: base.createdAt, updatedAt: now };
+    const product: Product = { ...base, ...pricedInput(merged), id: base.id, createdAt: base.createdAt, updatedAt: now };
     await writeProduct(db, tenantId, product, false);
     return { product, added: false };
   }
@@ -185,9 +195,7 @@ export async function upsertProduct(
   for (const k of present) if ((raw as Record<string, unknown>)[k] !== undefined) input[k] = (raw as Record<string, unknown>)[k];
   if (!present.has('pricingStatus')) input.pricingStatus = present.has('priceCents') && raw.priceCents !== undefined ? 'verified' : 'needs_price';
   delete input.id;
-  const parsed = productInputSchema.safeParse(input);
-  if (!parsed.success) throw fromZod(parsed.error, 'The product has invalid fields.');
-  const product: Product = { ...parsed.data, id: newId('pr'), createdAt: now, updatedAt: now };
+  const product: Product = { ...pricedInput(input), id: newId('pr'), createdAt: now, updatedAt: now };
   await writeProduct(db, tenantId, product, true);
   return { product, added: true };
 }

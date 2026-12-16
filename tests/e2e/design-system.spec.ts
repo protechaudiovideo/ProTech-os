@@ -223,10 +223,11 @@ test('app bars keep at most four tabs and open secondary sections under More', a
     await expect(bar.getByTestId(`tab-${tab}`)).toHaveAttribute('aria-current', 'page');
     await expect(labels).toHaveText(order);
   }
-  for (const tab of ['studio', 'clients', 'catalog', 'proposals']) {
+  for (const tab of ['studio', 'clients', 'catalog', 'consultations']) {
     await bar.getByTestId('tab-more').click();
+    await expect(page.getByTestId('tab-proposals')).toHaveCount(0);
     await page.getByTestId(`tab-${tab}`).click();
-    await expect(page).toHaveURL(new RegExp(`/proposals/${tab === 'proposals' ? 'quotes' : tab}`));
+    await expect(page).toHaveURL(new RegExp(`/proposals/${tab}`));
     await expect(bar.getByTestId('tab-more').locator('..')).toHaveAttribute('aria-selected', 'true');
     await expect(labels).toHaveText(order);
   }

@@ -4,6 +4,10 @@
  */
 import type { QuoteTotals } from '@shared/proposals/calc';
 import { isLineIncluded } from '@shared/proposals/calc';
+import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
+import { LIMITS } from '@shared/proposals/constants';
+import { applyBps, mulDivRound } from '@shared/proposals/money';
+import { isUnifiLine, productLinePrice, unifiPrice } from '@shared/proposals/pricing-rules';
 import type { Product, QuoteContent, QuoteLine, Milestone } from '@shared/proposals/schemas';
 
 export type LineGroupBy = 'location' | 'system' | 'phase' | 'category' | 'none';
@@ -207,6 +211,10 @@ export function baseLine(overrides: Partial<QuoteLine> & Pick<QuoteLine, 'name'>
   };
 }
 
+const { unifiBrands, unifiMarkupPercent } = DEFAULT_BUSINESS_RULES.proposalPricing;
+
+export { productLinePrice };
+
 /** Copies catalog attributes into an independent quote line snapshot. */
 export function lineFromProduct(p: Product, location: string): QuoteLine {
   return baseLine({
@@ -217,7 +225,7 @@ export function lineFromProduct(p: Product, location: string): QuoteLine {
     model: p.model,
     description: p.description,
     imageUrl: p.imageUrl,
-    priceCents: p.priceCents,
+    priceCents: productLinePrice(p) ?? p.priceCents,
     costCents: p.costCents,
     laborHours: p.laborHours,
     taxable: p.taxable,
@@ -239,8 +247,45 @@ export function laborLine(content: Pick<QuoteContent, 'laborRateCents' | 'laborC
 }
 
 /** True when the product may be added automatically (approved or clearly-labeled sample pricing). */
-export function canAddProduct(p: Pick<Product, 'pricingStatus'>): boolean {
-  return p.pricingStatus !== 'needs_price';
+export function canAddProduct(p: Product): boolean {
+  const price = productLinePrice(p);
+  return p.pricingStatus !== 'needs_price' && price !== null && price <= LIMITS.unitCentsMax;
+}
+
+/** Markup is profit divided by cost. The totals panel computes margin separately. */
+export function lineMarkupBps(line: QuoteLine): number | null {
+  if (line.kind !== 'equipment' || !line.costCents) return null;
+  return line.markupBps ?? mulDivRound(line.priceCents - line.costCents, 10_000, line.costCents);
+}
+
+export function maxMarkupBps(costCents: number): number {
+  if (!costCents) return 0;
+  return Math.min(1_000_000, Math.floor((LIMITS.unitCentsMax - costCents) * 10_000 / costCents));
+}
+
+export function editLineMarkup(line: QuoteLine, markupBps: number): Partial<QuoteLine> {
+  if (line.kind !== 'equipment' || !line.costCents || markupBps < 0 || markupBps > maxMarkupBps(line.costCents)) return {};
+  return { markupBps, priceOverride: undefined, priceCents: line.costCents + applyBps(line.costCents, markupBps) };
+}
+
+/** Preserve the exact amount the user entered, even when the implied percentage rounds. */
+export function editLinePrice(line: QuoteLine, priceCents: number): Partial<QuoteLine> {
+  if (line.kind !== 'equipment') return { priceCents };
+  return { priceCents, markupBps: undefined, priceOverride: true };
+}
+
+export function maxLineCostCents(line: QuoteLine): number {
+  if (line.priceOverride || line.kind !== 'equipment') return LIMITS.unitCentsMax;
+  const bps = line.markupBps ?? (isUnifiLine(line, unifiBrands) ? Math.round(unifiMarkupPercent * 100) : 0);
+  return Math.floor(LIMITS.unitCentsMax * 10_000 / (10_000 + bps));
+}
+
+export function editLineCost(line: QuoteLine, costCents: number): Partial<QuoteLine> {
+  if (costCents > maxLineCostCents(line)) return {};
+  if (line.kind !== 'equipment' || !costCents || line.priceOverride) return { costCents, markupBps: undefined };
+  if (line.markupBps !== undefined) return { costCents, ...editLineMarkup({ ...line, costCents }, line.markupBps) };
+  if (isUnifiLine(line, unifiBrands)) return { costCents, priceCents: unifiPrice(costCents, unifiMarkupPercent) ?? line.priceCents };
+  return { costCents };
 }
 
 // ---------------------------------------------------------------------------
@@ -258,6 +303,7 @@ export function parsePercentToBps(input: string, maxBps = 10_000): number | null
 }
 
 export function bpsToPercentInput(bps: number): string {
+  if (bps < 0) return `-${bpsToPercentInput(-bps)}`;
   const whole = Math.trunc(bps / 100);
   const frac = bps % 100;
   if (frac === 0) return String(whole);

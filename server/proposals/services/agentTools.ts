@@ -18,6 +18,7 @@ import { parseJson } from '../db';
 import { AppError, conflict, forbidden, fromZod, invalid, notFound } from '../http/errors';
 import { newId } from '../ids';
 import { searchCatalog } from './catalog';
+import { draftProductPricing } from './draftPricing';
 import { runMutation, type WriteEnv } from './env';
 import { liveDocument } from './publications';
 import { createQuoteRecord, requireOpenOpportunity, requireQuote, saveQuoteContent } from './quotes';
@@ -213,28 +214,33 @@ const catalogTool = defineTool({
   async run(ctx, p, a) {
     const limit = a.limit ?? 40;
     const page = await searchCatalog(ctx.db, p.tenantId, { q: a.query ?? '', category: a.category || undefined, offset: a.offset ?? 0, limit, pricedOnly: !a.includeUnpriced });
+    const pricing = await draftProductPricing();
     const nextOffset = page.offset + page.products.length < page.total ? page.offset + page.products.length : null;
     return {
       total: page.total,
       offset: page.offset,
       limit: page.limit,
       nextOffset,
-      products: page.products.map((pr) => ({
-        id: pr.id,
-        name: pr.name,
-        manufacturer: pr.manufacturer,
-        model: pr.model,
-        sku: pr.sku,
-        category: pr.category,
-        description: pr.description.slice(0, 500),
-        priceCents: pr.priceCents,
-        laborHoursPerUnit: pr.laborHours,
-        taxable: pr.taxable,
-        unit: pr.unit,
-        imageUrl: pr.imageUrl,
-        pricingStatus: pr.pricingStatus,
-        usableInDrafts: pr.pricingStatus !== 'needs_price',
-      })),
+      products: page.products.flatMap((pr) => {
+        const priceCents = pricing(pr);
+        if (priceCents === null && !a.includeUnpriced) return [];
+        return [{
+          id: pr.id,
+          name: pr.name,
+          manufacturer: pr.manufacturer,
+          model: pr.model,
+          sku: pr.sku,
+          category: pr.category,
+          description: pr.description.slice(0, 500),
+          priceCents: priceCents ?? pr.priceCents,
+          laborHoursPerUnit: pr.laborHours,
+          taxable: pr.taxable,
+          unit: pr.unit,
+          imageUrl: pr.imageUrl,
+          pricingStatus: pr.pricingStatus,
+          usableInDrafts: priceCents !== null,
+        }];
+      }),
     };
   },
 });

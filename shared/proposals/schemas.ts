@@ -236,7 +236,11 @@ export const quoteLineSchema = z.object({
   model: text(LIMITS.sku).default(''),
   /** ProTech pricing rules (plan 5.9): which rule made or priced this line ('' = typed by a person). */
   ruleKey: z.enum(PRICING_RULE_KEYS).default(''),
-  /** The manufacturer's price a rule marked up (UniFi MSRP + 40%), so applying the rules again never compounds. */
+  /** A deliberate line-level markup override. Zero sells at cost. */
+  markupBps: z.int().min(0).max(1_000_000).optional(),
+  /** Keep an explicitly entered unit price when applying automated pricing. */
+  priceOverride: z.literal(true).optional(),
+  /** Original retail reference, independent of cost-based markup. */
   msrpCents: centsSchema.nullable().default(null),
 });
 export type QuoteLine = z.infer<typeof quoteLineSchema>;

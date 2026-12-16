@@ -141,7 +141,7 @@ export default function Catalog() {
     <>
       <PageHeader
         title="Catalog"
-        sub={`${ws.catalogCount.toLocaleString()} of ${LIMITS.catalogProducts.toLocaleString()} products. Prices are USD. Editing a product changes future proposal lines only.`}
+        sub={`${ws.catalogCount.toLocaleString()} ${ws.catalogCount === 1 ? 'product' : 'products'} in your catalog. Prices in USD. Edits apply to future proposal lines only.`}
         actions={
           <>
             {/* Small buttons, so the three fit one row on a phone (catalog.css drops their icons there, not the names). */}

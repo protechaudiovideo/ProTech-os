@@ -15,7 +15,7 @@
 }
 .fl-root .next-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--fl-space-4);
 }
 .fl-root .action-card {
@@ -46,39 +46,8 @@
 }
 .fl-root .overview-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--fl-space-4);
-}
-.fl-root .overview-grid .span-2 {
-  grid-column: span 2;
-}
-.fl-root .stage-bars {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.fl-root .stage-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.fl-root .task-list {
-  list-style: none;
-  margin: 0;
-  padding: 6px;
-}
-.fl-root .task-list a {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: var(--fl-radius-s);
-  text-decoration: none;
-  color: var(--fl-ink);
-  font-size: var(--fl-text-s);
-}
-.fl-root .task-list a:hover {
-  background: var(--fl-surface-2);
 }
 .fl-root .activity {
   list-style: none;
@@ -104,12 +73,8 @@
   }
 }
 @media (max-width: 800px) {
-  .fl-root .next-actions,
-  .fl-root .overview-grid {
+  .fl-root .next-actions {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .fl-root .overview-grid .span-2 {
-    grid-column: auto;
   }
   .fl-root .activity li {
     grid-template-columns: minmax(0, 1fr);

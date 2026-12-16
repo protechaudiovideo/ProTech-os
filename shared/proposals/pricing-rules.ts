@@ -1,13 +1,13 @@
 // ProTech pricing rules for proposals (plan 5.9, D-36, D-40). One pure function applies the business rules
 // (Admin → Business rules: labor rates, payment terms, proposal pricing) to a proposal's content, and one checks
 // it. The server applies them (POST /api/proposals/os/quotes/:id/apply-rules); the editor shows the check.
-// Applying twice gives the same result: rule-made lines are rebuilt, and marked-up UniFi lines keep their MSRP.
-import type { BusinessRules } from '../business-rules';
+// Applying twice gives the same result: rule-made lines are rebuilt, and UniFi markup always starts with unit cost.
+import { DEFAULT_BUSINESS_RULES, type BusinessRules } from '../business-rules';
 import { calculateQuote, isLineIncluded, type QuoteTotals } from './calc';
 import type { CrewKey, PaymentTermsKey } from './constants';
 import { addDays, compareDateOnly } from './dates';
 import { mulDivRound } from './money';
-import type { Adjustment, Milestone, QuoteContent, QuoteLine, SupportPlan } from './schemas';
+import type { Adjustment, Milestone, Product, QuoteContent, QuoteLine, SupportPlan } from './schemas';
 
 export type PricingRules = Pick<BusinessRules, 'laborRates' | 'paymentTerms' | 'proposalPricing'>;
 
@@ -52,12 +52,24 @@ export function scheduleFromTerms(rules: PricingRules, key: Exclude<PaymentTerms
 
 export function isUnifiLine(line: Pick<QuoteLine, 'kind' | 'manufacturer' | 'name' | 'sku' | 'model'>, brands: string[]): boolean {
   if (line.kind !== 'equipment') return false;
-  const hay = `${line.manufacturer} ${line.name}`.toLowerCase();
+  // Integration drivers often name the supported platform. Trust a known maker first.
+  const hay = (line.manufacturer.trim() || line.name).toLowerCase();
   return brands.some((b) => b.trim() && new RegExp(`\\b${b.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(hay));
 }
 
-export function unifiPrice(msrpCents: number, markupPercent: number): number {
-  return msrpCents + mulDivRound(msrpCents, Math.round(markupPercent * 100), 10_000);
+/** Missing cost is unpriced. Never use MSRP or a previous selling price as the cost basis. */
+export function unifiPrice(costCents: number | null | undefined, markupPercent: number, markupBps?: number): number | null {
+  // D-Tools also uses a one-cent placeholder on unpriced UniFi hardware.
+  if (costCents == null || costCents <= 1) return null;
+  return costCents + mulDivRound(costCents, markupBps ?? Math.round(markupPercent * 100), 10_000);
+}
+
+export function productLinePrice(
+  product: Pick<Product, 'manufacturer' | 'sku' | 'model' | 'name' | 'costCents' | 'priceCents'>,
+  rules = DEFAULT_BUSINESS_RULES.proposalPricing,
+): number | null {
+  if (!isUnifiLine({ ...product, kind: 'equipment' }, rules.unifiBrands)) return product.priceCents;
+  return unifiPrice(product.costCents, rules.unifiMarkupPercent);
 }
 
 const pctOf = (cents: number, percent: number) => (cents > 0 ? mulDivRound(cents, Math.round(percent * 100), 10_000) : 0);
@@ -86,8 +98,6 @@ const RULE_LINES = new Set(['pm', 'mobilization', 'invisible_labor']);
 export interface ApplyOptions {
   crew?: CrewKey;
   paymentTermsKey?: PaymentTermsKey;
-  /** Catalog price by product id (the MSRP a UniFi markup starts from when a line has none recorded). */
-  msrpByProduct?: Map<string, number>;
   newId: (prefix: string) => string;
 }
 
@@ -114,18 +124,21 @@ export function applyPricingRules(input: QuoteContent, rules: PricingRules, opts
     for (const l of c.lines) if (l.kind === 'labor' && (l.ruleKey === '' || l.ruleKey === 'invisible_labor') && !l.laborType) l.priceCents = rate.cents;
   }
 
-  // 2. UniFi at MSRP + 40%.
-  let unifi = 0;
+  // 2. Apply the configured UniFi markup unless the user set a per-line percentage.
+  let unifi = 0, overrides = 0;
   for (const l of c.lines) {
-    if (!isUnifiLine(l, pp.unifiBrands)) continue;
-    const msrp = l.ruleKey === 'unifi_markup' && l.msrpCents != null ? l.msrpCents : (l.productId ? opts.msrpByProduct?.get(l.productId) : undefined) ?? l.msrpCents ?? l.priceCents;
-    const price = unifiPrice(msrp, pp.unifiMarkupPercent);
-    if (l.priceCents !== price) unifi++;
-    l.msrpCents = msrp;
+    if (l.priceOverride || !isUnifiLine(l, pp.unifiBrands)) continue;
+    const price = unifiPrice(l.costCents, pp.unifiMarkupPercent, l.markupBps);
+    if (price === null) continue;
+    if (l.priceCents !== price) {
+      if (l.markupBps == null) unifi++;
+      else overrides++;
+    }
     l.priceCents = price;
     l.ruleKey = 'unifi_markup';
   }
-  if (unifi) changes.push(`${unifi} UniFi line${unifi === 1 ? '' : 's'} priced at MSRP + ${pp.unifiMarkupPercent}%.`);
+  if (unifi) changes.push(`${unifi} UniFi line${unifi === 1 ? '' : 's'} priced at cost + ${pp.unifiMarkupPercent}%.`);
+  if (overrides) changes.push(`${overrides} UniFi line${overrides === 1 ? '' : 's'} repriced using custom markup.`);
 
   // 3. Rule-made lines are rebuilt below.
   const before = c.lines.length;
@@ -222,7 +235,7 @@ function planLines(existing: SupportPlan[], rules: PricingRules, totalCents: num
 }
 
 export interface RuleIssue {
-  key: 'crew' | 'labor_rate' | 'discount' | 'validity' | 'service_plan' | 'extra_parts' | 'pm' | 'mobilization' | 'unifi' | 'payment_terms';
+  key: 'crew' | 'labor_rate' | 'discount' | 'validity' | 'service_plan' | 'extra_parts' | 'pm' | 'mobilization' | 'unifi' | 'unifi_cost' | 'payment_terms';
   message: string;
   /** Blocking issues stop sharing the proposal with the client. */
   blocking: boolean;
@@ -245,8 +258,15 @@ export function checkPricingRules(c: QuoteContent, rules: PricingRules, ctx: { t
   const hasWork = c.lines.some((l) => isLineIncluded(l) && !RULE_LINES.has(l.ruleKey));
   if (hasWork && pp.pmPercent > 0 && !c.lines.some((l) => l.ruleKey === 'pm')) out.push({ key: 'pm', message: `${pp.pmLabel} (${pp.pmPercent}%) is not on the proposal yet.`, blocking: false });
   if (hasWork && pp.mobilizationPercent > 0 && !c.lines.some((l) => l.ruleKey === 'mobilization')) out.push({ key: 'mobilization', message: `${pp.mobilizationLabel} (${pp.mobilizationPercent}%) is not on the proposal yet.`, blocking: false });
-  const unpriced = c.lines.filter((l) => isUnifiLine(l, pp.unifiBrands) && l.ruleKey !== 'unifi_markup').length;
-  if (unpriced) out.push({ key: 'unifi', message: `${unpriced} UniFi line${unpriced === 1 ? ' is' : 's are'} not at MSRP + ${pp.unifiMarkupPercent}% yet.`, blocking: false });
+  let missingCost = 0, mismatched = 0;
+  for (const l of c.lines) {
+    if (l.priceOverride || !isUnifiLine(l, pp.unifiBrands)) continue;
+    const price = unifiPrice(l.costCents, pp.unifiMarkupPercent, l.markupBps);
+    if (price === null) missingCost++;
+    else if (price !== l.priceCents) mismatched++;
+  }
+  if (missingCost) out.push({ key: 'unifi_cost', message: `${missingCost} UniFi line${missingCost === 1 ? ' has' : 's have'} no unit cost. Current prices will stay unchanged.`, blocking: false });
+  if (mismatched) out.push({ key: 'unifi', message: `${mismatched} UniFi line${mismatched === 1 ? ' needs' : 's need'} repricing at cost plus markup (${pp.unifiMarkupPercent}% unless customized).`, blocking: false });
   if (rules.paymentTerms.neverFullUpfront && c.paymentSchedule.length === 1 && milestoneDueEvent(c.paymentSchedule[0]!) === 'acceptance') {
     out.push({ key: 'payment_terms', message: 'Projects are never 100% upfront: use the standard (50/40/10) or whole-home (30/30/30/10) schedule.', blocking: false });
   }

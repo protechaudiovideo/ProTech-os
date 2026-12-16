@@ -1,5 +1,5 @@
 // The editor's "Pricing & client" tab (plan 5.9, D-36/D-40): ProTech's pricing rules (crew → labor rate, PM,
-// mobilization with trash removal, UniFi MSRP + 40%, a discount only as a line, ≥ 30 days' validity, one recommended
+// mobilization with trash removal, UniFi cost + 40%, a discount only as a line, ≥ 30 days' validity, one recommended
 // service plan, one extra-parts line, 50/40/10 or 30/30/30/10), the job ("Design racks" opens the Rack Builder),
 // sharing on the customer's private page (the person copies the link; nothing is sent) and, once accepted, the job
 // and its payment milestones.
@@ -145,7 +145,7 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
             </div>
             {rules.data && (
               <p className="xs muted">
-                PM {rules.data.proposalPricing.pmPercent}% · {rules.data.proposalPricing.mobilizationLabel.toLowerCase()} {rules.data.proposalPricing.mobilizationPercent}% · UniFi at MSRP + {rules.data.proposalPricing.unifiMarkupPercent}% · valid at least {rules.data.proposalPricing.minValidityDays} days · one recommended service plan. Change these in Admin → Business rules.
+                PM {rules.data.proposalPricing.pmPercent}% · {rules.data.proposalPricing.mobilizationLabel.toLowerCase()} {rules.data.proposalPricing.mobilizationPercent}% · UniFi at cost + {rules.data.proposalPricing.unifiMarkupPercent}% · valid at least {rules.data.proposalPricing.minValidityDays} days · one recommended service plan. Change these in Admin → Business rules.
               </p>
             )}
             {changes.length > 0 && (

@@ -61,7 +61,7 @@ test('a ProTech OS proposal: customer → pricing rules → client page → sign
     await expect(page.getByTestId('panel-protech')).toBeVisible();
     await expect(page.getByTestId('list-rule-issues')).toContainText('UniFi');
     await page.getByTestId('button-apply-rules').click();
-    await expect(page.getByTestId('list-rule-changes')).toContainText('MSRP + 40%');
+    await expect(page.getByTestId('list-rule-changes')).toContainText('cost + 40%');
     await expect(page.getByTestId('text-rules-ok')).toBeVisible();
     await noSidewaysScroll(page);
   });

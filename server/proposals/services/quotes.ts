@@ -67,6 +67,14 @@ export function mergeContentPatch(base: QuoteContent, patch: QuoteContentPatch):
       const prior = existing.get(l.id);
       const merged: Record<string, unknown> = prior ? { ...prior } : {};
       for (const [k, v] of Object.entries(l)) if (v !== undefined) merged[k] = v;
+      // JSON omits undefined. Switching pricing modes must clear the previous mode after a save.
+      if (merged.kind !== 'equipment') {
+        delete merged.markupBps;
+        delete merged.priceOverride;
+      } else {
+        if (l.priceOverride || merged.costCents === 0) delete merged.markupBps;
+        if (l.markupBps != null && !l.priceOverride) delete merged.priceOverride;
+      }
       return merged;
     });
   }

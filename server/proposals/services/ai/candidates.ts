@@ -2,6 +2,7 @@ import type { Product } from '@shared/proposals/schemas';
 import type { TranscriptSegment } from '@shared/proposals/transcript';
 import type { DB } from '../../db';
 import { escapeLike } from '../catalog';
+import { draftProductPricing } from '../draftPricing';
 import { mapProduct, type ProductRow } from '../repo';
 
 /**
@@ -60,6 +61,10 @@ export async function retrieveCandidates(db: DB, tenantId: string, segments: Tra
     const r = (await get.get(tenantId, id)) as ProductRow | undefined;
     if (r) rows.push(r);
   }
-  const products = rows.map(mapProduct);
+  const pricing = await draftProductPricing();
+  const products = rows.map(mapProduct).flatMap((product) => {
+    const priceCents = pricing(product);
+    return priceCents === null ? [] : [{ ...product, priceCents }];
+  });
   return { products, tokens };
 }

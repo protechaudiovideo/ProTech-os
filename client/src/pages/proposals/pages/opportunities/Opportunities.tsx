@@ -405,7 +405,7 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
       pinnedHeader
       focusTitle
       title="New opportunity"
-      description="Starts as a New lead. Creating a proposal moves it to Quoting."
+      description="Creating a proposal moves this opportunity to Quoting."
       footer={
         <>
           <Button onClick={() => onOpenChange(false)}>Cancel</Button>

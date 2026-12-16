@@ -128,6 +128,7 @@ describe('OpenAI Responses adapter (mock transport)', () => {
     expect(a.requirements[0]).toMatchObject({ verified: true });
     expect(a.requirements[0].sourceRefs[0]).toMatchObject({ segmentId: 'S0001', timestamp: '00:00:05', speaker: 'Morgan' });
     expect(a.requirements[1]).toMatchObject({ verified: false, sourceRefs: [] });
+    expect(a.proposedItems[1].product).toMatchObject({ priceCents: 16_800 });
     expect(a.proposedItems[2]).toMatchObject({ catalogProductId: null, product: null, verified: false });
     expect(a.proposedItems[3]).toMatchObject({ catalogProductId: null, quantity: null });
     expect(a.warnings.join(' ')).toMatch(/did not match/);
@@ -279,7 +280,7 @@ describe('grounding and prompt injection', () => {
     expect(transcriptTokens(segments).length).toBeLessThanOrEqual(40);
   });
 
-  it('treats embedded instructions as data: catalog prices stay authoritative and no side-effect path exists', async () => {
+  it('treats embedded instructions as data: catalog prices and pricing rules stay authoritative and no side-effect path exists', async () => {
     const captured: Captured[] = [];
     let ids = { ampId: '', apId: '' };
     // A (mock) model that "obeys" the injection still cannot change prices: it has no price field.
@@ -292,7 +293,7 @@ describe('grounding and prompt injection', () => {
     const out = await run(s.env, s.owner, { type: 'quote.from-transcript', transcriptId: s.tid, selectedItems: [0, 1] });
     const q = (await ws(s.env, s.owner)).quotes.find((x) => x.id === out.selectedId)!;
     expect(q.status).toBe('open');
-    expect(q.lines.map((l) => l.priceCents).sort()).toEqual([18_900, 69_900]);
+    expect(q.lines.map((l) => l.priceCents).sort()).toEqual([16_800, 69_900]);
     expect(captured).toHaveLength(1); // nothing else was sent anywhere
   });
 });

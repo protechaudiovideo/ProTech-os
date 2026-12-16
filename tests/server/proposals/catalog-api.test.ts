@@ -32,6 +32,17 @@ const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]);
 const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x10, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20]);
 
 describe('catalog batch import', () => {
+  it('prices UniFi from cost once and holds products without cost for review', async () => {
+    const env = await makeEnv();
+    const owner = await makeOwner(env);
+    const hub = { name: 'Hub', manufacturer: 'UniFi', sku: 'HUB', costCents: 21_900, priceCents: 21_900 };
+    const result = await batch(env, owner, [hub, { ...hub, sku: 'MISSING', costCents: 0 }]);
+    expect(result.body.products[0]).toMatchObject({ priceCents: 30_660, pricingStatus: 'verified' });
+    expect(result.body.products[1].pricingStatus).toBe('needs_price');
+    const again = await batch(env, owner, [{ ...hub, priceCents: 30_660 }]);
+    expect(again.body.products[0].priceCents).toBe(30_660);
+  });
+
   it('adds new rows, marks missing prices needs_price, and records import history', async () => {
     const env = await makeEnv();
     const owner = await makeOwner(env);

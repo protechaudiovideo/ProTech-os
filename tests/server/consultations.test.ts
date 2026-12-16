@@ -363,8 +363,8 @@ describe('CNS-040..053 drafter with a fake Claude client', () => {
     expect(quote.title).toBe('Living room audio and upstairs Wi-Fi');
     const byName = (n: string) => quote.lines.find((l) => l.name === n)!;
     expect(byName('Sonos Arc Ultra Soundbar')).toMatchObject({ quantity: 1, priceCents: 99_900, location: 'Living room', laborHours: 1.5, kind: 'equipment' });
-    // UniFi at MSRP + 40% (the pricing rules), never compounding.
-    expect(byName('UniFi U7 Pro Access Point')).toMatchObject({ quantity: 2, priceCents: 26_460, msrpCents: 18_900, ruleKey: 'unifi_markup' });
+    // UniFi at cost + 40% (the pricing rules), never compounding.
+    expect(byName('UniFi U7 Pro Access Point')).toMatchObject({ quantity: 2, priceCents: 21_000, costCents: 15_000, msrpCents: 18_900, ruleKey: 'unifi_markup' });
     expect(byName('Sonos and network programming')).toMatchObject({ kind: 'labor', quantity: 2, priceCents: 29_500 });
     expect(quote.lines.some((l) => l.ruleKey === 'pm')).toBe(true);
     expect(quote.lines.some((l) => l.ruleKey === 'mobilization')).toBe(true);

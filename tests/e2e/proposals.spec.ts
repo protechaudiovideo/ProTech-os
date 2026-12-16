@@ -46,7 +46,7 @@ test('Fieldline walkthrough inside ProTech OS', async ({ page }, info) => {
     await login(page, 'pm@e2e.test');
     await page.getByTestId('card-module-proposals').click();
     await expect(page).toHaveURL(/\/proposals\/overview$/);
-    await expect(page.getByText('Open pipeline').first()).toBeVisible();
+    await expect(page.getByText('Sales YTD').first()).toBeVisible();
     // The catalog the walkthrough uses (Fieldline's seed had these sample products).
     for (const [name, sku, price] of [['Sonos Amp', 'SONOS-AMP', 69_900], ['Sonos Era 100', 'SONOS-ERA100', 24_900]] as const) {
       await command(page, { type: 'product.save', product: { name, sku, manufacturer: 'Sonos', priceCents: price, costCents: Math.round(price * 0.6), laborHours: 1, pricingStatus: 'verified', category: 'Audio' } });
@@ -388,7 +388,7 @@ test('FLD-018: opportunities: board and list views, move a stage with the select
   const view = page.getByRole('group', { name: 'View' });
   await view.getByRole('button', { name: 'Board' }).click();
   await page.getByLabel('Search opportunities').fill(tag);
-  await expect(page.getByRole('region', { name: 'New lead stage' }).getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Opportunities stage' }).getByText(name, { exact: true })).toBeVisible();
   const stage = page.getByLabel(`Stage for ${name}`);
   await expect(stage.locator('option[value="won"]')).toHaveCount(0);
   if (info.project.use.isMobile) {

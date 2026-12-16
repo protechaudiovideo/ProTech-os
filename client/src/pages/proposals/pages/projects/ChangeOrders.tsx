@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { calculateQuote, validateQuoteContent } from '@shared/proposals/calc';
 import { centsToInput, formatCents, parseUsdToCents } from '@shared/proposals/money';
 import type { CatalogPageResult } from './types';
+import { productLinePrice, canAddProduct } from '../../lib/quoteView';
 import type { ChangeOrder, Product, Project, QuoteLine } from '@shared/proposals/schemas';
 import { PricingBadge } from '../../components/StatusBadges';
 import { Banner, Button, ConfirmDialog, Dialog, Field, Input, IssueList, ProductThumb, Textarea, useToast } from '../../components/ui';
@@ -245,7 +246,7 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
                   sku: p.sku,
                   quantity: 1,
                   costCents: p.costCents,
-                  priceCents: p.priceCents,
+                  priceCents: productLinePrice(p) ?? p.priceCents,
                   laborHours: p.laborHours,
                   location,
                   system: p.category,
@@ -387,8 +388,8 @@ function CatalogQuickAdd({ onAdd }: { onAdd: (p: Product, location: string) => v
               <div className="xs muted truncate">{[p.manufacturer, p.model || p.sku].filter(Boolean).join(' · ')}</div>
             </div>
             <PricingBadge status={p.pricingStatus} />
-            <span className="num small">{formatCents(p.priceCents)}</span>
-            <Button size="s" disabled={p.pricingStatus === 'needs_price'} title={p.pricingStatus === 'needs_price' ? 'Approve a selling price in the catalog first' : undefined} onClick={() => onAdd(p, location)}>
+            <span className="num small">{canAddProduct(p) ? formatCents(productLinePrice(p)!) : 'Needs price'}</span>
+            <Button size="s" disabled={!canAddProduct(p)} title={!canAddProduct(p) ? 'Approve a selling price in the catalog first' : undefined} onClick={() => onAdd(p, location)}>
               Add
             </Button>
           </li>

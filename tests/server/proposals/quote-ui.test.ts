@@ -9,15 +9,20 @@ import {
   canAddProduct,
   checkStateOf,
   distinctValues,
+  editLineCost,
+  editLineMarkup,
+  editLinePrice,
   filterLines,
   groupLines,
   laborLine,
   lineFromProduct,
+  lineMarkupBps,
   lineMatches,
   milestoneIdFromLabel,
   moveLine,
   parseDecimal,
   parsePercentToBps,
+  productLinePrice,
   pruneSelection,
   reorderLines,
   selectionSummary,
@@ -137,8 +142,54 @@ describe('line construction', () => {
     expect(laborLine({ laborRateCents: 12_500, laborCostCents: 6_500 })).toMatchObject({ kind: 'labor', priceCents: 12_500, costCents: 6_500, quantity: 1 });
   });
   it('blocks needs_price products from automatic inclusion', () => {
-    expect(canAddProduct({ pricingStatus: 'needs_price' })).toBe(false);
-    expect(canAddProduct({ pricingStatus: 'sample' })).toBe(true);
+    expect(canAddProduct({ ...product, pricingStatus: 'needs_price' })).toBe(false);
+    expect(canAddProduct({ ...product, pricingStatus: 'sample' })).toBe(true);
+  });
+  it.each(['UniFi', 'Ubiquiti Networks'])('prices %s from cost once in the picker and on insertion', (manufacturer) => {
+    const p = { ...product, manufacturer, costCents: 21_900, priceCents: 32_000 };
+    expect(productLinePrice(p)).toBe(30_660);
+    const line = lineFromProduct(p, 'Office');
+    expect(line.priceCents).toBe(30_660);
+    expect(lineMarkupBps(line)).toBe(4000);
+    expect(editLineCost(line, 20_000)).toMatchObject({ priceCents: 28_000 });
+    expect(p.priceCents).toBe(32_000);
+    expect(canAddProduct({ ...p, costCents: 0 })).toBe(false);
+    expect(productLinePrice({ ...p, costCents: 0 })).toBeNull();
+  });
+  it('allows ordinary catalog products without a cost and never marks up the selling price', () => {
+    const p = { ...product, costCents: 0 };
+    expect(canAddProduct(p)).toBe(true);
+    const line = lineFromProduct(p, 'Office');
+    expect(lineMarkupBps(line)).toBeNull();
+    expect(editLineMarkup(line, 4000)).toEqual({});
+    expect(line.priceCents).toBe(200);
+  });
+});
+
+describe('editing equipment markup', () => {
+  const line = L('ap', { manufacturer: 'UniFi', costCents: 21_900, priceCents: 30_660 });
+  it('shows markup on cost and keeps zero as an explicit at-cost price', () => {
+    expect(bpsToPercentInput(lineMarkupBps(line)!)).toBe('40');
+    const atCost = { ...line, ...editLineMarkup(line, 0) };
+    expect(atCost).toMatchObject({ priceCents: 21_900, markupBps: 0 });
+    expect(editLineCost(atCost, 20_000)).toMatchObject({ priceCents: 20_000, markupBps: 0 });
+  });
+  it('keeps exact manual prices until a markup is entered, including below cost', () => {
+    const manual = { ...line, ...editLinePrice(line, 30_661) };
+    expect(manual).toMatchObject({ priceCents: 30_661, priceOverride: true });
+    expect({ ...manual, ...editLineCost(manual, 20_000) }).toMatchObject({ priceCents: 30_661 });
+    expect(bpsToPercentInput(lineMarkupBps({ ...manual, ...editLinePrice(manual, 20_000) })!)).toBe('-8.68');
+    const changed = { ...manual, ...editLineMarkup(manual, 1250) };
+    expect(changed).toMatchObject({ priceCents: 24_638, markupBps: 1250 });
+    expect(changed.priceOverride).toBeUndefined();
+    expect(editLinePrice(changed, 25_000).markupBps).toBeUndefined();
+  });
+  it('guards against invalid amounts and excludes labor', () => {
+    expect(editLineMarkup(line, -1)).toEqual({});
+    expect(editLineMarkup(line, 1_000_001)).toEqual({});
+    expect(editLineMarkup({ ...line, costCents: 100_000_000 }, 4000)).toEqual({});
+    expect(editLineMarkup({ ...line, kind: 'labor' }, 4000)).toEqual({});
+    expect(editLineCost(line, 0).priceCents).toBeUndefined();
   });
 });
 

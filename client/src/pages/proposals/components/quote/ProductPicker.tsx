@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import type { Product } from '@shared/proposals/schemas';
 import { formatCents } from '@shared/proposals/money';
 import { apiFetch } from '../../lib/api';
-import { canAddProduct } from '../../lib/quoteView';
+import { canAddProduct, productLinePrice } from '../../lib/quoteView';
 import { PricingBadge } from '../StatusBadges';
 import { Banner, Button, Dialog, ErrorState, Field, Input, ProductThumb, Select } from '../ui';
 import './quote.css';
@@ -86,7 +86,7 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
       onOpenChange={onOpenChange}
       wide
       title={title}
-      description="Prices, costs, install hours, tax and photos are copied into the proposal as independent lines. Later catalog edits will not change them."
+      description="Prices shown include the UniFi markup where applicable. Later catalog edits will not change these proposal lines."
       footer={
         <>
           <div className="grow small muted" aria-live="polite">
@@ -117,7 +117,7 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
               <span className="affix" aria-hidden>
                 {query.isFetching ? <Loader2 size={14} className="spin" /> : <Search size={14} />}
               </span>
-              <Input id={`${listId}-q`} placeholder="Search name, manufacturer, model, SKU…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+              <Input id={`${listId}-q`} placeholder="Search your catalog…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
             </div>
           </div>
           <Field label="Category" className="picker-cat">
@@ -158,6 +158,7 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
         ) : (
           <ul className="picker-list" aria-label="Catalog results">
             {data.products.map((p) => {
+              const price = productLinePrice(p);
               const allowed = canAddProduct(p);
               const checked = chosen.has(p.id);
               return (
@@ -172,12 +173,14 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
                       </span>
                       {!allowed && (
                         <span className="picker-why" id={`${p.id}-why`}>
-                          Needs an approved selling price in the Catalog before it can be added.
+                          {price === null ? 'Add a UniFi unit cost in Catalog before adding this item.'
+                            : p.pricingStatus === 'needs_price' ? 'Approve the selling price in Catalog before adding this item.'
+                            : 'The marked-up price exceeds the unit price limit.'}
                         </span>
                       )}
                     </span>
                     <span className="picker-price">
-                      <span className="money">{p.pricingStatus === 'needs_price' ? '—' : formatCents(p.priceCents)}</span>
+                      <span className="money">{allowed && price !== null ? formatCents(price) : '—'}</span>
                       <PricingBadge status={p.pricingStatus} />
                     </span>
                   </label>

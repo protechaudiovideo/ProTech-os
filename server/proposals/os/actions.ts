@@ -16,7 +16,7 @@ import { changeOrderRateCents } from '../../lifecycle/change-orders';
 import type { AppContext, Principal } from '../context';
 import { linkClientsToCustomers } from '../customers';
 import { newId } from '../ids';
-import { contentOf, getOpportunity, getProducts, getQuote, getTenant } from '../services/repo';
+import { contentOf, getOpportunity, getQuote, getTenant } from '../services/repo';
 import { executeMutation } from '../services/workspace';
 import { IMPORTED_READ_ONLY } from '../services/quotes';
 import { fieldlinePrincipal, os } from './context';
@@ -117,9 +117,7 @@ export async function applyRules(db: Db, p: CorePrincipal, quoteId: string, opts
   if (!quote) throw notFound('Proposal not found.');
   if (quote.status !== 'open') throw conflict('Only an Open proposal can change. Reopen it or make a new version first.', 'quote_locked');
   const rules = await getBusinessRules(db);
-  const products = await getProducts(ctx.db, tenantId, quote.lines.map((l) => l.productId).filter((id): id is string => !!id));
-  const msrpByProduct = new Map([...products.values()].map((pr) => [pr.id, pr.priceCents]));
-  const { content, changes } = applyPricingRules(contentOf(quote), rules, { crew: opts.crew, paymentTermsKey: opts.paymentTermsKey, msrpByProduct, newId: (prefix) => newId(prefix, 8) });
+  const { content, changes } = applyPricingRules(contentOf(quote), rules, { crew: opts.crew, paymentTermsKey: opts.paymentTermsKey, newId: (prefix) => newId(prefix, 8) });
   const today = todayIn(ctx.config.timeZone, ctx.clock.now());
   const minExpiry = minimumExpiry(rules, today);
   const patch: QuoteContentPatch & { expiresOn?: string } = {

@@ -1,12 +1,12 @@
 // The drafter's view of the catalog (CNS-041). One search over the ProTech OS catalog (core.products: the product
 // list D-Tools filled and ProTech OS now owns; spine SPN-021) plus the priced products of Proposals' own price list
 // that are not already in it, so a product Ben priced in either place can be found. Every result carries the price a
-// proposal line gets under the pricing rules (UniFi at MSRP + markup, otherwise the catalog's sell price, else MSRP).
+// proposal line gets under the pricing rules (UniFi at cost + markup, otherwise the catalog's sell price, else MSRP).
 // Products without any price cannot be added: the drafter must ask instead.
 import { and, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { products, type Product } from '@shared/schema';
 import type { BusinessRules } from '@shared/business-rules';
-import { isUnifiLine, unifiPrice } from '@shared/proposals/pricing-rules';
+import { isUnifiLine, productLinePrice, unifiPrice } from '@shared/proposals/pricing-rules';
 import type { Product as PriceListProduct } from '@shared/proposals/schemas';
 import type { Db } from '../../db';
 import { catalogProduct } from '../../spine/catalog';
@@ -38,12 +38,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const like = (q: string) => `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
 const key = (m: string | null | undefined, model: string | null | undefined) => `${(m ?? '').trim().toLowerCase()}|${(model ?? '').trim().toLowerCase().replace(/\s+/g, '')}`;
 
-function sellPrice(p: { brand: string; name: string; model: string; sku: string; unitPriceCents: number | null; msrpCents: number | null }, rules: BusinessRules): number | null {
+function sellPrice(p: { brand: string; name: string; model: string; sku: string; unitPriceCents: number | null; unitCostCents: number | null; msrpCents: number | null }, rules: BusinessRules): number | null {
   const pp = rules.proposalPricing;
   const msrp = p.msrpCents && p.msrpCents > 0 ? p.msrpCents : null;
   if (isUnifiLine({ kind: 'equipment', manufacturer: p.brand, name: p.name, sku: p.sku, model: p.model }, pp.unifiBrands)) {
-    const base = msrp ?? (p.unitPriceCents && p.unitPriceCents > 0 ? p.unitPriceCents : null);
-    return base === null ? null : unifiPrice(base, pp.unifiMarkupPercent);
+    return unifiPrice(p.unitCostCents, pp.unifiMarkupPercent);
   }
   if (p.unitPriceCents && p.unitPriceCents > 0) return p.unitPriceCents;
   return msrp;
@@ -60,7 +59,7 @@ function fromCatalog(p: Product, rules: BusinessRules, laborHours: number): Cata
     sku: p.partNumber ?? p.model ?? '',
     category: p.category ?? '',
     description: (p.shortDescription ?? p.description ?? '').slice(0, 300),
-    sellPriceCents: sellPrice({ brand: p.brand ?? '', name: p.name, model: p.model ?? '', sku: p.partNumber ?? '', unitPriceCents: p.unitPriceCents, msrpCents: p.msrpCents }, rules),
+    sellPriceCents: sellPrice({ brand: p.brand ?? '', name: p.name, model: p.model ?? '', sku: p.partNumber ?? '', unitPriceCents: p.unitPriceCents, unitCostCents: p.unitCostCents, msrpCents: p.msrpCents }, rules),
     msrpCents: p.msrpCents && p.msrpCents > 0 ? p.msrpCents : null,
     costCents: p.unitCostCents ?? 0,
     laborHoursPerUnit: laborHours,
@@ -75,7 +74,6 @@ function fromCatalog(p: Product, rules: BusinessRules, laborHours: number): Cata
 
 function fromPriceList(p: PriceListProduct, rules: BusinessRules): CatalogHit {
   const priced = p.pricingStatus !== 'needs_price' && p.priceCents > 0;
-  const unifi = isUnifiLine({ kind: 'equipment', manufacturer: p.manufacturer, name: p.name, sku: p.sku, model: p.model }, rules.proposalPricing.unifiBrands);
   return {
     productId: p.id,
     source: 'pricelist',
@@ -85,8 +83,8 @@ function fromPriceList(p: PriceListProduct, rules: BusinessRules): CatalogHit {
     sku: p.sku,
     category: p.category,
     description: p.description.slice(0, 300),
-    sellPriceCents: priced ? (unifi ? unifiPrice(p.priceCents, rules.proposalPricing.unifiMarkupPercent) : p.priceCents) : null,
-    msrpCents: priced && unifi ? p.priceCents : null,
+    sellPriceCents: priced ? productLinePrice(p, rules.proposalPricing) : null,
+    msrpCents: null, // Price-list products have no separate MSRP.
     costCents: p.costCents,
     laborHoursPerUnit: p.laborHours,
     taxable: p.taxable,

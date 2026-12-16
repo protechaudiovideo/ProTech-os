@@ -59,7 +59,7 @@ export type OpportunityStage = (typeof OPPORTUNITY_STAGES)[number];
 export const OPEN_STAGES: readonly OpportunityStage[] = ['new', 'discovery', 'estimating', 'proposal', 'revisions', 'on_hold'];
 export const ACTIVE_STAGES: readonly OpportunityStage[] = ['new', 'discovery', 'estimating', 'proposal', 'revisions'];
 export const STAGE_LABELS: Record<OpportunityStage, string> = {
-  new: 'New lead',
+  new: 'Opportunities',
   discovery: 'Discovery',
   estimating: 'Quoting',
   proposal: 'Proposals Sent',

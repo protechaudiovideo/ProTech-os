@@ -111,7 +111,7 @@ export class DraftState {
       addedAutomatically: [
         `${pp.pmLabel}: ${pp.pmPercent}% of equipment + labor`,
         `${pp.mobilizationLabel}: ${pp.mobilizationPercent}% of labor`,
-        `${pp.unifiBrands.join(' / ')} equipment at MSRP + ${pp.unifiMarkupPercent}% (search results already show this price)`,
+        `${pp.unifiBrands.join(' / ')} equipment at cost + ${pp.unifiMarkupPercent}% (search results already show this price)`,
         'One recommended service plan by job size, higher plans as options',
         `Payment terms: ${r.paymentTerms.standard.name}`,
         `Valid at least ${pp.minValidityDays} days`,

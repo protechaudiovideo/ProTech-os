@@ -1,12 +1,14 @@
-import { ArrowRight, CalendarClock, CheckCircle2, FileText, FolderKanban, Hourglass, Target } from 'lucide-react';
+import { useMemo } from 'react';
+import { ArrowRight, FileText, FolderKanban, Hourglass, Target } from 'lucide-react';
 import { Link } from 'react-router';
-import { ACTIVE_STAGES, STAGE_LABELS } from '@shared/proposals/constants';
-import { formatDateOnly, formatInstant } from '@shared/proposals/dates';
+import { ACTIVE_STAGES } from '@shared/proposals/constants';
+import { formatDateOnly, formatInstant, todayIn } from '@shared/proposals/dates';
 import { formatCents } from '@shared/proposals/money';
+import type { Workspace } from '@shared/proposals/schemas';
 import { QuoteStatusBadge } from '../../components/StatusBadges';
-import { Badge, Banner, EmptyState, Money, PageHeader } from '../../components/ui';
+import { Banner, EmptyState, Money, PageHeader } from '../../components/ui';
 import { indexWorkspace, useWs } from '../../lib/workspace';
-import { bookedValue, isQuoteExpired, pipeline, presentedAwaiting, quoteTotal, upcomingTasks } from '../../lib/metrics';
+import { isQuoteExpired, latestVersions, presentedAwaiting, quoteTotal, versionKey } from '../../lib/metrics';
 import './overview.css';
 
 function activityHref(refType: string, refId: string): string | null {
@@ -29,18 +31,39 @@ function activityHref(refType: string, refId: string): string | null {
   }
 }
 
+// Count a contract when it was booked, and only the signed-off changes applied
+// during this year. A new change on an older job doesn't rebook the whole project.
+function salesYtd(ws: Workspace) {
+  const jan1 = ws.today.slice(0, 4) + '-01-01';
+  const inYear = (timestamp: string) => {
+    const date = todayIn(ws.timeZone, new Date(timestamp));
+    return date >= jan1 && date <= ws.today;
+  };
+  let cents = 0;
+  for (const p of ws.projects) {
+    if (inYear(p.accepted.acceptedAt ?? p.createdAt)) cents += p.baseContractCents;
+  }
+  for (const change of ws.changeOrders) {
+    if (change.appliedAt && inYear(change.appliedAt)) cents += change.deltaCents;
+  }
+  return cents;
+}
+
 export default function Overview() {
   const ws = useWs();
   const idx = indexWorkspace(ws);
-  const pipe = pipeline(ws);
+  const opportunities = ws.opportunities.filter(o => ACTIVE_STAGES.includes(o.stage));
   const waiting = presentedAwaiting(ws);
-  const booked = bookedValue(ws);
+  const sales = useMemo(() => salesYtd(ws), [ws]);
   const activeProjects = ws.projects.filter((p) => p.status !== 'complete');
-  const tasks = upcomingTasks(ws);
-  const recent = [...ws.quotes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 6);
-  const draft = [...ws.quotes].filter((q) => q.status === 'open').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-  const next = tasks[0];
-  const maxStageCount = Math.max(1, ...ACTIVE_STAGES.map((s) => pipe.byStage[s].count));
+  const latest = latestVersions(ws.quotes);
+  const proposals = ws.quotes.filter(q => q.version === latest.get(versionKey(q))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const drafts = proposals.filter(q => q.status === 'open');
+  const draft = drafts.find(q => {
+    const stage = idx.opportunities.get(q.opportunityId)?.stage;
+    return !q.importedFrom && stage !== 'won' && stage !== 'lost';
+  });
+  const recent = proposals.slice(0, 6);
   const empty = ws.clients.length === 0 && ws.opportunities.length === 0;
 
   return (
@@ -48,13 +71,39 @@ export default function Overview() {
       <PageHeader
         eyebrow={formatDateOnly(ws.today, 'long')}
         title="Overview"
-        sub="Every figure here comes from saved records in this workspace."
       />
       {ws.sampleData && (
         <Banner kind="test" title="Fictional sample data">
           This workspace contains clearly labeled TEST records for demonstration. Names, prices and approvals are not real.
         </Banner>
       )}
+      <section className="kpis" aria-label="Key figures">
+        <Link to="/projects?status=all" className="card kpi" title="Contracts booked this year plus applied changes">
+          <div className="stat">
+            <span className="stat-label">Sales YTD</span>
+            <span className="stat-value">{formatCents(sales, { whole: true })}</span>
+          </div>
+        </Link>
+        <Link to="/opportunities" className="card kpi">
+          <div className="stat">
+            <span className="stat-label">Opportunities</span>
+            <span className="stat-value">{opportunities.length}</span>
+          </div>
+        </Link>
+        <Link to="/quotes?status=open" className="card kpi">
+          <div className="stat">
+            <span className="stat-label">Drafts</span>
+            <span className="stat-value">{drafts.length}</span>
+          </div>
+        </Link>
+        <Link to="/projects?status=active" className="card kpi">
+          <div className="stat">
+            <span className="stat-label">Active projects</span>
+            <span className="stat-value">{activeProjects.length}</span>
+          </div>
+        </Link>
+      </section>
+
       {empty ? (
         <div className="card">
           <EmptyState
@@ -71,54 +120,17 @@ export default function Overview() {
               </div>
             }
           >
-            Proposals turns call transcripts into grounded proposals priced from your catalog. Add a client, open an opportunity, then import a call or draft a proposal.
+            Add a client, then open an opportunity to start a proposal.
           </EmptyState>
         </div>
       ) : null}
-
-      <section className="kpis" aria-label="Key figures">
-        <Link to="/opportunities" className="card kpi">
-          <div className="stat">
-            <span className="stat-label">Open pipeline</span>
-            <span className="stat-value">{pipe.activeCount}</span>
-            <span className="stat-sub">
-              Active opportunit{pipe.activeCount === 1 ? 'y' : 'ies'}
-            </span>
-          </div>
-        </Link>
-        <Link to="/quotes?status=presented&waiting=1" className="card kpi">
-          <div className="stat">
-            <span className="stat-label">Awaiting decision</span>
-            <span className="stat-value">{formatCents(waiting.valueCents, { whole: true })}</span>
-            <span className="stat-sub">
-              {waiting.count} presented proposal{waiting.count === 1 ? '' : 's'}
-            </span>
-          </div>
-        </Link>
-        <Link to="/projects" className="card kpi">
-          <div className="stat">
-            <span className="stat-label">Booked contracts</span>
-            <span className="stat-value">{formatCents(booked, { whole: true })}</span>
-            <span className="stat-sub">
-              {ws.projects.length} project{ws.projects.length === 1 ? '' : 's'} · current contract value
-            </span>
-          </div>
-        </Link>
-        <Link to="/projects?status=active" className="card kpi">
-          <div className="stat">
-            <span className="stat-label">Active projects</span>
-            <span className="stat-value">{activeProjects.length}</span>
-            <span className="stat-sub">{tasks.length} outstanding task{tasks.length === 1 ? '' : 's'}</span>
-          </div>
-        </Link>
-      </section>
 
       <section className="next-actions" aria-label="Next actions">
         <Link className={`card action-card ${draft ? '' : 'is-empty'}`} to={draft ? `/quotes/${draft.id}` : '/quotes?new=1'}>
           <FileText aria-hidden />
           <div className="grow">
-            <div className="eyebrow">Continue a draft</div>
-            <div className="truncate action-title">{draft ? `${draft.number} v${draft.version} · ${draft.title}` : 'No open drafts — start a proposal'}</div>
+            <div className="eyebrow">{draft ? 'Continue a draft' : 'New proposal'}</div>
+            <div className="truncate action-title">{draft ? `${draft.number} v${draft.version} · ${draft.title}` : 'Start a proposal'}</div>
           </div>
           <ArrowRight aria-hidden />
         </Link>
@@ -126,92 +138,16 @@ export default function Overview() {
           <Hourglass aria-hidden />
           <div className="grow">
             <div className="eyebrow">Review waiting proposals</div>
-            <div className="truncate action-title">{waiting.count ? `${waiting.count} presented, awaiting a decision` : 'Nothing is waiting on a client'}</div>
-          </div>
-          <ArrowRight aria-hidden />
-        </Link>
-        <Link className={`card action-card ${next ? '' : 'is-empty'}`} to={next ? `/projects/${next.project.id}` : '/projects'}>
-          <CalendarClock aria-hidden />
-          <div className="grow">
-            <div className="eyebrow">Next task</div>
-            <div className="truncate action-title">{next ? `${next.task.title} · ${next.project.number}` : 'No open project tasks'}</div>
+            <div className="truncate action-title">{waiting.count ? `${waiting.count} awaiting a decision · ${formatCents(waiting.valueCents, { whole: true })}` : 'Nothing is waiting on a client'}</div>
           </div>
           <ArrowRight aria-hidden />
         </Link>
       </section>
 
       <div className="overview-grid">
-        <section className="card" aria-labelledby="pipe-h">
-          <div className="card-head">
-            <h2 id="pipe-h">Pipeline by stage</h2>
-            <Link to="/opportunities" className="small">
-              Open pipeline →
-            </Link>
-          </div>
-          <div className="card-body stage-bars">
-            {ACTIVE_STAGES.map((s) => {
-              const v = pipe.byStage[s];
-              return (
-                <div key={s} className="stage-bar">
-                  <div className="row-between small">
-                    <span style={{ fontWeight: 650 }}>{STAGE_LABELS[s]}</span>
-                    <span className="muted num">
-                      {v.count}
-                    </span>
-                  </div>
-                  <div className="progress" aria-hidden>
-                    <span style={{ width: `${(v.count / maxStageCount) * 100}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-            <div className="row small muted" style={{ gap: 14, marginTop: 6 }}>
-              {(['on_hold', 'won', 'lost'] as const).map((s) => (
-                <Link key={s} to={`/opportunities?stage=${s}`}>
-                  {STAGE_LABELS[s]}: {pipe.byStage[s].count}
-                </Link>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="card" aria-labelledby="tasks-h" style={{order: tasks.length ? 0 : 1}}>
-          <div className="card-head">
-            <h2 id="tasks-h">Upcoming tasks</h2>
-            <span className="small muted">{tasks.length} open</span>
-          </div>
-          {tasks.length === 0 ? (
-            <p className="card-body small muted">No open tasks.</p>
-          ) : (
-            <ul className="task-list">
-              {tasks.slice(0, 7).map(({ task, project, overdue }) => (
-                <li key={task.id}>
-                  <Link to={`/projects/${project.id}`}>
-                    <span className="grow truncate">
-                      <span style={{ fontWeight: 650 }}>{task.title}</span>
-                      <span className="muted small"> · {project.number} {project.name}</span>
-                    </span>
-                    {task.dueDate ? (
-                      <Badge tone={overdue ? 'danger' : 'neutral'} plain>
-                        {overdue ? 'Overdue · ' : ''}
-                        {formatDateOnly(task.dueDate)}
-                      </Badge>
-                    ) : (
-                      <Badge plain>No date</Badge>
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="card span-2" aria-labelledby="recent-h">
+        <section className="card" aria-labelledby="recent-h">
           <div className="card-head">
             <h2 id="recent-h">Recent proposals</h2>
-            <Link to="/quotes" className="small">
-              All proposals →
-            </Link>
           </div>
           {recent.length === 0 ? (
             <p className="card-body small muted">No proposals yet.</p>
@@ -256,7 +192,7 @@ export default function Overview() {
           )}
         </section>
 
-        <section className="card span-2" aria-labelledby="act-h">
+        <section className="card" aria-labelledby="act-h">
           <div className="card-head">
             <h2 id="act-h">Recent activity</h2>
           </div>

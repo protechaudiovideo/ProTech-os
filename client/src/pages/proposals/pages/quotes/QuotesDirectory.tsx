@@ -183,7 +183,7 @@ function NewProposalDialog({ onClose, onCustomer }: { onClose: () => void; onCus
       title="New proposal"
       pinnedHeader
       focusTitle
-      description="Creates a Draft. Opportunities in New lead or Discovery move to Quoting."
+      description="Creates a draft and moves new opportunities and those in Discovery to Quoting."
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>

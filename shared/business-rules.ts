@@ -106,7 +106,7 @@ export const proposalPricingSchema = z.object({
   /** Labor nobody sees on a line (travel, setup, cleanup): extra install hours as a percentage, 0 = off. */
   invisibleLaborPercent: pct,
   invisibleLaborLabel: text(100),
-  /** UniFi / Ubiquiti equipment sells at MSRP plus this percentage. */
+  /** UniFi / Ubiquiti equipment sells at unit cost plus this percentage. */
   unifiMarkupPercent: pct,
   unifiBrands: z.array(text(60)).min(1).max(10),
   /** A proposal is valid for at least this many days. */

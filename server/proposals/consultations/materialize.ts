@@ -32,7 +32,7 @@ export function linesFromPlan(plan: DraftPlan): QuoteLine[] {
       location: clip(l.room, 100), system: clip(l.system, 100), phase: '', category: clip(l.category, 100), taxable: l.taxable, kind: 'equipment',
       description: clip(l.note, 3000), optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null,
       imageUrl: l.imageUrl && isSafeImageUrl(l.imageUrl) ? l.imageUrl : '', manufacturer: clip(l.manufacturer, 180), model: clip(l.model, 80), ruleKey: '',
-      // The MSRP goes with the line so the UniFi rule (MSRP + markup) never compounds.
+      // Keep the manufacturer’s MSRP for reference only. UniFi markup uses unit cost.
       msrpCents: l.msrpCents,
     });
   }

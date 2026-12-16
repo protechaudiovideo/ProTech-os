@@ -35,6 +35,23 @@ async function accept(env: TestEnv, owner: TestOwner, quoteId: string) {
 }
 
 describe('quote state machine', () => {
+  it('switches between direct selling price and markup, including zero, across partial saves', async () => {
+    const { env, owner, quoteId } = await setup();
+    const save = async (patch: Record<string, number | boolean>) => {
+      await run(env, owner, { type: 'quote.save', quoteId, patch: { lines: [{ id: 'l1', ...patch }] } });
+      return (await ws(env, owner)).quotes.find((q) => q.id === quoteId)!.lines[0]!;
+    };
+    expect((await save({ markupBps: 1_250, priceCents: 67_500 })).markupBps).toBe(1_250);
+    const custom = await save({ priceOverride: true, priceCents: 60_003 });
+    expect(custom.markupBps).toBeUndefined();
+    expect(custom.priceOverride).toBe(true);
+    expect((await save({ quantity: 2 })).priceOverride).toBe(true);
+    const atCost = await save({ markupBps: 0, priceCents: 60_000 });
+    expect(atCost.priceOverride).toBeUndefined();
+    expect(atCost.markupBps).toBe(0);
+    expect((await save({ costCents: 0 })).markupBps).toBeUndefined();
+  });
+
   it('cannot accept straight from Open, and generic commands cannot set Presented/Accepted', async () => {
     const { env, owner, quoteId } = await setup();
     const list = await api(env, owner, 'GET', `/api/proposals?quoteId=${quoteId}`);

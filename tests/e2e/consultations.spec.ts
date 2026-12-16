@@ -48,7 +48,7 @@ const plan = (title: string) => ({
   rooms: ['Family room', 'Upstairs hall'],
   lines: [
     { key: 'L1', source: 'catalog', productId: '00000000-0000-4000-8000-000000000001', name: 'Sonos Arc Ultra Soundbar', manufacturer: 'Sonos', model: 'Arc Ultra', sku: 'ARCULTUS1', category: 'Audio', quantity: 1, room: 'Family room', system: 'Audio', note: 'Under the TV', priceCents: 99900, costCents: 70000, msrpCents: 99900, laborHoursPerUnit: 1.5, taxable: true, imageUrl: '' },
-    { key: 'L2', source: 'catalog', productId: '00000000-0000-4000-8000-000000000002', name: 'UniFi U7 Pro Access Point', manufacturer: 'Ubiquiti', model: 'U7-Pro', sku: 'U7-Pro', category: 'Networking', quantity: 2, room: 'Upstairs hall', system: 'Network', note: '', priceCents: 26460, costCents: 15000, msrpCents: 18900, laborHoursPerUnit: 1, taxable: true, imageUrl: '' },
+    { key: 'L2', source: 'catalog', productId: '00000000-0000-4000-8000-000000000002', name: 'UniFi U7 Pro Access Point', manufacturer: 'Ubiquiti', model: 'U7-Pro', sku: 'U7-Pro', category: 'Networking', quantity: 2, room: 'Upstairs hall', system: 'Network', note: '', priceCents: 21000, costCents: 15000, msrpCents: 18900, laborHoursPerUnit: 1, taxable: true, imageUrl: '' },
   ],
   labor: [{ key: 'W3', description: 'Sonos and network programming', hours: 2, room: '', note: '' }],
   openQuestions: ['Confirm two access points upstairs.'], finished: true, runId: '11111111-1111-4111-8111-111111111111', materializedQuoteId: null, stoppedReason: null,

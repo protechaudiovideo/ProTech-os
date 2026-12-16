@@ -2,6 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, FileSpreadsheet, Upload } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { LIMITS } from '@shared/proposals/constants';
+import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
+import { isUnifiLine, unifiPrice } from '@shared/proposals/pricing-rules';
 import { formatCents } from '@shared/proposals/money';
 import {
   chunk,
@@ -16,6 +18,16 @@ import {
 } from '@shared/proposals/priceSheet';
 import { apiFetch, errorMessage } from '../../lib/api';
 import { Badge, Banner, Button, Checkbox, Dialog, Field, Input, Select, useToast } from '../../components/ui';
+
+function previewPrice({ fields }: ImportRow) {
+  const { manufacturer = '', name = '', sku = '', model = '' } = fields;
+  const rules = DEFAULT_BUSINESS_RULES.proposalPricing;
+  if (isUnifiLine({ manufacturer, name, sku, model, kind: 'equipment' }, rules.unifiBrands)) {
+    const price = unifiPrice(fields.costCents, rules.unifiMarkupPercent);
+    return price === null ? <Badge tone="signal">check cost</Badge> : formatCents(price);
+  }
+  return fields.priceCents !== undefined ? formatCents(fields.priceCents) : <Badge tone="signal">keep / needs price</Badge>;
+}
 
 interface ParsedSheet {
   format: 'csv' | 'tsv' | 'xlsx';
@@ -302,6 +314,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
             <PreviewStat label="Missing selling price" value={prepared.stats.missingPrice} tone={prepared.stats.missingPrice ? 'warn' : undefined} />
             <PreviewStat label="Blank rows ignored" value={prepared.stats.blankRowsSkipped} />
           </div>
+          <p className="small muted">UniFi and Ubiquiti prices use unit cost plus {DEFAULT_BUSINESS_RULES.proposalPricing.unifiMarkupPercent}%. New items without cost stay in Needs price.</p>
           {prepared.stats.validRows > 0 && (
             <div className="card">
               <div className="card-head">
@@ -329,7 +342,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
                         <td>{r.fields.name}</td>
                         <td className="mono">{r.fields.sku}</td>
                         <td>{r.fields.manufacturer ?? <span className="muted">—</span>}</td>
-                        <td className="r num">{r.fields.priceCents !== undefined ? formatCents(r.fields.priceCents) : <Badge tone="signal">keep / needs price</Badge>}</td>
+                        <td className="r num">{previewPrice(r)}</td>
                         <td className="r num">{r.fields.costCents !== undefined ? formatCents(r.fields.costCents) : <span className="muted">keep</span>}</td>
                         <td className="r num">{r.fields.laborHours ?? <span className="muted">keep</span>}</td>
                         <td>{r.fields.taxable === undefined ? <span className="muted">keep</span> : r.fields.taxable ? 'Yes' : 'Exempt'}</td>

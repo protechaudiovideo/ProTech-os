@@ -2,6 +2,8 @@ import './catalog-components.css';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { PRICING_STATUSES, PRICING_STATUS_LABELS, type PricingStatus } from '@shared/proposals/constants';
+import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
+import { isUnifiLine, unifiPrice } from '@shared/proposals/pricing-rules';
 import { centsToInput, parseUsdToCents } from '@shared/proposals/money';
 import type { Product, ProductInput } from '@shared/proposals/schemas';
 import { errorMessage, ApiError } from '../../lib/api';
@@ -127,8 +129,23 @@ export function ProductForm({
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
   const text = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => set(k, e.target.value as never);
 
+  const { unifiBrands, unifiMarkupPercent } = DEFAULT_BUSINESS_RULES.proposalPricing;
+  const autoPrice = isUnifiLine({ ...form, kind: 'equipment' }, unifiBrands);
+  let price = form.price;
+  if (autoPrice) {
+    try {
+      const sell = unifiPrice(parseUsdToCents(form.cost), unifiMarkupPercent);
+      price = sell === null ? '' : centsToInput(sell);
+    } catch {
+      price = ''; // Validation on submit explains the invalid cost.
+    }
+  }
   const submit = async () => {
-    const { errors: errs, input } = validate(form);
+    const { errors: errs, input } = validate({ ...form, price });
+    if (autoPrice && errs.price && !price) {
+      delete errs.price;
+      errs.cost ??= 'Enter a unit cost for UniFi pricing or choose Needs price.';
+    }
     setErrors(errs);
     setServerError(null);
     if (!input) return;
@@ -205,11 +222,11 @@ export function ProductForm({
         <fieldset className="cat-fieldset">
           <legend>Pricing (USD)</legend>
           <div className="grid-4">
-            <Field label="Selling price" error={errors.price}>
+            <Field label="Selling price" hint={autoPrice ? `Cost + ${unifiMarkupPercent}%` : undefined} error={errors.price}>
               {(p) => (
                 <div className="input-affix">
                   <span className="affix">$</span>
-                  <Input {...p} inputMode="decimal" className="num" value={form.price} onChange={text('price')} />
+                  <Input {...p} inputMode="decimal" className="num" readOnly={autoPrice} value={price} onChange={text('price')} />
                 </div>
               )}
             </Field>

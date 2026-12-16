@@ -71,12 +71,12 @@ describe('FLD-101..108 pricing rules (pure)', () => {
   let n = 0;
   const newId = (p: string) => `${p}_${++n}`;
 
-  it('sets the labor rate by crew, UniFi at MSRP + 40%, PM 4% and mobilization 13%, the payment terms and one recommended plan', () => {
+  it('sets the labor rate by crew, UniFi at cost + 40%, PM 4% and mobilization 13%, the payment terms and one recommended plan', () => {
     const { content: c, changes } = applyPricingRules(content(), RULES, { crew: 'with_alman', paymentTermsKey: 'standard', newId });
     expect(c.laborRateCents).toBe(29_500);
     expect(c.lines.find((l) => l.id === 'ln_prog')!.priceCents).toBe(29_500);
     const unifi = c.lines.find((l) => l.id === 'ln_unifi')!;
-    expect(unifi).toMatchObject({ priceCents: 53_060, msrpCents: 37_900, ruleKey: 'unifi_markup' });
+    expect(unifi).toMatchObject({ priceCents: 42_000, costCents: 30_000, msrpCents: null, ruleKey: 'unifi_markup' });
     const base = calculateQuote({ ...c, lines: c.lines.filter((l) => !['pm', 'mobilization'].includes(l.ruleKey)) });
     expect(c.lines.find((l) => l.ruleKey === 'pm')!.priceCents).toBe(Math.round((base.equipmentCents + base.laborCents) * 0.04));
     expect(c.lines.find((l) => l.ruleKey === 'mobilization')).toMatchObject({ name: 'Mobilization and trash removal', priceCents: Math.round(base.laborCents * 0.13) });

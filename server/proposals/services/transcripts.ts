@@ -15,6 +15,9 @@ import { parseJson, tx } from '../db';
 import { AppError, busy, conflict, fromZod, invalid, notFound } from '../http/errors';
 import { newId, sha256Hex } from '../ids';
 import type { WriteEnv } from './env';
+import { getBusinessRule } from '../../rules/store';
+import { getDb } from '../../db';
+import { isUnifiLine, productLinePrice } from '@shared/proposals/pricing-rules';
 import { createQuoteRecord, defaultQuoteContent, requireOpenOpportunity } from './quotes';
 import { getClient, getOpportunity, getProducts, getQuote } from './repo';
 
@@ -257,7 +260,7 @@ export interface DraftItemInput {
   system: string;
 }
 
-/** Builds quote lines from catalog products using the SAVED catalog prices (never caller-supplied prices). */
+/** Builds quote lines from catalog products using saved prices and current pricing rules (never caller-supplied prices). */
 export async function linesFromCatalog(env: WriteEnv, items: DraftItemInput[], pathPrefix = 'items'): Promise<QuoteLine[]> {
   const products = await getProducts(
     env.ctx.db,
@@ -266,6 +269,7 @@ export async function linesFromCatalog(env: WriteEnv, items: DraftItemInput[], p
   );
   const issues: { path: string; message: string }[] = [];
   const lines: QuoteLine[] = [];
+  const rules = await getBusinessRule(getDb(), 'proposalPricing');
   items.forEach((it, i) => {
     const p = products.get(it.productId);
     if (!p) {
@@ -276,6 +280,11 @@ export async function linesFromCatalog(env: WriteEnv, items: DraftItemInput[], p
       issues.push({ path: `${pathPrefix}.${i}.productId`, message: `${p.name} has no approved selling price yet (needs_price). Approve a price in the catalog before adding it.` });
       return;
     }
+    const priceCents = productLinePrice(p, rules);
+    if (priceCents === null) {
+      issues.push({ path: `${pathPrefix}.${i}.productId`, message: `Enter a unit cost for ${p.name} in the catalog before adding it.` });
+      return;
+    }
     lines.push({
       id: newId('ln', 8),
       productId: p.id,
@@ -283,7 +292,7 @@ export async function linesFromCatalog(env: WriteEnv, items: DraftItemInput[], p
       sku: p.sku,
       quantity: it.quantity,
       costCents: p.costCents,
-      priceCents: p.priceCents,
+      priceCents,
       laborHours: p.laborHours,
       location: it.location.slice(0, LIMITS.group),
       system: it.system.slice(0, LIMITS.group),
@@ -301,7 +310,7 @@ export async function linesFromCatalog(env: WriteEnv, items: DraftItemInput[], p
       imageUrl: p.imageUrl,
       manufacturer: p.manufacturer,
       model: p.model,
-      ruleKey: '',
+      ruleKey: isUnifiLine({ ...p, kind: 'equipment' }, rules.unifiBrands) ? 'unifi_markup' : '',
       msrpCents: null,
     });
   });

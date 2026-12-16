@@ -42,11 +42,17 @@ import {
   batchRemove,
   checkStateOf,
   distinctValues,
+  editLineCost,
+  editLineMarkup,
+  editLinePrice,
   filterLines,
   groupKeyOf,
   groupLines,
   laborLine,
   lineFromProduct,
+  lineMarkupBps,
+  maxLineCostCents,
+  maxMarkupBps,
   moveLine,
   pruneSelection,
   reorderLines,
@@ -56,7 +62,7 @@ import {
   type LineGroupBy,
 } from '../../lib/quoteView';
 import { Badge, Banner, Button, ConfirmDialog, Input, Menu, ProductThumb, Select } from '../ui';
-import { CommitText, DecimalInput, MoneyInput } from './inputs';
+import { CommitText, DecimalInput, MoneyInput, PercentInput } from './inputs';
 import { ProductPicker } from './ProductPicker';
 import './quote.css';
 import { activeItems } from '@shared/proposals/proposalLibrary';
@@ -553,7 +559,7 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
           </label>
           <label className="le-cell le-cell-price">
             <span className="le-cell-label">{isLabor ? 'Rate / hr' : 'Unit price'}</span>
-            {disabled ? <span className="le-ro num">{formatCents(l.priceCents)}</span> : <MoneyInput small aria-label={`${isLabor ? 'Hourly rate' : 'Unit price'} for ${l.name}`} cents={l.priceCents} onCommit={(v) => set({ priceCents: v })} />}
+            {disabled ? <span className="le-ro num">{formatCents(l.priceCents)}</span> : <MoneyInput small aria-label={`${isLabor ? 'Hourly rate' : 'Unit price'} for ${l.name}`} cents={l.priceCents} onCommit={(v) => set(editLinePrice(l, v))} />}
           </label>
           <div className="le-cell le-cell-ext">
             <span className="le-cell-label">Extended</span>
@@ -598,7 +604,7 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
             </label>
             <label className="field">
               <span className="field-label">Type</span>
-              <select className="select input input-s" value={l.kind} onChange={(e) => set({ kind: e.target.value as QuoteLine['kind'] })}>
+              <select className="select input input-s" value={l.kind} onChange={(e) => set({ kind: e.target.value as QuoteLine['kind'], markupBps: undefined, priceOverride: undefined })}>
                 <option value="equipment">Equipment</option>
                 <option value="allowance">Allowance</option>
                 <option value="labor">Standalone labor (qty = hours)</option>
@@ -624,16 +630,32 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
               <span className="field-label">Phase</span>
               <CommitText small list={`${listIds}-phases`} value={l.phase} onCommit={(v) => set({ phase: v.trim() })} maxLength={100} />
             </label>
+            {showCosts && (
+              <label className="field">
+                <span className="field-label">{isLabor ? 'Internal cost / hr' : 'Internal unit cost'}</span>
+                <MoneyInput small cents={l.costCents} max={maxLineCostCents(l)} onCommit={(v) => set(editLineCost(l, v))} />
+              </label>
+            )}
+            {showCosts && l.kind === 'equipment' && (
+              <label className="field">
+                <span className="field-label">Markup (%)</span>
+                {l.costCents > 0 ? (
+                  <PercentInput
+                    small
+                    aria-label={`Markup (%) for ${l.name}`}
+                    bps={lineMarkupBps(l) ?? 0}
+                    maxBps={maxMarkupBps(l.costCents)}
+                    onCommit={(v) => set(editLineMarkup(l, v))}
+                  />
+                ) : (
+                  <input className="input input-s" disabled placeholder="Enter unit cost first" />
+                )}
+              </label>
+            )}
             <label className="field">
               <span className="field-label">Category</span>
               <CommitText small list={`${listIds}-categories`} value={l.category} onCommit={(v) => set({ category: v.trim() })} maxLength={100} />
             </label>
-            {showCosts && (
-              <label className="field">
-                <span className="field-label">{isLabor ? 'Internal cost / hr' : 'Internal unit cost'}</span>
-                <MoneyInput small cents={l.costCents} onCommit={(v) => set({ costCents: v })} />
-              </label>
-            )}
             {!isLabor && (
               <label className="field">
                 <span className="field-label">Install hours per unit</span>

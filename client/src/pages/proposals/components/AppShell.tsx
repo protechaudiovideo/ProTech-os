@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AudioLines, BookOpen, Calculator, CreditCard, FilePlus2, FileText, FolderKanban, LayoutDashboard, Library, Mic, Plug, Plus, Search, Settings, Target, UserPlus, Users } from 'lucide-react';
+import { AudioLines, BookOpen, Calculator, CreditCard, FilePlus2, FolderKanban, LayoutDashboard, Library, Mic, Plug, Plus, Search, Settings, Target, UserPlus, Users } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useIsPhone } from '@/components/ds/use-phone';
@@ -20,26 +20,23 @@ export function useAuthState() {
   return useQuery({ queryKey: ['auth'], queryFn: ({ signal }) => apiFetch<AuthState>('/api/auth/state', { signal }), staleTime: 60_000 });
 }
 
-// Fieldline's second sidebar (Work / Library / Money / Connect) became the shared ProTech OS module tabs (plan
-// 5.11): the everyday pages are tabs; the library, money and connection pages sit in the "More" menu, grouped.
+// Keep the same three destinations on desktop and phones. Quotes open from opportunities or the overview.
 const TABS: ModuleTab[] = [
   { href: '/overview', label: 'Overview', icon: LayoutDashboard },
-  { href: '/consultations', label: 'Consultations', icon: AudioLines },
-  { href: '/studio', label: 'Studio', icon: Mic },
   { href: '/opportunities', label: 'Opportunities', phoneLabel: 'Opps', icon: Target },
-  { href: '/quotes', label: 'Proposals', icon: FileText },
   { href: '/projects', label: 'Projects', icon: FolderKanban },
-  { href: '/clients', label: 'Clients', icon: Users },
-  { href: '/catalog', label: 'Catalog', icon: BookOpen },
 ];
 const MORE: ModuleTab[] = [
+  { href: '/clients', label: 'Clients', icon: Users, group: 'Work' },
+  { href: '/consultations', label: 'Consultations', icon: AudioLines, group: 'Work' },
+  { href: '/studio', label: 'Studio', icon: Mic, group: 'Work' },
+  { href: '/catalog', label: 'Catalog', icon: BookOpen, group: 'Library' },
   { href: '/library', label: 'Rates, payments & plans', icon: Library, group: 'Library' },
   { href: '/payments', label: 'Payments', icon: CreditCard, group: 'Money' },
   { href: '/accounting', label: 'Accounting', icon: Calculator, group: 'Money' },
   { href: '/agents', label: 'Agent connections', icon: Plug, group: 'Connect' },
   { href: '/settings', label: 'Settings', icon: Settings, group: 'Connect' },
 ];
-const phoneSections = ['/overview', '/opportunities', '/projects'];
 const RouterTabLink: TabLinkComponent = ({ href, ...rest }) => <RouterLink to={href} {...rest} />;
 
 /** Fieldline's legacy hash routes (/#quotes/{id}, /#projects/{id}, /#assistant, /#dashboard) → their paths. */
@@ -123,9 +120,8 @@ export function AppShell() {
   const canConsult = useCanConsult();
   const phone = useIsPhone();
   const compactOpps = phone && location.pathname.replace(/\/$/, '') === '/opportunities';
-  const sections = TABS.filter(t => canConsult || t.href !== '/consultations');
-  const primary = phone ? phoneSections.map(path => TABS.find(t => t.href === path)!) : sections;
-  const more = phone ? [...sections.filter(t => !phoneSections.includes(t.href)).map(t => ({ ...t, group: 'Work' })), ...MORE] : MORE;
+  const more = MORE.filter(t => canConsult || t.href !== '/consultations');
+  const section = /^\/quotes(?:\/|$)/.test(location.pathname) ? '/opportunities' : location.pathname;
 
   // A failed background refresh still has the last workspace. Keep the editor mounted
   // so unsaved inputs survive a transient disconnect, but never mask an access failure.
@@ -149,13 +145,13 @@ export function AppShell() {
         Skip to content
       </a>
       <ModuleTabs
-        className="mb-0 bg-background px-2 sm:px-4"
+        className="mb-0 bg-background px-2 sm:px-4 md:max-[900px]:[&_.module-tab>svg]:hidden"
         label="Proposals sections"
-        fixedPhoneTabs={phoneSections.length}
-        tabs={primary}
+        fixedPhoneTabs={TABS.length}
+        tabs={TABS}
         more={more}
         moreLabel="More"
-        location={location.pathname}
+        location={section}
         linkComponent={RouterTabLink}
         end={
           <div className={compactOpps ? 'fl-tab-actions opp-toolbar' : 'fl-tab-actions'}>
