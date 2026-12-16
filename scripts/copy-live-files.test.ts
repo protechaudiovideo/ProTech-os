@@ -109,3 +109,33 @@ test('bounds concurrent transfers', async () => {
   assert.equal((await copyLiveFiles(env, h.deps)).copied, 20);
   assert.ok(h.peak() > 1 && h.peak() <= 8);
 });
+
+test('a lost upload response rechecks the destination and never writes twice', async () => {
+  const h = harness({ 'projects/example': 'one' });
+  const send = h.deps.api!.put;
+  h.deps.api!.put = async (...args) => {
+    await send(...args);
+    throw new Error('connection lost');
+  };
+  assert.equal((await copyLiveFiles(env, h.deps)).copied, 1);
+  assert.deepEqual(h.writes, ['projects/example']);
+});
+
+test('a temporary source outage retries only after confirming the destination is absent', async () => {
+  const { BlobNotFoundError } = await import('@vercel/blob');
+  const h = harness({ 'photos/example': 'value' });
+  const api = h.deps.api!;
+  const get = api.get;
+  const head = api.head;
+  let available = false;
+  api.get = async (...args) => {
+    if (!available) { available = true; throw new Error('try again'); }
+    return get(...args);
+  };
+  api.head = async (...args) => {
+    if (!h.writes.length) throw new BlobNotFoundError();
+    return head(...args);
+  };
+  assert.equal((await copyLiveFiles(env, h.deps)).copied, 1);
+  assert.equal(h.writes.length, 1);
+});
