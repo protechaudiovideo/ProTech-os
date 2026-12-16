@@ -1,3 +1,4 @@
+import { inventoryParity } from '../datamove/inventory-parity';
 import { sourceFreshness } from '../datamove/freshness';
 import { reviewStorage } from './storage-review';
 import { Router } from 'express';
@@ -17,6 +18,17 @@ export function healthRoutes(db: Db) {
   });
   routes.use('/jobs', jobControlRoutes(db));
   routes.use('/delivery', deliveryRoutes(db));
+  routes.post('/inventory-parity/:source', async (req, res) => {
+    const source = req.params.source;
+    if (source !== 'os' && !(source === 'legacy' && env().VERCEL_ENV === 'preview')) {
+      return res.status(404).json({error:'Source not available here.'});
+    }
+    try {
+      res.json(await inventoryParity(db, source));
+    } catch {
+      res.status(503).json({error:'Could not complete the stock comparison. No data was changed.'});
+    }
+  });
   routes.post('/source-review/:app', async (req, res) => {
     // The legacy read-only connections live in Preview only. Never inherit or copy them into Production.
     if (env().VERCEL_ENV !== 'preview' || !['projects','inventory','protrack','timeclock'].includes(req.params.app)) {

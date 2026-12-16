@@ -8,6 +8,7 @@ import { agent, createUser, db, loggedIn, resetDb } from './helpers';
 const email = 'receiver@example.com';
 const test = '/api/notifications/test';
 const status = '/api/notifications/push/status';
+const history = '/api/notifications/package-delivery';
 const keys = { p256dh: 'sample', auth: 'sample' };
 const endpoint = 'https://push.example/registered';
 const sent: string[] = [];
@@ -92,7 +93,7 @@ it('excludes cloned preview registrations and delivers only a new live package e
   const { integrationSettings } = await import('@shared/schema');
   const { sendSlackNotification } = await import('../../server/protrack/notify');
   const a = await loggedIn(email);
-  await a.post('/api/notifications/push/subscribe').send({ endpoint, keys }).expect(200);
+  await a.post('/api/notifications/push/subscribe').set('User-Agent', 'iPhone').send({ endpoint, keys }).expect(200);
   await db.execute(sql`create table if not exists drizzle.live_snapshot (id int primary key, prepared_at timestamptz);
     insert into drizzle.live_snapshot values (1,now()) on conflict (id) do update set prepared_at=now()`);
   vi.stubEnv('VERCEL_ENV', 'production');
@@ -101,12 +102,47 @@ it('excludes cloned preview registrations and delivers only a new live package e
   resetEnvCache();
   await db.insert(integrationSettings).values({ key: 'delivery:production:push', enabled: true });
   await a.post(status).send({ endpoint }).expect(200, { registered: false });
+  expect((await a.get(history).expect(200)).body.enrolledAt).toBeNull();
   expect((await a.post(test).send({ kind: 'package' })).body).toMatchObject({ accepted: 0 });
   const phone = 'https://push.example/live';
-  await a.post('/api/notifications/push/subscribe').send({ endpoint: phone, keys }).expect(200);
+  await a.post('/api/notifications/push/subscribe').set('User-Agent', 'iPhone').send({ endpoint: phone, keys }).expect(200);
   await a.post(status).send({ endpoint: phone }).expect(200, { registered: true });
   const event = { status: 'delivered' as const, carrier: 'ups', packageName: 'Local fixture', trackingNumber: 'mock-only' };
   expect(await sendSlackNotification(event)).toBe(true);
   expect(await sendSlackNotification(event)).toBe(false);
   expect(sent).toEqual([phone]);
+  const result = await a.get(history).expect(200);
+  expect(result.body).toEqual({ enrolledAt: expect.any(String), inAppAt: expect.any(String), pushAcceptedAt: expect.any(String) });
+  expect(sent).toEqual([phone]);
+});
+
+it('only shows the latest real delivery since this account’s most recent phone registration', async () => {
+  const a = await loggedIn(email);
+  const b = await createUser({ email: 'other@example.com', role: 'admin' });
+  const old = new Date('2026-01-01T00:00:00Z');
+  const enrolledAt = new Date('2026-01-02T00:00:00Z');
+  const latest = new Date('2026-01-04T00:00:00Z');
+  const event = { userId: account.id, module: 'protrack', kind: 'delivered', title: 'Private title' };
+  await db.insert(pushSubscriptions).values([
+    { userId: account.id, endpoint, ...keys, userAgent: 'iPhone', createdAt: enrolledAt },
+    { userId: account.id, endpoint: 'https://push.example/desktop', ...keys, userAgent: 'Desktop', createdAt: latest },
+  ]);
+  await db.insert(notifications).values([
+    { ...event, createdAt: old, pushedAt: old },
+    { ...event, kind: 'test', createdAt: latest, pushedAt: latest },
+    { ...event, userId: b.id, createdAt: latest, pushedAt: latest },
+    { ...event, module: 'other', createdAt: latest, pushedAt: latest },
+  ]);
+  await a.get(history).expect(200, { enrolledAt: enrolledAt.toISOString(), inAppAt: null, pushAcceptedAt: null });
+  await db.insert(notifications).values([
+    { ...event, createdAt: new Date('2026-01-03T00:00:00Z'), pushedAt: new Date('2026-01-03T00:00:01Z') },
+    { ...event, createdAt: latest },
+  ]);
+  const res = await a.get(history).expect(200);
+  expect(res.body).toEqual({ enrolledAt: enrolledAt.toISOString(), inAppAt: latest.toISOString(), pushAcceptedAt: null });
+  expect(res.headers['cache-control']).toContain('no-store');
+  expect(sent).toEqual([]);
+  await agent().get(history).expect(401);
+  await db.insert(userPermissionOverrides).values({ userId: account.id, module: 'protrack', level: 'none' });
+  await a.get(history).expect(403);
 });
