@@ -83,31 +83,44 @@ test('a room label previews a speaker pair, applied only on confirmation and und
   await expect(undo).toBeDisabled();
 });
 
-test('room, device type and individual choices stay in sync and only checked devices are added', async ({ page, baseURL }) => {
+test('Rooms and Device type show the same selections, and only checked devices are added', async ({ page, baseURL }) => {
   const writes = await openPlan(page, baseURL!, sheet => {
     sheet.drawRectangle({ x: 200, y: 160, width: 200, height: 280, borderColor: rgb(0, 0, 0), borderWidth: 2 });
     sheet.drawText('Family Room', { x: 264, y: 296, size: 12 });
   });
   const preview = await openPreview(page);
+  const rooms = preview.getByRole('button', { name: 'Rooms', exact: true });
+  const types = preview.getByRole('button', { name: 'Device type', exact: true });
   const family = preview.getByRole('group', { name: 'Family Room', exact: true });
   const room = family.getByRole('checkbox', { name: /^Family Room/ });
-  const speakers = family.getByRole('checkbox', { name: 'Ceiling speakers', exact: true });
+  const ceiling = preview.getByRole('group', { name: 'Ceiling speakers', exact: true });
+  const speakers = ceiling.getByRole('checkbox', { name: /^Ceiling speakers/ });
   const add = preview.getByTestId('button-apply-suggestions');
+  await expect(rooms).toHaveAttribute('aria-pressed', 'true');
+  await expect(types).toHaveAttribute('aria-pressed', 'false');
   await expect(add).toHaveText('Add 4 devices');
   await room.uncheck();
   await expect(add).toBeDisabled();
   await room.check();
-  await family.getByRole('button', { name: 'Expand Family Room' }).click();
+  await types.click();
+  await expect(types).toHaveAttribute('aria-pressed', 'true');
+  await expect(rooms).toHaveAttribute('aria-pressed', 'false');
+  await expect(family).toBeHidden();
+  const panel = preview.getByRole('group', { name: 'Group suggested devices by' }).locator('..');
+  await expect.poll(() => panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
   await speakers.uncheck();
-  await expect(room).toBeChecked({ indeterminate: true });
   await expect(add).toHaveText('Add 2 devices');
   await speakers.check();
-  await expect(room).toBeChecked();
-  await family.getByRole('button', { name: 'Expand Ceiling speakers' }).click();
-  await family.getByRole('checkbox', { name: /^Ceiling speaker 1/i }).uncheck();
+  await ceiling.getByRole('button', { name: 'Expand Ceiling speakers' }).click();
+  await ceiling.getByRole('checkbox', { name: /^Ceiling speaker 1/i }).uncheck();
   await expect(speakers).toBeChecked({ indeterminate: true });
-  await family.getByRole('checkbox', { name: 'Soundbar', exact: true }).uncheck();
-  await expect(family.getByRole('checkbox', { name: 'TV', exact: true })).toBeChecked();
+  await rooms.click();
+  await expect(ceiling).toBeHidden();
+  await expect(room).toBeChecked({ indeterminate: true });
+  await family.getByRole('button', { name: 'Expand Family Room' }).click();
+  await expect(family.getByRole('checkbox', { name: /^Ceiling speaker 1/i })).not.toBeChecked();
+  await family.getByRole('checkbox', { name: /^Soundbar/ }).uncheck();
+  await expect(family.getByRole('checkbox', { name: /^TV/ })).toBeChecked();
   await family.getByRole('button', { name: 'Collapse Family Room' }).click();
   await expect(room).toBeChecked({ indeterminate: true });
   await expect(add).toHaveText('Add 2 devices');
@@ -117,17 +130,44 @@ test('room, device type and individual choices stay in sync and only checked dev
   expect(writes[0].devices.map(d => d.type).sort()).toEqual(['ceiling_speaker', 'tv']);
 });
 
+function familyAndStudy(sheet: PDFPage) {
+  // PDF heights start at the bottom. In editor coordinates the bath ends at y=244.
+  const wall = { borderColor: rgb(0.2, 0.24, 0.26), borderWidth: 2 };
+  sheet.drawRectangle({ x: 200, y: 160, width: 200, height: 280, ...wall });
+  sheet.drawRectangle({ x: 400, y: 356, width: 150, height: 84, ...wall });
+  sheet.drawRectangle({ x: 400, y: 160, width: 150, height: 196, ...wall });
+  sheet.drawText('Family Room', { x: 264, y: 296, size: 12 });
+  sheet.drawText('Bath', { x: 462, y: 394, size: 12 });
+  sheet.drawText('Study', { x: 459, y: 254, size: 12 });
+}
+
+test('a device type selects across rooms, then a room can be excluded independently', async ({ page, baseURL }) => {
+  const writes = await openPlan(page, baseURL!, familyAndStudy);
+  const preview = await openPreview(page);
+  const add = preview.getByTestId('button-apply-suggestions');
+  await preview.getByRole('button', { name: 'Clear all' }).click();
+  await preview.getByRole('button', { name: 'Device type', exact: true }).click();
+  await expect(add).toBeDisabled();
+  const speakers = preview.getByRole('checkbox', { name: /^Ceiling speakers/ });
+  await speakers.check();
+  await expect(add).toHaveText('Add 4 devices');
+  await preview.getByRole('button', { name: 'Rooms', exact: true }).click();
+  await expect(preview.getByRole('checkbox', { name: /^Family Room/ })).toBeChecked({ indeterminate: true });
+  const study = preview.getByRole('checkbox', { name: /^Study/ });
+  await study.check();
+  await study.uncheck();
+  await expect(add).toHaveText('Add 2 devices');
+  await preview.getByRole('button', { name: 'Device type', exact: true }).click();
+  await expect(speakers).toBeChecked({ indeterminate: true });
+  expect(writes).toHaveLength(0);
+  await add.click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].devices).toHaveLength(2);
+  expect(writes[0].devices.every(d => d.type === 'ceiling_speaker' && d.x < 400)).toBe(true);
+});
+
 test('the TV wall controls the soundbar and rear pair, with study speakers clear of the bath', async ({ page, baseURL }) => {
-  const writes = await openPlan(page, baseURL!, sheet => {
-    // PDF heights start at the bottom. In editor coordinates the bath ends at y=244.
-    const wall = { borderColor: rgb(0.2, 0.24, 0.26), borderWidth: 2 };
-    sheet.drawRectangle({ x: 200, y: 160, width: 200, height: 280, ...wall });
-    sheet.drawRectangle({ x: 400, y: 356, width: 150, height: 84, ...wall });
-    sheet.drawRectangle({ x: 400, y: 160, width: 150, height: 196, ...wall });
-    sheet.drawText('Family Room', { x: 264, y: 296, size: 12 });
-    sheet.drawText('Bath', { x: 462, y: 394, size: 12 });
-    sheet.drawText('Study', { x: 459, y: 254, size: 12 });
-  });
+  const writes = await openPlan(page, baseURL!, familyAndStudy);
   const preview = await openPreview(page);
   await expect(preview).toContainText(/family room/i);
   await expect(preview).toContainText(/study/i);

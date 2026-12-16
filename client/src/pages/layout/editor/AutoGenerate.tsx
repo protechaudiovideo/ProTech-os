@@ -287,10 +287,8 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
                     {selected.length ? 'Clear all' : 'Select all'}
                   </button>
                 </div>
-                <div className="md:min-h-0 md:overflow-y-auto">
-                  <DraftSelection rooms={rooms} excluded={excluded} toggle={toggle}
-                    changeWall={(id, wall) => setTvWalls(prev => ({ ...prev, [id]: wall }))} />
-                </div>
+                <DraftSelection rooms={rooms} excluded={excluded} toggle={toggle}
+                  changeWall={(id, wall) => setTvWalls(prev => ({ ...prev, [id]: wall }))} />
               </> : <p className="text-sm">No clear placements found. Mark an area here or use Draw to outline and name rooms on the plan.</p>}
             </div>
           </div>}
