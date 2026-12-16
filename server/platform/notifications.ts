@@ -1,3 +1,4 @@
+import { sampleDelivery } from '../protrack/delivery-message';
 import { registeredHere } from './push-registration';
 import { mayDeliver } from '../platform/delivery-controls';
 // Team notifications (decision D-16): every module notifies people here instead of Slack.
@@ -249,7 +250,7 @@ export function notificationRoutes(db: Db) {
     const created = await dispatch(db, {
       userIds: [p.userId], kind: 'test',
       ...(kind === 'package'
-        ? { module: 'protrack', title: 'Package delivery test', body: 'Test only. Tap to open Package Track.', url: '/protrack' }
+        ? { module: 'protrack', ...sampleDelivery(new Date()), url: '/protrack' }
         : { module: 'core', title: 'Test notification', body: 'Tap to open ProTech OS notifications.', url: '/notifications' }),
     }, report);
     if (!created) report.reason = 'Enable In the app and Phone for Everything else below.';

@@ -580,6 +580,33 @@ describe('Gmail through ProTech’s Google client (Q4, TRK-061…065, TRK-093)',
     expect((await admin.get(T(`/packages/${amazon.id}`))).body.status).toBe('canceled');
   });
 
+  it('turns a simulated shipment email into one delivery alert even after rescanning', async () => {
+    const { admin } = await people();
+    await connectGmail(admin);
+    const number = '111-2222222-3333333';
+    const scan = async () => {
+      const res = await admin.post(T('/email/scan')).send({});
+      expect(res.body.success).toBe(true);
+      const rows = await db.select().from(PT.packages);
+      expect(rows).toHaveLength(1);
+      return rows[0]!;
+    };
+    fakeGoogle([amazonConfirm(number)]);
+    await scan();
+    fakeGoogle([{ id: 'test-ship', from: 'Amazon.com <shipment-tracking@amazon.com>',
+      subject: 'Shipped: "Sonos Era 100 Speaker"', body: 'Order #' + number + '\nExpected Delivery Monday, December 21' }]);
+    expect((await scan()).status).toBe('in_transit');
+    fakeGoogle([{ id: 'test-drop', from: 'Amazon.com <order-update@amazon.com>',
+      subject: 'Delivered: "Sonos Era 100 Speaker"', body: 'Order #' + number + '\nYour package was delivered.' }]);
+    expect((await scan()).status).toBe('delivered');
+    expect((await scan()).status).toBe('delivered');
+    const deliveries = (await notesFor('admin@example.com')).filter(n=>n.kind==='delivered');
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries[0]).toMatchObject({title: '✅ Delivered - Sonos Era 100 Speaker',url:'/protrack'});
+    expect(deliveries[0]!.body).toContain('Tracking #: ' + number);
+    expect(outbound).toEqual([]);
+  });
+
   it('TRK-093: an expired access token is refreshed and saved sealed', async () => {
     const { admin } = await people();
     const row = await connectGmail(admin);

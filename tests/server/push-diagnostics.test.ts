@@ -43,7 +43,9 @@ it('tests only the signed-in person’s package alert and reports real outcomes 
   expect(sent).not.toContain('https://push.example/other');
   expect(await db.select().from(packages)).toHaveLength(0);
   expect(await db.select().from(notifications)).toMatchObject([
-    { userId: account.id, module: 'protrack', kind: 'test', url: '/protrack', pushedAt: expect.any(Date) },
+    { userId: account.id, module: 'protrack', kind: 'test', url: '/protrack', pushedAt: expect.any(Date),
+      title: '✅ Delivered - [TEST] UniFi U7 Pro',
+      body: expect.stringContaining('P.O.: TEST-001\nTracking #: TEST-PT-001\nCarrier: Ups\nName: [TEST] UniFi U7 Pro\nTime: ') },
   ]);
   const subs = await db.select().from(pushSubscriptions);
   expect(subs.filter(s => s.lastSuccessAt).map(s => s.endpoint)).toEqual([endpoint]);
