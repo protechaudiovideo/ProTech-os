@@ -1,4 +1,5 @@
 import { InventoryReview, SourceReview } from './source-review';
+import { ParcelComparison } from './parcel-comparison';
 import { ReleaseHandoff } from "./release-handoff";
 import { useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
@@ -86,7 +87,7 @@ function PackageCheck({carrier}:{carrier:string}) {
   }});
   return <>
     <button type="button" className={action} disabled={check.isPending} onClick={()=>check.mutate()}>
-      {check.isPending?'Checking…':carrier==='gmail'?'Compare with ProTrack':'Verify recent parcel'}
+      {check.isPending?'Checking…':carrier==='gmail'?'Compare demo with ProTrack':'Verify recent parcel'}
     </button>
     {check.data && <p role="status" className="basis-full">{check.data}</p>}
     {check.isError && <p role="alert" className="basis-full">Check unavailable. Try again.</p>}
@@ -150,8 +151,9 @@ export function IntegrationHealthPage() {
       <div className="flex flex-wrap items-center gap-2">
         {c.href && <Link href={c.href} className="inline-flex min-h-10 items-center px-2 text-brand-ink">Open settings</Link>}
         <Check key={data?.checkedAt} url={base+'/connections/'+c.id+'/check'} label="Check setup"/>
-        {(['ups','usps','fedex'].includes(c.id) && c.status!=='missing' || c.id==='gmail') && <PackageCheck carrier={c.id}/>}
+        {(['ups','usps','fedex'].includes(c.id) && c.status!=='missing' || (c.id==='gmail' && data?.environment==='Demo')) && <PackageCheck carrier={c.id}/>}
       </div>
+      {c.id==='gmail' && <ParcelComparison demo={data?.environment==='Demo'}/>}
     </Row>);
   }
   if (tab==='jobs') for(const j of data?.jobs ?? []) {

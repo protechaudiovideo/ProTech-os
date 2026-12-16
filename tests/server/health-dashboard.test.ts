@@ -102,6 +102,29 @@ it('limits the legacy comparison to signed-in demo admins and reviewed sources',
   await admin.post(path + 'projects').send({}).expect(404);
 });
 
+it('keeps legacy package access on demo and limits live matching to an admin and a fresh window', async () => {
+  const path = host + '/package-snapshot/';
+  const admin = await loggedIn(email);
+  const reference = { salt: 'ab'.repeat(32), end: new Date().toISOString() };
+  await agent().post(path + 'os').send(reference).expect(401);
+  await createUser({ role:'project_manager', email:'packages@example.test' });
+  await (await loggedIn('packages@example.test')).post(path + 'legacy').send({}).expect(403);
+  vi.stubEnv('SRC_PROTRACK_DATABASE_URL','');
+  await admin.post(path + 'legacy').send({}).expect(503);
+  vi.stubEnv('VERCEL_ENV','production');
+  vi.stubEnv('LIVE_DATABASE_URL', process.env.DATABASE_URL);
+  resetEnvCache();
+  await admin.post(host + '/package-parity').send({}).expect(404);
+  await admin.post(path + 'legacy').send({}).expect(404);
+  await admin.post(path + 'other').send({}).expect(404);
+  await admin.post(path + 'os').send({ ...reference, rows: [] }).expect(400);
+  await admin.post(path + 'os').send({}).expect(400);
+  await admin.post(path + 'os').send({ ...reference, end: '2000-01-01T00:00:00.000Z' }).expect(503);
+  const {body,headers} = await admin.post(path + 'os').send(reference).expect(200);
+  expect(headers['cache-control']).toContain('no-store');
+  expect(body).toEqual({ ...reference, rows: [] });
+});
+
 it('isolates the read-only Inventory comparison and only returns aggregate digests', async () => {
   const path = host + '/inventory-parity/';
   const admin = await loggedIn(email);

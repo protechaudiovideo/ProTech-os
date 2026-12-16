@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { packageParity } from '../datamove/package-parity';
+import { packageParity, parcelSnapshot } from '../datamove/package-parity';
 import { verifyCarrierAccess, lookupCarrier, detectCarrierFromTrackingNumber } from '../protrack/tracking';
 import { inventoryParity } from '../datamove/inventory-parity';
 import { sourceFreshness } from '../datamove/freshness';
@@ -22,7 +22,26 @@ export function healthRoutes(db: Db) {
   routes.use('/jobs', jobControlRoutes(db));
   routes.use('/delivery', deliveryRoutes(db));
   routes.post('/package-parity', async (_req,res) => {
+    if (env().VERCEL_ENV !== 'preview') return res.sendStatus(404);
     res.json(await packageParity(db));
+  });
+  // Only Preview may read the legacy tracker. Both datasets stay in their
+  // respective environments. The admin compares salted digests in the browser.
+  routes.post('/package-snapshot/:source', async (req, res) => {
+    const legacy = req.params.source === 'legacy';
+    if (legacy ? env().VERCEL_ENV !== 'preview' : req.params.source !== 'os') {
+      return res.sendStatus(404);
+    }
+    const { salt, end } = req.body ?? {};
+    if (!legacy && (typeof salt !== 'string' || typeof end !== 'string' ||
+        Object.keys(req.body).some(key => key !== 'salt' && key !== 'end'))) {
+      return res.sendStatus(400);
+    }
+    try {
+      res.json(await parcelSnapshot(db, legacy, legacy ? undefined : { salt, end }));
+    } catch {
+      res.status(503).json({ error: 'Unable to verify the full time window. Create a new comparison code and retry.' });
+    }
   });
   // On-demand, read-only. Only query this carrier about its own recent inbound
   // parcel. Never return the number, delivery details or provider response.
