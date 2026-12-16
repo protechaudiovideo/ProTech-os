@@ -23,6 +23,12 @@ async function buildApi(): Promise<Express> {
 
 const app = express();
 app.disable('x-powered-by');
+// A staging deployment on the live domain must not expose copied records, endpoints or cron tasks.
+if (process.env.VERCEL_ENV === 'production' && (process.env.COPY_LIVE_FILES === 'true' || process.env.LIVE_ACCESS_ENABLED !== 'true')) {
+  app.use((_req, res) => {
+    res.set('Cache-Control', 'no-store').status(503).type('text/plain').send('ProTech OS is being prepared for launch.');
+  });
+}
 // The web app's page and files first: they need no database, so a cold start shows the app without waiting for
 // the API to start (and the database to wake). API paths and /mcp pass through to the API below.
 app.use((_req, res, next) => {

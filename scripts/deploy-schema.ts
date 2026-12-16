@@ -33,7 +33,29 @@ try {
     }
     await migrate(getDb(), config);
   }
-  console.log('Deployment schema ready. No data imports run.');
+  console.log('Deployment schema ready.');
+  if (scope === 'production') {
+    const pool = getPool();
+    const { rows: [counts] } = await pool.query(`select
+      (select count(*) from core.users where is_active) as active_users,
+      (select count(*) from core.users u join core.roles r on u.role_id = r.id where r.is_admin and u.is_active
+        and (u.auth_method is null or u.invite_accepted_at is not null) and (u.password_hash is not null or u.google_sub is not null)) as admins,
+      (select count(*) from projects.projects) as projects,
+      (select count(*) from proposals.products) as catalog,
+      (select count(*) from core.photos) as photos`);
+    console.log('Production snapshot totals', counts);
+    if (!Number(counts.admins) || !Number(counts.projects) || !Number(counts.catalog)) throw new Error('Verify snapshot before launch.');
+    if (process.env.COPY_LIVE_FILES === 'true') {
+      const { verifySnapshot, retireSnapshotCredentials } = await import('./prepare-live');
+      verifySnapshot(scope, target);
+      await retireSnapshotCredentials(pool);
+      const { copyLiveFiles } = await import('./copy-live-files');
+      await copyLiveFiles();
+      await pool.query('update drizzle.live_snapshot set files_verified_at = now() where id = 1');
+    }
+    const ready = await pool.query('select id from drizzle.live_snapshot where id = 1 and files_verified_at is not null');
+    if (!ready.rowCount) throw new Error('The file copy has not been verified.');
+  }
 } finally {
   await closeDb();
 }

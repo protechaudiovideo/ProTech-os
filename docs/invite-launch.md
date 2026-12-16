@@ -7,3 +7,7 @@
 - For email delivery, configure RESEND_API_KEY, INVITE_FROM_EMAIL on a verified domain, HTTPS APP_URL and INVITE_EMAIL_ENABLED=true. This does not enable other outbound queues. Without delivery, share the one-use link privately. Reissue invalidates the prior invitation. Revoke cancels a pending invitation. Deactivate accepted accounts to stop access.
 - Verify an anonymous visit reaches ProTech sign-in and private APIs require login. Test Google and password-only accounts with permission, including wrong-account denial, expiration, revocation and role access. Never send test invitations to staff without approval.
 - Roll back only to an invite-aware build. If none exists, hold traffic. Older versions lack the pending-account checks. Keep the two databases isolated during recovery.
+
+## Initial snapshot only
+
+Set COPY_LIVE_FILES=true in Production for the initial build. It checks the target compute, retires copied credentials once, copies only referenced private files and records successful verification. A failed copy can resume with the same flag. Review counts and investigate missing source files. Disable the flag and remove Production access to the demo file store before launch. Confirm the live Google callback, then set LIVE_ACCESS_ENABLED=true and redeploy to open access. Keep COPY_LIVE_FILES disabled thereafter.
