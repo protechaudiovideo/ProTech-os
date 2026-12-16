@@ -44,6 +44,20 @@ describe('independent deployment controls', () => {
     resetEnvCache();
   });
 
+  it('allows only the mailbox pilot to be armed and keeps the other schedules held', async () => {
+    deployment('production');
+    vi.stubEnv('PRODUCTION_JOBS_ENABLED', 'protrack-email-checks');
+    const admin = await loggedIn('test-admin@example.com');
+    const packageJob = '/api/admin/health/jobs/protrack-email-checks';
+    expect((await admin.get(packageJob + '/preflight')).body.wouldRun).toBe(false);
+    await admin.post(packageJob).send({ enabled: true }).expect(200);
+    expect((await admin.get(packageJob + '/preflight')).body.wouldRun).toBe(true);
+    await admin.post(url).send({ enabled: true }).expect(409);
+    expect((await tick()).body.status).toBe('skipped');
+    expect((await getJobHealth(db)).filter(j => !j.blockedReason).map(j => j.name)).toEqual(['protrack-email-checks']);
+    expect(worker).not.toHaveBeenCalled();
+  });
+
   it('holds schedules by default, checks without executing, and audits only actual changes', async () => {
     const admin = await loggedIn('test-admin@example.com');
     expect((await tick()).body.status).toBe('skipped');

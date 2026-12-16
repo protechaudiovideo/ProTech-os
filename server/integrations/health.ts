@@ -1,3 +1,4 @@
+import { registeredHere } from '../platform/push-registration';
 // Read-only admin diagnostics. Inspect local configuration and stored evidence, never
 // refresh a token, scan a mailbox, send a message or start a transfer from this view.
 import { createECDH } from 'node:crypto';
@@ -84,7 +85,7 @@ async function evidence(db: Db) {
     db.select({ token: mailboxes.gmailAccessToken, refresh: mailboxes.gmailRefreshToken, last: mailboxes.lastEmailScan })
       .from(mailboxes).where(and(isNotNull(mailboxes.gmailAccessToken), isNotNull(mailboxes.coreUserId))),
     db.select({ last: max(pushSubscriptions.lastSuccessAt), count: sql<number>`count(*)::int` }).from(pushSubscriptions)
-      .innerJoin(users, eq(users.id, pushSubscriptions.userId)).where(eq(users.isActive, true)),
+      .innerJoin(users, eq(users.id, pushSubscriptions.userId)).where(and(eq(users.isActive, true), registeredHere(pushSubscriptions.createdAt))),
     // Legacy logins may be either password or Google. Only count Google-only accounts.
     db.select({ last: max(users.lastLoginAt) }).from(users).where(and(eq(users.authMethod, 'google'), isNotNull(users.googleSub))),
     db.select({

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { grade } from '../../server/onboarding/quiz';
 import { validateDependencies } from '../../server/onboarding/enrollment';
-import { APPS, CONTENT, MODULE_APPS, TEMPLATES, validateCurriculum } from '../../server/onboarding/curriculum';
+import { APPS, CONTENT, MODULE_APPS, onboardingWebUrl, TEMPLATES, validateCurriculum } from '../../server/onboarding/curriculum';
 import { looksSecret, safeHttpUrl } from '../../server/onboarding/common';
 import { sensitiveHits } from '../../server/onboarding/content';
 
@@ -33,6 +33,21 @@ describe('onboarding rules', () => {
     for (const t of TEMPLATES) for (const i of t.items) expect(i.appKey && MODULE_APPS.has(i.appKey)).toBeFalsy();
     for (const c of CONTENT) expect(sensitiveHits(c.title)).toEqual([]);
     expect(JSON.stringify(CONTENT)).not.toMatch(/replit\.app|Launchpad badge/);
+  });
+
+  it.each([
+    ['protech-projects', 'protechprojects', '/jobs'],
+    ['protech-time-track', 'protechtimetrack', '/timeclock'],
+    ['protech-inventory', 'protechinventory', '/inventory'],
+    ['protrack', 'protechtracker', '/protrack'],
+  ])('opens old %s assignments in the current OS while preserving custom links', (key, host, path) => {
+    const root = `https://${host}.replit.app`;
+    expect(onboardingWebUrl(key, root)).toBe(path);
+    expect(onboardingWebUrl(key, root + '/')).toBe(path);
+    expect(onboardingWebUrl('external', root)).toBe(root);
+    for (const custom of [null, path, root + '/training', root + '/?custom', 'https://example.org/']) {
+      expect(onboardingWebUrl(key, custom)).toBe(custom);
+    }
   });
 
   it('links: http(s) only, never credentials in the URL', () => {

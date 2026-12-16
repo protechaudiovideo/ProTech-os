@@ -175,38 +175,82 @@ const PUSH_TEXT: Record<PushStatus, string> = {
   'needs-install': 'On iPhone: tap Share, then “Add to Home Screen”, open ProTech OS from there, and come back here.',
   blocked: 'Notifications are blocked for this site. Allow them in your browser or phone settings.',
   off: 'Get ProTech OS notifications on this device.',
-  on: 'This device gets ProTech OS notifications.',
+  on: 'This device is registered for notifications.',
+  reconnect: 'This device is no longer linked to this account. Reconnect to receive your alerts here.',
+  error: 'Could not check this device. Check your connection and try again.',
 };
 
+interface PushTestResult {
+  accepted: number;
+  failed: number;
+  expired: number;
+  reason?: string;
+}
+
+function testSummary(result: PushTestResult) {
+  const { accepted, expired, failed, reason } = result;
+  return [
+    accepted > 0 && `Push service accepted the test for ${accepted} ${accepted === 1 ? 'device' : 'devices'}. Check your phone for the alert.`,
+    expired > 0 && `${expired} expired. Reconnect affected devices.`,
+    failed > 0 && `${failed} failed. Retry or ask an admin to check Integration Health.`,
+    reason,
+  ].filter(Boolean).join(' ');
+}
+
 function PushCard() {
+  const { user } = useAuth();
   const { toast } = useToast();
   const qc = useQueryClient();
   const [status, setStatus] = useState<PushStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
   useEffect(() => {
-    pushStatus().then(setStatus).catch(() => setStatus('unsupported'));
+    let active = true;
+    pushStatus().catch(() => 'error' as const).then(next => { if (active) setStatus(next); });
+    return () => { active = false; };
   }, []);
   async function run(fn: () => Promise<PushStatus>) {
+    setBusy(true);
+    setMessage('');
     try {
       setStatus(await fn());
-    } catch (err) {
-      toast({ title: 'Could not change notifications', description: (err as Error).message, variant: 'destructive' });
+    } catch {
+      toast({ title: 'Could not update notifications', description: 'Check your connection and notification permissions, then try again.', variant: 'destructive' });
+    } finally {
+      setBusy(false);
     }
   }
-  async function test() {
-    try { await post('/api/notifications/test'); }
-    catch { toast({ title: 'Test could not be sent', variant: 'destructive' }); return; }
-    await qc.invalidateQueries({ queryKey: ['/api/notifications'] });
-    toast({ title: 'Test sent' });
+  async function test(kind: 'general' | 'package') {
+    setBusy(true);
+    setMessage('Checking push delivery…');
+    try {
+      const result = await post<PushTestResult>('/api/notifications/test', { kind });
+      setMessage(testSummary(result));
+      if (result.expired) setStatus(await pushStatus().catch(() => 'error' as const));
+      await qc.invalidateQueries({ queryKey: ['/api/notifications'] });
+    } catch (err) {
+      setMessage(err instanceof ApiError ? err.message : 'Could not confirm the test. Check your phone before retrying.');
+    } finally {
+      setBusy(false);
+    }
   }
   return (
     <div data-glass-off="" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-4 py-2.5">
       <Smartphone className="size-4 shrink-0 text-ink-muted" />
       <p className="min-w-0 flex-1 basis-40 text-small text-ink" data-testid="text-push-status">{status ? PUSH_TEXT[status] : 'Checking this device…'}</p>
       <div className="flex items-center gap-1">
-        {status === 'off' && <Button size="sm" onClick={() => run(enablePush)} data-testid="button-push-on"><BellRing /> Turn on</Button>}
-        {status === 'on' && <Button size="sm" variant="outline" onClick={() => run(disablePush)}>Turn off</Button>}
-        {status === 'on' && <Button size="sm" variant="ghost" className="text-brand" onClick={test} data-testid="button-push-test">Send me a test</Button>}
+        {status === 'error' && <Button size="sm" disabled={busy} onClick={() => run(pushStatus)}>Retry</Button>}
+        {(status === 'off' || status === 'reconnect') && <Button size="sm" disabled={busy} onClick={() => run(enablePush)} data-testid="button-push-on"><BellRing /> {status === 'off' ? 'Turn on' : 'Reconnect'}</Button>}
+        {status === 'on' && <Button size="sm" disabled={busy} variant="outline" onClick={() => run(disablePush)}>Turn off</Button>}
       </div>
+      {status && status !== 'not-configured' && status !== 'error' && (
+        <div className="flex w-full flex-wrap items-center gap-1 border-t border-line pt-2">
+          <p className="mr-auto text-xs text-ink-muted">Test your registered devices</p>
+          <Button size="sm" disabled={busy} variant="ghost" className="text-brand" onClick={() => test('general')} data-testid="button-push-test">Send me a test</Button>
+          {(user?.access.protrack ?? 'none') !== 'none' && <Button size="sm" disabled={busy} variant="ghost" className="text-brand" onClick={() => test('package')} data-testid="button-package-push-test">Test package alert</Button>}
+        </div>
+      )}
+      {message && <p role="status" className="w-full text-small text-ink">{message}</p>}
     </div>
   );
 }

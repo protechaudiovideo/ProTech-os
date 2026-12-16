@@ -8,6 +8,7 @@ import { ACCESS_LABEL, type OnbAccessState } from '@shared/onboarding';
 import type { Db } from '../db';
 import { badRequest, conflict, notFound } from '../lib/http';
 import { assertManage, onbAudit, type Actor, type OnbNotice, type Tx } from './common';
+import { onboardingWebUrl } from './curriculum';
 
 const TECH_TRANSITIONS: Partial<Record<OnbAccessState, OnbAccessState[]>> = {
   not_requested: ['requested', 'user_reports_access'],
@@ -54,7 +55,7 @@ async function transition(
 
 /** The technician's own outside-tool list: no admin notes or admin setup links. */
 export async function myApps(db: Db, userId: string) {
-  return db
+  const rows = await db
     .select({
       accessId: onbAppAccess.id, state: onbAppAccess.state, blockedReason: onbAppAccess.blockedReason, verifiedAt: onbAppAccess.verifiedAt,
       id: onbApps.id, key: onbApps.key, name: onbApps.name, description: onbApps.description, icon: onbApps.icon, category: onbApps.category,
@@ -65,6 +66,7 @@ export async function myApps(db: Db, userId: string) {
     .innerJoin(onbApps, eq(onbApps.id, onbAppAccess.appId))
     .where(and(eq(onbAppAccess.userId, userId), eq(onbApps.status, 'active'), eq(onbApps.technicianVisible, true)))
     .orderBy(onbApps.sortOrder, onbApps.name);
+  return rows.map(row => ({ ...row, webUrl: onboardingWebUrl(row.key, row.webUrl) }));
 }
 
 export async function technicianAccessAction(db: Db, actor: Actor, accessId: string, action: 'request' | 'report_access', note?: string): Promise<OnbNotice[]> {

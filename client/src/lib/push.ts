@@ -1,7 +1,7 @@
 // Phone push (decision D-16). On iPhone, push works once ProTech OS is added to the home screen.
 import { get, post } from './api';
 
-export type PushStatus = 'unsupported' | 'not-configured' | 'needs-install' | 'blocked' | 'off' | 'on';
+export type PushStatus = 'unsupported' | 'not-configured' | 'needs-install' | 'blocked' | 'off' | 'on' | 'reconnect' | 'error';
 
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
@@ -14,18 +14,22 @@ export async function registerServiceWorker() {
 export async function pushStatus(): Promise<PushStatus> {
   const cfg = await get<{ configured: boolean }>('/api/notifications/push');
   if (!cfg.configured) return 'not-configured';
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return isIos() && !isStandalone() ? 'needs-install' : 'unsupported';
+  if (isIos() && !isStandalone()) return 'needs-install';
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
   if (Notification.permission === 'denied') return 'blocked';
   const reg = await navigator.serviceWorker.getRegistration();
   const sub = await reg?.pushManager.getSubscription();
-  return sub ? 'on' : 'off';
+  if (!sub || Notification.permission !== 'granted') return 'off';
+  const status = await post<{ registered: boolean }>('/api/notifications/push/status', { endpoint: sub.endpoint });
+  return status.registered ? 'on' : 'reconnect';
 }
 
 export async function enablePush(): Promise<PushStatus> {
+  // Ask synchronously from the user's tap, before network work consumes iOS user activation.
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') return permission === 'denied' ? 'blocked' : 'off';
   const { publicKey } = await get<{ publicKey: string | null }>('/api/notifications/push');
   if (!publicKey) return 'not-configured';
-  const permission = await Notification.requestPermission();
-  if (permission !== 'granted') return 'blocked';
   const reg = (await registerServiceWorker())!;
   await navigator.serviceWorker.ready;
   const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });

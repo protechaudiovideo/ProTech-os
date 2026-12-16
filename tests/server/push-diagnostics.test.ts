@@ -1,0 +1,112 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { notifications, pushSubscriptions, userPermissionOverrides } from '@shared/schema';
+import { appSettings, packages } from '@shared/schema/protrack';
+import { resetEnvCache } from '../../server/env';
+import { setPushSender } from '../../server/platform/notifications';
+import { agent, createUser, db, loggedIn, resetDb } from './helpers';
+
+const email = 'receiver@example.com';
+const test = '/api/notifications/test';
+const status = '/api/notifications/push/status';
+const keys = { p256dh: 'sample', auth: 'sample' };
+const endpoint = 'https://push.example/registered';
+const sent: string[] = [];
+let account: Awaited<ReturnType<typeof createUser>>;
+
+beforeEach(async () => {
+  await resetDb();
+  account = await createUser({ email, role: 'project_manager' });
+  vi.stubEnv('VAPID_PUBLIC_KEY', 'sample-public');
+  vi.stubEnv('VAPID_PRIVATE_KEY', 'sample-private');
+  resetEnvCache();
+  sent.length = 0;
+  setPushSender(async (sub) => {
+    sent.push(sub.endpoint);
+    if (sub.endpoint.endsWith('/failed')) throw new Error('private provider response');
+    return { gone: sub.endpoint.endsWith('/expired') };
+  });
+});
+afterEach(() => { vi.unstubAllEnvs(); resetEnvCache(); });
+
+it('tests only the signed-in person’s package alert and reports real outcomes without creating packages', async () => {
+  const a = await loggedIn(email);
+  const b = await createUser({ email: 'other@example.com', role: 'admin' });
+  await db.insert(pushSubscriptions).values([
+    ...[endpoint, 'https://push.example/expired', 'https://push.example/failed'].map(url => ({ userId: account.id, endpoint: url, ...keys })),
+    { userId: b.id, endpoint: 'https://push.example/other', ...keys },
+  ]);
+  const result = await a.post(test).send({ kind: 'package' }).expect(200);
+  expect(result.body).toMatchObject({ pushed: true, accepted: 1, failed: 1, expired: 1 });
+  expect(result.text).not.toMatch(/push\.example|private provider response/);
+  expect(sent).toHaveLength(3);
+  expect(sent).not.toContain('https://push.example/other');
+  expect(await db.select().from(packages)).toHaveLength(0);
+  expect(await db.select().from(notifications)).toMatchObject([
+    { userId: account.id, module: 'protrack', kind: 'test', url: '/protrack', pushedAt: expect.any(Date) },
+  ]);
+  const subs = await db.select().from(pushSubscriptions);
+  expect(subs.filter(s => s.lastSuccessAt).map(s => s.endpoint)).toEqual([endpoint]);
+  expect(subs.some(s => s.endpoint.endsWith('/expired'))).toBe(false);
+});
+
+it('does not mistake a local device registration for a different user’s subscription', async () => {
+  const a = await loggedIn(email);
+  const other = await createUser({ email: 'other@example.com', role: 'admin' });
+  await a.post('/api/notifications/push/subscribe').send({ endpoint, keys }).expect(200);
+  await a.post(status).send({ endpoint }).expect(200, { registered: true });
+  const b = await loggedIn(other.email);
+  await b.post(status).send({ endpoint }).expect(200, { registered: false });
+  await b.post(test).send({ userId: account.id }).expect(400);
+  await agent().post(test).send({}).expect(401);
+  expect(sent).toEqual([]);
+});
+
+it('respects team switches and Package Track access', async () => {
+  const a = await loggedIn(email);
+  await db.insert(appSettings).values({ id: 'default', slackDeliveredNotifications: false });
+  await a.post(test).send({ kind: 'package' }).expect(409);
+  await db.update(appSettings).set({ slackDeliveredNotifications: true, slackNotificationsEnabled: false });
+  await a.post(test).send({ kind: 'package' }).expect(409);
+  await db.insert(userPermissionOverrides).values({ userId: account.id, module: 'protrack', level: 'none' });
+  await a.post(test).send({ kind: 'package' }).expect(403);
+  expect(await db.select().from(notifications)).toHaveLength(0);
+});
+
+it('keeps delivery controls and user preferences in force and never reports a false success', async () => {
+  const a = await loggedIn(email);
+  expect((await a.post(test).send({})).body).toMatchObject({ accepted: 0, pushed: false, reason: expect.stringMatching(/No devices/) });
+  await a.post('/api/notifications/push/subscribe').send({ endpoint, keys }).expect(200);
+  vi.stubEnv('VERCEL_ENV', 'preview');
+  vi.stubEnv('DELIVERY_PUSH_PILOT', account.id);
+  resetEnvCache();
+  expect((await a.post(test).send({ kind: 'package' })).body).toMatchObject({ accepted: 0, pushed: false, reason: expect.stringMatching(/paused/) });
+  await a.put('/api/notifications/preferences').send({ category: 'other', push: false }).expect(200);
+  expect((await a.post(test).send({ kind: 'package' })).body).toMatchObject({ pushed: false, reason: expect.stringMatching(/Enable Phone/) });
+  await a.put('/api/notifications/preferences').send({ category: 'other', inApp: false }).expect(200);
+  expect((await a.post(test).send({})).body).toMatchObject({ ok: false, pushed: false, reason: expect.stringMatching(/In the app/) });
+  expect(sent).toEqual([]);
+});
+
+it('excludes cloned preview registrations and delivers only a new live package event, once', async () => {
+  const { sql } = await import('drizzle-orm');
+  const { integrationSettings } = await import('@shared/schema');
+  const { sendSlackNotification } = await import('../../server/protrack/notify');
+  const a = await loggedIn(email);
+  await a.post('/api/notifications/push/subscribe').send({ endpoint, keys }).expect(200);
+  await db.execute(sql`create table if not exists drizzle.live_snapshot (id int primary key, prepared_at timestamptz);
+    insert into drizzle.live_snapshot values (1,now()) on conflict (id) do update set prepared_at=now()`);
+  vi.stubEnv('VERCEL_ENV', 'production');
+  vi.stubEnv('LIVE_DATABASE_URL', process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL);
+  vi.stubEnv('DELIVERY_PUSH_PILOT', account.id);
+  resetEnvCache();
+  await db.insert(integrationSettings).values({ key: 'delivery:production:push', enabled: true });
+  await a.post(status).send({ endpoint }).expect(200, { registered: false });
+  expect((await a.post(test).send({ kind: 'package' })).body).toMatchObject({ accepted: 0 });
+  const phone = 'https://push.example/live';
+  await a.post('/api/notifications/push/subscribe').send({ endpoint: phone, keys }).expect(200);
+  await a.post(status).send({ endpoint: phone }).expect(200, { registered: true });
+  const event = { status: 'delivered' as const, carrier: 'ups', packageName: 'Local fixture', trackingNumber: 'mock-only' };
+  expect(await sendSlackNotification(event)).toBe(true);
+  expect(await sendSlackNotification(event)).toBe(false);
+  expect(sent).toEqual([phone]);
+});

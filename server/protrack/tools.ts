@@ -337,7 +337,8 @@ export async function operateProtrack(tool: string, args: any, actor: string): P
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`protrack-mcp-scan:${actor}`}))`);
         const recent = await tx.select({ id: auditLogs.id }).from(auditLogs).where(and(
           eq(auditLogs.userId, actor), eq(auditLogs.action, "email_scan"), eq(auditLogs.details, "MCP operation"),
-          gt(auditLogs.createdAt, new Date(Date.now() - 5 * 60 * 1000)),
+          // This column is timestamp without zone, populated by the database's local clock.
+          gt(auditLogs.createdAt, sql`localtimestamp - interval '5 minutes'`),
         )).limit(1);
         if (recent.length) throw new McpFailure("Email scan cooldown: wait five minutes", 429);
         await tx.insert(auditLogs).values({ userId: actor, action: "email_scan", entityType: "email", details: "MCP operation" });

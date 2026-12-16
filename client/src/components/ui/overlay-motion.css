@@ -11,6 +11,25 @@
   }
 }
 
+/* The viewport is a sibling of the shell. Keep it clear of the status bar
+   and sticky header, including the 12px entrance. Only the toast takes taps. */
+.pt-toast-viewport {
+  --toast-top: env(safe-area-inset-top, 0px);
+  --toast-bottom: var(--shell-bottom-inset, env(safe-area-inset-bottom, 0px));
+  top: calc(var(--vv-top, 0px) + var(--toast-top));
+  max-height: calc(var(--vv-height, 100dvh) - var(--toast-top) - var(--toast-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+@media (width < 40rem) {
+  body:has([data-shell-header]) .pt-toast-viewport {
+    --toast-top: calc(env(safe-area-inset-top, 0px) + 3.5rem);
+  }
+}
+@media (min-width: 40rem) {
+  .pt-toast-viewport { top: auto; bottom: var(--toast-bottom); }
+}
+
 /* A toast appears close to its resting position. While dragging, mirror
    Radix's pointer offsets directly. Cancel returns to rest. */
 .pt-motion-toast { --pt-rest: translateY(-12px); }
