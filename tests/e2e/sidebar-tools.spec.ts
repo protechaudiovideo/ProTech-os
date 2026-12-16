@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { MODULES } from '../../shared/modules';
 
-test('phone drawer keeps small subtitles, full tap targets and space above Clients', async ({ page }) => {
-  const user = { id: 'review', name: 'Reviewer', role: 'tech', access: { crm: 'view', sign: 'view', missioncontrol: 'view' } };
+test('every app in the phone drawer has a tiny subtitle and an equal tap target', async ({ page }) => {
+  const access = Object.fromEntries(MODULES.map(m => [m.key, 'manage']));
+  const user = { id: 'review', name: 'Reviewer', role: 'Admin', isAdmin: true, access };
   const fixtures: Record<string, unknown> = {
     '/api/auth/state': { user },
-    '/api/modules': MODULES.filter(m => m.key in user.access).map(m => ({ ...m, level: 'view' })),
+    '/api/modules': MODULES.map(m => ({ ...m, level: 'manage' })),
     '/api/inbox/count': { open: 2 },
   };
   await page.route('**/api/**', route => route.fulfill({ json: fixtures[new URL(route.request().url()).pathname] ?? [] }));
@@ -13,13 +14,22 @@ test('phone drawer keeps small subtitles, full tap targets and space above Clien
   await page.goto('/more');
   await page.getByTestId('button-sidebar-toggle').click();
   const drawer = page.getByTestId('panel-app-directory');
-  for (const [title, subtitle] of [['Inbox', 'Decisions and requests'], ['Sign', 'Send and track signatures']] as const) {
-    await expect(drawer.getByText(title, { exact: true })).toHaveCSS('font-size', '14px');
-    const hint = drawer.getByText(subtitle, { exact: true });
+  await expect(drawer.getByTestId('panel-inbox-count')).toHaveText('2 open');
+  await expect(drawer.getByTestId('nav-inbox')).toContainText('Review requests');
+  await expect(drawer.getByTestId('nav-module-sign')).toContainText('Send and track signatures');
+  await expect(drawer.getByTestId('nav-accounting')).toBeVisible();
+  const links = drawer.getByRole('link');
+  for (const link of await links.all()) {
+    // Use the rendered lines so the Inbox badge cannot stand in for a subtitle.
+    const [title = '', subtitle = ''] = (await link.innerText()).split('\n').filter(line => line && line !== '2 open');
+    expect(subtitle, `Missing subtitle for ${title}`).toMatch(/\S/);
+    await expect(link.getByText(title, { exact: true })).toHaveCSS('font-size', '15px');
+    const hint = link.getByText(subtitle, { exact: true });
     await expect(hint).toBeVisible();
-    await expect(hint).toHaveCSS('font-size', '12px');
+    await expect(hint).toHaveCSS('font-size', '9px');
   }
-  const heights = await drawer.getByRole('link').evaluateAll(links => links.map(link => link.getBoundingClientRect().height));
+  const heights = await links.evaluateAll(links => links.map(link => link.getBoundingClientRect().height));
+  expect(new Set(heights).size).toBe(1);
   expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
   const top = (await drawer.getByTestId('panel-group-top').boundingBox())!;
   const clients = (await drawer.getByTestId('panel-group-customers').boundingBox())!;

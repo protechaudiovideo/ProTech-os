@@ -17,6 +17,36 @@ import { DESIGN_SYSTEM_ITEM, SETTINGS_ITEM, buildNav, isNavActive, type NavItem 
 
 export type AppDirectoryVariant = 'page' | 'panel';
 
+const directoryHints: Record<string, string> = {
+  calculator: 'Match speakers and amplifiers', protrack: 'Packages and returns',
+  intake: 'Site questionnaires',
+  sign: 'Send and track signatures', inbox: 'Decisions and requests',
+  rackbuilder: 'Plan equipment placement', timeclock: 'Hours and time off',
+};
+
+const drawerHints: Record<string, string> = {
+  ...directoryHints,
+  today: 'Schedule and daily highlights',
+  inbox: 'Review requests',
+  'my-day': 'Your jobs and what to bring',
+  crm: 'Contacts and properties',
+  proposals: 'Opportunities and quotes',
+  projects: 'Job details and materials',
+  photos: 'Photos by project and date',
+  inventory: 'Stock levels and locations',
+  purchasing: 'Orders and approvals',
+  autosms: 'Appointment reminders',
+  service: 'Service requests and repairs',
+  drive: 'Shared folders and documents',
+  parkingtickets: 'Fines and payment status',
+  onboarding: 'Training and sign-offs',
+  layout: 'Place devices and draw cables',
+  balances: 'Bank and supplier balances',
+  invoices: 'Client invoices and balances',
+  payments: 'Card and bank payments',
+  accounting: 'Books and reports',
+};
+
 /** The row's test id: the sidebar's own (nav-*) in the panel, more-* on the Apps page. */
 export const directoryTestId = (variant: AppDirectoryVariant, testId: string) => (variant === 'page' ? `more-${testId.replace(/^nav-/, '')}` : testId);
 
@@ -47,12 +77,6 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
   const { data: inbox } = useQuery<{ open: number }>({ queryKey: ['/api/inbox/count'], refetchInterval: 60_000, enabled: inboxUser });
   if (!user) return null;
   const groups = buildNav(user, allModules);
-  const hints: Record<string, string> = {
-    calculator: 'Match speakers and amplifiers', protrack: 'Packages and returns',
-    intake: 'Site questionnaires',
-    sign: 'Send and track signatures', inbox: 'Decisions and requests',
-    rackbuilder: 'Plan equipment placement', timeclock: 'Hours and time off',
-  };
   const id = (testId: string) => directoryTestId(variant, testId);
   const prefix = variant === 'page' ? 'more' : 'panel';
   const panel = variant === 'panel';
@@ -77,7 +101,7 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
               lead={lead(iconOf(item))}
               {...row}
               title={item.label}
-              meta={hints[item.key]}
+              meta={panel ? drawerHints[item.key] ?? item.description ?? allModules.find(m => m.key === item.key)?.description : directoryHints[item.key]}
               selected={selected(item)}
               onClick={onPick}
               end={item.count === 'inbox' && (inbox?.open ?? 0) > 0 ? <StatusBadge tone="warn" testId={`${prefix}-inbox-count`}>{inbox!.open} open</StatusBadge> : undefined}
@@ -87,10 +111,10 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
         </ListGroup>
       ))}
       <ListGroup title="You" testId={`${prefix}-group-you`}>
-        <ListRow href="/notifications" lead={lead(Bell, 'neutral')} {...row} title="Notifications" meta="What ProTech OS told you, and how it reaches you" selected={panel && location === '/notifications'} onClick={onPick} testId={id('nav-notifications')} />
+        <ListRow href="/notifications" lead={lead(Bell, 'neutral')} {...row} title="Notifications" meta={panel ? 'Alerts and preferences' : 'What ProTech OS told you, and how it reaches you'} selected={panel && location === '/notifications'} onClick={onPick} testId={id('nav-notifications')} />
         {/* The panel has its own account row at the bottom (AppsPanel), always in reach. */}
         {!panel && <ListRow href="/account" lead={lead(UserCog, 'neutral')} {...row} title="My Profile" meta={user.email} testId={id('nav-account')} />}
-        <ListRow href={DESIGN_SYSTEM_ITEM.href} lead={lead(iconOf(DESIGN_SYSTEM_ITEM), 'neutral')} {...row} title={DESIGN_SYSTEM_ITEM.label} meta={DESIGN_SYSTEM_ITEM.description} selected={selected(DESIGN_SYSTEM_ITEM)} onClick={onPick} testId={id(DESIGN_SYSTEM_ITEM.testId)} />
+        <ListRow href={DESIGN_SYSTEM_ITEM.href} lead={lead(iconOf(DESIGN_SYSTEM_ITEM), 'neutral')} {...row} title={DESIGN_SYSTEM_ITEM.label} meta={panel ? 'Styles and components' : DESIGN_SYSTEM_ITEM.description} selected={selected(DESIGN_SYSTEM_ITEM)} onClick={onPick} testId={id(DESIGN_SYSTEM_ITEM.testId)} />
         {!panel && <ListRow onClick={signOut} lead={lead(LogOut, 'danger')} {...row} title="Sign out" chevron={false} testId={id('nav-sign-out')} />}
       </ListGroup>
     </div>
