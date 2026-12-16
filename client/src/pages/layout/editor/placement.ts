@@ -4,9 +4,12 @@ import { deviceExtent, legendLayout } from '@shared/layout/geometry';
 import type { Device, Floor, PlanDoc, Pt } from '@shared/layout/types';
 import type { PlanLabel } from './planLabels';
 import type { wallHints } from './wallHints';
-import { accessPoints, center, contains, distance, estimateAreas, excludedRoom, nearestWall, outlined, walls, type Area, type Wall } from './roomLayout';
+import { footprint, detectLevel } from './floorInfo';
+import { exteriorCameras } from './exteriorCameras';
+import { openingSuggestions } from './openings';
+import { accessPoints, apTarget, basementRack, type FloorContext, center, contains, distance, estimateAreas, excludedRoom, nearestWall, outlined, walls, type Area, type Wall } from './roomLayout';
 
-export type Pattern = 'pair' | 'grid' | 'wifi' | 'exterior' | 'media';
+export type Pattern = 'pair' | 'grid' | 'wifi' | 'exterior' | 'media' | 'rack' | 'doorbell' | 'shade' | 'patio';
 export type Zone = { name: string; points: Pt[]; pattern: Pattern };
 type Mark = Pick<Device, 'x' | 'y' | 'type' | 'rot' | 'size'>;
 export type Suggestion = { id: string; name: string; source: string; marks: Mark[]; wall?: Wall };
@@ -44,10 +47,30 @@ function mediaSet(a: Area, wall: Wall, unit: number, tv?: Mark) {
   return { front, bar, rears };
 }
 
-export function suggest(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: ReturnType<typeof wallHints>, zones: Zone[], choices: WallChoices = {}): Suggestion[] {
+// The shade symbol is a thin strip, so its enclosing circle would block
+// adjacent shades, speakers and equipment that fits just inside the wall.
+function shadeCollision(shade: Mark, other: Mark, unit: number, otherRadius: number) {
+  const angle = shade.rot * Math.PI / 180;
+  const dx = other.x - shade.x, dy = other.y - shade.y;
+  const along = Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle));
+  const across = Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle));
+  const parallel = other.type === 'shade' && (other.rot - shade.rot) % 180 === 0;
+  const span = 1.25 * unit * (shade.size + (parallel ? other.size : 0));
+  return along < span + (parallel ? 0 : otherRadius) &&
+    across < unit * (0.11 * shade.size + 0.06) + (parallel ? unit * 0.11 * other.size : otherRadius);
+}
+
+export function suggest(...args: Parameters<typeof planDraft>): Suggestion[] {
+  return planDraft(...args).groups;
+}
+
+export function planDraft(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: ReturnType<typeof wallHints>, zones: Zone[], choices: WallChoices = {},
+  context: FloorContext = { level: detectLevel(floor.name), homeSqft: doc.homeSqft }) {
+  const { level } = context;
   const unit = baseIconPt(floor.widthPt, doc.iconScale);
   const existing = doc.devices.filter(d => d.floorId === floor.id);
-  const rooms = doc.rooms.filter(r => r.floorId === floor.id && r.points.length >= 3).map(r => outlined({ ...r, id: 'room-' + r.id }));
+  const traced = doc.rooms.filter(r => r.floorId === floor.id && r.points.length >= 3).map(r => outlined({ ...r, id: 'room-' + r.id }));
+  const rooms = traced.filter(a => !footprint(a.name));
   const marked = zones.map((z, i) => outlined({ ...z, id: 'zone-' + i }));
   const estimates = estimateAreas(floor, labels, probe);
   const blocked = [...rooms, ...estimates].filter(a => excludedRoom(a.name));
@@ -56,12 +79,12 @@ export function suggest(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: 
     return !rooms.some(r => contains(r, x, y));
   })].filter(a => {
     const { x, y } = center(a);
-    return !marked.some((z, i) => zones[i]!.pattern !== 'exterior' && contains(z, x, y));
+    return !marked.some((z, i) => ['pair', 'grid', 'media'].includes(zones[i]!.pattern) && contains(z, x, y));
   });
   const result: Suggestion[] = [];
   const busy: Mark[] = [...existing];
   const legend = floor.legend.visible ? legendLayout({ ...doc, devices: [
-    ...existing, ...['ap', 'ceiling_speaker', 'camera', 'tv', 'soundbar'].map(type => ({ id: type, floorId: floor.id, type, x: 0, y: 0, size: 1, rot: 0 })),
+    ...existing, ...['ap', 'ceiling_speaker', 'camera', 'tv', 'soundbar', 'doorbell', 'rack', 'shade', 'outdoor_speaker'].map(type => ({ id: type, floorId: floor.id, type, x: 0, y: 0, size: 1, rot: 0 })),
   ] }, '', floor).box : null;
   const radius = (m: Mark) => deviceExtent(doc, floor.widthPt, m);
   // Compare the circular footprint against the original PDF stamp, including
@@ -79,6 +102,8 @@ export function suggest(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: 
     if (m.x < r || m.y < r || m.x + r > floor.widthPt || m.y + r > floor.heightPt) return false;
     if (legend && m.x + r > legend.x && m.y + r > legend.y && m.x - r < legend.x + legend.w && m.y - r < legend.y + legend.h) return false;
     const overlaps = (other: Mark) => {
+      if (m.type === 'shade') return shadeCollision(m, other, unit, radius(other));
+      if (other.type === 'shade') return shadeCollision(other, m, unit, r);
       // The screen and bar stack along their short axis, closer than their hit circles.
       if (m.type === 'soundbar' && other.type === 'tv' && other.rot % 180 === m.rot % 180) {
         const dx = Math.abs(m.x - other.x), dy = Math.abs(m.y - other.y);
@@ -96,6 +121,20 @@ export function suggest(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: 
     return true;
   }
 
+  function addCameras(id: string, points?: Pt[]) {
+    const corners = exteriorCameras(floor, traced, labels, probe, unit, points);
+    for (const corner of corners) {
+      const marks: Mark[] = [];
+      for (const m of corner.marks) {
+        if (busy.some(d => d.type === 'camera' && distance(d, m) < unit * 1.5)) continue;
+        if (clear(m, marks)) marks.push(m);
+      }
+      if (!marks.length) continue;
+      busy.push(...marks);
+      result.push({ id: id + '/' + corner.name, name: corner.name, source: points ? 'Marked footprint' : 'Check eaves', marks });
+    }
+  }
+
   function add(a: Area, pattern: Pattern, source: string) {
     const { id, name } = a;
     const width = a.right - a.left, height = a.bottom - a.top;
@@ -103,7 +142,23 @@ export function suggest(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: 
     const inRoom = (type: string) => busy.find(m => m.type === type && contains(a, m.x, m.y));
     const group: Mark[] = [];
     let wall: Wall | undefined;
-    if (pattern === 'exterior') {
+    if (pattern === 'shade' || pattern === 'patio') {
+      const [p, , q] = a.points!;
+      const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (length < unit * 0.35) return;
+      if (pattern === 'shade') {
+        const rot = Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI;
+        const m = { ...mark('shade', x, y, rot), size: Math.min(10, length / (unit * 2.5)) };
+        if (clear(m, [])) group.push(m);
+      } else {
+        const pair = [p, q].map(([x, y]) => mark('outdoor_speaker', x, y));
+        if (clear(pair[0], []) && clear(pair[1], [pair[0]])) group.push(...pair);
+      }
+    } else if (pattern === 'rack' || pattern === 'doorbell') {
+      const m = mark(pattern, x, y);
+      if (clear(m, [])) group.push(m);
+    } else if (pattern === 'exterior') {
+      if (level === 'second') return addCameras(id, a.points);
       if (Math.min(width, height) < 4 * unit) return;
       for (const [sx, sy, rot] of [[-1, -1, 180], [1, -1, 270], [1, 1, 0], [-1, 1, 90]]) {
         const m = mark('camera', x + sx * (width / 2 + 0.63 * unit), y + sy * (height / 2 + 0.63 * unit), rot);
@@ -163,7 +218,31 @@ export function suggest(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: 
   }
 
   marked.forEach((a, i) => add(a, zones[i]!.pattern, 'Marked area'));
+  if (level === 'second' && !zones.some(z => z.pattern === 'exterior')) addCameras('camera');
+  const openings = level === 'first' || level === 'second'
+    ? openingSuggestions(probe.mask, floor, areas, level, unit) : [];
+  for (const g of openings) {
+    if (!g.marks.length) continue;
+    const type = g.marks[0].type;
+    if (type === 'doorbell' && busy.some(d => d.type === 'doorbell')) continue;
+    if (type === 'outdoor_speaker' && zones.some(z => z.pattern === 'patio')) continue;
+    if (!g.marks.every((m, i) => clear(m, g.marks.slice(0, i)))) continue;
+    busy.push(...g.marks);
+    result.push(g);
+  }
+  if (level === 'basement' && !doc.devices.some(d => d.type === 'rack') && !busy.some(d => d.type === 'rack')) {
+    const site = basementRack(areas, (p, a) => {
+      const rack = mark('rack', p.x, p.y);
+      return clear(rack, [], a) && !coversLabel(rack);
+    });
+    if (site) {
+      const rack = mark('rack', site.x, site.y);
+      busy.push(rack);
+      result.push({ id: 'rack', name: site.area.name, source: 'Basement', marks: [rack] });
+    }
+  }
   for (const area of areas) {
+    if (level === 'first' && /patio|porch/i.test(area.name)) continue;
     const pattern = roomPattern(area);
     if (pattern) add(area, pattern, area.points ? 'Room outline' : 'PDF estimate');
   }
@@ -171,9 +250,9 @@ export function suggest(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe: 
   const wifi = accessPoints(areas, fixed, floor, (p, a) => {
     const ap = mark('ap', p.x, p.y);
     return clear(ap, [], a) && !coversLabel(ap);
-  });
+  }, context, 2 * radius(mark('ap', 0, 0)) + unit * 0.2);
   for (const { area, x, y } of wifi) {
-    result.push({ id: 'wifi-' + area.id, name: area.name, source: 'Wi-Fi estimate', marks: [mark('ap', x, y)] });
+    result.push({ id: 'wifi-' + area.id + '-' + x + '-' + y, name: area.name, source: 'Wi-Fi estimate', marks: [mark('ap', x, y)] });
   }
-  return result;
+  return { groups: result, target: apTarget(areas, floor, context) };
 }

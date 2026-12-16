@@ -15,11 +15,21 @@ The rules below apply to **residential** jobs. Commercial jobs get their own rul
 
 Open **Add devices → Auto-generate** (on phones, **Add → Auto-generate**). Only the active sheet is read, in the browser. The editor reads the PDF text layer and looks for wall lines near room labels, including short bay walls. It ignores page frames near the sheet edges. Named room outlines take priority. For a scan, pick **Mark an area**, select equipment and tap two opposite corners. Use separate areas for different parts of a home. Only mark a rectangle for cameras if all four edges are exterior. Skip irregular footprints or place cameras manually. Check directions, obstructions and sightlines on site.
 
-The preview spaces speaker pairs about two-thirds of a room span apart. In estimated rooms it tries shifting the pair together to clear obstructions such as a corner pantry before narrowing the spacing. Breakfast areas favor a horizontal pair. Great rooms and open kitchen/dining spaces get a grid. Bathrooms, powder rooms, laundry and pantries are excluded. An office identified only by PDF text can host an AP. The Wi-Fi estimate tries alternate positions to avoid covering room names. Trace an office for audio.
+Check **Floor** in the preview. Layout uses the floor name and sheet title, never the page number. Select the level yourself on scans and mixed sheets. **Whole home (sq ft)** is optional and applies across every floor of this plan. Adding devices saves the number with the batch. Cancel leaves the plan unchanged.
+
+| Level | Draft suggestions to check |
+|---|---|
+| First floor | One video doorbell at the main entrance, surface-mounted outdoor speakers on either side of the rear patio doors and one motorized shade per detected window. |
+| Second floor | Two cameras per suitable exterior corner and shades in primary bedrooms and primary baths. Check direction, obstructions and the eaves before accepting each corner. |
+| Basement | A rack in a suitable equipment, utility or storage room, then the basement if needed. An existing rack anywhere in the plan suppresses this suggestion. |
+
+Window and door detection needs identifiable rooms and clear, horizontal or vertical openings. Use **Mark an area** to tap a missed doorbell or rack location, select both ends of a window or tap the two patio speaker positions. For an irregular house, draw a room named **Footprint** around the actual perimeter. A rectangular footprint can also be marked in the preview. Automatic checks look for wall intersections at the outer limits, so an offset wing may need a traced outline. Short walls and inward corners are skipped.
+
+The preview spaces speaker pairs about two-thirds of a room span apart. In estimated rooms it tries shifting the pair together to clear obstructions such as a corner pantry before narrowing the spacing. Breakfast areas favor a horizontal pair. Great rooms and open kitchen/dining spaces get a grid. Bathrooms, powder rooms, laundry and pantries are excluded from automatic speaker placement. An office identified only by PDF text can host an AP. The Wi-Fi estimate tries alternate positions to avoid covering room names. Trace an office for audio.
 
 In Family Room and Media Room, check **TV wall** before accepting. The screen, soundbar and rear pair turn together. A fireplace label or nearby wall suggests a starting direction. On a scan, use **Mark an area → TV + soundbar + rears**. Existing equipment stays in place. Verify seating, windows and the actual mounting wall.
 
-Wi-Fi placement considers the spread of occupied rooms and existing APs. On wider plans the preview favors two separated indoor locations, such as the mudroom and the opposite office. A calibrated scale enables a 30 ft spacing check. A designer still needs to verify signal coverage and adjust device counts. Other room patterns below describe the reference drawings and may require manual design. Areas and selections remain local until the designer adds devices. Accepted items are flagged, editable and included in PDF exports. Undo removes that batch together.
+Wi-Fi placement considers the spread of occupied rooms and existing APs. An identified above-grade floor normally gets two APs. A home over 8,000 sq ft can get three per above-grade floor. A basement starts at one and can get a second when there are at least four distinct enclosed spaces. The preview counts existing APs and reports a shortfall where clear locations are unavailable. A calibrated scale enables a 30 ft spacing check. A designer still needs to verify signal coverage and adjust device counts. Other room patterns below describe the reference drawings and may require manual design. Areas and selections remain local until the designer adds devices. Accepted items are flagged, editable and included in PDF exports. Undo removes that batch together.
 
 ### What the sample supports
 
@@ -76,7 +86,7 @@ Use a clean architectural background. Existing Layout devices are checked for co
 - **Projector:** on the ceiling behind the first row, with 2 data jacks.
 
 ## Access points
-- **Count:** about 1 per 1,000–1,500 sq ft, and at least 1 per floor.
+- **Count:** two per above-grade floor, or three for a home over 8,000 sq ft. Use one in a basement unless heavier partitioning suggests two.
 - **Spacing:** about 30–40 ft apart.
 - **Where:**
   - Stair hall, landing or central hallway: the first choice.
@@ -116,7 +126,7 @@ Use a clean architectural background. Existing Layout devices are checked for co
 - 1–3 grouped on one bedroom wall.
 
 ## Shades
-- A bar over each window in the sold rooms.
+- A bar at each first-floor window and each second-floor primary bedroom and bath window. Confirm against the sold scope.
 
 ---
 

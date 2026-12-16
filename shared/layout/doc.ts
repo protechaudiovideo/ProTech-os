@@ -47,6 +47,7 @@ export const planDocSchema = z.object({
   address: text(200),
   designer: text(120),
   iconScale: num.refine((v) => v > 0 && v <= 10, 'icon size out of range'),
+  homeSqft: z.number().int().positive().max(9_999_999).optional(),
   floors: z.array(floorSchema).max(LAYOUT_LIMITS.floors),
   devices: z.array(deviceSchema).max(LAYOUT_LIMITS.devices),
   rooms: z.array(roomSchema).max(LAYOUT_LIMITS.rooms),

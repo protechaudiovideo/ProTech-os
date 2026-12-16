@@ -74,7 +74,7 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 | LAY-51 | D-Tools proposal import: line items become devices to place, by floor and room | Roadmap |
 | LAY-52 | D-Tools catalog search to add items; new items sent back as a change order or import file | Roadmap |
 | LAY-53 | Prices on hover and per-room totals for Admin only | Roadmap |
-| LAY-54 | Residential Auto-generate preview from room outlines, PDF labels and marked areas. Adds flagged speaker groups, family-room TV and soundbar with rear surrounds, distributed APs and confirmed exterior corners in one undo step. See `docs/layout-placement-rules.md`. Theater bundles remain on the roadmap. | Pilot |
+| LAY-54 | Residential Auto-generate preview from room outlines, PDF labels and marked areas. Adds flagged speaker groups, family-room TV and soundbar with rear surrounds, floor-specific APs, a basement rack, window shades, a front doorbell, patio speakers and exterior camera pairs in one undo step. The optional whole-home size applies across the plan. See `docs/layout-placement-rules.md`. Theater bundles remain on the roadmap. | Pilot |
 | LAY-55 | Tech mode: photos and notes pinned to a spot on the plan | Roadmap |
 | LAY-56 | Photo-to-PDF cleanup of photos of paper plans | Roadmap |
 | LAY-57 | Customer link shows the client version | Roadmap |

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { emptyDoc, type Floor, type Pt } from '@shared/layout/types';
 import { suggest, type Zone } from '@/pages/layout/editor/placement';
 
-const floor: Floor = { id: 'main', name: 'Main', fileId: 'plan', pageIndex: 0, widthPt: 1100, heightPt: 800, rotation: 0,
+const floor: Floor = { id: 'main', name: 'Untitled', fileId: 'plan', pageIndex: 0, widthPt: 1100, heightPt: 800, rotation: 0,
   legend: { visible: false, x: 0, y: 0, scale: 1 } };
 const rect: Pt[] = [[100, 100], [300, 100], [300, 500], [100, 500]];
 const noWalls = () => ({});

@@ -9,19 +9,39 @@ import type { Device, Floor, Pt } from '@shared/layout/types';
 import { newId } from '../api';
 import { IconPreview, PrimsSvg } from '../Prims';
 import { ed, getState, useEditor } from './store';
-import { readPlanLabels, type PlanLabel } from './planLabels';
+import { detectLevel } from './floorInfo';
+import { readPlanSheet, type PlanLabel } from './planLabels';
 import { renderPage } from './pdf';
-import { suggest, type Pattern, type Zone } from './placement';
-import { walls, type Wall } from './roomLayout';
+import { planDraft, type Pattern, type Zone } from './placement';
+import { walls, type FloorContext, type Wall } from './roomLayout';
 import { wallHints } from './wallHints';
 
-type Analysis = { url: string; labels: PlanLabel[]; probe: ReturnType<typeof wallHints> };
-const patterns = { pair: 'Speaker pair', grid: 'Four speakers', media: 'TV + soundbar + rears', wifi: 'Access point', exterior: 'Exterior cameras' };
+type Level = FloorContext['level'];
+type Analysis = { level: Level; url: string; labels: PlanLabel[]; probe: ReturnType<typeof wallHints> };
+const patterns = { pair: 'Speaker pair', grid: 'Four speakers', media: 'TV + soundbar + rears', wifi: 'Access point', exterior: 'Exterior cameras',
+  shade: 'Motorized shade', patio: 'Patio speaker pair', doorbell: 'Video doorbell', rack: 'Equipment rack' };
+const floorTips: Record<Level, string> = {
+  unknown: 'Choose the floor to add level-specific equipment. Mark an area for scans.',
+  first: 'Check the front door, patio doors and every window. Mark missing openings on the plan.',
+  second: 'Check each camera pair and primary suite window. Mark the footprint if corners are missing.',
+  basement: 'Check the rack location and walls between rooms. Extra partitions can call for a second AP.',
+  other: 'Check the room layout and Wi-Fi coverage before adding devices.',
+};
+
+function drawHint(pattern: Pattern, second: boolean) {
+  if (pattern === 'doorbell') return 'Tap beside the front door.';
+  if (pattern === 'rack') return 'Tap the rack location.';
+  if (pattern === 'shade') return second ? 'Tap the other end of the window.' : 'Tap one end of the window.';
+  if (pattern === 'patio') return second ? 'Tap the other speaker position.' : 'Tap one speaker position beside the patio doors.';
+  return `Tap ${second ? 'the opposite corner' : 'one corner'} of ${pattern === 'exterior' ? 'the exterior footprint. Check every corner and direction.' : 'the room on the plan.'}`;
+}
 
 export default function AutoGenerate({ floor, close }: { floor: Floor; close: () => void }) {
   const [start] = useState(getState);
   const doc = start.doc!;
   const [analysis, setAnalysis] = useState<Analysis>();
+  const [chosen, setChosen] = useState<Level>();
+  const [sqft, setSqft] = useState(() => String(doc.homeSqft ?? ''));
   const [failed, setFailed] = useState(false);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
@@ -41,14 +61,19 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
       if (disposed) return URL.revokeObjectURL(url);
       const image = new Image();
       image.src = url;
-      const [labels] = await Promise.all([readPlanLabels(start.planId, floor).catch(() => []), image.decode()]);
-      if (!disposed) setAnalysis({ url, labels, probe: wallHints(image, floor) });
+      const [sheet] = await Promise.all([readPlanSheet(start.planId, floor)
+        .catch(() => ({ labels: [], level: detectLevel(floor.name) })), image.decode()]);
+      if (!disposed) setAnalysis({ url, ...sheet, probe: wallHints(image, floor) });
     }
     analyze().catch(() => { if (!disposed) setFailed(true); });
     return () => { disposed = true; if (url) URL.revokeObjectURL(url); };
   }, [start, floor, w, h]);
 
-  const groups = useMemo(() => analysis ? suggest(doc, floor, analysis.labels, analysis.probe, zones, tvWalls) : [], [analysis, zones, doc, floor, tvWalls]);
+  const level = chosen ?? analysis?.level ?? 'unknown';
+  const context = useMemo(() => ({ level, homeSqft: Number(sqft) || undefined }), [level, sqft]);
+  const { groups, target } = useMemo(() => analysis
+    ? planDraft(doc, floor, analysis.labels, analysis.probe, zones, tvWalls, context)
+    : { groups: [], target: 0 }, [analysis, zones, doc, floor, tvWalls, context]);
   const selected = groups.filter(g => !excluded.includes(g.id));
   const marks = selected.flatMap(g => g.marks);
   const tooMany = marks.length + doc.devices.length > LAYOUT_LIMITS.devices;
@@ -57,7 +82,11 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
     if (!marks.length || tooMany || pattern || now.session !== start.session || now.rev !== start.rev ||
       now.floorId !== floor.id || now.readOnly || now.conflict || now.doc !== doc) return;
     const devices: Device[] = marks.map(m => ({ ...m, id: newId(), floorId: floor.id, flagged: true, status: 'planned' }));
-    ed.change(d => { d.devices.push(...devices); });
+    ed.change(d => {
+      if (context.homeSqft) d.homeSqft = context.homeSqft;
+      else delete d.homeSqft;
+      d.devices.push(...devices);
+    });
     ed.setTool({ kind: 'select' });
     ed.setSel({ devices: devices.map(d => d.id) });
     close();
@@ -68,11 +97,12 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
     if (!analysis || !matrix || !pattern) return;
     const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
     if (x < 0 || y < 0 || x > w || y > h) return;
-    if (!corner) { setCorner([x, y]); return; }
-    const [a, b] = corner;
+    if (!corner && pattern !== 'rack' && pattern !== 'doorbell') { setCorner([x, y]); return; }
+    const [a, b] = corner ?? [x, y];
     const zone: Zone = { name: patterns[pattern], pattern, points: [[a, b], [a, y], [x, y], [x, b]] };
     const next = [...zones, zone];
-    if (!suggest(doc, floor, analysis.labels, analysis.probe, next, tvWalls).some(g => g.id === 'zone-' + zones.length)) {
+    const trial = planDraft(doc, floor, analysis.labels, analysis.probe, next, tvWalls, context);
+    if (!trial.groups.some(g => g.id.split('/')[0] === 'zone-' + zones.length)) {
       setWarning('No clear space here. Try a different area or check for existing devices.');
     } else {
       setZones(next);
@@ -82,6 +112,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
     setCorner(undefined);
   }
   const existing = doc.devices.filter(d => d.floorId === floor.id);
+  const apCount = [...existing, ...marks].filter(m => m.type === 'ap').length;
   const line = Math.max(w, h) / 360;
   const plot = (d: typeof marks[number], key: string, added: boolean) => {
     const scale = deviceUnit(doc, w, d);
@@ -102,6 +133,25 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
           <p role="status" className="flex items-center gap-2 py-6 text-sm"><Loader2 className="size-4 animate-spin" />Reading room labels and wall lines…</p> :
           <div className="grid min-h-32 grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto md:grid-cols-[minmax(0,1fr)_16rem]">
             <div className="min-w-0">
+              <div className="mb-2 flex min-w-0 gap-2 text-small text-ink-muted">
+                <label className="min-w-0 flex-1">Floor
+                  <select aria-label="Floor level" value={level} onChange={e => {
+                    setChosen(e.target.value as Level);
+                    setPattern(''); setCorner(undefined); setWarning('');
+                  }} className="mt-1 block h-10 w-full rounded-lg border border-line bg-surface px-2 text-base text-ink md:text-sm">
+                    <option value="unknown">Unspecified</option>
+                    <option value="basement">Basement</option>
+                    <option value="first">First floor</option>
+                    <option value="second">Second floor</option>
+                    <option value="other">Other floor</option>
+                  </select>
+                </label>
+                {level !== 'basement' && level !== 'unknown' && <label className="min-w-0 flex-1">Whole home (sq ft)
+                  <input aria-label="Total home size in square feet" inputMode="numeric" value={sqft}
+                    onChange={e => setSqft(e.target.value.split('.')[0].replace(/[^0-9]/g, '').slice(0, 7))}
+                    placeholder="Optional" className="mt-1 block h-10 w-full rounded-lg border border-line bg-surface px-2 text-base text-ink md:text-sm" />
+                </label>}
+              </div>
               <div className="h-[clamp(170px,33dvh,360px)] overflow-auto rounded-xl bg-white md:h-[clamp(240px,45dvh,460px)]">
               <svg className={`${pattern ? 'cursor-crosshair' : ''}`} style={{ width: zoom * 100 + '%', height: zoom * 100 + '%' }}
                 viewBox={`0 0 ${w} ${h}`} onClick={draw} aria-label="Floor plan with proposed devices in blue" data-testid="placement-sheet">
@@ -122,14 +172,15 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
                   {zoom === 3 ? <Scan className="size-4" /> : <ZoomIn className="size-4" />}
                 </Button>
                 {zones.length > 0 && <Button aria-label="Undo last area" variant="secondary" size="sm" onClick={() => {
-                  setExcluded(excluded.filter(id => id !== 'zone-' + (zones.length - 1)));
+                  setExcluded(excluded.filter(id => id.split('/')[0] !== 'zone-' + (zones.length - 1)));
                   setTvWalls(Object.fromEntries(Object.entries(tvWalls).filter(([key]) => key !== 'zone-' + (zones.length - 1))));
                   setZones(zones.slice(0, -1)); setCorner(undefined); setWarning('');
                 }}><Undo2 className="size-4" /></Button>}
               </div>
-              <p className="mt-2 text-small text-ink-muted">{pattern ?
-                `Tap ${corner ? 'the opposite corner' : 'one corner'} of ${pattern === 'exterior' ? 'the exterior footprint. Check every corner and direction.' : 'the room on the plan.'}`
-                : 'Blue rings show suggestions. Mark an area for scans or exterior cameras.'}</p>
+              <p className="mt-2 text-small text-ink-muted">{pattern ? drawHint(pattern, !!corner) : floorTips[level]}</p>
+              {!pattern && level !== 'unknown' && <p className="mt-1 text-small text-ink-muted">
+                {apCount} of {target} recommended APs{apCount < target ? ' · Check coverage or mark another area.' : ''}
+              </p>}
               {warning && <p role="alert" className="text-small text-warn">{warning}</p>}
             </div>
             <div className="min-w-0 md:max-h-[48dvh] md:overflow-y-auto">
@@ -146,13 +197,16 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
                     g.marks.some(m => m.type === 'soundbar') && 'Soundbar',
                     g.marks.some(m => m.type === 'ceiling_speaker') && '2 rear surrounds',
                   ].filter(Boolean).join(' · ') : g.marks[0]!.type === 'ap' ? 'Access point'
-                    : g.marks[0]!.type === 'camera' ? (count === 1 ? '1 camera' : count + ' cameras') : count + ' speakers';
+                    : g.marks[0]!.type === 'camera' ? (count === 1 ? '1 camera' : count + ' cameras')
+                    : g.marks[0]!.type === 'outdoor_speaker' ? '2 surface speakers'
+                    : g.marks[0]!.type === 'ceiling_speaker' ? count + ' speakers' : DEVICE_MAP[g.marks[0]!.type]!.name;
                   return <div className="border-t border-line" key={g.id}>
                     <label className="flex cursor-pointer items-center gap-2 py-2">
                       <input type="checkbox" className="size-4 shrink-0" checked={!excluded.includes(g.id)}
                         onChange={e => setExcluded(e.target.checked ? excluded.filter(id => id !== g.id) : [...excluded, g.id])} />
                       <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{g.name}</span>
-                        <span className="block text-label text-ink-muted">{media ? description : g.source + ' · ' + description}</span>
+                        <span className="block text-label text-ink-muted">{media ? description : g.marks[0].type === 'shade'
+                          ? 'Shade · ' + g.source : g.source + ' · ' + description}</span>
                       </span>
                       <IconPreview def={DEVICE_MAP[g.marks[0]!.type]!} size={24} />
                     </label>

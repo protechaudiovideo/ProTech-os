@@ -13,7 +13,7 @@ async function openPlan(page: Page, baseURL: string, draw?: (sheet: PDFPage) => 
   const body = Buffer.from(await pdf.save());
   const user = { id: 'designer', name: 'Designer', role: 'admin', isAdmin: true, access: { layout: 'edit' } };
   const doc = emptyDoc();
-  doc.floors.push({ id: 'floor', name: 'Main', fileId: 'pdf', pageIndex: 0, widthPt: 800, heightPt: 600,
+  doc.floors.push({ id: 'floor', name: 'Sheet', fileId: 'pdf', pageIndex: 0, widthPt: 800, heightPt: 600,
     rotation: 0, legend: { x: 0, y: 0, scale: 1, visible: false } });
   const files = [{ id: 'pdf', name: 'Main.pdf', size: body.length, pageCount: 1, status: 'ready' }];
   const writes: PlanDoc[] = [];
@@ -193,4 +193,62 @@ test('a short kitchen wall inside a larger sheet keeps both speakers indoors and
     expect(d.y).toBeGreaterThan(160);
     expect(d.y).toBeLessThan(247);
   }
+});
+
+test('recognizes a floor title, changes AP counts and reviews each second-floor corner before adding', async ({ page, baseURL }) => {
+  const writes = await openPlan(page, baseURL!, sheet => {
+    sheet.drawText('SECOND FLOOR PLAN', { x: 80, y: 42, size: 14 });
+    sheet.drawText('Bedroom', { x: 152, y: 414, size: 10 });
+    sheet.drawText('Landing', { x: 385, y: 305, size: 10 });
+    sheet.drawText('Bedroom 2', { x: 595, y: 160, size: 10 });
+  });
+  const preview = await openPreview(page);
+  const level = preview.getByLabel('Floor level');
+  await expect(level).toHaveValue('second');
+  await expect(preview).toContainText('2 of 2 recommended APs');
+  const area = preview.getByLabel('Total home size in square feet');
+  await area.fill('8,000');
+  await expect(preview).toContainText('2 of 2 recommended APs');
+  await area.fill('8,001');
+  await expect(preview).toContainText('3 of 3 recommended APs');
+  await level.selectOption('first');
+  await expect(preview.getByText('Exterior corner 1')).toHaveCount(0);
+  await level.selectOption('second');
+  // A scan can have room names but insufficient evidence of exterior corners.
+  const mark = preview.getByTestId('mark-zone');
+  await mark.selectOption('exterior');
+  const sheet = preview.getByTestId('placement-sheet');
+  await sheet.scrollIntoViewIfNeeded();
+  const bounds = (await sheet.boundingBox())!;
+  for (const f of [-0.28, 0.28]) {
+    const offset = Math.min(bounds.width, bounds.height) * f;
+    await sheet.click({ position: { x: bounds.width / 2 + offset, y: bounds.height / 2 + offset } });
+  }
+  await expect(preview.getByText(/Exterior corner [1-4]/)).toHaveCount(4);
+  await preview.getByRole('checkbox', { name: /Exterior corner 1/ }).uncheck();
+  expect(writes).toHaveLength(0);
+  await preview.getByTestId('button-apply-suggestions').click();
+  await expect.poll(() => writes.length).toBe(1);
+  const devices = writes[0]!.devices;
+  expect(writes[0].homeSqft).toBe(8001);
+  expect(devices.filter(d => d.type === 'camera')).toHaveLength(6);
+  expect(devices.filter(d => d.type === 'ap')).toHaveLength(3);
+  expect(devices.every(d => d.flagged)).toBe(true);
+  await page.getByTestId('button-undo').click();
+  await expect(page.getByTestId('plan-device')).toHaveCount(0);
+});
+
+test('a basement preview suggests a rack and a single AP, and cancelling does not save', async ({ page, baseURL }) => {
+  const writes = await openPlan(page, baseURL!, sheet => {
+    sheet.drawText('BASEMENT PLAN', { x: 80, y: 42, size: 14 });
+    sheet.drawText('Mechanical Room', { x: 165, y: 395, size: 10 });
+    sheet.drawText('Rec Room', { x: 548, y: 255, size: 10 });
+  });
+  const preview = await openPreview(page);
+  await expect(preview.getByLabel('Floor level')).toHaveValue('basement');
+  await expect(preview).toContainText('1 of 1 recommended APs');
+  await expect(preview.getByRole('checkbox', { name: /Mechanical Room.*Rack/i })).toBeChecked();
+  await preview.getByRole('button', { name: 'Cancel' }).click();
+  await expect(preview).toBeHidden();
+  expect(writes).toHaveLength(0);
 });

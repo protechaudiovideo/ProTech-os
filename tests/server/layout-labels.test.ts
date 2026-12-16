@@ -95,3 +95,11 @@ it('retains bathroom and service spaces for exclusion and the fireplace as an or
   });
   expect(found.map(l => l.name)).toEqual(['Bath', 'Bath 2', 'Primary Bath', 'Powder Room', 'WC', 'Laundry', 'Pantry', 'Fireplace']);
 });
+
+it('normalizes master suite, front entry, patio and utility labels for floor-specific equipment', async () => {
+  const found = await labels(sheet => {
+    ['Master Bedroom', 'Mstr. Bath', 'Rear Patio', 'Portico', 'Mech. Rm.', 'Equip. Rm.']
+      .forEach((text, i) => sheet.drawText(text, { x: 130, y: 510 - 65 * i, size: 10 }));
+  });
+  expect(found.map(l => l.name)).toEqual(['Primary Bedroom', 'Primary Bath', 'Rear Patio', 'Portico', 'Mechanical Room', 'Equipment Room']);
+});

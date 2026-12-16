@@ -1,4 +1,5 @@
 import type { Floor } from '@shared/layout/types';
+import { detectLevel } from './floorInfo';
 import { openPdf } from './pdf';
 
 /** Text centers in the same rotated, top-left coordinates used by PlanCanvas. */
@@ -15,7 +16,7 @@ const names = [
   'Bath', 'Powder Room', 'Laundry', 'Pantry', 'WC', 'Fireplace',
   'Foyer', 'Entry', 'Entry Hall', 'Vestibule', 'Hall', 'Hallway', 'Stair Hall', 'Landing', 'Stairs',
   'Mudroom', 'Garage', 'Basement', 'Mechanical Room', 'Utility Room', 'Storage Room', 'Equipment Room',
-  'Deck', 'Patio', 'Terrace', 'Porch', 'Front Porch', 'Rear Porch', 'Covered Porch', 'Covered Patio',
+  'Deck', 'Patio', 'Rear Patio', 'Portico', 'Front Stoop', 'Stoop', 'Entrance', 'Terrace', 'Porch', 'Front Porch', 'Rear Porch', 'Covered Porch', 'Covered Patio',
   'Screened Porch', 'Outdoor Kitchen', 'Outdoor Living', 'Pool House', 'Loft',
 ];
 const lookup = new Map(names.map(name => [name.toUpperCase().replaceAll(' ', ''), name]));
@@ -31,14 +32,18 @@ for (const [short, name] of Object.entries({
   BATHROOM: 'Bath', GUESTBATH: 'Bath', GUESTBATHROOM: 'Bath', HALFBATH: 'Bath',
   POWDER: 'Powder Room', POWDERRM: 'Powder Room', WATERCLOSET: 'WC', TOILET: 'WC',
   LAUNDRYROOM: 'Laundry', LAUNDRYRM: 'Laundry', BUTLERSPANTRY: 'Pantry',
-  FP: 'Fireplace',
+  FP: 'Fireplace', BACKPATIO: 'Rear Patio', BACKPORCH: 'Rear Porch', FRONTENTRY: 'Entry',
+  BSMT: 'Basement', FINISHEDBASEMENT: 'Basement', UNFINISHEDBASEMENT: 'Basement',
+  PRIMARYBED: 'Primary Bedroom', PRIMARYBATHRM: 'Primary Bath', MBATH: 'Primary Bath',
+  OWNERSBATH: 'Primary Bath', OWNERSBEDROOM: 'Primary Bedroom', OWNERSSUITE: 'Primary Suite',
+  EQUIPMENT: 'Equipment Room', EQUIPRM: 'Equipment Room', MECHRM: 'Mechanical Room',
 })) lookup.set(short, name);
 
 function roomName(text: string) {
   // Keep the full stamp's position, but never include a person's name in suggestions.
   const stamp = text.trim().toUpperCase().replaceAll('’', "'");
   if (/^\p{L}+(?:[-']\p{L}+)*'S\s*OFFICE$/u.test(stamp)) return 'Office';
-  const key = stamp.replace(/[\s.-]/g, '').replace(/^(?:MASTER|MSTR)/, 'PRIMARY')
+  const key = stamp.replace(/[\s.-]/g, '').replace(/^(?:MASTER|MSTR)/, 'PRIMARY').replace(/^OWNER'S/, 'OWNERS')
     .replace(/^BUTLER'SPANTRY$/, 'BUTLERSPANTRY')
     .replace(/^F\/P$/, 'FP')
     .replace(/^KITCHEN[&+/]DINING$/, 'KITCHENDINING')
@@ -80,11 +85,16 @@ function collectLines(parts: Run[]) {
 
 /** Only the current sheet's text layer. A scan or outlined lettering yields no guesses. */
 export async function readPlanLabels(planId: string, floor: Floor): Promise<PlanLabel[]> {
+  return (await readPlanSheet(planId, floor)).labels;
+}
+
+export async function readPlanSheet(planId: string, floor: Floor) {
   const pdf = await openPdf(planId, floor.fileId);
   const page = await pdf.getPage(floor.pageIndex + 1);
   const viewport = page.getViewport({ scale: 1 });
   const { items } = await page.getTextContent();
   const groups = new Map<number, Run[]>();
+  const titles: string[] = [];
   for (const item of items) {
     if (!('str' in item) || !item.str.trim() || !(item.width > 0 && item.height > 0)) continue;
     const [a, b, , , x, y] = item.transform;
@@ -99,6 +109,7 @@ export async function readPlanLabels(planId: string, floor: Floor): Promise<Plan
   for (const [angle, parts] of groups) {
     const u = Math.cos(angle * Math.PI / 180), v = Math.sin(angle * Math.PI / 180);
     const lines = collectLines(parts);
+    for (const line of lines) titles.push(line.text);
     const candidates: Run[] = [];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!;
@@ -147,5 +158,6 @@ export async function readPlanLabels(planId: string, floor: Floor): Promise<Plan
   // Dimension chains often repeat a room's name outside the walls in smaller type.
   const tallest = new Map<string, number>();
   for (const l of labels) tallest.set(l.name, Math.max(l.fontSize, tallest.get(l.name) ?? 0));
-  return labels.filter(l => l.fontSize >= 0.84 * tallest.get(l.name)!).map(({ fontSize, ...label }) => label);
+  const rooms = labels.filter(l => l.fontSize >= 0.84 * tallest.get(l.name)!).map(({ fontSize, ...label }) => label);
+  return { labels: rooms, level: detectLevel(floor.name, titles) };
 }

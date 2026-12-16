@@ -6,7 +6,7 @@ import type { wallHints } from './wallHints';
 export const walls = ['top', 'right', 'bottom', 'left'] as const;
 export type Wall = typeof walls[number];
 export type Bounds = Record<Wall, number>;
-export type Area = Bounds & { name: string; id: string; points?: Pt[]; front?: Wall };
+export type Area = Bounds & { name: string; id: string; points?: Pt[]; front?: Wall; enclosed?: boolean };
 export type Position = { x: number; y: number };
 export const center = (a: Bounds) => ({ x: (a.left + a.right) / 2, y: (a.top + a.bottom) / 2 });
 export const distance = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -60,6 +60,9 @@ export function estimateAreas(floor: Floor, labels: PlanLabel[], probe: ReturnTy
     }
     const [left, right] = axis(true), [top, bottom] = axis(false);
     const area: Area = { id: 'label-' + i, name, left, right, top, bottom };
+    // Only measured boundaries count toward partition density, never fallback
+    // boxes, adjacent label midpoints or the size of the PDF sheet.
+    area.enclosed = walls.filter(k => hints[k] === area[k]).length >= 3;
     if (/^(family( room)?|media room)$/i.test(name)) {
       const fireplace = fireplaces.filter(f => distance(f, label) < reach * 2.6)
         .sort((a, b) => distance(a, label) - distance(b, label))[0];
@@ -74,55 +77,138 @@ export function nearestWall(a: Area, p: Position): Wall {
   return [...walls].sort((u, v) => gaps[u] - gaps[v])[0]!;
 }
 
-// Favor interior transitions on opposite sides of the occupied footprint.
-// This is a geometric first pass, not a prediction of radio coverage.
-export function accessPoints(areas: Area[], fixed: Position[], floor: Floor, canPlace: (p: Position, a: Area) => boolean) {
-  const circulation = /^(hallway|hall|stair hall|landing|foyer|entry hall|mudroom|garage)\b/i;
-  const eligible = areas.filter(a => !excludedRoom(a.name) && !/\b(outdoor|patio|porch|deck|terrace|balcony|pool|storage|mechanical|utility)\b/i.test(a.name));
-  const centers = eligible.map(center);
-  if (!centers.length) return [];
+export type FloorContext = { level: 'unknown' | 'first' | 'second' | 'basement' | 'other'; homeSqft?: number };
+type CanPlace = (point: Position, area: Area) => boolean;
+type Site = Position & { area: Area };
+const exterior = /\b(outdoor|patio|porch|deck|terrace|balcony|pool|exterior|outside|courtyard|portico)\b/i;
+const circulation = /^(hallway|hall|stair hall|landing|foyer|entry hall|mudroom|garage)\b/i;
+const occupied = /\b(office|study|family|living|great|den|kitchen|loft|primary)\b/i;
+
+function wifiRooms(areas: Area[], floor: Floor) {
+  // An estimated room spilling off the sheet can be a marginal note.
+  return areas.filter(a => a.left >= 0 && a.top >= 0 && a.right <= floor.widthPt && a.bottom <= floor.heightPt &&
+    !excludedRoom(a.name) && !exterior.test(a.name) &&
+    !/\b(storage|mechanical|utility|equipment|stairs|void|open to below|shaft)\b/i.test(a.name));
+}
+
+function footprint(areas: Area[], floor: Floor) {
+  const centers = areas.map(center);
   const xs = centers.map(p => p.x), ys = centers.map(p => p.y);
-  const middle = { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 };
-  const diameter = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
   const minimum = floor.ptsPerFt ? 30 * floor.ptsPerFt : Math.min(floor.widthPt, floor.heightPt) * 0.2;
-  const spread = centers.length >= 4 && diameter >= minimum * 1.25;
-  const target = spread ? 2 : 1;
-  const candidates: (Position & { area: Area; preference: number })[] = [];
-  for (const a of eligible) {
-    if (!circulation.test(a.name) && !(spread && /\b(office|study|family|living|great|den|kitchen|loft|primary)\b/i.test(a.name))) continue;
-    const c = center(a);
+  return { middle: center({ left, right, top, bottom }), diameter: Math.hypot(right - left, bottom - top), minimum };
+}
+
+// Count targets are draft recommendations. A cramped floor or an unsupported
+// sheet may have fewer valid positions than the target.
+export function apTarget(areas: Area[], floor: Floor, context?: FloorContext): number {
+  const rooms = wifiRooms(areas, floor);
+  if (context?.level === 'basement') {
+    // Four distinct enclosed spaces suggest substantial partitioning. Do not
+    // count duplicate labels within one open area as extra walls.
+    const enclosed: Area[] = [];
+    for (const a of rooms) {
+      if (!a.points && !a.enclosed) continue;
+      const p = center(a);
+      if (!enclosed.some(b => contains(b, p.x, p.y))) enclosed.push(a);
+      if (enclosed.length >= 4) return 2;
+    }
+    return 1;
+  }
+  if (context && context.level !== 'unknown') {
+    return Number.isFinite(context.homeSqft) && (context.homeSqft ?? 0) > 8000 ? 3 : 2;
+  }
+  // Unknown level: preserve the original circulation and spread heuristic.
+  if (!rooms.length) return 0;
+  const { diameter, minimum } = footprint(rooms, floor);
+  return rooms.length >= 4 && diameter >= minimum * 1.25 ? 2 : 1;
+}
+
+function wifiSites(a: Area, middle: Position, spread: boolean, largeOutline: boolean) {
+  const c = center(a);
+  const width = a.right - a.left, height = a.bottom - a.top;
+  if (largeOutline) {
+    // On a single calibrated open floor, start at opposite ends. Keep a
+    // middle site for a third AP even when the centered stamp covers it.
+    const horizontal = width >= height;
+    const offsets = [[-0.35, 0], [0.35, 0], [0, 0], [0, 0.18], [0, -0.18],
+      [-0.3, -0.3], [0.3, 0.3], [0.3, -0.3], [-0.3, 0.3]];
+    return offsets.map(([along, across]) => ({
+      x: c.x + width * (horizontal ? along : across),
+      y: c.y + height * (horizontal ? across : along),
+    }));
+  }
+  // Favor interior transitions. Step toward the center if a bath, closet
+  // or existing symbol blocks the preferred corner.
+  const dx = width < height / 2 ? 0 : width * (Math.sign(middle.x - c.x) || 1);
+  const dy = height < width / 2 ? 0 : height * (Math.sign(middle.y - c.y) || 1);
+  const offsets = spread ? [0.36, 0.28, 0.2, 0.14, 0, -0.2, -0.3] : [0, 0.2, -0.2, 0.3, -0.3];
+  return offsets.map(f => ({ x: c.x + f * dx, y: c.y + f * dy }));
+}
+
+// Geometric spread is a starting point for review, not an RF coverage model.
+export function accessPoints(areas: Area[], fixed: Position[], floor: Floor, canPlace: CanPlace, context?: FloorContext, clearance = 0): Site[] {
+  const target = apTarget(areas, floor, context);
+  const eligible = wifiRooms(areas, floor);
+  if (!eligible.length || fixed.length >= target) return [];
+  const known = context && context.level !== 'unknown';
+  const { middle, diameter, minimum: spacing } = footprint(eligible, floor);
+  const minimum = Math.max(spacing, clearance);
+  const spread = target > 1;
+  const candidates = eligible.flatMap(a => {
+    if (!known && !circulation.test(a.name) && !(spread && occupied.test(a.name))) return [];
     const preference = /^mudroom/i.test(a.name) ? 1 : /office/i.test(a.name) ? 0.88
       : /^garage/i.test(a.name) ? 0 : circulation.test(a.name) ? 0.76 : 0.46;
-    // In a narrow transition space stay centered across the short dimension.
-    const width = a.right - a.left, height = a.bottom - a.top;
-    const dx = width < height / 2 ? 0 : width * (Math.sign(middle.x - c.x) || 1);
-    const dy = height < width / 2 ? 0 : height * (Math.sign(middle.y - c.y) || 1);
-    // A bath, closet or existing symbol may block the preferred corner. Step
-    // toward the room center before trying the other side or another room.
-    const offsets = spread ? [0.36, 0.28, 0.2, 0.14, 0, -0.2, -0.3] : [0, 0.2, -0.2, 0.3, -0.3];
-    for (const f of offsets) {
-      const p = { x: c.x + f * dx, y: c.y + f * dy };
-      if (canPlace(p, a) && contains(a, p.x, p.y)) {
-        candidates.push({ area: a, ...p, preference });
-        break;
-      }
-    }
-  }
-  const chosen: typeof candidates = [];
+    const repeat = !!(known && spread && a.points && floor.ptsPerFt &&
+      Math.max(a.right - a.left, a.bottom - a.top) * 0.7 >= minimum);
+    return [{ area: a, preference, repeat, sites: wifiSites(a, middle, spread, repeat) }];
+  });
+  const chosen: Site[] = [];
   const placed = [...fixed];
   while (placed.length < target) {
-    let best: typeof candidates[number] | undefined;
+    let best: Site | undefined;
     let bestScore = -Infinity;
-    for (const p of candidates) {
-      if (placed.some(q => distance(p, q) < minimum)) continue;
-      const separation = placed.length ? distance(p, placed[0]!) / diameter : 0;
-      const opposite = placed.length && (p.x - middle.x) * (placed[0]!.x - middle.x) + (p.y - middle.y) * (placed[0]!.y - middle.y) < 0;
-      const score = p.preference + separation * 0.65 + (opposite ? 1 : 0);
-      if (score > bestScore) { bestScore = score; best = p; }
+    for (const { area, preference, repeat, sites } of candidates) {
+      const used = placed.some(p => contains(area, p.x, p.y));
+      if (used && !repeat) continue;
+      const p = sites.find(q => contains(area, q.x, q.y) &&
+        (!known || !placed.some(other => distance(q, other) < minimum)) && canPlace(q, area));
+      if (!p || placed.some(other => distance(p, other) < minimum)) continue;
+      const separation = placed.length ? Math.min(...placed.map(q => distance(p, q))) / Math.max(diameter, minimum) : 0;
+      const opposite = placed.length === 1 && (p.x - middle.x) * (placed[0].x - middle.x) + (p.y - middle.y) * (placed[0].y - middle.y) < 0;
+      // On a compact plan, starting in the center hall can put *both*
+      // wings inside the 30 ft exclusion distance. Prefer a wing first.
+      const wing = known && spread && !placed.length && diameter <= 2 * minimum
+        ? Math.min(1, distance(center(area), middle) / minimum) * 0.65 : 0;
+      const score = preference + wing + separation * 0.65 + (opposite ? 1 : 0) - (used ? 1 : 0);
+      if (score > bestScore) { bestScore = score; best = { area, ...p }; }
     }
     if (!best) break;
     chosen.push(best);
     placed.push(best);
   }
   return chosen;
+}
+
+// Caller verifies basement level and absence of an existing rack. Favor a
+// dedicated service room, then a basement wall, never an arbitrary living area.
+export function basementRack(areas: Area[], canPlace: CanPlace): Site | undefined {
+  const priorities = [/\b(equipment|av|network|server)\b/i, /\b(utility|mechanical)\b/i, /\bstorage\b/i, /\bbasement\b/i];
+  const wet = areas.filter(a => excludedRoom(a.name));
+  for (const pattern of priorities) {
+    for (const area of areas) {
+      if (!pattern.test(area.name) || exterior.test(area.name) || excludedRoom(area.name)) continue;
+      const c = center(area);
+      const width = area.right - area.left, height = area.bottom - area.top;
+      for (const [u, v] of [[-0.32, 0], [0.32, 0], [0, -0.32], [0, 0.32], [-0.2, -0.2], [0.2, 0.2]]) {
+        const p = { x: c.x + u * width, y: c.y + v * height };
+        if (!contains(area, p.x, p.y)) continue;
+        if (wet.some(b => {
+          const gap = Math.min(b.right - b.left, b.bottom - b.top) * 0.15;
+          return p.x >= b.left - gap && p.x <= b.right + gap && p.y >= b.top - gap && p.y <= b.bottom + gap;
+        })) continue;
+        if (canPlace(p, area)) return { area, ...p };
+      }
+    }
+  }
 }

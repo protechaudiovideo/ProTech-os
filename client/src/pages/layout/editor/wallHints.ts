@@ -2,7 +2,8 @@ import type { Floor } from '@shared/layout/types';
 
 type Page = Pick<Floor, 'widthPt' | 'heightPt'>;
 type Hints = { left?: number; top?: number; right?: number; bottom?: number };
-type Probe = (x: number, y: number) => Hints;
+export type PlanMask = { ink: Uint8Array; grayscale?: Uint8Array; w: number; h: number };
+type Probe = ((x: number, y: number) => Hints) & { mask?: PlanMask };
 const noHints: Probe = () => ({});
 
 /** Read the displayed PDF once. Keep only a small ink mask while probing room labels. */
@@ -19,12 +20,13 @@ export function wallHints(image: HTMLImageElement, floor: Page): Probe {
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(image, 0, 0, w, h);
     const { data } = ctx.getImageData(0, 0, w, h);
-    const ink = new Uint8Array(w * h);
+    const ink = new Uint8Array(w * h), grayscale = new Uint8Array(w * h);
     for (let i = 0; i < ink.length; i++) {
       const j = i * 4;
-      if (data[j] + data[j + 1] + data[j + 2] < 3 * 220) ink[i] = 1;
+      grayscale[i] = (data[j] + data[j + 1] + data[j + 2]) / 3;
+      if (grayscale[i] < 220) ink[i] = 1;
     }
-    return probeMask(ink, w, h, floor);
+    return Object.assign(probeMask(ink, w, h, floor), { mask: { ink, grayscale, w, h } });
   } catch {
     // A failed image read must not prevent suggestions based on drawn rooms.
     return noHints;

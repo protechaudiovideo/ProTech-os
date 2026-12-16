@@ -54,6 +54,8 @@ export interface PlanDoc {
   designer: string;
   /** project-wide icon size (LAY-15) */
   iconScale: number;
+  /** Total home area for residential placement across all sheets, in square feet. */
+  homeSqft?: number;
   floors: Floor[];
   devices: Device[];
   rooms: Room[];
