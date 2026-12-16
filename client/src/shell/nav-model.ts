@@ -61,7 +61,7 @@ export function buildNav(user: Me, allModules: ModuleWithLevel[]): NavGroup[] {
   const top: NavItem[] = [{ key: 'today', label: 'Today', href: '/', icon: Sunrise, testId: 'nav-home', paths: ['/'], exact: true, description: 'Your day at a glance, and every app' }];
   if (inboxUser) top.push({ key: 'inbox', label: 'Inbox', href: '/inbox', icon: CheckSquare, testId: 'nav-inbox', paths: ['/inbox'], count: 'inbox', description: 'Decisions and approvals waiting for you' });
   // The phone "My day" view for technicians and project managers (plan 5.6, LIF-090).
-  if (fieldUser) top.push({ key: 'my-day', label: 'My day', href: '/my-day', icon: CalendarCheck, testId: 'nav-my-day', paths: ['/my-day'], exact: true, description: 'Today’s job, its address and what to bring' });
+  if (fieldUser) top.push({ key: 'my-day', label: 'My Day', href: '/my-day', icon: CalendarCheck, testId: 'nav-my-day', paths: ['/my-day'], exact: true, description: 'Today’s job, its address and what to bring' });
   top.push({ ...SETTINGS_ITEM, description: user.isAdmin ? 'Preferences and admin tools' : 'Preferences and app settings' });
   groups.push({ key: 'top', label: null, items: top });
 
@@ -80,7 +80,7 @@ export function buildNav(user: Me, allModules: ModuleWithLevel[]): NavGroup[] {
         { key: 'accounting', label: 'Accounting', href: '/accounting', icon: BookOpenCheck, testId: 'nav-accounting', paths: ['/accounting'], exact: true, description: 'The business’s books' },
       );
     }
-    if (items.length) groups.push({ key: group, label: group === 'Customers' ? 'Clients' : group, items });
+    if (items.length) groups.push({ key: group, label: group === 'Customers' ? 'Clients' : group === 'Design tools' ? 'Design Tools' : group, items });
   }
 
   return groups;
@@ -119,7 +119,7 @@ export function phoneTabs(user: Me): PhoneTab[] {
 
 /** The design-system showcase, in "You" on the Apps page and in the side panel (everyone signed in). */
 export const DESIGN_SYSTEM_ITEM: NavItem = {
-  key: 'design', label: 'Design system', href: '/design', icon: Palette, testId: 'nav-design', paths: ['/design'], exact: true, description: DESIGN_SYSTEM_DESCRIPTION,
+  key: 'design', label: 'Design System', href: '/design', icon: Palette, testId: 'nav-design', paths: ['/design'], exact: true, description: DESIGN_SYSTEM_DESCRIPTION,
 };
 
 /**

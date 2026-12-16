@@ -14,7 +14,7 @@ export default function IconsPage() {
   const matches = DEVICES.filter((d) => [d.name, d.code, d.category].some((v) => v.toLowerCase().includes(term)));
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Layout" description="What each icon on a design plan means." />
+      <PageHeader title="Floor Plan Design" description="What each icon on a design plan means." />
       <LayoutNav />
       <Input type="search" aria-label="Find an icon" placeholder="Search name, code or category" value={query}
         onChange={(e) => setQuery(e.target.value)} className="mb-3 max-w-md text-base md:text-sm" />

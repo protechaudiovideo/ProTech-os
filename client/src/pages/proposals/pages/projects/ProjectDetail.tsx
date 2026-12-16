@@ -289,10 +289,7 @@ function Bom({ project }: { project: Project }) {
                       {l.kind !== 'labor' && <ProductThumb src={l.imageUrl} alt={l.name} />}
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontWeight: 650 }}>{l.name}</div>
-                        <div className="xs muted">
-                          {[l.manufacturer, l.model || l.sku].filter(Boolean).join(' · ')}
-                          {l.kind !== 'equipment' && <> · {l.kind === 'labor' ? 'Labor' : 'Allowance'}</>}
-                        </div>
+                        {l.kind !== 'equipment' && <div className="xs muted">{l.kind === 'labor' ? 'Labor' : 'Allowance'}</div>}
                       </div>
                     </div>
                   </td>

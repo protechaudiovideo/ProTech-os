@@ -41,10 +41,10 @@ export function HomePage() {
 
 function AllApps() {
   const { data: allModules = [], isLoading, error, refetch } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
-  const modules = navModules(allModules); // Origin and KGEAR: one "Speaker & amp calculator" card
+  const modules = navModules(allModules); // Origin and KGEAR: one "Speaker & Amp Calculator" card
   return (
     <details open className="mt-6">
-      <summary id="all-apps" className="min-h-11 cursor-pointer px-1 py-3 text-small font-semibold text-ink-muted">All apps {modules.length > 0 && <span className="ml-1">{modules.length}</span>}</summary>
+      <summary id="all-apps" className="min-h-11 cursor-pointer px-1 py-3 text-small font-semibold text-ink-muted">All Apps {modules.length > 0 && <span className="ml-1">{modules.length}</span>}</summary>
       {error ? <LoadError label="apps" error={error} retry={() => void refetch()} /> : isLoading ? null : modules.length === 0 ? (
         <p className="rounded-xl border border-line bg-surface px-4 py-3 text-center text-small text-ink-muted">You don’t have access to any modules yet. Ask an admin.</p>
       ) : (

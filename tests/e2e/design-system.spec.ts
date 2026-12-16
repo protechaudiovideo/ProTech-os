@@ -103,7 +103,7 @@ test('tabs follow the role: Inbox for admins, Packages for technicians', async (
   await page.getByTestId('tabbar-packages').click();
   await expect(page).toHaveURL(/\/protrack/);
   // ProTrack keeps its sections above the packages and leaves the bottom for package actions.
-  await expect(page.getByRole('navigation', { name: 'ProTrack sections' }).getByTestId('tab-packages')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: 'Package Track sections' }).getByTestId('tab-packages')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
   // The panel still has the app directory, with no Inbox for a technician.
   await page.getByTestId('button-sidebar-toggle').click();
@@ -350,7 +350,7 @@ test('two to four phone tabs share the same gutters and fill the pill evenly', a
   const bar = page.getByTestId('bottom-tab-bar');
   for (const [path, label, count] of [
     ['/photos', 'Photos', 2],
-    ['/service', 'Service sections', 3],
+    ['/service', 'Service Tickets sections', 3],
     ['/timeclock', 'Timeclock sections', 4],
     ['/sign', 'Sign sections', 4],
   ] as const) {
@@ -750,7 +750,7 @@ test('bar labels are never cut short, even in a wider font that arrives after th
 test('the /design page shows every design-system component', async ({ page, isMobile }) => {
   await login(page, 'tech@e2e.test');
   await page.goto('/design');
-  await expect(page.getByTestId('text-page-title')).toHaveText('Design system');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Design System');
   for (const id of ['colour', 'type', 'buttons', 'badges', 'page-header', 'segmented', 'list', 'job', 'timeline', 'empty', 'sheet', 'navigation', 'writing']) {
     await expect(page.getByTestId(`design-section-${id}`)).toBeAttached();
   }

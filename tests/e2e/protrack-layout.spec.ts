@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('ProTrack keeps one mobile dock and aligns short and long package tiles', async ({ page }) => {
+test('Package Track keeps one mobile dock and aligns short and long package tiles', async ({ page }) => {
   const user = { id: 'tester', name: 'Reviewer', email: 'viewer@example.test', access: { protrack: 'manage' } };
   const packages = ['Amp', 'Recessed media enclosure with power supply and mounting accessories', 'X'.repeat(120)]
     .map((name, i) => ({
@@ -22,7 +22,7 @@ test('ProTrack keeps one mobile dock and aligns short and long package tiles', a
   await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
   await page.setViewportSize({ width: 393, height: 852 });
   await page.goto('/protrack');
-  const sections = page.getByRole('navigation', { name: 'ProTrack sections' });
+  const sections = page.getByRole('navigation', { name: 'Package Track sections' });
   await expect(sections.getByTestId('tab-packages')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
   for (const action of ['active', 'camera-menu', 'processed']) {

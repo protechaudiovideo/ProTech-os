@@ -315,7 +315,7 @@ describe('Today (TOD-001..TOD-009)', () => {
     expect(today.items[0].subtitle).toBe('Smith Residence · 12 Oak Street, Bryn Mawr, PA 19010');
     expect(today.items[2].href).toBe(`/jobs/projects/${list.id}`);
     expect(today.items[3]).toMatchObject({ href: `/projects/${job.id}?tab=equipment`, subtitle: '1 item not staged yet' });
-    expect(today.action).toEqual({ label: 'Open My day', href: '/my-day' });
+    expect(today.action).toEqual({ label: 'Open My Day', href: '/my-day' });
     const clock = res.body.cards.find((c: { id: string }) => c.id === 'clock');
     expect(clock).toMatchObject({ title: 'Clocked in', action: { label: 'Clock out', href: '/timeclock' } });
     const text = JSON.stringify(res.body);

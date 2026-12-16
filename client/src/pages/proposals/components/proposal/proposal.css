@@ -290,6 +290,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 .fl-root .pdoc-photo {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   width: 96px;
   height: 96px;
   border-radius: 10px;
@@ -300,6 +301,9 @@
   place-items: center;
 }
 .fl-root .pdoc-photo img {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -323,18 +327,9 @@
   flex-wrap: wrap;
 }
 .fl-root .pdoc-item-name {
+  overflow-wrap: anywhere;
   font-weight: 750;
   font-size: 1rem;
-}
-.fl-root .pdoc-item-make {
-  font-size: 0.85rem;
-  color: var(--doc-ink-2);
-  margin-top: 1px;
-}
-.fl-root .pdoc-sku {
-  font-family: var(--fl-font-mono);
-  font-size: 0.78rem;
-  color: var(--doc-ink-3);
 }
 .fl-root .pdoc-item-desc {
   margin-top: 6px;

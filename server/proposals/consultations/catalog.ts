@@ -12,7 +12,9 @@ import type { Product as PriceListProduct } from '@shared/proposals/schemas';
 import type { Db } from '../../db';
 import { catalogProduct } from '../../spine/catalog';
 import { proposalsContext, proposalsTenant } from '../index';
-import { getProducts } from '../services/repo';
+import { catalogIdentity, normalizePart, partKey } from '@shared/proposals/catalogIdentity';
+import { isExcluded } from '../services/catalogExclusions';
+import { mapProduct, type ProductRow, getProducts } from '../services/repo';
 import { searchCatalog as searchPriceList } from '../services/catalog';
 
 export interface CatalogHit {
@@ -37,8 +39,6 @@ export interface CatalogHit {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const like = (q: string) => `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
-const key = (m: string | null | undefined, model: string | null | undefined) => `${(m ?? '').trim().toLowerCase()}|${(model ?? '').trim().toLowerCase().replace(/\s+/g, '')}`;
-
 function sellPrice(p: { brand: string; name: string; model: string; sku: string; unitPriceCents: number | null; unitCostCents: number | null; msrpCents: number | null }, rules: BusinessRules): number | null {
   const pp = rules.proposalPricing;
   const msrp = p.msrpCents && p.msrpCents > 0 ? p.msrpCents : null;
@@ -49,7 +49,7 @@ function sellPrice(p: { brand: string; name: string; model: string; sku: string;
   return msrp;
 }
 
-function fromCatalog(p: Product, rules: BusinessRules, laborHours: number): CatalogHit {
+function fromCatalog(p: Product, rules: BusinessRules): CatalogHit {
   const c = catalogProduct(p);
   return {
     productId: p.id,
@@ -63,7 +63,7 @@ function fromCatalog(p: Product, rules: BusinessRules, laborHours: number): Cata
     sellPriceCents: sellPrice({ brand: p.brand ?? '', name: p.name, model: p.model ?? '', sku: p.partNumber ?? '', unitPriceCents: p.unitPriceCents, unitCostCents: p.unitCostCents, msrpCents: p.msrpCents }, rules),
     msrpCents: p.msrpCents && p.msrpCents > 0 ? p.msrpCents : null,
     costCents: p.unitCostCents ?? 0,
-    laborHoursPerUnit: laborHours,
+    laborHoursPerUnit: p.laborHours ?? 0,
     taxable: p.isTaxable ?? true,
     imageUrl: '',
     discontinued: Boolean(p.isDiscontinued),
@@ -95,19 +95,25 @@ function fromPriceList(p: PriceListProduct, rules: BusinessRules): CatalogHit {
   };
 }
 
-/** Labor hours Proposals' price list has for the same manufacturer + model (the catalog itself has none). */
-async function priceListLabor(keys: string[]): Promise<Map<string, number>> {
-  if (!keys.length) return new Map();
+/** Prefer Proposals' curated listing, even when a search matched an old core SKU. */
+async function resolveCore(rows: Product[], rules: BusinessRules): Promise<CatalogHit[]> {
+  if (!rows.length) return [];
   const ctx = proposalsContext();
   const tenantId = await proposalsTenant();
-  const rows = (await ctx.db.prepare('SELECT manufacturer, model, labor_hours FROM products WHERE tenant_id = ? AND labor_hours > 0').all(tenantId)) as Array<{ manufacturer: string; model: string; labor_hours: number }>;
-  const want = new Set(keys);
-  const out = new Map<string, number>();
-  for (const r of rows) {
-    const k = key(r.manufacturer, r.model);
-    if (want.has(k) && !out.has(k)) out.set(k, Number(r.labor_hours));
+  const entries = rows.map(p => ({ p, identity: catalogIdentity(p.brand ?? '', p.partNumber || p.model || p.name) }));
+  const matches = await ctx.db.prepare(
+    'SELECT * FROM products WHERE tenant_id = ? AND (core_product_id = ANY(?) OR sku_norm = ANY(?))',
+  ).all<ProductRow & { core_product_id?: string }>(tenantId, rows.map(r => r.id), entries.map(r => normalizePart(r.identity.sku)));
+  const hits: CatalogHit[] = [];
+  for (const { p, identity } of entries) {
+    const core = fromCatalog(p, rules);
+    const linked = matches.find(r => r.core_product_id === p.id);
+    const exact = matches.filter(r => partKey(r.manufacturer, r.sku) === partKey(identity.manufacturer, identity.sku));
+    const chosen = linked ?? (exact.length === 1 ? exact[0] : null);
+    if (chosen) hits.push({ ...fromPriceList(mapProduct(chosen), rules), rack: core.rack, discontinued: core.discontinued });
+    else if (!exact.length && !identity.retired && !isExcluded(identity.manufacturer, identity.sku)) hits.push(core);
   }
-  return out;
+  return hits;
 }
 
 /** Every word must appear in the name, brand, model, part number or category. */
@@ -124,18 +130,20 @@ export async function searchDraftCatalog(db: Db, rules: BusinessRules, input: { 
       .orderBy(sql`case when lower(${products.model}) = lower(${input.query.trim()}) or lower(${products.partNumber}) = lower(${input.query.trim()}) then 0 else 1 end`, products.isDiscontinued, sql`lower(coalesce(${products.brand}, '') || ' ' || ${products.name})`)
       .limit(limit)
     : [];
-  const labor = await priceListLabor(rows.map((r) => key(r.brand, r.model)));
-  const hits = rows.map((r) => fromCatalog(r, rules, labor.get(key(r.brand, r.model)) ?? 0));
-  if (hits.length < limit && words.length) {
+  const hits: CatalogHit[] = [];
+  const seen = new Set<string>();
+  const add = (hit: CatalogHit) => {
+    const key = partKey(hit.manufacturer, hit.sku || hit.model || hit.productId);
+    if (seen.has(key) || hits.length >= limit) return;
+    seen.add(key);
+    hits.push(hit);
+  };
+  for (const hit of await resolveCore(rows, rules)) add(hit);
+  if (hits.length < limit && (words.length || input.category?.trim())) {
     const ctx = proposalsContext();
     const tenantId = await proposalsTenant();
-    const page = await searchPriceList(ctx.db, tenantId, { q: words.join(' '), category: undefined, limit: limit - hits.length + 5, pricedOnly: true });
-    const seen = new Set(hits.map((h) => key(h.manufacturer, h.model)));
-    for (const p of page.products) {
-      if (hits.length >= limit) break;
-      if (p.model && seen.has(key(p.manufacturer, p.model))) continue;
-      hits.push(fromPriceList(p, rules));
-    }
+    const page = await searchPriceList(ctx.db, tenantId, { q: words.join(' '), category: input.category?.trim() || undefined, limit: limit * 2, pricedOnly: true });
+    for (const p of page.products) add(fromPriceList(p, rules));
   }
   return hits;
 }
@@ -145,8 +153,7 @@ export async function draftProduct(db: Db, rules: BusinessRules, productId: stri
   if (UUID.test(productId)) {
     const [p] = await db.select().from(products).where(and(eq(products.id, productId), eq(products.isActive, true)));
     if (!p) return null;
-    const labor = await priceListLabor([key(p.brand, p.model)]);
-    return fromCatalog(p, rules, labor.get(key(p.brand, p.model)) ?? 0);
+    return (await resolveCore([p], rules))[0] ?? null;
   }
   if (!/^[A-Za-z0-9_\-:.]{1,100}$/.test(productId)) return null;
   const ctx = proposalsContext();

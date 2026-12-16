@@ -18,7 +18,7 @@ export function ParkingTabs() {
   const a = useParkingAccess();
   return (
     <ModuleTabs
-      label="Parking tickets sections"
+      label="Parking Tickets sections"
       bleed
       tabs={[
         { href: '/parking-tickets', label: a.manage ? 'Tickets' : 'My tickets', icon: List, active: 'exact', testId: 'tab-parking-list' },

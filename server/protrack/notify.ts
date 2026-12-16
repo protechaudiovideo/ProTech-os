@@ -119,7 +119,7 @@ export async function sendPickupNotification(notification: PickupNotification): 
     ['Carrier', formatCarrierName(notification.carrier)],
     ['Name', notification.packageName],
     ['Picked Up', notification.pickedUpTime],
-    ['Photos', photos.length ? (photos.length > 3 ? `3 shown in ProTrack, +${photos.length - 3} more photo(s)` : String(photos.length)) : undefined],
+    ['Photos', photos.length ? (photos.length > 3 ? `3 shown in Package Track, +${photos.length - 3} more photo(s)` : String(photos.length)) : undefined],
   ]), { packageId: notification.packageId, trackingNumber: notification.trackingNumber, photoCount: photos.length }, dedupKey);
 }
 

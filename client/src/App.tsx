@@ -53,7 +53,6 @@ const OriginSharedApp = lazy(() => import('@/pages/origin/OriginApp').then((m) =
 const RackBuilderApp = lazy(() => import('@/pages/rackbuilder/RackBuilderApp'));
 const LayoutApp = lazy(() => import('@/pages/layout/LayoutApp'));
 const AutoSmsApp = lazy(() => import('@/pages/autosms/AutoSmsApp'));
-const MissionControlApp = lazy(() => import('@/pages/missioncontrol/MissionControlApp'));
 const MissionControlScreen = lazy(() => import('@/pages/missioncontrol/MissionControlApp').then((m) => ({ default: m.MissionControlScreen })));
 const MissionControlDeviceLink = lazy(() => import('@/pages/missioncontrol/device-link'));
 const BalancesApp = lazy(() => import('@/pages/balances/BalancesApp'));
@@ -147,6 +146,7 @@ function SignedInRoutes({ location }: { location: string }) {
   const origin = (user.access.origin ?? 'none') !== 'none';
   const kgear = (user.access.kgear ?? 'none') !== 'none';
   const calculator = origin || kgear;
+  const legacyDisplayHome = (user.access.missioncontrol ?? 'none') === 'none' ? '/' : '/inbox';
   // Fieldline's print-friendly proposal pages: no ProTech OS shell.
   if (proposals && PROPOSALS_STANDALONE.test(location)) return <Suspense fallback={loadingProposals}><ProposalsApp standalone /></Suspense>;
   return (
@@ -189,8 +189,9 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.layout ?? 'none') !== 'none' && <Route path="/layout/*?"><Suspense fallback={loadingProposals}><LayoutApp /></Suspense></Route>}
         <Route path="/m/autosms"><Redirect to="/auto-sms" /></Route>
         {(user.access.autosms ?? 'none') !== 'none' && <Route path="/auto-sms/*?"><Suspense fallback={loadingProposals}><AutoSmsApp /></Suspense></Route>}
-        <Route path="/m/missioncontrol"><Redirect to="/mission-control" /></Route>
-        {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/mission-control/*?"><Suspense fallback={loadingProposals}><MissionControlApp /></Suspense></Route>}
+        {/* Retired display app bookmarks. Dedicated device sessions are handled before the shell. */}
+        <Route path="/m/missioncontrol"><Redirect to={legacyDisplayHome} replace /></Route>
+        <Route path="/mission-control/*?"><Redirect to={legacyDisplayHome} replace /></Route>
         <Route path="/m/balances"><Redirect to="/balances" /></Route>
         {(user.access.balances ?? 'none') !== 'none' && <Route path="/balances/*?"><Suspense fallback={loadingProposals}><BalancesApp /></Suspense></Route>}
         <Route path="/m/service"><Redirect to="/service" /></Route>

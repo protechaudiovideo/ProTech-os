@@ -6,6 +6,7 @@ import { LIMITS, PRICING_STATUSES, type PricingStatus } from '@shared/proposals/
 import { badRequest, notFound, tooLarge, unsupportedMedia } from '../http/errors';
 import { tx } from '../db';
 import { readJson, requireOwner, type AppEnv, type C } from '../http/hono';
+import { applyMaintenance, maintenanceBatch } from '../services/catalogMaintenance';
 import { readAsset, saveAsset } from '../services/assets';
 import { catalogCategories, searchCatalog } from '../services/catalog';
 import { exportCatalogCsv, importBatch, listImports, parsePriceSheet, templateCsv } from '../services/catalogImport';
@@ -66,6 +67,12 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
   });
 
   /** POST /api/catalog/parse (multipart file) → { format, sheetName?, headers, rows, rowNumbers, rowCount, headerRow } */
+  app.post('/api/catalog/maintenance', async (c) => {
+    const principal = requireOwner(c);
+    const batch = await readJson(c, maintenanceBatch);
+    return c.json(await applyMaintenance(c.get('ctx'), principal, batch));
+  });
+
   app.post('/api/catalog/parse', async (c) => {
     requireOwner(c);
     const { name, bytes } = await readUpload(c, LIMITS.priceSheetBytes);

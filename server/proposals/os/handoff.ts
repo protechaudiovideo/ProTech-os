@@ -10,12 +10,13 @@
 //   4. Purchasing's "project accepted" flag;
 //   5. the payment milestones (proposals.job_handoffs), then onProposalAccepted listeners (invoicing).
 // Running it again for the same project changes nothing.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { isLineIncluded } from '@shared/proposals/calc';
 import { milestoneDueEvent } from '@shared/proposals/pricing-rules';
 import type { Project, QuoteLine } from '@shared/proposals/schemas';
-import { dtoolsDiffReports, items as materialItems, projects as materialLists } from '@shared/schema/projects';
+import { findHandoffManuals } from '../../projects/catalog-linking';
+import { dtoolsDiffReports, itemManuals, items as materialItems, projects as materialLists } from '@shared/schema/projects';
 import { jobFlags } from '@shared/schema';
 import { getDb, type Db } from '../../db';
 import { addTimeline } from '../../crm/timeline';
@@ -71,6 +72,12 @@ export async function handOffProject(
     .get(tenantId, projectId) as Row;
   const customerId = (refs.customer_id as string | null) ?? null;
   const equipment = equipmentLinesOf(project.bom);
+  // A document lookup failure must not prevent acceptance or create partial jobs.
+  const documents = await findHandoffManuals(db, tenantId, equipment.flatMap(l => l.productId ? [l.productId] : []))
+    .catch((error) => {
+      console.error('[manuals] Could not match catalog manuals at handoff', error);
+      return new Map<string, { id: string }[]>();
+    });
   const milestones = milestonesOf(project);
   const acceptedAt = project.accepted.acceptedAt ?? new Date().toISOString();
   const signer = opts.signerName ?? project.accepted.approverName ?? '';
@@ -116,6 +123,7 @@ export async function handOffProject(
         listId = list!.id;
       }
       const rows = equipment.map((l) => ({
+        id: randomUUID(),
         projectId: listId!,
         group: (l.system || l.category || '').toUpperCase().slice(0, 100) || null,
         location: l.location || null,
@@ -132,6 +140,12 @@ export async function handOffProject(
       }));
       const inserted = rows.length ? await t.insert(materialItems).values(rows).returning({ id: materialItems.id, key: materialItems.modelPartSku, name: materialItems.itemName, qty: materialItems.qtyRequired }) : [];
       lines = inserted.length;
+      // These are newly created items. Preserve exact links during subsequent fuzzy rematches.
+      const links = rows.flatMap((row, index) => {
+        const id = equipment[index]?.productId;
+        return (id ? documents.get(id) ?? [] : []).map(manual => ({ itemId: row.id, manualId: manual.id }));
+      });
+      if (links.length) await t.insert(itemManuals).values(links);
 
       // 3. Reconciled from the proposal: the report lists every line as matching its source.
       const groups = new Map<string, DiffLine>();
@@ -143,7 +157,7 @@ export async function handOffProject(
         g.dtools.units += units;
         g.local.rows++;
         g.local.units += units;
-        if (inserted[i]) g.local.itemIds.push(inserted[i]!.id);
+        g.local.itemIds.push(rows[i]!.id);
         groups.set(key, g);
       });
       const diffLines = [...groups.values()];

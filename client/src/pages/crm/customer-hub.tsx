@@ -51,7 +51,7 @@ export function hubTabs(access: Access, counts: HubCounts['tabs'] | undefined) {
     // Files (docs/features/files.md): the customer's folder, the same browser as the Files module.
     { key: 'files' as const, label: 'Files', show: canOpen(access, 'drive') },
     { key: 'messages' as const, label: 'Messages', count: counts?.messages, show: canOpen(access, 'autosms') },
-    { key: 'service' as const, label: 'Service', count: counts?.service, show: canOpen(access, 'service') },
+    { key: 'service' as const, label: 'Service Tickets', count: counts?.service, show: canOpen(access, 'service') },
     { key: 'timeline' as const, label: 'Timeline', show: true },
   ];
 }

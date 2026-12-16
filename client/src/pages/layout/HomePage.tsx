@@ -34,7 +34,7 @@ export default function HomePage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="Layout" description="Floor-plan design plans for each job: device icons, rooms, cable runs and PDF export."
+      <PageHeader title="Floor Plan Design" description="Place devices, draw rooms and cables, and export plans for each job."
         actions={canEdit ? <Button size="sm" onClick={() => setPicking(true)} className="md:hidden" data-testid="button-fab-new-plan"><Plus /> New plan</Button> : undefined}
         primaryAction={canEdit ? { label: 'New plan', icon: Plus, onClick: () => setPicking(true), testId: 'button-new-plan' } : undefined} />
       <LayoutNav />

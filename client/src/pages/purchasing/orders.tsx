@@ -237,7 +237,7 @@ export function OrderDetailPage({ id }: { id: string }) {
                 {o.shipments.map((s) => (
                   <li key={s.id} className="flex flex-wrap items-center justify-between gap-2" data-testid={`row-shipment-${s.trackingNumber}`}>
                     <span className="font-mono text-xs">{s.carrier.toUpperCase()} {s.trackingNumber}</span>
-                    <span className="text-xs text-muted-foreground">{s.status.replace(/_/g, ' ')}{s.estimatedDelivery ? ` · expected ${day(s.estimatedDelivery)}` : ''}{s.packageId ? ' · in ProTrack' : ''}</span>
+                    <span className="text-xs text-muted-foreground">{s.status.replace(/_/g, ' ')}{s.estimatedDelivery ? ` · expected ${day(s.estimatedDelivery)}` : ''}{s.packageId ? ' · in Package Track' : ''}</span>
                   </li>
                 ))}
               </ul>

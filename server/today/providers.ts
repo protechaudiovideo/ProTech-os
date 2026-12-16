@@ -90,7 +90,7 @@ registerTodayProvider({
     return {
       title: jobs.length > 1 ? "Today's jobs" : "Today's job",
       items,
-      action: principal.access.projects === 'edit' || principal.access.projects === 'manage' ? { label: 'Open My day', href: '/my-day' } : null,
+      action: principal.access.projects === 'edit' || principal.access.projects === 'manage' ? { label: 'Open My Day', href: '/my-day' } : null,
       empty: 'No job on the schedule today.',
       wide: true,
     };
@@ -143,7 +143,7 @@ registerTodayProvider({
       summary: problems.length ? `${plural(problems.length, 'package')} with a carrier problem` : null,
       tone: problems.length ? 'attention' : 'default',
       items: items.slice(0, 8),
-      href: '/protrack', linkLabel: 'Open ProTrack',
+      href: '/protrack', linkLabel: 'Open Package Track',
       empty: 'No packages are due today.',
     };
   },

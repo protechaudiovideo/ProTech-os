@@ -827,7 +827,7 @@ export default function KgearCalculator({ header }: { header?: ReactNode }) {
   const [speakers, { types: applicationTypes, order: applicationTypeOrder }] = data;
   return (
     <div className="mx-auto max-w-2xl">
-      {header ?? <PageHeader title="Speaker & amp calculator" description="Plan your speaker system and find the minimum KGEAR amplifier configuration." />}
+      {header ?? <PageHeader title="Speaker & Amp Calculator" description="Plan your speaker system and find the minimum KGEAR amplifier configuration." />}
 
       <Card className="border-border/50">
         <CardContent className="pt-6">

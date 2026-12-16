@@ -21,7 +21,7 @@ export default function Settings() {
       <main className="container mx-auto px-4 py-4 max-w-2xl">
         <div className="mb-4">
           <h1 className="font-heading text-2xl font-semibold tracking-tight mb-1" data-testid="text-settings-title">
-            ProTrack settings
+            Package Track settings
           </h1>
           <p className="text-sm text-muted-foreground">
             {user?.role === 'admin' 
@@ -53,8 +53,8 @@ export default function Settings() {
               <section>
                 <h2 className="font-heading text-base font-semibold mb-2">Users and bot access</h2>
                 <div className="bg-card rounded-lg border p-4 text-sm text-muted-foreground" data-testid="text-users-in-protech-os">
-                  People, roles and bot tokens are managed in ProTech OS Admin (Users, Roles, Bot tokens). ProTrack
-                  admins are the people with ProTrack manage access.
+                  People, roles and bot tokens are managed in ProTech OS Admin (Users, Roles, Bot tokens). Package Track
+                  admins are the people with Package Track manage access.
                 </div>
               </section>
             </>

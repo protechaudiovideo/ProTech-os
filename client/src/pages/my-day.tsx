@@ -32,7 +32,7 @@ export function MyDayPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
-        title="My day"
+        title="My Day"
         description={'Projects · ' + (data ? longDate(data.date) : 'Today’s job')}
         actions={['edit', 'manage'].includes(user?.access.parkingtickets ?? 'none')
           ? <Button variant="outline" asChild><Link href="/parking-tickets/new" data-testid="link-myday-parking-ticket"><Ticket /> Parking ticket</Link></Button>

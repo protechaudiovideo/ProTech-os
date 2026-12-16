@@ -49,7 +49,7 @@ registerTodayProvider({
         id: r.id, title: r.title, subtitle: [r.customerName, r.priorityLabel].filter(Boolean).join(' · '), href: r.url,
         badge: r.priority === 'urgent' ? 'Urgent' : null, tone: r.priority === 'urgent' ? 'attention' : 'default',
       })),
-      href: '/service', linkLabel: 'Open Service',
+      href: '/service', linkLabel: 'Open Service Tickets',
       empty: 'No open tickets.',
     };
   },

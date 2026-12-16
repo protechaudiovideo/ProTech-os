@@ -126,12 +126,27 @@ describe('phone tabs by role (component-BottomTabBar.md)', () => {
 });
 
 describe('the Apps list (and the sidebar) follow the same model', () => {
+  it('uses title case and keeps existing links, with one Inbox and no display app', () => {
+    const admin = me('admin');
+    const nav = buildNav(admin, modulesFor(admin));
+    const items = nav.flatMap(g => g.items);
+    for (const [path, label] of [
+      ['/protrack/returns', 'Package Track'], ['/service/tickets/1', 'Service Tickets'],
+      ['/layout/plans/1', 'Floor Plan Design'], ['/parking-tickets', 'Parking Tickets'],
+      ['/calculator/origin', 'Speaker & Amp Calculator'],
+    ] as const) {
+      expect(currentModule(nav, path)?.label).toBe(label);
+    }
+    expect(items.filter(i => i.label === 'Inbox')).toHaveLength(1);
+    expect(items.some(i => i.key === 'missioncontrol' || i.href.startsWith('/mission-control'))).toBe(false);
+  });
+
   it('lists every module the role can open, with one Settings entry for all administration', () => {
     for (const role of ['admin', 'technician', 'project_manager', 'virtual_assistant']) {
       const u = me(role);
       const groups = buildNav(u, modulesFor(u));
       const moduleKeys = groups.flatMap((g) => g.items).filter((i) => i.testId.startsWith('nav-module-')).map((i) => i.key).sort();
-      const expected = MODULES.filter((m) => u.access[m.key] !== 'none').map((m) => m.key).filter((k) => k !== 'origin' && k !== 'kgear');
+      const expected = MODULES.filter((m) => u.access[m.key] !== 'none').map((m) => m.key).filter((k) => k !== 'origin' && k !== 'kgear' && k !== 'missioncontrol');
       if (u.access.origin !== 'none' || u.access.kgear !== 'none') expected.push('calculator');
       expect(moduleKeys, role).toEqual(expected.sort());
       expect(groups.some((g) => g.key === 'admin'), role).toBe(false);

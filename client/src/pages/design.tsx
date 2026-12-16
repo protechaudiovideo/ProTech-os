@@ -117,7 +117,7 @@ export function DesignPage() {
   return (
     <div className="mx-auto max-w-5xl" data-testid="page-design">
       <PageHeader
-        title="Design system"
+        title="Design System"
         description="The ProTech OS components Ben approved on Dec 14 (D-45). Every screen is rebuilt from these."
         actions={<Segmented aria-label="Preview theme" fill={false} value={preview} onChange={setPreview} options={[{ value: 'light', label: 'Light', testId: 'design-preview-light' }, { value: 'dark', label: 'Dark', testId: 'design-preview-dark' }]} testId="design-preview" />}
       />

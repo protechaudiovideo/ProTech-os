@@ -357,7 +357,7 @@ function PackagesTab({ id }: { id: string }) {
   const { data, isLoading, error, refetch } = useQuery<{ packages: PackageRow[] }>({ queryKey: [`/api/jobs/${id}/packages`] });
   if (error) return <LoadError label="packages" error={error} retry={() => void refetch()} />;
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (!data.packages.length) return <EmptyCard text="No ProTrack packages are matched to this job’s equipment yet." />;
+  if (!data.packages.length) return <EmptyCard text="No Package Track packages are matched to this job’s equipment yet." />;
   return (
     <div className="space-y-2">
       {data.packages.map((pk) => (
@@ -374,7 +374,7 @@ function PackagesTab({ id }: { id: string }) {
           </CardContent>
         </Card>
       ))}
-      <Link href="/protrack" className="text-sm text-primary hover:underline">Open ProTrack</Link>
+      <Link href="/protrack" className="text-sm text-primary hover:underline">Open Package Track</Link>
     </div>
   );
 }

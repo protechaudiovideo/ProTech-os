@@ -34,16 +34,16 @@ export function settingsGroups(user: Me): Group[] {
       ['Automations', admin ? 'Company workflows and schedules' : 'View company workflows and schedules', '/admin/automations', admin || manages('projects')],
       ['Proposal branding', 'Business details, logo and workspace export', '/proposals/settings', has('proposals'), 'Proposals logo company identity'],
       ['Timeclock', 'Clock preferences and team rules by role', '/timeclock/settings', has('timeclock'), 'time clock leave calendar digest'],
-      ['Parking tickets', 'Vehicles and approval policy', '/parking-tickets/settings', manages('parkingtickets')],
+      ['Parking Tickets', 'Vehicles and approval policy', '/parking-tickets/settings', manages('parkingtickets')],
     ] },
     { key: 'jobs', name: 'Jobs and materials', icon: Boxes, rows: [
       ['Job settings', 'Shared by Clients and Projects · van checklist and messages', '/job-settings', jobs, 'CRM sundries'],
       ['Project defaults', 'Calendar lookup, scope and technician checklists', '/jobs/settings?section=jobs', has('projects'), 'Projects AI'],
-      ['Materials and tracking', 'Projects · Inventory deductions and ProTrack sync', '/jobs/settings?section=materials', has('projects'), 'stock package tracking reservations'],
+      ['Materials and tracking', 'Projects · Inventory deductions and Package Track sync', '/jobs/settings?section=materials', has('projects'), 'stock package tracking reservations'],
       ['Documents and manuals', 'Projects · uploads, matching and reports', '/jobs/settings?section=documents', has('projects'), 'PDF export'],
       ['Project lists', 'Projects · vendors, statuses and pickup locations', '/jobs/settings?section=lists', has('projects'), 'dropdowns systems category item types'],
       ['Inventory', manages('inventory') ? 'Stock rules and CSV export' : 'Stock rules and access', '/inventory/settings', has('inventory'), 'CSV reserved'],
-      ['ProTrack', 'Package labels, photo requirements and email scans', '/protrack/settings', has('protrack'), 'Gmail mailbox package tracking alerts'],
+      ['Package Track', 'Package labels, photo requirements and email scans', '/protrack/settings', has('protrack'), 'Protrack Gmail mailbox package tracking alerts'],
       ['Purchasing', 'Order limits, price tolerance and returns', '/purchasing/settings', admin && has('purchasing'), 'approval'],
     ] },
     { key: 'communications', name: 'Communications', icon: MessagesSquare, rows: [
@@ -57,17 +57,16 @@ export function settingsGroups(user: Me): Group[] {
       ['Invoices', 'Invoice defaults and overdue reminders', '/invoices', finance],
       ['Proposal library', 'Rates, payment terms, schedules and service plans', '/proposals/library', has('proposals'), 'Proposals labor milestones payments deposits'],
     ] },
-    { key: 'integrations', name: 'Integrations and devices', icon: MonitorSmartphone, rows: [
+    { key: 'integrations', name: 'Integrations', icon: MonitorSmartphone, rows: [
       ['Connected services', 'Phone, meetings, Slack and shared accounts', '/admin/integrations', admin, 'JustCall Fireflies Plaud'],
       ['Google Calendar', 'Shared calendar access for OS workflows', '/admin/integrations?section=google_calendar', admin, 'Projects Auto SMS Timeclock'],
       ['AI availability', 'Shared provider status for supported apps', '/admin/integrations?section=ai', admin, 'Claude Anthropic Projects Parking consultations'],
-      ['Mission Control screens', 'Pair or revoke a shared display', '/mission-control/settings', manages('missioncontrol'), 'TV devices display pairing'],
     ] },
     { key: 'design', name: 'Design defaults', icon: PencilRuler, rows: [
       ['Rack design', 'Rack Builder · device library, spacing and weight rules', '/rack-builder/devices', manages('rackbuilder'), 'vent gap heavy gear rackbuilder equipment'],
     ] },
     { key: 'maintenance', name: 'Maintenance', icon: HardDrive, rows: [
-      ['Design system', 'Preview the components used across ProTech OS', '/design', admin, 'UI'],
+      ['Design System', 'Preview the components used across ProTech OS', '/design', admin, 'UI'],
       ['Projects audit history', 'Review changes to project records', '/jobs/admin/audit', manages('projects'), 'log'],
       ['Data move', 'Review legacy transfers and verification', '/admin/data-move', admin, 'migration imports'],
       ['CompanyCam connection', 'CompanyCam to Photos · transfer tools and connection status', '/admin/integrations?section=companycam', admin, 'Photos migration'],
@@ -89,9 +88,6 @@ function sections(group: Group, filtering: boolean): [string, Row[]][] {
         break;
       case 'jobs':
         heading = href === '/job-settings' ? 'Shared jobs' : href.startsWith('/jobs/') ? 'Projects' : 'Stock and ordering';
-        break;
-      case 'integrations':
-        heading = href.startsWith('/mission-control/') ? 'Shared devices' : 'Services';
         break;
       case 'maintenance':
         heading = href === '/design' || href === '/jobs/admin/audit' ? 'Diagnostics' : 'Legacy transfers';

@@ -3,13 +3,16 @@ import { z } from 'zod';
 import { LIMITS, PRICING_STATUSES } from '@shared/proposals/constants';
 import { CsvError, detectDelimiter, isBlankRecord, parseDelimited, toCsv, type CsvCell } from '@shared/proposals/csv';
 import { centsToInput } from '@shared/proposals/money';
-import { TEMPLATE_HEADERS } from '@shared/proposals/priceSheet';
+import { TEMPLATE_HEADERS, type ImportPreview as Preview } from '@shared/proposals/priceSheet';
 import { httpsUrlSchema, idSchema, imageUrlSchema, laborHoursSchema, type Product, type ProductInput } from '@shared/proposals/schemas';
 import type { AppContext, Principal } from '../context';
 import { tx } from '../db';
 import { AppError, fromZod, invalid, notFound, tooLarge } from '../http/errors';
 import { newId } from '../ids';
-import { findExisting, upsertProduct } from './catalog';
+import { catalogIdentity, normalizePart, partKey } from '@shared/proposals/catalogIdentity';
+import { CLIENT_SUPPLIED, PER_QUOTE } from '@shared/proposals/catalogPricing';
+import { isExcluded } from './catalogExclusions';
+import { pricedInput, upsertProduct } from './catalog';
 import { mapProduct, type ProductRow } from './repo';
 
 // ---------------------------------------------------------------------------
@@ -21,6 +24,7 @@ const cents = z.int().min(0).max(LIMITS.unitCentsMax);
 export const catalogEntrySchema = z
   .object({
     id: idSchema.optional(),
+    expectedUpdatedAt: z.string().max(64).optional(),
     name: z.string().trim().min(1).max(LIMITS.name).optional(),
     sku: z.string().trim().min(1, 'SKU is required').max(LIMITS.sku),
     manufacturer: z.string().trim().max(LIMITS.name).optional(),
@@ -51,6 +55,8 @@ export const catalogBatchSchema = z.object({
   importId: idSchema.optional(),
   /** When false, prices are stored but not treated as approved selling prices. Default true. */
   pricesReviewed: z.boolean().optional(),
+  updatePrices: z.boolean().optional(),
+  preview: z.boolean().optional(),
   /** Marks the import run complete after this batch. */
   final: z.boolean().optional(),
   /** Total data rows in the sheet (history metadata). */
@@ -63,16 +69,64 @@ export interface BatchResult {
   added: number;
   updated: number;
   products: Product[];
+  skipped?: number;
+  preview?: Preview[];
   importId: string | null;
+}
+
+/** Preview and apply share the same decision. Only reviewed prices can replace catalog fields. */
+export function planImportRow(entry: CatalogEntry, candidates: ProductRow[], updatePrices: boolean, pricesReviewed: boolean): Preview {
+  const result: Preview = { rowNumber: entry.rowNumber ?? 0 };
+  const skip = (reason: string) => ({ ...result, skip: reason });
+  const identity = catalogIdentity(entry.manufacturer, entry.sku);
+  if (identity.retired) return skip(`Merged into ${identity.manufacturer} · ${identity.sku}`);
+  const matches = candidates.filter(r => entry.id ? r.id === entry.id : entry.manufacturer
+    ? partKey(r.manufacturer, r.sku) === partKey(entry.manufacturer, entry.sku)
+    : normalizePart(r.sku) === normalizePart(entry.sku));
+  if (entry.id && !matches.length) throw notFound('Product');
+  if (matches.length > 1) throw invalid(`SKU "${entry.sku}" matches several products. Add the manufacturer.`);
+  if (!matches.length) {
+    if (isExcluded(entry.manufacturer, entry.sku)) return skip('Removed from the catalog');
+    if (entry.expectedUpdatedAt) throw invalid('Product removed. Preview the sheet again.');
+    return result;
+  }
+  const p = mapProduct(matches[0]);
+  if (entry.expectedUpdatedAt && entry.expectedUpdatedAt !== p.updatedAt) throw invalid('Product changed. Preview the sheet again.');
+  if (normalizePart(p.sku) !== normalizePart(entry.sku) ||
+      (entry.manufacturer && partKey(entry.manufacturer, entry.sku) !== partKey(p.manufacturer, p.sku))) return skip('Product ID and part do not agree');
+  result.match = { id: p.id, updatedAt: p.updatedAt, name: p.name, costCents: p.costCents, priceCents: p.priceCents, pricingStatus: p.pricingStatus };
+  if (!updatePrices || !pricesReviewed) return skip('Existing listing protected');
+  if (p.supplier === CLIENT_SUPPLIED || p.unit === PER_QUOTE) return skip('Special pricing protected');
+  if (entry.priceCents === undefined && entry.costCents === undefined) return skip('No price or cost supplied');
+  const next = pricedInput({ ...p, costCents: entry.costCents ?? p.costCents, priceCents: entry.priceCents ?? p.priceCents,
+    pricingStatus: entry.priceCents ? 'verified' : p.pricingStatus });
+  if (next.priceCents === 0 || next.pricingStatus === 'needs_price' && p.pricingStatus !== 'needs_price') return skip('Check price and cost in the catalog');
+  if (next.priceCents === p.priceCents && next.costCents === p.costCents && next.pricingStatus === p.pricingStatus) return skip('Unchanged');
+  return { ...result, costCents: next.costCents, priceCents: next.priceCents, pricingStatus: next.pricingStatus };
 }
 
 export async function importBatch(ctx: AppContext, p: Principal, body: unknown): Promise<BatchResult> {
   const parsed = catalogBatchSchema.safeParse(body);
   if (!parsed.success) throw fromZod(parsed.error, 'The catalog batch is invalid.');
-  const { products, importName, importId, pricesReviewed = true, final, totalRows } = parsed.data;
+  const { products, importName, importId, pricesReviewed = true, updatePrices = false, preview = false, final, totalRows } = parsed.data;
   const now = ctx.clock.now().toISOString();
   try {
     return tx(ctx.db, async () => {
+      const candidates = await ctx.db.prepare(
+        'SELECT * FROM products WHERE tenant_id = ? AND (sku_norm = ANY(?) OR id = ANY(?))',
+      ).all<ProductRow>(p.tenantId, products.map(r => normalizePart(r.sku)), products.map(r => r.id).filter(Boolean));
+      const plans = products.map((entry, i) => {
+        try { return planImportRow(entry, candidates, updatePrices, pricesReviewed); }
+        catch (e) {
+          if (e instanceof AppError) {
+            const where = entry.rowNumber ? `Row ${entry.rowNumber}` : `Item ${i + 1}`;
+            if (preview) return { rowNumber: entry.rowNumber ?? 0, skip: e.message } as Preview;
+            throw new AppError(e.status, e.code, `${where}: ${e.message}`, e.extra);
+          }
+          throw e;
+        }
+      });
+      if (preview) return { added: 0, updated: 0, products: [], importId: null, preview: plans };
       let runId: string | null = null;
       if (importId) {
         const run = await ctx.db.prepare('SELECT id FROM catalog_imports WHERE tenant_id = ? AND id = ?').get(p.tenantId, importId);
@@ -87,20 +141,39 @@ export async function importBatch(ctx: AppContext, p: Principal, body: unknown):
       let added = 0;
       let updated = 0;
       const out: Product[] = [];
+      const seen = new Set<string>();
       for (const [i, entry] of products.entries()) {
         const where = entry.rowNumber ? `Row ${entry.rowNumber}` : `Item ${i + 1}`;
         try {
+          const plan = plans[i];
+          if (plan.skip) {
+            const prior = candidates.find(r => r.id === plan.match?.id);
+            if (prior) out.push(mapProduct(prior));
+            continue;
+          }
+          const existing = plan.match;
+          const isNew = !existing;
+          const key = existing?.id ?? partKey(entry.manufacturer, entry.sku);
+          if (seen.has(key)) throw invalid('Duplicate listing. Preview the sheet again.');
+          seen.add(key);
           const raw: Record<string, unknown> = {};
           const present = new Set<string>();
-          for (const f of PRODUCT_FIELDS) {
-            if (entry[f] !== undefined) {
-              raw[f] = entry[f];
+          if (existing) {
+            if (!entry.expectedUpdatedAt || entry.id !== existing.id) throw invalid('Preview the sheet before updating prices.');
+            raw.id = existing.id;
+            raw.sku = entry.sku;
+            for (const f of ['priceCents', 'costCents', 'pricingStatus'] as const) {
+              raw[f] = plan[f];
               present.add(f);
             }
+          } else {
+            for (const f of PRODUCT_FIELDS) {
+              if (entry[f] !== undefined) {
+                raw[f] = entry[f];
+                present.add(f);
+              }
+            }
           }
-          if (entry.id) raw.id = entry.id;
-          const existing = await findExisting(ctx.db, p.tenantId, { id: entry.id, manufacturer: entry.manufacturer, sku: entry.sku });
-          const isNew = existing === null;
           if (isNew && entry.defaults) {
             for (const [k, v] of Object.entries(entry.defaults)) {
               if (v && !present.has(k)) {
@@ -109,14 +182,14 @@ export async function importBatch(ctx: AppContext, p: Principal, body: unknown):
               }
             }
           }
-          if (!pricesReviewed && !present.has('pricingStatus')) {
+          if (!pricesReviewed) {
             // Unreviewed prices never approve a product: new rows need a price review,
             // existing rows keep whatever approval status they already had.
-            raw.pricingStatus = isNew ? 'needs_price' : existing && existing !== 'ambiguous' ? existing.pricing_status : 'needs_price';
+            raw.pricingStatus = 'needs_price';
             present.add('pricingStatus');
           }
           if (isNew && !present.has('name')) throw invalid('A product name is required for new products.');
-          const { product, added: wasAdded } = await upsertProduct(ctx.db, p.tenantId, raw as Partial<ProductInput> & { sku: string }, present, now);
+          const { product, added: wasAdded } = await upsertProduct(ctx.db, p.tenantId, raw as Partial<ProductInput> & { sku: string }, present, now, isNew);
           if (wasAdded) added++;
           else updated++;
           out.push(product);
@@ -144,11 +217,11 @@ export async function importBatch(ctx: AppContext, p: Principal, body: unknown):
           .prepare('DELETE FROM activity WHERE tenant_id = ? AND id NOT IN (SELECT id FROM activity WHERE tenant_id = ? ORDER BY id DESC LIMIT ?)')
           .run(p.tenantId, p.tenantId, LIMITS.activity);
       }
-      return { added, updated, products: out, importId: runId };
+      return { added, updated, skipped: products.length - added - updated, products: out, importId: runId };
     });
   } catch (e) {
     // The failed batch rolled back entirely. Record that the run is partial so history shows it.
-    if (importId) {
+    if (!preview && importId) {
       await ctx.db.prepare("UPDATE catalog_imports SET status = 'partial', updated_at = ? WHERE tenant_id = ? AND id = ?").run(now, p.tenantId, importId);
     }
     throw e;

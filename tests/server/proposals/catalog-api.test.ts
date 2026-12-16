@@ -13,6 +13,15 @@ async function batch(env: TestEnv, owner: TestOwner, products: unknown[], extra:
   return api(env, owner, 'POST', '/api/catalog', { products, ...extra });
 }
 
+async function reviewedBatch(env: TestEnv, owner: TestOwner, products: Record<string, unknown>[]) {
+  const preview = await batch(env, owner, products, { preview: true, updatePrices: true });
+  const reviewed = products.map((entry, i) => {
+    const match = preview.body.preview[i].match;
+    return match ? { ...entry, id: match.id, expectedUpdatedAt: match.updatedAt } : entry;
+  });
+  return batch(env, owner, reviewed, { updatePrices: true });
+}
+
 async function upload(env: TestEnv, owner: TestOwner | null, path: string, bytes: Uint8Array, name: string, type = 'application/octet-stream') {
   const fd = new FormData();
   fd.append('file', new File([bytes.slice().buffer as ArrayBuffer], name, { type }));
@@ -74,12 +83,12 @@ describe('catalog batch import', () => {
     ]);
     const id = first.body.products[0].id;
     // Price-only partial update (no cost/image/hours/taxable columns) + defaults that must not apply to existing rows.
-    const second = await batch(env, owner, [{ sku: 'amp-1', manufacturer: 'SONOS', priceCents: 74_900, defaults: { category: 'Changed', supplier: 'Dist' } }]);
+    const second = await reviewedBatch(env, owner, [{ sku: 'amp-1', manufacturer: 'SONOS', priceCents: 74_900, defaults: { category: 'Changed', supplier: 'Dist' } }]);
     expect(second.body).toMatchObject({ added: 0, updated: 1 });
     const p = await product(env, owner, id);
     expect(p).toMatchObject({ price_cents: 74_900, cost_cents: 45_000, labor_hours: 1.5, taxable: 1, image_url: 'https://example.com/amp.png', description: 'Original', category: 'Audio', supplier: '' });
     // Blank price keeps the approved price; explicit zero cost is applied.
-    await batch(env, owner, [{ sku: 'AMP-1', manufacturer: 'Sonos', costCents: 0 }]);
+    await reviewedBatch(env, owner, [{ sku: 'AMP-1', manufacturer: 'Sonos', costCents: 0 }]);
     expect(await product(env, owner, id)).toMatchObject({ price_cents: 74_900, cost_cents: 0, pricing_status: 'verified' });
   });
 
@@ -91,7 +100,7 @@ describe('catalog batch import', () => {
       { name: 'B', sku: 'DUP', manufacturer: 'Beta', priceCents: 200 },
       { name: 'C', sku: 'ONLY', manufacturer: 'Gamma', priceCents: 300 },
     ]);
-    const ok = await batch(env, owner, [{ sku: 'only', priceCents: 350 }]);
+    const ok = await reviewedBatch(env, owner, [{ sku: 'only', priceCents: 350 }]);
     expect(ok.body).toMatchObject({ added: 0, updated: 1 });
     const amb = await batch(env, owner, [{ sku: 'DUP', priceCents: 1, rowNumber: 9 }]);
     expect(amb.status).toBe(422);
@@ -153,10 +162,10 @@ describe('catalog batch import', () => {
     expect(page.body.products).toHaveLength(10);
     const search = await api(env, owner, 'GET', '/api/catalog?q=bulk%209999');
     expect(search.body.products.map((p: { id: string }) => p.id)).toEqual(['pr_bulk9999']);
-    const upd = await batch(env, owner, [{ sku: 'B-5', manufacturer: 'Bulkco', priceCents: 555 }]);
+    const upd = await reviewedBatch(env, owner, [{ sku: 'B-5', manufacturer: 'Bulkco', priceCents: 555 }]);
     expect(upd.status).toBe(200);
     expect(upd.body.updated).toBe(1);
-    const add = await batch(env, owner, [{ sku: 'B-6', manufacturer: 'Bulkco', priceCents: 1 }, { name: 'Overflow', sku: 'NEW-1', priceCents: 1, rowNumber: 3 }]);
+    const add = await reviewedBatch(env, owner, [{ sku: 'B-6', manufacturer: 'Bulkco', priceCents: 1 }, { name: 'Overflow', sku: 'NEW-1', priceCents: 1, rowNumber: 3 }]);
     expect(add.status).toBe(422);
     expect(add.body.error.message).toMatch(/Row 3: .*10,000-product capacity/);
     // The whole batch rolled back, including the valid update in it.

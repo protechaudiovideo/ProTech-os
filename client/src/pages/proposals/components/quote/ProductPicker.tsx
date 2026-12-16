@@ -187,9 +187,7 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
                     <ProductThumb src={p.imageUrl} alt={p.name} />
                     <span className="grow" style={{ minWidth: 0 }}>
                       <span className="picker-name truncate">{p.name}</span>
-                      <span className="picker-sub truncate">
-                        {[p.manufacturer, p.model || p.sku, p.category].filter(Boolean).join(' · ')}
-                      </span>
+                      {p.category && <span className="picker-sub truncate">{p.category}</span>}
                       {!allowed && (
                         <span className="picker-why" id={`${p.id}-why`}>
                           {custom ? 'Enter a price below to select this item.'

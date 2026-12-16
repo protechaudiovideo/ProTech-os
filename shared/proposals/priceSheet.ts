@@ -9,6 +9,7 @@
  * - Default category/supplier are applied to NEW products only (server-side), never over existing data.
  * - Rows are reported by their original spreadsheet row number.
  */
+import { catalogIdentity, partKey } from './catalogIdentity';
 import { LIMITS } from './constants';
 import { hasMaxDecimals, parseUsdToCents, HOURS_PLACES } from './money';
 import { isSafeHttpsUrl, isSafeImageUrl } from './schemas';
@@ -113,7 +114,17 @@ export interface ImportOptions {
 }
 
 /** One validated row, carrying only supplied fields. */
+export interface ImportPreview {
+  rowNumber: number;
+  skip?: string;
+  match?: { id: string; updatedAt: string; name: string; costCents: number; priceCents: number; pricingStatus: string };
+  costCents?: number;
+  priceCents?: number;
+  pricingStatus?: string;
+}
+
 export interface ImportRow {
+  preview?: ImportPreview;
   rowNumber: number;
   fields: Partial<{
     id: string;
@@ -189,11 +200,6 @@ export function parseHoursCell(raw: string): number {
   return n;
 }
 
-function identityKey(manufacturer: string | undefined, sku: string): string {
-  const norm = (s: string) => s.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
-  return `${norm(manufacturer ?? '')}\u0001${norm(sku)}`;
-}
-
 /**
  * Validates mapped rows. `rowNumbers[i]` is the original spreadsheet row number of `rows[i]`.
  */
@@ -245,7 +251,8 @@ export function prepareSheet(
             fields.taxable = parseTaxable(raw);
             break;
           case 'imageUrl':
-            if (!isSafeImageUrl(raw) || raw.startsWith('/')) throw new RangeError('must be an HTTPS image URL');
+            if (!isSafeImageUrl(raw)) throw new RangeError('must be an HTTPS image or stored catalog photo');
+            if (raw.startsWith('/')) break; // An export may reference an existing private image. Never attach it by path.
             fields.imageUrl = raw;
             break;
           case 'sourceUrl':
@@ -267,7 +274,10 @@ export function prepareSheet(
     if (!fields.name) rowErrors.push({ rowNumber, field: 'name', message: 'Product name is required.' });
     if (!fields.sku) rowErrors.push({ rowNumber, field: 'sku', message: 'SKU / model number is required.' });
     if (fields.sku) {
-      const key = identityKey(fields.manufacturer, fields.sku);
+      const match = catalogIdentity(fields.manufacturer, fields.sku);
+      if (match.retired) rowErrors.push({ rowNumber, field: 'sku', message: `Merged listing. Use ${match.manufacturer} · ${match.sku} instead.` });
+      if (match.manufacturer) fields.manufacturer = match.manufacturer;
+      const key = fields.id ? 'id:' + fields.id : partKey(match.manufacturer, match.sku);
       const first = seen.get(key);
       if (first !== undefined) {
         rowErrors.push({ rowNumber, field: 'sku', message: `Duplicate of row ${first} (same manufacturer and SKU).` });

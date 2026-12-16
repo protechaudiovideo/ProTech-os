@@ -92,7 +92,7 @@ export function ToolsPage() {
   });
   return (
     <OnbPage>
-      <PageHeader title="Tools" description="Outside apps you need an account for. Projects, Inventory, Time Clock and ProTrack are part of ProTech OS: nothing to set up." />
+      <PageHeader title="Tools" description="Outside apps you need an account for. Projects, Inventory, Time Clock and Package Track are part of ProTech OS: nothing to set up." />
       {isLoading && <Loading />}
       {error && <Problem error={error} />}
       {data && !data.length && <EmptyState icon={Wrench} title="No outside tools yet" description="They appear here when your path is assigned." />}

@@ -16,7 +16,7 @@ export function LayoutNav() {
   const [location] = useLocation();
   return (
     <ModuleTabs
-      label="Layout sections"
+      label="Floor Plan Design sections"
       location={location}
       tabs={[
         { href: '/', label: 'Plans', icon: DraftingCompass, testId: 'tab-layout-plans', active: location === '/' || location.startsWith('/jobs') },

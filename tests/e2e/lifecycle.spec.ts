@@ -140,7 +140,7 @@ test('a technician files the daily report and reads a login a project manager sa
   await noSideScroll(page);
 });
 
-test('My day on a phone: today’s job, directions, checklist, equipment and logins, no prices', async ({ page }, info) => {
+test('My Day on a phone: today’s job, directions, checklist, equipment and logins, no prices', async ({ page }, info) => {
   if (info.project.name === 'phone') await page.setViewportSize({ width: 390, height: 844 });
   await login(page, 'pm@e2e.test');
   const jobId = await theaterJobId(page);
@@ -155,7 +155,7 @@ test('My day on a phone: today’s job, directions, checklist, equipment and log
   if (info.project.name === 'phone') await page.getByTestId('button-sidebar-toggle').click();
   await page.getByTestId('nav-my-day').click();
   await expect(page).toHaveURL(/\/my-day$/);
-  await expect(page.getByTestId('text-page-title')).toHaveText('My day');
+  await expect(page.getByTestId('text-page-title')).toHaveText('My Day');
   const job = page.getByTestId(`my-day-job-${jobId}`);
   await expect(job.getByTestId('text-day-job-name')).toHaveText('Theater');
   await expect(job.getByTestId('link-directions')).toHaveAttribute('href', /google\.com\/maps/);

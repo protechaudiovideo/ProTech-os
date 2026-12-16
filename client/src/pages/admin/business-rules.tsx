@@ -59,7 +59,7 @@ const RULE_USE: Partial<Record<BusinessRuleKey, { label: string; detail: ReactNo
   },
   laborRates: {
     label: 'Shared rates',
-    detail: 'Proposals use the project rates. Service uses the change-order rate unless a separate service rate has been set.',
+    detail: 'Proposals use the project rates. Service Tickets uses the change-order rate unless a separate service rate has been set.',
   },
 };
 

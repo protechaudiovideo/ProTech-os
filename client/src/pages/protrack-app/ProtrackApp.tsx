@@ -65,7 +65,7 @@ function Router() {
     // ProTech OS: people sign in to ProTech OS (D-07); the shell only shows ProTrack to people with access.
     return (
       <div className="min-h-[60dvh] flex items-center justify-center p-4">
-        <div data-testid="text-protrack-no-access"><LoadError label="your ProTrack profile" error={error} retry={() => void refetch()} /></div>
+        <div data-testid="text-protrack-no-access"><LoadError label="your Package Track profile" error={error} retry={() => void refetch()} /></div>
       </div>
     );
   }
@@ -75,7 +75,7 @@ function Router() {
       {/* Keep ProTrack sections inline so phones have one floating row of package actions. */}
       <ModuleTabs
         className="protrack-sections mb-0 bg-background px-2 sm:px-4"
-        label="ProTrack sections"
+        label="Package Track sections"
         tabs={[
           { href: "/", label: "Packages", icon: Package, testId: "tab-packages" },
           { href: "/returns", label: "Returns", icon: Undo2, testId: "tab-returns" },
@@ -86,7 +86,7 @@ function Router() {
           { href: "/audit-logs", label: "Activity log", icon: ClipboardList, testId: "link-audit-logs", hidden: user?.role !== "admin" },
         ]}
         moreLabel={phone ? "More" : "Settings"}
-        moreAriaLabel="ProTrack menu"
+        moreAriaLabel="Package Track menu"
       />
       <Switch>
           <Route path="/" component={Home} />

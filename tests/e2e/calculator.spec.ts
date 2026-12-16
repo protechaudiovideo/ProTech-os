@@ -21,24 +21,24 @@ async function theaterJobId(page: Page) {
 
 test('one calculator entry, the Origin | KGEAR switch, and the old addresses redirect (DES-001, DES-002)', async ({ page, isMobile }) => {
   await login(page, 'pm@e2e.test');
-  await expect(page.getByTestId('card-module-calculator')).toHaveText(/Speaker & amp calculator/);
+  await expect(page.getByTestId('card-module-calculator')).toHaveText(/Speaker & Amp Calculator/);
   await expect(page.getByTestId('card-module-origin')).toHaveCount(0);
   await expect(page.getByTestId('card-module-kgear')).toHaveCount(0);
   if (!isMobile) {
-    await expect(page.getByTestId('nav-module-calculator')).toHaveText(/Speaker & amp calculator/);
+    await expect(page.getByTestId('nav-module-calculator')).toHaveText(/Speaker & Amp Calculator/);
     await expect(page.getByTestId('nav-module-origin')).toHaveCount(0);
     await expect(page.getByTestId('nav-module-kgear')).toHaveCount(0);
     await expect(page.getByTestId('nav-module-projects')).toHaveText('Projects'); // UI-024: no rename
   }
 
   await page.goto('/calculator/origin');
-  await expect(page.getByTestId('text-page-title')).toHaveText('Speaker & amp calculator');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Speaker & Amp Calculator');
   await expect(page.getByTestId('switch-engine-origin')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('link-origin-dashboard')).toBeVisible();
   await page.getByTestId('switch-engine-kgear').click();
   await expect(page).toHaveURL(/\/calculator\/kgear$/);
   await expect(page.getByTestId('switch-engine-kgear')).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByTestId('text-page-title')).toHaveText('Speaker & amp calculator');
+  await expect(page.getByTestId('text-page-title')).toHaveText('Speaker & Amp Calculator');
   await expect(page.getByTestId('card-zone-0')).toBeVisible();
   await expect(page.getByTestId('link-origin-dashboard')).toHaveCount(0);
 

@@ -109,10 +109,10 @@ function Chips({ item, skip }: { item: CustomerDocumentItem; skip: string }) {
 function ItemRow({ item, doc, variant = 'equipment' }: { item: CustomerDocumentItem; doc: CustomerDocument; variant?: 'equipment' | 'service' | 'option' }) {
   const showPrices = doc.presentation.showItemPrices;
   const showHours = doc.presentation.showLaborHours;
-  const makeModel = [item.manufacturer, item.model].filter(Boolean).join(' · ');
+  // Preserve the signed document data. Only display the customer title and description.
   return (
     <li className={`pdoc-item pdoc-item-${variant}`}>
-      {variant !== 'service' && <Photo src={item.imageUrl} alt={`${item.manufacturer ? item.manufacturer + ' ' : ''}${item.name}`} />}
+      {variant !== 'service' && <Photo key={item.imageUrl} src={item.imageUrl} alt={item.name} />}
       <div className="pdoc-item-main">
         <div className="pdoc-item-title">
           <span className="pdoc-item-name">{item.name}</span>
@@ -120,12 +120,6 @@ function ItemRow({ item, doc, variant = 'equipment' }: { item: CustomerDocumentI
           {item.optional && item.included && <span className="pdoc-tag pdoc-tag-accent">Selected option</span>}
           {variant === 'option' && <span className="pdoc-tag pdoc-tag-muted">Not included in total</span>}
         </div>
-        {(makeModel || item.sku) && (
-          <div className="pdoc-item-make">
-            {makeModel}
-            {item.sku && item.sku !== item.model && <span className="pdoc-sku">{makeModel ? ' · ' : ''}SKU {item.sku}</span>}
-          </div>
-        )}
         {item.description && <RichText className="pdoc-item-desc" text={item.description} />}
         <Chips item={item} skip={variant === 'equipment' ? doc.presentation.groupBy : ''} />
         {item.optionGroup && variant === 'option' && <div className="pdoc-item-note">Alternative for: {item.optionGroup}</div>}

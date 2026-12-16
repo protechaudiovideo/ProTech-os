@@ -312,7 +312,7 @@ export default function UnassignedPhotos() {
           </div>
           <h2 className="text-lg font-medium mb-2">{emptyMessage}</h2>
           <p className="text-muted-foreground text-sm max-w-sm">
-            Photos taken before a package is in ProTrack will appear here automatically.
+            Photos taken before a package is in Package Track will appear here automatically.
           </p>
         </div>
       );

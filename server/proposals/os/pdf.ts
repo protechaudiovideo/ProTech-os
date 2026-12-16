@@ -130,8 +130,7 @@ export async function proposalPdf(doc: CustomerDocument): Promise<{ bytes: Uint8
   for (const g of doc.groups) {
     w.row(g.label, g.subtotalCents !== undefined ? money(g.subtotalCents) : '', { bold: true });
     for (const i of g.items) {
-      const name = [i.name, i.manufacturer && i.model ? `(${i.manufacturer} ${i.model})` : ''].filter(Boolean).join(' ');
-      w.row(`${i.quantity} × ${name}`, i.extendedCents !== undefined ? money(i.extendedCents) : '', { indent: 12, size: 9 });
+      w.row(`${i.quantity} × ${i.name}`, i.extendedCents !== undefined ? money(i.extendedCents) : '', { indent: 12, size: 9 });
     }
     w.y -= 4;
   }

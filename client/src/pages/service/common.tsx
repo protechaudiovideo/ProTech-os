@@ -13,7 +13,7 @@ export function ServiceTabs() {
   const [location] = useLocation();
   return (
     <ModuleTabs
-      label="Service sections"
+      label="Service Tickets sections"
       bleed
       tabs={[
         { href: '/service', label: 'Tickets', icon: LifeBuoy, active: location === '/service' || location.startsWith('/service/tickets'), testId: 'tab-service-tickets' },

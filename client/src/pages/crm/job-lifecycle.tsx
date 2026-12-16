@@ -208,7 +208,7 @@ function ScheduleDialog({ jobId, view, onClose }: { jobId: string; view: Lifecyc
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto">
-        <DialogHeader><DialogTitle>Install dates and crew</DialogTitle><DialogDescription>The crew sees this job on their phone’s “My day”.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Install dates and crew</DialogTitle><DialogDescription>The crew sees this job on their phone’s “My Day”.</DialogDescription></DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1"><Label htmlFor="install-start">First install day</Label><Input id="install-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} data-testid="input-install-start" /></div>
           <div className="space-y-1"><Label htmlFor="install-end">Last install day</Label><Input id="install-end" type="date" value={end} onChange={(e) => setEnd(e.target.value)} data-testid="input-install-end" /></div>

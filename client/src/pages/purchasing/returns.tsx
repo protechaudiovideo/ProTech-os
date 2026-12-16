@@ -331,7 +331,7 @@ export function ReturnDetailPage({ id }: { id: string }) {
       {r.shippedAt && (
         <p className="mb-4 text-sm" data-testid="text-return-shipped">
           Dropped off / shipped by {r.shippedByName ?? '—'} · {when(r.shippedAt)}{r.trackingNumber ? ` · ${r.carrier?.toUpperCase() ?? ''} ${r.trackingNumber}` : ''}
-          {r.packageId && <> · <a href="/protrack/returns" className="text-primary hover:underline">ProTrack Returns</a></>}
+          {r.packageId && <> · <a href="/protrack/returns" className="text-primary hover:underline">Package Track Returns</a></>}
           {r.deliveredAt && <> · delivered to the vendor {when(r.deliveredAt)}</>}
         </p>
       )}
@@ -374,7 +374,7 @@ function ShippedDialog({ id, carrier, tracking, onClose }: { id: string; carrier
               <option value="">Work it out from the number</option><option value="ups">UPS</option><option value="fedex">FedEx</option><option value="usps">USPS</option><option value="amazon">Amazon</option>
             </select>
           </div>
-          <p className="text-xs text-muted-foreground">With a tracking number it shows on ProTrack → Returns (not in the receiving list), and the return moves to “Waiting for refund” when the carrier delivers it to the vendor.</p>
+          <p className="text-xs text-muted-foreground">With a tracking number it shows on Package Track → Returns (not in the receiving list), and the return moves to “Waiting for refund” when the carrier delivers it to the vendor.</p>
           {err && <p className="text-sm text-red-600">{err}</p>}
         </div>
         <DialogFooter>

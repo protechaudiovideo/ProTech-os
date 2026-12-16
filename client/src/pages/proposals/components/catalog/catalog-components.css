@@ -26,3 +26,12 @@
   color: var(--fl-ink-3);
   padding: 0 6px;
 }
+.fl-root .cat-rates {
+  display: flex;
+  align-items: baseline;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--fl-line);
+}
+.fl-root .cat-rates strong { color: var(--fl-ink); margin-left: 4px; }

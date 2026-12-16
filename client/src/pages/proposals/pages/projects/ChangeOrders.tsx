@@ -307,7 +307,7 @@ function CoLineRow({ line: l, editable, onChange, onRemove }: { line: QuoteLine;
             <div style={{ fontWeight: 650 }} className="truncate">
               {l.name}
             </div>
-            <div className="xs muted">{l.kind === 'labor' ? 'Labor (hours)' : [l.manufacturer, l.model || l.sku].filter(Boolean).join(' · ')}</div>
+            {l.kind === 'labor' && <div className="xs muted">Labor (hours)</div>}
           </div>
         </div>
       </td>
@@ -385,7 +385,7 @@ function CatalogQuickAdd({ onAdd }: { onAdd: (p: Product, location: string) => v
               <div className="truncate" style={{ fontWeight: 650 }}>
                 {p.name}
               </div>
-              <div className="xs muted truncate">{[p.manufacturer, p.model || p.sku].filter(Boolean).join(' · ')}</div>
+              {p.category && <div className="xs muted truncate">{p.category}</div>}
             </div>
             <PricingBadge status={p.pricingStatus} />
             <span className="num small">{canAddProduct(p) ? formatCents(productLinePrice(p)!) : 'Needs price'}</span>

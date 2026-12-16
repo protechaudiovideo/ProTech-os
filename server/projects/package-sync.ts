@@ -54,7 +54,7 @@ export function createTrackerFetcher(apiKey: string | undefined, baseUrl: string
   };
 }
 export const fetchTrackerPackages: Tracker = async (name, links) => {
-  if (!trackerEndpoint) throw new Error("ProTrack is not linked to Projects in this process");
+  if (!trackerEndpoint) throw new Error("Package Track is not linked to Projects in this process");
   const linked = await trackerEndpoint();
   return createTrackerFetcher(linked.apiKey, linked.baseUrl)(name, links);
 };

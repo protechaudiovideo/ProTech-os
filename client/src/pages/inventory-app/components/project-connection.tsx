@@ -37,7 +37,7 @@ export function ProjectConnection({ app }: { app: "inventory" | "protrack" }) {
       <h2 className="font-heading text-base font-semibold">{stock ? "Stock rules in Projects" : "Package tracking in Projects"}</h2>
       <p className="mt-1 text-muted-foreground">
         {stock ? "The Inventory connection allows reservation notes. Stock deductions also require status updates."
-          : "The ProTrack connection allows package lookups. Tracking sync can update matching project items."}
+          : "The Package Track connection allows package lookups. Tracking sync can update matching project items."}
       </p>
       <div className="mt-3" role="status">
         {isLoading ? "Checking settings…" : isError || connected == null || effective == null

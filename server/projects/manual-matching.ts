@@ -1,3 +1,4 @@
+import { matchesManual, scopedGuide } from "@shared/projects/catalog-manuals";
 import { storage } from "./storage";
 import { isFeatureEnabled } from "./feature-settings";
 
@@ -41,13 +42,25 @@ export async function autoMatchManualsForItems(
   const allManuals = await storage.getProductManuals();
   if (allManuals.length === 0) return;
 
+  // Explicitly scoped guides must never be selected by fuzzy title overlap for a different model.
+  const scoped = allManuals.filter(m => scopedGuide(m));
+  const general = allManuals.filter(m => !scopedGuide(m));
+
   for (const item of itemsList) {
     const searchName = [item.itemName, item.brand, item.modelPartSku].filter(Boolean).join(" ");
     if (!searchName.trim()) continue;
 
     const existingLinks = await storage.getItemManuals(item.id);
+    const identity = { manufacturer: item.brand ?? "", model: item.modelPartSku ?? "", sku: "" };
+    const exact = scoped.filter(m => matchesManual(identity, m));
+    if (exact.length) {
+      for (const doc of exact) {
+        if (!existingLinks.some(link => link.manualId === doc.id)) await storage.linkItemManual(item.id, doc.id);
+      }
+      continue;
+    }
     const scoredManuals: Array<{ manual: typeof allManuals[0]; score: number }> = [];
-    for (const manual of allManuals) {
+    for (const manual of general) {
       const score = fuzzyMatchScore(searchName, manual.name);
       if (score >= MANUAL_MATCH_THRESHOLD) scoredManuals.push({ manual, score });
     }

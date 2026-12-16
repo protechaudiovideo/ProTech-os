@@ -20,13 +20,12 @@ function Item({ token, item }: { token: string; item: CustomerDocumentItem }) {
   const img = item.imageUrl ? imageUrl(token, item.imageUrl) : '';
   return (
     <li className="flex gap-3 py-3">
-      {img ? <img src={img} alt="" loading="lazy" className="size-16 shrink-0 rounded-md border bg-white object-contain" /> : null}
+      {img ? <img src={img} alt="" loading="lazy" className="size-16 shrink-0 rounded-md border bg-white object-contain p-1" /> : null}
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
           <p className="font-medium leading-snug">{item.quantity !== 1 ? <span className="text-muted-foreground">{item.quantity} × </span> : null}{item.name}</p>
           {item.extendedCents !== undefined && <p className="shrink-0 tabular-nums">{usd(item.extendedCents)}</p>}
         </div>
-        {(item.manufacturer || item.model) && <p className="text-xs text-muted-foreground">{[item.manufacturer, item.model].filter(Boolean).join(' ')}</p>}
         {item.description && <p className="mt-1 line-clamp-3 text-sm text-muted-foreground">{item.description}</p>}
         {item.system && <Badge variant="outline" className="mt-1 font-normal">{item.system}</Badge>}
       </div>
@@ -228,7 +227,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
                   return (
                     <Choice key={o.key} kind="check" selected={!!choices?.options.includes(o.key)} disabled={false} onClick={() => toggle(o.key)} testId={`option-${o.key}`}>
                       <span className="flex gap-3">
-                        {img && <img src={img} alt="" className="size-12 shrink-0 rounded border bg-white object-contain" />}
+                        {img && <img src={img} alt="" className="size-12 shrink-0 rounded border bg-white object-contain p-1" />}
                         <span className="min-w-0 flex-1">
                           <span className="flex justify-between gap-2"><span className="font-medium">{o.quantity !== 1 ? `${o.quantity} × ` : ''}{o.name}</span>{o.priceCents !== null && <span className="shrink-0 tabular-nums">{usd(o.priceCents)}</span>}</span>
                           {o.description && <span className="block text-sm text-muted-foreground">{o.description}</span>}

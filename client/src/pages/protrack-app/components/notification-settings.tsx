@@ -108,7 +108,7 @@ export function NotificationSettings() {
               </p>
               <p className="text-xs text-muted-foreground">
                 {isEnabled 
-                  ? "Everyone with ProTrack access gets the selected alerts in ProTech OS. Phone delivery depends on device settings."
+                  ? "Everyone with Package Track access gets the selected alerts in ProTech OS. Phone delivery depends on device settings."
                   : "Team alerts are paused. Your choices below are saved."}
               </p>
             </div>

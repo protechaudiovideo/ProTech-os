@@ -1,7 +1,7 @@
 import type { Product } from '@shared/proposals/schemas';
 import type { DB } from '../db';
 import { invalid } from '../http/errors';
-import { normalizeKey, upsertProduct } from './catalog';
+import { findExisting, normalizeKey, upsertProduct } from './catalog';
 
 /**
  * Curated manufacturer library. Identity, model numbers, descriptions, product pages and
@@ -153,6 +153,8 @@ export interface LibraryListing extends LibraryEntry {
 }
 
 async function existingFor(db: DB, tenantId: string, e: LibraryEntry): Promise<{ id: string } | undefined> {
+  const match = await findExisting(db, tenantId, { manufacturer: e.manufacturer, sku: e.sku });
+  if (match && match !== 'ambiguous') return match;
   return await db
     .prepare('SELECT id FROM products WHERE tenant_id = ? AND manufacturer_norm = ? AND (sku_norm = ? OR lower(model) = ?) LIMIT 1')
     .get(tenantId, normalizeKey(e.manufacturer), normalizeKey(e.sku), e.model.toLowerCase()) as { id: string } | undefined;

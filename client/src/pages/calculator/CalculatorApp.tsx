@@ -75,7 +75,7 @@ export function EngineSwitch({ engine, engines }: { engine: CalculatorEngine; en
 }
 
 export function CalculatorHeader({ engine, engines }: { engine: CalculatorEngine; engines: CalculatorEngine[] }) {
-  return <PageHeader title="Speaker & amp calculator" description={DESCRIPTIONS[engine]} actions={<EngineSwitch engine={engine} engines={engines} />} />;
+  return <PageHeader title="Speaker & Amp Calculator" description={DESCRIPTIONS[engine]} actions={<EngineSwitch engine={engine} engines={engines} />} />;
 }
 
 export default function CalculatorApp() {

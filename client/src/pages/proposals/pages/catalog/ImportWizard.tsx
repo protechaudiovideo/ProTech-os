@@ -14,6 +14,7 @@ import {
   REQUIRED_FIELDS,
   type ColumnMapping,
   type ImportField,
+  type ImportPreview,
   type ImportRow,
 } from '@shared/proposals/priceSheet';
 import { apiFetch, errorMessage } from '../../lib/api';
@@ -69,6 +70,8 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
   const [defaultCategory, setDefaultCategory] = useState('');
   const [defaultSupplier, setDefaultSupplier] = useState('');
   const [pricesReviewed, setPricesReviewed] = useState(true);
+  const [updatePrices, setUpdatePrices] = useState(false);
+  const [review, setReview] = useState<ImportPreview[]>([]);
   const [confirmed, setConfirmed] = useState(false);
   const [parsePending, setParsePending] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
@@ -84,15 +87,49 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
     setDefaultCategory('');
     setDefaultSupplier('');
     setPricesReviewed(true);
+    setUpdatePrices(false);
+    setReview([]);
     setConfirmed(false);
     setParseError(null);
     setProgress(null);
   };
 
-  const prepared = useMemo(
+  const parsedRows = useMemo(
     () => (sheet ? prepareSheet(sheet.rows, sheet.rowNumbers, mapping, { defaultCategory, defaultSupplier }) : null),
     [sheet, mapping, defaultCategory, defaultSupplier],
   );
+
+  const prepared = useMemo(() => {
+    if (!parsedRows || step === 'map' || !review.length) return parsedRows;
+    const rows = parsedRows.rows.map((r, i) => ({ ...r, preview: review[i] })).filter(r => !r.preview.skip);
+    return { ...parsedRows, rows, stats: { ...parsedRows.stats, validRows: rows.length,
+      missingPrice: rows.filter(r => !r.preview.match && r.fields.priceCents === undefined).length } };
+  }, [parsedRows, review, step]);
+
+  const previewImport = async () => {
+    if (!parsedRows) return;
+    setParsePending(true);
+    setParseError(null);
+    setConfirmed(false);
+    try {
+      const all: ImportPreview[] = [];
+      for (const batch of chunk(parsedRows.rows)) {
+        const res = await apiFetch<{ preview: ImportPreview[] }>('/api/catalog', {
+          method: 'POST', body: { preview: true, updatePrices, pricesReviewed,
+            products: batch.map(r => ({ ...r.fields, rowNumber: r.rowNumber })) },
+        });
+        if (res.preview.length !== batch.length || res.preview.some((r, i) => r.rowNumber !== batch[i].rowNumber))
+          throw new Error('The preview is incomplete. Please review the sheet again.');
+        all.push(...res.preview);
+      }
+      setReview(all);
+      setStep('preview');
+    } catch (e) {
+      setParseError(errorMessage(e));
+    } finally {
+      setParsePending(false);
+    }
+  };
 
   const onFile = async (file: File) => {
     setParseError(null);
@@ -136,7 +173,9 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
         const res = await apiFetch<BatchResponse>('/api/catalog', {
           method: 'POST',
           body: {
-            products: batch.map((r) => ({ ...r.fields, defaults: r.defaults, rowNumber: r.rowNumber })),
+            updatePrices,
+            products: batch.map((r) => ({ ...r.fields, defaults: r.defaults, rowNumber: r.rowNumber,
+              ...(r.preview?.match ? { id: r.preview.match.id, expectedUpdatedAt: r.preview.match.updatedAt } : {}) })),
             ...(s.importId ? { importId: s.importId } : { importName: importName.trim() || fileName || 'Price sheet' }),
             pricesReviewed,
             final: isLast,
@@ -155,6 +194,8 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
     }
     setRunning(false);
     await qc.invalidateQueries({ queryKey: ['catalog'] });
+    await qc.invalidateQueries({ queryKey: ['catalog-picker'] });
+    await qc.invalidateQueries({ queryKey: ['co-catalog'] });
     await qc.invalidateQueries({ queryKey: ['workspace'] });
     setStep('done');
     toast.show({ kind: 'success', message: `Import finished: ${s.added} added, ${s.updated} updated.` });
@@ -170,8 +211,8 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
       case 'map':
         return (
           <>
-            <Button onClick={() => setStep('upload')}>Back</Button>
-            <Button variant="primary" disabled={!prepared || prepared.missingRequiredMappings.length > 0} onClick={() => setStep('preview')}>
+            <Button disabled={parsePending} onClick={() => setStep('upload')}>Back</Button>
+            <Button variant="primary" disabled={!prepared || prepared.missingRequiredMappings.length > 0} pending={parsePending} onClick={previewImport}>
               Preview import
             </Button>
           </>
@@ -212,7 +253,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (running) return;
+        if (running || parsePending) return;
         if (!o) reset();
         onOpenChange(o);
       }}
@@ -252,7 +293,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
             <ul className="wizard-notes">
               <li>Prices are US dollars. “$1,234.50” and “1234.5” both work; negative or invalid amounts are flagged.</li>
               <li>Formulas are never evaluated. XLSX formula cells are rejected — paste values only, then upload.</li>
-              <li>Products are matched by manufacturer + SKU (or a unique SKU when no manufacturer column is mapped). Matches are updated, others are added.</li>
+              <li>Match by product ID, manufacturer and SKU, or a unique SKU. Existing listings are protected unless you choose to update prices.</li>
               <li>Blank cells keep the existing value; an explicit 0 is a value. New products without a selling price are marked <em>Needs price</em>.</li>
               <li>Nothing is imported until you review the preview and confirm.</li>
             </ul>
@@ -262,7 +303,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
       )}
 
       {step === 'map' && sheet && prepared && (
-        <div className="stack-l">
+        <fieldset disabled={parsePending} className="stack-l" style={{ minWidth: 0, padding: 0, border: 0 }}>
           {prepared.missingRequiredMappings.length > 0 && (
             <Banner kind="warn">Map the required columns: {prepared.missingRequiredMappings.map((f) => IMPORT_FIELD_LABELS[f]).join(' and ')}.</Banner>
           )}
@@ -301,9 +342,15 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
           <Checkbox
             label="Selling prices in this sheet are reviewed and approved (otherwise products stay “Needs price”)"
             checked={pricesReviewed}
-            onChange={(e) => setPricesReviewed(e.target.checked)}
+            onChange={(e) => { setPricesReviewed(e.target.checked); if (!e.target.checked) setUpdatePrices(false); }}
           />
-        </div>
+          {pricesReviewed && <Checkbox
+            label="Update selling prices and costs on matching products. Keep all other fields and special pricing."
+            checked={updatePrices}
+            onChange={e => setUpdatePrices(e.target.checked)}
+          />}
+          {parseError && <Banner kind="danger" title="Could not preview changes">{parseError}</Banner>}
+        </fieldset>
       )}
 
       {step === 'preview' && prepared && (
@@ -315,10 +362,28 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
             <PreviewStat label="Blank rows ignored" value={prepared.stats.blankRowsSkipped} />
           </div>
           <p className="small muted">UniFi and Ubiquiti prices use unit cost plus {DEFAULT_BUSINESS_RULES.proposalPricing.unifiMarkupPercent}%. New items without cost stay in Needs price.</p>
+          {review.some(r => r.skip) && <details>
+            <summary>{review.filter(r => r.skip).length} rows held back</summary>
+            <ul className="error-list">{review.filter(r => r.skip).map(r =>
+              <li key={r.rowNumber}>Row {r.rowNumber} · {r.skip}</li>)}</ul>
+          </details>}
+          {review.some(r => r.match && !r.skip) && <details open>
+            <summary>Price updates · {review.filter(r => r.match && !r.skip).length}</summary>
+            <ul className="error-list">{review.map(r => {
+              const m = r.match;
+              if (!m || r.skip) return null;
+              return <li key={r.rowNumber}>
+                <strong>Row {r.rowNumber} · {m.name}</strong>
+                {r.priceCents !== m.priceCents && <div>Sell {formatCents(m.priceCents)} → {formatCents(r.priceCents!)}</div>}
+                {r.costCents !== m.costCents && <div>Cost {formatCents(m.costCents)} → {formatCents(r.costCents!)}</div>}
+                {r.pricingStatus !== m.pricingStatus && <div>Status {m.pricingStatus} → {r.pricingStatus}</div>}
+              </li>;
+            })}</ul>
+          </details>}
           {prepared.stats.validRows > 0 && (
             <div className="card">
               <div className="card-head">
-                <h3>Sample of rows to import</h3>
+                <h3>Source sheet sample</h3>
                 <span className="xs muted">First {Math.min(8, prepared.rows.length)} of {prepared.rows.length.toLocaleString()}</span>
               </div>
               <div className="table-wrap">
@@ -369,7 +434,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
               </ul>
             </div>
           )}
-          <Checkbox
+          {prepared.stats.validRows > 0 && <Checkbox
             label={
               prepared.stats.errorRows
                 ? `I reviewed this preview. Import ${prepared.stats.validRows.toLocaleString()} valid rows and skip ${prepared.stats.errorRows.toLocaleString()} rows with errors.`
@@ -377,7 +442,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
             }
             checked={confirmed}
             onChange={(e) => setConfirmed(e.target.checked)}
-          />
+          />}
         </div>
       )}
 

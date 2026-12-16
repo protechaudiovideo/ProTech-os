@@ -2000,6 +2000,16 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/manuals/link-catalog", isAuthenticated, requireRole(["Admin", "Manager"]), requireFeature("manuals"), requireFeature("manual_matching"), async (_req, res) => {
+    try {
+      const { getDb } = await import('../db');
+      const { linkScopedGuides } = await import('./catalog-linking');
+      res.json({ added: await linkScopedGuides(getDb()) });
+    } catch {
+      res.status(500).json({ message: 'Could not link manuals. Existing links are unchanged.' });
+    }
+  });
+
   app.post("/api/manuals/match", isAuthenticated, requireRole(["Admin", "Manager"]), requireFeature("manual_matching"), async (req, res) => {
     try {
       const { projectId } = req.body;

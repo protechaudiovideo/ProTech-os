@@ -13,6 +13,7 @@ import { isPricePerQuote, isClientSupplied } from '@shared/proposals/catalogPric
 import { PricingBadge } from '../../components/StatusBadges';
 import { ProductForm } from '../../components/catalog/ProductForm';
 import { Badge, Banner, Button, EmptyState, ErrorState, Input, Loading, Money, PageHeader, ProductThumb, Select, Tabs, useToast } from '../../components/ui';
+import { CatalogMaintenance } from './CatalogMaintenance';
 import { ImportWizard } from './ImportWizard';
 
 interface CatalogPage {
@@ -233,14 +234,13 @@ export default function Catalog() {
                           {p.name}
                         </button>
                         <div className="cat-meta">
-                          {[p.manufacturer, p.model].filter(Boolean).join(' · ')}
+                          {[p.manufacturer, p.model && p.model !== p.name ? p.model : p.sku !== p.name ? p.sku : ''].filter(Boolean).join(' · ')}
                           {p.category && <span className="cat-chip">{p.category}</span>}
                         </div>
-                        <div className="cat-sku mono">{p.sku}</div>
                       </div>
                       <div className="cat-price">
                         <div className="num cat-sell">
-                          {p.pricingStatus === 'needs_price' ? <span className="muted">—</span> : <Money cents={p.priceCents} />}
+                          {isPricePerQuote(p) ? 'Per quote' : isClientSupplied(p) ? 'Client supplied' : p.pricingStatus === 'needs_price' ? <span className="muted">—</span> : <Money cents={p.priceCents} />}
                         </div>
                         <div className="xs muted num">
                           cost <Money cents={p.costCents} /> · {p.laborHours} h
@@ -286,7 +286,7 @@ export default function Catalog() {
         )}
 
         {tab === 'library' && <LibraryPanel />}
-        {tab === 'history' && <ImportHistory />}
+        {tab === 'history' && <><CatalogMaintenance /><ImportHistory /></>}
       </div>
 
       <ProductForm open={formOpen} onOpenChange={setFormOpen} product={editing} categories={categories} />

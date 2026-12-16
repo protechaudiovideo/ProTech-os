@@ -126,7 +126,7 @@ function CalendarAccess({ item }: { item: Integration }) {
       <p><strong>Write</strong> · {writes}</p>
       <p className="text-xs text-muted-foreground">
         {oauth ? 'The switch controls event writes. Your Google connection can still read selected calendars while it is off.' : 'The switch controls both reads and writes for a service account.'}
-        {' '}ProTrack uses a separate mailbox connection.
+        {' '}Package Track uses a separate mailbox connection.
       </p>
     </div>
   );
@@ -380,7 +380,7 @@ function PlaudSection({ details }: { details: PlaudDetails }) {
         </details>
       </div>
       <KeyRow which="deepgram" label="Deepgram key (transcribes recordings that come without a transcript)" envName="DEEPGRAM_API_KEY" state={details.deepgram} pastingEnabled={details.pastingEnabled} />
-      <p className="text-xs text-muted-foreground">Replacing or removing the shared Claude key can affect Projects and Parking tickets as well as consultations.</p>
+      <p className="text-xs text-muted-foreground">Replacing or removing the shared Claude key can affect Projects and Parking Tickets as well as consultations.</p>
       <KeyRow which="claude" label="Shared Claude key" envName="ANTHROPIC_API_KEY" state={details.claude} pastingEnabled={details.pastingEnabled} />
       <p className="text-muted-foreground">Drafts appear in <Link href="/proposals/consultations" className="underline">Proposals → Consultations</Link> and in your inbox. Nothing is sent to a client.</p>
     </div>

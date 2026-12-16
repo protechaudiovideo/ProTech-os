@@ -153,13 +153,13 @@ test('the on-the-go screens fit a phone: no sideways scroll, nothing off the edg
   await check(page, `/projects/${job.id}?tab=photos`, async () => { await expect(page.getByTestId('tab-content-photos')).toBeVisible(); });
   // Parking tickets (docs/features/parking-tickets.md): the capture page and the list.
   await check(page, '/parking-tickets/new', title(page, 'Parking ticket'));
-  await check(page, '/parking-tickets', title(page, 'Parking tickets'));
+  await check(page, '/parking-tickets', title(page, 'Parking Tickets'));
   // Files (docs/features/files.md): the module and a job's folder.
   await check(page, '/files', title(page));
   await check(page, `/files/job/${job.id}`, title(page));
   // The design system (D-45): the tab bar's Apps page (D-51) and the /design showcase.
   await check(page, '/more', title(page, 'Apps'));
-  await check(page, '/design', title(page, 'Design system'));
+  await check(page, '/design', title(page, 'Design System'));
 
   await test.step('search', async () => {
     await page.goto('/customers');

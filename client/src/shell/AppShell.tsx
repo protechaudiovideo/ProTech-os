@@ -261,7 +261,7 @@ function UserMenu() {
               <div className="text-xs text-muted-foreground">{user.email}</div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => navigate('/account')} data-testid="menu-account"><UserCog /> My profile</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate('/account')} data-testid="menu-account"><UserCog /> My Profile</DropdownMenuItem>
             <DropdownMenuItem onSelect={logout} data-testid="menu-logout"><LogOut /> Sign out</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -273,7 +273,7 @@ function UserMenu() {
 // Wide modules fold the sidebar to its icon rail on desktop and open it again on leaving, unless the person changed
 // it meanwhile: Rack Builder (its editor was full-screen), the Origin calculator (its rack tables and catalog need the
 // width), Timeclock's Reports (side-by-side check, Dec 10) and Layout's plan editor (D-49). Proposals no longer folds it: its own left menu became
-// top tabs (plan 5.11). Mission Control no longer does: in the shell it is only the Screens page (cut list A5).
+// top tabs (plan 5.11).
 const WIDE_MODULES = ['/rack-builder', '/calculator/origin', '/timeclock/admin/reports', '/layout/plans'];
 /** Phones: the side panel stands in for the sidebar, opened by the header's menu button (the sidebar's mobile state). */
 function PhonePanel() {

@@ -303,22 +303,17 @@ test('TV layout: whole-card pages, page buttons and the 20-second auto-advance t
 test('a TV gets a device link: Mission Control only, listed with last use, revoked at once (D-30b)', async ({ page, browser }, info) => {
   const name = `${info.project.name} wall TV`;
   await login(page, 'admin@e2e.test');
-  // In the shell Mission Control is the Screens page (its in-shell inbox was removed, cut list A5).
-  await page.getByTestId('card-module-missioncontrol').click();
-  await expect(page).toHaveURL(/\/mission-control$/);
-  await expect(page.getByTestId('text-page-title')).toHaveText('Screens');
-  await expect(page.getByTestId('mission-control')).toHaveCount(0);
-  await expect(page.getByTestId('link-mc-inbox')).toHaveCount(0);
+  // The display app is retired, but existing device sessions and their API are independent.
+  await expect(page.getByTestId('card-module-missioncontrol')).toHaveCount(0);
   await page.goto('/mission-control/settings');
-  await expect(page.getByTestId('text-page-title')).toHaveText('Screens');
-  await page.getByTestId('button-new-device').click();
-  await page.getByTestId('input-device-name').fill(name);
-  await page.getByTestId('button-create-device').click();
-  const url = await page.getByTestId('input-device-link').inputValue();
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page.getByTestId('button-new-device')).toHaveCount(0);
+  const headers = { Origin: new URL(page.url()).origin };
+  const link = await page.request.post('/api/missioncontrol/devices', { data: { name }, headers });
+  expect(link.status()).toBe(201);
+  const { id, url, status } = await link.json();
+  expect(status).toBe('waiting');
   expect(url).toMatch(/\/mission-control\/device#[A-Za-z0-9_-]{43}$/);
-  await page.keyboard.press('Escape');
-  const row = page.locator('[data-testid^="row-device-"]').filter({ hasText: name });
-  await expect(row.getByTestId('badge-device-status')).toHaveText('Not opened yet');
 
   // The screen opens the link in its own browser.
   const tv = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
@@ -341,13 +336,10 @@ test('a TV gets a device link: Mission Control only, listed with last use, revok
   expect((await screen.request.get('/api/missioncontrol/devices')).status()).toBe(403);
 
   // The admin sees it signed in, with its last use; then revokes it.
-  await page.reload();
-  await expect(row.getByTestId('badge-device-status')).toHaveText('Signed in');
-  await expect(row.getByTestId('text-device-last-used')).not.toHaveText('Never');
-  await row.getByTestId('screen-actions').click();
-  await row.getByTestId('button-revoke-device').click();
-  await page.getByTestId('button-confirm-revoke').click();
-  await expect(row.getByTestId('badge-device-status')).toHaveText('Revoked');
+  const list = await (await page.request.get('/api/missioncontrol/devices')).json();
+  expect(list.devices).toContainEqual(expect.objectContaining({ id, status: 'active', lastUsedAt: expect.any(String) }));
+  const revoke = await page.request.post(`/api/missioncontrol/devices/${id}/revoke`, { headers });
+  expect(revoke.ok()).toBe(true);
 
   // The link cannot be used again, and the screen is signed out on its next load.
   await screen.reload();

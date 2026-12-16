@@ -1,3 +1,4 @@
+import { GuideLinks } from '../components/guide-links';
 import { EditIcon } from "@/components/ds/edit-icon";
 import { LoadError } from '@/components/load-error';
 import { useState, useRef, useMemo, type RefObject } from "react";
@@ -23,6 +24,7 @@ import {
 import { IconButton } from "@/components/ds/icon-button";
 import { cn } from "@/lib/utils";
 import { MANUAL_CATEGORIES, MANUAL_CATEGORY_LABELS, isManualCategory, type ManualCategory } from "@shared/projects/manual-categories";
+import { manualCoverage } from "@shared/projects/catalog-manuals";
 import { ManualRestoreDialog } from "@/pages/projects-app/components/manual-restore-dialog";
 import { MANUAL_DIRECT_UPLOAD_OVER, uploadManualDirect } from "@/pages/projects-app/lib/manual-upload";
 
@@ -77,6 +79,7 @@ export default function Manuals() {
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
+        if (manualCoverage(file.name) && manuals.some(m => m.fileName === file.name && m.fileStatus !== 'missing')) continue;
         const name = file.name.replace(/\.pdf$/i, "");
         setUploadProgress({ current: i + 1, total: files.length, fileName: file.name });
 
@@ -98,7 +101,8 @@ export default function Manuals() {
             }
             uploaded = await res.json() as { id: string };
           }
-          results.uploadedIds.push(uploaded.id);
+          // Model-specific filenames already identify the exact products. Avoid AI renames and broad rematching.
+          if (!manualCoverage(file.name)) results.uploadedIds.push(uploaded.id);
           results.success++;
         } catch (err: any) {
           results.failed++;
@@ -380,7 +384,7 @@ export default function Manuals() {
       <div>
         <h1 className="font-heading text-2xl font-semibold tracking-tight" data-testid="text-page-title">Product Manuals</h1>
         <p className="text-muted-foreground mt-1">
-          Upload product manuals and PDFs. They will be automatically matched to items when projects are created or imported.
+          Upload PDFs for project equipment. For exact catalog matches, name a file like “Brand - Model1, Model2 - Installation.pdf”.
         </p>
       </div>
 
@@ -435,6 +439,7 @@ export default function Manuals() {
             </Button>
           </div>
 
+          {canChangeCategory && !isLoading && !error && <GuideLinks manuals={manuals} refresh={() => void refetch()} allowLinks={manualMatchingEnabled} />}
           {selectedFiles.length > 0 && !bulkUploadMutation.isPending && (
             <div className="space-y-1.5">
               <p className="text-xs text-muted-foreground">

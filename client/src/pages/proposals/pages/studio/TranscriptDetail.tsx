@@ -307,7 +307,6 @@ function SuggestionRow({ item: it, checked, disabled, onToggle }: { item: Analys
           {it.product && <PricingBadge status={it.product.pricingStatus} />}
         </div>
         <div className="xs muted">
-          {it.product ? [it.product.manufacturer, it.product.model || it.product.sku].filter(Boolean).join(' · ') + ' · ' : ''}
           Qty {it.quantity ?? '—'} · {it.location || 'No room'} · {it.system || 'No system'}
           {it.product ? ` · ${formatCents(it.product.priceCents)} each` : ''}
         </div>

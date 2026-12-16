@@ -40,23 +40,23 @@ export const MODULES: readonly ModuleDef[] = [
   { key: 'inventory', name: 'Inventory', description: 'ProTech stock, locations and audit log', icon: 'Boxes', phase: 3, source: 'protech-inventory', group: 'Delivery' },
   // Plan 5.4 (D-37): ProTech OS prepares orders, GrokBot places them. Technicians have none (D-39).
   { key: 'purchasing', name: 'Purchasing', description: 'What to order, prepared orders, GrokBot placing them, tracking and returns', icon: 'ShoppingCart', phase: 8, source: null, group: 'Delivery' },
-  { key: 'protrack', name: 'ProTrack', description: 'Incoming packages from vendor and carrier emails', icon: 'Package', phase: 4, source: 'protech-protrack', group: 'Operations' },
+  { key: 'protrack', name: 'Package Track', description: 'Incoming packages from vendor and carrier emails', icon: 'Package', phase: 4, source: 'protech-protrack', group: 'Operations' },
   { key: 'autosms', name: 'Auto SMS', description: 'Appointment confirmation texts', icon: 'MessageSquare', phase: 4, source: 'protech-auto-sms', group: 'Operations' },
   { key: 'timeclock', name: 'Timeclock', description: 'Clock in and out, timesheets and payroll', icon: 'Clock', phase: 4, source: 'protech-timeclock', group: 'Operations' },
-  { key: 'service', name: 'Service', description: 'Service tickets, client sites and equipment, service plans', icon: 'LifeBuoy', phase: 9, source: null, group: 'Operations' },
-  { key: 'missioncontrol', name: 'Mission Control', description: 'TV and wall screens that show the bots\' questions', icon: 'Inbox', phase: 4, source: 'protech-mission-control', group: 'Operations' },
+  { key: 'service', name: 'Service Tickets', description: 'Service tickets, client sites and equipment, service plans', icon: 'LifeBuoy', phase: 9, source: null, group: 'Operations' },
+  { key: 'missioncontrol', name: 'Inbox', description: 'Approvals, bot questions and shared displays', icon: 'Inbox', phase: 4, source: 'protech-mission-control', group: 'Operations' },
   { key: 'rackbuilder', name: 'Rack Builder', description: 'Rack elevations', icon: 'Server', phase: 4, source: 'protech-rack-builder', group: 'Design tools' },
   { key: 'origin', name: 'Origin Calculator', description: 'Origin speakers and ProA amplifier matching', icon: 'Speaker', phase: 4, source: 'protech-origin-calculator', group: 'Design tools' },
   { key: 'kgear', name: 'KGEAR Calculator', description: 'KGEAR speaker and amplifier matching', icon: 'AudioLines', phase: 4, source: 'protech-kgear-calculator', group: 'Design tools' },
   // Layout (D-49, plan 4a; docs/features/layout.md): floor-plan design plans tied to a job. Project managers edit,
   // technicians open plans read-only, virtual assistants have none.
-  { key: 'layout', name: 'Layout', description: 'Floor-plan design plans: device icons, rooms, cable runs and PDF export', icon: 'DraftingCompass', phase: 4, source: 'protech-layout', group: 'Design tools' },
+  { key: 'layout', name: 'Floor Plan Design', description: 'Floor-plan design plans: device icons, rooms, cable runs and PDF export', icon: 'DraftingCompass', phase: 4, source: 'protech-layout', group: 'Design tools' },
   // Files (Ben, Dec 13: "a file system, kind of like Google Drive, just simple"): company folders plus a folder for
   // every customer and job. Technicians view and add files to customer and job folders (docs/features/files.md).
   { key: 'drive', name: 'Files', description: 'Company folders and a folder for every customer and job', icon: 'FolderOpen', phase: 10, source: null, group: 'Operations' },
   // Parking tickets (Ben, Dec 13; docs/features/parking-tickets.md): technicians photograph a ticket, Claude reads it,
   // Ben approves, Penny (GrokBot) pays on the PPA site. Edit = capture and see your own; manage = every ticket.
-  { key: 'parkingtickets', name: 'Parking tickets', description: 'Photograph a parking ticket; Ben approves and Penny pays it', icon: 'Ticket', phase: 10, source: null, group: 'Operations' },
+  { key: 'parkingtickets', name: 'Parking Tickets', description: 'Photograph a parking ticket; Ben approves and Penny pays it', icon: 'Ticket', phase: 10, source: null, group: 'Operations' },
   // Onboarding (Launchpad, D-49; docs/features/onboarding.md): technician training paths, lessons, quizzes, the practice
   // day, practical sign-offs and readiness. View = your own training, edit = mentor sign-offs, manage = everyone.
   { key: 'onboarding', name: 'Onboarding', description: 'Training paths, lessons, practical sign-offs and readiness', icon: 'GraduationCap', phase: 10, source: 'onboarding', group: 'Operations' },

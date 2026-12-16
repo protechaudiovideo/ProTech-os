@@ -2,7 +2,7 @@ import './catalog-components.css';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { PRICING_STATUSES, PRICING_STATUS_LABELS, type PricingStatus } from '@shared/proposals/constants';
-import { isPricePerQuote, isClientSupplied, PER_QUOTE, CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
+import { equipmentRates, isPricePerQuote, isClientSupplied, PER_QUOTE, CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import { isUnifiLine, unifiPrice } from '@shared/proposals/pricing-rules';
 import { centsToInput, parseUsdToCents } from '@shared/proposals/money';
@@ -10,6 +10,7 @@ import type { Product, ProductInput } from '@shared/proposals/schemas';
 import { errorMessage, ApiError } from '../../lib/api';
 import { useCommand } from '../../lib/workspace';
 import { Banner, Button, Checkbox, ConfirmDialog, Dialog, Field, Input, IssueList, Select, Textarea, useToast } from '../ui';
+import { CatalogManuals } from './CatalogManuals';
 import { ImageUpload } from './ImageUpload';
 
 interface FormState {
@@ -150,6 +151,12 @@ export function ProductForm({
       price = ''; // Validation on submit explains the invalid cost.
     }
   }
+  let rates = null;
+  if (mode === 'standard' && form.pricingStatus !== 'needs_price') {
+    try {
+      rates = equipmentRates(parseUsdToCents(price), parseUsdToCents(form.cost));
+    } catch { /* Incomplete entries have no rate until both values parse. */ }
+  }
   const refreshCatalog = () => Promise.all(['catalog', 'catalog-picker', 'co-catalog'].map(key => qc.invalidateQueries({ queryKey: [key] })));
   const submit = async () => {
     const { errors: errs, input } = validate({
@@ -219,7 +226,6 @@ export function ProductForm({
             {(p) => <Input {...p} className="mono" value={form.sku} onChange={text('sku')} maxLength={80} />}
           </Field>
           <Field label="Manufacturer">{(p) => <Input {...p} value={form.manufacturer} onChange={text('manufacturer')} maxLength={180} />}</Field>
-          <Field label="Model (display)">{(p) => <Input {...p} value={form.model} onChange={text('model')} maxLength={80} />}</Field>
           <Field label="Category">
             {(p) => (
               <>
@@ -277,27 +283,21 @@ export function ProductForm({
               )}
             </Field>
           </div>
-          <Checkbox label="Taxable (uncheck for tax-exempt)" checked={form.taxable} onChange={(e) => set('taxable', e.target.checked)} />
+          <div className="cat-rates small muted" aria-live="polite">
+            <span>Gross margin <strong className="num">{rates ? rates.margin.toFixed(1) + '%' : '—'}</strong></span>
+            <span>Markup <strong className="num">{rates ? rates.markup.toFixed(1) + '%' : '—'}</strong></span>
+            <span className="xs">Equipment only</span>
+          </div>
+          <Checkbox label="Taxable" checked={form.taxable} onChange={(e) => set('taxable', e.target.checked)} />
         </fieldset>
 
-        <Field label="Customer description" hint="Shown on proposals.">
-          {(p) => <Textarea {...p} rows={3} value={form.description} onChange={text('description')} maxLength={3000} />}
+        <Field label="Customer description" hint="One short sentence about what the product does.">
+          {(p) => <Textarea {...p} rows={2} value={form.description} onChange={text('description')} maxLength={3000} />}
         </Field>
 
-        <details>
-          <summary style={{cursor:"pointer",paddingBlock:10}}>Supplier, photo and source · {[form.supplier, form.supplierSku, form.imageUrl, form.sourceUrl].filter(Boolean).length} of 4 added</summary>
-        <div className="grid-2">
-          <Field label="Supplier / distributor">{(p) => <Input {...p} readOnly={supplied} value={supplied ? CLIENT_SUPPLIED : form.supplier} onChange={text('supplier')} maxLength={180} />}</Field>
-          <Field label="Supplier SKU">{(p) => <Input {...p} className="mono" value={form.supplierSku} onChange={text('supplierSku')} maxLength={80} />}</Field>
-        </div>
-
-        <div className="grid-2">
-          <ImageUpload label="Device photo" value={form.imageUrl} onChange={(v) => set('imageUrl', v)} alt={form.name || 'Product photo'} />
-          <Field label="Official product page" hint="HTTPS link recording where the photo and specs came from.">
-            {(p) => <Input {...p} type="url" value={form.sourceUrl} onChange={text('sourceUrl')} placeholder="https://" />}
-          </Field>
-        </div>
-        </details>
+        <ImageUpload label="Device photo" value={form.imageUrl} onChange={(v) => set('imageUrl', v)} alt={form.name || 'Product photo'} />
+        <Field label="Supplier / distributor">{(p) => <Input {...p} readOnly={supplied} value={supplied ? CLIENT_SUPPLIED : form.supplier} onChange={text('supplier')} maxLength={180} />}</Field>
+        {product && <CatalogManuals product={product} />}
         {product && <Button type="button" variant="ghost" className="danger-text" disabled={pending} onClick={() => setRemoving(true)}>Delete from catalog</Button>}
         <button type="submit" hidden />
       </form>

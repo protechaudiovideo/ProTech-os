@@ -1,3 +1,4 @@
+import { catalogAliases, catalogBrand, catalogIdentity, normalizePart } from '@shared/proposals/catalogIdentity';
 import { LIMITS, type PricingStatus } from '@shared/proposals/constants';
 import { CLIENT_SUPPLIED, PER_QUOTE } from '@shared/proposals/catalogPricing';
 import { productLinePrice } from '@shared/proposals/pricing-rules';
@@ -12,12 +13,10 @@ import { mapProduct, type ProductRow } from './repo';
  * metacharacters so "%" or "_" in a query match literally.
  */
 
-export function normalizeKey(value: string): string {
-  return value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
-}
+export const normalizeKey = normalizePart;
 
 export function searchTextFor(p: Pick<Product, 'name' | 'sku' | 'manufacturer' | 'model' | 'category' | 'supplier' | 'supplierSku' | 'description'>): string {
-  return normalizeKey([p.name, p.sku, p.manufacturer, p.model, p.category, p.supplier, p.supplierSku, p.description.slice(0, 400)].join(' \u0001 '));
+  return normalizeKey([p.name, p.sku, p.manufacturer, p.model, p.category, p.supplier, p.supplierSku, p.description.slice(0, 400), ...catalogAliases(p.manufacturer, p.sku)].join(' \u0001 '));
 }
 
 export function escapeLike(value: string): string {
@@ -47,7 +46,7 @@ export async function searchCatalog(db: DB, tenantId: string, query: CatalogQuer
   const offset = Math.max(query.offset ?? 0, 0);
   const where: string[] = ['tenant_id = ?'];
   const params: unknown[] = [tenantId];
-  const tokens = normalizeKey(query.q ?? '')
+  const tokens = normalizeKey(query.q ?? '').replace(/\b(?:ubiquiti(?: networks)?|ubiquity|ubnt)\b/g, 'unifi')
     .split(' ')
     .filter(Boolean)
     .slice(0, 12);
@@ -89,8 +88,14 @@ export async function findExisting(db: DB, tenantId: string, input: { id?: strin
     if (!r) throw notFound(`Product ${input.id}`);
     return r;
   }
-  const skuNorm = normalizeKey(input.sku);
-  const mfrNorm = normalizeKey(input.manufacturer ?? '');
+  const match = catalogIdentity(input.manufacturer, input.sku);
+  const skuNorm = normalizeKey(match.sku);
+  const mfrNorm = normalizeKey(match.manufacturer);
+  if (mfrNorm === 'unifi') {
+    const rows = await db.prepare("SELECT * FROM products WHERE tenant_id = ? AND manufacturer_norm IN ('unifi','ubiquiti','ubiquiti networks','ubiquity','ubnt') AND sku_norm = ? LIMIT 2")
+      .all<ProductRow>(tenantId, skuNorm);
+    return rows.length > 1 ? 'ambiguous' : rows[0] ?? null;
+  }
   if (mfrNorm) {
     return (await db.prepare('SELECT * FROM products WHERE tenant_id = ? AND manufacturer_norm = ? AND sku_norm = ?').get(tenantId, mfrNorm, skuNorm) as ProductRow | undefined) ?? null;
   }
@@ -153,10 +158,11 @@ async function writeProduct(db: DB, tenantId: string, p: Product, isNew: boolean
 }
 
 // A quoted UniFi sell price always starts from unit cost. Preserve review flags on imports.
-function pricedInput(raw: Record<string, unknown>): ProductInput {
+export function pricedInput(raw: Record<string, unknown>): ProductInput {
   const parsed = productInputSchema.safeParse(raw);
   if (!parsed.success) throw fromZod(parsed.error, 'The product has invalid fields.');
   const product = parsed.data;
+  product.manufacturer = catalogBrand(product.manufacturer);
   if (product.supplier === CLIENT_SUPPLIED) {
     if (product.costCents || product.priceCents || product.unit === PER_QUOTE) throw invalid('Client-supplied products require zero cost and selling price.');
     return product;
@@ -183,9 +189,14 @@ export async function upsertProduct(
   raw: Partial<ProductInput> & { sku: string; name?: string },
   present: ReadonlySet<string>,
   now: string,
+  insertOnly = false,
 ): Promise<{ product: Product; added: boolean }> {
   const existing = await findExisting(db, tenantId, { id: raw.id, manufacturer: present.has('manufacturer') ? raw.manufacturer : undefined, sku: raw.sku });
   if (existing === 'ambiguous') throw invalid(`SKU "${raw.sku}" matches several products from different manufacturers. Add the manufacturer to update the right one.`);
+  if (!raw.id && catalogIdentity(raw.manufacturer, raw.sku).retired) {
+    throw conflict('This listing has been consolidated. Use the current SKU.', 'duplicate_product');
+  }
+  if (existing && insertOnly) throw conflict('Product already exists. Preview the sheet again.', 'duplicate_product');
   if (existing) {
     const base = mapProduct(existing);
     const merged: Record<string, unknown> = { ...base };
@@ -212,6 +223,9 @@ export async function upsertProduct(
 /** Manual product form save (all fields supplied). */
 export async function saveProductForm(db: DB, tenantId: string, input: ProductInput, now: string): Promise<{ product: Product; added: boolean }> {
   const present = new Set(Object.keys(input).filter((k) => (input as Record<string, unknown>)[k] !== undefined));
+  if (!input.id && await findExisting(db, tenantId, input)) {
+    throw conflict('This product is already in your catalog. Edit the existing listing.', 'duplicate_product');
+  }
   if (input.id) {
     const r = await db.prepare('SELECT id FROM products WHERE tenant_id = ? AND id = ?').get(tenantId, input.id);
     if (!r) throw notFound('Product');

@@ -6,6 +6,8 @@
 // `proposalProductForCore` is also the way any other ProTech OS code puts a catalog product on a proposal.
 import { eq } from 'drizzle-orm';
 import { products as coreProducts, type Product as CoreProduct } from '@shared/schema';
+import { catalogIdentity } from '@shared/proposals/catalogIdentity';
+import { isExcluded } from '../services/catalogExclusions';
 import { LIMITS } from '@shared/proposals/constants';
 import type { Quote, QuoteContent, QuoteLine } from '@shared/proposals/schemas';
 import type { Principal as CorePrincipal } from '../../access/permissions';
@@ -15,13 +17,13 @@ import { conflict, notFound } from '../http/errors';
 import { findExisting, upsertProduct } from '../services/catalog';
 import { runMutation } from '../services/env';
 import { createQuoteRecord, requireOpenOpportunity, requireQuote } from '../services/quotes';
-import { contentOf } from '../services/repo';
+import { contentOf, getProduct } from '../services/repo';
 import { fieldlinePrincipal, os } from './context';
 
 export const NOT_IN_CATALOG = 'Not in the ProTech OS catalog: kept with its imported name and price. Check it.';
 
 /** The Proposals catalog product for a ProTech OS catalog product (made once, then reused). */
-export async function proposalProductForCore(pctx: AppContext, tenantId: string, p: CoreProduct): Promise<string> {
+export async function proposalProductForCore(pctx: AppContext, tenantId: string, p: CoreProduct): Promise<string | null> {
   const linked = await pctx.db.prepare('SELECT id FROM products WHERE tenant_id = ? AND core_product_id = ?').get(tenantId, p.id) as { id: string } | undefined;
   if (linked) return linked.id;
   const sku = (p.partNumber || p.model || p.name).trim().slice(0, LIMITS.sku) || p.id.slice(0, 8);
@@ -30,6 +32,7 @@ export async function proposalProductForCore(pctx: AppContext, tenantId: string,
   let id: string;
   if (found && found !== 'ambiguous') id = found.id;
   else {
+    if (found === 'ambiguous' || isExcluded(manufacturer, sku) || catalogIdentity(manufacturer, sku).retired) return null;
     const price = p.unitPriceCents ?? p.msrpCents ?? 0;
     const input = {
       name: p.name.slice(0, LIMITS.name), sku, manufacturer, model: (p.model ?? '').slice(0, LIMITS.sku), category: (p.category ?? '').slice(0, LIMITS.group),
@@ -58,8 +61,15 @@ export async function revisedContentFromImport(db: Db, pctx: AppContext, tenantI
       const [p] = await db.select().from(coreProducts).where(eq(coreProducts.dtoolsId, dtoolsCatalogId));
       if (p) productId = await proposalProductForCore(pctx, tenantId, p);
     }
-    if (productId) linked++;
-    else if (line.kind === 'equipment') {
+    if (productId) {
+      linked++;
+      // Refresh display metadata only in this new revision. Preserve imported financial terms.
+      const current = await getProduct(pctx.db, tenantId, productId);
+      if (current) Object.assign(line, {
+        name: current.name, manufacturer: current.manufacturer, model: current.model,
+        sku: current.sku, description: current.description, imageUrl: current.imageUrl,
+      });
+    } else if (line.kind === 'equipment') {
       custom++;
       line.description = `${NOT_IN_CATALOG}${line.description ? `\n${line.description}` : ''}`.slice(0, LIMITS.description);
     }

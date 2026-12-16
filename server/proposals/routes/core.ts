@@ -109,7 +109,7 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
     const products = (await searchCatalog(ctx.db, p.tenantId, { q, limit: 8 })).products.map((pr: Product) => ({
       id: pr.id,
       title: pr.name,
-      subtitle: [pr.manufacturer, pr.model || pr.sku, pr.category].filter(Boolean).join(' · '),
+      subtitle: pr.category,
       href: `/catalog?focus=${pr.id}`,
     }));
     const groups = [

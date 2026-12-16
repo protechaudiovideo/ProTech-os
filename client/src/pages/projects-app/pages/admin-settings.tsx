@@ -38,7 +38,7 @@ const dropdownCategories: { type: DropdownType; label: string; icon: LucideIcon;
 
 const sections = [
   { id: "jobs", label: "Job defaults", icon: Settings2, hint: "Calendar, scope and technician checklists" },
-  { id: "materials", label: "Materials and tracking", icon: Package, hint: "Inventory, stock deductions and ProTrack" },
+  { id: "materials", label: "Materials and tracking", icon: Package, hint: "Inventory, stock deductions and Package Track" },
   { id: "documents", label: "Documents and manuals", icon: BookOpen, hint: "Files, library, reports and exports" },
   { id: "lists", label: "Lists", icon: ListChecks, hint: "Statuses, vendors and other dropdowns" },
 ] as const;
@@ -58,9 +58,9 @@ const descriptions: Record<VisibleFeature, [string, string]> = {
   ai_checklist: ["AI technician checklists", "Use Claude to turn the scope of work into a checklist."],
   inventory_app: ["Inventory connection", "Show reservation notes on project items and allow stock deductions."],
   inventory_webhook: ["Automatic stock deductions", "Deduct stock when an Inventory item moves to Van or Onsite, or is marked installed. Returning it to Inventory can restore stock."],
-  package_tracker_app: ["ProTrack connection", "Allow package lookups and links from project items."],
+  package_tracker_app: ["Package Track connection", "Allow package lookups and links from project items."],
   package_sync: ["Sync package tracking", "Advance matched items to Ordered, In Transit or NextFab based on package updates and status order."],
-  external_app_links: ["Open in ProTrack", "Show a shortcut from an item to its tracking number in ProTrack."],
+  external_app_links: ["Open in Package Track", "Show a shortcut from an item to its tracking number in Package Track."],
   project_documents: ["Project documents", "Attach and manage files on individual projects."],
   manuals: ["Product manuals", "Open the manual library and linked manuals on items."],
   manual_uploads: ["Manage manuals", "Allow authorized users to upload, edit and remove manuals."],

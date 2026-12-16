@@ -55,7 +55,7 @@ function ListPage() {
     <div className="mx-auto max-w-5xl">
       <ParkingTabs />
       <PageHeader
-        title="Parking tickets"
+        title="Parking Tickets"
         description={a.manage ? 'Every ticket: read by Claude, approved by Ben, paid by Penny on the PPA site.' : 'Your tickets and where each one stands.'}
         actions={
           <>

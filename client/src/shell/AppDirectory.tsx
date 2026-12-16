@@ -49,7 +49,7 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
   const groups = buildNav(user, allModules);
   const hints: Record<string, string> = {
     calculator: 'Match speakers and amplifiers', protrack: 'Packages and returns',
-    intake: 'Site questionnaires', missioncontrol: 'Shared displays',
+    intake: 'Site questionnaires',
     sign: 'Send and track signatures', inbox: 'Decisions and requests',
     rackbuilder: 'Plan equipment placement', timeclock: 'Hours and time off',
   };
@@ -89,8 +89,8 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
       <ListGroup title="You" testId={`${prefix}-group-you`}>
         <ListRow href="/notifications" lead={lead(Bell, 'neutral')} className={row} title="Notifications" meta="What ProTech OS told you, and how it reaches you" selected={panel && location === '/notifications'} onClick={onPick} testId={id('nav-notifications')} />
         {/* The panel has its own account row at the bottom (AppsPanel), always in reach. */}
-        {!panel && <ListRow href="/account" lead={lead(UserCog, 'neutral')} className={row} title="My profile" meta={user.email} testId={id('nav-account')} />}
-        <ListRow href={DESIGN_SYSTEM_ITEM.href} lead={lead(iconOf(DESIGN_SYSTEM_ITEM), 'neutral')} className={row} title="Design system" meta={DESIGN_SYSTEM_ITEM.description} selected={selected(DESIGN_SYSTEM_ITEM)} onClick={onPick} testId={id(DESIGN_SYSTEM_ITEM.testId)} />
+        {!panel && <ListRow href="/account" lead={lead(UserCog, 'neutral')} className={row} title="My Profile" meta={user.email} testId={id('nav-account')} />}
+        <ListRow href={DESIGN_SYSTEM_ITEM.href} lead={lead(iconOf(DESIGN_SYSTEM_ITEM), 'neutral')} className={row} title={DESIGN_SYSTEM_ITEM.label} meta={DESIGN_SYSTEM_ITEM.description} selected={selected(DESIGN_SYSTEM_ITEM)} onClick={onPick} testId={id(DESIGN_SYSTEM_ITEM.testId)} />
         {!panel && <ListRow onClick={signOut} lead={lead(LogOut, 'danger')} className={row} title="Sign out" chevron={false} testId={id('nav-sign-out')} />}
       </ListGroup>
     </div>

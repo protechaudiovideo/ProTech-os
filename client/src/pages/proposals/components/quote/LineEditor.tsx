@@ -512,7 +512,6 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
   const set = (patch: Partial<QuoteLine>) => onUpdate(l.id, patch);
   const included = isLineIncluded(l);
   const isLabor = l.kind === 'labor';
-  const make = [l.manufacturer, l.model || l.sku].filter(Boolean).join(' · ');
   const detailsId = `${l.id}-details`;
 
   return (
@@ -540,7 +539,6 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
             <CommitText small className="le-name-input" value={l.name} onCommit={(v) => set({ name: v.trim() || l.name })} aria-label="Line name" maxLength={180} />
           )}
           <div className="le-sub">
-            {make && <span className="truncate">{make}</span>}
             {l.kind !== 'equipment' && <Badge tone={isLabor ? 'info' : 'signal'} plain>{KIND_LABEL[l.kind]}</Badge>}
             {l.optional && <Badge tone={included ? 'primary' : 'neutral'} plain>{included ? 'Option · included' : 'Option · not included'}</Badge>}
             {l.optionGroup && <span className="muted xs">Group: {l.optionGroup}</span>}
@@ -613,14 +611,6 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, showCosts, checke
             <label className="field">
               <span className="field-label">Manufacturer</span>
               <CommitText small value={l.manufacturer} onCommit={(v) => set({ manufacturer: v.trim() })} maxLength={180} />
-            </label>
-            <label className="field">
-              <span className="field-label">Model</span>
-              <CommitText small value={l.model} onCommit={(v) => set({ model: v.trim() })} maxLength={80} />
-            </label>
-            <label className="field">
-              <span className="field-label">SKU</span>
-              <CommitText small value={l.sku} onCommit={(v) => set({ sku: v.trim() })} maxLength={80} />
             </label>
             <label className="field">
               <span className="field-label">System</span>

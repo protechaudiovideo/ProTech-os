@@ -65,7 +65,7 @@ function TicketsPage() {
     <div className="mx-auto max-w-6xl">
       <ServiceTabs />
       <PageHeader
-        title="Service"
+        title="Service Tickets"
         description="Calls, texts, emails and the AI voice line, with each client’s plan and whether the work is covered or billable."
         actions={data?.permissions.works && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-ticket"><Plus /> New ticket</Button>}
         className="mb-4"

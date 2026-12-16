@@ -208,7 +208,7 @@ describe('Layout API', () => {
   });
 
   it('is a Design tools module: PM edit, Technician view, Virtual Assistant none (D-49)', () => {
-    expect(MODULES.find((m) => m.key === 'layout')).toMatchObject({ name: 'Layout', group: 'Design tools' });
+    expect(MODULES.find((m) => m.key === 'layout')).toMatchObject({ name: 'Floor Plan Design', group: 'Design tools' });
     const level = (role: string) => (DEFAULT_ROLES.find((r) => r.key === role)!.permissions as Record<string, string>).layout;
     expect([level('project_manager'), level('technician'), level('virtual_assistant')]).toEqual(['edit', 'view', 'none']);
   });

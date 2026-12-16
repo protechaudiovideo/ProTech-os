@@ -277,7 +277,7 @@ test('settings and the activity log by role; Gmail is not connected (TRK-061/102
   // A technician sees Labels only, and the activity log is closed.
   // TRK-004 changed (D-41): ProTrack's menu keeps its own links but no Sign Out; the ProTech OS shell signs out.
   await page.goto('/protrack');
-  await page.getByRole('button', { name: 'ProTrack menu' }).click();
+  await page.getByRole('button', { name: 'Package Track menu' }).click();
   await expect(page.getByTestId('link-settings')).toBeVisible();
   await expect(page.getByTestId('link-audit-logs')).toBeVisible();
   await expect(page.getByTestId('button-logout')).toHaveCount(0);
