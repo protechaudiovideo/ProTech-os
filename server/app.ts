@@ -8,6 +8,7 @@ import { requireUser } from './access/middleware';
 import { authRoutes } from './auth/routes';
 import { googleRoutes } from './auth/google';
 import './purchasing/order-tools';
+import './platform/operations-lookups';
 import { orderLedgerRoutes } from './purchasing/ledger';
 import { nativeReturnRoutes, slackReturnRoutes } from './purchasing/native-returns';
 import { grokProbeRoutes } from './platform/grok-probe';

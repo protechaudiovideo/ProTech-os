@@ -1,3 +1,4 @@
+import { sourceFreshness } from '../datamove/freshness';
 import { reviewStorage } from './storage-review';
 import { Router } from 'express';
 import { requireAdmin } from '../access/middleware';
@@ -16,6 +17,13 @@ export function healthRoutes(db: Db) {
   });
   routes.use('/jobs', jobControlRoutes(db));
   routes.use('/delivery', deliveryRoutes(db));
+  routes.post('/source-review/:app', async (req, res) => {
+    // The legacy read-only connections live in Preview only. Never inherit or copy them into Production.
+    if (env().VERCEL_ENV !== 'preview' || !['projects','inventory','protrack','timeclock'].includes(req.params.app)) {
+      return res.status(404).json({ error: 'No source check here.' });
+    }
+    res.json(await sourceFreshness(db, req.params.app));
+  });
   routes.post('/storage/review', async (_req, res) => {
     try {
       res.json(await reviewStorage(db));

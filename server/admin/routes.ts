@@ -239,6 +239,7 @@ export function adminRoutes(db: Db) {
     const [user] = await db.select().from(users).where(eq(users.id, body.userId));
     if (!user) throw notFound('User not found.');
     if (!canSignIn(user)) throw badRequest('Only active users who have accepted can receive tokens.');
+    if (body.scopes.includes('operations:read') && body.scopes.length !== 1) throw badRequest('Use the operations lookup scope alone.');
     if (body.scopes.includes('bridge:read') && body.scopes.length!==1) throw badRequest('Use the GrokBot bridge scope alone.');
     const token = TOKEN_PREFIX + randomToken();
     const [row] = await db
