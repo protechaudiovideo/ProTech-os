@@ -86,6 +86,7 @@ import { aggregateDeviceSummaries, filterDeviceSummaries } from "@/pages/project
 import { sortStatusOptionsForDisplay } from "@/pages/projects-app/lib/dropdown-options";
 import { useToast } from "@/hooks/use-toast";
 import { projectPaths } from "@/pages/projects-app/lib/project-urls";
+import { useIsMobile } from "@/pages/projects-app/hooks/use-mobile";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 import { visibleProjectItems } from "@shared/projects/item-visibility";
 
@@ -142,6 +143,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   const [isCreatingItem, setIsCreatingItem] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  const isMobile = useIsMobile();
   const [isEditMode, setIsEditMode] = useState(false);
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -562,6 +564,31 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     }
     return true;
   });
+
+  // Keep the phone list stationary when entering Edit. The selection
+  // control shares the floating count slot instead of inserting a new row.
+  const selectedInView = isEditMode ? filteredItems.filter(item => selectedItems.has(item.id)).length : 0;
+  const selectAllItems = isEditMode && itemView === "system" && filteredItems.length > 0 && (
+    <label className="flex cursor-pointer items-center gap-2 px-1 max-md:min-h-9">
+      <Checkbox
+        checked={selectedInView === filteredItems.length}
+        onCheckedChange={checked => {
+          setSelectedItems(prev => {
+            const next = new Set(prev);
+            filteredItems.forEach(item => checked ? next.add(item.id) : next.delete(item.id));
+            return next;
+          });
+        }}
+        aria-label="Select all filtered items"
+        data-testid="checkbox-select-all-items"
+      />
+      {isMobile ? (
+        <span className="text-xs font-medium">All</span>
+      ) : (
+        <span className="text-sm text-muted-foreground">Select all ({selectedInView} of {filteredItems.length} selected)</span>
+      )}
+    </label>
+  );
 
   const deviceSummaries = filterDeviceSummaries(
     aggregateDeviceSummaries(projectItems),
@@ -1181,32 +1208,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             </Card>
           ) : (
             <div className="space-y-5">
-              {isEditMode && itemView === "system" && (() => {
-                const selectedInView = filteredItems.filter(item => selectedItems.has(item.id)).length;
-                const allInViewSelected = filteredItems.length > 0 && selectedInView === filteredItems.length;
-                return (
-                  <div className="flex items-center gap-2 px-1">
-                    <Checkbox
-                      checked={allInViewSelected}
-                      onCheckedChange={() => {
-                        setSelectedItems(prev => {
-                          const next = new Set(prev);
-                          if (allInViewSelected) {
-                            filteredItems.forEach(item => next.delete(item.id));
-                          } else {
-                            filteredItems.forEach(item => next.add(item.id));
-                          }
-                          return next;
-                        });
-                      }}
-                      data-testid="checkbox-select-all-items"
-                    />
-                    <span className="text-sm text-muted-foreground">
-                      Select all ({selectedInView} of {filteredItems.length} selected)
-                    </span>
-                  </div>
-                );
-              })()}
+              {!isMobile && selectAllItems}
               {itemView === "devices" ? (
                 <DeviceSummaryList summaries={deviceSummaries} />
               ) : sortedLocations.map((location) => {
@@ -1225,7 +1227,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 return (
                   <div key={location} className="space-y-2">
                     {/* Location header */}
-                    <div className="flex items-center gap-2 px-1 max-md:pr-3">
+                    <div className="flex items-center gap-2 px-1 max-md:min-h-9 max-md:pr-3">
                       {isEditMode && (
                         <Checkbox
                           checked={(() => {
@@ -1310,10 +1312,10 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                               {/* z-20: above the item rows but under the phone bar (z-30) and its floating buttons (D-51). */}
                               <CollapsibleTrigger asChild>
                                 <CardHeader 
-                                  className={`cursor-pointer px-3 py-2.5 space-y-0 rounded-xl sticky top-0 z-20 bg-card transition-colors hover:bg-muted/40 ${isEditMode ? "max-md:py-1" : ""}`}
+                                  className="cursor-pointer px-3 py-2.5 space-y-0 rounded-xl sticky top-0 z-20 bg-card transition-colors hover:bg-muted/40 max-md:py-1"
                                   data-testid={`header-system-${system.toLowerCase().replace(/\s+/g, '-')}`}
                                 >
-                                  <div className="flex items-center justify-between">
+                                  <div className="flex items-center justify-between max-md:min-h-9">
                                     <div className="flex min-w-0 flex-1 items-center gap-2">
                                       {expandedGroups.has(groupKey) ? (
                                         <ChevronDown className="h-4 w-4 text-muted-foreground" />
@@ -1583,10 +1585,11 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           </div>
           {/* Main floating bar */}
           <div
-            className="flex items-center gap-2 px-4 py-2.5 bg-card rounded-full shadow-xl border justify-center"
+            className="flex items-center gap-2 px-4 py-2.5 bg-card rounded-full shadow-xl border justify-center max-md:gap-1.5 max-md:px-2 max-md:py-1.5"
             data-testid="floating-action-bar"
           >
-            <span className="text-sm font-medium min-w-[24px] text-center" data-testid="text-selected-count">
+            {isMobile && selectAllItems}
+            <span className="min-w-6 text-center text-sm font-medium tabular-nums" data-testid="text-selected-count">
               {selectedItems.size}
             </span>
             <div className="h-4 w-px bg-border" />

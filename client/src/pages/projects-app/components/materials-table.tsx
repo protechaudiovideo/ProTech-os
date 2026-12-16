@@ -15,7 +15,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { toneClasses } from "@/components/ds";
 import { Button } from "@/components/ui/button";
-import { fieldClass } from "@/components/ui/kit-styles";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
@@ -34,10 +33,11 @@ import { sortStatusOptionsForDisplay } from "@/pages/projects-app/lib/dropdown-o
 import { MobilePicker } from "@/pages/projects-app/components/mobile-picker";
 import { useIsMobile } from "@/pages/projects-app/hooks/use-mobile";
 
-// Mobile inputs stay at 16px to prevent Safari focus zoom. Read-only
-// quantities share the same line box without an editable outline.
-const itemField = "h-9 w-full min-w-0 px-2 text-base font-medium leading-5 tabular-nums";
-const itemValue = "truncate text-sm font-medium leading-5 tabular-nums";
+// Give display values and native editors the same space. The wrapper clips
+// only the unscaled layout box. Its inset focus ring stays visible.
+const itemField = "project-item-field px-2 font-medium tabular-nums";
+const itemValue = "block h-[35px] truncate text-sm font-medium leading-[35px] tabular-nums";
+const editor = "relative block h-[35px] min-w-0 overflow-clip rounded-lg bg-muted/80 focus-within:ring-1 focus-within:ring-inset focus-within:ring-primary";
 
 interface PackageMatch {
   itemId: string;
@@ -119,7 +119,7 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
       "On-Site",
       ...(item.pickupLocation1 ? [item.pickupLocation1] : []),
     ]));
-    return (
+    const select = (
       <select
         aria-label={`Pickup location for ${item.itemName || "item"}`}
         value={item.pickupLocation1 || ""}
@@ -127,13 +127,14 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
         onChange={event => updateItemMutation.mutate({
           itemId: item.id, updates: { pickupLocation1: event.target.value },
         })}
-        className={mobile ? `${fieldClass} ${itemField} truncate` : "h-8 w-full min-w-0 rounded-md border bg-background px-1 text-xs"}
+        className={mobile ? `${itemField} truncate` : "h-8 w-full min-w-0 rounded-md border bg-background px-1 text-xs"}
         data-testid={`select-pickup-location-${item.id}`}
       >
         <option value="">Not set</option>
         {values.map(value => <option key={value} value={value}>{value}</option>)}
       </select>
     );
+    return mobile ? <span className={editor}>{select}</span> : select;
   };
 
   const updateItemMutation = useMutation({
@@ -355,41 +356,51 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
               data-testid={`row-item-${item.id}`}
             >
               {/* Item name header with view button */}
-              <div className={`px-3 flex items-center justify-between gap-2 ${isEditMode ? "pt-2.5 pb-1.5" : "pt-1.5 pb-1"}`}>
+              <div className="flex min-h-10 items-center justify-between gap-2 px-3 pt-1">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <div className={isEditMode ? "flex" : "hidden"}>
                     <Checkbox 
                       checked={isSelected} 
                       onCheckedChange={() => onToggleSelect?.(item.id)}
                       onClick={(e) => e.stopPropagation()}
+                      className="relative after:absolute after:-inset-2"
                       aria-label={`Select ${item.itemName || "item"}`}
                       data-testid={`checkbox-item-${item.id}`}
                     />
                   </div>
                   {isEditMode ? (
-                    <Input
-                      defaultValue={item.itemName || ""}
-                      className={itemField}
-                      onClick={(e) => e.stopPropagation()}
-                      onBlur={(e) => {
-                        const newValue = e.target.value.trim();
-                        if (newValue !== (item.itemName || "")) {
-                          updateItemName(item.id, newValue);
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") e.currentTarget.blur();
-                        if (e.key === "Escape") {
-                          e.currentTarget.value = item.itemName || "";
-                          e.currentTarget.blur();
-                        }
-                      }}
-                      aria-label={`Item name for ${item.itemName || "unnamed item"}`}
-                      data-testid={`input-item-name-${item.id}`}
-                    />
+                    <label className={`${editor} flex-1`}>
+                      <textarea
+                        rows={2}
+                        enterKeyHint="done"
+                        defaultValue={item.itemName || ""}
+                        className="project-item-field resize-none px-2 font-medium"
+                        onClick={(e) => e.stopPropagation()}
+                        onBlur={(e) => {
+                          const newValue = e.target.value.replace(/[\r\n]+/g, " ").trim();
+                          e.currentTarget.value = newValue;
+                          if (newValue !== (item.itemName || "")) {
+                            updateItemName(item.id, newValue);
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.nativeEvent.isComposing) return;
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            e.currentTarget.blur();
+                          }
+                          if (e.key === "Escape") {
+                            e.currentTarget.value = item.itemName || "";
+                            e.currentTarget.blur();
+                          }
+                        }}
+                        aria-label={`Item name for ${item.itemName || "unnamed item"}`}
+                        data-testid={`input-item-name-${item.id}`}
+                      />
+                    </label>
                   ) : (
                     <p
-                      className={`text-sm font-medium leading-snug break-words cursor-pointer ${
+                      className={`text-sm font-medium leading-[18px] break-words cursor-pointer ${
                         scrollingItemId === item.id ? "" : "line-clamp-2"
                       }`}
                       onClick={(e) => handleNameClick(item.id, e)}
@@ -429,50 +440,52 @@ export function MaterialsTable({ items: allItems, onItemClick, projectId, isEdit
               </div>
               
               {/* Details section */}
-              <div className="px-3 pb-2.5 space-y-1.5" onClick={!isEditMode ? (e) => e.stopPropagation() : undefined}>
+              <div className="px-3 pt-1 pb-0.5" onClick={!isEditMode ? (e) => e.stopPropagation() : undefined}>
                 {/* Quantities row */}
                 <div className="grid grid-cols-[1fr_1fr_1.85fr] gap-2 text-label">
-                  <div className="flex min-w-0 flex-col gap-1 text-center">
+                  <div className="flex min-w-0 flex-col text-center">
                     <span className="text-muted-foreground">Required</span>
-                    <span className={isEditMode ? `${itemField} flex items-center justify-center rounded-lg bg-muted` : itemValue}>
+                    <span className={itemValue}>
                       {item.qtyRequired || 0}
                     </span>
                   </div>
-                  <div className="flex min-w-0 flex-col gap-1 text-center">
+                  <div className="flex min-w-0 flex-col text-center">
                     <span className="text-muted-foreground">Ordered</span>
                     {isEditMode ? (
-                      <input
-                        type="number"
-                        min="0"
-                        defaultValue={item.qtyOrdered || 0}
-                        aria-label="Ordered"
-                        className={`${fieldClass} ${itemField} text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
-                        onClick={(e) => e.stopPropagation()}
-                        onBlur={(e) => {
-                          const newValue = parseInt(e.target.value) || 0;
-                          if (newValue !== (item.qtyOrdered || 0)) {
-                            updateQtyOrdered(item.id, newValue);
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.currentTarget.blur();
-                          }
-                        }}
-                        data-testid={`input-qty-ordered-${item.id}`}
-                      />
+                      <span className={editor}>
+                        <input
+                          type="number"
+                          min="0"
+                          defaultValue={item.qtyOrdered || 0}
+                          aria-label="Ordered"
+                          className={`${itemField} text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
+                          onClick={(e) => e.stopPropagation()}
+                          onBlur={(e) => {
+                            const newValue = parseInt(e.target.value) || 0;
+                            if (newValue !== (item.qtyOrdered || 0)) {
+                              updateQtyOrdered(item.id, newValue);
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.currentTarget.blur();
+                            }
+                          }}
+                          data-testid={`input-qty-ordered-${item.id}`}
+                        />
+                      </span>
                     ) : (
                       <span className={itemValue}>{item.qtyOrdered || 0}</span>
                     )}
                   </div>
-                  <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex min-w-0 flex-col">
                     <span className="pl-2 text-muted-foreground">Pickup</span>
                     {renderPickupLocation(item, "mobile")}
                   </div>
                 </div>
                 
                 {/* Status & Actions row - grid for consistent column alignment */}
-                <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
+                <div className="grid min-h-[34px] grid-cols-[auto_1fr_auto] items-center gap-2">
                     {/* Ready status - toggle cycle: No → Yes → Taken → No */}
                     <button
                       onClick={() => {
