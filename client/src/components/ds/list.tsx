@@ -41,6 +41,8 @@ export interface ListRowProps {
   title: ReactNode;
   /** One muted line: IDs, carriers, dates, separated by " · ". */
   meta?: ReactNode;
+  /** Tighter title and subtitle for compact navigation. Keeps the 44px minimum target. */
+  compact?: boolean;
   /** Lead icon, tinted by `tone`. */
   icon?: ComponentType<{ className?: string }>;
   tone?: StatusTone;
@@ -60,7 +62,7 @@ export interface ListRowProps {
   testId?: string;
 }
 
-export function ListRow({ title, meta, icon: Icon, tone = 'neutral', lead, end, href, onClick, chevron, selected, disabled, className, testId }: ListRowProps) {
+export function ListRow({ title, meta, compact, icon: Icon, tone = 'neutral', lead, end, href, onClick, chevron, selected, disabled, className, testId }: ListRowProps) {
   const interactive = !!(href || onClick) && !disabled;
   const showChevron = chevron ?? interactive;
   const body = (
@@ -71,8 +73,8 @@ export function ListRow({ title, meta, icon: Icon, tone = 'neutral', lead, end, 
         </span>
       ))}
       <span className="block min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-semibold leading-[22px] text-ink">{title}</span>
-        {meta && <span className="block truncate text-small text-ink-muted">{meta}</span>}
+        <span className={cn('block truncate font-semibold text-ink', compact ? 'text-sm leading-[18px]' : 'text-[15px] leading-[22px]')}>{title}</span>
+        {meta && <span className={cn('block truncate text-ink-muted', compact ? 'text-xs leading-[14px]' : 'text-small')}>{meta}</span>}
       </span>
       {(end || showChevron) && (
         <span className="flex shrink-0 items-center gap-1 text-ink-muted">
@@ -83,7 +85,8 @@ export function ListRow({ title, meta, icon: Icon, tone = 'neutral', lead, end, 
     </>
   );
   const cls = cn(
-    'flex min-h-11 w-full min-w-0 items-center gap-3 px-4 py-3 text-left text-inherit no-underline',
+    'flex min-h-11 w-full min-w-0 items-center gap-3 px-4 text-left text-inherit no-underline',
+    compact ? 'min-h-11! py-1.5' : 'py-3',
     interactive && 'cursor-pointer hover:bg-surface-sunk/60 active:bg-surface-sunk focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
     selected && 'bg-brand-soft',
     disabled && 'opacity-50',

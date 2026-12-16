@@ -57,25 +57,25 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
   const prefix = variant === 'page' ? 'more' : 'panel';
   const panel = variant === 'panel';
 
-  // Small 28px icon tiles and tight rows (Ben, Dec 14): the same rows on the page and in the panel.
+  // Both directories share the 28px icons. Only the drawer uses compact text.
   const lead = (Icon: ComponentType<{ className?: string }>, tone: StatusTone = 'info') => (
     <span aria-hidden className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg', toneClasses[tone])}><Icon className="size-4" /></span>
   );
   const iconOf = (item: NavItem) => (props: { className?: string }) => <NavIcon icon={item.icon} {...props} />;
-  const row = 'gap-3 py-2';
+  const row = panel ? { compact: true } : { className: 'py-2' };
   // In the panel the app you are in is marked, and a tap on it only closes the panel (AppShell closes it on navigation).
   const selected = (item: NavItem) => panel && isNavActive(item, location);
   return (
     <div className={className} data-testid={`${prefix}-app-directory`}>
       {groups.map((g) => (
-        <ListGroup key={g.key} title={g.items.length > 1 ? g.label ?? undefined : undefined} className={g.label ? undefined : 'mt-2'} testId={`${prefix}-group-${g.key.toLowerCase().replace(/[^a-z]+/g, '-')}`}>
+        <ListGroup key={g.key} title={g.items.length > 1 ? g.label ?? undefined : undefined} className={!g.label || (panel && g.items.length === 1) ? 'mt-2' : undefined} testId={`${prefix}-group-${g.key.toLowerCase().replace(/[^a-z]+/g, '-')}`}>
           {/* The panel has Settings beside the account. The bookmarked Apps page keeps its row. */}
           {g.items.filter((item) => item.href !== DESIGN_SYSTEM_ITEM.href && (!panel || item.key !== SETTINGS_ITEM.key)).map((item) => (
             <ListRow
               key={item.key}
               href={item.href}
               lead={lead(iconOf(item))}
-              className={row}
+              {...row}
               title={item.label}
               meta={hints[item.key]}
               selected={selected(item)}
@@ -87,11 +87,11 @@ export function AppDirectory({ variant, className, onPick }: { variant: AppDirec
         </ListGroup>
       ))}
       <ListGroup title="You" testId={`${prefix}-group-you`}>
-        <ListRow href="/notifications" lead={lead(Bell, 'neutral')} className={row} title="Notifications" meta="What ProTech OS told you, and how it reaches you" selected={panel && location === '/notifications'} onClick={onPick} testId={id('nav-notifications')} />
+        <ListRow href="/notifications" lead={lead(Bell, 'neutral')} {...row} title="Notifications" meta="What ProTech OS told you, and how it reaches you" selected={panel && location === '/notifications'} onClick={onPick} testId={id('nav-notifications')} />
         {/* The panel has its own account row at the bottom (AppsPanel), always in reach. */}
-        {!panel && <ListRow href="/account" lead={lead(UserCog, 'neutral')} className={row} title="My Profile" meta={user.email} testId={id('nav-account')} />}
-        <ListRow href={DESIGN_SYSTEM_ITEM.href} lead={lead(iconOf(DESIGN_SYSTEM_ITEM), 'neutral')} className={row} title={DESIGN_SYSTEM_ITEM.label} meta={DESIGN_SYSTEM_ITEM.description} selected={selected(DESIGN_SYSTEM_ITEM)} onClick={onPick} testId={id(DESIGN_SYSTEM_ITEM.testId)} />
-        {!panel && <ListRow onClick={signOut} lead={lead(LogOut, 'danger')} className={row} title="Sign out" chevron={false} testId={id('nav-sign-out')} />}
+        {!panel && <ListRow href="/account" lead={lead(UserCog, 'neutral')} {...row} title="My Profile" meta={user.email} testId={id('nav-account')} />}
+        <ListRow href={DESIGN_SYSTEM_ITEM.href} lead={lead(iconOf(DESIGN_SYSTEM_ITEM), 'neutral')} {...row} title={DESIGN_SYSTEM_ITEM.label} meta={DESIGN_SYSTEM_ITEM.description} selected={selected(DESIGN_SYSTEM_ITEM)} onClick={onPick} testId={id(DESIGN_SYSTEM_ITEM.testId)} />
+        {!panel && <ListRow onClick={signOut} lead={lead(LogOut, 'danger')} {...row} title="Sign out" chevron={false} testId={id('nav-sign-out')} />}
       </ListGroup>
     </div>
   );

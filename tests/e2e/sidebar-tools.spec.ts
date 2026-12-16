@@ -1,4 +1,30 @@
 import { expect, test } from '@playwright/test';
+import { MODULES } from '../../shared/modules';
+
+test('phone drawer keeps small subtitles, full tap targets and space above Clients', async ({ page }) => {
+  const user = { id: 'review', name: 'Reviewer', role: 'tech', access: { crm: 'view', sign: 'view', missioncontrol: 'view' } };
+  const fixtures: Record<string, unknown> = {
+    '/api/auth/state': { user },
+    '/api/modules': MODULES.filter(m => m.key in user.access).map(m => ({ ...m, level: 'view' })),
+    '/api/inbox/count': { open: 2 },
+  };
+  await page.route('**/api/**', route => route.fulfill({ json: fixtures[new URL(route.request().url()).pathname] ?? [] }));
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('/more');
+  await page.getByTestId('button-sidebar-toggle').click();
+  const drawer = page.getByTestId('panel-app-directory');
+  for (const [title, subtitle] of [['Inbox', 'Decisions and requests'], ['Sign', 'Send and track signatures']] as const) {
+    await expect(drawer.getByText(title, { exact: true })).toHaveCSS('font-size', '14px');
+    const hint = drawer.getByText(subtitle, { exact: true });
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveCSS('font-size', '12px');
+  }
+  const heights = await drawer.getByRole('link').evaluateAll(links => links.map(link => link.getBoundingClientRect().height));
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+  const top = (await drawer.getByTestId('panel-group-top').boundingBox())!;
+  const clients = (await drawer.getByTestId('panel-group-customers').boundingBox())!;
+  expect(clients.y).toBeGreaterThan(top.y + top.height);
+});
 
 test('sidebar search and account settings work in the drawer and the collapsed rail', async ({ page }) => {
   const user = { id: 'review', name: 'Example Reviewer With A Long Name', role: 'tech', access: {} };
