@@ -5,6 +5,12 @@ const speaker = { id: 'a', manufacturer: 'Ambisonic Systems', sku: '1662158', mo
 const guide = { id: 'g', name: 'Marquee in-wall speakers', fileName: 'Ambisonic - AM3600IW, AM5600IW - Installation.pdf' };
 
 describe('catalog manuals', () => {
+  it('keeps the full Yale residential model suffix when matching the D-Tools brand', () => {
+    const lock = { manufacturer: 'Yale Locks - Residential', sku: 'YRD216NR-619', model: '' };
+    const doc = { ...guide, fileName: 'Yale - YRD216NR-619 - Installation.pdf' };
+    expect(matchesManual(lock, doc)).toBe(true);
+    expect(matchesManual({ ...lock, sku: 'YRD216NR-620' }, doc)).toBe(false);
+  });
   it('links one renamed PDF to multiple product IDs without guessing at similar variants', () => {
     const result = catalogManualIndex([speaker, { ...speaker, id: 'b', model: 'AM5600IW' },
       { ...speaker, id: 'c', model: 'AM3600IW-B' }], [guide]);

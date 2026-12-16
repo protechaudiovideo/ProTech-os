@@ -10,6 +10,8 @@ function brand(s: string) {
   const value = words(catalogBrand(s));
   if (value === 'ambisonic systems') return 'ambisonic';
   if (value === 'epson home') return 'epson';
+  // D-Tools uses our filename delimiter in this manufacturer name.
+  if (value === 'yale locks - residential') return 'yale';
   return value;
 }
 // Hyphens and spaces vary across D-Tools models. Preserve +, decimals, colors, capacities and regional suffixes.
