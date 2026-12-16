@@ -4,7 +4,7 @@ import { mayDeliver } from '../platform/delivery-controls';
 // Each notification shows in the app and is pushed to the person's phones with Web Push, which
 // works for ProTech OS saved to an iPhone home screen. A native iOS app can add its own channel later.
 import { Router } from 'express';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, max, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { sendNotification } from 'web-push';
 import { notificationPreferences, notifications, pushSubscriptions, users } from '@shared/schema';
@@ -181,6 +181,25 @@ export function notificationRoutes(db: Db) {
 
   r.get('/push', (_req, res) => {
     res.json({ configured: pushConfigured(), publicKey: env().VAPID_PUBLIC_KEY ?? null });
+  });
+
+  // Only the latest real delivery after this person's most recent phone enrollment.
+  // pushedAt records acceptance for at least one device, never a phone display receipt.
+  r.get('/package-delivery', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (p.via !== 'session' || (p.access.protrack ?? 'none') === 'none') throw forbidden();
+    const phone = db.select({ enrolledAt: max(pushSubscriptions.createdAt).as('enrolled_at') })
+      .from(pushSubscriptions).where(and(
+        eq(pushSubscriptions.userId, p.userId), registeredHere(pushSubscriptions.createdAt),
+        sql`${pushSubscriptions.userAgent} ~* '(iPhone|Android.*Mobile|Windows Phone)'`,
+      )).as('phone');
+    const [latest] = await db.select({
+      enrolledAt: phone.enrolledAt, inAppAt: notifications.createdAt, pushAcceptedAt: notifications.pushedAt,
+    }).from(phone).leftJoin(notifications, and(
+      eq(notifications.userId, p.userId), eq(notifications.module, 'protrack'),
+      eq(notifications.kind, 'delivered'), gte(notifications.createdAt, phone.enrolledAt),
+    )).orderBy(desc(notifications.createdAt)).limit(1);
+    res.set('Cache-Control', 'private, no-store').json(latest);
   });
 
   // A local subscription can outlive its registration or belong to a different sign-in.

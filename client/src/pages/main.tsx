@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
-import { ApiError, post, put } from '@/lib/api';
+import { ApiError, get, post, put } from '@/lib/api';
 import { Switch } from '@/components/ui/switch';
 import type { NotificationPreferenceView } from '@shared/notifications';
 import { disablePush, enablePush, pushStatus, type PushStatus } from '@/lib/push';
@@ -197,6 +197,20 @@ function testSummary(result: PushTestResult) {
   ].filter(Boolean).join(' ');
 }
 
+interface PackageDelivery {
+  enrolledAt: string | null;
+  inAppAt: string | null;
+  pushAcceptedAt: string | null;
+}
+
+function deliverySummary(result: PackageDelivery) {
+  if (!result.enrolledAt) return 'No phone registered for package alerts.';
+  if (!result.inAppAt) return 'No delivery alerts since phone registration.';
+  const when = (date: string) => new Date(date).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const push = result.pushAcceptedAt ? `Push accepted ${when(result.pushAcceptedAt)}` : 'No push acceptance recorded';
+  return `Latest delivery · In app ${when(result.inAppAt)} · ${push}`;
+}
+
 function PushCard() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -204,6 +218,13 @@ function PushCard() {
   const [status, setStatus] = useState<PushStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const canTrack = (user?.access.protrack ?? 'none') !== 'none';
+  const delivery = useQuery({
+    queryKey: ['/api/notifications', 'package-delivery', user?.id],
+    queryFn: () => get<PackageDelivery>('/api/notifications/package-delivery'),
+    enabled: canTrack,
+    staleTime: 0,
+  });
   useEffect(() => {
     let active = true;
     pushStatus().catch(() => 'error' as const).then(next => { if (active) setStatus(next); });
@@ -214,6 +235,7 @@ function PushCard() {
     setMessage('');
     try {
       setStatus(await fn());
+      if (canTrack) void delivery.refetch();
     } catch {
       toast({ title: 'Could not update notifications', description: 'Check your connection and notification permissions, then try again.', variant: 'destructive' });
     } finally {
@@ -247,7 +269,10 @@ function PushCard() {
         <div className="flex w-full flex-wrap items-center gap-1 border-t border-line pt-2">
           <p className="mr-auto text-xs text-ink-muted">Test your registered devices</p>
           <Button size="sm" disabled={busy} variant="ghost" className="text-brand" onClick={() => test('general')} data-testid="button-push-test">Send me a test</Button>
-          {(user?.access.protrack ?? 'none') !== 'none' && <Button size="sm" disabled={busy} variant="ghost" className="text-brand" onClick={() => test('package')} data-testid="button-package-push-test">Test package alert</Button>}
+          {canTrack && <Button size="sm" disabled={busy} variant="ghost" className="text-brand" onClick={() => test('package')} data-testid="button-package-push-test">Test package alert</Button>}
+          {canTrack && <p className="w-full text-xs text-ink-muted" data-testid="text-package-delivery">
+            {delivery.isError ? 'Could not check recent deliveries.' : delivery.data ? deliverySummary(delivery.data) : 'Checking recent deliveries…'}
+          </p>}
         </div>
       )}
       {message && <p role="status" className="w-full text-small text-ink">{message}</p>}

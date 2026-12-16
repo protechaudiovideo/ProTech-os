@@ -30,7 +30,7 @@ class OverLimit extends Error {}
 
 // openSource may still be waiting for a pooler handshake when the deadline expires.
 // Close even a late connection. A single read transaction uses one snapshot per source.
-async function withSource<T>(url: string, read: (source: SourceDb) => Promise<T>): Promise<T> {
+export async function withSource<T>(url: string, read: (source: SourceDb) => Promise<T>): Promise<T> {
   const opening = openSource(url);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {

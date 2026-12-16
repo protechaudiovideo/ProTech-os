@@ -10,6 +10,7 @@ import { restoreProjectDeduction } from "./project-deduction-restores";
 import { projectDeductionRevertMode, type ProjectDeductionRevertMode } from "./project-deduction-mode";
 import { conflictTitle, mountEvidence, type MountEvidence } from "./reserved-conflict-presentation";
 import { enqueueGavinAlert, wakeGavinAlertSender } from "./gavin-alert-outbox";
+import { notifyReservationConflict } from "./reservation-conflict-notice";
 
 // ProTech OS: the tables live in the "inventory" schema, and Drizzle writes FOR UPDATE OF "inventory"."items",
 // which Postgres refuses ("FOR UPDATE must specify unqualified relation names"). Lock by the bare name instead;
@@ -19,12 +20,20 @@ const lockedItems = sql.identifier("items") as unknown as typeof items;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Ledger = typeof deductions.$inferSelect;
 type Item = typeof items.$inferSelect;
-type AlertQueued = () => void;
+type AlertQueued = (flagId: string) => void;
 
 async function deductionTransaction<T>(work: (tx: Tx, alertQueued: AlertQueued) => Promise<T>) {
-  let queued = false;
-  const result = await db.transaction(tx => work(tx, () => { queued = true; }));
-  if (queued) wakeGavinAlertSender();
+  let newFlagId: string | undefined;
+  const result = await db.transaction(tx => work(tx, id => { newFlagId = id; }));
+  // Only the transaction that inserted a new flag can notify. Replaying a
+  // deduction or draining the legacy outbox must never push historical flags.
+  if (newFlagId) {
+    wakeGavinAlertSender();
+    await notifyReservationConflict(newFlagId).catch(() => {
+      // A committed deduction must not look like a failed request to Projects.
+      console.error("Could not notify about a reservation conflict");
+    });
+  }
   return result;
 }
 
@@ -227,7 +236,7 @@ async function attempt(tx: Tx, row: Ledger, alertQueued: AlertQueued, occurredAt
         if (await enqueueGavinAlert(tx, {
           flagId: flag.id, projectName: row.projectName, itemName: row.itemName,
           reservingProjectName: conflicts[0].reservingProjectName, flagTitle: title,
-        })) alertQueued();
+        })) alertQueued(flag.id);
       }
     }
   }

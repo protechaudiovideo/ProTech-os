@@ -22,13 +22,13 @@ const panel = "divide-y divide-border/60 overflow-hidden rounded-xl bg-card";
 const disclosure = row + " cursor-pointer list-none [&::-webkit-details-marker]:hidden";
 const arrow = "ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180";
 
-function useReservations(projectId?: string, revision?: number) {
+function useReservations(projectId?: string, revision?: number, conflict?: string) {
   const user = useShellUser();
   const canView = !!user?.access.inventory && user.access.inventory !== "none";
   const projects = user?.access.projects ?? "none";
-  return useQuery<ReservationOverview>({
+  return useQuery<ReservationOverview & { conflict?: { open: boolean; folderIds: string[] } }>({
     // Share fresh data across the two app routers without sharing it between users or access levels.
-    queryKey: ["/api/reservation-overview", { projectId }, user?.id, projects, revision],
+    queryKey: ["/api/reservation-overview", { projectId, conflict }, user?.id, projects, revision],
     enabled: canView && (!projectId || projects !== "none"),
     staleTime: 0,
     refetchOnWindowFocus: true,
@@ -114,10 +114,12 @@ function PullList({ jobs }: { jobs: Line[][] }) {
 }
 
 export function ReservationsPage() {
-  const requested = new URLSearchParams(useSearch()).get("projectId") || undefined;
+  const params = new URLSearchParams(useSearch());
+  const requested = params.get("projectId") || undefined;
   const access = useShellUser()?.access.projects;
   const projectId = access && access !== "none" ? requested : undefined;
-  const { data, isError, refetch } = useReservations(projectId);
+  const { data, isError, refetch } = useReservations(projectId, undefined, requested ? undefined : params.get("conflict") || undefined);
+  const affected = data?.folders.filter(folder => data.conflict?.folderIds.includes(folder.id)) ?? [];
   const { data: locations = [] } = useQuery<Location[]>({ queryKey: ["/api/locations"] });
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"reserved" | "pull">();
@@ -151,6 +153,14 @@ export function ReservationsPage() {
       {isError ? <button className="min-h-11 text-sm text-primary" onClick={() => void refetch()}>Couldn’t load reservations. Retry</button>
         : !data ? <p role="status" className="text-sm text-muted-foreground">Checking reservations…</p>
         : <>
+          {data.conflict && <div role="status" className="rounded-xl bg-card px-3 py-2 text-sm">
+            {data.conflict.open ? <>
+              <p className="font-medium text-warn">Reserved stock conflict</p>
+              <p className="text-muted-foreground">No stock was deducted. {affected.length
+                ? <>Review the reservation in <span className="break-words text-foreground">{affected.map(f => f.name).join(", ")}</span>.</>
+                : "The original reservation is no longer in a project folder."}</p>
+            </> : "This reservation conflict has been resolved."}
+          </div>}
           {data.connected && <div role="group" aria-label="Project stock" className="flex rounded-xl bg-muted p-1">
             {(["reserved", "pull"] as const).map(key => <button key={key}
               aria-pressed={key === "pull" ? showPull : !showPull}

@@ -1,4 +1,4 @@
-import { SourceReview } from './source-review';
+import { InventoryReview, SourceReview } from './source-review';
 import { ReleaseHandoff } from "./release-handoff";
 import { useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
@@ -154,6 +154,11 @@ export function IntegrationHealthPage() {
     if (!match(d.name,d.detail,d.id)) continue;
     results.push(<Row key={'d'+d.id} name={d.name} subtitle={d.detail} tag={d.active?'Pilot':'Paused'} tone={d.active?'ok':undefined}>
       {control({group:'delivery',id:d.id,title:d.name,enabled:!d.enabled},d.blockedReason)}
+    </Row>);
+  }
+  if (tab==='foundation' && data && !attention && match('Inventory comparison Replit stock levels reservations')) {
+    results.push(<Row key="inventory-parity" name="Inventory comparison" subtitle="Stock and reservations · Read only" tag="Compare">
+      <InventoryReview demo={data.environment==='Demo'} />
     </Row>);
   }
   if (tab==='foundation' && data?.environment==='Demo' && !attention && match('Replit source comparison copy history Projects Inventory Package Track Time Track')) {

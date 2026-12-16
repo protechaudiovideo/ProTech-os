@@ -101,3 +101,26 @@ it('limits the legacy comparison to signed-in demo admins and reviewed sources',
   resetEnvCache();
   await admin.post(path + 'projects').send({}).expect(404);
 });
+
+it('isolates the read-only Inventory comparison and only returns aggregate digests', async () => {
+  const path = host + '/inventory-parity/';
+  const admin = await loggedIn(email);
+  await agent().post(path + 'os').send({}).expect(401);
+  await createUser({role:'project_manager',email:'stock@example.test'});
+  await (await loggedIn('stock@example.test')).post(path + 'os').send({}).expect(403);
+  await admin.post(path + 'other').send({}).expect(404);
+  vi.stubEnv('SRC_INVENTORY_DATABASE_URL','');
+  await admin.post(path + 'legacy').send({}).expect(503);
+  vi.stubEnv('VERCEL_ENV','production');
+  vi.stubEnv('LIVE_DATABASE_URL', process.env.DATABASE_URL);
+  resetEnvCache();
+  await admin.post(path + 'legacy').send({}).expect(404);
+  const {body,headers} = await admin.post(path + 'os').send({}).expect(200);
+  expect(headers['cache-control']).toContain('no-store');
+  expect(body.source).toBe('os');
+  expect(body.groups).toHaveLength(13);
+  for (const group of body.groups) {
+    expect(Object.keys(group).sort()).toEqual(['digest','key','label','rows']);
+    expect(group.digest).toMatch(/^[a-f0-9]{64}$/);
+  }
+});

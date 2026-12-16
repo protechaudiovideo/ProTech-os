@@ -16,6 +16,7 @@ import { hasScope } from "../access/middleware";
 import type { Principal } from "../access/permissions";
 import { registerRoutes } from "./routes";
 import { reservationOverview } from "./reservation-overview";
+import { reservationConflictReview } from "./integrations/reservation-conflict-notice";
 import { internalProjectsKey, isInternalProjectsKey } from "./projects-key";
 
 let ready: Promise<express.Express> | undefined;
@@ -70,7 +71,12 @@ export function inventoryRoutes(): Router {
         }
         const canReadProjects = atLeast(p.access.projects ?? "none", "view") && hasScope(p, "projects", "view");
         if (projectId !== undefined && !canReadProjects) return next(forbidden());
-        return res.json(await reservationOverview(canReadProjects, projectId));
+        const overview = await reservationOverview(canReadProjects, projectId);
+        if (!projectId && req.query.conflict !== undefined) {
+          const conflict = await reservationConflictReview(p, req.query.conflict, new Set(overview.folders.map(f => f.id)));
+          if (conflict) return res.json({ ...overview, conflict });
+        }
+        return res.json(overview);
       }
       // /api/inventory/x → /api/x; /api/inventory/_root/uploads/x → /uploads/x (item photos).
       req.url = req.url.startsWith("/_root/") ? req.url.slice("/_root".length) : `/api${req.url}`;
