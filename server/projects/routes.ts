@@ -5,6 +5,8 @@ import path from "path";
 import fs from "fs";
 import { randomUUID } from "crypto";
 import { storage } from "./storage";
+import { atLeast } from "@shared/modules";
+import type { Principal } from "../access/permissions";
 import { preservesScopeWording } from "./scope-formatting";
 import { isAuthenticated, requireRole, requireAdmin, authStorage } from "./replit_integrations/auth";
 import multer from "multer";
@@ -462,7 +464,9 @@ export async function registerRoutes(
   // ============= PROJECTS =============
   app.get("/api/projects", isAuthenticated, async (req, res) => {
     try {
-      const projects = await storage.getProjects();
+      const viewer = (req as { principal?: Principal }).principal;
+      const withClients = viewer?.via === "session" && atLeast(viewer.access.crm ?? "none", "view");
+      const projects = await storage.getProjects(withClients);
       res.json(projects);
     } catch (error) {
       console.error("Error fetching projects:", error);

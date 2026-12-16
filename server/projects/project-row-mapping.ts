@@ -31,8 +31,16 @@ function baseProject(row: any) {
 
 /** Project list rows: no WiFi names or passwords, only the change flag. */
 export function mapProjectListRow(row: any) {
+  const client = row.linked_client;
+  const commercial = client?.kind === "commercial";
+  const company = commercial ? client.company?.trim() || client.display?.trim() : null;
+  const contact = client?.contact?.trim();
+  const displayClientName = (commercial && contact !== "(no name)" && contact)
+    || client?.person?.trim() || row.client_name?.trim() || client?.display?.trim() || null;
   return {
     ...baseProject(row),
+    displayClientName,
+    commercialName: company || null,
     wifiChangeRequested: row.wifi_change_requested === true,
   };
 }

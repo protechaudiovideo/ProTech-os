@@ -510,6 +510,8 @@ export type DToolsDiffReport = typeof dtoolsDiffReports.$inferSelect;
 
 // ============= EXTENDED TYPES FOR FRONTEND =============
 export type ProjectWithStats = Project & {
+  displayClientName?: string | null;
+  commercialName?: string | null;
   totalItems: number;
   missingItems: number;
   unaccountedItems: number;

@@ -50,7 +50,7 @@ const counted = sql.raw(COUNTED_ITEM_SQL);
 
 export interface IStorage {
   // Projects
-  getProjects(): Promise<ProjectWithStats[]>;
+  getProjects(withClients?: boolean): Promise<ProjectWithStats[]>;
   getProject(id: string): Promise<ProjectWithStats | undefined>;
   createProject(project: InsertProject): Promise<Project>;
   updateProject(id: string, updates: Partial<InsertProject>): Promise<Project | undefined>;
@@ -165,9 +165,22 @@ export class DatabaseStorage implements IStorage {
     };
   }
 
-  async getProjects(): Promise<ProjectWithStats[]> {
+  async getProjects(withClients = false): Promise<ProjectWithStats[]> {
+    // Only enrich the dashboard for people with Clients access. Keep contacts out of
+    // the item aggregation so multiple contacts can never multiply equipment counts.
+    const client = withClients ? sql`(
+      SELECT json_build_object(
+        'kind', c.kind, 'display', c.display_name, 'company', c.company_name,
+        'person', concat_ws(' ', c.first_name, c.last_name),
+        'contact', (SELECT min(ct.name) FROM core.contacts ct
+                    WHERE ct.customer_id = c.id AND ct.is_primary AND c.kind = 'commercial'
+                    HAVING count(*) = 1)
+      )
+      FROM core.projects job JOIN core.customers c ON c.id = job.customer_id
+      WHERE job.id = p.core_project_id AND c.removed_at IS NULL AND c.merged_into_id IS NULL
+    )` : sql`NULL`;
     const rows = await db.execute(sql`
-      SELECT p.*,
+      SELECT p.*, ${client} AS linked_client,
         COUNT(i.id) FILTER (WHERE ${counted})::int AS total_items,
         COUNT(i.id) FILTER (WHERE ${counted} AND i.in_bin_ready = 'No')::int AS missing_items,
         COUNT(i.id) FILTER (WHERE ${counted} AND COALESCE(i.in_bin_ready,'No') != 'Yes' AND COALESCE(i.in_bin_ready,'No') != 'N/A' AND COALESCE(i.installed,'No') != 'Yes')::int AS unaccounted_items,
@@ -177,7 +190,7 @@ export class DatabaseStorage implements IStorage {
         COALESCE(SUM(i.extended_cost::numeric) FILTER (WHERE ${counted}), 0)::float AS total_cost
       FROM projects.projects p
       LEFT JOIN projects.items i ON i.project_id = p.id
-      GROUP BY p.id
+      GROUP BY p.id, p.core_project_id
       ORDER BY p.updated_at DESC
     `);
 

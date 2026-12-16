@@ -1,3 +1,4 @@
+import { mapProjectListRow } from '../../../server/projects/project-row-mapping';
 import { test, describe, it, beforeAll as before, afterAll as after, beforeEach, afterEach } from "vitest";
 import assert from "node:assert/strict";
 import { projectRouteFixtures } from "../../../server/projects/test-utils/project-route-fixtures";
@@ -35,4 +36,18 @@ test("actual project create/get/update callbacks preserve the three existing con
     }
   }
   assert.equal((await invoke("patch", "/api/projects/:id", { clientPhone: "valid" }, "missing")).status, 404);
+});
+
+test('dashboard names keep commercial contacts separate from the business and leave project records intact', () => {
+  const base = { name: 'AV upgrade', client_name: 'Bistro' };
+  const client = { kind: 'commercial', company: 'Bistro', contact: 'Alex Lee' };
+  const linked = mapProjectListRow({ ...base, linked_client: client });
+  assert.equal(linked.displayClientName, 'Alex Lee');
+  assert.equal(linked.commercialName, 'Bistro');
+  assert.equal(linked.clientName, 'Bistro');
+  assert.equal(linked.name, 'AV upgrade');
+  assert.equal(mapProjectListRow(base).commercialName, null);
+  const home = mapProjectListRow({ linked_client: { ...client, kind: 'residential', display: 'Taylor' } });
+  assert.equal(home.displayClientName, 'Taylor');
+  assert.equal(home.commercialName, null);
 });

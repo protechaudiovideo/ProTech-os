@@ -79,6 +79,10 @@ function useProjectPreference(key: string) {
   return [value, change] as const;
 }
 
+function clientTitle(project: ProjectWithStats) {
+  return project.displayClientName?.trim() || project.clientName?.trim() || project.commercialName?.trim() || project.name;
+}
+
 function lastUpdate(project: ProjectWithStats) {
   for (const date of [project.updatedAt, project.createdAt]) {
     if (date == null) continue;
@@ -114,13 +118,14 @@ export default function Dashboard() {
     const query = searchQuery.toLowerCase();
     return (projects ?? []).filter((project) =>
       (statusFilter === "Active" ? project.status !== "Complete" : project.status === "Complete") &&
-      (project.name.toLowerCase().includes(query) || project.clientName?.toLowerCase().includes(query))
+      [project.name, project.clientName, project.displayClientName, project.commercialName]
+        .some(value => value?.toLowerCase().includes(query))
     ).sort((a, b) => {
       if (recent) {
         const difference = lastUpdate(b) - lastUpdate(a);
         if (difference) return difference;
       }
-      return compareNames(a.name, b.name);
+      return compareNames(clientTitle(a), clientTitle(b)) || compareNames(a.name, b.name);
     });
   }, [projects, searchQuery, statusFilter, recent]);
 
@@ -239,7 +244,7 @@ export default function Dashboard() {
               </CardContent>
             </Card>
           ) : (
-            <AlphabetIndex names={recent ? [] : filteredProjects.map((project) => project.name)}>
+            <AlphabetIndex names={recent ? [] : filteredProjects.map(clientTitle)}>
               <div data-testid="project-results" data-view={view} className={tiled ? tileGrid : "rounded-xl bg-card divide-y divide-border/60"}>
                 {filteredProjects.map((project, i) => (
                   <ProjectCard
@@ -263,6 +268,8 @@ export default function Dashboard() {
 }
 
 function ProjectCard({ project, index, href, exportsEnabled, tiled }: { project: ProjectWithStats; index: number; href: string; exportsEnabled: boolean; tiled: boolean }) {
+  const title = clientTitle(project);
+  const business = project.commercialName?.trim();
   const { toast } = useToast();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   
@@ -400,10 +407,10 @@ function ProjectCard({ project, index, href, exportsEnabled, tiled }: { project:
             )}>
               <div className="min-w-0 flex-1">
                 <CardTitle className={cn("text-[15px] font-semibold leading-snug line-clamp-2 break-words", tiled && "min-h-[2.75em]")} title={project.name}>
-                  {project.name}
+                  {title}
                 </CardTitle>
-                {project.clientName && (
-                  <CardDescription className="truncate text-xs" title={project.clientName}>{project.clientName}</CardDescription>
+                {business && compareNames(title, business) !== 0 && (
+                  <CardDescription className="truncate text-xs" title={business}>{business}</CardDescription>
                 )}
               </div>
               <StatusBadge className={cn("self-start md:self-auto w-fit", tiled && "max-[360px]:px-1.5 max-[360px]:text-[11px]")} tone={statusTones[project.status ?? ""] ?? "neutral"}>
@@ -431,7 +438,7 @@ function ProjectCard({ project, index, href, exportsEnabled, tiled }: { project:
               <Button
                 size="icon"
                 variant="ghost"
-                aria-label={`Actions for ${project.name}`}
+                aria-label={`Actions for ${title}`}
                 className="size-10 text-muted-foreground"
                 data-testid={`button-project-menu-${project.id}`}
               >

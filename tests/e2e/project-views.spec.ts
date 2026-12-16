@@ -14,7 +14,7 @@ async function openProjects(page: Page, projects: unknown[]) {
 
 test('Projects keeps the selected layout, filtered results and project actions', async ({ page }) => {
   await openProjects(page, ['Alder', 'Brook', 'Cedar', 'Dale'].map((name, i) => ({
-    id: String(i), name, clientName: i === 3 ? 'Green' : 'West', status: i < 2 ? 'Active' : 'Complete',
+    id: String(i), name: name + (i === 3 ? ' Green' : ' West'), clientName: name, status: i < 2 ? 'Active' : 'Complete',
     totalItems: 12, percentComplete: i < 2 ? 25 : 100,
   })));
   const list = page.getByRole('button', { name: 'List view', exact: true });
@@ -65,7 +65,8 @@ test('Projects sorts lists and tiles by name or latest update and remembers the 
     { name: 'Fir', createdAt: '2026-01-01T12:00:00Z', status: 'Complete' },
     { name: 'Grove', createdAt: '2026-02-01T12:00:00Z', status: 'Complete' },
   ].map((project, i) => ({
-    id: String(i), status: 'Active', clientName: 'West', totalItems: 2, percentComplete: 50, ...project,
+    id: String(i), status: 'Active', totalItems: 2, percentComplete: 50, ...project,
+    name: project.name + ('clientName' in project ? ' East' : ' West'), clientName: project.name,
   })));
   const sort = page.getByTestId('button-project-sort');
   const alphabetical = page.getByRole('menuitemradio', { name: 'Alphabetical' });
@@ -100,4 +101,26 @@ test('Projects sorts lists and tiles by name or latest update and remembers the 
   await page.reload();
   await expect(rows).toContainText(byName);
   await expect(rail).toBeVisible();
+});
+
+test('Projects shows a client once and only a distinct commercial business underneath', async ({ page }) => {
+  await openProjects(page, [
+    { id: 'a', name: 'Addition', clientName: 'Zoe Smith' },
+    { id: 'b', name: 'Zoo', clientName: 'Bistro', displayClientName: 'Amy Lee', commercialName: 'Bistro' },
+    { id: 'c', name: 'Second site', clientName: 'Beacon', commercialName: 'BEACON' },
+    { id: 'd', name: 'Workshop', clientName: null },
+  ].map(row => ({ ...row, status: 'Active', totalItems: 12, percentComplete: 25 })));
+  for (const view of ['list', 'tile']) {
+    await page.getByTestId(`button-projects-${view}-view`).click();
+    const rows = page.getByTestId('project-results').getByRole('link');
+    await expect(rows).toContainText(['Amy Lee', 'Beacon', 'Workshop', 'Zoe Smith']);
+    await expect(rows.first()).toContainText('Bistro');
+    await expect(rows.nth(1)).not.toContainText('BEACON');
+    await expect(rows.last()).not.toContainText('Addition');
+    const search = page.getByTestId('input-search-projects');
+    await search.fill('bistro');
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toHaveAttribute('href', /\/zoo$/);
+    await search.fill('');
+  }
 });
