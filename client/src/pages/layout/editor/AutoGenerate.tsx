@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Loader2, Undo2, ZoomIn, Scan } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -7,7 +7,7 @@ import { LAYOUT_LIMITS } from '@shared/layout/doc';
 import { deviceUnit, iconPrims } from '@shared/layout/geometry';
 import type { Device, Floor, Pt } from '@shared/layout/types';
 import { newId } from '../api';
-import { IconPreview, PrimsSvg } from '../Prims';
+import { PrimsSvg } from '../Prims';
 import { ed, getState, useEditor } from './store';
 import { WholeHome } from './WholeHome';
 import { combineSheets, sheetMeasure, type SheetMeasure, type Adjustment } from './homeArea';
@@ -16,7 +16,9 @@ import { detectLevel } from './floorInfo';
 import { readPlanSheet, type PlanLabel } from './planLabels';
 import { renderPage, readWindowFrames } from './pdf';
 import { planDraft, type Pattern, type Zone } from './placement';
-import { walls, type FloorContext, type Wall } from './roomLayout';
+import type { FloorContext, Wall } from './roomLayout';
+import { DraftSelection } from './DraftSelection';
+import { draftRooms, type DraftDevice } from './draftRooms';
 import { wallHints } from './wallHints';
 
 type Level = FloorContext['level'];
@@ -52,12 +54,13 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
   const summary = useMemo(() => combineSheets(sheets, changes), [sheets, changes]);
   const sqft = manual ?? String(summary.total ?? '');
   const [failed, setFailed] = useState(false);
-  const [excluded, setExcluded] = useState<string[]>([]);
+  const [excluded, setExcluded] = useState(() => new Set<string>());
   const [zones, setZones] = useState<Zone[]>([]);
   const [tvWalls, setTvWalls] = useState<Record<string, Wall>>({});
   const [pattern, setPattern] = useState<Pattern | ''>('');
   const [corner, setCorner] = useState<Pt>();
   const [zoom, setZoom] = useState(1);
+  const pan = useRef<{ id: number; x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
   const [warning, setWarning] = useState('');
   const stale = useEditor(s => s.session !== start.session || s.rev !== start.rev || s.floorId !== floor.id || s.readOnly || !!s.conflict);
   const { widthPt: w, heightPt: h } = floor;
@@ -107,8 +110,20 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
   const { groups, target } = useMemo(() => analysis
     ? planDraft(doc, floor, analysis.labels, analysis.probe, zones, tvWalls, context, aim)
     : { groups: [], target: 0 }, [analysis, zones, doc, floor, tvWalls, context, aim]);
-  const selected = groups.filter(g => !excluded.includes(g.id));
-  const marks = selected.flatMap(g => g.marks);
+  const rooms = useMemo(() => draftRooms(groups), [groups]);
+  const devices = rooms.flatMap(room => room.types.flatMap(t => t.devices));
+  const selected = devices.filter(d => !excluded.has(d.id));
+  const marks = selected.map(d => d.mark);
+  function toggle(items: DraftDevice[], include: boolean) {
+    setExcluded(prev => {
+      const next = new Set(prev);
+      for (const d of items) {
+        if (include) next.delete(d.id);
+        else next.add(d.id);
+      }
+      return next;
+    });
+  }
   const tooMany = marks.length + doc.devices.length > LAYOUT_LIMITS.devices;
   function apply() {
     const now = getState();
@@ -127,7 +142,35 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
     close();
   }
 
-  function draw(e: MouseEvent<SVGSVGElement>) {
+  function startPan(e: PointerEvent<SVGSVGElement>) {
+    if (!e.isPrimary) { pan.current = null; return; }
+    if (e.button !== 0) return;
+    const view = e.currentTarget.parentElement!;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left: view.scrollLeft, top: view.scrollTop, moved: false };
+  }
+
+  function movePan(e: PointerEvent<SVGSVGElement>) {
+    const drag = pan.current;
+    if (!drag || drag.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    if (zoom > 1) e.currentTarget.parentElement!.scrollTo(drag.left - dx, drag.top - dy);
+  }
+
+  function cancelPan(e: PointerEvent<SVGSVGElement>) {
+    if (pan.current?.id === e.pointerId) pan.current = null;
+  }
+
+  function finishPan(e: PointerEvent<SVGSVGElement>) {
+    const drag = pan.current;
+    if (!drag || drag.id !== e.pointerId) return;
+    movePan(e);
+    pan.current = null;
+    // A drag can still produce a click, even at a scroll limit. Only a
+    // stationary release should mark a point in the current SVG view.
+    if (drag.moved) return;
     const matrix = e.currentTarget.getScreenCTM();
     if (!analysis || !matrix || !pattern) return;
     const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
@@ -203,12 +246,15 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
                 </select>
               </label>}
               <div className="h-[clamp(170px,33dvh,360px)] overflow-auto rounded-xl bg-white md:h-[clamp(240px,45dvh,460px)]">
-              <svg className={`${pattern ? 'cursor-crosshair' : ''}`} style={{ width: zoom * 100 + '%', height: zoom * 100 + '%' }}
-                viewBox={`0 0 ${w} ${h}`} onClick={draw} aria-label="Floor plan with proposed devices in blue" data-testid="placement-sheet">
+              <svg className={`select-none ${zoom > 1 ? 'touch-pinch-zoom active:cursor-grabbing' : ''} ${pattern ? 'cursor-crosshair' : zoom > 1 ? 'cursor-grab' : ''}`}
+                style={{ width: zoom * 100 + '%', height: zoom * 100 + '%' }} onDragStart={e => e.preventDefault()}
+                onPointerDown={startPan} onPointerMove={movePan} onPointerUp={finishPan}
+                onPointerCancel={cancelPan} onLostPointerCapture={cancelPan}
+                viewBox={`0 0 ${w} ${h}`} aria-label="Floor plan with proposed devices in blue" data-testid="placement-sheet">
                 <image href={analysis.url} width={w} height={h} preserveAspectRatio="none" />
                 {zones.map((z, i) => <polygon key={i} points={z.points.map(p => p.join(',')).join(' ')} stroke="#1479ed" strokeWidth={line} strokeDasharray={line * 3} fill="#1479ed" fillOpacity={0.05} />)}
                 {existing.map(d => plot(d, d.id, false))}
-                {selected.map(g => g.marks.map((m, i) => plot(m, g.id + '-' + i, true)))}
+                {selected.map(d => plot(d.mark, d.id, true))}
                 {corner && <circle cx={corner[0]} cy={corner[1]} r={line * 4} fill="#1479ed" />}
               </svg>
               </div>
@@ -222,7 +268,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
                   {zoom === 3 ? <Scan className="size-4" /> : <ZoomIn className="size-4" />}
                 </Button>
                 {zones.length > 0 && <Button aria-label="Undo last area" variant="secondary" size="sm" onClick={() => {
-                  setExcluded(excluded.filter(id => id.split('/')[0] !== 'zone-' + (zones.length - 1)));
+                  setExcluded(new Set([...excluded].filter(id => id.split('/')[0] !== 'zone-' + (zones.length - 1))));
                   setTvWalls(Object.fromEntries(Object.entries(tvWalls).filter(([key]) => key !== 'zone-' + (zones.length - 1))));
                   setZones(zones.slice(0, -1)); setCorner(undefined); setWarning('');
                 }}><Undo2 className="size-4" /></Button>}
@@ -233,47 +279,22 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
               </p>}
               {warning && <p role="alert" className="text-small text-warn">{warning}</p>}
             </div>
-            <div className="min-w-0 md:max-h-[48dvh] md:overflow-y-auto">
+            <div className="min-w-0 md:flex md:h-0 md:min-h-full md:flex-col">
               {groups.length ? <>
-                <div className="flex items-center justify-between text-small font-semibold">
+                <div className="flex shrink-0 items-center justify-between text-small font-semibold">
                   <span>Include in draft</span>
-                  <button className="px-1 py-2 text-brand" type="button" onClick={() => setExcluded(selected.length ? groups.map(g => g.id) : [])}>{selected.length ? 'Clear all' : 'Select all'}</button>
+                  <button className="px-1 py-2 text-brand" type="button" onClick={() => toggle(devices, !selected.length)}>
+                    {selected.length ? 'Clear all' : 'Select all'}
+                  </button>
                 </div>
-                {groups.map(g => {
-                  const media = g.wall || g.marks.some(m => m.type === 'soundbar' || m.type === 'tv');
-                  const count = g.marks.length;
-                  const description = media ? [
-                    g.marks.some(m => m.type === 'tv') && 'TV',
-                    g.marks.some(m => m.type === 'soundbar') && 'Soundbar',
-                    g.marks.some(m => m.type === 'ceiling_speaker') && '2 rear surrounds',
-                  ].filter(Boolean).join(' · ') : g.marks[0]!.type === 'ap' ? 'Access point'
-                    : g.marks[0]!.type === 'camera' ? (count === 1 ? '1 camera' : count + ' cameras')
-                    : g.marks[0]!.type === 'outdoor_speaker' ? '2 surface speakers'
-                    : g.marks[0]!.type === 'ceiling_speaker' ? count + ' speakers' : DEVICE_MAP[g.marks[0]!.type]!.name;
-                  return <div className="border-t border-line" key={g.id}>
-                    <label className="flex cursor-pointer items-center gap-2 py-2">
-                      <input type="checkbox" className="size-4 shrink-0" checked={!excluded.includes(g.id)}
-                        onChange={e => setExcluded(e.target.checked ? excluded.filter(id => id !== g.id) : [...excluded, g.id])} />
-                      <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{g.name}</span>
-                        <span className="block text-label text-ink-muted">{media ? description : g.marks[0].type === 'shade'
-                          ? 'Shade · ' + g.source : g.source + ' · ' + description}</span>
-                      </span>
-                      <IconPreview def={DEVICE_MAP[g.marks[0]!.type]!} size={24} />
-                    </label>
-                    {g.wall && <label className="mb-2 ml-6 flex items-center justify-between gap-2 text-small">
-                      TV wall
-                      <select aria-label="TV wall" value={g.wall} disabled={excluded.includes(g.id)}
-                        className="h-9 min-w-0 rounded-lg border border-line bg-surface px-2 text-base text-ink md:text-sm"
-                        onChange={e => setTvWalls({ ...tvWalls, [g.id]: e.target.value as Wall })}>
-                        {walls.map(w => <option key={w} value={w}>{w[0]!.toUpperCase() + w.slice(1)}</option>)}
-                      </select>
-                    </label>}
-                  </div>;
-                })}
+                <div className="md:min-h-0 md:overflow-y-auto">
+                  <DraftSelection rooms={rooms} excluded={excluded} toggle={toggle}
+                    changeWall={(id, wall) => setTvWalls(prev => ({ ...prev, [id]: wall }))} />
+                </div>
               </> : <p className="text-sm">No clear placements found. Mark an area here or use Draw to outline and name rooms on the plan.</p>}
             </div>
           </div>}
-        {analysis && <p className="text-small text-ink-muted">{stale ? 'The plan changed. Reopen the preview.' : tooMany ? 'Too many devices. Select fewer groups.' :
+        {analysis && <p className="text-small text-ink-muted">{stale ? 'The plan changed. Reopen the preview.' : tooMany ? 'Too many devices. Select fewer devices.' :
           'Check against the plan and sold equipment. Added devices appear in exports, even before approval.'}</p>}
         <div className="flex shrink-0 justify-end gap-2">
           <Button variant="outline" onClick={close}>Cancel</Button>

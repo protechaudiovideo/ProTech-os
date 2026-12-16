@@ -276,7 +276,7 @@ export function openingSuggestions(mask: PlanMask | undefined, floor: Floor, are
           // Raster limits are the two wall pixels just outside the opening.
           const size = (to - from - (exact ? 0 : 1)) * across / (2.5 * unit);
           if (size < 0.2 || size > 10) continue;
-          result.push({ id: key, name: room.name, source: `${wall[0].toUpperCase() + wall.slice(1)} window ${++windowNumber}`,
+          result.push({ id: key, roomId: room.id, name: room.name, source: `${wall[0].toUpperCase() + wall.slice(1)} window ${++windowNumber}`,
             marks: [{ type: 'shade', ...p, rot: horizontal ? 0 : 90, size }] });
           seen.push(p);
           continue;
@@ -291,7 +291,7 @@ export function openingSuggestions(mask: PlanMask | undefined, floor: Floor, are
         const out = offset + 0.8 * unit / normal;
         const side = unit * 0.8 / across;
         if (exterior && rear.test(exterior.name) && !patios.has(exterior.id)) {
-          patios.set(exterior.id, { id: key, name: exterior.name + ' doors', source: 'Exterior',
+          patios.set(exterior.id, { id: key, roomId: exterior.id, name: exterior.name + ' doors', source: 'Exterior',
             marks: [from - side, to + side].map(u => ({ type: 'outdoor_speaker', ...pt(u, out), size: 1, rot: 0 })) });
         } else if (recessed || (hinge && exterior && front.test(exterior.name))) {
           // A front porch corroborating the entrance beats an inferred

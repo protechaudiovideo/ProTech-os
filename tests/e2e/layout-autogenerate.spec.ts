@@ -83,6 +83,40 @@ test('a room label previews a speaker pair, applied only on confirmation and und
   await expect(undo).toBeDisabled();
 });
 
+test('room, device type and individual choices stay in sync and only checked devices are added', async ({ page, baseURL }) => {
+  const writes = await openPlan(page, baseURL!, sheet => {
+    sheet.drawRectangle({ x: 200, y: 160, width: 200, height: 280, borderColor: rgb(0, 0, 0), borderWidth: 2 });
+    sheet.drawText('Family Room', { x: 264, y: 296, size: 12 });
+  });
+  const preview = await openPreview(page);
+  const family = preview.getByRole('group', { name: 'Family Room', exact: true });
+  const room = family.getByRole('checkbox', { name: /^Family Room/ });
+  const speakers = family.getByRole('checkbox', { name: 'Ceiling speakers', exact: true });
+  const add = preview.getByTestId('button-apply-suggestions');
+  await expect(add).toHaveText('Add 4 devices');
+  await room.uncheck();
+  await expect(add).toBeDisabled();
+  await room.check();
+  await family.getByRole('button', { name: 'Expand Family Room' }).click();
+  await speakers.uncheck();
+  await expect(room).toBeChecked({ indeterminate: true });
+  await expect(add).toHaveText('Add 2 devices');
+  await speakers.check();
+  await expect(room).toBeChecked();
+  await family.getByRole('button', { name: 'Expand Ceiling speakers' }).click();
+  await family.getByRole('checkbox', { name: /^Ceiling speaker 1/i }).uncheck();
+  await expect(speakers).toBeChecked({ indeterminate: true });
+  await family.getByRole('checkbox', { name: 'Soundbar', exact: true }).uncheck();
+  await expect(family.getByRole('checkbox', { name: 'TV', exact: true })).toBeChecked();
+  await family.getByRole('button', { name: 'Collapse Family Room' }).click();
+  await expect(room).toBeChecked({ indeterminate: true });
+  await expect(add).toHaveText('Add 2 devices');
+  expect(writes).toHaveLength(0);
+  await add.click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].devices.map(d => d.type).sort()).toEqual(['ceiling_speaker', 'tv']);
+});
+
 test('the TV wall controls the soundbar and rear pair, with study speakers clear of the bath', async ({ page, baseURL }) => {
   const writes = await openPlan(page, baseURL!, sheet => {
     // PDF heights start at the bottom. In editor coordinates the bath ends at y=244.
@@ -97,6 +131,7 @@ test('the TV wall controls the soundbar and rear pair, with study speakers clear
   const preview = await openPreview(page);
   await expect(preview).toContainText(/family room/i);
   await expect(preview).toContainText(/study/i);
+  await preview.getByRole('button', { name: 'Expand Family Room' }).click();
   await preview.getByLabel('TV wall').selectOption('right');
   expect(writes).toHaveLength(0);
   await preview.getByTestId('button-apply-suggestions').click();
@@ -137,6 +172,39 @@ test('an unlabeled sheet without room outlines prompts for drawing instead of gu
   await expect(preview).toBeHidden();
   await expect(page.getByTestId('plan-device')).toHaveCount(0);
   await expect(page.getByTestId('button-undo')).toBeDisabled();
+  expect(writes).toHaveLength(0);
+});
+
+test('dragging a zoomed preview pans both axes without placing or losing a mark', async ({ page, baseURL, hasTouch }) => {
+  const writes = await openPlan(page, baseURL!);
+  const preview = await openPreview(page);
+  await preview.getByRole('button', { name: 'Zoom preview' }).click();
+  await preview.getByTestId('mark-zone').selectOption('shade');
+  const viewport = preview.getByTestId('placement-sheet').locator('..');
+  await viewport.scrollIntoViewIfNeeded();
+  const bounds = (await viewport.boundingBox())!;
+  const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+  const scroll = () => viewport.evaluate(el => [el.scrollLeft, el.scrollTop]);
+  const drag = async (dx: number, dy: number) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 6 });
+    await page.mouse.up();
+  };
+  const mark = (px: number, py: number) => hasTouch ? page.touchscreen.tap(px, py) : page.mouse.click(px, py);
+  const [left, top] = await scroll();
+  await drag(-48, -36);
+  await expect.poll(scroll).toEqual([left + 48, top + 36]);
+  await expect(preview).toContainText('Tap one end of the window');
+  await mark(x - 60, y);
+  await expect(preview).toContainText('Tap the other end of the window');
+  await drag(48, 36);
+  await expect.poll(scroll).toEqual([left, top]);
+  await expect(preview).toContainText('Tap the other end of the window');
+  await mark(x + 60, y + 36);
+  await expect(preview.getByTestId('button-apply-suggestions')).toHaveText('Add 1 device');
+  await preview.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('plan-device')).toHaveCount(0);
   expect(writes).toHaveLength(0);
 });
 

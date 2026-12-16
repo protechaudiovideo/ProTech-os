@@ -12,7 +12,7 @@ import { accessPoints, apTarget, basementRack, type FloorContext, center, contai
 export type Pattern = 'pair' | 'grid' | 'wifi' | 'exterior' | 'media' | 'rack' | 'doorbell' | 'shade' | 'patio';
 export type Zone = { name: string; points: Pt[]; pattern: Pattern };
 type Mark = Pick<Device, 'x' | 'y' | 'type' | 'rot' | 'size'>;
-export type Suggestion = { id: string; name: string; source: string; marks: Mark[]; wall?: Wall };
+export type Suggestion = { id: string; roomId?: string; name: string; source: string; marks: Mark[]; wall?: Wall };
 type WallChoices = Partial<Record<string, Wall>>;
 
 function roomPattern(a: Area): Pattern | undefined {
@@ -252,7 +252,7 @@ export function planDraft(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe
     }
     if (group.length) {
       busy.push(...group);
-      result.push({ id, name, source, marks: group, wall });
+      result.push({ id, roomId: a.id, name, source, marks: group, wall });
     }
   }
 
@@ -277,7 +277,7 @@ export function planDraft(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe
     if (site) {
       const rack = mark('rack', site.x, site.y);
       busy.push(rack);
-      result.push({ id: 'rack', name: site.area.name, source: 'Basement', marks: [rack] });
+      result.push({ id: 'rack', roomId: site.area.id, name: site.area.name, source: 'Basement', marks: [rack] });
     }
   }
   for (const area of areas) {
@@ -291,7 +291,7 @@ export function planDraft(doc: PlanDoc, floor: Floor, labels: PlanLabel[], probe
     return clear(ap, [], a) && !coversLabel(ap);
   }, context, 2 * radius(mark('ap', 0, 0)) + unit * 0.2);
   for (const { area, x, y } of wifi) {
-    result.push({ id: 'wifi-' + area.id + '-' + x + '-' + y, name: area.name, source: 'Wi-Fi estimate', marks: [mark('ap', x, y)] });
+    result.push({ id: 'wifi-' + area.id + '-' + x + '-' + y, roomId: area.id, name: area.name, source: 'Wi-Fi estimate', marks: [mark('ap', x, y)] });
   }
   return { groups: result, target: apTarget(areas, floor, context) };
 }
