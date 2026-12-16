@@ -42,6 +42,15 @@ const titles: Record<string,string> = {
   'accounting-qbo-sync':'Accounting · QuickBooks sync','drive-trash':'Files · Empty trash',
   'parking-tickets-daily':'Parking Tickets · Daily checks','parking-tickets-frequent':'Parking Tickets · Recurring checks',
 };
+// Capability candidates are not a checklist of vendors to buy or reconnect.
+// Existing errors stay visible even for a service that was originally optional.
+const foundation = new Set(['database','storage','encryption','google','invites']);
+function serviceLabel(c:ConnectionHealth) {
+  if (c.status!=='missing'||foundation.has(c.id)) return states[c.status];
+  if (c.id==='stripe') return 'Deferred';
+  if (c.id==='google_calendar') return 'Planned';
+  return 'Optional';
+}
 const states = {connected:'Activity recorded', configured:'Configured', missing:'Setup needed', paused:'Paused', error:'Check failed'};
 const action = 'inline-flex min-h-10 items-center justify-center rounded-xl bg-brand-soft px-3 text-[13px] font-medium text-brand-ink disabled:opacity-50';
 const stamp = (s: string | null) => s ? new Date(s).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'None recorded';
@@ -106,9 +115,11 @@ export function IntegrationHealthPage() {
     </button>}
   </>;
   if (tab==='connections') for(const c of data?.connections ?? []) {
-    if (!match(c.name,c.app,c.id,states[c.status]) || (attention && !['error','missing'].includes(c.status))) continue;
-    results.push(<Row key={'c'+c.id} name={c.name} subtitle={c.app} tag={states[c.status]}
-      tone={c.issue?'bad':c.status==='connected'?'ok':c.status==='missing'?'warn':undefined}>
+    const label=serviceLabel(c);
+    const needsReview = c.status==='error' || (c.status==='missing' && foundation.has(c.id));
+    if (!match(c.name,c.app,c.id,label) || (attention && !needsReview)) continue;
+    results.push(<Row key={'c'+c.id} name={c.name} subtitle={c.app} tag={label}
+      tone={c.issue?'bad':c.status==='connected'?'ok':needsReview?'warn':undefined}>
       <p>{c.detail}</p>
       {c.issue && <p className="text-destructive">{c.issue}</p>}
       <p>Last success · {stamp(c.lastSuccess)}</p>
@@ -150,7 +161,7 @@ export function IntegrationHealthPage() {
     </Row>);
   }
   const info = {
-    connections:'Checks inspect saved settings and activity. They never contact a provider or start a sync.',
+    connections:'Checks use saved settings and activity. Optional services can stay off. No sync starts here.',
     jobs:data?.environment==='Demo'?'Demo only. Times show planned slots. Checking a schedule never runs the job.':'Times are local estimates. A completed run can still have held items. Checking a schedule never runs it.',
     delivery:(data?.outbound?'External sending permitted for approved pilots. ':'General sending is locked. ')+'Push, staff invitations and in-app updates are separate.',
     foundation:'Review access and pending work before enabling schedules. Counts include earlier records.',
