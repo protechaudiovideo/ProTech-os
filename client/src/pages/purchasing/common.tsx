@@ -2,7 +2,7 @@
 // money/date formatting and small badges.
 import type { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ClipboardList, Inbox, LayoutGrid, Settings, Undo2, Wallet } from 'lucide-react';
+import { BookOpen, ClipboardList, Inbox, LayoutGrid, Settings, Undo2, Wallet } from 'lucide-react';
 import { ModuleTabs } from '@/components/page-chrome';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
@@ -94,6 +94,7 @@ export function PurchasingTabs() {
         { href: '/purchasing', label: 'To order', icon: ClipboardList, active: 'exact', testId: 'tab-purchasing-to-order' },
         { href: '/purchasing/orders', label: 'Orders', icon: LayoutGrid, testId: 'tab-purchasing-orders' },
         { href: '/purchasing/returns', label: 'Returns', icon: Undo2, testId: 'tab-purchasing-returns' },
+        { href: '/purchasing/ledger', label: 'Ledger', icon: BookOpen, testId: 'tab-purchasing-ledger' },
         { href: '/purchasing/inbox', label: 'Vendor inbox', icon: Inbox, testId: 'tab-purchasing-inbox' },
         { href: '/purchasing/payment-run', label: 'Payment run', icon: Wallet, testId: 'tab-purchasing-payment-run', hidden: !admin },
         { href: '/purchasing/settings', label: 'Settings', icon: Settings, testId: 'tab-purchasing-settings', hidden: !admin },

@@ -1,3 +1,4 @@
+import { ReleaseHandoff } from "./release-handoff";
 import { useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -194,6 +195,7 @@ export function IntegrationHealthPage() {
           {[['Services',data.connections?.length],['Schedules on',data.jobs?.filter(j=>j.active).length],['To review',data.foundation?data.foundation.filter(f=>f.attention).length+Number(fileAlert):undefined]].map(([name,value])=>
             <div key={name}><span className="mb-1 block text-xl font-semibold tabular-nums text-foreground">{value??'—'}</span>{name}</div>)}
         </div>
+        <ReleaseHandoff/>
         <div className="flex gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Health views">
           {(Object.keys(tabs) as Tab[]).map(t=><button key={t} className="min-h-10 min-w-0 flex-1 rounded-lg text-[12px] font-medium text-ink-muted aria-pressed:bg-surface aria-pressed:text-foreground aria-pressed:shadow-sm sm:text-sm" aria-pressed={tab===t}
             onClick={()=>{setTab(t);setSearch('');setAttention(false);save.reset();}} disabled={save.isPending}>{tabs[t]}</button>)}

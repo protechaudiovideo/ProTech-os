@@ -14,6 +14,7 @@ import { env, outboundEnabled } from '../env';
 import { seal, unseal } from '../lib/seal';
 import { loadPdfParse } from '../platform/pdf-parse';
 import { validateTrackingNumber } from './tracking';
+import type { OrderMessage } from '../purchasing/ledger-mail';
 import { googleRequest, mergeAmazonCandidateMessages } from './gmail-transport';
 import { privateConsole as console } from './log';
 import {
@@ -1936,7 +1937,7 @@ async function mergeBhPhotoCandidateMessages(
   console.log(`[email] Found ${foundCount} B&H Photo emails`);
 }
 
-export async function scanEmailsForPackages(user: User, setPhase: (phase: string) => void = () => {}, deadlineMs = SCAN_DEADLINE_MS): Promise<{ packages: ExtractedPackage[], cancelledOrders: Set<string>, newTokens: { accessToken: string; expiry: Date } | null }> {
+export async function scanEmailsForPackages(user: User, setPhase: (phase: string) => void = () => {}, deadlineMs = SCAN_DEADLINE_MS, onOrder?: (mail: OrderMessage) => void): Promise<{ packages: ExtractedPackage[], cancelledOrders: Set<string>, newTokens: { accessToken: string; expiry: Date } | null }> {
   const scanSignal = AbortSignal.timeout(deadlineMs);
   setPhase('email-auth');
   const client = await getGmailClientForUser(user, scanSignal);
@@ -2030,6 +2031,11 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
         
         const bodyText = extractTextFromPart(message.data.payload);
         const fullText = `${subject}\n${bodyText}`;
+
+        // Ledger autofill only sees order candidates already read by this scan.
+        if (onOrder && messageRef.id && !message.data.labelIds?.some((v: string) => ['SPAM','TRASH','DRAFT','SENT'].includes(v))) {
+          onOrder({id:messageRef.id, from:fromHeader, subject, date:emailDate, body:bodyText});
+        }
 
         // UniFi store automation is retired. Never follow its order links.
         if (/(?:^|[<@\s])(?:[^<>@\s]+@)?(?:[a-z0-9-]+\.)*ui\.com(?:>|$|\s)/i.test(fromHeader)) continue;

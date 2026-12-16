@@ -7,6 +7,10 @@ import { authenticate, sameOrigin } from './auth/authenticate';
 import { requireUser } from './access/middleware';
 import { authRoutes } from './auth/routes';
 import { googleRoutes } from './auth/google';
+import './purchasing/order-tools';
+import { orderLedgerRoutes } from './purchasing/ledger';
+import { nativeReturnRoutes, slackReturnRoutes } from './purchasing/native-returns';
+import { releaseRoutes } from './platform/releases';
 import { adminRoutes } from './admin/routes';
 import { coreRoutes } from './core/routes';
 import { fileRoutes } from './platform/files';
@@ -110,6 +114,7 @@ export function createApp(db: Db) {
   // Stripe (docs/features/payments.md PAY-022): signed with STRIPE_WEBHOOK_SECRET, raw body, each event once.
   app.use('/api/webhooks/stripe', stripeWebhookRoutes(db));
   // JustCall and Fireflies post here (plan 5.12): no login, a shared secret or signature, rate-limited.
+  app.use('/api/webhooks/return-intake', slackReturnRoutes(db));
   app.use('/api/webhooks', integrationWebhookRoutes(db));
   // Purchasing (plan 5.4): forwarded vendor emails and tracking updates. No login: a secret setting (off when unset).
   app.use('/api/purchasing', purchasingWebhookRoutes(db));
@@ -140,6 +145,7 @@ export function createApp(db: Db) {
   api.use('/admin/datamove/dtools', dtoolsMoveRoutes(db));
   api.use('/admin/datamove/companycam', companyCamMoveRoutes(db));
   api.use('/admin/datamove', datamoveRoutes(db));
+  api.use('/admin/releases', releaseRoutes(db));
   api.use('/admin/health', healthRoutes(db));
   api.use('/admin/integrations/plaud', plaudAdminRoutes(db));
   // The one admin Google Calendar connection (D-44): Connect, the calendar picker, Disconnect.
@@ -171,6 +177,8 @@ export function createApp(db: Db) {
   api.use('/balances', requireUser, balancesRoutes(db));
   api.use('/integrations/calendar', requireUser, calendarRoutes(db));
   // A technician's "flag needed" (Projects edit) sits beside the Purchasing module's own routes.
+  api.use('/purchasing/ledger', requireUser, orderLedgerRoutes(db));
+  api.use('/purchasing/native-returns', requireUser, nativeReturnRoutes(db));
   api.use('/purchasing', requireUser, neededRoutes(db), purchasingRoutes(db));
   // Images uploaded in Proposals are stored as /api/assets/<id> inside proposals (Fieldline's paths, kept so
   // its data moves over unchanged): serve those through the Proposals module too.

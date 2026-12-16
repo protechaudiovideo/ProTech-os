@@ -49,7 +49,7 @@ export function OrdersPage() {
   return (
     <div className="mx-auto max-w-7xl">
       <PurchasingTabs />
-      <PageHeader title="Orders" description="Every prepared order, from approval to GrokBot placing it to delivery. Differences from what was approved are flagged." className="mb-4" />
+      <PageHeader title="Orders" description="Follow orders from approval through delivery." actions={<Button variant="secondary" size="sm" asChild><Link href="/purchasing/ledger">Order ledger</Link></Button>} className="mb-4" />
       <label className="mb-4 flex min-h-11 items-center justify-between gap-3 text-sm font-medium sm:hidden">
         Filter orders
         <select className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm"

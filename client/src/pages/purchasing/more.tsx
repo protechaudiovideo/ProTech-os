@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Chip, day, money, nativeSelect, PurchasingTabs, useAct, useMeta, when, type Order } from './common';
+import { NativeReturns } from './native-returns';
 import { RequestReturnBox } from './returns';
 import { rows, Section } from '../clean-kit';
 
@@ -52,15 +53,16 @@ export function ReturnsPage() {
       <PurchasingTabs />
       <PageHeader
         title="Returns"
-        description="Every return and RMA: the return window, how it goes back, the label, and whether the refund arrived."
+        description="Prepare labels and track refunds, replacements and service work."
         actions={<div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-[13px] text-muted-foreground"><Switch checked={all} onCheckedChange={setAll} data-testid="switch-all-returns" />Show finished</label>
         </div>}
         className="mb-4"
       />
+      {meta?.canEdit && <NativeReturns showFinished={all} />}
       {meta?.canEdit && <RequestReturnBox onManual={() => setAdding(true)} />}
       {error ? <LoadError label="returns" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.items.length === 0 ? (
-        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-returns">No open returns.</p></Section>
+        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-returns">No vendor return records to show.</p></Section>
       ) : (
         <div className="space-y-3">{data.items.map((r) => <ReturnCard key={r.id} r={r} canEdit={!!meta?.canEdit} admin={!!meta?.seesAllCosts} />)}</div>
       )}

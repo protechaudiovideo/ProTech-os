@@ -4,6 +4,7 @@ import { Route, Switch } from 'wouter';
 import { useAuth } from '@/hooks/use-auth';
 import { NotFoundPage } from '../main';
 import { ToOrderPage } from './to-order';
+import { LedgerPage } from './ledger';
 import { OrderDetailPage, OrdersPage } from './orders';
 import { InboxPage, PaymentRunPage, ReturnsPage, SettingsPage } from './more';
 import { ReturnDetailPage } from './returns';
@@ -13,6 +14,7 @@ export default function PurchasingApp() {
   return (
     <Switch>
       <Route path="/purchasing" component={ToOrderPage} />
+      <Route path="/purchasing/ledger" component={LedgerPage} />
       <Route path="/purchasing/orders" component={OrdersPage} />
       <Route path="/purchasing/orders/:id">{(p) => <OrderDetailPage key={p.id} id={p.id} />}</Route>
       <Route path="/purchasing/returns" component={ReturnsPage} />
