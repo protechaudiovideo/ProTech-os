@@ -76,6 +76,9 @@ export const packages = pgTable("packages", {
   currentLocation: varchar("current_location"),
   fromEmail: boolean("from_email").default(false),
   emailSubject: varchar("email_subject"),
+  amazonOrderRef: text("amazon_order_ref"),
+  amazonShipmentHash: text("amazon_shipment_hash"),
+  amazonPackageRef: text("amazon_package_ref"),
   amazonTrackingUrl: text("amazon_tracking_url"),
   poNumber: varchar("po_number"),
   deliveryLocation: varchar("delivery_location"),
@@ -92,6 +95,7 @@ export const packages = pgTable("packages", {
 }, (t) => [
   // A-TRK-07: one package per tracking number (a cleared number is blank and may repeat).
   uniqueIndex("packages_tracking_number_unique").on(t.trackingNumber).where(sql`${t.trackingNumber} <> ''`),
+  uniqueIndex("packages_amazon_box_unique").on(t.amazonOrderRef, t.amazonShipmentHash, sql`coalesce(${t.amazonPackageRef}, '')`).where(sql`${t.amazonShipmentHash} IS NOT NULL`),
   index("packages_status_idx").on(t.status),
   index("packages_is_archived_idx").on(t.isArchived),
   index("packages_created_at_idx").on(t.createdAt),

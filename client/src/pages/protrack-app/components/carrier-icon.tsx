@@ -94,8 +94,10 @@ export function getCarrierTrackingUrl(carrier: Carrier, trackingNumber: string, 
       // For Amazon order numbers (XXX-XXXXXXX-XXXXXXX format), open a
       // same-origin handoff first. A direct Amazon URL can be claimed by the
       // Amazon Shopping app's universal link instead of staying in a browser.
-      if (trackingNumber.match(/^\d{3}-\d{7}-\d{7}$/)) {
-        return `/api/protrack/amazon-orders/${encodeURIComponent(trackingNumber)}/open`;
+      // Extra boxes can carry an internal shipment suffix. Keep it local.
+      const order = /^(\d{3}-\d{7}-\d{7})(?: · [a-f0-9]{12})?$/i.exec(trackingNumber);
+      if (order) {
+        return `/api/protrack/amazon-orders/${order[1]}/open`;
       }
       
       return null;

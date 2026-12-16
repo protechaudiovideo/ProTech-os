@@ -13,7 +13,8 @@ import * as PT from '@shared/schema/protrack';
 import * as PJ from '@shared/schema/projects';
 import { resetProtrackApp, internalBase, projectsTracker } from '../../server/protrack';
 import { setGoogleFetch, sealToken, storedGmailTokens, GMAIL_SCOPES, googleCall } from '../../server/protrack/gmail';
-import { acquireScanLock, releaseScanLock, runDueScans, requestScan, isScanOverdue } from '../../server/protrack/scan';
+import { amazonReportPackages } from '../../server/protrack/amazon-reconciliation';
+import { reconcileScanResults, acquireScanLock, releaseScanLock, runDueScans, requestScan, isScanOverdue } from '../../server/protrack/scan';
 import { resetCarrierTokens } from '../../server/protrack/tracking';
 import { resetProjectsApp } from '../../server/projects';
 import { syncProjectPackages } from '../../server/projects/package-sync';
@@ -118,7 +119,7 @@ function fakeGoogle(mail: Mail[] = [], opts: { tokenStatus?: number; pageSize?: 
     if (one) {
       const m = mail.find((x) => x.id === decodeURIComponent(one[1]!));
       if (!m) return json({ error: 'not found' }, 404);
-      return json({ id: m.id, labelIds:m.labels, payload: { mimeType: 'text/plain', headers: [{name:'Authentication-Results',value:m.auth || ''},{ name: 'Subject', value: m.subject }, { name: 'From', value: m.from }, { name: 'Date', value: m.date ?? new Date().toUTCString() }], body: { data: b64(m.body) } } });
+      return json({ id: m.id, labelIds:m.labels, payload: { mimeType: 'text/plain', headers: [{name:'Authentication-Results',value:m.auth ?? (m.from.includes('@amazon.com') ? 'mx.google.com; dmarc=pass header.from=amazon.com' : '')},{ name: 'Subject', value: m.subject }, { name: 'From', value: m.from }, { name: 'Date', value: m.date ?? new Date().toUTCString() }], body: { data: b64(m.body) } } });
     }
     return json({ error: 'unexpected' }, 500);
   });
@@ -151,6 +152,8 @@ async function connectGmail(a: Agent, email = 'admin@example.com') {
   return ptUser(email);
 }
 
+const amazonLink = (order: string, shipment = 'sampleShipment') =>
+  '\nhttps://business.amazon.com/abredir/progress-tracker/package?orderId=' + order + '&shipmentId=' + shipment;
 const amazonConfirm = (order: string, item = 'Sonos Era 100 Speaker'): Mail => ({
   id: `amz-${order}`, from: 'Amazon.com <auto-confirm@amazon.com>', subject: `Your Amazon.com order of "${item}"`,
   body: `Order #${order}\nYour estimated delivery date is: December 22\nThanks for shopping with us.`,
@@ -571,13 +574,13 @@ describe('Gmail through ProTech’s Google client (Q4, TRK-061…065, TRK-093)',
 
     // A later shipped email moves the Amazon order forward; a hand-edited name is kept (TRK-025/072/088).
     await admin.patch(T(`/packages/${amazon.id}`)).send({ name: 'Theater speaker' });
-    fakeGoogle([{ id: 'amz-ship', from: 'Amazon.com <shipment-tracking@amazon.com>', subject: 'Shipped: "Sonos Era 100 Speaker Black"', body: 'Order #111-2222222-3333333\nExpected Delivery Monday, December 21' }]);
+    fakeGoogle([{ id: 'amz-ship', from: 'Amazon.com <shipment-tracking@amazon.com>', subject: 'Shipped: "Sonos Era 100 Speaker Black"', body: 'Order #111-2222222-3333333\nExpected Delivery Monday, December 21' + amazonLink('111-2222222-3333333') }]);
     expect((await admin.post(T('/email/scan')).send({})).body.packagesFound).toBe(0);
     const after = (await admin.get(T(`/packages/${amazon.id}`))).body;
     expect(after).toMatchObject({ status: 'in_transit', name: 'Theater speaker' });
     // Processed and canceled packages are never changed by a scan.
     await db.update(PT.packages).set({ status: 'canceled' }).where(eq(PT.packages.id, amazon.id));
-    fakeGoogle([{ id: 'amz-del', from: 'Amazon.com <order-update@amazon.com>', subject: 'Delivered: "Sonos Era 100 Speaker"', body: 'Order #111-2222222-3333333\nYour package was delivered.' }]);
+    fakeGoogle([{ id: 'amz-del', from: 'Amazon.com <order-update@amazon.com>', subject: 'Delivered: "Sonos Era 100 Speaker"', body: 'Order #111-2222222-3333333\nYour package was delivered.' + amazonLink('111-2222222-3333333') }]);
     await admin.post(T('/email/scan')).send({});
     expect((await admin.get(T(`/packages/${amazon.id}`))).body.status).toBe('canceled');
   });
@@ -596,10 +599,10 @@ describe('Gmail through ProTech’s Google client (Q4, TRK-061…065, TRK-093)',
     fakeGoogle([amazonConfirm(number)]);
     await scan();
     fakeGoogle([{ id: 'test-ship', from: 'Amazon.com <shipment-tracking@amazon.com>',
-      subject: 'Shipped: "Sonos Era 100 Speaker"', body: 'Order #' + number + '\nExpected Delivery Monday, December 21' }]);
+      subject: 'Shipped: "Sonos Era 100 Speaker"', body: 'Order #' + number + amazonLink(number) + '\nExpected Delivery Monday, December 21' }]);
     expect((await scan()).status).toBe('in_transit');
     fakeGoogle([{ id: 'test-drop', from: 'Amazon.com <order-update@amazon.com>',
-      subject: 'Delivered: "Sonos Era 100 Speaker"', body: 'Order #' + number + '\nYour package was delivered.' }]);
+      subject: 'Delivered: "Sonos Era 100 Speaker"', body: 'Order #' + number + amazonLink(number) + '\nYour package was delivered.' }]);
     expect((await scan()).status).toBe('delivered');
     expect((await scan()).status).toBe('delivered');
     const deliveries = (await notesFor('admin@example.com')).filter(n=>n.kind==='delivered');
@@ -651,10 +654,97 @@ describe('Gmail through ProTech’s Google client (Q4, TRK-061…065, TRK-093)',
     };
     await scan('c01','ParcelOne',false);
     await scan('c02','ParcelTwo',true);
-    expect((await admin.get(T('/email/review'))).body.items[0]).toMatchObject({reason:'split',order});
-    expect((await db.select().from(PT.packages))[0]?.status).toBe('in_transit');
+    const rows = () => db.select().from(PT.packages).where(eq(PT.packages.amazonOrderRef, order));
+    expect((await admin.get(T('/email/review'))).body.items).toEqual([]);
+    expect(await rows()).toHaveLength(2);
+    expect((await rows()).find(p => p.trackingNumber === order)?.status).toBe('in_transit');
+    expect((await rows()).find(p => p.trackingNumber !== order)?.status).toBe('delivered');
     await scan('c03','ParcelOne',true);
-    expect((await db.select().from(PT.packages))[0]?.status).toBe('delivered');
+    await scan('c04','ParcelOne',true);
+    expect((await rows()).map(p => p.status)).toEqual(['delivered', 'delivered']);
+    expect((await notesFor('admin@example.com')).filter(n=>n.kind==='delivered')).toHaveLength(2);
+  });
+
+  it('separates boxes by packageIndex even when the Amazon shipment ID repeats', async()=>{
+    const {admin}=await people();
+    await connectGmail(admin);
+    const order='111-1234567-0000000';
+    const body='Order #'+order+amazonLink(order)+'&packageIndex=';
+    fakeGoogle([
+      {id:'a1',from:'shipment-tracking@amazon.com',subject:'Shipped: "Speaker"',body:body+'0'},
+      {id:'a2',from:'shipment-tracking@amazon.com',subject:'Shipped: "Speaker"',body:body+'1'},
+      {id:'a3',from:'order-update@amazon.com',subject:'Delivered: "Speaker"',body:body+'1'},
+      {id:'a4',from:'order-update@amazon.com',subject:'Delivered: "Speaker"',body:body+'0'+amazonLink(order)+'&packageIndex=1'},
+    ]);
+    expect((await admin.post(T('/email/scan')).send({})).body.packagesFound).toBe(2);
+    const rows=await db.select().from(PT.packages);
+    expect(rows.find(p=>p.amazonPackageRef==='email:0')?.status).toBe('in_transit');
+    expect(rows.find(p=>p.amazonPackageRef==='email:1')?.status).toBe('delivered');
+    expect((await admin.get(T('/email/review'))).body.items[0]).toMatchObject({reason:'split',order});
+    expect((await notesFor('admin@example.com')).filter(n=>n.kind==='delivered')).toHaveLength(1);
+  });
+
+  it('holds ambiguous or unverified Amazon delivery notices for review', async()=>{
+    const {admin}=await people();
+    await connectGmail(admin);
+    const order='111-1234567-0000000';
+    const delivery = {from:'order-update@amazon.com', subject:'Delivered: "Speaker"',body:'Order #'+order};
+    fakeGoogle([amazonConfirm(order),
+      {...delivery,id:'missing-link'},
+      {...delivery,id:'bad-auth',auth:'mx.google.com; dmarc=fail header.from=amazon.com',body:delivery.body+amazonLink(order)},
+      {...delivery,id:'mixed',body:delivery.body+amazonLink(order)+amazonLink(order,'second')},
+      {...delivery,id:'numbers',body:delivery.body+amazonLink(order)+'\nUPS 1Z999AA10123456784 and UPS 1Z999AA10123456785'},
+    ]);
+    expect((await admin.post(T('/email/scan')).send({})).body.packagesFound).toBe(1);
+    const [row]=await db.select().from(PT.packages);
+    expect(row?.status).toBe('pending');
+    expect((await admin.get(T('/email/review'))).body.items.map((m:{reason:string})=>m.reason)).toEqual(expect.arrayContaining(['validation','split']));
+    expect((await notesFor('admin@example.com')).filter(n=>n.kind==='delivered')).toHaveLength(0);
+  });
+
+  it('promotes tracking on the same Amazon row and preserves a real UPS number on future mail', async()=>{
+    const {admin}=await people();
+    await connectGmail(admin);
+    const order='111-1234567-0000000';
+    const body='Order #'+order+amazonLink(order);
+    const scan=()=>admin.post(T('/email/scan')).send({});
+    fakeGoogle([amazonConfirm(order)]);
+    await scan();
+    const [first] = await db.select().from(PT.packages);
+    fakeGoogle([{id:'amazon-ups',from:'shipment-tracking@amazon.com',subject:'Shipped: "Speaker"',body:body+'\nUPS 1Z999AA10123456784'}]);
+    await scan();
+    fakeGoogle([{id:'amazon-ups-delivery',from:'order-update@amazon.com',subject:'Delivered: "Speaker"',body}]);
+    await scan();
+    const rows = await db.select().from(PT.packages);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({id:first!.id,trackingNumber:'1Z999AA10123456784',carrier:'ups',amazonOrderRef:order,status:'delivered'});
+  });
+
+  it('links report boxes with shipment mail, never applying one delivery to ambiguous siblings', async()=>{
+    const {admin}=await people();
+    const user=await connectGmail(admin);
+    const order='111-1234567-0000000';
+    const shipmentId='firstShipment';
+    const boxes=amazonReportPackages([{
+      orderId:order, shipmentId, shipmentStatus:'SHIPPED', deliveryStatus:'DELIVERED', shippedAt:new Date(),
+      expectedDelivery:null, packages:[
+        {packageId:'1',trackingId:'TBA123456789012',carrierName:'Amazon Logistics',titles:['Speaker']},
+        {packageId:'2',trackingId:'TBA123456789013',carrierName:'Amazon Logistics',titles:['Cable']},
+      ],
+    }]);
+    const reconcile=()=>reconcileScanResults(user.id,{packages:boxes,cancelledOrders:new Set()});
+    expect(await reconcile()).toBe(2);
+    expect(await reconcile()).toBe(0);
+    expect(await notesFor('admin@example.com')).toEqual([]);
+    const delivery={from:'order-update@amazon.com',subject:'Delivered: "Speaker"',body:'Order #'+order+amazonLink(order,shipmentId)};
+    fakeGoogle([{...delivery,id:'no-box'},{...delivery,id:'known-box',body:delivery.body+'\nTracking ID: TBA123456789012'}]);
+    await admin.post(T('/email/scan')).send({});
+    expect((await admin.get(T('/email/review'))).body.items[0]).toMatchObject({reason:'split',order});
+    const rows=await db.select().from(PT.packages);
+    expect(rows).toHaveLength(2);
+    expect(rows.find(p=>p.amazonPackageRef==='1')?.status).toBe('delivered');
+    expect(rows.find(p=>p.amazonPackageRef==='2')?.status).toBe('in_transit');
+    expect((await notesFor('admin@example.com')).filter(n=>n.kind==='delivered')).toHaveLength(1);
   });
 
   it('only advances on authenticated carrier mail and keeps uncertain numbers for review',async()=>{
@@ -819,7 +909,7 @@ describe('Vendor labels and one package per number in a scan (TRK-085, TRK-090)'
     await connectGmail(admin);
     fakeGoogle([
       amazonConfirm('333-4444444-5555555', '1 Essentials item'),
-      { id: 'amz-ship-2', from: 'Amazon.com <shipment-tracking@amazon.com>', subject: 'Shipped: "Sonos Sub Mini"', body: 'Order #333-4444444-5555555\nExpected Delivery Monday, December 21' },
+      { id: 'amz-ship-2', from: 'Amazon.com <shipment-tracking@amazon.com>', subject: 'Shipped: "Sonos Sub Mini"', body: 'Order #333-4444444-5555555\nExpected Delivery Monday, December 21' + amazonLink('333-4444444-5555555') },
     ]);
     expect((await admin.post(T('/email/scan')).send({})).body.packagesFound).toBe(1);
     const [pkg] = await db.select().from(PT.packages).where(eq(PT.packages.trackingNumber, '333-4444444-5555555'));

@@ -25,7 +25,7 @@ function carrierFor(host: string) {
 
 // Only trust the top Gmail Authentication-Results supplied by the mailbox reader.
 // A pass for another From domain, a forwarded result or a body snippet won't do.
-function authenticated(auth: string, domain: string) {
+export function authenticated(auth: string, domain: string) {
   if (auth.length > 8192 || !/^\s*mx\.google\.com\s*;/i.test(auth)) return false;
   const results = auth.toLowerCase().split(';').filter(part => /^\s*dmarc\s*=/.test(part));
   if (results.length !== 1) return false;

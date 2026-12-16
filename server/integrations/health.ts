@@ -1,3 +1,4 @@
+import { trackingHealth } from '../protrack/monitoring';
 import { registeredHere } from '../platform/push-registration';
 // Read-only admin diagnostics. Inspect local configuration and stored evidence, never
 // refresh a token, scan a mailbox, send a message or start a transfer from this view.
@@ -207,11 +208,24 @@ export async function getConnectionHealth(db: Db): Promise<ConnectionHealth[]> {
     need: google ? 'Connect a mailbox with Gmail read access.' : 'Set up the Google client first.',
     detail: 'Mailbox grant saved. Check the email scan schedule separately.',
   });
+  const checks = await trackingHealth(db);
+  const report = checks.get('amazon-business');
+  add('amazon-business','Amazon Business reports','Package Track',{
+    ready:has(process.env.AMAZON_BUSINESS_CLIENT_ID,process.env.AMAZON_BUSINESS_CLIENT_SECRET,process.env.AMAZON_BUSINESS_REFRESH_TOKEN),
+    need:'Connect Amazon Business Analytics for shipment reports. Email tracking works independently.',
+    detail:'Shipment reports supplement the company mailbox.', last:report?.last,
+    error:report?.problem ? 'Last report failed. Check reporting access and retry.' : null,
+  });
   for (const name of ['UPS', 'FedEx', 'USPS']) {
+    const check = checks.get(name.toLowerCase());
     const prefix = name.toUpperCase();
     add(name.toLowerCase(), name, 'Package Track', {
       ready: has(process.env[prefix + '_CLIENT_ID'], process.env[prefix + '_CLIENT_SECRET']),
-      need: 'Add carrier credentials for tracking.', detail: 'Carrier credentials are configured.',
+      need: 'Add carrier credentials for tracking.',
+      detail: check?.last ? 'Last successful parcel lookup shown.' : 'Credentials saved. Waiting for a verified parcel lookup.',
+      last:check?.last,
+      error:check?.problem && check.problem!=='not_found' && check.problem!=='unconfigured'
+        ? 'Last lookup failed (' + check.problem.replaceAll('_', ' ') + '). Automatic retries are on.' : null,
     });
   }
   add('purchasing', 'Inbound order email', 'Purchasing', {

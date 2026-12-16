@@ -21,7 +21,7 @@ import { registerTool, type ToolContext } from "../platform/mcp";
 import { HttpError, forbidden } from "../lib/http";
 import { db } from "./db";
 import { storage } from "./storage";
-import { fetchTrackingData } from "./tracking";
+import { carrierUpdate, fetchTrackingData } from "./tracking";
 import { protrackUserFor } from "./protech-auth";
 import { assertPackageTransition, TransitionError } from "./transitions";
 import { requestScan } from "./scan";
@@ -93,7 +93,7 @@ const definitions: Array<[string, Scope, string, ZodRawShape]> = [
   ["archive_package", "write", "Mark a package picked up/archived. Requires at least one existing photo.", { id }],
   ["restore_package", "write", "Restore an archived, processed, picked-up or canceled package to active. Canceled defaults to pending; other completed packages default to delivered.", { id, status: z.enum(["pending", "in_transit", "out_for_delivery", "delivered"]).optional() }],
   ["delete_package", "write", "Permanently delete a shared package and dependent records. Confirmation must equal its ID.", { id, confirmId: id }],
-  ["refresh_tracking", "write", "Refresh carrier tracking; never overwrite processed, canceled, picked-up or archived packages.", { id }],
+  ["refresh_tracking", "write", "Refresh carrier tracking. Preserve delivered, processed, canceled, picked-up and archived packages.", { id }],
   ["scan_email", "write", "Request the existing email scan for the issuing user only. Requires connected Gmail and scanning enabled; returns accepted, not completion.", {}],
   ["list_labels", "read", "Paginated shared labels.", page],
   ["create_label", "write", "Create a shared label as the issuing user.", { name: text, color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#6366f1") }],
@@ -187,29 +187,24 @@ async function transition(actor: string, pkgId: string, status: PackageStatus, l
 }
 async function refresh(actor: string, pkgId: string, initial = false) {
   const pkg = await requirePackage(pkgId);
-  if (pkg.isArchived || ["processed", "canceled", "picked_up"].includes(pkg.status)) return packageView(pkg);
+  if (pkg.isArchived || ["processed", "canceled", "picked_up", "delivered"].includes(pkg.status)) return packageView(pkg);
   const data = await fetchTrackingData(pkg.trackingNumber, pkg.carrier, pkg.amazonTrackingUrl || undefined);
   if (!data) {
     if (initial) await storage.createTrackingEvent({ packageId: pkgId, status: "pending", description: "Package tracking started", timestamp: new Date() });
-    await storage.updatePackage(pkgId, { lastUpdated: new Date() });
     return packageView((await requirePackage(pkgId)));
   }
-  // Fetch latest record before applying network results, preserving concurrent
-  // manual terminal lifecycle changes.
-  const fresh = await requirePackage(pkgId);
-  if (fresh.isArchived || ["processed", "canceled", "picked_up"].includes(fresh.status)) return packageView(fresh);
-  const updated = await storage.updatePackage(pkgId, {
-    status: data.status, currentLocation: data.currentLocation, estimatedDelivery: data.estimatedDelivery,
-    actualDelivery: data.status === "delivered" && !fresh.actualDelivery ? new Date() : fresh.actualDelivery, lastUpdated: new Date(),
-  });
+  // Check the original snapshot in the write itself, including the parcel identity.
+  const { changes, notify } = carrierUpdate(pkg, data);
+  const updated = await storage.updatePackage(pkgId, changes, pkg);
+  if (!updated) return packageView(await requirePackage(pkgId));
+  if (notify && !initial) await sendPackageStatusNotification(actor, updated, pkg.status).catch(notifyFailure);
   const events = await storage.getTrackingEvents(pkgId);
   for (const event of data.events) {
     if (!events.some(e => e.status === event.status && e.timestamp.getTime() === event.timestamp.getTime())) {
       await storage.createTrackingEvent({ packageId: pkgId, status: event.status, description: event.description, location: event.location, latitude: event.latitude, longitude: event.longitude, timestamp: event.timestamp });
     }
   }
-  if (updated && updated.status !== fresh.status && !initial) await sendPackageStatusNotification(actor, updated, fresh.status).catch(notifyFailure);
-  return packageView(updated || fresh);
+  return packageView(updated);
 }
 
 export async function operateProtrack(tool: string, args: any, actor: string): Promise<unknown> {

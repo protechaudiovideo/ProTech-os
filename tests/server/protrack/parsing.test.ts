@@ -40,14 +40,14 @@ describe('Carrier tracking (TRK-052…057)', () => {
     for (const [number, carrier] of table) assert.equal(detectCarrierFromTrackingNumber(number), carrier, number);
   });
 
-  test('TRK-053: FedEx status map (label/created before in transit; default pending)', () => {
+  test('TRK-053: FedEx status map (label/created before in transit; unknown does not overwrite)', () => {
     const map = trackingTestHelpers.mapFedExStatusToPackageStatus;
     assert.equal(map('DL', 'Delivered'), 'delivered');
     assert.equal(map('OD', 'On FedEx vehicle for delivery'), 'out_for_delivery');
     assert.equal(map('OC', 'Shipment information sent to FedEx'), 'pending');
     assert.equal(map('IT', 'In transit'), 'in_transit');
     assert.equal(map('DE', 'Delivery exception'), 'exception');
-    assert.equal(map(undefined, 'Something new'), 'pending');
+    assert.equal(map(undefined, 'Something new'), undefined);
   });
 
   test('TRK-054: UPS status map and a live lookup with a recorded-shape answer', async () => {
@@ -55,7 +55,7 @@ describe('Carrier tracking (TRK-052…057)', () => {
     assert.equal(map('D', 'Delivered'), 'delivered');
     assert.equal(map('O', 'Out For Delivery Today'), 'out_for_delivery');
     assert.equal(map('I', 'Departed from Facility'), 'in_transit');
-    assert.equal(map('X', 'Exception'), 'in_transit');
+    assert.equal(map('X', 'Exception'), 'exception');
     assert.equal(map('M', 'Shipper created a label'), 'pending');
     process.env.UPS_CLIENT_ID = 'id';
     process.env.UPS_CLIENT_SECRET = 'secret';
@@ -67,14 +67,14 @@ describe('Carrier tracking (TRK-052…057)', () => {
     assert.ok(calls.every((u) => u.startsWith('https://onlinetools.ups.com/')));
   });
 
-  test('TRK-055: USPS v3 lookup maps the status category', async () => {
+  test('TRK-055: USPS v3r2 lookup maps the status category', async () => {
     process.env.USPS_CLIENT_ID = 'id';
     process.env.USPS_CLIENT_SECRET = 'secret';
     stubCarriers((url) => url.includes('/oauth2/v3/token') ? { access_token: 't', expires_in: 3600 }
-      : { trackingNumber: '9400111899223197428490', statusCategory: 'Out for Delivery', trackingEvents: [{ eventType: 'Out for Delivery', eventTimestamp: '2026-12-09T08:00:00', eventCity: 'BRYN MAWR', eventState: 'PA' }] });
+      : [{ trackingNumber: '9400111899223197428490', statusCategory: 'Out for Delivery', trackingEvents: [{ eventType: 'Out for Delivery', eventTimestamp: '2026-12-09T08:00:00', eventCity: 'BRYN MAWR', eventState: 'PA' }] }]);
     const result = await fetchTrackingData('9400111899223197428490', 'usps');
     assert.equal(result?.status, 'out_for_delivery');
-    assert.ok(calls.some((u) => u.startsWith('https://apis.usps.com/tracking/v3/tracking/9400111899223197428490?expand=DETAIL')));
+    assert.ok(calls.includes('https://apis.usps.com/tracking/v3r2/tracking'));
   });
 
   test('TRK-056/057: Amazon never calls a carrier; no key → no call and no made-up data', async () => {
@@ -104,9 +104,10 @@ describe('Email rules (TRK-067…085)', () => {
     assert.equal(pkg!.carrier, 'amazon');
     assert.equal(pkg!.status, 'ordered');
     assert.equal(pkg!.estimatedDelivery?.toISOString(), '2027-01-03T12:00:00.000Z');
-    // Carrier numbers inside Amazon order mail are not parsed: the order is the only package.
+    // Keep a unique carrier number and its parent order on one package.
     const only = extractTrackingNumbers('Order #112-1234567-7654321\nUPS 1Z999AA10123456784', 'Your Amazon.com order of "Cable"', 'auto-confirm@amazon.com', date);
-    assert.deepEqual(only.map((p) => p.trackingNumber), ['112-1234567-7654321']);
+    assert.deepEqual(only.map((p) => p.trackingNumber), ['1Z999AA10123456784']);
+    assert.equal(only[0]!.amazonOrderRef, '112-1234567-7654321');
   });
 
   test('TRK-069/070: shipped, delay and delivered Amazon mail', () => {
