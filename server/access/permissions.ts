@@ -3,12 +3,14 @@
 import { eq } from 'drizzle-orm';
 import { MODULES, type AccessLevel, isAccessLevel } from '@shared/modules';
 import { roles, rolePermissions, userPermissionOverrides, users } from '@shared/schema';
+import { canSignIn } from '../auth/invite-acceptance';
 import type { Db } from '../db';
 
 export interface Principal {
   userId: string;
   name: string;
   email: string;
+  authMethod?: typeof users.$inferSelect.authMethod;
   roleId: string;
   roleName: string;
   /** The role's stable key (admin, project_manager, technician, virtual_assistant, or a custom role's key). */
@@ -34,6 +36,8 @@ export async function loadPrincipal(db: Db, userId: string, via: 'session' | 'to
       name: users.name,
       email: users.email,
       isActive: users.isActive,
+      authMethod: users.authMethod,
+      inviteAcceptedAt: users.inviteAcceptedAt,
       roleId: roles.id,
       roleName: roles.name,
       roleKey: roles.key,
@@ -42,7 +46,7 @@ export async function loadPrincipal(db: Db, userId: string, via: 'session' | 'to
     .from(users)
     .innerJoin(roles, eq(users.roleId, roles.id))
     .where(eq(users.id, userId));
-  if (!row || !row.isActive) return null;
+  if (!row || !canSignIn(row)) return null;
 
   const [rolePerms, overrides] = await Promise.all([
     db.select().from(rolePermissions).where(eq(rolePermissions.roleId, row.roleId)),
@@ -52,6 +56,7 @@ export async function loadPrincipal(db: Db, userId: string, via: 'session' | 'to
     userId: row.userId,
     name: row.name,
     email: row.email,
+    authMethod: row.authMethod,
     roleId: row.roleId,
     roleName: row.roleName,
     roleKey: row.roleKey,

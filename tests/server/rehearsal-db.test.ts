@@ -4,12 +4,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { copyAccountsFromMain, pickDatabaseUrl, prepareRehearsalDatabase, usesRehearsalDatabase } from '../../server/platform/rehearsal-db';
 
 describe('which database a process uses', () => {
-  it('a preview with REHEARSAL_DATABASE_URL uses it; production and everything else keep DATABASE_URL', () => {
-    const base = { DATABASE_URL: 'postgres://main', REHEARSAL_DATABASE_URL: 'postgres://rehearsal' };
+  it('deployed environments require dedicated endpoints, local keeps DATABASE_URL', () => {
+    const base = { LIVE_DATABASE_URL: 'postgres://live', DATABASE_URL: 'postgres://main', REHEARSAL_DATABASE_URL: 'postgres://rehearsal' };
     expect(pickDatabaseUrl({ ...base, VERCEL_ENV: 'preview' })).toBe('postgres://rehearsal');
-    expect(pickDatabaseUrl({ ...base, VERCEL_ENV: 'production' })).toBe('postgres://main');
+    expect(pickDatabaseUrl({ ...base, VERCEL_ENV: 'production' })).toBe('postgres://live');
+    expect(() => pickDatabaseUrl({ VERCEL_ENV: 'production', DATABASE_URL: 'postgres://main' })).toThrow(/LIVE_DATABASE_URL/);
     expect(pickDatabaseUrl({ ...base })).toBe('postgres://main');
-    expect(pickDatabaseUrl({ DATABASE_URL: 'postgres://main', REHEARSAL_DATABASE_URL: '  ', VERCEL_ENV: 'preview' })).toBe('postgres://main');
+    expect(() => pickDatabaseUrl({ DATABASE_URL: 'postgres://main', REHEARSAL_DATABASE_URL: '  ', VERCEL_ENV: 'preview' })).toThrow(/REHEARSAL_DATABASE_URL/);
     expect(usesRehearsalDatabase({ ...base, VERCEL_ENV: 'production' })).toBe(false);
   });
 });

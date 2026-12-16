@@ -55,6 +55,9 @@ export const users = core.table(
     email: text('email').notNull(),
     name: text('name').notNull(),
     passwordHash: text('password_hash'),
+    // Existing accounts retain their sign-in options. A method without an acceptance date is pending.
+    authMethod: text('auth_method').$type<'google' | 'password'>(),
+    inviteAcceptedAt: timestamp('invite_accepted_at', { withTimezone: true }),
     /** Google account id ("sub"), linked on the first Google sign-in (decision D-21). */
     googleSub: text('google_sub').unique(),
     roleId: uuid('role_id').notNull().references(() => roles.id),
@@ -111,6 +114,7 @@ export const accountLinks = core.table(
 /** In-flight Google sign-ins: state, PKCE verifier and nonce, single use, 10 minutes. */
 export const oauthStates = core.table('oauth_states', {
   stateHash: text('state_hash').primaryKey(),
+  inviteLinkId: uuid('invite_link_id').references(() => accountLinks.id, { onDelete: 'cascade' }),
   codeVerifier: text('code_verifier').notNull(),
   nonce: text('nonce').notNull(),
   redirectUri: text('redirect_uri').notNull(),

@@ -6,7 +6,9 @@ import { z } from 'zod';
 import { ACCESS_LEVELS, MODULE_KEYS } from '@shared/modules';
 import { accountLinks, apiTokens, auditLog, rolePermissions, roles, userPermissionOverrides, users } from '@shared/schema';
 import type { Db } from '../db';
-import { env } from '../env';
+import { googleConfigured } from '../auth/google';
+import { canSignIn } from '../auth/invite-acceptance';
+import { deliverLink, issueLink, revokeLinks } from './invitations';
 import { badRequest, conflict, notFound, parseBody, uuidParam } from '../lib/http';
 import { randomToken, sha256 } from '../lib/crypto';
 import { currentPrincipal, requireAdmin } from '../access/middleware';
@@ -17,7 +19,6 @@ import { BOT_SCOPES } from '../platform/mcp';
 
 const level = z.enum(ACCESS_LEVELS);
 const moduleKey = z.string().refine((k) => MODULE_KEYS.includes(k), 'Unknown module');
-const LINK_DAYS = { invite: 7, reset: 1 } as const;
 
 export function adminRoutes(db: Db) {
   const r = Router();
@@ -30,6 +31,12 @@ export function adminRoutes(db: Db) {
       .select({
         id: users.id, name: users.name, email: users.email, roleId: users.roleId, roleName: roles.name,
         isActive: users.isActive, hasPassword: sql<boolean>`${users.passwordHash} is not null`,
+        authMethod: users.authMethod,
+        inviteStatus: sql<'pending' | 'expired' | 'revoked' | null>`case
+          when ${users.authMethod} is null or ${users.inviteAcceptedAt} is not null then null
+          else coalesce((select case when l.expires_at > now() then 'pending' else 'expired' end
+            from core.account_links l where l.user_id = ${users.id} and l.purpose = 'invite' and l.used_at is null
+            order by l.created_at desc limit 1), 'revoked') end`,
         googleLinked: sql<boolean>`${users.googleSub} is not null`,
         lastLoginAt: users.lastLoginAt, createdAt: users.createdAt,
       })
@@ -41,20 +48,23 @@ export function adminRoutes(db: Db) {
   });
 
   r.post('/users', async (req, res) => {
-    const body = parseBody(
-      z.object({ name: z.string().trim().min(1).max(120), email: z.string().trim().toLowerCase().email(), roleId: z.string().uuid() }),
-      req,
-    );
-    const [dupe] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${body.email}`);
-    if (dupe) throw conflict('Someone already has that email.', 'email_taken');
-    await mustRole(db, body.roleId);
-    const [user] = await db
-      .insert(users)
-      .values({ name: body.name, email: body.email, roleId: body.roleId, createdById: currentPrincipal(req).userId })
-      .returning();
-    const link = await issueLink(db, user!.id, 'invite', currentPrincipal(req).userId, req);
-    await audit(db, req, { module: 'core', action: 'user.invited', entity: 'user', entityId: user!.id, after: body });
-    res.status(201).json({ id: user!.id, link });
+    const body = parseBody(z.object({
+      name: z.string().trim().min(1).max(120), email: z.string().trim().toLowerCase().email().max(254),
+      roleId: z.string().uuid(), authMethod: z.enum(['google', 'password']).default('password'),
+      sendEmail: z.boolean().default(false),
+    }), req);
+    if (body.authMethod === 'google' && !googleConfigured()) throw badRequest('Google sign-in is not configured.');
+    const actor = currentPrincipal(req).userId;
+    const grant = await db.transaction(async tx => {
+      await mustRole(tx, body.roleId);
+      const { sendEmail, ...profile } = body;
+      const [user] = await tx.insert(users).values({ ...profile, createdById: actor }).onConflictDoNothing().returning();
+      if (!user) throw conflict('Someone already has that email.', 'email_taken');
+      const invitation = await issueLink(tx, user, 'invite', actor, req);
+      await audit(tx, req, { module: 'core', action: 'user.invited', entity: 'user', entityId: user.id, after: profile });
+      return invitation;
+    });
+    res.status(201).json(await deliverLink(grant, body.sendEmail));
   });
 
   r.patch('/users/:id', async (req, res) => {
@@ -71,8 +81,14 @@ export function adminRoutes(db: Db) {
     }
     if (body.roleId) await mustRole(db, body.roleId);
     await keepOneAdmin(db, id, body);
-    const [after] = await db.update(users).set({ ...body, updatedAt: new Date() }).where(eq(users.id, id)).returning();
-    if (body.isActive === false) await destroyUserSessions(db, id);
+    const after = await db.transaction(async tx => {
+      const [updated] = await tx.update(users).set({ ...body, updatedAt: new Date() }).where(eq(users.id, id)).returning();
+      if (body.isActive === false) {
+        await revokeLinks(tx, id);
+        await destroyUserSessions(tx, id);
+      }
+      return updated;
+    });
     await audit(db, req, { module: 'core', action: 'user.updated', entity: 'user', entityId: id, before: pick(before), after: pick(after!) });
     res.json({ ok: true });
   });
@@ -93,6 +109,8 @@ export function adminRoutes(db: Db) {
 
   r.post('/users/:id/google-unlink', async (req, res) => {
     const id = uuidParam.parse(req.params.id);
+    const [user] = await db.select({ method: users.authMethod }).from(users).where(eq(users.id, id));
+    if (user?.method) throw badRequest('This account has a required sign-in method.');
     const [row] = await db.update(users).set({ googleSub: null, updatedAt: new Date() }).where(eq(users.id, id)).returning();
     if (!row) throw notFound();
     await audit(db, req, { module: 'core', action: 'user.google_unlinked', entity: 'user', entityId: id });
@@ -101,12 +119,30 @@ export function adminRoutes(db: Db) {
 
   r.post('/users/:id/link', async (req, res) => {
     const id = uuidParam.parse(req.params.id);
-    const [user] = await db.select().from(users).where(eq(users.id, id));
-    if (!user) throw notFound();
-    const purpose = user.passwordHash ? 'reset' : 'invite';
-    const link = await issueLink(db, id, purpose, currentPrincipal(req).userId, req);
-    await audit(db, req, { module: 'core', action: `user.${purpose}_link_issued`, entity: 'user', entityId: id });
-    res.json({ link, purpose });
+    const { sendEmail } = parseBody(z.object({ sendEmail: z.boolean().default(false) }), req);
+    const grant = await db.transaction(async tx => {
+      const [user] = await tx.select().from(users).where(eq(users.id, id)).for('update');
+      if (!user) throw notFound();
+      if (!user.isActive) throw badRequest('Reactivate the account first.');
+      if (user.authMethod === 'google' && user.inviteAcceptedAt) throw badRequest('Google-only accounts cannot reset a password.');
+      const purpose = user.passwordHash ? 'reset' : 'invite';
+      const link = await issueLink(tx, user, purpose, currentPrincipal(req).userId, req);
+      await audit(tx, req, { module: 'core', action: `user.${purpose}_link_issued`, entity: 'user', entityId: id });
+      return link;
+    });
+    res.json(await deliverLink(grant, sendEmail));
+  });
+
+  r.post('/users/:id/revoke-invite', async (req, res) => {
+    const id = uuidParam.parse(req.params.id);
+    await db.transaction(async tx => {
+      const [user] = await tx.select().from(users).where(eq(users.id, id)).for('update');
+      if (!user) throw notFound();
+      if (!user.authMethod || user.inviteAcceptedAt) throw badRequest('This account has no pending invitation.');
+      await revokeLinks(tx, id);
+      await audit(tx, req, { module: 'core', action: 'user.invite_revoked', entity: 'user', entityId: id });
+    });
+    res.json({ ok: true });
   });
 
   // ---------- Roles ----------
@@ -202,6 +238,7 @@ export function adminRoutes(db: Db) {
     );
     const [user] = await db.select().from(users).where(eq(users.id, body.userId));
     if (!user) throw notFound('User not found.');
+    if (!canSignIn(user)) throw badRequest('Only active users who have accepted can receive tokens.');
     const token = TOKEN_PREFIX + randomToken();
     const [row] = await db
       .insert(apiTokens)
@@ -249,18 +286,8 @@ async function keepOneAdmin(db: Db, userId: string, change: { roleId?: string; i
     .select({ n: sql<number>`count(*)::int` })
     .from(users)
     .innerJoin(roles, eq(users.roleId, roles.id))
-    .where(and(eq(roles.isAdmin, true), eq(users.isActive, true)))) as [{ n: number }];
+    .where(and(eq(roles.isAdmin, true), eq(users.isActive, true), sql`(${users.authMethod} is null or ${users.inviteAcceptedAt} is not null)`))) as [{ n: number }];
   if (n <= 1) throw badRequest('There must always be at least one active admin.', 'last_admin');
-}
-
-async function issueLink(db: Db, userId: string, purpose: 'invite' | 'reset', createdById: string, req: import('express').Request) {
-  const token = randomToken();
-  await db.insert(accountLinks).values({
-    userId, purpose, tokenHash: sha256(token), createdById, expiresAt: new Date(Date.now() + LINK_DAYS[purpose] * 864e5),
-  });
-  const base = env().APP_URL ?? `${req.protocol}://${req.headers['x-forwarded-host'] ?? req.headers.host}`;
-  // Nothing is emailed during the build (plan §1): the admin copies the link and sends it.
-  return `${base}/account/${token}`;
 }
 
 function pick(u: typeof users.$inferSelect) {

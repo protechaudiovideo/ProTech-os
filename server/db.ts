@@ -12,7 +12,7 @@ let db: Db | undefined;
 export function getPool(): pg.Pool {
   if (!pool) {
     pool = new pg.Pool({
-      // DATABASE_URL, or on a preview with REHEARSAL_DATABASE_URL, the Phase 6 rehearsal branch.
+      // Vercel environments require their own explicitly scoped endpoint.
       connectionString: pickDatabaseUrl({ ...process.env, DATABASE_URL: env().DATABASE_URL }),
       // Serverless functions keep few connections; Neon pools on its side.
       max: Number(process.env.PG_POOL_MAX ?? 5),

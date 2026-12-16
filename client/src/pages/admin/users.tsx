@@ -1,10 +1,12 @@
 import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Link2, MoreHorizontal, SlidersHorizontal, UserPlus } from 'lucide-react';
+import { Copy, Link2, Mail, MoreHorizontal, SlidersHorizontal, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -12,6 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError, patch, post, put } from '@/lib/api';
+import type { AuthMethod } from '@/lib/types';
 import { ACCESS_LEVELS, MODULES, type AccessLevel } from '@shared/modules';
 import { PageHeader } from '../main';
 import { AdminNav } from './nav';
@@ -20,6 +23,29 @@ import { Tag } from '../clean-kit';
 interface AdminUser {
   id: string; name: string; email: string; roleId: string; roleName: string; isActive: boolean; hasPassword: boolean; googleLinked: boolean;
   lastLoginAt: string | null; overrides: Record<string, AccessLevel>;
+  authMethod: AuthMethod | null;
+  inviteStatus: 'pending' | 'expired' | 'revoked' | null;
+}
+
+interface LinkResult {
+  purpose: 'invite' | 'reset';
+  link?: string;
+  delivery: 'sent' | 'held' | 'manual' | 'failed';
+  deliveryMessage?: string;
+}
+
+function UserStatus({ user }: { user: AdminUser }) {
+  const state = !user.isActive ? 'Deactivated' : user.inviteStatus === 'revoked' ? 'Revoked' :
+    user.inviteStatus === 'expired' ? 'Expired' : user.inviteStatus === 'pending' ? 'Pending' :
+    !user.authMethod && !user.hasPassword && !user.googleLinked ? 'Invited' : 'Active';
+  const method = user.authMethod === 'google' ? 'Google only' : user.authMethod === 'password' ? 'Password only' :
+    user.googleLinked ? (user.hasPassword ? 'Google + password' : 'Google') : user.hasPassword ? 'Password' : null;
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      <Tag tone={state === 'Active' ? 'good' : state === 'Pending' || state === 'Expired' ? 'warn' : 'muted'}>{state}</Tag>
+      {method && <span className="text-xs text-ink-muted">{method}</span>}
+    </div>
+  );
 }
 export function RoleSummary({ role }: { role?: AdminRole }) {
   if (!role) return null;
@@ -32,14 +58,35 @@ export interface AdminRole { id: string; key: string; name: string; isAdmin: boo
 
 const LEVEL_NAMES: Record<AccessLevel, string> = { none: 'No access', view: 'View', edit: 'Edit', manage: 'Manage' };
 
+function InvitePermissions({ role }: { role?: AdminRole }) {
+  if (!role) return null;
+  if (role.isAdmin) return <p role="status" className="text-sm text-warn">Full access to every app, user and setting.</p>;
+  return (
+    <details key={role.id} className="rounded-lg bg-surface-sunk px-3 text-xs">
+      <summary className="cursor-pointer py-2.5 font-medium">Review access by app</summary>
+      <dl className="space-y-2 pb-3">
+        {(['manage', 'edit', 'view', 'none'] as const).map(level => {
+          const names = MODULES.filter(m => (role.permissions[m.key] ?? 'none') === level).map(m => m.name);
+          return names.length ? (
+            <div key={level}>
+              <dt className="font-semibold">{LEVEL_NAMES[level]}</dt>
+              <dd className="text-ink-muted">{names.join(', ')}</dd>
+            </div>
+          ) : null;
+        })}
+      </dl>
+    </details>
+  );
+}
+
 export function UsersPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { user: me } = useAuth();
+  const { user: me, data: auth } = useAuth();
   const { data: users = [], error, refetch } = useQuery<AdminUser[]>({ queryKey: ['/api/admin/users'] });
   const { data: roles = [], error: rolesError, refetch: retryRoles } = useQuery<AdminRole[]>({ queryKey: ['/api/admin/roles'] });
   const [inviting, setInviting] = useState(false);
-  const [link, setLink] = useState<{ name: string; url: string; purpose: string } | null>(null);
+  const [link, setLink] = useState<(LinkResult & { name: string }) | null>(null);
   const [overridesFor, setOverridesFor] = useState<AdminUser | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['/api/admin/users'] });
   const fail = (err: unknown) => toast({ title: 'Not saved', description: err instanceof ApiError ? err.message : 'Something went wrong.', variant: 'destructive' });
@@ -50,15 +97,28 @@ export function UsersPage() {
     onError: fail,
   });
 
-  async function issueLink(u: AdminUser) {
-    try {
-      const res = await post<{ link: string; purpose: string }>(`/api/admin/users/${u.id}/link`);
-      setLink({ name: u.name, url: res.link, purpose: res.purpose });
-      refresh();
-    } catch (err) {
-      fail(err);
+  function showResult(name: string, result: LinkResult) {
+    void refresh();
+    if (result.delivery === 'sent') {
+      toast({ title: 'Invitation sent', description: `An invitation email was sent to ${name}.` });
+    } else {
+      setLink({ ...result, name });
     }
   }
+  const issueLink = useMutation({
+    mutationFn: ({ user, sendEmail }: { user: AdminUser; sendEmail: boolean }) =>
+      post<LinkResult>(`/api/admin/users/${user.id}/link`, { sendEmail }),
+    onSuccess: (result, { user }) => showResult(user.name, result),
+    onError: fail,
+  });
+  const revoke = useMutation({
+    mutationFn: (user: AdminUser) => post(`/api/admin/users/${user.id}/revoke-invite`),
+    onSuccess: () => {
+      void refresh();
+      toast({ title: 'Invitation revoked' });
+    },
+    onError: fail,
+  });
 
   if (error && !users.length) return <><AdminNav /><LoadError label="users" error={error} retry={() => void refetch()} /></>;
   if (rolesError && !roles.length) return <><AdminNav /><LoadError label="roles" error={rolesError} retry={() => void retryRoles()} /></>;
@@ -94,10 +154,10 @@ export function UsersPage() {
                       <summary className="cursor-pointer py-2 font-medium">{u.name}</summary>
                       <div className="space-y-1 pb-2 text-xs text-muted-foreground">
                         <p>{u.email}</p>
-                        <p>{!u.isActive ? 'Deactivated' : !u.hasPassword && !u.googleLinked ? 'Invited' : 'Active'}{u.googleLinked && ' · Google'}</p>
                         <p>Last sign-in · {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleDateString() : '—'}</p>
                       </div>
                     </details>
+                    <div className="md:hidden"><UserStatus user={u} /></div>
                     {Object.keys(u.overrides).length > 0 && <Tag className="mt-1">{Object.keys(u.overrides).length} custom access</Tag>}
                   </TableCell>
                   <TableCell>
@@ -107,8 +167,7 @@ export function UsersPage() {
                     </Select>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
-                    {!u.isActive ? <Tag>Deactivated</Tag> : !u.hasPassword && !u.googleLinked ? <Tag>Invited</Tag> : <Tag>Active</Tag>}
-                    {u.googleLinked && <Tag className="ml-1">Google</Tag>}
+                    <UserStatus user={u} />
                   </TableCell>
                   <TableCell className="hidden text-sm text-muted-foreground md:table-cell">{u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleDateString() : '—'}</TableCell>
                   <TableCell>
@@ -116,10 +175,29 @@ export function UsersPage() {
                       <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="More"><MoreHorizontal /></Button></DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="max-w-[calc(100vw-2rem)] [&_[role=menuitem]]:min-h-10">
                         <div className="px-2 py-1 text-xs font-semibold [overflow-wrap:anywhere]">{u.name}</div>
-                        <DropdownMenuItem onSelect={() => issueLink(u)}><Link2 /> {u.hasPassword ? 'Password reset link' : 'New invite link'}</DropdownMenuItem>
+                        {u.isActive && u.inviteStatus && (
+                          <>
+                            <DropdownMenuItem disabled={issueLink.isPending || revoke.isPending} onSelect={() => {
+                              if (confirm(`Email a new invitation to ${u.email}? Any previous link will stop working.`)) issueLink.mutate({ user: u, sendEmail: true });
+                            }}><Mail /> {u.inviteStatus === 'revoked' ? 'Invite again' : 'Resend invitation'}</DropdownMenuItem>
+                            <DropdownMenuItem disabled={issueLink.isPending || revoke.isPending} onSelect={() => {
+                              if (confirm(`Create a new invitation for ${u.email}? Any previous link will stop working.`)) issueLink.mutate({ user: u, sendEmail: false });
+                            }}><Link2 /> New invite link</DropdownMenuItem>
+                            {u.inviteStatus === 'pending' && (
+                              <DropdownMenuItem disabled={issueLink.isPending || revoke.isPending} className="text-destructive" onSelect={() => {
+                                if (confirm(`Revoke the invitation for ${u.email}?`)) revoke.mutate(u);
+                              }}>Revoke invitation</DropdownMenuItem>
+                            )}
+                          </>
+                        )}
+                        {u.isActive && !u.inviteStatus && u.authMethod !== 'google' && (
+                          <DropdownMenuItem disabled={issueLink.isPending} onSelect={() => issueLink.mutate({ user: u, sendEmail: false })}>
+                            <Link2 /> {u.hasPassword ? 'Password reset link' : 'New invite link'}
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onSelect={() => setOverridesFor(u)}><SlidersHorizontal /> Custom access</DropdownMenuItem>
-                        {(u.googleLinked || u.id !== me?.id) && <div className="my-1 border-t" />}
-                        {u.googleLinked && (
+                        {((u.googleLinked && !u.authMethod) || u.id !== me?.id) && <div className="my-1 border-t" />}
+                        {u.googleLinked && !u.authMethod && (
                           <DropdownMenuItem onSelect={() => { if (confirm("Unlink Google sign-in for " + u.name + "?")) void post(`/api/admin/users/${u.id}/google-unlink`).then(refresh, fail); }}>Unlink Google account</DropdownMenuItem>
                         )}
                         {u.id !== me?.id && (
@@ -135,7 +213,7 @@ export function UsersPage() {
         </div>
       </section>
 
-      <InviteDialog open={inviting} onOpenChange={setInviting} roles={roles} onInvited={(name, url) => { setLink({ name, url, purpose: 'invite' }); refresh(); }} />
+      {inviting && <InviteDialog onClose={() => setInviting(false)} roles={roles} googleEnabled={!!auth?.googleEnabled} onInvited={showResult} />}
       <LinkDialog link={link} onClose={() => setLink(null)} />
       {overridesFor && <OverridesDialog user={overridesFor} role={roles.find((r) => r.id === overridesFor.roleId)} onClose={() => { setOverridesFor(null); refresh(); }} />}
     </div>
@@ -143,62 +221,101 @@ export function UsersPage() {
   );
 }
 
-function InviteDialog({ open, onOpenChange, roles, onInvited }: { open: boolean; onOpenChange: (v: boolean) => void; roles: AdminRole[]; onInvited: (name: string, url: string) => void }) {
+function InviteDialog({ onClose, roles, googleEnabled, onInvited }: {
+  onClose: () => void;
+  roles: AdminRole[];
+  googleEnabled: boolean;
+  onInvited: (name: string, result: LinkResult) => void;
+}) {
   const [form, setForm] = useState({ name: '', email: '', roleId: '' });
-  const [error, setError] = useState<string | null>(null);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    try {
-      const res = await post<{ link: string }>('/api/admin/users', form);
-      onOpenChange(false);
-      onInvited(form.name, res.link);
-      setForm({ name: '', email: '', roleId: '' });
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not invite.');
-    }
-  }
+  const [authMethod, setAuthMethod] = useState<AuthMethod>(googleEnabled ? 'google' : 'password');
+  const [sendEmail, setSendEmail] = useState(true);
+  const role = roles.find(r => r.id === form.roleId);
+  const invite = useMutation({
+    mutationFn: () => post<LinkResult>('/api/admin/users', { ...form, authMethod, sendEmail }),
+    onSuccess: result => {
+      onClose();
+      onInvited(form.name, result);
+    },
+  });
+  const canInvite = !!role && !invite.isPending && (googleEnabled || authMethod === 'password');
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={open => { if (!open && !invite.isPending) onClose(); }}>
       <DialogContent>
-        <form onSubmit={submit}>
+        <form onSubmit={e => { e.preventDefault(); if (canInvite) invite.mutate(); }}>
           <DialogHeader>
             <DialogTitle>Invite someone</DialogTitle>
-            <DialogDescription>You get a link to send them. Nothing is emailed automatically.</DialogDescription>
+            <DialogDescription>Access starts when they accept the invitation. The link expires in 7 days.</DialogDescription>
           </DialogHeader>
-          <div className="my-4 space-y-3">
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <div className="space-y-1.5"><Label htmlFor="inv-name">Name</Label><Input id="inv-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} data-testid="input-invite-name" /></div>
-            <div className="space-y-1.5"><Label htmlFor="inv-email">Email</Label><Input id="inv-email" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} data-testid="input-invite-email" /></div>
+          <fieldset disabled={invite.isPending} className="my-4 min-w-0 space-y-3">
+            <div className="space-y-1.5"><Label htmlFor="inv-name">Name</Label><Input id="inv-name" required maxLength={120} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} data-testid="input-invite-name" /></div>
+            <div className="space-y-1.5"><Label htmlFor="inv-email">Email</Label><Input id="inv-email" type="email" required maxLength={254} value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} data-testid="input-invite-email" /></div>
             <div className="space-y-1.5">
-              <Label>Role</Label>
-              <Select value={form.roleId} onValueChange={(roleId) => setForm({ ...form, roleId })}>
-                <SelectTrigger data-testid="select-invite-role"><SelectValue placeholder="Pick a role" /></SelectTrigger>
-                <SelectContent>{roles.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectContent>
+              <Label htmlFor="inv-role">Role</Label>
+              <Select value={form.roleId} onValueChange={roleId => setForm({ ...form, roleId })}>
+                <SelectTrigger id="inv-role" data-testid="select-invite-role"><SelectValue placeholder="Pick a role" /></SelectTrigger>
+                <SelectContent>{roles.map(r => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}</SelectContent>
               </Select>
-              <RoleSummary role={roles.find(r => r.id === form.roleId)} />
+              <InvitePermissions role={role} />
             </div>
-          </div>
-          <DialogFooter><Button type="submit" disabled={!form.roleId} data-testid="button-send-invite">Create invite link</Button></DialogFooter>
+            <fieldset className="space-y-1.5">
+              <legend className="text-sm font-medium">Sign-in method</legend>
+              <RadioGroup aria-label="Sign-in method" value={authMethod} onValueChange={value => setAuthMethod(value as AuthMethod)}
+                className="gap-0 divide-y divide-line rounded-lg border border-line">
+                <Label htmlFor="inv-google" className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2">
+                  <RadioGroupItem value="google" id="inv-google" data-testid="invite-google" disabled={!googleEnabled} />
+                  <span>Google<span className="mt-1 block text-xs font-normal text-ink-muted">{googleEnabled ? 'Use the Google account matching this email.' : 'Google sign-in is unavailable.'}</span></span>
+                </Label>
+                <Label htmlFor="inv-password" className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2">
+                  <RadioGroupItem value="password" id="inv-password" data-testid="invite-password" />
+                  <span>Email and password<span className="mt-1 block text-xs font-normal text-ink-muted">They create a password for this email.</span></span>
+                </Label>
+              </RadioGroup>
+            </fieldset>
+            <Label htmlFor="inv-send" className="flex min-h-9 cursor-pointer items-center gap-3">
+              <Checkbox id="inv-send" data-testid="checkbox-send-invite" checked={sendEmail} onCheckedChange={checked => setSendEmail(checked === true)} />
+              Send invitation by email
+            </Label>
+            {invite.error && <p className="text-sm text-destructive" role="alert">{invite.error instanceof ApiError ? invite.error.message : 'Could not confirm the invitation. Check Users before retrying.'}</p>}
+          </fieldset>
+          <DialogFooter>
+            <Button type="submit" disabled={!canInvite} data-testid="button-send-invite">
+              {invite.isPending ? 'Creating invitation…' : sendEmail ? 'Send invitation' : 'Create invite link'}
+            </Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
   );
 }
 
-function LinkDialog({ link, onClose }: { link: { name: string; url: string; purpose: string } | null; onClose: () => void }) {
+function LinkDialog({ link, onClose }: { link: (LinkResult & { name: string }) | null; onClose: () => void }) {
   const { toast } = useToast();
+  const reset = link?.purpose === 'reset';
+  const notSent = link?.delivery === 'held' || link?.delivery === 'failed';
+  async function copy() {
+    if (!link?.link) return;
+    try {
+      await navigator.clipboard.writeText(link.link);
+      toast({ title: 'Copied' });
+    } catch {
+      toast({ title: 'Select the link to copy it manually.', variant: 'destructive' });
+    }
+  }
   return (
-    <Dialog open={!!link} onOpenChange={(v) => !v && onClose()}>
+    <Dialog open={!!link} onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{link?.purpose === 'reset' ? 'Password reset link' : 'Invite link'} for {link?.name}</DialogTitle>
-          <DialogDescription>Send this link to them. It works once and expires in {link?.purpose === 'reset' ? '1 day' : '7 days'}.</DialogDescription>
+          <DialogTitle>{reset ? 'Password reset link' : 'Invite link'} for {link?.name}</DialogTitle>
+          <DialogDescription>Share this private link only with {link?.name}. It works once and expires in {reset ? '1 day' : '7 days'}.</DialogDescription>
         </DialogHeader>
-        <div className="flex gap-2">
-          <Input readOnly value={link?.url ?? ''} onFocus={(e) => e.target.select()} data-testid="input-invite-link" />
-          <Button variant="outline" size="icon" aria-label="Copy" onClick={() => link && navigator.clipboard.writeText(link.url).then(() => toast({ title: 'Copied' }))}><Copy /></Button>
-        </div>
+        {notSent && <p role="alert" className="text-sm text-warn" data-testid="invite-delivery-status">{link?.deliveryMessage || 'Email was not sent. Share the link manually.'}</p>}
+        {link?.link && (
+          <div className="flex min-w-0 gap-2">
+            <Input aria-label={reset ? 'Password reset link' : 'Invite link'} readOnly value={link.link} onFocus={e => e.target.select()} data-testid="input-invite-link" />
+            <Button variant="outline" size="icon" className="shrink-0" aria-label="Copy" onClick={copy}><Copy /></Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

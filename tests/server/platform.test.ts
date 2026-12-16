@@ -53,6 +53,25 @@ describe('scheduled jobs', () => {
     expect(ok.body.status).toBe('ok');
   });
 
+  it('holds scheduled jobs on a new production snapshot even with a valid cron secret', async () => {
+    const previous = { ...process.env };
+    try {
+      process.env.VERCEL_ENV = 'production';
+      process.env.LIVE_DATABASE_URL = process.env.DATABASE_URL;
+      delete process.env.PRODUCTION_JOBS_ENABLED;
+      resetEnvCache();
+      const response = await request(app).get('/api/jobs/core-cleanup').set('Authorization', `Bearer ${process.env.CRON_SECRET}`);
+      expect(response.body.status).toBe('skipped');
+      expect(await db.select().from(jobs)).toEqual([]);
+    } finally {
+      for (const key of ['VERCEL_ENV', 'LIVE_DATABASE_URL', 'PRODUCTION_JOBS_ENABLED']) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+      resetEnvCache();
+    }
+  });
+
   it('never runs the same job twice at once', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));

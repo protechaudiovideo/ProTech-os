@@ -25,7 +25,9 @@ const schema = z.object({
   VAPID_PUBLIC_KEY: z.string().optional(),
   // 32 random bytes, base64. Encrypts secret answers (alarm codes, passwords) at rest.
   DATA_ENCRYPTION_KEY: z.string().optional(),
-  // Email (Resend). Nothing is sent unless OUTBOUND_ENABLED=true as well (plan §1).
+  // Transactional invitations have a dedicated opt-in. General mail still requires OUTBOUND_ENABLED.
+  INVITE_EMAIL_ENABLED: z.enum(['true', 'false']).default('false'),
+  INVITE_FROM_EMAIL: z.string().email().optional(),
   RESEND_API_KEY: z.string().optional(),
   // Gets copies of Sign's completed / voided / declined emails (Sign's ADMIN_EMAIL).
   SIGN_NOTIFY_EMAIL: z.string().email().optional(),
@@ -125,7 +127,12 @@ let cached: Env | undefined;
 
 export function env(): Env {
   if (!cached) {
-    const parsed = schema.safeParse(process.env);
+    const live = process.env.VERCEL_ENV === 'production';
+    const parsed = schema.safeParse(live ? {
+      ...process.env,
+      DATABASE_URL: process.env.LIVE_DATABASE_URL,
+      BLOB_READ_WRITE_TOKEN: process.env.LIVE_BLOB_READ_WRITE_TOKEN,
+    } : process.env);
     if (!parsed.success) {
       const issues = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
       throw new Error(`Invalid configuration: ${issues}`);

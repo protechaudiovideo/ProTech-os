@@ -21,9 +21,17 @@ export function usesRehearsalDatabase(e: Env = process.env): boolean {
   return e.VERCEL_ENV === 'preview' && Boolean(e.REHEARSAL_DATABASE_URL?.trim());
 }
 
-/** The database this process uses: the rehearsal branch on a preview that has one, otherwise DATABASE_URL. */
+/** The database this process uses: the rehearsal branch on a preview that has one, never fall back to the integration database on Preview. */
 export function pickDatabaseUrl(e: Env = process.env): string | undefined {
-  return usesRehearsalDatabase(e) ? e.REHEARSAL_DATABASE_URL!.trim() : e.DATABASE_URL;
+  if (e.VERCEL_ENV === 'preview') {
+    if (!usesRehearsalDatabase(e)) throw new Error('Preview requires its own REHEARSAL_DATABASE_URL');
+    return e.REHEARSAL_DATABASE_URL!.trim();
+  }
+  if (e.VERCEL_ENV === 'production') {
+    if (!e.LIVE_DATABASE_URL?.trim()) throw new Error('Production requires its own LIVE_DATABASE_URL');
+    return e.LIVE_DATABASE_URL.trim();
+  }
+  return e.DATABASE_URL;
 }
 
 export type RehearsalPrep =
@@ -88,7 +96,10 @@ async function copyAccounts(main: AccountSource, rehearsal: pg.PoolClient): Prom
     'select id::text, key, name, is_admin, is_built_in from core.roles');
   const perms = await main.query<{ role_id: string; module: string; level: string }>('select role_id::text, module, level::text from core.role_permissions');
   const all = await main.query<{ id: string; email: string; name: string; password_hash: string | null; google_sub: string | null; role_id: string; is_active: boolean; created_at: string }>(
-    'select id::text, email, name, password_hash, google_sub, role_id::text, is_active, created_at::text from core.users');
+    // Never copy method-restricted accounts or pending invitations into a different environment.
+    // Reading the optional column through JSON also supports older production schemas.
+    `select id::text, email, name, password_hash, google_sub, role_id::text, is_active, created_at::text
+       from core.users u where to_jsonb(u)->>'auth_method' is null`);
   const users = all.filter((u) => !ids.has(u.id) && !emails.has(u.email.toLowerCase()));
   if (!users.length) return first ? { users: 0, roles: 0 } : null;
   const copiedIds = new Set(users.map((u) => u.id));

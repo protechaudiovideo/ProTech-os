@@ -237,6 +237,9 @@ export function AccountPage() {
         <p className="text-sm text-ink-muted">{user.email}</p>
         <p className="text-sm text-ink-muted">{user.role}</p>
       </div>
+      {user.authMethod === 'google' ? (
+        <p className="text-sm text-ink-muted">You sign in with Google. Manage your password in your Google account.</p>
+      ) : (
       <Card>
         <details>
           <summary className="cursor-pointer p-4 font-medium">Change ProTech OS password</summary>
@@ -254,7 +257,8 @@ export function AccountPage() {
           </CardContent>
         </details>
       </Card>
-      <p className="text-sm text-ink-muted">If you sign in only with Google, manage your password in Google.</p>
+      )}
+      {!user.authMethod && <p className="text-sm text-ink-muted">If you sign in only with Google, manage your password in Google.</p>}
     </div>
   );
 }

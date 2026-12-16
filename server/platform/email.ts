@@ -1,5 +1,4 @@
-// Outgoing email through Resend. Nothing leaves until Ben switches email on (OUTBOUND_ENABLED=true,
-// plan §1) and RESEND_API_KEY is set. Tests replace the sender so nothing real is ever sent.
+// Invitations have a separate opt-in from regular outbound jobs. Tests inject a fake sender.
 import { env, outboundEnabled } from '../env';
 
 export interface EmailMessage {
@@ -48,4 +47,10 @@ export function emailSender(): EmailSender | null {
   if (override) return override;
   if (!outboundEnabled() || !env().RESEND_API_KEY) return null;
   return resend;
+}
+
+/** Only an admin-triggered account invitation may use this sender. */
+export function invitationSender(): EmailSender | null {
+  if (env().INVITE_EMAIL_ENABLED !== 'true') return null;
+  return override ?? (env().RESEND_API_KEY ? resend : null);
 }

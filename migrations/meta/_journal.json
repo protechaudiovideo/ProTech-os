@@ -330,6 +330,13 @@
       "when": 1797268769845,
       "tag": "0046_manual_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797433200000,
+      "tag": "0047_invite_access",
+      "breakpoints": true
     }
   ]
 }

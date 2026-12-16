@@ -65,6 +65,10 @@ export function jobRoutes(db: Db) {
     const secret = env().CRON_SECRET;
     const given = req.headers.authorization?.replace(/^Bearer /, '') ?? '';
     if (!secret || !safeEqual(sha256(given), sha256(secret))) throw forbidden();
+    // A new live snapshot can contain old queues. Do not process them on first deployment.
+    if (env().VERCEL_ENV === 'production' && process.env.PRODUCTION_JOBS_ENABLED !== 'true') {
+      return void res.json({ status: 'skipped', detail: 'Scheduled jobs held for launch review.' });
+    }
     const result = await runJob(db, String(req.params.name));
     res.status(result.status === 'error' ? 500 : 200).json(result);
   });

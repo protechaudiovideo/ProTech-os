@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ApiError, get, post } from '@/lib/api';
+import type { AuthMethod } from '@/lib/types';
 import { useAuth } from '@/hooks/use-auth';
 import { BrandLogo } from '@/components/brand-logo';
 
@@ -16,7 +17,8 @@ const GOOGLE_ERRORS: Record<string, string> = {
   google_unverified: 'Google has not verified that email address, so it cannot be used to sign in.',
   google_expired: 'The Google sign-in took too long. Please try again.',
   google_cancelled: 'Google sign-in was cancelled.',
-  google_failed: 'Google sign-in did not work. Please try again or use your password.',
+  google_failed: 'Google sign-in did not work. Please try again.',
+  google_invite: 'Reopen your invitation and choose the Google account matching the invited email. If the link expired, ask an administrator for a new one.',
 };
 
 function GoogleButton({ label = 'Sign in with Google' }: { label?: string }) {
@@ -48,7 +50,7 @@ function AuthFrame({ title, description, children }: { title: string; descriptio
     <div className="flex min-h-svh items-center justify-center bg-background p-4">
       <div className="w-full max-w-sm space-y-6">
         <BrandLogo className="mx-auto h-16" />
-        <Card>
+        <Card className="min-w-0 [overflow-wrap:anywhere]">
           <CardHeader>
             <CardTitle className="text-xl">{title}</CardTitle>
             {description && <CardDescription>{description}</CardDescription>}
@@ -100,7 +102,7 @@ export function LoginPage() {
     navigate('/');
   });
   return (
-    <AuthFrame title="Sign in" description="ProTech OS">
+    <AuthFrame title="Sign in" description="Use the sign-in method in your ProTech OS invitation.">
       <form onSubmit={onSubmit} className="space-y-4">
         {(error ?? googleError) && <Alert variant="destructive"><AlertDescription data-testid="text-error">{error ?? googleError}</AlertDescription></Alert>}
         {state?.googleEnabled && (
@@ -160,27 +162,45 @@ export function SetupPage() {
 }
 
 export function AccountLinkPage({ token }: { token: string }) {
-  const qc = useQueryClient();
   const { data: state } = useAuth();
-  const [, navigate] = useLocation();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const info = useQuery<{ purpose: 'invite' | 'reset'; name: string; email: string }>({
+  const info = useQuery<{ purpose: 'invite' | 'reset'; name: string; email: string; authMethod: AuthMethod | null }>({
     queryKey: ['account-link', token],
     queryFn: () => get(`/api/auth/link/${encodeURIComponent(token)}`),
     retry: false,
+    gcTime: 0,
   });
   const { error, busy, onSubmit } = useSubmit(async () => {
+    if (info.data?.authMethod === 'google') {
+      const { url } = await post<{ url: string }>('/api/auth/google/invite', { token });
+      window.location.assign(url);
+      return;
+    }
     if (password !== confirm) throw new ApiError(400, 'The two passwords do not match.');
     await post(`/api/auth/link/${encodeURIComponent(token)}`, { password });
-    await qc.invalidateQueries();
-    navigate('/');
+    // Drop the used link and any cached data from a previously signed-in account.
+    window.location.replace('/');
   });
   if (info.isLoading) return <AuthFrame title="One moment…"><p className="text-sm text-muted-foreground">Checking your link.</p></AuthFrame>;
   if (info.error || !info.data) {
     return <AuthFrame title="Link not valid"><p className="text-sm text-muted-foreground">{(info.error as Error)?.message ?? 'This link is not valid.'}</p></AuthFrame>;
   }
   const invite = info.data.purpose === 'invite';
+  if (info.data.authMethod === 'google') {
+    return (
+      <AuthFrame title={`Welcome, ${info.data.name}`} description={`Accept your ProTech OS invitation with the Google account for ${info.data.email}.`}>
+        <form onSubmit={onSubmit} className="space-y-4">
+          {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
+          {state?.googleEnabled && invite ? (
+            <Button type="submit" disabled={busy} className="w-full" data-testid="button-accept-google">
+              {busy ? 'Opening Google…' : 'Accept with Google'}
+            </Button>
+          ) : <p className="text-sm text-ink-muted">Google sign-in is unavailable. Contact your ProTech OS administrator.</p>}
+        </form>
+      </AuthFrame>
+    );
+  }
   return (
     <AuthFrame title={invite ? `Welcome, ${info.data.name}` : 'Choose a new password'} description={`${info.data.email} · Choose a password to ${invite ? 'finish setting up your account' : 'sign in again'}.`}>
       <form onSubmit={onSubmit} className="space-y-4">
@@ -189,11 +209,11 @@ export function AccountLinkPage({ token }: { token: string }) {
         <Field id="confirm-password" label="Confirm password" aria-invalid={!!confirm && confirm !== password}
           aria-describedby={confirm && confirm !== password ? 'confirm-error' : undefined} type="password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
         {confirm && confirm !== password && <p role="status" className="text-sm text-destructive" id="confirm-error">The two passwords do not match.</p>}
-        <Button type="submit" className="w-full" disabled={busy} data-testid="button-set-password">{busy ? 'Saving…' : 'Save password'}</Button>
-        {invite && state?.googleEnabled && (
+        <Button type="submit" className="w-full" disabled={busy} data-testid="button-set-password">{busy ? 'Saving…' : invite ? 'Accept invitation' : 'Save password'}</Button>
+        {invite && !info.data.authMethod && state?.googleEnabled && (
           <>
             <OrDivider />
-            <GoogleButton label={`Use Google (${info.data.email}) instead`} />
+            <GoogleButton label="Use Google instead" />
           </>
         )}
       </form>
