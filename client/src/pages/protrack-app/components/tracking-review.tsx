@@ -15,7 +15,7 @@ const reasons = {
   portal: "Check the vendor’s order page for tracking.",
   missing: "No tracking number found in the email.",
   validation: "Check the tracking number or delivery status.",
-  split: "Amazon shipped another parcel for this order. Check its tracking number.",
+  split: "Couldn’t match this Amazon notice to a specific package. Check the order before linking.",
   error: "Package Track couldn’t read this email.",
 };
 
