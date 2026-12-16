@@ -5,15 +5,17 @@ import { projectPaths } from "@/pages/projects-app/lib/project-urls";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { StatusBadge, type StatusTone } from "@/components/ds";
+import { cn } from "@/lib/utils";
+import { StatusBadge, type StatusTone, useIsPhone } from "@/components/ds";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
   Plus, 
   Search, 
-  FolderKanban, 
+  FolderKanban,
+  LayoutGrid,
+  List,
   MoreHorizontal,
   Copy,
   FileDown,
@@ -44,7 +46,37 @@ import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 
+const views = [
+  { id: "list", label: "List view", Icon: List },
+  { id: "tile", label: "Tile view", Icon: LayoutGrid },
+] as const;
+type ProjectView = (typeof views)[number]["id"];
+const viewKey = "projects:view";
+
+function savedView(): ProjectView | null {
+  try {
+    const value = localStorage.getItem(viewKey);
+    return value === "list" || value === "tile" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function Dashboard() {
+  const isMobile = useIsPhone();
+  const [preference, setPreference] = useState(savedView);
+  const view = preference ?? (isMobile ? "list" : "tile");
+  const tiled = view === "tile";
+  const tileGrid = "grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-3";
+  function changeView(next: ProjectView) {
+    setPreference(next);
+    try {
+      localStorage.setItem(viewKey, next);
+    } catch {
+      // Keep the selected view for this session when browser storage is unavailable.
+    }
+  }
+
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"Active" | "Complete">("Active");
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -68,21 +100,36 @@ export default function Dashboard() {
   return (
     <div className="min-h-full w-full">
       <div className="w-full min-w-0 px-4 pt-3 pb-4 sm:p-6 max-w-7xl mx-auto space-y-3 sm:space-y-6 box-border overflow-x-hidden">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="font-heading text-xl font-semibold tracking-tight" data-testid="text-page-title">
-              Projects
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Overview of your projects and materials
-            </p>
-          </div>
-          <div className="flex shrink-0 gap-2 justify-end">
-            <Button size="icon" onClick={() => setCreateDialogOpen(true)} className="h-8 w-8 min-h-0 sm:h-9 sm:w-auto sm:px-4 sm:gap-2" data-testid="button-new-project">
+        <div className="grid grid-cols-[1fr_auto] items-center gap-x-2">
+          <h1 className="font-heading text-xl font-semibold tracking-tight" data-testid="text-page-title">
+            Projects
+          </h1>
+          <div className="flex items-center gap-2 sm:row-span-2">
+            <div role="group" aria-label="Project view" className="flex rounded-xl bg-muted p-0.5">
+              {views.map(({ id, label, Icon }) => (
+                <Button
+                  key={id}
+                  size="icon"
+                  variant="ghost"
+                  aria-label={label}
+                  title={label}
+                  aria-pressed={view === id}
+                  data-testid={`button-projects-${id}-view`}
+                  className={cn("size-10 sm:size-8", view === id ? "bg-surface text-ink shadow-sm" : "text-ink-muted")}
+                  onClick={() => changeView(id)}
+                >
+                  <Icon aria-hidden />
+                </Button>
+              ))}
+            </div>
+            <Button size="icon" aria-label="New Project" onClick={() => setCreateDialogOpen(true)} className="size-10 sm:h-9 sm:w-auto sm:px-4 sm:gap-2" data-testid="button-new-project">
               <Plus className="h-4 w-4" />
               <span className="hidden sm:inline">New Project</span>
             </Button>
           </div>
+          <p className="col-span-2 text-sm text-muted-foreground sm:col-span-1">
+            Overview of your projects and materials
+          </p>
         </div>
 
         <div className="space-y-3">
@@ -90,14 +137,15 @@ export default function Dashboard() {
             <div className="relative flex-1 min-w-0 sm:max-w-sm">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Search projects..."
+                aria-label="Search projects"
+                placeholder={isMobile ? "Search" : "Search projects..."}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9 h-9"
                 data-testid="input-search-projects"
               />
             </div>
-<Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as "Active" | "Complete")}>
+            <Tabs value={statusFilter} onValueChange={(v) => setStatusFilter(v as "Active" | "Complete")}>
               <TabsList>
                 <TabsTrigger value="Active" data-testid="tab-active">Active</TabsTrigger>
                 <TabsTrigger value="Complete" data-testid="tab-complete">Completed</TabsTrigger>
@@ -106,21 +154,12 @@ export default function Dashboard() {
           </div>
 
           {error ? <LoadError label="projects" error={error} retry={() => void refetch()} /> : isLoading ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className={tiled ? tileGrid : "grid gap-2"}>
               {[1, 2, 3, 4, 5, 6].map((i) => (
-                <Card key={i}>
-                  <CardHeader>
-                    <Skeleton className="h-5 w-3/4" />
-                    <Skeleton className="h-4 w-1/2" />
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-2/3" />
-                    <div className="flex gap-2">
-                      <Skeleton className="h-8 w-20" />
-                      <Skeleton className="h-8 w-20" />
-                    </div>
-                  </CardContent>
+                <Card key={i} className="space-y-2 p-3">
+                  <Skeleton className="h-5 w-3/4" />
+                  <Skeleton className="h-4 w-1/2" />
+                  {tiled && <Skeleton className="h-12 w-full" />}
                 </Card>
               ))}
             </div>
@@ -148,12 +187,13 @@ export default function Dashboard() {
             </Card>
           ) : (
             <AlphabetIndex names={filteredProjects.map((project) => project.name)}>
-              <div className="grid grid-cols-1 min-w-0 rounded-xl bg-card divide-y divide-border/60 md:rounded-none md:bg-transparent md:divide-y-0 md:gap-4 md:grid-cols-2 lg:grid-cols-3">
+              <div data-testid="project-results" data-view={view} className={tiled ? tileGrid : "rounded-xl bg-card divide-y divide-border/60"}>
                 {filteredProjects.map((project, i) => (
                   <ProjectCard
                     key={project.id}
                     project={project}
                     index={i}
+                    tiled={tiled}
                     href={paths.get(project.id)!}
                     exportsEnabled={!featureSettingsLoading && exportsEnabled}
                   />
@@ -169,7 +209,7 @@ export default function Dashboard() {
   );
 }
 
-function ProjectCard({ project, index, href, exportsEnabled }: { project: ProjectWithStats; index: number; href: string; exportsEnabled: boolean }) {
+function ProjectCard({ project, index, href, exportsEnabled, tiled }: { project: ProjectWithStats; index: number; href: string; exportsEnabled: boolean; tiled: boolean }) {
   const { toast } = useToast();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   
@@ -209,12 +249,6 @@ function ProjectCard({ project, index, href, exportsEnabled }: { project: Projec
     },
   });
 
-  const handleMarkComplete = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    markCompleteMutation.mutate();
-  };
-
   const markActiveMutation = useMutation({
     mutationFn: async () => {
       const response = await apiRequest("PATCH", `/api/projects/${project.id}`, {
@@ -242,12 +276,6 @@ function ProjectCard({ project, index, href, exportsEnabled }: { project: Projec
       });
     },
   });
-
-  const handleMarkActive = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    markActiveMutation.mutate();
-  };
 
   const duplicateMutation = useMutation({
     mutationFn: async () => {
@@ -292,23 +320,9 @@ function ProjectCard({ project, index, href, exportsEnabled }: { project: Projec
     },
   });
 
-  const handleExport = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const handleExport = () => {
     if (!exportsEnabled) return;
     window.open(`/api/projects/projects/${project.id}/export/excel`, "_blank");
-  };
-
-  const handleDuplicate = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    duplicateMutation.mutate();
-  };
-
-  const handleDeleteClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDeleteDialogOpen(true);
   };
 
   const handleConfirmDelete = () => {
@@ -318,95 +332,109 @@ function ProjectCard({ project, index, href, exportsEnabled }: { project: Projec
 
   return (
     <>
-      <Link href={href} data-alpha-index={index} className="block min-w-0 max-w-full">
-        <Card className="cursor-pointer h-full min-w-0 max-w-full overflow-hidden rounded-none border-0 bg-transparent shadow-none transition-colors hover:bg-muted/50 active:bg-muted/70 md:rounded-xl md:border md:bg-card md:shadow-sm" data-testid={`card-project-${project.id}`}>
-          <CardHeader className="px-3 pt-2.5 pb-0 sm:px-4 sm:pt-3 space-y-0">
-            <div className="flex items-start justify-between gap-2">
+      <div className="relative min-w-0" data-alpha-index={index}>
+        <Link href={href} className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Card
+            className={cn(
+              "flex h-full min-w-0 overflow-hidden transition-colors hover:bg-muted/50 active:bg-muted/70",
+              tiled ? "flex-col" : "flex-col border-0 bg-transparent shadow-none md:flex-row md:items-center",
+            )}
+            data-testid={`card-project-${project.id}`}
+          >
+            <CardHeader className={cn(
+              "flex-1 min-w-0 space-y-0 px-3 pb-0 sm:px-4",
+              tiled ? "flex-col-reverse justify-end gap-2 pt-3 max-[360px]:px-2" : "flex-row items-start gap-2 pt-2.5 pr-11 sm:pr-12 md:items-center md:pb-2.5 md:pr-2",
+            )}>
               <div className="min-w-0 flex-1">
-                <CardTitle className="text-[15px] font-semibold leading-snug line-clamp-2 break-words" title={project.name}>{project.name}</CardTitle>
+                <CardTitle className={cn("text-[15px] font-semibold leading-snug line-clamp-2 break-words", tiled && "min-h-[2.75em]")} title={project.name}>
+                  {project.name}
+                </CardTitle>
                 {project.clientName && (
-                  <CardDescription className="text-xs line-clamp-1">{project.clientName}</CardDescription>
+                  <CardDescription className="truncate text-xs" title={project.clientName}>{project.clientName}</CardDescription>
                 )}
               </div>
-              <div className="flex shrink-0 items-center gap-0.5">
-                <StatusBadge tone={statusTones[project.status ?? ""] ?? "neutral"}>
-                  {project.status}
-                </StatusBadge>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild onClick={(e) => e.preventDefault()}>
-                    <Button 
-                      size="icon" 
-                      variant="ghost" 
-                      className="h-7 w-7 min-h-0 text-muted-foreground"
-                      data-testid={`button-project-menu-${project.id}`}
-                    >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenuItem
-                      onClick={handleExport}
-                      disabled={!exportsEnabled}
-                      title={exportsEnabled ? "Export project" : "Exports are disabled in Settings"}
-                      data-testid={`menu-export-${project.id}`}
-                    >
-                      <FileDown className="h-4 w-4 mr-2" />
-                      {exportsEnabled ? "Export" : "Export · Off in Settings"}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem 
-                      onClick={handleDuplicate} 
-                      disabled={duplicateMutation.isPending}
-                      data-testid={`menu-duplicate-${project.id}`}
-                    >
-                      <Copy className="h-4 w-4 mr-2" />
-                      {duplicateMutation.isPending ? "Duplicating..." : "Duplicate"}
-                    </DropdownMenuItem>
-                    {project.status !== "Complete" && (
-                      <DropdownMenuItem 
-                        onClick={handleMarkComplete} 
-                        disabled={markCompleteMutation.isPending}
-                        data-testid={`menu-mark-complete-${project.id}`}
-                      >
-                        <Check className="h-4 w-4 mr-2" />
-                        {markCompleteMutation.isPending ? "Updating..." : "Mark Complete"}
-                      </DropdownMenuItem>
-                    )}
-                    {project.status === "Complete" && (
-                      <DropdownMenuItem 
-                        onClick={handleMarkActive} 
-                        disabled={markActiveMutation.isPending}
-                        data-testid={`menu-mark-active-${project.id}`}
-                      >
-                        <RotateCcw className="h-4 w-4 mr-2" />
-                        {markActiveMutation.isPending ? "Updating..." : "Mark Active"}
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem 
-                      onClick={handleDeleteClick} 
-                      className="mt-1 border-t pt-2 text-destructive focus:text-destructive"
-                      data-testid={`menu-delete-${project.id}`}
-                    >
-                      <Trash2 className="h-4 w-4 mr-2" />
-                      Delete
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="px-3 pb-2.5 pt-1 sm:px-4 sm:pb-3">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+              <StatusBadge className={cn("self-start md:self-auto w-fit", tiled && "max-[360px]:px-1.5 max-[360px]:text-[11px]")} tone={statusTones[project.status ?? ""] ?? "neutral"}>
+                {project.status}
+              </StatusBadge>
+            </CardHeader>
+            <CardContent className={cn(
+              "flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 pb-2.5 text-xs text-muted-foreground sm:px-4 sm:pb-3",
+              tiled ? "pt-3 max-[360px]:px-2 max-[360px]:gap-x-1" : "pt-1 md:w-64 md:py-3 md:pr-12",
+            )}>
               <span>Items <span className="font-medium tabular-nums text-foreground">{project.totalItems}</span></span>
-              <span className="ml-auto contents">
-                <span className="ml-auto">Complete <span className="font-medium tabular-nums text-foreground">{project.percentComplete}%</span></span>
-                <span className="h-1 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
-                  <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, project.percentComplete ?? 0))}%` }} />
-                </span>
+              <span className="ml-auto">
+                <span className={tiled ? "sr-only sm:not-sr-only" : undefined}>Complete </span>
+                <span className="font-medium tabular-nums text-foreground">{project.percentComplete}%</span>
               </span>
-            </div>
-          </CardContent>
-        </Card>
-      </Link>
+              <span className="h-1 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
+                <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, project.percentComplete ?? 0))}%` }} />
+              </span>
+            </CardContent>
+          </Card>
+        </Link>
+        <DropdownMenu>
+          <div className={cn("absolute right-0.5 top-0.5 sm:right-1 sm:top-1", !tiled && "md:top-1/2 md:-translate-y-1/2")}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={`Actions for ${project.name}`}
+                className="size-10 text-muted-foreground"
+                data-testid={`button-project-menu-${project.id}`}
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+          </div>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              onSelect={handleExport}
+              disabled={!exportsEnabled}
+              title={exportsEnabled ? "Export project" : "Exports are disabled in Settings"}
+              data-testid={`menu-export-${project.id}`}
+            >
+              <FileDown className="h-4 w-4 mr-2" />
+              {exportsEnabled ? "Export" : "Export · Off in Settings"}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => duplicateMutation.mutate()}
+              disabled={duplicateMutation.isPending}
+              data-testid={`menu-duplicate-${project.id}`}
+            >
+              <Copy className="h-4 w-4 mr-2" />
+              {duplicateMutation.isPending ? "Duplicating..." : "Duplicate"}
+            </DropdownMenuItem>
+            {project.status !== "Complete" && (
+              <DropdownMenuItem
+                onSelect={() => markCompleteMutation.mutate()}
+                disabled={markCompleteMutation.isPending}
+                data-testid={`menu-mark-complete-${project.id}`}
+              >
+                <Check className="h-4 w-4 mr-2" />
+                {markCompleteMutation.isPending ? "Updating..." : "Mark Complete"}
+              </DropdownMenuItem>
+            )}
+            {project.status === "Complete" && (
+              <DropdownMenuItem
+                onSelect={() => markActiveMutation.mutate()}
+                disabled={markActiveMutation.isPending}
+                data-testid={`menu-mark-active-${project.id}`}
+              >
+                <RotateCcw className="h-4 w-4 mr-2" />
+                {markActiveMutation.isPending ? "Updating..." : "Mark Active"}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem
+              onSelect={() => setDeleteDialogOpen(true)}
+              className="mt-1 border-t pt-2 text-destructive focus:text-destructive"
+              data-testid={`menu-delete-${project.id}`}
+            >
+              <Trash2 className="h-4 w-4 mr-2" />
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
