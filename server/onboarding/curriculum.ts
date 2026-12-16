@@ -210,7 +210,21 @@ const STD_TROUBLE =
   "Check you're using your company email (or the email the invite went to). Look in spam for the invite. Still stuck? Tap \"Need a hand?\" and choose App access — don't include passwords.";
 
 /** Launchpad apps that are now ProTech OS modules: access is the ProTech OS role, so no setup step (plan "dropped"). */
-export const MODULE_APPS = new Set(["protech-projects", "protech-time-track", "protech-inventory", "protrack"]);
+const MODULE_LINKS = {
+  "protech-projects": { path: "/jobs", oldHost: "protechprojects.replit.app" },
+  "protech-time-track": { path: "/timeclock", oldHost: "protechtimetrack.replit.app" },
+  "protech-inventory": { path: "/inventory", oldHost: "protechinventory.replit.app" },
+  protrack: { path: "/protrack", oldHost: "protechtracker.replit.app" },
+};
+export const MODULE_APPS = new Set(Object.keys(MODULE_LINKS));
+
+/** Old assignments may still have a Launchpad default. Keep custom links and stay on the current OS origin. */
+export function onboardingWebUrl(key: string, webUrl: string | null) {
+  if (!MODULE_APPS.has(key)) return webUrl;
+  const { path, oldHost } = MODULE_LINKS[key as keyof typeof MODULE_LINKS];
+  const oldRoot = `https://${oldHost}`;
+  return webUrl === oldRoot || webUrl === oldRoot + "/" ? path : webUrl;
+}
 
 const ALL_APPS: SeedApp[] = [
   {
@@ -269,7 +283,7 @@ const ALL_APPS: SeedApp[] = [
     category: "Field tools",
     requiredForTracks: ["junior", "experienced", "lead", "contractor"],
     blocksFirstDay: true,
-    webUrl: "https://protechprojects.replit.app/",
+    webUrl: MODULE_LINKS["protech-projects"].path,
     webUrlVerified: true,
     iosUrl: null,
     androidUrl: null,
@@ -283,7 +297,7 @@ const ALL_APPS: SeedApp[] = [
     mfaNotes: null,
     verificationMethod: "Manager confirms the account and technician role in Projects.",
     reviewIntervalDays: 180,
-    adminNotes: "URL confirmed by Ben (2026-11-19). Confirm a technician account can sign in before day one.",
+    adminNotes: "Confirm a technician account can sign in before day one.",
   },
   {
     key: "protech-time-track",
@@ -293,7 +307,7 @@ const ALL_APPS: SeedApp[] = [
     category: "Field tools",
     requiredForTracks: ["junior", "experienced", "lead"],
     blocksFirstDay: true,
-    webUrl: "https://protechtimetrack.replit.app/",
+    webUrl: MODULE_LINKS["protech-time-track"].path,
     webUrlVerified: true,
     iosUrl: null,
     androidUrl: null,
@@ -307,7 +321,7 @@ const ALL_APPS: SeedApp[] = [
     mfaNotes: null,
     verificationMethod: "Manager confirms individual (non-admin) access.",
     reviewIntervalDays: 180,
-    adminNotes: "URL confirmed by Ben (2026-11-19). Confirm technician sign-in before day one. Subcontractors are tracked by the office without a login. Don't invite them.",
+    adminNotes: "Confirm technician sign-in before day one. Subcontractors are tracked by the office without a login. Don't invite them.",
   },
   {
     key: "protech-inventory",
@@ -317,7 +331,7 @@ const ALL_APPS: SeedApp[] = [
     category: "Field tools",
     requiredForTracks: ["junior", "experienced", "lead"],
     blocksFirstDay: false,
-    webUrl: "https://protechinventory.replit.app/",
+    webUrl: MODULE_LINKS["protech-inventory"].path,
     webUrlVerified: true,
     iosUrl: null,
     androidUrl: null,
@@ -331,7 +345,7 @@ const ALL_APPS: SeedApp[] = [
     mfaNotes: null,
     verificationMethod: "Manager confirms the access level (view vs. movement).",
     reviewIntervalDays: 180,
-    adminNotes: "URL confirmed by Ben (2026-11-19). Confirm technician sign-in and the access level (view vs. movement).",
+    adminNotes: "Confirm technician sign-in and the access level (view vs. movement).",
   },
   {
     key: "protrack",
@@ -341,7 +355,7 @@ const ALL_APPS: SeedApp[] = [
     category: "Field tools",
     requiredForTracks: ["lead"],
     blocksFirstDay: false,
-    webUrl: "https://protechtracker.replit.app/",
+    webUrl: MODULE_LINKS.protrack.path,
     webUrlVerified: true,
     iosUrl: null,
     androidUrl: null,
@@ -355,7 +369,7 @@ const ALL_APPS: SeedApp[] = [
     mfaNotes: null,
     verificationMethod: "Manager confirms access level.",
     reviewIntervalDays: 180,
-    adminNotes: "URL confirmed by Ben (2026-11-19). Processing packages stays manual; training never processes a real package.",
+    adminNotes: "Processing packages stays manual. Training never processes a real package.",
   },
   {
     key: "companycam",

@@ -44,8 +44,12 @@ const keyFor = (name: string) => `job:${env().VERCEL_ENV ?? 'local'}:${name}`;
 const leaseFor = (name: string) => env().VERCEL_ENV ? keyFor(name) : name;
 const defaultEnabled = () => !env().VERCEL_ENV && env().NODE_ENV === 'test';
 
-function masterHold() {
-  if (env().VERCEL_ENV === 'production' && process.env.PRODUCTION_JOBS_ENABLED !== 'true') {
+function masterHold(name: string) {
+  // The pilot value releases only this worker for individual approval in Integration Health.
+  // It never enables the worker or releases other schedules, even if controls were copied.
+  const mode = process.env.PRODUCTION_JOBS_ENABLED;
+  const packagePilot = mode === 'protrack-email-checks' && name === mode;
+  if (env().VERCEL_ENV === 'production' && mode !== 'true' && !packagePilot) {
     return 'Production schedules are held for launch review.';
   }
   if (!env().CRON_SECRET) return 'Scheduler credentials are missing.';
@@ -63,7 +67,7 @@ export async function getJobHealth(db: Db) {
     const control = controls.find(c => c.key === keyFor(name));
     const lease = leases.find(l => l.name === leaseFor(name));
     const enabled = control?.enabled ?? defaultEnabled();
-    const blockedReason = masterHold();
+    const blockedReason = masterHold(name);
     const active = enabled && !blockedReason;
     const running = !!lease?.lockedUntil && lease.lockedUntil > now;
     const lastFinishedAt = lease?.lastFinishedAt?.toISOString() ?? null;
@@ -94,7 +98,7 @@ export function jobControlRoutes(db: Db) {
     const name = String(req.params.name);
     if (!registry.has(name)) throw notFound('Unknown job.');
     const { enabled } = parseBody(z.object({ enabled: z.boolean() }).strict(), req);
-    const reason = masterHold();
+    const reason = masterHold(name);
     if (enabled && reason) throw conflict(reason);
     const key = keyFor(name);
     await db.transaction(async tx => {
@@ -116,7 +120,7 @@ export function jobControlRoutes(db: Db) {
 export async function runJob(db: Db, name: string): Promise<{ status: 'ok' | 'error' | 'skipped'; detail?: string }> {
   const job = registry.get(name);
   if (!job) throw notFound('Unknown job.');
-  const hold = masterHold();
+  const hold = masterHold(name);
   if (hold) return { status: 'skipped', detail: hold };
   const key = keyFor(name);
   const lease = leaseFor(name);

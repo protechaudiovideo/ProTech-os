@@ -1,3 +1,4 @@
+import { registeredHere } from './push-registration';
 import { mayDeliver } from '../platform/delivery-controls';
 // Team notifications (decision D-16): every module notifies people here instead of Slack.
 // Each notification shows in the app and is pushed to the person's phones with Web Push, which
@@ -7,10 +8,11 @@ import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { sendNotification } from 'web-push';
 import { notificationPreferences, notifications, pushSubscriptions, users } from '@shared/schema';
+import { appSettings as packageSettings } from '@shared/schema/protrack';
 import { NOTIFICATION_CATEGORIES, notificationCategory, type NotificationPreferenceView } from '@shared/notifications';
 import type { Db } from '../db';
 import { env } from '../env';
-import { forbidden, parseBody, uuidParam } from '../lib/http';
+import { conflict, forbidden, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal } from '../access/middleware';
 
 export interface NotifyInput {
@@ -59,6 +61,14 @@ export function setPushSender(s: PushSender) {
 }
 
 export async function notify(db: Db, input: NotifyInput): Promise<number> {
+  return dispatch(db, input);
+}
+
+// For a signed-in person's test, report what the push service actually accepted.
+// This is not a receipt from a device. Never return endpoints or provider errors.
+type PushReport = { accepted: number; expired: number; failed: number; reason?: string };
+
+async function dispatch(db: Db, input: NotifyInput, report?: PushReport): Promise<number> {
   if (!input.userIds.length) return 0;
   const category = notificationCategory(input.category);
   const active = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, input.userIds), eq(users.isActive, true)));
@@ -77,16 +87,26 @@ export async function notify(db: Db, input: NotifyInput): Promise<number> {
   if (pushConfigured()) {
     for (const n of inserted) {
       const push = prefs.get(n.userId)?.push ?? input.push ?? category.push;
-      if (push) await pushOne(db, n).catch((err) => console.error('Push failed', err));
+      if (push) await pushOne(db, n, report).catch(() => {
+        if (report) report.reason = 'Could not finish checking push delivery. Check your device before retrying.';
+        console.error('Could not finish push delivery');
+      });
+      else if (report) report.reason = 'Enable Phone for Everything else below.';
     }
-  }
+  } else if (report) report.reason = 'Phone notifications need administrator setup.';
   return inserted.length;
 }
 
-async function pushOne(db: Db, n: typeof notifications.$inferSelect) {
-  if (!(await mayDeliver(db, 'push', n.userId))) return;
-  const subs = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, n.userId));
-  if (!subs.length) return;
+async function pushOne(db: Db, n: typeof notifications.$inferSelect, report?: PushReport) {
+  if (!(await mayDeliver(db, 'push', n.userId))) {
+    if (report) report.reason = 'Phone delivery is paused or unavailable for your account. Ask an admin to check Integration Health.';
+    return;
+  }
+  const subs = await db.select().from(pushSubscriptions).where(and(eq(pushSubscriptions.userId, n.userId), registeredHere(pushSubscriptions.createdAt)));
+  if (!subs.length) {
+    if (report) report.reason = 'No devices registered. Turn on notifications on your phone first.';
+    return;
+  }
   const [{ unread }] = (await db
     .select({ unread: sql<number>`count(*)::int` })
     .from(notifications)
@@ -94,12 +114,17 @@ async function pushOne(db: Db, n: typeof notifications.$inferSelect) {
   const payload = JSON.stringify({ id: n.id, title: n.title, body: n.body ?? '', url: n.url ?? '/notifications', badge: unread });
   let delivered = false;
   for (const s of subs) {
-    const result = await sender(s, payload).catch((err) => {
-      console.error('Push send error', err);
+    const result = await sender(s, payload).catch(() => {
+      console.error('Push service did not accept notification');
       return { gone: false, failed: true };
     });
-    if (result.gone) await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
-    else if (!('failed' in result)) {
+    if (result.gone) {
+      if (report) report.expired++;
+      await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
+    } else if ('failed' in result) {
+      if (report) report.failed++;
+    } else {
+      if (report) report.accepted++;
       delivered = true;
       await db.update(pushSubscriptions).set({ lastSuccessAt: new Date() }).where(eq(pushSubscriptions.id, s.id));
     }
@@ -158,8 +183,19 @@ export function notificationRoutes(db: Db) {
     res.json({ configured: pushConfigured(), publicKey: env().VAPID_PUBLIC_KEY ?? null });
   });
 
+  // A local subscription can outlive its registration or belong to a different sign-in.
+  r.post('/push/status', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (p.via !== 'session') throw forbidden();
+    const { endpoint } = parseBody(z.object({ endpoint: z.string().url().max(1000) }).strict(), req);
+    const [mine] = await db.select({ id: pushSubscriptions.id }).from(pushSubscriptions)
+      .where(and(eq(pushSubscriptions.userId, p.userId), eq(pushSubscriptions.endpoint, endpoint), registeredHere(pushSubscriptions.createdAt)));
+    res.json({ registered: !!mine });
+  });
+
   r.post('/push/subscribe', async (req, res) => {
     const p = currentPrincipal(req);
+    if (p.via !== 'session') throw forbidden();
     const body = parseBody(
       z.object({ endpoint: z.string().url().max(1000), keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }) }),
       req,
@@ -167,7 +203,7 @@ export function notificationRoutes(db: Db) {
     await db
       .insert(pushSubscriptions)
       .values({ userId: p.userId, endpoint: body.endpoint, p256dh: body.keys.p256dh, auth: body.keys.auth, userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300) })
-      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: p.userId, p256dh: body.keys.p256dh, auth: body.keys.auth } });
+      .onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: p.userId, p256dh: body.keys.p256dh, auth: body.keys.auth, createdAt: sql`now()`, lastSuccessAt: null, userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300) } });
     res.json({ ok: true });
   });
 
@@ -178,11 +214,27 @@ export function notificationRoutes(db: Db) {
     res.json({ ok: true });
   });
 
-  // "Send me a test" button on the notifications page.
+  // Use the real notification pipeline but never create a package or notify the team.
   r.post('/test', async (req, res) => {
     const p = currentPrincipal(req);
-    await notify(db, { userIds: [p.userId], module: 'core', kind: 'test', title: 'Test notification', body: 'Notifications are working on this device.', url: '/notifications' });
-    res.json({ ok: true, pushed: pushConfigured() && await mayDeliver(db, 'push', p.userId) });
+    if (p.via !== 'session') throw forbidden();
+    const { kind } = parseBody(z.object({ kind: z.enum(['general', 'package']).default('general') }).strict(), req);
+    if (kind === 'package') {
+      if ((p.access.protrack ?? 'none') === 'none') throw forbidden();
+      const [settings] = await db.select().from(packageSettings).where(eq(packageSettings.id, 'default'));
+      if (settings?.slackNotificationsEnabled === false || settings?.slackDeliveredNotifications === false) {
+        throw conflict('Delivery alerts are off in Package Track settings.');
+      }
+    }
+    const report: PushReport = { accepted: 0, expired: 0, failed: 0 };
+    const created = await dispatch(db, {
+      userIds: [p.userId], kind: 'test',
+      ...(kind === 'package'
+        ? { module: 'protrack', title: 'Package delivery test', body: 'Test only. Tap to open Package Track.', url: '/protrack' }
+        : { module: 'core', title: 'Test notification', body: 'Tap to open ProTech OS notifications.', url: '/notifications' }),
+    }, report);
+    if (!created) report.reason = 'Enable In the app and Phone for Everything else below.';
+    res.json({ ok: !!created, pushed: report.accepted > 0, ...report });
   });
 
   return r;

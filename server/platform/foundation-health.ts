@@ -1,3 +1,4 @@
+import { registeredHere } from './push-registration';
 import { sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../db';
 
@@ -18,7 +19,7 @@ interface Check extends Omit<FoundationCheck, 'attention' | 'value'> {
 
 // Count existing work only. A zero does not predict what a future scheduler
 // run may create. No module startup, provider requests or queue claims here.
-const checks: Check[] = [
+const buildChecks = (): Check[] => [
   {
     id: 'admins', name: 'Active admins', href: '/admin/roles', review: 'empty',
     detail: 'Enabled admins with a password or linked Google account, excluding unaccepted invitations.',
@@ -48,7 +49,7 @@ const checks: Check[] = [
   {
     id: 'push', name: 'Push subscriptions', href: '/notifications', review: 'info',
     detail: 'Registered devices for enabled accounts. Test delivery on one opted-in phone.',
-    count: sql`select count(*) from core.push_subscriptions p join core.users u on p.user_id = u.id where u.is_active`,
+    count: sql`select count(*) from core.push_subscriptions p join core.users u on p.user_id = u.id where u.is_active and ${registeredHere(sql`p.created_at`)}`,
   },
   {
     id: 'unread', name: 'Unread notifications', href: '/notifications', review: 'info',
@@ -99,6 +100,7 @@ const checks: Check[] = [
 // A single statement gives all counters the same snapshot. Only aggregate
 // integers leave PostgreSQL. Unavailable counters must never look like zero.
 export async function getFoundationHealth(db: Db): Promise<FoundationCheck[]> {
+  const checks = buildChecks();
   const columns = checks.map(({ count, id }) => sql`(${count})::int as ${sql.identifier(id)}`);
   let counts: Record<string, number> | undefined;
   try {
