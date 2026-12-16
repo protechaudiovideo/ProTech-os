@@ -1,11 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('Projects keeps the selected layout, filtered results and project actions', async ({ page }) => {
+async function openProjects(page: Page, projects: unknown[]) {
   const user = { id: 'tester', name: 'Reviewer', email: 'viewer@example.test', access: { projects: 'edit' } };
-  const projects = ['Alder', 'Brook', 'Cedar', 'Dale'].map((name, i) => ({
-    id: String(i), name, clientName: i === 3 ? 'Green' : 'West', status: i < 2 ? 'Active' : 'Complete',
-    totalItems: 12, percentComplete: i < 2 ? 25 : 100,
-  }));
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/auth/state') return route.fulfill({ json: { user } });
@@ -14,6 +10,13 @@ test('Projects keeps the selected layout, filtered results and project actions',
     return route.fulfill({ json: [] });
   });
   await page.goto('/jobs');
+}
+
+test('Projects keeps the selected layout, filtered results and project actions', async ({ page }) => {
+  await openProjects(page, ['Alder', 'Brook', 'Cedar', 'Dale'].map((name, i) => ({
+    id: String(i), name, clientName: i === 3 ? 'Green' : 'West', status: i < 2 ? 'Active' : 'Complete',
+    totalItems: 12, percentComplete: i < 2 ? 25 : 100,
+  })));
   const list = page.getByRole('button', { name: 'List view', exact: true });
   const tile = page.getByRole('button', { name: 'Tile view', exact: true });
   const results = page.getByTestId('project-results');
@@ -48,4 +51,53 @@ test('Projects keeps the selected layout, filtered results and project actions',
   await page.reload();
   await expect(tile).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('card-project-1')).toBeVisible();
+});
+
+test('Projects sorts lists and tiles by name or latest update and remembers the choice', async ({ page }) => {
+  const older = ['Hill', 'Ivy', 'Juniper', 'Lake', 'Maple', 'Oak', 'Pine', 'Willow'];
+  await openProjects(page, [
+    { name: 'Cedar', updatedAt: '2026-06-02T12:00:00Z' },
+    { name: 'Alder', createdAt: null },
+    { name: 'Brook', updatedAt: 'invalid', createdAt: '2026-06-02T12:00:00Z' },
+    { name: 'Elm', createdAt: '2026-01-01T12:00:00Z', updatedAt: '2026-06-02T14:00:00Z', clientName: 'East' },
+    { name: 'Dale', createdAt: '2026-03-01T12:00:00Z' },
+    ...older.map(name => ({ name, clientName: 'East', updatedAt: '2025-01-01T12:00:00Z' })),
+    { name: 'Fir', createdAt: '2026-01-01T12:00:00Z', status: 'Complete' },
+    { name: 'Grove', createdAt: '2026-02-01T12:00:00Z', status: 'Complete' },
+  ].map((project, i) => ({
+    id: String(i), status: 'Active', clientName: 'West', totalItems: 2, percentComplete: 50, ...project,
+  })));
+  const sort = page.getByTestId('button-project-sort');
+  const alphabetical = page.getByRole('menuitemradio', { name: 'Alphabetical' });
+  const recent = page.getByRole('menuitemradio', { name: 'Most recent' });
+  const rows = page.getByTestId('project-results').getByRole('link');
+  const rail = page.getByRole('slider', { name: 'Jump to letter' });
+  const byName = ['Alder', 'Brook', 'Cedar', 'Dale', 'Elm', ...older];
+  const byDate = ['Elm', 'Brook', 'Cedar', 'Dale', ...older, 'Alder'];
+  await page.getByTestId('button-projects-list-view').click();
+  await expect(rows).toHaveCount(byName.length);
+  await expect(rows).toContainText(byName);
+  await expect(rail).toBeVisible();
+  await sort.click();
+  await expect(alphabetical).toBeChecked();
+  await recent.click();
+  await expect(rows).toContainText(byDate);
+  await expect(rail).toBeHidden();
+  await page.getByTestId('button-projects-tile-view').click();
+  await expect(rows).toContainText(byDate);
+  await page.reload();
+  await expect(rows).toContainText(byDate);
+  await page.getByTestId('input-search-projects').fill('West');
+  await expect(rows).toHaveCount(4);
+  await expect(rows).toContainText(['Brook', 'Cedar', 'Dale', 'Alder']);
+  await page.getByTestId('tab-complete').click();
+  await expect(rows).toContainText(['Grove', 'Fir']);
+  await sort.click();
+  await expect(recent).toBeChecked();
+  await alphabetical.click();
+  await expect(rows).toContainText(['Fir', 'Grove']);
+  await expect(page.getByTestId('input-search-projects')).toHaveValue('West');
+  await page.reload();
+  await expect(rows).toContainText(byName);
+  await expect(rail).toBeVisible();
 });

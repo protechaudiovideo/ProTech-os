@@ -14,6 +14,8 @@ import {
   Plus, 
   Search, 
   FolderKanban,
+  ArrowDownAZ,
+  CalendarClock,
   LayoutGrid,
   List,
   MoreHorizontal,
@@ -27,6 +29,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -50,32 +55,48 @@ const views = [
   { id: "list", label: "List view", Icon: List },
   { id: "tile", label: "Tile view", Icon: LayoutGrid },
 ] as const;
-type ProjectView = (typeof views)[number]["id"];
-const viewKey = "projects:view";
+const sorts = [
+  { id: "alphabetical", label: "Alphabetical", Icon: ArrowDownAZ },
+  { id: "recent", label: "Most recent", Icon: CalendarClock },
+] as const;
 
-function savedView(): ProjectView | null {
-  try {
-    const value = localStorage.getItem(viewKey);
-    return value === "list" || value === "tile" ? value : null;
-  } catch {
-    return null;
-  }
-}
-
-export default function Dashboard() {
-  const isMobile = useIsPhone();
-  const [preference, setPreference] = useState(savedView);
-  const view = preference ?? (isMobile ? "list" : "tile");
-  const tiled = view === "tile";
-  const tileGrid = "grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-3";
-  function changeView(next: ProjectView) {
-    setPreference(next);
+function useProjectPreference(key: string) {
+  const [value, setValue] = useState(() => {
     try {
-      localStorage.setItem(viewKey, next);
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  });
+  function change(next: string) {
+    setValue(next);
+    try {
+      localStorage.setItem(key, next);
     } catch {
       // Keep the selected view for this session when browser storage is unavailable.
     }
   }
+  return [value, change] as const;
+}
+
+function lastUpdate(project: ProjectWithStats) {
+  for (const date of [project.updatedAt, project.createdAt]) {
+    if (date == null) continue;
+    const time = new Date(date).getTime();
+    if (Number.isFinite(time)) return time;
+  }
+  return -Infinity;
+}
+
+export default function Dashboard() {
+  const isMobile = useIsPhone();
+  const [preference, changeView] = useProjectPreference("projects:view");
+  const view = preference === "list" || preference === "tile" ? preference : (isMobile ? "list" : "tile");
+  const tiled = view === "tile";
+  const tileGrid = "grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-3";
+  const [sortPreference, changeSort] = useProjectPreference("projects:sort");
+  const sort = sorts.find(option => option.id === sortPreference) ?? sorts[0];
+  const recent = sort.id === "recent";
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"Active" | "Complete">("Active");
@@ -94,8 +115,14 @@ export default function Dashboard() {
     return (projects ?? []).filter((project) =>
       (statusFilter === "Active" ? project.status !== "Complete" : project.status === "Complete") &&
       (project.name.toLowerCase().includes(query) || project.clientName?.toLowerCase().includes(query))
-    ).sort((a, b) => compareNames(a.name, b.name));
-  }, [projects, searchQuery, statusFilter]);
+    ).sort((a, b) => {
+      if (recent) {
+        const difference = lastUpdate(b) - lastUpdate(a);
+        if (difference) return difference;
+      }
+      return compareNames(a.name, b.name);
+    });
+  }, [projects, searchQuery, statusFilter, recent]);
 
   return (
     <div className="min-h-full w-full">
@@ -105,6 +132,32 @@ export default function Dashboard() {
             Projects
           </h1>
           <div className="flex items-center gap-2 sm:row-span-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  className="size-10 sm:h-9 sm:w-auto sm:gap-2 sm:px-3"
+                  aria-label={`Sort projects by ${sort.label}`}
+                  title={`Sort projects by ${sort.label}`}
+                  data-testid="button-project-sort"
+                >
+                  <sort.Icon aria-hidden />
+                  <span className="hidden sm:inline">{sort.label}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>Sort projects</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={sort.id} onValueChange={changeSort}>
+                  {sorts.map(({ id, label, Icon }) => (
+                    <DropdownMenuRadioItem key={id} value={id} className="min-h-11 gap-2">
+                      <Icon aria-hidden />
+                      {label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <div role="group" aria-label="Project view" className="flex rounded-xl bg-muted p-0.5">
               {views.map(({ id, label, Icon }) => (
                 <Button
@@ -186,7 +239,7 @@ export default function Dashboard() {
               </CardContent>
             </Card>
           ) : (
-            <AlphabetIndex names={filteredProjects.map((project) => project.name)}>
+            <AlphabetIndex names={recent ? [] : filteredProjects.map((project) => project.name)}>
               <div data-testid="project-results" data-view={view} className={tiled ? tileGrid : "rounded-xl bg-card divide-y divide-border/60"}>
                 {filteredProjects.map((project, i) => (
                   <ProjectCard
