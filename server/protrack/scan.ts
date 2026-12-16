@@ -24,8 +24,12 @@ import { BUSINESS_MAILBOX, ledgerFeedStatus, mailEvidence, recordMailEvidence } 
 import { saveIntake } from './mail-intake';
 import { storage } from "./storage";
 import { scanEmailsForPackages, amazonNameRank, isDirtyPoNumber, SCAN_DEADLINE_MS, type ExtractedPackage } from "./gmail";
+import { matchAmazonParcel } from "./amazon-reconciliation";
 import { shouldUpgradeHomeDepotName, isDirtyHomeDepotPO } from "./home-depot-email";
-import { fetchTrackingData, detectCarrierFromTrackingNumber } from "./tracking";
+import { nextMinutes, recordCheck } from './monitoring';
+import { amazonReportPackages } from './amazon-reconciliation';
+import { AmazonReportError, fetchAmazonShipments } from './amazon-reports';
+import { fetchTrackingData, detectCarrierFromTrackingNumber, lookupCarrier, carrierUpdate } from "./tracking";
 import { sendPackageStatusNotification, sendNewPackageNotification } from "./notify";
 import { getVendorLabelNames } from "./vendor-labels";
 import { isScanProtectedStatus, shouldRefreshStoredPackage, wasCancelledInScan } from "./package-reconciliation";
@@ -138,7 +142,7 @@ export async function reconcileScanResults(
   for (const cancelledOrderId of Array.from(cancelledOrders)) {
     const existingPkg = await storage.getPackageByTrackingNumber(cancelledOrderId);
     if (existingPkg && existingPkg.status !== 'canceled') {
-      await storage.updatePackage(existingPkg.id, { isArchived: false, status: 'canceled' });
+      await storage.updatePackage(existingPkg.id, { isArchived: false, status: 'canceled' }, existingPkg);
       console.log(`[email] Marked cancelled order as canceled: ${cancelledOrderId}`);
     }
   }
@@ -261,12 +265,14 @@ export async function reconcileScanResults(
       continue;
     }
 
-    const isAmazonPackage = extracted.carrier === 'amazon';
+    const isAmazonPackage = !!extracted.amazonOrderRef || extracted.carrier === 'amazon';
     // Never flood the team with stale alerts on initial catch-up or a delayed retry.
-    const fresh = extracted.emailDate.getTime() >= Date.now() - 24 * 60 * 60_000;
+    const fresh = !extracted.amazonReport && extracted.emailDate.getTime() >= Date.now() - 24 * 60 * 60_000;
     const emailStatus = mapExtractedStatus(extracted.status);
     
-    const existing = await storage.getPackageByTrackingNumber(extracted.trackingNumber);
+    const match = extracted.amazonOrderRef ? await matchAmazonParcel(extracted) : undefined;
+    if (match === 'skip') continue;
+    const existing = match ? match.existing : await storage.getPackageByTrackingNumber(extracted.trackingNumber);
     
     if (!existing) {
       // For UPS packages - trust 1Z format, create package even if API has no data yet
@@ -460,62 +466,30 @@ export async function reconcileScanResults(
         userId,
         trackingNumber: extracted.trackingNumber,
         carrier: extracted.carrier as Carrier,
+        amazonOrderRef: extracted.amazonOrderRef,
+        amazonShipmentHash: extracted.amazonShipmentHash,
+        amazonPackageRef: extracted.amazonPackageRef,
         name: packageName,
         status: packageStatus,
         estimatedDelivery: extracted.estimatedDelivery,
         actualDelivery: packageStatus === 'delivered' ? extracted.emailDate : undefined,
-        fromEmail: true,
+        fromEmail: !extracted.amazonReport,
         emailSubject: extracted.emailSubject,
         isArchived: arrivedByEmail, // Auto-archive if already delivered
         poNumber: extracted.poNumber, // P.O. number from Amazon Business emails
       });
       await applyVendorLabels(pkg.id, extracted);
       
-      // Create tracking events for Amazon packages - include all prior stages
+      // Record only the event we observed. Never invent an order or shipping date.
       if (isAmazonPackage) {
-        const emailTime = extracted.emailDate?.getTime() || Date.now();
-        
-        // Always add "Order placed" event (estimated 1 day before shipping email if shipped/delivered)
-        if (extracted.status === 'shipped' || extracted.status === 'delivered') {
-          await storage.createTrackingEvent({
-            packageId: pkg.id,
-            status: 'pending',
-            description: 'Order placed',
-            timestamp: new Date(emailTime - 24 * 60 * 60 * 1000), // 1 day before
-          });
-        } else if (extracted.status === 'ordered') {
-          await storage.createTrackingEvent({
-            packageId: pkg.id,
-            status: 'pending',
-            description: 'Order placed',
-            timestamp: extracted.emailDate,
-          });
-        }
-        
-        // Add "Shipped" event if status is shipped or delivered
-        if (extracted.status === 'shipped') {
-          await storage.createTrackingEvent({
-            packageId: pkg.id,
-            status: 'in_transit',
-            description: 'Shipped',
-            timestamp: extracted.emailDate,
-          });
-        } else if (extracted.status === 'delivered') {
-          // Add shipped event (estimated 2 days before delivery)
-          await storage.createTrackingEvent({
-            packageId: pkg.id,
-            status: 'in_transit',
-            description: 'Shipped',
-            timestamp: new Date(emailTime - 2 * 24 * 60 * 60 * 1000),
-          });
-          // Add delivered event
-          await storage.createTrackingEvent({
-            packageId: pkg.id,
-            status: 'delivered',
-            description: 'Delivered',
-            timestamp: extracted.emailDate,
-          });
-        }
+        await storage.createTrackingEvent({
+          packageId: pkg.id,
+          status: packageStatus,
+          description: extracted.status === 'shipped' ? 'Shipped'
+            : extracted.status === 'out_for_delivery' ? 'Out for delivery'
+            : extracted.status === 'delivered' ? 'Delivered' : 'Order placed',
+          timestamp: extracted.emailDate,
+        });
       } else {
         // Non-Amazon packages - single event
         await storage.createTrackingEvent({
@@ -571,10 +545,13 @@ export async function reconcileScanResults(
     } else if (isAmazonPackage && extracted.status) {
       await applyVendorLabels(existing.id, extracted);
       // Processed and canceled are user-controlled terminal states.
-      if (isScanProtectedStatus(existing.status)) {
+      if (isScanProtectedStatus(existing.status) || existing.status === 'picked_up') {
         continue;
       }
-      
+      if (amazonLabel && !(packageLabelMappings[existing.id] || []).includes(amazonLabel.id)) {
+        await storage.addLabelToPackage(existing.id, amazonLabel.id);
+      }
+
       // Update existing Amazon package if newer status is available
       const newStatus = mapExtractedStatus(extracted.status);
       const statusPriority: Record<string, number> = {
@@ -605,14 +582,15 @@ export async function reconcileScanResults(
         // Only update status if it's actually progressing
         const shouldUpdateStatus = statusPriority[newStatus] > statusPriority[existing.status];
         
-        await storage.updatePackage(existing.id, {
+        const changed = await storage.updatePackage(existing.id, {
           status: shouldUpdateStatus ? newStatus : existing.status,
           name: newName,
           estimatedDelivery: extracted.estimatedDelivery || existing.estimatedDelivery,
           actualDelivery: (shouldUpdateStatus && newStatus === 'delivered') ? extracted.emailDate : existing.actualDelivery,
           poNumber: hasNewPoNumber ? extracted.poNumber : existing.poNumber, // Only replace P.O. when it passes the quality gate
-        });
-        
+        }, existing);
+        if (!changed) continue;
+
         if (shouldUpdateStatus) {
           // Add tracking event for status update
           const eventDescription = extracted.status === 'shipped'
@@ -691,7 +669,7 @@ export async function reconcileScanResults(
       }
       
       if (hasUpdates) {
-        const updatedPkg = await storage.updatePackage(existing.id, updates);
+        const updatedPkg = await storage.updatePackage(existing.id, updates, existing);
         console.log(`[email] Updated existing package ${existing.trackingNumber}`);
         if (fresh && progressed && updatedPkg) await sendPackageStatusNotification(userId, updatedPkg, existing.status);
       }
@@ -733,6 +711,23 @@ export async function runEmailScan(user: User, opts: { refresh?: boolean; deadli
       });
     }
     await setPhase(user.id, owner, 'reconcile');
+    // Only the company mailbox may ingest the organization's order report.
+    // Its API can lag email. A reporting outage must not hold the Gmail queue.
+    if (user.gmailEmail?.toLowerCase() === BUSINESS_MAILBOX && Date.now() - started < 230_000) {
+      const { AMAZON_BUSINESS_CLIENT_ID:clientId, AMAZON_BUSINESS_CLIENT_SECRET:clientSecret,
+        AMAZON_BUSINESS_REFRESH_TOKEN:refreshToken } = process.env;
+      if (clientId && clientSecret && refreshToken) {
+        try {
+          const rows = await fetchAmazonShipments({clientId,clientSecret,refreshToken}, {
+            start:new Date(started - 14 * 86_400_000), end:new Date(started), signal:AbortSignal.timeout(20_000),
+          });
+          result.packages.unshift(...amazonReportPackages(rows));
+          await recordCheck(db,'reports:amazon','amazon-business',null,15);
+        } catch (error) {
+          await recordCheck(db,'reports:amazon','amazon-business',error instanceof AmazonReportError ? error.code : 'unavailable',15);
+        }
+      }
+    }
     const packagesFound = await reconcileScanResults(user.id, result);
     let checkpoint = true;
     if (collect) {
@@ -760,53 +755,45 @@ export async function refreshActivePackages(actorUserId: string, deadline = Numb
   const allPackages = await storage.getPackages({ includeReturns: true });
   // Canceled and processed packages are terminal workflow states and must
   // never be overwritten by a carrier response.
-  const nonArchivedPackages = allPackages.filter(shouldRefreshStoredPackage);
+  const {rows} = await db.execute<{package_id:string;carrier:string;failures:number;due:boolean;checked_at:string}>(sql`
+    select package_id, carrier, failures, next_check<=now() as due, checked_at
+    from protrack.carrier_checks`);
+  const checks = new Map(rows.map(row => [row.package_id,{...row, checked_at:new Date(row.checked_at)}]));
+  const nonArchivedPackages = allPackages.filter(shouldRefreshStoredPackage)
+    .sort((a,b) => (checks.get(a.id)?.checked_at?.getTime() ?? 0) - (checks.get(b.id)?.checked_at?.getTime() ?? 0));
+  const paused = new Set<string>();
   let refreshedCount = 0;
 
   for (const pkg of nonArchivedPackages) {
     if (Date.now() > deadline) break;
     try {
       if (pkg.status === 'delivered' || pkg.status === 'picked_up' || pkg.carrier === 'amazon') continue;
-      const guess = detectCarrierFromTrackingNumber(pkg.trackingNumber);
-      const detectedCarrier = guess && guess !== 'other' ? guess : pkg.carrier;
-      const trackingData = await fetchTrackingData(pkg.trackingNumber, detectedCarrier, pkg.amazonTrackingUrl || undefined);
+      const detectedCarrier = pkg.carrier === 'other' ? detectCarrierFromTrackingNumber(pkg.trackingNumber) : pkg.carrier;
+      if (!['ups','fedex','usps'].includes(detectedCarrier) || !pkg.trackingNumber || paused.has(detectedCarrier)) continue;
+      const check = checks.get(pkg.id);
+      if (check?.carrier === detectedCarrier && !check.due && !(pkg.status === 'out_for_delivery' &&
+          !check.failures && check.checked_at.getTime() <= Date.now() - 300_000)) continue;
+      const {result:trackingData, failure} = await lookupCarrier(pkg.trackingNumber, detectedCarrier);
+      if (failure) {
+        await recordCheck(db,pkg.id,detectedCarrier,failure,nextMinutes(pkg.status,failure,(check?.failures ?? 0)+1));
+        if (['rate_limited','authentication','unconfigured'].includes(failure)) paused.add(detectedCarrier);
+        continue;
+      }
 
       if (trackingData) {
         const oldStatus = pkg.status;
-        const shouldSetDeliveryTime = trackingData.status === 'delivered' && !pkg.actualDelivery;
-
-        await storage.updatePackage(pkg.id, {
-          status: trackingData.status,
-          currentLocation: trackingData.currentLocation,
-          estimatedDelivery: trackingData.estimatedDelivery,
-          actualDelivery: shouldSetDeliveryTime ? new Date() : pkg.actualDelivery,
-          lastUpdated: new Date(),
-        });
-
-        const existingEvents = await storage.getTrackingEvents(pkg.id);
-        if (existingEvents.length <= 1 || trackingData.status !== oldStatus) {
-          for (const event of trackingData.events) {
-            const exists = existingEvents.some(
-              e => e.status === event.status &&
-                   new Date(e.timestamp).getTime() === event.timestamp.getTime()
-            );
-            if (!exists) {
-              await storage.createTrackingEvent({
-                packageId: pkg.id,
-                status: event.status,
-                description: event.description,
-                location: event.location,
-                latitude: event.latitude,
-                longitude: event.longitude,
-                timestamp: event.timestamp,
-              });
-            }
-          }
-        }
-
-        if (trackingData.status !== oldStatus) {
-          const updatedPkg = await storage.getPackage(pkg.id);
-          if (updatedPkg) await sendPackageStatusNotification(actorUserId, updatedPkg, oldStatus);
+        const { changes, notify } = carrierUpdate(pkg,trackingData);
+        const updated = await storage.updatePackage(pkg.id,changes,pkg);
+        if (!updated) continue;
+        if (notify) await sendPackageStatusNotification(actorUserId,updated,oldStatus);
+        await recordCheck(db,pkg.id,detectedCarrier,null,nextMinutes(changes.status,null,0));
+        const events = await storage.getTrackingEvents(pkg.id);
+        const seen = new Set(events.map(e=>e.status+'|'+e.timestamp.getTime()));
+        for (const event of trackingData.events) {
+          const key = event.status+'|'+event.timestamp.getTime();
+          if (seen.has(key)) continue;
+          await storage.createTrackingEvent({ ...event, packageId:pkg.id });
+          seen.add(key);
         }
         refreshedCount++;
       }
@@ -826,17 +813,28 @@ export async function runDueScans(): Promise<string> {
   const users = await storage.getUsersWithScheduledScans();
   const states = new Map((await db.select().from(scanState)).map((s) => [s.userId, s]));
   const lines: string[] = [];
+  let polled = false;
+  const deadline = Date.now() + 280_000;
   for (const user of users) {
     if (!user.gmailAccessToken) { lines.push(`${user.id}: Gmail is not connected`); continue; }
     const state = states.get(user.id);
     const requested = !!state?.requestedAt;
     if (!requested && !isScanOverdue(user, state?.lastStartedAt)) continue;
     try {
-      const outcome = await runEmailScan(user, { refresh: true });
+      if (Date.now() > deadline - 30_000) break;
+      const outcome = await runEmailScan(user, { refresh: !polled, deadlineMs:Math.min(SCAN_DEADLINE_MS,deadline-Date.now()-20_000) });
+      if (!outcome.busy) polled = true;
       lines.push(outcome.busy ? `${user.id}: a scan is already running` : `${user.id}: ${outcome.packagesFound} new, ${outcome.refreshed ?? 0} refreshed`);
     } catch (err: any) {
       lines.push(`${user.id}: scan failed (${String(err?.message ?? err).slice(0, 120)})`);
     }
+  }
+  // Carrier polling is independent of the mailbox interval and Gmail availability.
+  const actor = users.find(u => u.gmailAccessToken);
+  if (actor && !polled && Date.now() < deadline - 30_000 &&
+      ['UPS','FEDEX','USPS'].some(k => process.env[k+'_CLIENT_ID'] && process.env[k+'_CLIENT_SECRET'])) {
+    const count = await refreshActivePackages(actor.id, Math.min(deadline,Date.now()+90_000));
+    if (count) lines.push(count+' refreshed');
   }
   if (!users.length) return 'No mailbox has scanning switched on';
   return lines.join('\n') || 'No scan due';

@@ -31,10 +31,7 @@ export async function mailBatch(user:User) {
     select message_id as id from protrack.mail_intake where ${scope(user)}
       and (state='queued' or (state='error' and attempts<3))
     order by attempts, message_id desc limit 80`);
-  const known = await db.execute<{ref:string; hash:string}>(sql`
-    select distinct on (order_ref) order_ref as ref, shipment_hash as hash from protrack.mail_intake
-    where ${scope(user)} and shipment_hash is not null and state='done' order by order_ref, discovered_at, id`);
-  return { messages:tasks.rows, shipments:new Map(known.rows.map(r=>[r.ref,r.hash])) };
+  return { messages: tasks.rows };
 }
 
 // Commit only after package reconciliation. A failed run replays safely by tracking number.

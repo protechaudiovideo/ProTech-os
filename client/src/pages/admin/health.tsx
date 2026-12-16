@@ -74,6 +74,25 @@ function Row({name, subtitle, tag, tone, children}: {
     <div className="space-y-2 px-3.5 pb-4 text-[13px] leading-5 text-ink-muted">{children}</div>
   </details>;
 }
+function PackageCheck({carrier}:{carrier:string}) {
+  const check = useMutation({mutationFn:async()=>{
+    if (carrier !== 'gmail') {
+      return (await post<{detail:string}>(base+'/parcel-check/'+carrier,{})).detail;
+    }
+    const result = await post<{status:string;source:number;matched:number;missing:number;deliveryGaps:number;osOnly:number}>(base+'/package-parity',{});
+    return result.status==='checked'
+      ? `Last 14 days · ${result.matched} of ${result.source} old tracker references matched · ${result.missing} missing · ${result.deliveryGaps} delivery gaps · ${result.osOnly} OS only. Excludes Amazon order-only entries. Compare split boxes separately.`
+      : 'Comparison unavailable. Check the old tracker connection.';
+  }});
+  return <>
+    <button type="button" className={action} disabled={check.isPending} onClick={()=>check.mutate()}>
+      {check.isPending?'Checking…':carrier==='gmail'?'Compare with ProTrack':'Verify recent parcel'}
+    </button>
+    {check.data && <p role="status" className="basis-full">{check.data}</p>}
+    {check.isError && <p role="alert" className="basis-full">Check unavailable. Try again.</p>}
+  </>;
+}
+
 function Check({url,label}:{url:string,label:string}) {
   const check = useMutation({mutationFn:()=>get<{ok?:boolean,detail?:string,reason?:string}>(url)});
   return <>
@@ -131,6 +150,7 @@ export function IntegrationHealthPage() {
       <div className="flex flex-wrap items-center gap-2">
         {c.href && <Link href={c.href} className="inline-flex min-h-10 items-center px-2 text-brand-ink">Open settings</Link>}
         <Check key={data?.checkedAt} url={base+'/connections/'+c.id+'/check'} label="Check setup"/>
+        {(['ups','usps','fedex'].includes(c.id) && c.status!=='missing' || c.id==='gmail') && <PackageCheck carrier={c.id}/>}
       </div>
     </Row>);
   }

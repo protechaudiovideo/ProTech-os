@@ -13,8 +13,8 @@ import type { User } from '@shared/schema/protrack';
 import { env, outboundEnabled } from '../env';
 import { seal, unseal } from '../lib/seal';
 import { loadPdfParse } from '../platform/pdf-parse';
-import { shippingEvidence } from './shipping-evidence';
-import { amazonShipmentId } from './amazon-shipment';
+import { authenticated, shippingEvidence } from './shipping-evidence';
+import { amazonParcelNumbers, amazonParcelLink } from './amazon-shipment';
 import { mailBatch, queueMail, type MailResult } from './mail-intake';
 import { validateTrackingNumber } from './tracking';
 import type { OrderMessage } from '../purchasing/ledger-mail';
@@ -224,6 +224,12 @@ export const SCAN_DEADLINE_MS = 270_000;
 
 // Carrier tracking number patterns
 interface ExtractedPackage {
+  amazonOrderRef?: string;
+  amazonShipmentHash?: string;
+  amazonPackageRef?: string;
+  amazonReceipt?: MailResult;
+  amazonReport?: boolean;
+  amazonMultipleBoxes?: boolean;
   trackingNumber: string;
   carrier: 'fedex' | 'ups' | 'usps' | 'dhl' | 'amazon' | 'other';
   emailSubject: string;
@@ -1191,17 +1197,11 @@ function parseAmazonDeliveryEmail(text: string, subject: string, emailDate: Date
     };
   }
   
-  // Check if this is actually a delivery confirmation - expanded patterns
+  // Confirm from the subject. A footer or earlier order mentioned in the body
+  // does not establish delivery of this package.
   const uncertain = /\b(?:not|couldn['’]t|attempted|unable|failed|will be|to be|may be|wasn['’]t|undeliverable|scheduled|expected)\b|\?/i.test(subject);
-  const isDeliveryConfirmation = subjectLower.includes('delivered') ||
-                                  subjectLower.includes('delivery complete') ||
-                                  textLower.includes('your package was delivered') ||
-                                  textLower.includes('has been delivered') ||
-                                  textLower.includes('was delivered') ||
-                                  textLower.includes('package delivered') ||
-                                  textLower.includes('delivery confirmed') ||
-                                  textLower.includes('successfully delivered');
-  
+  const isDeliveryConfirmation = /^(?:delivered\b|delivery complete\b)|\b(?:order|package|shipment|item)\s+(?:was |has been )?delivered\b/i.test(subject.trim());
+
   const deliveryItemName = bestAmazonItemName(subject, text) || 'Amazon Package';
 
   if (isDeliveryConfirmation && !uncertain) {
@@ -1217,12 +1217,10 @@ function parseAmazonDeliveryEmail(text: string, subject: string, emailDate: Date
     };
   }
   
-  // Check for out for delivery status - treat as shipped (in_transit) since out_for_delivery is handled elsewhere
-  const isOutForDelivery = subjectLower.includes('out for delivery') ||
-                           textLower.includes('out for delivery') ||
-                           textLower.includes('on the way');
+  // A generic "on the way" does not establish out-for-delivery status.
+  const isOutForDelivery = subjectLower.includes('out for delivery');
   
-  if (isOutForDelivery) {
+  if (isOutForDelivery && !uncertain) {
     console.log(`[email] Out for delivery for ${orderMatch[1]}`);
     return {
       trackingNumber: orderMatch[1],
@@ -1230,37 +1228,28 @@ function parseAmazonDeliveryEmail(text: string, subject: string, emailDate: Date
       emailSubject: subject,
       emailDate,
       itemName: deliveryItemName,
-      status: 'shipped',
+      status: 'out_for_delivery',
       poNumber,
     };
   }
   
-  console.log(`[email] Unknown order-update email type for ${orderMatch[1]}: ${subject.substring(0, 60)}`);
-  return poNumber ? {
-    trackingNumber: orderMatch[1],
-    carrier: 'amazon',
-    emailSubject: subject,
-    emailDate,
-    itemName: deliveryItemName,
-    status: 'shipped',
-    poNumber,
-  } : null;
+  return null;
 }
 
 // Main Amazon email parser - ONLY uses 3 email types
 function parseAmazonEmail(text: string, subject: string, fromAddress: string, emailDate: Date): ExtractedPackage | null {
-  const from = fromAddress.toLowerCase();
+  const from = amazonAddress(fromAddress);
   
   // ONLY process these 3 email types:
-  if (from.includes('auto-confirm@amazon.com')) {
+  if (from === 'auto-confirm@amazon.com') {
     return parseAmazonOrderConfirmation(text, subject, emailDate);
   }
   
-  if (from.includes('shipment-tracking@amazon.com')) {
+  if (from === 'shipment-tracking@amazon.com') {
     return parseAmazonShippingEmail(text, subject, emailDate);
   }
   
-  if (from.includes('order-update@amazon.com')) {
+  if (from === 'order-update@amazon.com') {
     return parseAmazonDeliveryEmail(text, subject, emailDate);
   }
   
@@ -1269,9 +1258,12 @@ function parseAmazonEmail(text: string, subject: string, fromAddress: string, em
 }
 
 // Check if email is from one of the 3 Amazon order senders
+function amazonAddress(fromAddress: string) {
+  return (fromAddress.match(/^[^<>]*<([^<>]+)>\s*$/)?.[1] ?? fromAddress).trim().toLowerCase();
+}
+
 function isAmazonOrderEmail(fromAddress: string): boolean {
-  const address = (fromAddress.match(/<([^<>]+)>\s*$/)?.[1] ?? fromAddress).trim().toLowerCase();
-  return AMAZON_ORDER_SENDERS.includes(address);
+  return AMAZON_ORDER_SENDERS.includes(amazonAddress(fromAddress));
 }
 
 function isBhPhotoEmail(fromAddress: string): boolean {
@@ -1454,15 +1446,17 @@ function extractTrackingNumbers(text: string, subject: string, fromAddress?: str
   const seenNumbers = new Set<string>();
   const date = emailDate || new Date();
   
-  // Special handling for Amazon order emails (only the 3 specified types)
+  // Amazon identifies an order, a shipment, and sometimes the carrier's physical box.
+  // Keep each separately. Avoid generic numeric parsing on Amazon redirects and receipts.
   if (fromAddress && isAmazonOrderEmail(fromAddress)) {
-    const amazonPackage = parseAmazonEmail(text, subject, fromAddress, date);
-    if (amazonPackage && !seenNumbers.has(amazonPackage.trackingNumber)) {
-      seenNumbers.add(amazonPackage.trackingNumber);
-      found.push(amazonPackage);
-      // Return early - don't parse carrier numbers from Amazon emails
-      return found;
-    }
+    const order = parseAmazonEmail(text, subject, fromAddress, date);
+    if (!order || new Set(text.match(/\b\d{3}-\d{7}-\d{7}\b/g)).size !== 1) return [];
+    const amazonOrderRef = order.trackingNumber;
+    const link = amazonParcelLink(text, amazonOrderRef);
+    const numbers = amazonParcelNumbers(text, shippingEvidence({ from: fromAddress, subject, body: text, auth: '' }).candidates);
+    // Multiple tracking numbers or conflicting shipment links cannot safely inherit one status.
+    if (numbers.length > 1 || (!link && /\b(?:shipmentId|progress-tracker)\b/i.test(text))) return [];
+    return [{ ...order, ...numbers[0], amazonOrderRef, amazonShipmentHash: link?.hash, amazonPackageRef: link?.packageRef }];
   }
 
   if (fromAddress && isBhPhotoEmail(fromAddress)) {
@@ -2040,7 +2034,7 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
     await mergeBhPhotoCandidateMessages(gmail, thirtyDaysAgo, extras, existingIds);
     await queueMail(user, extras.flatMap(m=>m.id ? [m.id] : []));
 
-    const { messages, shipments } = await mailBatch(user);
+    const { messages } = await mailBatch(user);
     for (const messageRef of messages) {
       scanSignal.throwIfAborted();
       if (receipts.length && Date.now() >= stopFetchingAt) break;
@@ -2068,12 +2062,19 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
         const bodyText = extractTextFromPart(message.data.payload);
         const fullText = `${subject}\n${bodyText}`;
 
+        const auth = headers.find((h:any)=>h.name?.toLowerCase()==='authentication-results')?.value || '';
+        if (isAmazonOrderEmail(fromHeader) && (!authenticated(auth, 'amazon.com') ||
+            headers.filter((h:any) => h.name?.toLowerCase() === 'from').length !== 1)) {
+          receipt.source = 'Amazon';
+          receipt.state = 'validation';
+          continue;
+        }
+
         // Ledger autofill only sees order candidates already read by this scan.
         if (onOrder && messageRef.id && !message.data.labelIds?.some((v: string) => ['SPAM','TRASH','DRAFT','SENT'].includes(v))) {
           onOrder({id:messageRef.id, from:fromHeader, subject, date:emailDate, body:bodyText});
         }
 
-        const auth = headers.find((h:any)=>h.name?.toLowerCase()==='authentication-results')?.value || '';
         const evidence = shippingEvidence({from:fromHeader,subject,body:bodyText,auth});
         const domain = /@([a-z0-9.-]+\.[a-z]{2,})>?$/i.exec(fromHeader.trim())?.[1];
         receipt.source = evidence.unifi ? 'UniFi' : domain?.toLowerCase().slice(0,90) || 'Shipping email';
@@ -2190,21 +2191,22 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
         const extracted: ExtractedPackage[] = evidence.unifi ? [] : extractTrackingNumbers(parseText, subject, fromHeader, emailDate,
           isHomeDepotEmail(fromHeader) ? extractHtmlFromPart(message.data.payload) : undefined);
         
-        const amazon = extracted.find(p=>p.carrier==='amazon' && p.status);
-        if (amazon) {
-          const hash = amazonShipmentId(bodyText, amazon.trackingNumber);
-          if (hash) {
-            receipt.source='Amazon';
-            receipt.order=amazon.trackingNumber;
-            receipt.shipment=hash;
-            const first = shipments.get(amazon.trackingNumber);
-            if (first && first !== hash) {
-              // Another box in the same order. Don't mark the first parcel delivered with this one's mail.
-              receipt.state='split';
-              continue;
-            }
-            shipments.set(amazon.trackingNumber,hash);
+        if (isAmazonOrderEmail(fromHeader)) {
+          const amazon = extracted[0];
+          receipt.source = 'Amazon';
+          receipt.order = amazon?.amazonOrderRef ?? fullText.match(/\b\d{3}-\d{7}-\d{7}\b/)?.[0];
+          receipt.shipment = amazon?.amazonShipmentHash;
+          if (!amazon || (amazon.status !== 'ordered' && !amazon.amazonShipmentHash &&
+              amazon.trackingNumber === amazon.amazonOrderRef)) {
+            receipt.state = receipt.order ? 'split' : 'missing';
+            continue;
           }
+          // Defer grouping until reconciliation, where previously seen shipments and
+          // business report box IDs are available. Preserve a receipt per message.
+          receipt.state = 'done';
+          amazon.amazonReceipt = receipt;
+          packages.push(amazon);
+          continue;
         } else {
           for (const candidate of evidence.candidates) {
             let pkg = extracted.find(p=>p.trackingNumber === candidate.trackingNumber);
@@ -2311,6 +2313,11 @@ export async function scanEmailsForPackages(user: User, setPhase: (phase: string
 
   
   scanSignal.throwIfAborted();
+  // Gmail lists newest first. Replay order confirmations before shipment and
+  // delivery messages in this batch, retaining real timestamps and PO details.
+  const stage = (p: ExtractedPackage) => !p.amazonOrderRef ? 4 :
+    p.status === 'ordered' ? 0 : p.status === 'shipped' ? 1 : p.status === 'out_for_delivery' ? 2 : 3;
+  packages.sort((a, b) => stage(a) - stage(b));
   return { packages, receipts, cancelledOrders, newTokens: client.newTokens };
 }
 

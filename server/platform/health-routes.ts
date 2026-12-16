@@ -1,3 +1,6 @@
+import { sql } from 'drizzle-orm';
+import { packageParity } from '../datamove/package-parity';
+import { lookupCarrier, detectCarrierFromTrackingNumber } from '../protrack/tracking';
 import { inventoryParity } from '../datamove/inventory-parity';
 import { sourceFreshness } from '../datamove/freshness';
 import { reviewStorage } from './storage-review';
@@ -18,6 +21,26 @@ export function healthRoutes(db: Db) {
   });
   routes.use('/jobs', jobControlRoutes(db));
   routes.use('/delivery', deliveryRoutes(db));
+  routes.post('/package-parity', async (_req,res) => {
+    res.json(await packageParity(db));
+  });
+  // On-demand, read-only. Only query this carrier about its own recent inbound
+  // parcel. Never return the number, delivery details or provider response.
+  routes.post('/parcel-check/:carrier', async (req,res) => {
+    const {carrier} = req.params;
+    if (carrier !== 'ups' && carrier !== 'usps' && carrier !== 'fedex') return res.sendStatus(404);
+    const candidates = await db.execute<{number:string}>(sql`
+      select tracking_number as number from protrack.packages
+      where carrier=${carrier} and not is_return and status <> 'canceled'
+        and created_at > now() - interval '60 days'
+      order by from_email desc nulls last, created_at desc limit 20`);
+    const candidate = candidates.rows.find(r => detectCarrierFromTrackingNumber(r.number)===carrier);
+    if (!candidate) return res.json({ok:false,detail:'No recent matching inbound parcel to check.'});
+    const outcome = await lookupCarrier(candidate.number,carrier);
+    const detail = outcome.failure ? 'Carrier check failed ('+outcome.failure.replaceAll('_',' ')+').'
+      : 'Carrier confirmed a recent parcel. No records changed.';
+    res.json({ok:!!outcome.result,detail});
+  });
   routes.post('/inventory-parity/:source', async (req, res) => {
     const source = req.params.source;
     if (source !== 'os' && !(source === 'legacy' && env().VERCEL_ENV === 'preview')) {

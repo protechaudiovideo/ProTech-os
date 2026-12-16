@@ -34,11 +34,12 @@ import {
   sealToken,
 } from "./gmail";
 import { sendPackageStatusNotification, sendPickupNotification, sendPhotoUploadNotification, sendProcessedNotification, sendPickedUpStatusNotification, sendNewPackageNotification } from "./notify";
-import { fetchTrackingData } from "./tracking";
+import { carrierUpdate, fetchTrackingData, type TrackingResult } from "./tracking";
 import { registerObjectStorageRoutes, isPhotoPath } from "./objects";
 import { isInternalProjectsKey } from "./projects-key";
 import { assertPackageTransition, TransitionError } from "./transitions";
 import { isScanOverdue, requestScan, runEmailScan } from "./scan";
+import { trackingAlerts } from './monitoring';
 import { resolveMail, reviewMail } from './mail-intake';
 import { scanState } from "@shared/schema/protrack";
 
@@ -117,6 +118,23 @@ const notifyFailure = () => console.error("[protrack] notification failed");
 function gmailRedirectUri(req: Request): string {
   const base = env().APP_URL ?? `${req.protocol}://${req.headers['x-forwarded-host'] ?? req.headers.host}`;
   return `${base.replace(/\/$/, '')}/api/protrack/gmail/callback`;
+}
+
+// Single and bulk manual refresh use the same conditional write. Keep new scans
+// even if the overall status is unchanged, so health checks see real movement.
+async function saveManualRefresh(userId: string, pkg: Package, data: TrackingResult) {
+  const { changes, notify } = carrierUpdate(pkg, data);
+  const updated = await storage.updatePackage(pkg.id, changes, pkg);
+  if (!updated) return;
+  if (notify) await sendPackageStatusNotification(userId, updated, pkg.status);
+  const seen = new Set((await storage.getTrackingEvents(pkg.id)).map(e => e.status + ':' + e.timestamp.getTime()));
+  for (const event of data.events) {
+    const key = event.status + ':' + event.timestamp.getTime();
+    if (seen.has(key)) continue;
+    await storage.createTrackingEvent({ ...event, packageId: pkg.id });
+    seen.add(key);
+  }
+  return updated;
 }
 
 export async function registerRoutes(
@@ -323,6 +341,8 @@ export async function registerRoutes(
       }
 
       const pkg = await storage.createPackage(validatedData);
+      // A concurrent insert can return the existing row instead of a new pending one.
+      if (pkg.isArchived || pkg.status !== 'pending') return res.status(409).json({ message: "Package with this tracking number already exists" });
 
       // Fetch tracking data immediately
       const trackingData = await fetchTrackingData(pkg.trackingNumber, pkg.carrier);
@@ -337,8 +357,13 @@ export async function registerRoutes(
           estimatedDelivery: trackingData.estimatedDelivery,
           actualDelivery: trackingData.status === 'delivered' ? new Date() : undefined,
           lastUpdated: new Date(),
-        });
-        finalPkg = updated || pkg;
+        }, pkg);
+        if (!updated) {
+          // A second scan or a technician changed the package during the network call.
+          await logAudit(userId, 'create', 'package', pkg.id, 'Created package; changed during tracking lookup', getClientIp(req));
+          return res.status(201).json(await storage.getPackage(pkg.id) ?? pkg);
+        }
+        finalPkg = updated;
 
         // Create tracking events from fetched data
         for (const event of trackingData.events) {
@@ -948,50 +973,8 @@ export async function registerRoutes(
           const trackingData = await fetchTrackingData(pkg.trackingNumber, pkg.carrier, pkg.amazonTrackingUrl || undefined);
 
           if (trackingData) {
-            const oldStatus = pkg.status;
-
-            // Only set actualDelivery if transitioning to delivered AND not already set
-            const shouldSetDeliveryTime = trackingData.status === 'delivered' && !pkg.actualDelivery;
-
-            const updated = await storage.updatePackage(pkg.id, {
-              status: trackingData.status,
-              currentLocation: trackingData.currentLocation,
-              estimatedDelivery: trackingData.estimatedDelivery,
-              actualDelivery: shouldSetDeliveryTime ? new Date() : pkg.actualDelivery,
-              lastUpdated: new Date(),
-            });
-
-            // Add tracking events
-            const existingEvents = await storage.getTrackingEvents(pkg.id);
-            if (existingEvents.length <= 1 || trackingData.status !== oldStatus) {
-              for (const event of trackingData.events) {
-                const exists = existingEvents.some(
-                  e => e.status === event.status &&
-                       new Date(e.timestamp).getTime() === event.timestamp.getTime()
-                );
-
-                if (!exists) {
-                  await storage.createTrackingEvent({
-                    packageId: pkg.id,
-                    status: event.status,
-                    description: event.description,
-                    location: event.location,
-                    latitude: event.latitude,
-                    longitude: event.longitude,
-                    timestamp: event.timestamp,
-                  });
-                }
-              }
-            }
-
-            if (updated && updated.status !== oldStatus) {
-              // Re-fetch package to get latest data (including P.O. from email scan)
-              const freshPkg = await storage.getPackage(pkg.id);
-              if (freshPkg) {
-                await sendPackageStatusNotification(userId, freshPkg, oldStatus);
-              }
-            }
-
+            const updated = await saveManualRefresh(userId, pkg, trackingData);
+            if (!updated) continue;
             results.push(updated);
             refreshedCount++;
           }
@@ -1030,54 +1013,13 @@ export async function registerRoutes(
       if (trackingData) {
         const oldStatus = pkg.status;
 
-        // Only set actualDelivery if transitioning to delivered AND not already set
-        const shouldSetDeliveryTime = trackingData.status === 'delivered' && !pkg.actualDelivery;
-
-        // Update package with new status and info
-        const updated = await storage.updatePackage(req.params.id, {
-          status: trackingData.status,
-          currentLocation: trackingData.currentLocation,
-          estimatedDelivery: trackingData.estimatedDelivery,
-          actualDelivery: shouldSetDeliveryTime ? new Date() : pkg.actualDelivery,
-          lastUpdated: new Date(),
-        });
-
-        // Clear existing events and add new ones
-        const existingEvents = await storage.getTrackingEvents(pkg.id);
-
-        // Only add events if we don't have any yet or if status changed
-        if (existingEvents.length <= 1 || trackingData.status !== oldStatus) {
-          for (const event of trackingData.events) {
-            // Check if this event already exists (by timestamp and status)
-            const exists = existingEvents.some(
-              e => e.status === event.status &&
-                   new Date(e.timestamp).getTime() === event.timestamp.getTime()
-            );
-
-            if (!exists) {
-              await storage.createTrackingEvent({
-                packageId: pkg.id,
-                status: event.status,
-                description: event.description,
-                location: event.location,
-                latitude: event.latitude,
-                longitude: event.longitude,
-                timestamp: event.timestamp,
-              });
-            }
-          }
+        const updated = await saveManualRefresh(userId, pkg, trackingData);
+        if (!updated) {
+          const current = await storage.getPackage(pkg.id);
+          return current ? res.json(current) : res.status(404).json({ message: "Package not found" });
         }
 
-        // Send notification if status changed
-        if (updated && updated.status !== oldStatus) {
-          // Re-fetch package to get latest data (including P.O. from email scan)
-          const freshPkg = await storage.getPackage(pkg.id);
-          if (freshPkg) {
-            await sendPackageStatusNotification(userId, freshPkg, oldStatus);
-          }
-        }
-
-        const refreshSummary = updated && updated.status !== oldStatus
+        const refreshSummary = updated.status !== oldStatus
           ? `Refreshed tracking — status changed from ${oldStatus} to ${updated.status}`
           : `Refreshed tracking — no status change`;
         await logAudit(userId, 'refresh', 'package', pkg.id, `${pkg.name}|${pkg.trackingNumber}|${refreshSummary}`, getClientIp(req));
@@ -1538,7 +1480,7 @@ export async function registerRoutes(
   };
   app.get('/api/email/review', isAuthenticated, isAdmin, mailboxOwner, async (req:any,res) => {
     try {
-      res.json({ items:await reviewMail(req.user) });
+      res.json({ items:await reviewMail(req.user), alerts:await trackingAlerts(db) });
     } catch { res.status(500).json({message:'Could not read shipping mail reviews.'}); }
   });
   app.post('/api/email/review/:id', isAuthenticated, isAdmin, mailboxOwner, async (req:any,res) => {

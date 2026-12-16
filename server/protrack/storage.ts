@@ -219,11 +219,16 @@ export class DatabaseStorage {
     return created;
   }
 
-  async updatePackage(id: string, updates: Partial<Package>): Promise<Package | undefined> {
+  async updatePackage(id: string, updates: Partial<Package>, expected?: Pick<Package, 'status'|'isArchived'|'trackingNumber'|'carrier'>): Promise<Package | undefined> {
     const [updated] = await db
       .update(packages)
       .set({ ...updates, lastUpdated: new Date() })
-      .where(eq(packages.id, id))
+      .where(and(eq(packages.id, id), expected ? and(
+        eq(packages.status, expected.status),
+        eq(packages.trackingNumber, expected.trackingNumber),
+        eq(packages.carrier, expected.carrier),
+        sql`${packages.isArchived} is not distinct from ${expected.isArchived}`,
+      ) : undefined))
       .returning();
     if (updated?.isReturn && updates.status === 'delivered') {
       for (const fn of returnDeliveredListeners) {

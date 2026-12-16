@@ -656,7 +656,7 @@ export default function Home() {
             }
           />
 
-        {user?.role === "admin" && user.gmailEmail && <TrackingReview userId={user.id} />}
+        {user?.role === "admin" && user.gmailEmail && <TrackingReview userId={user.id} onOpenPackage={handleOpenDetail} />}
         {countsError && <LoadError label="package counts" error={countsError} retry={() => void retryCounts()} />}
         {activeError ? (statusFilter === "processed" ? <LoadError label="active packages" error={activeError} retry={() => void retryActive()} /> : null) : isActiveLoading ? (
           <SkeletonStats />

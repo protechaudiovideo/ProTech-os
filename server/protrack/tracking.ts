@@ -1,9 +1,8 @@
-// ProTrack carrier tracking (FedEx, UPS, USPS): read-only lookups. Ported from the app's server/tracking.ts.
-// ProTech OS changes: keys are read at call time; the never-called helpers (simulated data, Amazon page scraping,
-// tracking-URL and "is configured" helpers) are not carried over (audit A-TRK-12); logs carry no carrier responses
-// or addresses (audit A-TRK-13, see ./log.ts).
-import type { Carrier, PackageStatus } from "@shared/schema/protrack";
-import { privateConsole as console } from "./log";
+// Read-only Package Track carrier lookups. Only normalized events and safe failure
+// categories leave this module. URLs, payloads and provider errors may contain personal data.
+import { createHash, randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import type { Carrier, Package, PackageStatus } from "@shared/schema/protrack";
 import { boundedRequestSignal } from './request-timeout';
 
 export interface TrackingResult {
@@ -22,836 +21,368 @@ export interface TrackingEventData {
   longitude?: string;
 }
 
-
+/** Manual and MCP refresh may encounter an older scan than the most recent delivery email. */
+export function carrierUpdate(pkg: Pick<Package, 'status' | 'actualDelivery'>, data: TrackingResult) {
+  const stale = ['delivered', 'canceled', 'picked_up', 'processed'].includes(pkg.status) ||
+    (data.status === 'pending' && pkg.status !== 'unknown') ||
+    (data.status === 'in_transit' && pkg.status === 'out_for_delivery');
+  const status = stale ? pkg.status : data.status;
+  const deliveredAt = data.events.find(event => event.status === 'delivered')?.timestamp;
+  const actualDelivery = status === 'delivered' ? pkg.actualDelivery ?? deliveredAt ?? new Date() : pkg.actualDelivery;
+  const notify = status !== pkg.status && !(status === 'delivered' && actualDelivery && Date.now() - actualDelivery.getTime() > 86_400_000);
+  return {
+    changes: { status, actualDelivery, currentLocation: data.currentLocation, estimatedDelivery: data.estimatedDelivery },
+    notify,
+  };
+}
 
 export function detectCarrierFromTrackingNumber(trackingNumber: string): Carrier {
   const cleaned = trackingNumber.replace(/\s/g, '').toUpperCase();
-  
+
   // USPS patterns - check before FedEx since some overlap with digit-only patterns
-  // USPS tracking numbers: 20-22 digits starting with 94, 93, 92, or 91
+  // USPS tracking numbers: 20-24 digits starting with 91–95
   // Also includes Express Mail (starts with E), Priority Mail (starts with 9), etc.
-  if (/^(94|93|92|91|82|70)\d{18,22}$/.test(cleaned)) {
+  if (/^(9[1-5]|82|70)\d{18,22}$/.test(cleaned)) {
     return 'usps';
   }
   // USPS 13-character format (2 letters + 9 digits + US)
   if (/^[A-Z]{2}\d{9}US$/.test(cleaned)) {
     return 'usps';
   }
-  
-  if (/^\d{12,22}$/.test(cleaned) || /^\d{15}$/.test(cleaned)) {
+
+  if (/^\d{12,22}$/.test(cleaned)) {
     return 'fedex';
   }
-  
+
   if (/^1Z[A-Z0-9]{16}$/.test(cleaned)) {
     return 'ups';
   }
-  
+
   if (/^TBA\d{12,}$/.test(cleaned)) {
     return 'amazon';
   }
-  
+
   return 'other';
 }
 
-// Carrier keys are read when used (the app's variable names), so a key added in Vercel applies at once and
-// tests can switch them on and off. No key → no call (TRK-057).
-const env = {
-  get UPS_CLIENT_ID() { return process.env.UPS_CLIENT_ID; },
-  get UPS_CLIENT_SECRET() { return process.env.UPS_CLIENT_SECRET; },
-  get FEDEX_CLIENT_ID() { return process.env.FEDEX_CLIENT_ID; },
-  get FEDEX_CLIENT_SECRET() { return process.env.FEDEX_CLIENT_SECRET; },
-  get FEDEX_ACCOUNT_NUMBER() { return process.env.FEDEX_ACCOUNT_NUMBER; },
-  get USPS_CLIENT_ID() { return process.env.USPS_CLIENT_ID; },
-  get USPS_CLIENT_SECRET() { return process.env.USPS_CLIENT_SECRET; },
+type DirectCarrier = 'ups' | 'fedex' | 'usps';
+export type CarrierFailure = 'unsupported' | 'unconfigured' | 'authentication' | 'access_denied'
+  | 'rate_limited' | 'unavailable' | 'not_found' | 'invalid_response';
+export type CarrierLookup =
+  | { result: TrackingResult; failure: null }
+  | { result: null; failure: CarrierFailure };
+
+class LookupError extends Error {
+  constructor(readonly failure: CarrierFailure) { super(failure); }
+}
+
+const hosts = {
+  ups: 'https://onlinetools.ups.com',
+  fedex: 'https://apis.fedex.com',
+  usps: 'https://apis.usps.com',
 };
+const form = 'application/x-www-form-urlencoded';
+const json = 'application/json';
+const tokens = new Map<DirectCarrier, { key: string; value: string; expires: number }>();
+const throttledUntil = new Map<DirectCarrier, number>();
 
-/** Test hook: forget cached carrier tokens. */
 export function resetCarrierTokens() {
-  upsAccessToken = null; upsTokenExpiry = 0;
-  fedexAccessToken = null; fedexTokenExpiry = 0;
-  uspsAccessToken = null; uspsTokenExpiry = 0;
+  tokens.clear();
+  throttledUntil.clear();
 }
 
-// UPS API Configuration
-const UPS_BASE_URL = 'https://onlinetools.ups.com';
-
-let upsAccessToken: string | null = null;
-let upsTokenExpiry: number = 0;
-
-// FedEx API Configuration
-const FEDEX_BASE_URL = 'https://apis.fedex.com';
-
-let fedexAccessToken: string | null = null;
-let fedexTokenExpiry: number = 0;
-
-// USPS API Configuration
-const USPS_BASE_URL = 'https://apis.usps.com';
-
-let uspsAccessToken: string | null = null;
-let uspsTokenExpiry: number = 0;
-
-async function getUSPSAccessToken(): Promise<string | null> {
-  if (!env.USPS_CLIENT_ID || !env.USPS_CLIENT_SECRET) {
-    console.log('[tracking] USPS credentials not configured - env.USPS_CLIENT_ID:', !!env.USPS_CLIENT_ID, 'env.USPS_CLIENT_SECRET:', !!env.USPS_CLIENT_SECRET);
-    return null;
-  }
-
-  console.log('[tracking] USPS credentials found, attempting OAuth...');
-
-  // Return cached token if still valid
-  if (uspsAccessToken && Date.now() < uspsTokenExpiry - 60000) {
-    console.log('[tracking] Using cached USPS token');
-    return uspsAccessToken;
-  }
-
-  try {
-    // Clear cached token to force new request
-    uspsAccessToken = null;
-    uspsTokenExpiry = 0;
-    
-    console.log('[tracking] Requesting new USPS access token...');
-    
-    // USPS OAuth v3 requires JSON body with credentials and scope included
-    const response = await fetch(`${USPS_BASE_URL}/oauth2/v3/token`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        grant_type: 'client_credentials',
-        client_id: env.USPS_CLIENT_ID,
-        client_secret: env.USPS_CLIENT_SECRET,
-        scope: 'tracking',
-      }),
-      signal: boundedRequestSignal(),
-    });
-
-    if (!response.ok) {
-      console.error('[tracking] USPS OAuth error:', response.status, await response.text());
-      return null;
-    }
-
-    const data = await response.json();
-    uspsAccessToken = data.access_token;
-    uspsTokenExpiry = Date.now() + (data.expires_in * 1000);
-    
-    console.log('[tracking] USPS access token obtained successfully');
-    return uspsAccessToken;
-  } catch (error) {
-    console.error('[tracking] Error getting USPS access token:', error);
-    return null;
-  }
+function httpFailure(status: number, oauth = false): CarrierFailure {
+  if (status === 401 || (oauth && status === 400)) return 'authentication';
+  if (status === 403) return 'access_denied';
+  if (status === 429) return 'rate_limited';
+  if (status >= 500 || status === 408) return 'unavailable';
+  if (status === 404 && !oauth) return 'not_found';
+  return 'invalid_response';
 }
 
-async function fetchUSPSTrackingData(trackingNumber: string): Promise<TrackingResult | null> {
-  console.log(`[tracking] fetchUSPSTrackingData called for: ${trackingNumber}`);
-  const token = await getUSPSAccessToken();
-  if (!token) {
-    console.log('[tracking] No USPS token available, returning null');
-    return null;
+async function request(carrier: DirectCarrier, path: string, init: RequestInit, oauth = false): Promise<unknown> {
+  if ((throttledUntil.get(carrier) ?? 0) > Date.now()) throw new LookupError('rate_limited');
+  const response = await fetch(hosts[carrier] + path, {
+    ...init, redirect: 'error', signal: boundedRequestSignal(undefined, 10_000),
+  });
+  if (!response.ok) {
+    if (response.status === 429) {
+      const retry = response.headers.get('retry-after') ?? '';
+      const until = /^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry);
+      throttledUntil.set(carrier, Number.isFinite(until) && until > Date.now() ? until : Date.now() + 60_000);
+    }
+    await response.body?.cancel().catch(() => undefined);
+    throw new LookupError(httpFailure(response.status, oauth));
   }
+  return response.json();
+}
 
-  try {
-    console.log(`[tracking] Fetching USPS tracking for: ${trackingNumber}`);
-    const response = await fetch(`${USPS_BASE_URL}/tracking/v3/tracking/${trackingNumber}?expand=DETAIL`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${token}`,
-        'Accept': 'application/json',
-      },
-      signal: boundedRequestSignal(),
-    });
+async function accessToken(carrier: DirectCarrier): Promise<string> {
+  const prefix = carrier.toUpperCase();
+  const id = process.env[prefix + '_CLIENT_ID']?.trim();
+  const secret = process.env[prefix + '_CLIENT_SECRET']?.trim();
+  if (!id || !secret) throw new LookupError('unconfigured');
+  const key = createHash('sha256').update(JSON.stringify([id, secret])).digest('hex');
+  const cached = tokens.get(carrier);
+  if (cached && cached.key === key && cached.expires > Date.now() + 60_000) return cached.value;
 
-    if (!response.ok) {
-      console.error('[tracking] USPS tracking error:', response.status, await response.text());
-      return null;
-    }
+  const params = { grant_type: 'client_credentials', client_id: id, client_secret: secret };
+  let raw: unknown;
+  switch (carrier) {
+    case 'usps':
+      // Use the scope granted to the application. Hard-coding the old scope may reject v3r2.
+      raw = await request(carrier, '/oauth2/v3/token', {
+        method: 'POST', headers: { 'Content-Type': json }, body: JSON.stringify(params),
+      }, true);
+      break;
+    case 'fedex':
+      // FedEx child keys are issued separately. A billing account number isn't a child key.
+      raw = await request(carrier, '/oauth/token', {
+        method: 'POST', headers: { 'Content-Type': form }, body: new URLSearchParams(params).toString(),
+      }, true);
+      break;
+    case 'ups':
+      raw = await request(carrier, '/security/v1/oauth/token', {
+        method: 'POST', headers: {
+          'Content-Type': form, Authorization: 'Basic ' + Buffer.from(id + ':' + secret).toString('base64'),
+        }, body: 'grant_type=client_credentials',
+      }, true);
+      break;
+  }
+  const token = z.object({ access_token: z.string().trim().min(1), expires_in: z.coerce.number().positive().optional() }).parse(raw);
+  if (token.expires_in) tokens.set(carrier, { key, value: token.access_token, expires: Date.now() + token.expires_in * 1000 });
+  return token.access_token;
+}
 
-    const data = await response.json();
-    console.log('[tracking] USPS response:', JSON.stringify(data, null, 2));
-    
-    // Parse USPS response
-    const trackingInfo = data.trackingNumber ? data : data.trackingInfo?.[0];
-    if (!trackingInfo) {
-      console.log('[tracking] No USPS tracking info found');
-      return null;
-    }
-
-    // Map USPS status to our status
-    const statusCategory = (trackingInfo.statusCategory || trackingInfo.status || '').toLowerCase();
-    let status: PackageStatus = 'pending';
-    
-    if (statusCategory.includes('delivered')) {
-      status = 'delivered';
-    } else if (statusCategory.includes('out for delivery') || statusCategory.includes('out-for-delivery')) {
-      status = 'out_for_delivery';
-    } else if (statusCategory.includes('in transit') || statusCategory.includes('in-transit') || 
-               statusCategory.includes('accepted') || statusCategory.includes('processed') ||
-               statusCategory.includes('arrived') || statusCategory.includes('departed')) {
-      status = 'in_transit';
-    } else if (statusCategory.includes('exception') || statusCategory.includes('alert') ||
-               statusCategory.includes('undeliverable') || statusCategory.includes('returned')) {
-      status = 'exception';
-    }
-
-    // Get current location
-    const currentLocation = trackingInfo.destinationCity && trackingInfo.destinationState
-      ? `${trackingInfo.destinationCity}, ${trackingInfo.destinationState}`
-      : undefined;
-
-    // Parse estimated delivery
-    let estimatedDelivery: Date | undefined;
-    if (trackingInfo.expectedDeliveryDate || trackingInfo.predictedDeliveryDate) {
-      const deliveryDate = trackingInfo.expectedDeliveryDate || trackingInfo.predictedDeliveryDate;
-      estimatedDelivery = new Date(deliveryDate);
-    }
-
-    // Parse tracking events
-    const events: TrackingEventData[] = [];
-    const scanEvents = trackingInfo.trackingEvents || trackingInfo.scanEvents || [];
-    
-    for (const event of scanEvents) {
-      const eventType = (event.eventType || event.event || '').toLowerCase();
-      let eventStatus: PackageStatus = 'in_transit';
-      
-      if (eventType.includes('delivered')) {
-        eventStatus = 'delivered';
-      } else if (eventType.includes('out for delivery')) {
-        eventStatus = 'out_for_delivery';
-      } else if (eventType.includes('exception') || eventType.includes('alert')) {
-        eventStatus = 'exception';
-      }
-
-      const location = event.eventCity && event.eventState
-        ? `${event.eventCity}, ${event.eventState}`
-        : event.facilityCity && event.facilityState
-        ? `${event.facilityCity}, ${event.facilityState}`
-        : undefined;
-
-      events.push({
-        status: eventStatus,
-        description: event.eventType || event.event || 'Package scanned',
-        location,
-        timestamp: new Date(event.eventTimestamp || event.eventDate || Date.now()),
+function query(carrier: DirectCarrier, number: string, token: string) {
+  const headers = { Authorization: 'Bearer ' + token, Accept: json, 'Content-Type': json };
+  switch (carrier) {
+    case 'usps':
+      // USPS Tracking 3.2 takes an array even when looking up a single package.
+      return request(carrier, '/tracking/v3r2/tracking', {
+        method: 'POST', headers, body: JSON.stringify([{ trackingNumber: number }]),
       });
-    }
-
-    console.log(`[tracking] USPS result: status=${status}, location=${currentLocation}`);
-    
-    return {
-      status,
-      currentLocation,
-      estimatedDelivery,
-      events,
-    };
-  } catch (error) {
-    console.error('[tracking] Error fetching USPS tracking:', error);
-    return null;
-  }
-}
-
-async function getUPSAccessToken(): Promise<string | null> {
-  if (!env.UPS_CLIENT_ID || !env.UPS_CLIENT_SECRET) {
-    console.log('[tracking] UPS credentials not configured');
-    return null;
-  }
-
-  // Return cached token if still valid
-  if (upsAccessToken && Date.now() < upsTokenExpiry - 60000) {
-    return upsAccessToken;
-  }
-
-  try {
-    const credentials = Buffer.from(`${env.UPS_CLIENT_ID}:${env.UPS_CLIENT_SECRET}`).toString('base64');
-    
-    const response = await fetch(`${UPS_BASE_URL}/security/v1/oauth/token`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Basic ${credentials}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: 'grant_type=client_credentials',
-      signal: boundedRequestSignal(),
-    });
-
-    if (!response.ok) {
-      console.error('[tracking] UPS OAuth error:', response.status, await response.text());
-      return null;
-    }
-
-    const data = await response.json();
-    upsAccessToken = data.access_token;
-    upsTokenExpiry = Date.now() + (data.expires_in * 1000);
-    
-    console.log('[tracking] UPS access token obtained successfully');
-    return upsAccessToken;
-  } catch (error) {
-    console.error('[tracking] Error getting UPS access token:', error);
-    return null;
-  }
-}
-
-interface UPSActivity {
-  status?: {
-    type?: string;
-    description?: string;
-    code?: string;
-    statusCode?: string;
-  };
-  location?: {
-    address?: {
-      city?: string;
-      stateProvince?: string;
-      countryCode?: string;
-      postalCode?: string;
-    };
-  };
-  date?: string;
-  time?: string;
-}
-
-interface UPSPackage {
-  trackingNumber?: string;
-  deliveryDate?: Array<{ date?: string }>;
-  currentStatus?: {
-    description?: string;
-    code?: string;
-  };
-  activity?: UPSActivity[];
-}
-
-interface UPSTrackResponse {
-  trackResponse?: {
-    shipment?: Array<{
-      package?: UPSPackage[];
-    }>;
-  };
-}
-
-function mapUPSStatusToPackageStatus(statusCode?: string, description?: string): PackageStatus {
-  if (!statusCode && !description) return 'pending';
-  
-  const code = (statusCode || '').toUpperCase();
-  const desc = (description || '').toLowerCase();
-  
-  // Delivered statuses
-  if (code === 'D' || code === 'KB' || desc.includes('delivered')) {
-    return 'delivered';
-  }
-  
-  // Out for delivery
-  if (code === 'O' || desc.includes('out for delivery')) {
-    return 'out_for_delivery';
-  }
-  
-  // In transit statuses
-  if (code === 'I' || code === 'P' || code === 'X' || 
-      desc.includes('in transit') || desc.includes('departed') || 
-      desc.includes('arrived') || desc.includes('processing')) {
-    return 'in_transit';
-  }
-  
-  // Exception statuses
-  if (code === 'E' || code === 'X' || desc.includes('exception') || 
-      desc.includes('delay') || desc.includes('failed')) {
-    return 'exception';
-  }
-  
-  // Manifest/pending
-  if (code === 'M' || code === 'MV' || desc.includes('label created') || 
-      desc.includes('order processed') || desc.includes('shipper created')) {
-    return 'pending';
-  }
-  
-  return 'in_transit';
-}
-
-function formatUPSLocation(location?: UPSActivity['location']): string | undefined {
-  if (!location?.address) return undefined;
-  
-  const addr = location.address;
-  const parts: string[] = [];
-  
-  if (addr.city) parts.push(addr.city);
-  if (addr.stateProvince) parts.push(addr.stateProvince);
-  if (parts.length === 0 && addr.countryCode) parts.push(addr.countryCode);
-  
-  return parts.length > 0 ? parts.join(', ') : undefined;
-}
-
-// FedEx API Functions
-async function getFedExAccessToken(): Promise<string | null> {
-  if (!env.FEDEX_CLIENT_ID || !env.FEDEX_CLIENT_SECRET) {
-    console.log('[tracking] FedEx credentials not configured');
-    return null;
-  }
-
-  // Return cached token if still valid
-  if (fedexAccessToken && Date.now() < fedexTokenExpiry - 60000) {
-    return fedexAccessToken;
-  }
-
-  try {
-    // Build OAuth parameters - include account number for compatible accounts
-    const oauthParams: Record<string, string> = {
-      grant_type: 'client_credentials',
-      client_id: env.FEDEX_CLIENT_ID,
-      client_secret: env.FEDEX_CLIENT_SECRET,
-    };
-    
-    // Add account number (child_key) for compatible/proprietary accounts
-    if (env.FEDEX_ACCOUNT_NUMBER) {
-      oauthParams.child_key = env.FEDEX_ACCOUNT_NUMBER;
-      oauthParams.child_secret = env.FEDEX_CLIENT_SECRET;
-      console.log('[tracking] FedEx using account number for OAuth');
-    }
-
-    const response = await fetch(`${FEDEX_BASE_URL}/oauth/token`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: new URLSearchParams(oauthParams).toString(),
-      signal: boundedRequestSignal(),
-    });
-
-    if (!response.ok) {
-      console.error('[tracking] FedEx OAuth error:', response.status, await response.text());
-      return null;
-    }
-
-    const data = await response.json();
-    fedexAccessToken = data.access_token;
-    fedexTokenExpiry = Date.now() + (data.expires_in * 1000);
-    
-    console.log('[tracking] FedEx access token obtained successfully');
-    return fedexAccessToken;
-  } catch (error) {
-    console.error('[tracking] Error getting FedEx access token:', error);
-    return null;
-  }
-}
-
-interface FedExScanEvent {
-  date?: string;
-  eventType?: string;
-  eventDescription?: string;
-  scanLocation?: {
-    city?: string;
-    stateOrProvinceCode?: string;
-    countryCode?: string;
-  };
-}
-
-interface FedExTrackResult {
-  trackingNumber?: string;
-  latestStatusDetail?: {
-    code?: string;
-    description?: string;
-    statusByLocale?: string;
-  };
-  dateAndTimes?: Array<{
-    type?: string;
-    dateTime?: string;
-  }>;
-  scanEvents?: FedExScanEvent[];
-}
-
-interface FedExTrackResponse {
-  output?: {
-    completeTrackResults?: Array<{
-      trackResults?: FedExTrackResult[];
-    }>;
-  };
-}
-
-function mapFedExStatusToPackageStatus(code?: string, description?: string): PackageStatus {
-  if (!code && !description) return 'pending';
-  
-  const statusCode = (code || '').toUpperCase();
-  const desc = (description || '').toLowerCase();
-  
-  console.log(`[tracking] Mapping FedEx status - code: "${statusCode}", description: "${desc}"`);
-  
-  // Delivered
-  if (statusCode === 'DL' || desc.includes('delivered')) {
-    return 'delivered';
-  }
-  
-  // Out for delivery
-  if (statusCode === 'OD' || desc.includes('out for delivery') || desc.includes('on fedex vehicle')) {
-    return 'out_for_delivery';
-  }
-  
-  // Pending/label created - CHECK BEFORE in_transit since "OC" can mean label created when no scans exist
-  // FedEx uses various descriptions for label created status
-  if (statusCode === 'PL' || statusCode === 'OL' || statusCode === 'LB' ||
-      desc.includes('label') || 
-      desc.includes('shipment information sent') ||
-      desc.includes('created') ||
-      desc.includes('initiated') ||
-      desc.includes('information received') ||
-      desc.includes('shipping label has been created') ||
-      desc.includes('tendered')) {
-    return 'pending';
-  }
-  
-  // In transit - actual movement indicators
-  if (statusCode === 'IT' || statusCode === 'AR' || statusCode === 'DP' || 
-      statusCode === 'PU' || 
-      desc.includes('in transit') || desc.includes('arrived') || 
-      desc.includes('departed') || desc.includes('picked up') ||
-      desc.includes('at fedex') || desc.includes('at local') ||
-      desc.includes('origin scan') || desc.includes('destination scan')) {
-    return 'in_transit';
-  }
-  
-  // OC (Origin Confirmation) - could be label or in transit, check description
-  if (statusCode === 'OC') {
-    // If no movement-related keywords, treat as pending
-    if (!desc.includes('picked up') && !desc.includes('scan') && !desc.includes('facility')) {
-      return 'pending';
-    }
-    return 'in_transit';
-  }
-  
-  // Exception
-  if (statusCode === 'DE' || statusCode === 'CA' || statusCode === 'SE' ||
-      desc.includes('exception') || desc.includes('delay') || desc.includes('failed')) {
-    return 'exception';
-  }
-  
-  // Default to pending (safer than in_transit for label-only packages)
-  console.log(`[tracking] Unknown FedEx status, defaulting to pending - code: "${statusCode}", desc: "${desc}"`);
-  return 'pending';
-}
-
-function formatFedExLocation(location?: FedExScanEvent['scanLocation']): string | undefined {
-  if (!location) return undefined;
-  
-  const parts: string[] = [];
-  if (location.city) parts.push(location.city);
-  if (location.stateOrProvinceCode) parts.push(location.stateOrProvinceCode);
-  if (parts.length === 0 && location.countryCode) parts.push(location.countryCode);
-  
-  return parts.length > 0 ? parts.join(', ') : undefined;
-}
-
-async function fetchFedExTrackingData(trackingNumber: string): Promise<TrackingResult | null> {
-  const accessToken = await getFedExAccessToken();
-  
-  if (!accessToken) {
-    console.log('[tracking] No FedEx access token, falling back to simulated data');
-    return null;
-  }
-
-  try {
-    const response = await fetch(`${FEDEX_BASE_URL}/track/v1/trackingnumbers`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-        'X-locale': 'en_US',
-      },
-      body: JSON.stringify({
-        includeDetailedScans: true,
-        trackingInfo: [
-          {
-            trackingNumberInfo: {
-              trackingNumber: trackingNumber.trim(),
-            },
-          },
-        ],
-      }),
-      signal: boundedRequestSignal(),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('[tracking] FedEx Track API error:', response.status, errorText);
-      return null;
-    }
-
-    const data: FedExTrackResponse = await response.json();
-    
-    const trackResult = data.output?.completeTrackResults?.[0]?.trackResults?.[0];
-    
-    if (!trackResult) {
-      console.log('[tracking] No FedEx tracking data found for:', trackingNumber);
-      return null;
-    }
-
-    const scanEvents = trackResult.scanEvents || [];
-    
-    // Map scan events to tracking events
-    const events: TrackingEventData[] = scanEvents.map((event) => {
-      let timestamp = new Date();
-      if (event.date) {
-        timestamp = new Date(event.date);
-      }
-      
-      return {
-        status: mapFedExStatusToPackageStatus(event.eventType, event.eventDescription),
-        description: event.eventDescription || 'Status update',
-        location: formatFedExLocation(event.scanLocation),
-        timestamp,
-      };
-    });
-
-    if (events.length === 0) {
-      events.push({
-        status: 'pending',
-        description: 'Tracking information received',
-        timestamp: new Date(),
+    case 'ups':
+      return request(carrier, '/api/track/v1/details/' + encodeURIComponent(number), {
+        method: 'GET', headers: { ...headers, transId: randomUUID().replaceAll('-', ''), transactionSrc: 'ProTrack' },
       });
-    }
-
-    // Determine overall status from latest status
-    const latestStatus = trackResult.latestStatusDetail;
-    const status = mapFedExStatusToPackageStatus(latestStatus?.code, latestStatus?.description);
-
-    const currentLocation = events[0]?.location;
-    
-    // Get estimated delivery date
-    let estimatedDelivery: Date | undefined;
-    const deliveryDate = trackResult.dateAndTimes?.find(dt => 
-      dt.type === 'ESTIMATED_DELIVERY' || dt.type === 'ACTUAL_DELIVERY'
-    );
-    if (deliveryDate?.dateTime) {
-      estimatedDelivery = new Date(deliveryDate.dateTime);
-    }
-
-    return {
-      status,
-      currentLocation,
-      estimatedDelivery,
-      events,
-    };
-  } catch (error) {
-    console.error('[tracking] Error fetching from FedEx:', error);
-    return null;
-  }
-}
-
-async function fetchUPSTrackingData(trackingNumber: string): Promise<TrackingResult | null> {
-  console.log(`[tracking] Fetching UPS data for: ${trackingNumber}`);
-  const accessToken = await getUPSAccessToken();
-  
-  if (!accessToken) {
-    console.log('[tracking] No UPS access token, falling back to simulated data');
-    return null;
-  }
-
-  try {
-    const response = await fetch(
-      `${UPS_BASE_URL}/api/track/v1/details/${encodeURIComponent(trackingNumber)}`,
-      {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-          'transId': `track-${Date.now()}`,
-          'transactionSrc': 'ProTrack',
-        },
-        signal: boundedRequestSignal(),
-      }
-    );
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`[tracking] UPS Track API error for ${trackingNumber}:`, response.status, errorText.substring(0, 200));
-      return null;
-    }
-
-    const data: UPSTrackResponse = await response.json();
-    
-    const shipment = data.trackResponse?.shipment?.[0];
-    const pkg = shipment?.package?.[0];
-    
-    if (!pkg) {
-      console.log('[tracking] No UPS package data found for:', trackingNumber);
-      return null;
-    }
-
-    const activities = pkg.activity || [];
-    
-    // Map activities to tracking events
-    const events: TrackingEventData[] = activities.map((activity) => {
-      const statusCode = activity.status?.statusCode || activity.status?.code;
-      const description = activity.status?.description || 'Status update';
-      
-      // Parse date and time
-      let timestamp = new Date();
-      if (activity.date) {
-        const dateStr = activity.date;
-        const timeStr = activity.time || '000000';
-        // Format: YYYYMMDD and HHMMSS
-        const year = dateStr.substring(0, 4);
-        const month = dateStr.substring(4, 6);
-        const day = dateStr.substring(6, 8);
-        const hour = timeStr.substring(0, 2);
-        const minute = timeStr.substring(2, 4);
-        const second = timeStr.substring(4, 6);
-        timestamp = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}`);
-      }
-      
-      return {
-        status: mapUPSStatusToPackageStatus(statusCode, description),
-        description,
-        location: formatUPSLocation(activity.location),
-        timestamp,
-      };
-    });
-
-    if (events.length === 0) {
-      events.push({
-        status: 'pending',
-        description: 'Tracking information received',
-        timestamp: new Date(),
+    case 'fedex':
+      return request(carrier, '/track/v1/trackingnumbers', {
+        method: 'POST', headers: { ...headers, 'X-locale': 'en_US' },
+        body: JSON.stringify({ includeDetailedScans: true, trackingInfo: [{ trackingNumberInfo: { trackingNumber: number } }] }),
       });
-    }
-
-    // Determine overall status from most recent activity
-    const latestActivity = activities[0];
-    const status = mapUPSStatusToPackageStatus(
-      latestActivity?.status?.statusCode || latestActivity?.status?.code,
-      latestActivity?.status?.description
-    );
-
-    const currentLocation = events[0]?.location;
-    
-    // Get estimated delivery date
-    let estimatedDelivery: Date | undefined;
-    if (pkg.deliveryDate?.[0]?.date) {
-      const dateStr = pkg.deliveryDate[0].date;
-      const year = dateStr.substring(0, 4);
-      const month = dateStr.substring(4, 6);
-      const day = dateStr.substring(6, 8);
-      estimatedDelivery = new Date(`${year}-${month}-${day}`);
-    }
-
-    return {
-      status,
-      currentLocation,
-      estimatedDelivery,
-      events,
-    };
-  } catch (error) {
-    console.error('[tracking] Error fetching from UPS:', error);
-    return null;
   }
 }
 
+const field = z.string().nullish();
+function date(value?: string | null): Date | undefined {
+  if (!value) return;
+  // Keep an ETA given as a calendar day on the same day when displayed in Eastern time.
+  const d = new Date(/^\d{4}-\d\d-\d\d$/.test(value) ? value + 'T12:00:00Z' : value);
+  return Number.isFinite(d.getTime()) ? d : undefined;
+}
 
+function location(city?: string | null, state?: string | null, country?: string | null) {
+  return [city, state].filter(Boolean).join(', ') || country || undefined;
+}
+
+// Never use the first sibling of a multi-piece shipment or guess between reused IDs.
+function match<T extends { trackingNumber?: string | null }>(records: T[], number: string): T {
+  if (!records.length) throw new LookupError('not_found');
+  const matching = records.filter(item => item.trackingNumber?.trim().toUpperCase() === number);
+  if (matching.length === 1) return matching[0];
+  if (records.length === 1 && records[0].trackingNumber == null) return records[0];
+  throw new LookupError('invalid_response');
+}
+
+function result(status: PackageStatus | undefined, events: TrackingEventData[], estimatedDelivery?: Date): TrackingResult {
+  // A missing current status must not reset an existing shipment to "pending".
+  if (!status) throw new LookupError('invalid_response');
+  events.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+  return { status, events, currentLocation: events[0]?.location, estimatedDelivery };
+}
+
+// "Not delivered", "will be delivered" and handoffs to the post office are not final scans.
+const problem = /\b(?:not (?:yet |be )?delivered|unable to deliver|failed|delivery attempt\w*|undeliverable|exception|return(?:ed|ing)? to sender|delivered to (?:the )?sender|alert|delayed|delay|cancel(?:ed|led))\b/i;
+const handoff = /\bdelivered to (?:the )?(?:post office|usps|local carrier)\b/i;
+const delivery = /^delivered\b(?!\s+by\b)/i;
+
+function postalStatus(value?: string | null): PackageStatus | undefined {
+  const text = value?.trim().replace(/[-_]/g, ' ') ?? '';
+  if (problem.test(text)) return 'exception';
+  if (handoff.test(text)) return 'in_transit';
+  if (delivery.test(text)) return 'delivered';
+  if (/out for delivery/i.test(text)) return 'out_for_delivery';
+  if (/pre shipment|label created|awaiting item|pending/i.test(text)) return 'pending';
+  if (/in transit|accepted|processed|arrived|departed|moving through|in possession|picked up|available for pickup|preparing for delivery|forwarded/i.test(text)) return 'in_transit';
+}
+
+const postalItem = z.object({
+  trackingNumber: field, statusCategory: field, status: field,
+  error: z.object({ code: z.union([z.string(), z.number()]).optional() }).nullish(),
+  deliveryDateExpectation: z.object({ expectedDeliveryDate: field, predictedDeliveryDate: field, guaranteedDeliveryDate: field }).nullish(),
+  trackingEvents: z.array(z.object({
+    eventType: field, eventCity: field, eventState: field, eventTimestamp: field, GMTTimestamp: field,
+  })).nullish(),
+});
+
+function parseUSPS(raw: unknown, number: string) {
+  const item = match(z.array(postalItem).parse(raw), number);
+  // HTTP 207 can carry a failure for this item even though response.ok is true.
+  if (item.error) throw new LookupError(httpFailure(Number(item.error.code)));
+  if (!item.trackingNumber) throw new LookupError('invalid_response');
+  const events: TrackingEventData[] = [];
+  for (const scan of item.trackingEvents ?? []) {
+    const timestamp = date(scan.GMTTimestamp) ?? date(scan.eventTimestamp);
+    if (!timestamp || !scan.eventType) continue;
+    events.push({ timestamp, status: postalStatus(scan.eventType) ?? 'unknown',
+      description: scan.eventType, location: location(scan.eventCity, scan.eventState) });
+  }
+  const category = postalStatus(item.statusCategory);
+  const detail = postalStatus(item.status);
+  const status = detail === 'exception' || category === 'exception' ? 'exception' :
+    handoff.test(item.status ?? '') ? 'in_transit' : category ?? detail;
+  const eta = item.deliveryDateExpectation;
+  return result(status, events, date(eta?.expectedDeliveryDate) ?? date(eta?.predictedDeliveryDate) ?? date(eta?.guaranteedDeliveryDate));
+}
+
+function upsStatus(code?: string, description = ''): PackageStatus | undefined {
+  if (code === 'X' || code === 'E' || problem.test(description)) return 'exception';
+  if (handoff.test(description)) return 'in_transit';
+  if (code === 'D' || code === 'KB' || delivery.test(description)) return 'delivered';
+  if (code === 'O' || /out for delivery/i.test(description)) return 'out_for_delivery';
+  if (code === 'M' || code === 'MV' || /label created|order processed|shipper created/i.test(description)) return 'pending';
+  if (code === 'I' || code === 'P' || /in transit|departed|arrived|processing|on the way|pickup scan/i.test(description)) return 'in_transit';
+}
+
+const upsState = z.object({ type: field, code: field, statusCode: field, description: field, simplifiedTextDescription: field });
+function fromUPS(state?: z.infer<typeof upsState> | null) {
+  if (!state) return;
+  const description = state.description ?? state.simplifiedTextDescription ?? '';
+  return upsStatus(state.type ?? state.code ?? state.statusCode ?? undefined, description.trim());
+}
+
+const upsParcel = z.object({
+  trackingNumber: field, currentStatus: upsState.nullish(), deliveryDate: z.array(z.object({ date: field })).nullish(),
+  activity: z.array(z.object({
+    status: upsState.nullish(), date: field, time: field, gmtDate: field, gmtTime: field, gmtOffset: field,
+    location: z.object({ address: z.object({ city: field, stateProvince: field, countryCode: field }).nullish() }).nullish(),
+  })).nullish(),
+});
+const upsResponse = z.object({ trackResponse: z.object({ shipment: z.array(z.object({ package: z.array(upsParcel) })) }) });
+
+function upsDate(day?: string | null, time?: string | null, offset?: string | null) {
+  if (!day || !/^\d{8}$/.test(day)) return;
+  const isoDay = day.slice(0, 4) + '-' + day.slice(4, 6) + '-' + day.slice(6);
+  if (!time) return date(isoDay);
+  const t = time.padStart(6, '0');
+  return date(isoDay + 'T' + t.slice(0, 2) + ':' + t.slice(2, 4) + ':' + t.slice(4) + (offset || 'Z'));
+}
+
+function parseUPS(raw: unknown, number: string) {
+  const shipments = upsResponse.parse(raw).trackResponse.shipment;
+  const parcel = match(shipments.flatMap(s => s.package), number);
+  const events: TrackingEventData[] = [];
+  for (const scan of parcel.activity ?? []) {
+    const timestamp = (scan.gmtTime && upsDate(scan.gmtDate, scan.gmtTime, 'Z')) || upsDate(scan.date, scan.time, scan.gmtOffset);
+    if (!timestamp || !scan.status) continue;
+    const address = scan.location?.address;
+    events.push({ timestamp, status: fromUPS(scan.status) ?? 'unknown',
+      description: scan.status.description || scan.status.simplifiedTextDescription || 'Status update',
+      location: location(address?.city, address?.stateProvince, address?.countryCode) });
+  }
+  const status = fromUPS(parcel.currentStatus) ?? fromUPS(parcel.activity?.[0]?.status);
+  return result(status, events, upsDate(parcel.deliveryDate?.[0]?.date));
+}
+
+function fedExStatus(code?: string, description = ''): PackageStatus | undefined {
+  if (['DE', 'CA', 'SE', 'RS'].includes(code ?? '') || problem.test(description)) return 'exception';
+  if (handoff.test(description)) return 'in_transit';
+  if (code === 'DL' || delivery.test(description)) return 'delivered';
+  if (code === 'OD' || /out for delivery|on fedex vehicle/i.test(description)) return 'out_for_delivery';
+  if (['PL', 'OL', 'LB'].includes(code ?? '') || /label|shipment information sent|created|initiated|information received/i.test(description)) return 'pending';
+  if (['IT', 'AR', 'DP', 'PU', 'AF', 'FD', 'LO', 'AT'].includes(code ?? '') ||
+    /in transit|arrived|departed|picked up|at fedex|at local|origin scan|destination scan/i.test(description)) return 'in_transit';
+  if (code === 'OC') return /scan|facility/i.test(description) ? 'in_transit' : 'pending';
+}
+
+const fedExParcel = z.object({
+  trackingNumber: field, trackingNumberInfo: z.object({ trackingNumber: field }).nullish(),
+  error: z.object({ code: field }).nullish(),
+  latestStatusDetail: z.object({ code: field, derivedCode: field, description: field, statusByLocale: field }).nullish(),
+  dateAndTimes: z.array(z.object({ type: field, dateTime: field })).nullish(),
+  scanEvents: z.array(z.object({
+    date: field, eventType: field, eventDescription: field,
+    scanLocation: z.object({ city: field, stateOrProvinceCode: field, countryCode: field }).nullish(),
+  })).nullish(),
+});
+const fedExResponse = z.object({ output: z.object({ completeTrackResults: z.array(z.object({
+  trackingNumber: field, trackResults: z.array(fedExParcel),
+})) }) });
+
+function parseFedEx(raw: unknown, number: string) {
+  const groups = fedExResponse.parse(raw).output.completeTrackResults;
+  const parcel = match(groups.flatMap(group => group.trackResults.map(input => ({
+    ...input, trackingNumber: input.trackingNumberInfo?.trackingNumber ?? input.trackingNumber ?? group.trackingNumber,
+  }))), number);
+  if (parcel.error) throw new LookupError(/notfound|not_found/i.test(parcel.error.code ?? '') ? 'not_found' : 'invalid_response');
+  const events: TrackingEventData[] = [];
+  for (const scan of parcel.scanEvents ?? []) {
+    const timestamp = date(scan.date);
+    if (!timestamp) continue;
+    const address = scan.scanLocation;
+    events.push({ timestamp, status: fedExStatus(scan.eventType ?? undefined, scan.eventDescription ?? '') ?? 'unknown',
+      description: scan.eventDescription || 'Status update',
+      location: location(address?.city, address?.stateOrProvinceCode, address?.countryCode) });
+  }
+  const latest = parcel.latestStatusDetail;
+  const status = fedExStatus(latest?.derivedCode || latest?.code || undefined, latest?.description || latest?.statusByLocale || '');
+  return result(status, events, date(parcel.dateAndTimes?.find(d => d.type === 'ESTIMATED_DELIVERY')?.dateTime));
+}
+
+const parsers = { usps: parseUSPS, ups: parseUPS, fedex: parseFedEx };
+
+/** Distinguish an unsuccessful lookup from carrier evidence. Never expose provider logs or response bodies. */
+export async function lookupCarrier(trackingNumber: string, carrier: Carrier): Promise<CarrierLookup> {
+  if (carrier !== 'ups' && carrier !== 'fedex' && carrier !== 'usps') return { result: null, failure: 'unsupported' };
+  const number = trackingNumber.replace(/\s/g, '').toUpperCase();
+  if (!/^[A-Z0-9]{4,34}$/.test(number)) return { result: null, failure: 'invalid_response' };
+  try {
+    let token = await accessToken(carrier);
+    let raw: unknown;
+    try {
+      raw = await query(carrier, number, token);
+    } catch (error) {
+      // Invalidate an expired token once; never loop on bad credentials or replay a 403/429.
+      if (!(error instanceof LookupError && error.failure === 'authentication')) throw error;
+      if (tokens.get(carrier)?.value === token) tokens.delete(carrier);
+      token = await accessToken(carrier);
+      raw = await query(carrier, number, token);
+    }
+    return { result: parsers[carrier](raw, number), failure: null };
+  } catch (error) {
+    const failure = error instanceof LookupError ? error.failure :
+      error instanceof z.ZodError || error instanceof SyntaxError ? 'invalid_response' : 'unavailable';
+    return { result: null, failure };
+  }
+}
 
 export async function fetchTrackingData(
-  trackingNumber: string, 
-  carrier: Carrier,
-  _amazonTrackingUrl?: string
+  trackingNumber: string, carrier: Carrier, _amazonTrackingUrl?: string,
 ): Promise<TrackingResult | null> {
-  // Amazon packages are tracked via email parsing, not API/URL scraping
-  // The status is updated when new emails arrive, so we skip real-time tracking here
-  if (carrier === 'amazon') {
-    console.log(`[tracking] Amazon package ${trackingNumber} - status from email, no live tracking`);
-    return null;
-  }
-
-  // Try FedEx API for FedEx packages
-  if (carrier === 'fedex' && env.FEDEX_CLIENT_ID && env.FEDEX_CLIENT_SECRET) {
-    const fedexResult = await fetchFedExTrackingData(trackingNumber);
-    if (fedexResult) {
-      return fedexResult;
-    }
-  }
-
-  // Try UPS API for UPS packages
-  if (carrier === 'ups' && env.UPS_CLIENT_ID && env.UPS_CLIENT_SECRET) {
-    const upsResult = await fetchUPSTrackingData(trackingNumber);
-    if (upsResult) {
-      return upsResult;
-    }
-  }
-
-  // Try USPS API for USPS packages
-  if (carrier === 'usps') {
-    console.log(`[tracking] USPS package detected, credentials configured: ${!!(env.USPS_CLIENT_ID && env.USPS_CLIENT_SECRET)}`);
-    if (env.USPS_CLIENT_ID && env.USPS_CLIENT_SECRET) {
-      const uspsResult = await fetchUSPSTrackingData(trackingNumber);
-      if (uspsResult) {
-        return uspsResult;
-      }
-    }
-  }
-
-  // No simulated data - if carrier API fails or returns nothing, package stays pending
-  // This prevents fake tracking data from being shown to users
-  console.log(`[tracking] No tracking data available for ${carrier} package:`, trackingNumber);
-  return null;
+  return (await lookupCarrier(trackingNumber, carrier)).result;
 }
 
-
-
-
-
-
-// Validate a tracking number against carrier APIs
-// Returns the carrier if valid, null if not a valid tracking number
 export async function validateTrackingNumber(
-  trackingNumber: string
+  trackingNumber: string,
 ): Promise<{ carrier: Carrier; trackingResult: TrackingResult } | null> {
-  const cleaned = trackingNumber.replace(/\s/g, '').toUpperCase();
-  
-  // Check UPS format first (1Z...)
-  if (/^1Z[A-Z0-9]{16}$/.test(cleaned)) {
-    console.log(`[validation] Checking UPS API for: ${cleaned}`);
-    if (env.UPS_CLIENT_ID && env.UPS_CLIENT_SECRET) {
-      const result = await fetchUPSTrackingData(cleaned);
-      if (result) {
-        console.log(`[validation] Valid UPS tracking number: ${cleaned}`);
-        return { carrier: 'ups', trackingResult: result };
-      }
-    }
-    console.log(`[validation] Invalid UPS tracking number: ${cleaned}`);
-    return null;
-  }
-  
-  // Check FedEx format (12-22 digits)
-  if (/^\d{12,22}$/.test(cleaned)) {
-    console.log(`[validation] Checking FedEx API for: ${cleaned}`);
-    if (env.FEDEX_CLIENT_ID && env.FEDEX_CLIENT_SECRET) {
-      const result = await fetchFedExTrackingData(cleaned);
-      if (result) {
-        console.log(`[validation] Valid FedEx tracking number: ${cleaned}`);
-        return { carrier: 'fedex', trackingResult: result };
-      }
-    }
-    console.log(`[validation] Invalid FedEx tracking number: ${cleaned}`);
-    return null;
-  }
-  
-  // Try both carriers for unknown formats
-  console.log(`[validation] Trying both carriers for: ${cleaned}`);
-  
-  // Try UPS first
-  if (env.UPS_CLIENT_ID && env.UPS_CLIENT_SECRET) {
-    const upsResult = await fetchUPSTrackingData(cleaned);
-    if (upsResult) {
-      console.log(`[validation] Valid UPS tracking number: ${cleaned}`);
-      return { carrier: 'ups', trackingResult: upsResult };
-    }
-  }
-  
-  // Try FedEx
-  if (env.FEDEX_CLIENT_ID && env.FEDEX_CLIENT_SECRET) {
-    const fedexResult = await fetchFedExTrackingData(cleaned);
-    if (fedexResult) {
-      console.log(`[validation] Valid FedEx tracking number: ${cleaned}`);
-      return { carrier: 'fedex', trackingResult: fedexResult };
-    }
-  }
-  
-  console.log(`[validation] No valid carrier found for: ${cleaned}`);
-  return null;
+  const carrier = detectCarrierFromTrackingNumber(trackingNumber);
+  if (carrier === 'other' || carrier === 'amazon') return null;
+  const trackingResult = await fetchTrackingData(trackingNumber, carrier);
+  return trackingResult ? { carrier, trackingResult } : null;
 }
 
-export const trackingTestHelpers = { mapUPSStatusToPackageStatus, mapFedExStatusToPackageStatus };
+export const trackingTestHelpers = {
+  mapUPSStatusToPackageStatus: upsStatus,
+  mapFedExStatusToPackageStatus: fedExStatus,
+};
